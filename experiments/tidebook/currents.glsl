@@ -1,7 +1,7 @@
 // Reflected scenery keeps the same scene lookup as the dry composition. Slow,
 // continuous displacement bends it into the estuary instead of slicing it into rows.
 vec3 currents(vec2 p){
-    float coast=SEA-120.*noise2(vec2(p.x*.0012,12.))-76.*noise2(vec2(p.x*.005,2.));
+    float coast=SEA-245.*noise2(vec2(p.x*.00061,12.))-115.*noise2(vec2(p.x*.003,2.))-38.*noise2(vec2(p.x*.017,11.));
     bool water=p.y>=coast;
     float depth=clamp((p.y-SEA)/(WORLD.y-SEA),0.,1.);
     if(!water){
@@ -57,7 +57,7 @@ vec3 currents(vec2 p){
     float warm=sunTrail*(1.-night), cool=moonTrail*night;
     vec3 glintColor=mix(ink(0x70bba7),ink(0xffbb70),smoothstep(.1,.8,warm));
     glintColor=mix(glintColor,ink(0xe4d5a0),cool);
-    c=mix(c,glintColor,streaks*(.20+.40*max(warm,cool)));
+    c=mix(c,glintColor,streaks*(.20+.40*max(warm,cool))*(1.-.84*overcast()));
 
     // Short foam marks gather toward the foreground, with flowing warped edges.
     vec2 foamP=vec2(p.x*.0018-seconds*(.035+.11*wind),depth*82.);

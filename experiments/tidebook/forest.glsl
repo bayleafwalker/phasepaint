@@ -1,94 +1,68 @@
-// Two wind-combed forest lines soften the far shore. Coordinates use the
-// world-height as their unit, so crowns keep their shape at every viewport.
-float foHash(vec2 p) {
-  return hash21(p);
-}
-float foCrown(vec2 p, float h, float halfw, float gust, float phase) {
-  // A tapered, irregular silhouette with overlapping windswept skirts.
-  float t=clamp(p.y/h,0.,1.);
-  float drift=halfw*t*(gust*.42+.09*sin(phase+t*4.2));
-  float edge=halfw*(1.-t)*(.68+.32*smoothstep(.03,.24,t));
-  float scallop=.10*sin(t*24.+phase)+.055*sin(t*39.-phase*1.7);
-  float side=abs(p.x-drift)-edge*(1.+scallop);
-  float d=max(side,-p.y);
-  d=max(d,p.y-h);
-  // Short bough tips break the outline in connected, changing clusters.
-  for(int i=0;i<5;i++) {
-    float f=float(i);
-    float yy=h*(.18+.155*f);
-    float reach=halfw*(.91-.115*f);
-    float row=abs(p.y-yy)-h*.043;
-    float wing=max(abs(p.x-drift)-reach,row);
-    d=min(d,wing);
-  }
-  return d;
-}
-vec3 forest(vec2 p, vec3 under) {
-  if(p.y<.46*WORLD.y)return under;
-  vec2 q=p/WORLD.y;
-  float x=q.x, y=q.y;
-  // Warm fog threads the open spaces and erases the remote tree line softly.
-  float haze=fb(vec2(x*15.3+seconds*.0012,y*34.))+fb(vec2(x*38.,y*79.))*.24;
-  float mistBand=exp(-pow(abs(y-.592)/.023,2.));
-  vec3 mistDay=ink(0xa9a6ad), mistNight=ink(0x33465a);
-  vec3 mist=mix(mistDay,mistNight,night);
-  vec3 c=mix(under,mist,clamp(mistBand*(.12+.30*haze),0.,.36));
-  float gust=sin(seconds*.19+x*2.7)+.42*sin(seconds*.071-x*5.1);
+// The same bank is seen directly and in the water. Each tree owns a
+// tapered trunk, tiered sprays and a fixed root. Resolve tips at close range.
+vec3 forest(vec2 p,vec3 under){
+    if(p.y<12300.)return under;
+    float ground=16840.+540.*(fb(vec2(p.x/1700.,4.))-.5);
+    float grain=fb(p/vec2(57.,26.));
+    float tips=noise2(floor(p/3.)*vec2(.31,.53));
+    float sprigs=fb(vec2(p.x*.109,p.y*.214));
+    vec3 base=mix(ink(0x102e36),ink(0x09172d),night);
+    vec3 lit=mix(ink(0x52785a),ink(0x344964),night);
+    vec3 c=under;
+    float gust=wind*(.62*sin(seconds*1.14-p.x*.001)+.35*sin(seconds*1.97-p.x*.0031));
+    for(int l=0;l<3;l++){
+        float f=float(l),spacing=119.+42.*f;
+        float bed=ground-1020.+f*538.+650.*(noise2(vec2(p.x/2650.,f))-.5);
 
-  // A continuous, uneven bank closes the tree feet into one distant shore.
-  // Its low profile stays soft in the haze instead of reading as a hard fence.
-  float bank=.556+.0035*sin(x*19.+.7*sin(x*7.))+.0015*sin(x*47.);
-  if(y>bank-.012) {
-    vec3 soil=mix(ink(0x243d43),ink(0x1d2c3d),night);
-    float bankGrain=fb(vec2(x*132.,y*247.));
-    soil=mix(soil,mix(ink(0x38524f),ink(0x303e50),night),bankGrain*.18);
-    c=mix(c,soil,smoothstep(bank-.012,bank+.004,y)*.78);
-  }
-
-  // Distant conifers grow in two overlapping, wind-shaped bands.
-  for(int layer=0;layer<2;layer++) {
-    float L=float(layer);
-    float stepX=layer==0?.009:.013;
-    float base=.557+L*.027;
-    float cell=floor(x/stepX);
-    for(int near=-1;near<=1;near++) {
-      float id=cell+float(near);
-      float a=foHash(vec2(id,41.+L*91.));
-      float b=foHash(vec2(id,73.+L*91.));
-      float d=foHash(vec2(id,119.+L*91.));
-      float cx=(id+.5+(a-.5)*.54)*stepX;
-      float width=stepX*(.72+.31*b);
-      float h=(.009+.027*d)*(layer==0?1.:1.22)*(.48+.84*noise2(vec2(cx*8.,L)));
-      float ground=base+.008*sin(cx*13.+L)+.006*(foHash(vec2(id,208.+L))-.5);
-      float bend=(.0010+.0017*L)*gust*wind;
-      vec2 local=vec2(x-cx-bend*(ground-y)/max(h,.001),ground-y);
-      float crown=foCrown(local,h,width,.58*wind*gust,seconds*.39+a*6.28);
-      float visible=1.-smoothstep(.62,.675,y)*(.24+.20*haze);
-      float fogFade=1.-smoothstep(.64,.705,y)*(layer==0?.62:.24);
-      if(crown<0. || (id==cell && y>=ground)) {
-        vec3 deep=mix(ink(0x102d36),ink(0x101d31),night);
-        vec3 mid=mix(ink(0x285149),ink(0x26374d),night);
-        vec3 light=mix(ink(0x52735f),ink(0x52647a),night);
-        float grain=fb(floor(p/vec2(19.,13.))*vec2(.004,.006)+vec2(id*.7,L));
-        float facet=floor(clamp(grain+.11*(local.x/width)+.10*gust,0.,.99)*4.)/3.;
-        vec3 pine=mix(deep,mid,clamp(facet,0.,1.));
-        pine=mix(pine,light,smoothstep(.45,.84,facet)*.25);
-        // Fine snow rests on the upper, windward edges of the boughs.
-        float crownTop=local.y/h;
-        float edgeLight=step(.24,facet)*step(.25,crownTop)*step(crownTop,.94);
-        float dust=snow*(.55+.45*foHash(vec2(id,311.+L)));
-        pine=mix(pine,mix(ink(0xb6c4c6),ink(0x71899a),night),edgeLight*dust*.38);
-        c=mix(c,pine,visible*fogFade*(.43+.22*L));
-      }
-      // Sparse birch stems glow through gaps, with broken dark bark scars.
-      if(layer==1 && d>.79 && abs(x-cx)<width*.095 && y<ground && y>ground-h*.72) {
-        float stemY=(ground-y)/h;
-        float barkMark=step(.68,foHash(vec2(floor(stemY*13.),id+509.)));
-        vec3 birch=mix(ink(0xd9d3c5),ink(0x7d91a3),night);
-        vec3 bark=mix(ink(0x514951),ink(0x29354a),night);
-        c=mix(c,mix(birch,bark,barkMark*.58),visible*fogFade*.13);
-      }
+        vec3 bark=mix(base,lit,grain*.34);
+        bool hit=p.y>bed;
+        for(int i=-1;i<=1;i++){
+            float id=floor(p.x/spacing)+float(i);
+            float a=hash21(vec2(id,3.+f)),b=hash21(vec2(id,7.+f));
+            float grove=noise2(vec2(id*spacing/1780.,f+6.));
+            float height=(295.+1190.*a)*(.25+1.25*grove);
+            float t=(bed-p.y)/height;
+            if(t<0. || t>=1.)continue;
+            float dx=p.x-(id+.28+.44*b)*spacing;
+            dx-=(gust*31.+(b-.5)*62.)*t*t;
+            float width=min(height*(.14+.15*b),spacing*.92);
+            float arm=abs(dx)/width;
+            // Each bough droops at its tip and forks into needle clusters.
+            float tier=t*(8.+6.*b)+arm*(.69+.38*a)+grain*.59+tips*.24;
+            float whorl=fract(tier);
+            float branch=hash21(vec2(id+f*130.,floor(tier)+step(0.,dx)*41.));
+            float reach=(.22+.78*branch)*(.32+.68*(1.-whorl));
+            float shape=mix(1.-t,sqrt(max(0.,1.-t*t)),smoothstep(.41,.78,b));
+            float edge=shape*(.15+reach*.78+.32*(grain-.4))+.16*(grain+tips-.93)+.19*(sprigs-.49);
+            if(arm>max(.024*(1.-t),edge))continue;
+            float needles=clamp(.05+.22*branch+.44*grain+.23*tips-.25*dx/width+.17*t-.29*whorl,0.,1.);
+            bark=mix(base,lit,floor(needles*9.)/9.);
+            bark+=vec3(.13,.135,.08)*smoothstep(.55,.78,sprigs+.09*tips)*(.34+.66*needles);
+            float frost=smoothstep(.43,.88,needles+arm*.14)*(1.-smoothstep(.15,.55,whorl));
+            bark=mix(bark,mix(ink(0xc9dce1),ink(0x667997),night),snow*frost);
+            hit=true;
+        }
+        if(hit)c=mix(bark,mix(ink(0x9796a3),ink(0x414d72),night),(.41-.17*f)+fog*.19);
     }
-  }
-  return c;
+    float bank=ground+155.*(grain-.5)+38.*tips;
+    if(p.y>bank){
+        float cleft=fb(vec2(p.x*.008+p.y*.013,p.y*.031));
+        float shelf=floor(clamp(.47*cleft+.38*grain+.15*tips,0.,.999)*7.)/7.;
+        vec3 slate=mix(ink(0x3f5154),ink(0x273148),night);
+        c=mix(base,slate,shelf);
+        if(cleft>.61 && grain>.46)c+=vec3(.13,.11,.08)*(.43+.57*tips);
+    }
+    if(p.y>16300.){
+        float wet=noise2(vec2(p.x/460.,5.));
+        for(int i=-1;i<=1;i++){
+            float id=floor(p.x/34.)+float(i);
+            float b=hash21(vec2(id,84.)),a=hash21(vec2(id,42.));
+            float h=(34.+167.*a)*wet;
+            float t=(17074.-88.*b-p.y)/max(1.,h);
+            if(t<=0. || t>=1.)continue;
+            float blade=p.x-(id+b)*34.-t*t*(gust*23.+(a-.5)*32.);
+            if(abs(blade)<(1.-t)*5.+.8)c=mix(base,lit,.21+.63*t);
+        }
+    }
+    return c;
 }

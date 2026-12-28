@@ -2,8 +2,8 @@
 vec3 clouds(vec2 p,vec3 c){
     float x=p.x/WORLD.x, y=p.y/WORLD.y;
     if(y>.555)return c;
-    float drift=seconds*87.;
-    p=floor(p/vec2(19.,11.))*vec2(19.,11.);
+    float drift=seconds*(34.+99.*wind);
+    p=floor(p/vec2(7.,4.))*vec2(7.,4.);
     vec2 q=vec2((p.x-drift)/9200.,p.y/1720.);
     float broad=fb(q+vec2(0.,seconds*.0008));
     float detail=fb(q*vec2(2.15,3.8)+vec2(-seconds*.002,4.7));
@@ -18,9 +18,10 @@ vec3 clouds(vec2 p,vec3 c){
     float bottom=.105+.018*sin(x*9.+.8)+.012*sin(x*21.);
     float envelope=smoothstep(bottom-.012,bottom+.025,y)*(1.-smoothstep(roof-.026,roof+.022,y));
     float threshold=.69-.38*cloud-.085*(towerA+towerB)*5.0+.035*sin(x*11.+seconds*.012);
-    envelope=mix(envelope,1.-smoothstep(.38,.55,y),rain*.92+snow*.55);
+    envelope=mix(envelope,1.-smoothstep(.38,.55,y),overcast());
     float mass=smoothstep(threshold-.045,threshold+.045,broad+.24*(detail-.5)+.11*(fine-.5));
-    float cover=clamp(envelope*mass,0.,1.);
+    float deck=overcast();
+    float cover=envelope*mix(mass,1.,deck);
     if(cover<=.001)return c;
 
     // Relief reads as scalloped sunward lobes over a deep, cool rain belly.
@@ -41,12 +42,13 @@ vec3 clouds(vec2 p,vec3 c){
     float filament=fb(q*vec2(3.2,9.)+vec2(-seconds*.004,21.));
     float wisps=smoothstep(.58,.78,filament)*(1.-smoothstep(.1,.34,height))*cover;
     face=mix(face,mix(ink(0xabb7c8),ink(0xffbd91),sunward*.5),wisps*.34);
-    float alpha=cover*(.68+.21*mass);
-    // A soft clear halo keeps the moon legible through nearby vapor.
-    vec2 moon=moonPoint();
-    float halo=smoothstep(1650.,4800.,length(p-moon));
-    alpha*=mix(.18,1.,halo);
-    face=mix(face,ink(0x243450),.70*rain);
-    face=mix(face,face*vec3(.17,.24,.46),night);
-    return mix(c,floor(face*25.)/25.,clamp(alpha*min(1.,cloud*2.7),0.,.97));
+    float lightwell=smoothstep(.22,.74,.53*broad+.29*detail+.18*fine+.23*y);
+    vec3 lead=mix(ink(0x273953),ink(0x849cae),lightwell);
+    vec3 frost=mix(ink(0x768ca9),ink(0xc6d4df),lightwell);
+    vec3 bank=mix(lead,frost,smoothstep(.05,.81,snow));
+    bank+=.08*(ridge-.5)+.055*(filament-.5);
+    face=mix(face,bank,deck);
+    face*=mix(vec3(1.),vec3(.17,.24,.46),night);
+    float opacity=cover*mix(min(1.,cloud*2.7),1.,deck);
+    return mix(c,floor(face*43.+.5)/43.,opacity);
 }

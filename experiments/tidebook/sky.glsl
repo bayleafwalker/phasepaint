@@ -10,9 +10,6 @@ float ridgeLine(float x,float layer){
     return .507+layer*.037-peak-(ridge-.5)*.136-(stone-.5)*.037-serration*.013
            +.032*(1.-smoothstep(0.,.21,a));
 }
-#ifdef PAINTED
-uniform sampler2D ridgePlate;
-#endif
 vec3 sky(vec2 p){
     vec2 uv=p/WORLD;
     float x=uv.x,y=uv.y;
@@ -30,43 +27,43 @@ vec3 sky(vec2 p){
     vec2 delta=p-moonPoint();
     float r=length(delta);
     float solar=length(p-sunPoint());
-    c+=vec3(.46,.22,.07)*exp(-solar/6100.);
+    c+=vec3(.46,.22,.07)*exp(-solar/3150.)*(1.-overcast());
     if(solar<1870.)c=mix(ink(0xffe78b),ink(0xfffee4),1.-solar/1870.);
-    c+=vec3(.17,.24,.31)*night*exp(-r/3470.);
+    c+=vec3(.17,.24,.31)*night*exp(-r/2090.);
     // Planted lights rise a second time. Their order follows water depth.
     if(y<.226){
-        vec2 prior=vec2(0.);
-        float before=0.;
+
+
         for(int j=0;j<12;j++){
             if(j>=count)break;
             vec4 l=lamps[j];
             vec2 star=vec2(l.x,1200.+(l.y-.64*WORLD.y)*.5);
             float strength=.72*smoothstep(.04,.44,l.z+l.w)*(.53+.47*night);
-            vec2 d=abs(p-star);
-            if(j>0)c+=vec3(.39,.27,.12)*min(before,strength)*stroke(p,prior,star,17.);
-            c+=ink(0xffc15e)*strength/(1.+dot(d,d)/91000.);
-            if(d.x+d.y<69.+65.*l.w || (min(d.x,d.y)<24. && max(d.x,d.y)<210.))
-                c=mix(c,ink(0xfff8ac),strength);
-            prior=star;
-            before=strength;
+            c+=starlight(p-star,strength,.95);
         }
     }
     if(r<1920. && night>.01){
         vec2 d=delta/1920.;
         float z=sqrt(max(0.,1.-dot(d,d)));
-        float ore=fb(delta/500.+8.);
-        float crater=fb(delta/143.+ore);
-        float relief=.61+.30*ore+.14*crater-.11*smoothstep(.57,.69,ore);
-        float sunward=dot(vec3(d,z),normalize(vec3(.67,-.41,.63+.55*cos(TAU*lunar))));
-        vec3 face=mix(ink(0x53608c),ink(0xffedbf),smoothstep(-.25,.25,sunward))*relief;
-        c=mix(c,face,night*(1.-smoothstep(1880.,1920.,r)));
+        // Ink-blue earthshine and a gilt limb around the bright highlands.
+        float ore=fb(delta/670.+8.);
+        float crater=fb(delta/113.+ore);
+        float maria=smoothstep(.49,.57,ore+.18*(crater-.5));
+        float relief=.91+.13*crater-.16*maria+.07*noise2(delta/35.);
+        float phase=TAU*lunar;
+        float sunward=dot(vec3(d,z),vec3(sin(phase),-.21,-cos(phase)));
+        float rim=smoothstep(.952,1.,length(d));
+        vec3 shade=mix(ink(0x233359),ink(0x586884),ore)*relief;
+        vec3 ivory=mix(ink(0xffca80),ink(0xfff8d7),z)*relief;
+        vec3 face=mix(shade,ivory,smoothstep(-.014,.026,sunward+.055*(crater-.5)));
+        face=mix(face,ink(0xffdf97),rim*(.33+.63*smoothstep(-.18,.18,sunward)));
+        c=mix(c,face,night*(1.-smoothstep(1904.,1920.,r)));
     }
     c=clouds(p,c);
-    c=mix(c,mix(ink(0x465b73),ink(0x1b263c),night),rain*.73+snow*.25);
     if(y<.158)return c;
 #ifdef PAINTED
     vec4 peaks=texture(ridgePlate,vec2(x+.092,(y-.177)/.435));
-    vec3 rock=peaks.rgb*mix(vec3(.91,1.,1.05),vec3(1.15,.84,.73),dusk);
+    vec3 rock=crags(p,vec2(x+.092,(y-.177)/.435),peaks.rgb)*mix(vec3(.91,1.,1.05),vec3(1.15,.84,.73),dusk);
     rock=mix(rock,rock*vec3(.21,.33,.61),night);
     float haze=.15+.22*rain+.19*snow+.17*smoothstep(.35,.60,y);
     c=mix(c,mix(rock,mix(low,middle,.52),haze),smoothstep(.05,.93,peaks.a));

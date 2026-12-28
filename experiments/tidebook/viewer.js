@@ -125,8 +125,13 @@ function actions(lean){
   $('weather').onchange=paint
   $('play').onclick=()=>pause(!paused)
   $('fit').onclick=()=>focus(1)
-  $('tree').onclick=()=>lean?focus(6,8700,22000):focus(7,12800,23090)
+  $('tree').onclick=()=>lean?focus(6,8700,22000):focus(8.7,12800,23090)
   $('town').onclick=()=>lean?focus(6,54000,8200):focus(5,58700,4750)
+  $('detail').onchange=e=>{
+    const views={range:[8,36000,13340],shore:[12,26000,16200],village:[5.7,47100,11500],study:[21,58700,5390]}
+    if(views[e.target.value])focus(...views[e.target.value])
+    e.target.selectedIndex=0
+  }
   $('near').onclick=()=>focus(zoom*2)
   $('far').onclick=()=>focus(zoom/2)
   $('plant').onclick=()=>arm(!planting)
@@ -208,7 +213,7 @@ async function start(){
     await img.decode()
     return img
   }))
-  const files=['common','heavens','clouds','forest','aurora','sky','readers',
+  const files=['common','heavens','clouds','forest','aurora',...(lean?[]:['crags']),'sky','readers',
     ...(lean?['keeper','harbour','crown','tree']:['pigments']),'currents','sprouts','water','weather','finish']
   const [engine,wasm,sources]=await Promise.all([kernel(),fetch(root+'time.wasm').then(r=>r.arrayBuffer()),
     Promise.all(files.map(async name=>{

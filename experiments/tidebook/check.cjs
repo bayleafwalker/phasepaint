@@ -72,14 +72,27 @@ const path=require('node:path')
   assert(await p.evaluate(()=>bay.at(held)===bay.at(held+300)))
   await p.click('#liveTime')
   assert(await p.evaluate(()=>bay.at(held)===held&&bay.rate()===1))
+  const daylight=await p.evaluate(()=>{
+    const gl=canvas.getContext('webgl2'),v=new Uint8Array(21*21*4)
+    bay.scrub(held,720)
+    return ['clear','storm','flurry'].map(weather=>{
+      $('weather').value=weather
+      draw(held,[0,0,68800/canvas.width],[])
+      gl.readPixels(Math.round(.365*canvas.width)-10,Math.round(.85*canvas.height)-10,21,21,gl.RGBA,gl.UNSIGNED_BYTE,v)
+      let total=0
+      for(let i=0;i<v.length;i+=4)total+=v[i]+v[i+1]+v[i+2]
+      return total/(21*21*3)
+    })
+  })
+  assert(daylight[0]>daylight[2]+20&&daylight[2]>daylight[1]+20,'noon cloud deck lost: '+daylight)
   const variants=new Set()
-  for(const [name,minute,weather] of [['night',0,'clear'],['storm',820,'storm'],['day',720,'breeze'],['snow',355,'flurry']]){
+  for(const [name,minute,weather] of [['night',0,'clear'],['storm',820,'storm'],['day',720,'breeze'],['snow',720,'flurry'],['dawn',390,'breeze'],['clear',720,'clear']]){
     await p.selectOption('#weather',weather)
     await p.evaluate(m=>{bay.scrub(held,m);paint()},minute)
     variants.add(await pixels(t,[]))
     await shot(name)
   }
-  assert.equal(variants.size,4)
+  assert.equal(variants.size,6)
   await p.selectOption('#weather','clear')
   await p.evaluate(()=>{bay.scrub(held,1036);paint()})
   await p.click('#plant');await p.locator('canvas').click({position:{x:593,y:445}})
@@ -106,6 +119,17 @@ const path=require('node:path')
     return a.every((v,i)=>v===b[i])
   },{t,seed})
   assert(overlap,'same site differs under panning')
+  for(const name of ['range','shore','village','study']){
+    await p.selectOption('#detail',name)
+    await shot(name)
+  }
+  if(!process.env.LEAN){
+    for(const [name,x,y] of [['face',12720,22140],['reader',59090,5370],['grove',27400,15900],['rock',37200,13400]]){
+      await p.evaluate(([x,y])=>focus(W/canvas.width,x,y),[x,y])
+      assert.equal(await p.evaluate(()=>camera()[2]),1)
+      await shot(name)
+    }
+  }
   await p.click('#town');await shot('town')
   await p.click('#tree');await shot('tree')
   await p.reload()

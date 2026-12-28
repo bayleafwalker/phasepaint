@@ -25,7 +25,7 @@ Up to twelve planting records live in local storage on this browser under `phase
 
 ## Looking closer
 
-Click to zoom. Drag to pan. Wheel to magnify around the pointer. The Keeper and Archive buttons jump to the two shores. Space on the painting pauses, Escape returns to the whole bay, and the arrow keys pan a focused canvas. While placing a light, Enter plants at the current view centre. Reduced motion starts paused.
+Click to zoom. Drag to pan. Wheel to magnify around the pointer. The Keeper and Archive buttons jump to the two shores. **Explore** frames the high pass, forest shore, village bridge and study. Look for the brush moving behind the study rails and the keeper’s four held poses. On clear nights the Dipper and the W rotate with the star field. Winter veils depend on moon phase. Storm and snow clouds hide the sun and reduce the lake’s glitter. At dawn the colour of the low sun reaches the pine, stone and water. Space on the painting pauses, Escape returns to the whole bay, and the arrow keys pan a focused canvas. While placing a light, Enter plants at the current view centre. Reduced motion starts paused.
 
 The world covers 68,800 × 28,800 addressable pixels (1,981,440,000 locations). WebGL2 evaluates the visible region procedurally. Zoom all the way in for one world pixel per drawing-buffer pixel. Canvas width is bounded from 688 to 3440 pixels, so small screens and very large displays may rescale the buffer. At fit, fine marks can alias. Water samples the same sky and town geometry as the direct view, using a broken reflected ray. Planted trees have their own reflections. The foreground bank occludes both.
 
@@ -39,11 +39,11 @@ One Chromium/ANGLE run on an RTX 3090 at 3440 × 1440, five warmup draws and thi
 
 | View | Painted | Procedural |
 | --- | ---: | ---: |
-| Clear sunset | 2.2 / 2.8 | 5.1 / 29.7 |
-| Clear midnight | 2.2 / 2.7 | 4.5 / 5.1 |
-| Midnight storm, twelve mature trees | 3.9 / 4.3 | 6.9 / 7.2 |
+| Clear sunset | 1.9 / 2.2 | 4.2 / 5.0 |
+| Clear midnight | 1.8 / 2.1 | 3.9 / 4.9 |
+| Midnight storm, twelve mature trees | 3.2 / 3.5 | 5.3 / 5.7 |
 
-The procedural sunset had a large tail. Repeat on the target device before choosing a frame budget. The viewer caps motion at 24 draws per second. These samples exclude scanout, power, load and shader compilation. They give no evidence of sustained 144 Hz or an energy advantage over hardware video decoding.
+Repeat on the target device before choosing a frame budget. The viewer caps motion at 24 draws per second. These samples exclude scanout, power, load and shader compilation. They give no evidence of sustained 144 Hz or an energy advantage over hardware video decoding.
 
 A movie is a practical way to show a fixed visit with a known camera. A game engine offers scene editing, collisions and streaming at the cost of more runtime machinery. This approach earns its complexity when a visitor can change where a tree grows and when it flowers. For deeper zoom, the next useful experiment is a tiled image pyramid with registered close views of the reader rooms and shoreline. Keep lighting, occlusion masks and reflection coordinates shared across levels. Test seams while panning and cap decoded tile memory. For larger worlds, stream artist-authored local histories and materials by region and evaluate only visible events.
 

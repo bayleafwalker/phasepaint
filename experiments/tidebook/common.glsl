@@ -51,3 +51,7 @@ vec2 moonPoint(){
     float a=TAU*(hour-.71)+.24*sin(TAU*lunar);
     return WORLD*vec2(.43-.135*cos(a),.555-.351*sin(a)-.043*cos(TAU*season));
 }
+#ifdef PAINTED
+uniform sampler2D ridgePlate;
+#endif
+float overcast(){return smoothstep(.03,.81,rain+snow);}

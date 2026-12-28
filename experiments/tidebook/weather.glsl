@@ -1,7 +1,7 @@
 // Slant precipitation in world coordinates. A skewed lattice follows wind
 // so a streak cannot end abruptly at the wall of its own cell.
 vec3 weather(vec2 p,vec3 c){
-    float veil=fog*(.18+.41*exp(-abs(p.y-SEA)*.00048));
+    float veil=fog*(1.-.63*overcast())*(.18+.41*exp(-abs(p.y-SEA)*.00048));
     float low=fb(p/vec2(7300.,900.)-vec2(seconds*.045,0.));
     vec3 pearl=mix(ink(0xe4ddd2),ink(0x758cb0),night);
     c=mix(c,pearl,veil*(.5+.72*low));
