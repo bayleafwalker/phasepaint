@@ -28,9 +28,15 @@ async function unpack(blob){
   let used=0
   for(let b=0;b<count;b++){
     const kind=word(),length=word()
-    requirePack(kind<=5&&length>0&&length<=out.length-used)
+    requirePack(kind<=6&&length>0&&length<=out.length-used)
     const start=used
-    if(kind===1||kind===2){
+    if(kind===6){
+      const source=word(),offset=word(),size=length-384
+      requirePack(size>0&&offset<384&&source+length<=start)
+      out.set(out.subarray(source,source+size),used)
+      used+=size
+      for(let j=0;j<384;j++)out[used++]=out[source+size+(j+offset)%384]
+    }else if(kind===1||kind===2){
       const offset=pos
       if(kind===1)pos+=1024
       requirePack(pos+kind*length<=bytes)

@@ -11,6 +11,10 @@ export PP_PACK_DIR="$PWD/experiments/longform"
 "$PLAYER"
 ```
 
+## All-time review
+
+[Phase studies](../directions/) documents the exact maximum and native replay. Run `python3 experiments/longform/alltime.py "$PLAYER"` to solve and verify the shipped study. The shorter native command `PP_PACK_DIR="$PWD/experiments/longform" "$PLAYER" --check demo 22651945407000` checks the witness directly.
+
 ## From a still
 
 With Python, NumPy, Pillow and SciPy installed, supply an opaque 1720 × 720 PNG. The compiler runs offline and writes a new file. No model or Python code runs during playback.
@@ -21,7 +25,7 @@ python3 experiments/longform/paint.py demo.png "$work/demo.qfp.gz" --cove
 PP_PACK_DIR="$work" "$PLAYER"
 ```
 
-Omit `--cove` for automatic lighting on another painting. A deterministic k-means fit groups colours on a sample and assigns every pixel. Distance to the region boundary softens the effect. Each connected highlight receives a single phase, so the sun stays intact. A regression check caught a stripe across the sun at tick zero with the earlier row-based assignment. Equivalent palette steps share a key so a held light can skip a redraw. Handwritten rules assign tint, pulse and period by brightness rank. Use `--ticks 96 156 372 913 43200 1036800` to change those periods, in ticks at 12 Hz. This method can group unrelated objects. It proposes illumination and cannot infer a plausible story or hidden geometry.
+New builds search near the fast target periods and use 95, 158 and 377. Add `--ticks 96 156 372 913 43200 1036800` to reproduce the shipped timing. Omit `--cove` for automatic lighting on another painting. A deterministic k-means fit groups colours on a sample and assigns every pixel. Distance to the region boundary softens the effect. Each connected highlight receives a single phase, so the sun stays intact. A regression check caught a stripe across the sun at tick zero with the earlier row-based assignment. Equivalent palette steps share a key so a held light can skip a redraw. Handwritten rules assign tint, pulse and period by brightness rank. Use `--ticks 96 156 372 913 43200 1036800` to change those periods, in ticks at 12 Hz. This method can group unrelated objects. It proposes illumination and cannot infer a plausible story or hidden geometry.
 
 Supply `--mask silhouette.png` instead for paired edge motion plus automated light. White identifies the subject. Each eligible run reserves two inside and two outside addresses. One pair exchanges local subject and background colours on a right beat and the other on a left beat. Both rest between beats. A connected component sets the initial delay with small variations along its height. Narrow or crowded runs stay still. The edges and the core are protected from the lighting pass. The 97-tick motion uses a static background. Author occlusion masks where other subjects cross. This exercise draws on the stencil technique described in [Mark Ferrari’s interview](https://www.effectgames.com/effect/article-Q_A_with_Mark_J_Ferrari.html).
 

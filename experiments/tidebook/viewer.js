@@ -201,6 +201,7 @@ async function start(){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false})
   if(!gl)throw Error('This painting needs WebGL2.')
   const lean=new URLSearchParams(location.search).has('lean')
+  const chance=lean?null:await import('../directions/chance.mjs')
   const plates=lean?[]:await Promise.all(['archive','pine','warden','ridge'].map(async name=>{
     const img=new Image()
     img.src=root+name+'.webp'
@@ -229,7 +230,7 @@ async function start(){
   gl.linkProgram(program)
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
   gl.useProgram(program);gl.disable(gl.DITHER)
-  const u=Object.fromEntries(['rain','snow','dusk','fog','wind','cloud','lunar','sidereal','hour','heightPx','origin','pixel','seconds','night','season','age','tide','count','lamps','visits'].map(k=>[k,gl.getUniformLocation(program,k)]))
+  const u=Object.fromEntries(['readers','rain','snow','dusk','fog','wind','cloud','lunar','sidereal','hour','heightPx','origin','pixel','seconds','night','season','age','tide','count','lamps','visits'].map(k=>[k,gl.getUniformLocation(program,k)]))
   const image=new ImageData(16,1),addr=Uint32Array.from({length:16},(_,i)=>i)
   const ramp=addr.map(i=>{
     const f=.5+.5*Math.cos(i*TAU/16)
@@ -259,6 +260,12 @@ async function start(){
     const civil=bay.at(t-offset)+offset
     const weather=forecast(civil,$('weather').value)
     for(const k in weather)gl.uniform1f(u[k],weather[k])
+    if(chance){
+      // Change occupancy at local noon, while the daylight conceals the transition.
+      const evening=Math.floor(civil/DAY-.5)
+      const readers=[0,1,2].map(floor=>chance.chance('reader-'+floor,evening,.68)?1:0)
+      gl.uniform3fv(u.readers,readers)
+    }
     const motion=t-opened-offset
     gl.uniform1f(u.seconds,motion)
     let max=0

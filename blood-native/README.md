@@ -93,3 +93,9 @@ A Wayland OpenGL run with the bundled demo produced the following totals. Timing
 Payload fell 38.5%. End-to-end submission cadence in this pair was similar. A first version that only merged identical adjacent bands issued 4,954 updates, costing 102.8 ms versus 97.9 ms for its full-upload control. This is why the current planner sometimes sends clean tiles between changed ones. Timing depends on driver and competing work.
 
 For three alternating headless runs on the same host, the median of per-loop median draw times fell from 0.739 ms to 0.695 ms. The incremental path pays for mask construction at load. One of the three runs was slightly slower than the original. These are local observations, with no claim about display refresh or other scenes.
+
+## Transition verification and offset ramps
+
+With a selected PP_PACK_DIR, `phasepaint --check demo TICK` checks one positive absolute transition. It draws its predecessor, applies sequential updates, checks tile coverage and compares with a fresh draw. The [offline solver](../experiments/directions/) finds a worst-case witness for the long-form fixture.
+
+QFP2 transport kind 6 has decoded length N > 384 words and two little-endian u32 arguments. They are a source word address in the decoded prefix and a rotation R in 0..383. The entire N-word source must precede the destination. Copy its first N−384 words unchanged, then read the last 384 in order starting at R with wrap. The normal Blood validator checks the expanded data. This transport reuses ramp bytes on disk and retains separate expanded tracks in memory.

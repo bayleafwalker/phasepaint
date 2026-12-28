@@ -12,7 +12,7 @@ import tempfile
 import zlib
 
 import numpy as np
-from convert import W, H, T, fit, dictionary, rgba
+from convert import W, H, T, fit, dictionary, rgba, RESOLUTIONS
 
 
 def check(ok, why):
@@ -79,7 +79,7 @@ def spans(h, w, dy, dx):
             yield y, int(l), int(r-l), (vertical+(l+dx)%w-l).astype('<i4')
 
 
-def choose(frames, cap, curves, penalty):
+def choose(frames, cap, curves, penalty, phases=16, bank_limit=256):
     n, h, w, _ = frames.shape
     data = frames.transpose(1,2,0,3).reshape(-1,n,3)
     still = data.mean(1).round().astype(np.uint8)
@@ -124,6 +124,10 @@ def choose(frames, cap, curves, penalty):
         _, ids, colors = fit(rows, curves)
         # Re-evaluate the best palette assignment against the original plate.
         palette('cycle', ids, colors, True)
+        if phases > 16:
+            _, fine, rotated = fit(rows, curves, phases=phases)
+            if len(rotated) <= bank_limit:
+                palette('fine', fine, rotated, True)
     if len(rows)>1:
         ids, colors = low_rank(rows, min(cap, curves*2))
         palette('rank2', ids, colors)
@@ -143,10 +147,11 @@ def words(*v):
     return struct.pack('<'+'I'*len(v), *v)
 
 
-def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0):
+def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0, phases=16):
     check(frames.dtype==np.uint8 and frames.ndim==4, 'expected uint8 frames')
     n,h,w,c = frames.shape
     validate(n,h,w,seconds,tile,curves,penalty)
+    check(phases in RESOLUTIONS and n%phases==0 and phases*curves<=16384, "invalid phase resolution or dictionary size")
     check(c==3,'expected RGB')
     repeats = min(T//n, max(1, round(32/seconds)))
     clock = (np.arange(T)*repeats%T)*n//T
@@ -165,7 +170,7 @@ def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0):
         for x in range(0,w,tile):
             region = frames[:,y:y+tile,x:x+tile]
             _,rh,rw,_ = region.shape
-            _,method,predicted,payload,cost = choose(region,cap,curves,penalty)
+            _,method,predicted,payload,cost = choose(region,cap,curves,penalty,phases,min(256,62*256//regions))
             out[:,y:y+rh,x:x+rw] = predicted
             ty,tx = y+top,x+left
             plate = canvas[ty:ty+rh,tx:tx+rw]
@@ -179,7 +184,7 @@ def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0):
                 plate[:] = base.reshape(rh,rw,3)
                 ry,rx = np.divmod(active,rw)
                 offsets = (ty+ry)*W+tx+rx
-                if method=='cycle':
+                if method in ('cycle','fine'):
                     banks = n//16
                     ramps = colors.reshape(-1,16,banks,3).transpose(2,0,1,3)
                     steps = clock%banks*16+clock//banks
@@ -263,6 +268,7 @@ def main():
     p.add_argument('--tile',type=int,default=64)
     p.add_argument('--curves',type=int,default=16)
     p.add_argument('--penalty',type=float,default=1.)
+    p.add_argument('--phases',type=int,choices=RESOLUTIONS,default=16)
     p.add_argument('--player',type=Path)
     p.add_argument('--raw',type=Path,help='write reconstructed source-grid RGB24')
     a = p.parse_args()
@@ -276,7 +282,7 @@ def main():
         '-frames:v',str(a.frames),'-pix_fmt','rgb24','-f','rawvideo','-'])
     check(len(raw)==a.frames*h*w*3,'clip too short')
     frames = np.frombuffer(raw,np.uint8).reshape(a.frames,h,w,3)
-    blob,stats,out = compile_clip(frames,a.seconds,a.tile,a.curves,a.penalty)
+    blob,stats,out = compile_clip(frames,a.seconds,a.tile,a.curves,a.penalty,a.phases)
     if a.player:
         verify(a.player.resolve(strict=True),blob,out,stats['repeats'])
     if a.raw:

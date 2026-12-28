@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="../../web/"><link rel="icon" href="data:,">
+<title>Phase studies · Phasepaint</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1180px;padding:4vw;background:#101521;color:#dde6ea;font:17px/1.53 system-ui}
+a,output{color:#8edaca}a{text-underline-offset:.25em}p{max-width:72ch}h1,h2{font:normal clamp(2.2rem,6vw,4.7rem)/1.07 Georgia;margin:.4em 0;color:#ffdea4}
+h2{font-size:clamp(1.7rem,4vw,2.4rem)}small,output{font:14px/1.6 monospace}small{letter-spacing:.13em;color:#e4a984}
+section{margin:4rem 0;border-top:1px solid #3b4658;padding-top:1.6rem}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#0d1030}
+nav{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;margin:1.1rem 0}
+select,button{background:#1b2737;color:inherit;border:1px solid #59647a;font:inherit;border-radius:.35rem;padding:.4em .78em;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true]{border-color:#ffcf80;color:#ffe4ad}input{flex:1;accent-color:#ffc577;min-width:120px}
+#tcanvas{width:min(100%,320px);image-rendering:auto}.row{display:flex;gap:2rem;align-items:center;flex-wrap:wrap}.row div{flex:1;min-width:min(100%,260px)}
+</style>
+<small>PHASEPAINT &nbsp; / &nbsp; FIELD STUDIES</small>
+<h1>How far can a colour travel?</h1>
+<p>Choose a painting and move the clock. Each frame comes from a plate, palette tables and a set of starting positions. The same files play in native Blood.</p>
+<nav><select id="scene" aria-label="Study">
+<option value="water">Painted water</option><option value="clouds">Painted clouds</option><option value="original">Original lighthouse</option>
+<option value="relit">Light on the lighthouse</option><option value="dunes">Light on folded terrain</option><option value="bar16">Moving bar · 16 phases</option><option value="bar96">Moving bar · 96 phases</option><option value="bar384">Moving bar · 384 phases</option>
+<option value="longform">Seven clocks</option></select>
+<a id="download" download="demo.qfp.gz">Download pack</a></nav>
+<canvas id="view" width="1720" height="720" aria-label="Current painting"></canvas>
+<nav><button id="play">Play</button><input id="seek" type="range" min="0" max="383" value="0" aria-label="Tick"><button id="peak">Busiest tick</button></nav>
+<output id="status" aria-live="off">Loading the Blood player…</output>
+<p id="note"></p>
+<section><small>02 &nbsp; / &nbsp; SEEKABLE CHANCE</small>
+<h2>Which windows are awake?</h2>
+<p>Each window has a stable preference. Its number and the night decide whether it lights. Jump a millennium ahead and back. The player remembers no intervening frames.</p>
+<canvas id="hcanvas" width="840" height="240" aria-label="Window lights by night"></canvas>
+<nav><button id="h-next">Next night</button><button id="h-year">+ 365 nights</button><button id="h-age">+ 1,000 years</button><button id="h-zero">Return to zero</button></nav>
+<output id="h-read"></output></section>
+<section><small>03 &nbsp; / &nbsp; CLOCK ALIGNMENT</small><h2>When do two rhythms meet?</h2>
+<div class="row"><canvas id="tcanvas" width="300" height="300" aria-label="Clock phases along two axes"></canvas><div>
+<p>The dot is one instant. The lines show every alignment of the two fastest clocks. Adding a third clock changes how soon the composition feels familiar.</p>
+<nav><button id="t-ship" aria-pressed="true">96 × 156</button><button id="t-find">95 × 158</button><button id="t-hold">Hold</button></nav>
+<output id="t-read"></output>
+<p>With the third clock included, the first return within 1/32 cycle of the start moves from 24.3 to 66.5 minutes. Whether that difference is visible remains open.</p></div></div></section>
+<nav><a href="https://github.com/bayleafwalker/phasepaint/tree/main/experiments/directions">Methods and measurements</a> · <a href="../experiments/tidebook/">The Orchard of Tides</a></nav>
+<script src="runtime.js"></script><script type="module" src="../experiments/directions/lab.mjs"></script></html>

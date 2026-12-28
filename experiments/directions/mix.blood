@@ -1,0 +1,16 @@
+namespace mix
+
+// Blood checks arithmetic. Multiply in u64, then explicitly retain 32 bits.
+priv fn low(a: u32, b: u32) -> u32 {
+    ((a.to_u64() * b.to_u64()) & 0xffffffffu64).to_u32()
+}
+
+@export("mix32")
+pub fn mix32(a: u32, b: u32) -> u32 {
+    let x0 = a ^ low(b, 0x9e3779b1u32)
+    let x1 = x0 ^ (x0 >> 16u32)
+    let x2 = low(x1, 0x7feb352du32)
+    let x3 = x2 ^ (x2 >> 15u32)
+    let x4 = low(x3, 0x846ca68bu32)
+    x4 ^ (x4 >> 16u32)
+}

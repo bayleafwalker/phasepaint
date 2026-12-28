@@ -8,7 +8,7 @@ const path=require('node:path')
   const root=path.resolve(__dirname,'../..')
   if(!process.env.LIVE)await p.route('https://paint.test/**',r=>{
     const f=path.resolve(root,'.'+new URL(r.request().url()).pathname)
-    return f.startsWith(root+'/')?r.fulfill({path:f}):r.abort()
+    return f.startsWith(root+'/')?r.fulfill({path:f,...(f.endsWith('.mjs')?{contentType:'text/javascript'}:{})}):r.abort()
   })
   p.on('pageerror',console.error)
   p.on('console',m=>{if(m.type()==='error')console.error(m.text())})

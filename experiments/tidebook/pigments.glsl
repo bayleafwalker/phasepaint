@@ -1,5 +1,6 @@
 // The painted planes are always sampled in the same world coordinates,
 // including from a reflected ray. Nearest sampling preserves ink contours.
+uniform vec3 readers;
 uniform sampler2D islandPlate;
 uniform sampler2D pinePlate,wardenPlate;
 vec3 patina(vec3 rgb,float lamp,float flicker){
@@ -35,7 +36,12 @@ vec3 harbour(vec2 p,vec3 under){
             float room=floor((q.x+31.)/20.67);
             vec2 a=vec2(mod(q.x+31.,20.67)-10.3,27.+q.y*1.25);
             float mask=smoothstep(.26,.65,rgb.r);
-            if(abs(a.x)<9.7 && (room==row || (row==1. && room==2.)))c=mix(c,readingRoom(a,hash21(vec2(row,room)),c),mask*.89);
+            float present=mix(1.,readers[int(clamp(row,0.,2.))],night);
+            if(abs(a.x)<9.7 && (room==row || (row==1. && room==2.))){
+                if(row==1. && room==2.)present=1.;
+                c*=1.-mask*.37*(1.-present);
+                c=mix(c,readingRoom(a,hash21(vec2(row,room)),c),mask*.89*present);
+            }
         }
     }
     float haze=.07+fog*.67+rain*.14;

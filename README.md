@@ -8,6 +8,8 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [Twelve-month roadmap](ROADMAP.md) · [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/)
 
+[Play the phase studies](https://bayleafwalker.github.io/phasepaint/experiments/directions/) · [Measurements and reproduction](experiments/directions/)
+
 ## Try it
 
 [Plant a light in The Orchard of Tides](https://bayleafwalker.github.io/phasepaint/experiments/tidebook/) · [How the orchard remembers](experiments/tidebook/)

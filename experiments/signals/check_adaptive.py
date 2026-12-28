@@ -43,6 +43,16 @@ if __name__=='__main__':
         except ValueError:
             continue
         raise AssertionError('accepted invalid input')
+    # Random phase layout rules out a single spatial translation.
+    rng=np.random.default_rng(42)
+    shifts=rng.integers(0,96,size=(32,32))
+    trace=rng.integers(256,size=(96,3),dtype=np.uint8)
+    fine=trace[(np.arange(96)[:,None,None]+shifts)%96]
+    tuned,report,expected=compile_clip(fine,8,tile=32,curves=1,phases=96)
+    assert 'fine' in report['methods'],report
+    np.testing.assert_array_equal(expected,fine)
+    if args.player:
+        verify(args.player,tuned,expected,report['repeats'])
     # 81 regions sharing a single clock, with clipped final row and column.
     grid=np.broadcast_to(frames[:,0,32,None,None],(32,65,68,3))
     merged,stats,sample=compile_clip(grid,3.2,tile=8,curves=1)

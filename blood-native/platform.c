@@ -75,7 +75,15 @@ static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
         uint32_t kind = header[0], n = header[1];
         if (!n || n > capacity - used) return 0;
         uint32_t *out = buffer + used;
-        if (kind == 0 || kind == 5) { // verbatim or sorted addresses
+        if (kind == 6) { // Reuse a previous ramp and rotate its 384-entry step table.
+            uint32_t ref[2];
+            if (n <= 384 || gzread(input, ref, 8) != 8 || ref[1] >= 384 ||
+                ref[0] > used || n > used - ref[0]) return 0;
+            uint32_t *source = buffer + ref[0];
+            memcpy(out, source, (n - 384) * sizeof(*out));
+            for (size_t j = n - 384; j < n; j++)
+                out[j] = source[n - 384 + (j - (n - 384) + ref[1]) % 384];
+        } else if (kind == 0 || kind == 5) { // verbatim or sorted addresses
             if (gzread(input, out, 4*n) != (int)(4*n)) return 0;
             if (kind == 5) for (uint32_t i = 1; i < n; i++) {
                 if (!out[i] || out[i] > UINT32_MAX - out[i-1]) return 0;

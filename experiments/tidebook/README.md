@@ -33,7 +33,7 @@ The [Blood clock](time.blood) computes growth and bloom. The existing Phasepaint
 
 ## What the viewport costs
 
-The full address space would take 7,925,760,000 bytes as one RGBA8 raster. The 3440 × 1440 colour buffer takes 19,814,400 bytes. The four images total 2,538,434 bytes in the download and 25,165,784 decoded RGBA8 bytes. Those figures exclude browser copies and other GPU resources. The complete successful Blood load was about 2.61 MB before HTTP compression, compared with about 88 KB for the procedural edition. Download size stays constant with viewing time.
+The full address space would take 7,925,760,000 bytes as one RGBA8 raster. The 3440 × 1440 colour buffer takes 19,814,400 bytes. The four images total 2,538,434 bytes in the download and 25,165,784 decoded RGBA8 bytes. Those figures exclude browser copies and other GPU resources. The complete successful Blood load was about 2.61 MB before HTTP compression, compared with about 89 KB for the procedural edition. Download size stays constant with viewing time.
 
 One Chromium/ANGLE run on an RTX 3090 at 3440 × 1440, five warmup draws and thirty timed draws per case. Each sample includes uniforms, drawing and a blocking one-pixel readback. Values are median / p95 milliseconds.
 

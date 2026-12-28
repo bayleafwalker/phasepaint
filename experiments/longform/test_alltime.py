@@ -1,0 +1,54 @@
+"""Small exhaustive checks for the exact periodic maximum solver."""
+import itertools
+import math
+import unittest
+
+import numpy as np
+
+from alltime import all_time_maximum
+
+
+def brute(tables):
+    period = math.lcm(*(len(x) for x in tables)) if tables else 1
+    values = [sum(int(d[t % len(d)]) for d in tables) for t in range(period)]
+    best = max(values, default=0)
+    return best, values.index(best), period
+
+
+class ExactMaximumTests(unittest.TestCase):
+    def check(self, tables, limit=100):
+        got = all_time_maximum(tables, limit=limit, chunk_size=3)
+        expected, _, period = brute(tables)
+        self.assertEqual((got.changes, got.period), (expected, period))
+        self.assertEqual(got.changes, sum(int(d[got.tick % len(d)]) for d in tables))
+
+    def test_exhaustive_small_period_vectors(self):
+        # Includes coprime and shared-factor clocks, ties, zeros, and nonzero phases.
+        for periods in ((2, 3), (2, 4), (3, 6), (4, 6), (2, 3, 4)):
+            vectors = [tuple(itertools.product(range(2), repeat=p)) for p in periods]
+            for chosen in itertools.product(*vectors):
+                self.check([np.array(x, dtype=np.int64) for x in chosen])
+
+    def test_forces_generalized_crt_partition(self):
+        # Full period 30 exceeds limit; side periods 6 and 10 fit and share gcd 2.
+        tables = [np.array([0, 7, 0, 0, 2, 0], dtype=np.int64),
+                  np.array([4, 0, 3, 0, 0, 2, 0, 5, 0, 0], dtype=np.int64)]
+        self.check(tables, limit=10)
+
+    def test_three_shared_clock_partition(self):
+        tables = [np.array([0, 5, 1, 0]), np.array([2, 0, 4, 1, 0, 3]),
+                  np.array([0, 2, 0, 7, 1, 0, 4, 0])]
+        self.check(tables, limit=24)
+
+    def test_coprime_components_combine_by_crt(self):
+        tables = [np.array([0, 5, 1]), np.array([2, 0, 4, 1, 0])]
+        self.check(tables, limit=5)
+
+    def test_rejects_unbounded_unsplittable_component(self):
+        with self.assertRaisesRegex(ValueError, "no bounded two-side exact split found"):
+            all_time_maximum([np.ones(6, dtype=int), np.ones(10, dtype=int),
+                              np.ones(14, dtype=int)], limit=20)
+
+
+if __name__ == "__main__":
+    unittest.main()

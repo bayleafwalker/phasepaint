@@ -152,8 +152,14 @@ def main():
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--cove', action='store_true', help='reflection and cliff grass on demo.png')
     group.add_argument('--mask', type=Path, help='white marks the moving silhouette')
-    parser.add_argument('--ticks', type=int, nargs=6, default=DURATIONS)
+    parser.add_argument('--ticks', type=int, nargs=6, help='six exact periods, bypassing near-repeat search')
     args = parser.parse_args()
+    if args.ticks is None:
+        import sys
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'directions'))
+        from periods import search_within_three_percent
+        fast = search_within_three_percent(DURATIONS[:3])['periods']
+        args.ticks = fast + DURATIONS[3:]
     if any(not 1 <= t < 2**32 for t in args.ticks):
         parser.error('period outside 1..4294967295')
     rgb = read(args.plate, 'RGB')

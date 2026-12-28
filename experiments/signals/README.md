@@ -18,6 +18,10 @@ PP_PACK_DIR="$work" "$player"
 
 The first requested seconds are retimed to 384 ticks, or **32 seconds** in the regular player. Short inputs fail. Choose the endpoints yourself. No audio, seam repair or playback speed metadata is included. FFmpeg fits the picture into 172 × 72 with black padding. Each cell expands to a 10 × 10 square on the native plate. All reported errors use the **resampled** RGB input. Detail lost during resizing or retiming costs nothing in these scores.
 
+## Fine phase
+
+Use `--phases 96` or `--phases 384` on convert.py for travelling edges. The default is 16. The resolution must divide the trace length in steps of 16 and the product of curves and phases is capped at 16,384. The regional adaptive compiler accepts the same option and keeps the lower-cost candidate per region, subject to the native bank budget. Its phase count must divide `--frames`. The whole-clip compiler also accepts `--shared` for the experimental QFP2 transport. See [measurements](../directions/) before using it.
+
 ## Fit
 
 Each grid cell contributes a vector of 384 RGB samples. A native key chooses one of 1–256 learned curves and one of 16 circular shifts in multiples of 24 ticks. At tick `t`, bank `t % 24` supplies the substep and the low four key bits add to `floor(t / 24)` modulo 16. These are ordinary QFP2 tables. No player changes or training data are required.

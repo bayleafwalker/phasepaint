@@ -454,7 +454,7 @@ priv fn scene_number(s: str) -> u32 {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --frames N | --check | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     2
 }
 
@@ -498,6 +498,30 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         }
         std.sys.Stdio.eprintln("load $setup")
         for t in 0..PERIOD { std.sys.Stdio.eprintln("draw ${times[t]}") }
+        return 0
+    }
+    // Verify a transition supplied by the offline all-time solver. Check
+    // persistent composition, tile coverage and the exact visible change count.
+    if args.len() == 3 && args[0] == "--check" {
+        let tick = std.num.parse_u64(args[2]) ?? 0
+        if tick == 0 || tick >= 9007199254740992 { return usage() }
+        let prior = Vec.filled<u32>(SIZE, 0)
+        draw(mut source, mut prior, data, mut table, tick-1, false)
+        draw(mut source, mut pixels, data, mut table, tick, true)
+        let changes: u64 = 0
+        let tiles: u64 = 0
+        for row in 0..BANDS {
+            for col in 0..54 { tiles += (table[ACTIVE+row] >> col) & 1 }
+        }
+        for i in 0..SIZE {
+            if prior[i] != pixels[i] {
+                changes += 1
+                if ((table[ACTIVE+i/(WIDTH*24)] >> ((i%WIDTH)/32)) & 1) == 0 { return 1 }
+            }
+        }
+        draw(mut source, mut prior, data, mut table, tick, false)
+        if !std.slice.eq(prior,pixels) { return 1 }
+        std.sys.Stdio.eprintln("changed $changes tiles $tiles")
         return 0
     }
     if args.len() == 3 && (args[0] == "--dump" || args[0] == "--seek") {

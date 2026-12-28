@@ -53,3 +53,11 @@ For foliage, grass and broken reflections, try paired edge stencils from [Mark F
 4. Inspect both extremes, the neutral pose and the wrap at 1×. Check every pair changes together, no pixel is owned twice, the protected core stays intact and both directions occur. Freeze one side to prove the test catches a broken pair. Compare with the untouched still at viewing distance.
 
 See `experiments/longform/paint.py` for the static-background example and `check.py` for native controls. The 384-pose stock score and a QFP pack with CLKS differ. For CLKS, sample each track around its own period boundary and jump ahead by hours. The entire painting can legitimately differ after tick 384.
+
+## Choose a phase model by what moves
+
+Inspect still, quarter-cycle and wrap views in the actual player. For a translating edge, compare 16, 96 and 384 starting positions before increasing the curve count. Compare the packed bytes as well as error. The optional shared-ramp layout can be larger when grouped addresses compress poorly. For mixed motion, try a larger curve budget and check the temporal residual separately.
+
+For distant water or cloud interiors, use the [phase studies](../../experiments/directions/) to test a directional band on an eroded mask. Compare the best shifted correlation against zero and verify a stationary control. A shimmer can score as travel with a fixed contour. Use authored poses or displacement for breaking waves, articulated people and silhouettes crossing other materials. Inspect whole composition and close views for repeated figures, uniform canopy spacing and contact shadows. Check the same light in the water and sky.
+
+For a periodic palette-only pack establish final ownership before summing per-track changes. Inspect the predicted worst transition with the native player. Keep chance-driven details out of exact periodic claims. For a normal-lit painting, review the predicted normal map before baking. Treat emissive surfaces, water and painted highlights separately.
