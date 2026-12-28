@@ -1,6 +1,6 @@
 # TreeTuber · The willow at dusk
 
-[Play the portrait](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/) · [Transparent lower right](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&scale=.55&anchor=right) · [Dry cutout](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&water=0&fx=0)
+[Play the portrait](./index.html) · [Transparent lower right](./index.html?overlay=1&scale=.55&anchor=right) · [Dry cutout](./index.html?overlay=1&water=0&fx=0)
 
 This faceless avatar is a 384 × 288 original pixel painting. Run a static server from the repository root with `python3 -m http.server 8080 --bind 127.0.0.1` and open `http://127.0.0.1:8080/experiments/living/treetuber/`. No build step. The 72-second demo supplies a repeating choreography. Drag the tree or change a slider to take over. With the portrait focused, hold Space for voice, S for a smile, arrows for lean, or press L for falling leaves. Call a visitor by name to land a bird. Use Demo to return to automatic motion.
 
