@@ -1,0 +1,12 @@
+// Follow a mask from the studio. The painted luminance sets the base bank.
+priv fn key(x: u32, y: u32, rgba: u32, selected: bool) -> u32 {
+    if !selected { return STILL }
+    let bank = (rgba >> 12) & 15
+    bank*16 + (x/9+y/32)%16
+}
+priv fn ink(bank: u32, phase: u32) -> u32 {
+    let warmth = std.num.min(phase,16-phase)
+    let r = std.num.min(255u32,bank*13+warmth*10)
+    r | (r*3/4 << 8) | (r/3 << 16)
+}
+priv fn step(tick: u32) -> u32 { ((tick+3)/6)%16 }

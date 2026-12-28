@@ -40,3 +40,5 @@ node blood-native/pack.cjs --check
 If a desired change makes a pack stale, regenerate with `node blood-native/pack.cjs` and verify again. Include the intended files in the Nix source before running `bash blood-native/check.sh`. See `blood-native/README.md` for contact sheets and the edge scanner. Browser parity cannot detect a mistake shared by all hosts. Report visual checks and tested limits separately.
 
 Provide pause, respect reduced motion, suspend hidden work and keep noisy stress patterns opt-in and bounded. Review [W3C motion controls](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) and [flash thresholds](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) before shipping intense effects. Frame rate alone cannot establish flash safety.
+
+For a custom pack run `nix run .#review -- --pack painting.qfp.gz`. Check the wrap and direct seeks. A null parity result means there was no independent reference. Use studio/README.md to compare an editable selection with connected colour regions before trusting a model mask.

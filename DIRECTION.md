@@ -1,6 +1,6 @@
 # A portable painting and its playback contract
 
-The next product test is an independent author adding a second painting to the browser and native player without changing either host, the tests or the build logic. Today the starter has one named plate. The Night Mail uses a separate shader. Neither demonstrates a general authoring format yet.
+The next product test is an independent author adding a second painting to the browser and native player without changing either host, the tests or the build logic. The [Blood author](author/) now builds single-track packs for both players and the [album experiment](format/album.py) tests shared tiles. The Night Mail uses a separate shader. Neither demonstrates a general authoring format yet.
 
 ## Priorities
 
@@ -19,4 +19,4 @@ The next product test is an independent author adding a second painting to the b
 | [RAFT](https://github.com/princeton-vl/RAFT) | Dense flow hypotheses for finding motion discontinuities. Cross-check forward and backward estimates. | Compare with exact authored offsets. A colour change can masquerade as motion. Avoid automatic pixel warps. |
 | [LPIPS](https://github.com/richzhang/PerceptualSimilarity) or a compact ranking model | Shortlist surprising crops for review alongside exact edge, timing and mask failures. | Blind pairwise review of withheld art. Reject if artists miss more defects or lose deliberate accents. |
 
-These are proposed offline experiments. No model is included or required by the player. Keep weights and dataset permissions separate from the painting licence. Start with one region and one control. Measure human correction minutes and missed defects on unseen scenes before expanding the pipeline.
+The [offline studio](studio/) runs these four methods on a lighthouse fixture. No model is included or required by the player. Keep weights and dataset permissions separate from the painting licence. Start with one region and one control. Measure human correction minutes and missed defects on unseen scenes before expanding the pipeline.

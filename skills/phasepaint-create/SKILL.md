@@ -30,3 +30,5 @@ Record subject, visible bounds, pivot, protected sample, occluder, clock and ref
 For Phasepaint, use a copy or intended scene target when trying a new plate. Confirm its dimensions and opacity, then call `compile` on it. The starter loads only `scenes[0]` and has a single score. Adding a catalog row alone will not switch either host. A selector returning no hits or producing too many banks can fail even on a valid PNG. End with a viewable still or scene, the editable source and a short description of the grid and motion plan.
 
 For examples of converting colour bands into apparent motion see [Canvas Cycle](https://www.effectgames.com/demos/canvascycle/). For bounded GPU allocation and readback tradeoffs see [MDN WebGL best practices](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices).
+
+For a single palette track, copy author/tide.blood and run `nix run .#paint -- check score.blood`. Follow author/README.md for the mask contract and pack build. Keep the score trusted because build executes it.

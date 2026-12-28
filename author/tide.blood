@@ -1,0 +1,17 @@
+// An evening tide. The low byte of a plate word is red.
+priv fn key(x: u32, y: u32, rgba: u32, selected: bool) -> u32 {
+    if !selected { return STILL }
+    let g = (rgba >> 8) & 255
+    let r = rgba & 255
+    if y < 358 || g <= r+15 || g < 54 { return STILL }
+    let bank = g / 16
+    bank*16 + (15-((y/2+x/27)%16))
+}
+
+priv fn ink(bank: u32, phase: u32) -> u32 {
+    let crest = std.num.min(phase, 16-phase)
+    let g = std.num.min(255u32, bank*14+crest*6)
+    (g/3+crest*4) | (g << 8) | ((g*3/4+36) << 16)
+}
+
+priv fn step(tick: u32) -> u32 { (tick/3)%16 }

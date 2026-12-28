@@ -20,3 +20,5 @@ Nix builds the Blood renderer, a C pixel scanner, the reference executable and t
 4. Use a passing prior directory for baseline comparison. Frame CRCs flag changed ticks over the whole scene and check selected fresh seeks against the streamed poses. They can collide. The comparison against the reference checks every byte independently. A change relative to a baseline prompts inspection. It does not itself fail a review.
 
 The review fails on a bad stream, renderer mismatch, failed seek or scene check, entirely still loop, a high-contrast edge at least 96 pixels long or a wrap change greater than four times the mean. The last two thresholds are heuristics. Inspect a failure before changing the art. No metric judges the final aesthetic or verifies scanout. Check the actual window for pacing and keep the WebGL panorama on its separate hardware tests.
+
+Review a custom gzip with `nix run .#review -- --pack painting.qfp.gz`. The native player checks incremental replay and movement. Custom packs skip lighthouse events and independent reference checks, so parity is null.

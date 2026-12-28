@@ -1,0 +1,80 @@
+"""Small offline regression set. Pass --player to exercise the compiled art."""
+import argparse
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+import numpy as np
+from PIL import Image
+
+from review import ROOT, BOX, W, H, POINTS, audit, connected, edited, export, frames
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--player', type=Path)
+parser.add_argument('--report', type=Path)
+args = parser.parse_args() if __name__ == '__main__' else parser.parse_args([])
+
+
+class Review(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rgb = np.array(Image.open(ROOT/'demo.png').convert('RGB'))
+        cls.mask = connected(cls.rgb, BOX, POINTS, 60)
+
+    def test_components(self):
+        one = connected(self.rgb, BOX, POINTS[:1], 60)
+        self.assertLess(one.sum(), self.mask.sum())
+        self.assertEqual(self.mask.sum(), 1217)
+        self.assertFalse(self.mask[93,1470])
+        self.assertTrue(np.array_equal(connected(self.rgb, BOX, POINTS[:1], 60, self.mask), self.mask))
+        with self.assertRaisesRegex(ValueError,'outside box'):
+            connected(self.rgb, BOX, [(0,0)], 60)
+        with self.assertRaisesRegex(ValueError,'invalid box'):
+            connected(self.rgb, [-1,0,10,10], [(1,1)], 60)
+
+    def test_edit(self):
+        with TemporaryDirectory() as tmp:
+            file = Path(tmp)/'mask.png'
+            export(self.mask, file)
+            self.assertTrue(np.array_equal(edited(file), self.mask))
+            for bad in [Image.new('L',(H,W)), Image.new('RGB',(W,H)), Image.new('L',(W,H),128)]:
+                bad.save(file)
+                with self.assertRaises(ValueError):
+                    edited(file)
+
+    @unittest.skipUnless(args.player, 'requires --player')
+    def test_native(self):
+        video = np.stack(list(frames(args.player)))
+        def findings(data, mask=self.mask):
+            return ' '.join(x['action'] for x in audit(self.rgb,data,mask)[1])
+        self.assertEqual(findings(video), '')
+        self.assertIn('unmasked', findings(video, np.roll(self.mask,1,axis=1)))
+        self.assertIn('direction', findings(video[[0,7,6,5,4,3,2,1,8,9]]))
+        video[2,90,1470] ^= 255
+        video[:,528:,500:692] = video[0,528:,500:692]
+        broken = findings(video)
+        self.assertIn('frozen surf',broken)
+        self.assertIn('mullion',broken)
+
+    @unittest.skipUnless(args.report, 'requires --report')
+    def test_model_controls(self):
+        report = json.loads(args.report.read_text())
+        self.assertFalse(report['findings'])
+        def calibration():
+            self.assertAlmostEqual(report['cotracker']['control_4px_right_estimate'],4,delta=1)
+            flow = report['raft']['regions']
+            self.assertAlmostEqual(flow['right_4px']['median_dx'],4,delta=1)
+            self.assertLess(flow['identical']['p95_px'],1)
+            scores = report['lpips']['ranking']
+            self.assertEqual(len([s for s in scores if s['tick']==0 and abs(s['lpips'])<1e-6]),3)
+            self.assertGreater(scores[0]['lpips'],0)
+            self.assertEqual(report['iou_to_sampled_glass']['snapped'],1)
+        calibration()
+        report['raft']['regions']['right_4px']['median_dx'] = -4
+        with self.assertRaises(AssertionError):
+            calibration()
+
+
+if __name__ == '__main__':
+    unittest.main(argv=['test_review.py'])

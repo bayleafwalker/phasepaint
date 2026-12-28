@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasepaint · Pack player</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d101c;color:#ffe5a7;display:grid;place-items:center;min-height:100dvh;font:15px system-ui}
+canvas{display:block;width:min(100vw,238.89dvh);height:auto;image-rendering:pixelated}
+nav{display:flex;flex-wrap:wrap;gap:.5em;position:fixed;top:.8em;left:.8em}
+button,label,output{border:1px solid #afa07777;border-radius:4px;padding:.52em .85em;background:#111426e8;color:inherit;font:inherit}
+button,label{cursor:pointer}button:focus-visible,label:focus-within{outline:2px solid gold}
+input{position:absolute;width:1px;height:1px;opacity:0}
+output{position:fixed;bottom:1rem;font:14px monospace;max-width:95vw}
+</style>
+<main></main>
+<nav><button id="play" disabled>Play</button><button id="swap" disabled>GPU</button>
+<label>Open QFP<input type="file" accept=".gz,.qfp.gz"></label></nav>
+<output aria-live="off">Loading Blood…</output>
+<script src="runtime.js"></script>
+<script>
+const main=document.querySelector('main'),note=document.querySelector('output')
+const play=document.querySelector('#play'),swap=document.querySelector('#swap')
+const reduced=matchMedia('(prefers-reduced-motion: reduce)')
+let paused=reduced.matches,gpu=new URLSearchParams(location.search).has('gpu')
+let timer,tick=0,source,active,generation=0
+function schedule(){
+  clearInterval(timer)
+  play.textContent=paused?'Play':'Pause'
+  if(!active)return
+  let mark=performance.now(),count=0,duration=0
+  note.textContent=active.name+' · '+(paused?'paused':'1720 × 720')
+  if(!paused&&!document.hidden)timer=setInterval(()=>{
+    const start=performance.now()
+    tick=(tick+1)%384
+    active.draw(tick)
+    const end=performance.now()
+    duration+=end-start;count++
+    if(end-mark>1000){
+      note.textContent=active.name+' · '+(1000*count/(end-mark)).toFixed(1)+' draws/s · '+(duration/count).toFixed(2)+' ms submit'
+      count=duration=0;mark=end
+    }
+  },1000/12)
+}
+async function load(file,accelerated){
+  const revision=++generation
+  clearInterval(timer)
+  play.disabled=swap.disabled=true
+  try{
+    const c=document.createElement('canvas')
+    c.width=1720;c.height=720
+    c.ariaLabel='Animated palette painting'
+    const next=await painting(await file,c,accelerated)
+    if(revision!==generation)return
+    next.draw(tick)
+    active?.gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    main.replaceChildren(c)
+    source=await file;active=next;gpu=!!next.gl
+    swap.textContent=gpu?'CPU':'GPU'
+    c.onwebglcontextlost=()=>{if(main.contains(c))load(source,false)}
+    schedule()
+    if(accelerated&&!gpu)note.textContent='Using CPU for this pack or device'
+  }catch(error){
+    if(revision!==generation)return
+    schedule()
+    note.textContent=error.message
+  }finally{if(revision===generation)play.disabled=swap.disabled=!active}
+}
+play.onclick=()=>{paused=!paused;schedule()}
+swap.onclick=()=>load(source,!gpu)
+document.querySelector('input').onchange=e=>{if(e.target.files[0])load(e.target.files[0],gpu)}
+document.addEventListener('visibilitychange',schedule)
+reduced.onchange=()=>{paused=reduced.matches;schedule()}
+load(fetch('../blood-native/packs/demo.qfp.gz').then(r=>r.blob()),gpu)
+</script></html>

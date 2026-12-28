@@ -1,0 +1,9 @@
+Package {
+  name: "paint"
+  entry: "paint.main"
+  caps: []
+  ffi: Ffi {
+    symbols: ["paint_*"]
+    common: Link { c_sources: ["io.c"] }
+  }
+}

@@ -25,6 +25,7 @@ let
   '';
 in pkgs.stdenv.mkDerivation {
   pname = "phasepaint-blood";
+  passthru.compiler = compiler;
   version = "0.1.0";
   src = pkgs.lib.fileset.toSource {
     root = ./.;

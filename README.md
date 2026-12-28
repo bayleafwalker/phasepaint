@@ -10,6 +10,10 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [Play The Passing Light](https://bayleafwalker.github.io/phasepaint/) · [Explore The Night Mail](https://bayleafwalker.github.io/phasepaint/experiments/giga/) · [Follow the train](https://bayleafwalker.github.io/phasepaint/experiments/giga/?tour=train) · [Watch the town](https://bayleafwalker.github.io/phasepaint/experiments/giga/?tour=town)
 
+[Open a QFP painting in the browser](https://bayleafwalker.github.io/phasepaint/web/?gpu) · [Author in Blood](author/) · [Compare native and browser draws](web/)
+
+The [offline studio](studio/) produces editable masks and checks motion. Two research examples [convert a short clip into palette tracks](experiments/signals/) and [predict connected motion](experiments/predict/). Playback needs no model.
+
 The [panorama](experiments/giga/) draws a 68,800 × 28,800 world through a WebGL2 viewport. Press S for stats and optional ten-second stress runs. The [offscreen lab](experiments/limits/) compares CPU and GPU rendering of seeded static. On the lighthouse demo S or F3 shows draw FPS and timing. None of these counters measures physical scanout.
 
 On x86-64 Linux, from a Wayland session with Nix flakes enabled, run

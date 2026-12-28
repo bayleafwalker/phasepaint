@@ -1,6 +1,8 @@
 """One bounded review of a compiled native scene. No JS or window required."""
 import argparse
 import hashlib
+import os
+import shutil
 import json
 from pathlib import Path
 import struct
@@ -13,11 +15,21 @@ W, H, PERIOD = 1720, 720, 384
 blood, reference, scanner, default = sys.argv[1:5]
 parser = argparse.ArgumentParser(prog="review")
 parser.add_argument("scene", nargs="?", default=default)
+parser.add_argument("--pack", type=Path, help="custom QFP gzip, no lighthouse or reference assumptions")
 parser.add_argument("--out", type=Path)
 parser.add_argument("--crop", type=int, nargs=4, metavar=("X", "Y", "W", "H"))
 parser.add_argument("--baseline", type=Path, help="previous review directory")
 parser.add_argument("--inject-fault", action="store_true")
 args = parser.parse_args(sys.argv[5:])
+os.environ.pop("PP_PACK_DIR",None)
+if args.pack:
+    if args.scene!="demo" or not args.pack.is_file() or args.pack.stat().st_size>35*1024*1024:
+        parser.error("expected a local QFP gzip for the demo slot")
+    custom=tempfile.TemporaryDirectory(prefix="paint-review-")
+    target=Path(custom.name)/"demo.qfp.gz"
+    shutil.copyfile(args.pack,target)
+    os.environ["PP_PACK_DIR"]=custom.name
+    sp.run([blood,"--check"],check=True)
 if args.crop:
     x,y,w,h = args.crop
     if not (0 <= x < x+w <= W and 0 <= y < y+h <= H):
@@ -68,7 +80,7 @@ report.update(scene=args.scene,renderer=blood,reference=reference,crop=rect,
 frames = {}
 seek_errors = []
 extra = set()
-if args.scene == "demo":
+if not args.pack and args.scene == "demo":
     extra = {72,78,84,48,0}
     panes = {}
 for t in sorted(set(ticks)|extra):
@@ -95,7 +107,7 @@ for row,label in enumerate(["wrap","edge","peak"]):
         (b"".join(frames[t][j] for t in seq[i:i+cols])
          for i in range(0,6,cols) for j in range(h)))
 report["seekErrors"] = seek_errors
-if args.scene=="demo":
+if not args.pack and args.scene=="demo":
     def sweep(samples):
         return max(samples[48])<110 and all(
             row[i]>200 and row[i]>max(row[:i]+row[i+1:])+8
@@ -107,18 +119,22 @@ if args.scene=="demo":
     report["paneSamples"]=panes
 else:
     report["events"] = {}
+if args.pack:
+    report.update(scene="custom",reference=None,packSHA256=hashlib.sha256(target.read_bytes()).hexdigest())
 if args.baseline:
     old=json.loads((args.baseline/"report.json").read_text())
-    if old["scene"]!=args.scene or not old["passed"]:
+    if old["scene"]!=report["scene"] or not old["passed"]:
         parser.error("baseline must be a passing review of the same scene")
     report["baseline"] = dict(path=str(args.baseline.resolve()),
         activeDelta=report["active"]-old["active"],
         isolatedDelta=report["isolated"]-old["isolated"],
         edgeDelta=edge["length"]-old["edge"]["length"],
         changedTicks=[t for t,v in enumerate(report["frameCRC32"]) if v!=old["frameCRC32"][t]])
-comparison, status = stream(reference,"--compare",args.scene)
-report.update(parity=not(status or comparison.returncode),motion=scan.returncode==0)
-report["passed"] = report["parity"] and report["motion"] and not seek_errors and all(report["events"].values())
+report.update(parity=None,motion=scan.returncode==0)
+if not args.pack:
+    comparison, status = stream(reference,"--compare",args.scene)
+    report["parity"]=not(status or comparison.returncode)
+report["passed"] = report["parity"] is not False and report["motion"] and not seek_errors and all(report["events"].values())
 (out/"report.json").write_text(json.dumps(report,indent=2)+"\n")
 print(json.dumps({k:v for k,v in report.items() if k not in ("rgbSteps","hashes","frameCRC32")}))
 sys.exit(0 if report["passed"] else 1)

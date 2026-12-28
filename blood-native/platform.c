@@ -11,6 +11,51 @@ static SDL_Texture *texture;
 static const char *names[] = {"demo"};
 static const char *titles[] = {"The Passing Light"};
 
+// The texture persists across presents. Changes are relative to the preceding
+// pose only. Losing the texture, loading a pack or seeking invalidates it.
+enum { WIDTH = 1720, HEIGHT = 720, BANDS = 30, MAX_RECTS = 24 };
+static uint64_t uploaded = UINT64_MAX;
+static bool force_full, report;
+static uint64_t upload_bytes, upload_calls, upload_ns;
+
+static bool transfer(const uint32_t *pixels, SDL_Rect *rect) {
+    if (rect) pixels += rect->y * WIDTH + rect->x;
+    if (!SDL_UpdateTexture(texture, rect, pixels, WIDTH*4)) return false;
+    upload_bytes += rect ? 4*rect->w*rect->h : 4*WIDTH*HEIGHT;
+    upload_calls++;
+    return true;
+}
+
+static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick) {
+    if (force_full || uploaded == UINT64_MAX) return transfer(pixels,NULL);
+    if (uploaded == tick) return true;
+    if ((uploaded+1)%384 != tick) return transfer(pixels,NULL);
+
+    // Combine neighbouring bands vertically and adjacent tiles horizontally.
+    // Decide before issuing any calls, so fallback never transfers twice.
+    SDL_Rect rects[MAX_RECTS];
+    int count = 0, area = 0;
+    for (int row = 0; row < BANDS;) {
+        uint64_t bits = damage[row];
+        int first = row++;
+        if (!bits) continue;
+        while (row < BANDS && damage[row]) bits |= damage[row++];
+        for (int col = 0; bits; ) {
+            if (count == MAX_RECTS || bits >> 54) return transfer(pixels,NULL);
+            while (!(bits & 1)) { bits >>= 1; col++; }
+            int x = col*32;
+            while (bits & 1) { bits >>= 1; col++; }
+            SDL_Rect r = {x, first*24, SDL_min(col*32, WIDTH)-x, (row-first)*24};
+            area += r.w*r.h;
+            if (area >= WIDTH*HEIGHT*4/5) return transfer(pixels,NULL);
+            rects[count++] = r;
+        }
+    }
+    for (int i = 0; i < count; i++)
+        if (!transfer(pixels,&rects[i])) return false;
+    return true;
+}
+
 // QFP2 is a reversible transport filter. Blood still validates every
 // reconstructed QFP1 table. No block can allocate or seek outside the slab.
 static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
@@ -71,6 +116,7 @@ uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     gzerror(input, &status);
     int ok = words && end == -1 && status == Z_OK && gzeof(input) && !gzdirect(input);
     if (gzclose(input) != Z_OK || !ok) return 0;
+    uploaded = UINT64_MAX;
     if (window) SDL_SetWindowTitle(window, titles[scene]);
     return words;
 }
@@ -84,6 +130,7 @@ uint32_t pp_eof(void) { return fgetc(stdin) == EOF && !ferror(stdin); }
 uint64_t pp_now(void) { return SDL_GetTicksNS(); }
 
 static int new_texture(void) {
+    uploaded = UINT64_MAX;
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, 1720, 720);
     return texture && SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST)
         && SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
@@ -91,6 +138,8 @@ static int new_texture(void) {
 
 uint32_t pp_open(void) {
     if (!SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland") || !SDL_Init(SDL_INIT_VIDEO)) goto error;
+    force_full = SDL_getenv("PP_FULL_UPLOAD") != NULL;
+    report = SDL_getenv("PP_UPLOAD_REPORT") != NULL;
     window = SDL_CreateWindow("Phasepaint", 1290, 540,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window) goto error;
@@ -105,6 +154,8 @@ error:
 }
 
 void pp_close(void) {
+    if (report) fprintf(stderr, "upload_calls %llu bytes %llu ns %llu\n",
+        (unsigned long long)upload_calls, (unsigned long long)upload_bytes, (unsigned long long)upload_ns);
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
     SDL_DestroyWindow(window);
@@ -162,10 +213,18 @@ static bool overlay(uint64_t tick, uint64_t hz) {
         && SDL_SetRenderScale(renderer, 1, 1);
 }
 
-uint32_t pp_present(const uint32_t *pixels, size_t n, uint64_t start, uint64_t tick, uint64_t hz) {
+uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, size_t bands, uint64_t start, uint64_t tick, uint64_t hz) {
     uint64_t submitted = start ? SDL_GetTicksNS() : 0;
-    if (n == 1720 * 720 && SDL_UpdateTexture(texture,NULL,pixels,1720*4)
-        && SDL_RenderClear(renderer) && SDL_RenderTexture(renderer, texture, NULL, NULL)
+    uint64_t before = report ? SDL_GetTicksNS() : 0;
+    if (n == WIDTH*HEIGHT && bands == BANDS && tick < 384 && upload(pixels,damage,tick)) {
+        if (report) upload_ns += SDL_GetTicksNS() - before;
+        uploaded = tick;
+    } else {
+        uploaded = UINT64_MAX;
+        return 0;
+    }
+    if (SDL_RenderClear(renderer)
+        && SDL_RenderTexture(renderer, texture, NULL, NULL)
         && (!start || overlay(tick, hz)) && SDL_RenderPresent(renderer)) {
         if (start && hz) sample(start, submitted, SDL_GetTicksNS());
         return 1;

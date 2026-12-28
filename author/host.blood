@@ -1,0 +1,63 @@
+namespace paint
+
+extern service Pipe {
+    fn read(mut words: [u32]) -> u32 = "paint_read";
+    fn emit(words: [u32]) -> u32 = "paint_emit";
+}
+
+priv const AREA: u64 = 1238400
+priv const STILL: u32 = 4096
+
+// Input is an opaque plate followed by one mask word per pixel.
+// Construct the same bounded scatter tables the player reads.
+priv fn encode() -> u8 needs { Pipe } {
+    let source = Vec.filled<u32>(AREA*2, 0)
+    if Pipe.read(mut source) == 0 { return 2 }
+    let count: u64 = 0
+    let banks: u64 = 0
+    for i in 0..AREA {
+        let k = key((i%1720).to_u32(), (i/1720).to_u32(), source[i], source[i+AREA] != 0)
+        if k > STILL { return 3 }
+        source[i+AREA] = k
+        if k != STILL {
+            count += 1
+            banks = std.num.max(banks, (k/16).to_u64()+1)
+        }
+    }
+    if count == 0 { return 4 }
+    let ramp = 9+AREA+2*count
+    let clock = ramp+16*banks
+    let pack = Vec.filled<u32>(clock+768, 0)
+    pack[0] = 0x31504651
+    pack[1] = 1720
+    pack[2] = 720
+    pack[3] = 384
+    pack[4] = 1
+    pack[6+AREA] = count.to_u32()
+    pack[7+AREA] = (16*banks).to_u32()
+    pack[8+AREA] = 1
+    let next = 9+AREA
+    for i in 0..AREA {
+        pack[6+i] = source[i]
+        let k = source[AREA+i]
+        if k != STILL {
+            pack[next] = i.to_u32()
+            pack[next+count] = k
+            next += 1
+        }
+    }
+    for i in 0..16*banks {
+        pack[ramp+i] = ink((i/16).to_u32(),(i%16).to_u32()) | 0xff000000
+    }
+    for t in 0..384 {
+        let phase = step(t.to_u32())
+        if phase >= 16 { return 5 }
+        pack[clock+t] = phase
+    }
+    if Pipe.emit(pack) == 0 { return 6 }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { Pipe } { encode() }
+}

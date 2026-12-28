@@ -1,0 +1,65 @@
+// Expose the native compositor and a palette-only dense GPU plan.
+// All slices live in the host's disjoint arena, with one validated pack per instance.
+@export("layout")
+pub fn layout() -> u32 { TABLE.to_u32() }
+
+@export("prepare")
+pub fn prepare(data: [u32], mut table: [u64], mut source: [u32]) -> u32 {
+    if source.len() != SIZE || !index_pack(data, data.len(), mut table) { return 0 }
+    for i in 0..SIZE { source[i] = data[6+i] }
+    if data[5] > 0 { 1 } else { 2 }
+}
+
+@export("frame")
+pub fn frame(mut source: [u32], mut pixels: [u32], data: [u32], table: [u64], tick: u32, advance: u32) {
+    draw(mut source, mut pixels, data, table, tick.to_u64()%PERIOD, advance == 1)
+}
+
+@export("atlas")
+pub fn atlas(data: [u32], table: [u64], mut keys: [u32], mut paths: [u32]) -> u32 {
+    for i in 0..SIZE { keys[i] = 0xffffffff; paths[i] = 0 }
+    let at = 6+SIZE
+    for track in 0..data[4].to_u64() {
+        let n = data[at].to_u64()
+        for i in 0..n {
+            keys[data[at+3+i].to_u64()] = track.to_u32()*4096+data[at+3+n+i]
+        }
+        at += 3+2*n+data[at+1].to_u64()*data[at+2].to_u64()+PERIOD
+    }
+    let field = table[128+PERIOD]
+    if field == 0 { return 0 }
+    let count = data[field+1].to_u64()
+    let span = field+3+PERIOD*count
+    for _ in 0..data[field+2].to_u64() {
+        let start = data[span].to_u64()
+        for i in start..start+data[span+1].to_u64() {
+            if paths[i] != 0 { return 0xffffffff }
+            paths[i] = data[span+2]+1
+        }
+        span += 3
+    }
+    count.to_u32()
+}
+
+@export("inks")
+pub fn inks(data: [u32], table: [u64], mut colors: [u32], tick: u32) {
+    let t = tick.to_u64()%PERIOD
+    let at = 6+SIZE
+    for track in 0..data[4].to_u64() {
+        let words = data[at+1].to_u64()
+        let ramp = at+3+data[at].to_u64()*2
+        let steps = ramp+words*data[at+2].to_u64()
+        let phase = data[steps+t].to_u64()
+        let bank = ramp+(phase/16)*words
+        for i in 0..words {
+            colors[track*4096+i] = data[bank+(i/16)*16+(i+phase)%16]
+        }
+        at = steps+PERIOD
+    }
+    let field = table[128+PERIOD]
+    if field != 0 {
+        for g in 0..data[field+1].to_u64() {
+            colors[data[4].to_u64()*4096+1+g] = data[field+3+g*PERIOD+t]
+        }
+    }
+}

@@ -96,6 +96,10 @@ def cases():
     shift = words(0x5446494c,1,1) + words(0)*(N-1)
     yield "late negative source", VALID + shift + words(0xffffffff,0,1,0)
     yield "late positive source", VALID + shift + words(1,W*H-1,1,0)
+    yield "destination crosses row", VALID + shift + words(0,W-1,2,0)
+    yield "left edge wrap", VALID + shift + words(0xffffffff,W,1,0)
+    yield "right edge wrap", VALID + shift + words(1,W-1,1,0)
+    yield "diagonal edge wrap", VALID + shift + words(W-1,W,1,0)
     yield "empty span", VALID + shift + words(0,0,0,0)
     yield "absent trajectory", VALID + shift + words(0,0,1,1)
     yield "too many trajectories", VALID + words(0x5446494c,4097,0)
@@ -155,6 +159,23 @@ def main(binary):
         path.write_bytes(gzip.compress(COMPACT, compresslevel=1))
         if run("QFP2 control", 0, "--dump", "demo", "0") != got:
             raise AssertionError("QFP2 changed the frame")
+        # A clipped sprite disappears, a moving span returns to the
+        # resting position and an unchanged later track wins an overlap.
+        later = words(1,16,1,0,0) + words(0xFF334455)*16 + words(0)*N
+        moving = PATCH[:-4*N] + words(1,2) + words(2)*(N-2)
+        lift = words(0x5446494C,1,1) + words(W+1) + words(0)*(N-1) + words(W,1,0)
+        plate = BASE[:4*(2*W+1)] + words(0xFFABCDEF) + BASE[4*(2*W+2):]
+        fixture = (words(0x31504651,W,H,N,2,1) + plate + moving + later
+                   + SPRITE + COMMAND + END + lift)
+        path.write_bytes(gzip.compress(fixture,compresslevel=1))
+        first = run("sparse cold pose",0,"--dump","demo","0")
+        second = run("sparse second pose",0,"--dump","demo","1")
+        if first[4*W:4*W+4] != words(0xFFABCDEF) or second != words(0xFF334455)+plate[4:]:
+            raise AssertionError("incorrect sparse control")
+        result = subprocess.run([exe,"--compare","demo"],input=first+second,env=env,
+                                capture_output=True,timeout=10)
+        if result.returncode!=1 or b"Reference mismatch at tick 2" not in result.stderr:
+            raise AssertionError("sequential overlap, old sprite or resting span mismatch")
         for reverse in [False, True]:
             blob, expected = overlap(reverse)
             path.write_bytes(gzip.compress(blob, compresslevel=1))

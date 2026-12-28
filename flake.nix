@@ -41,6 +41,7 @@
       };
     in {
       packages.${system} = {
+        paint = import ./author { inherit pkgs; player = self.packages.${system}.blood; };
         review = import ./assurance/review.nix {
           inherit pkgs; blood = self.packages.${system}.blood; reference = player; scene = "demo";
         };
