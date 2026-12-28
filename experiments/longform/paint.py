@@ -86,7 +86,14 @@ def lights(rgb, free, periods):
         if rank >= 4:
             ink = [22, 24, 81]
         levels = ndimage.distance_transform_edt(region)[y, x].clip(1, 4).astype(int)-1
-        phase = ((y//4*7+x//96) % 16) if rank < 2 else np.zeros(len(x), int)
+        # Never cut a continuous highlight into rectangular clock regions.
+        phase = np.zeros(len(x), int)
+        if rank < 2:
+            shapes, _ = ndimage.label(region)
+            ids = shapes[y,x]
+            phase = ids*7 % 16
+            # Keep large connected masses quiet while small flecks glitter.
+            levels[np.bincount(ids)[ids] > 2048] = 0
         # 24 banks interleave the 16 phase offsets into 384 samples.
         t = np.arange(24)[:, None] + np.arange(16)[None, :]*24
         pulse = np.sin(np.pi*t/384)**(8 if rank < 2 else 2)
@@ -95,7 +102,13 @@ def lights(rgb, free, periods):
         strength = [64, 46, 26, 22, 52, 60][rank]
         ramp[..., 3] = np.rint(pulse[:, None, :]*np.arange(1,5)[None,:,None]*strength/4)
         ticks = np.arange(384)
-        yield pos, 16*levels+phase, ramp, (ticks%24)*16+ticks//24, periods[rank]
+        steps = (ticks%24)*16+ticks//24
+        if not phase.any():
+            # Reuse equivalent steps so held light needs no redraw.
+            alpha = ramp[steps//16,:,steps%16,3]
+            _, first, inverse = np.unique(alpha, axis=0, return_index=True, return_inverse=True)
+            steps = steps[first[inverse.ravel()]]
+        yield pos, 16*levels+phase, ramp, steps, periods[rank]
 
 
 def pack(rgb, tracks):

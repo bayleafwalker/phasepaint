@@ -1,6 +1,6 @@
 # One painting, seven clocks
 
-[Play the lighthouse study](https://bayleafwalker.github.io/phasepaint/web/?long&gpu). Pause and use **Skip 1 hour** a few times. The distant sky changes while short reflections keep their own rhythm. This variation on *The Passing Light* uses the original plate with a new score. It occupies 915,989 bytes whether playback lasts ten minutes or ten days. The clocks repeat, and their combined period can be much longer than any individual cycle. This does not imply a unique image on every tick.
+[Play the lighthouse study](https://bayleafwalker.github.io/phasepaint/web/?long&gpu). Pause and use **Skip 1 hour** a few times. The distant sky changes while short reflections keep their own rhythm. This variation on *The Passing Light* uses the original plate with a new score. It occupies 890,875 bytes whether playback lasts ten minutes or ten days. The clocks repeat, and their combined period can be much longer than any individual cycle. This does not imply a unique image on every tick.
 
 From the Phasepaint root on x86-64 Linux, use the bundled score directly.
 
@@ -21,7 +21,7 @@ python3 experiments/longform/paint.py demo.png "$work/demo.qfp.gz" --cove
 PP_PACK_DIR="$work" "$PLAYER"
 ```
 
-Omit `--cove` for automatic lighting on another painting. A deterministic k-means fit groups colours on a sample and assigns every pixel. Distance to the region boundary softens the effect. Handwritten rules assign tint, pulse and period by brightness rank. Use `--ticks 96 156 372 913 43200 1036800` to change those periods, in ticks at 12 Hz. This method can group unrelated objects. It proposes illumination and cannot infer a plausible story or hidden geometry.
+Omit `--cove` for automatic lighting on another painting. A deterministic k-means fit groups colours on a sample and assigns every pixel. Distance to the region boundary softens the effect. Each connected highlight receives a single phase, so the sun stays intact. A regression check caught a stripe across the sun at tick zero with the earlier row-based assignment. Equivalent palette steps share a key so a held light can skip a redraw. Handwritten rules assign tint, pulse and period by brightness rank. Use `--ticks 96 156 372 913 43200 1036800` to change those periods, in ticks at 12 Hz. This method can group unrelated objects. It proposes illumination and cannot infer a plausible story or hidden geometry.
 
 Supply `--mask silhouette.png` instead for paired edge motion plus automated light. White identifies the subject. Each eligible run reserves two inside and two outside addresses. One pair exchanges local subject and background colours on a right beat and the other on a left beat. Both rest between beats. A connected component sets the initial delay with small variations along its height. Narrow or crowded runs stay still. The edges and the core are protected from the lighting pass. The 97-tick motion uses a static background. Author occlusion masks where other subjects cross. This exercise draws on the stencil technique described in [Mark Ferrari’s interview](https://www.effectgames.com/effect/article-Q_A_with_Mark_J_Ferrari.html).
 
@@ -38,7 +38,7 @@ node web/compare.cjs --long experiments/longform/demo.qfp.gz
 
 The native controls encode pose numbers as colours, reject seven malformed packs and check a synthetic plate with 1,238,400 distinct RGB values. The lighthouse checks cover 4,288 edge addresses and 23,891 interior pixels. CPU and WebGL readbacks agreed on ticks 0–384, five distant seeks and the return to zero. Twelve native seeks agreed with the browser. The browser test requires a hardware renderer.
 
-On the workstation the medians of three 384-draw native runs were 2.76 ms for median composition and 3.70 ms for p95. One Chromium run measured 5.8 ms median for Wasm and Canvas submission and 0.2 ms for WebGL2 with one-pixel synchronization on an RTX 3090. The workloads and timing boundaries differ. None measures display scanout, energy or the relative cost of hardware video decoding.
+On the workstation the medians of three 384-draw native runs were 1.71 ms for median composition and 7.29 ms for p95. One Chromium run measured 5.3 ms median for Wasm and Canvas submission and 1.2 ms for WebGL2 with one-pixel synchronization on an RTX 3090. The workloads and timing boundaries differ. None measures display scanout, energy or the relative cost of hardware video decoding.
 
 ## Recover independent rhythms from a short local clip
 
@@ -64,7 +64,7 @@ Run `python3 experiments/longform/cost.py "$PLAYER"` with FFmpeg and libx264rgb.
 
 | First 32 seconds of the light study | Stored bytes | Median process CPU seconds |
 | --- | ---: | ---: |
-| Phasepaint painting and score | 915,989 | 1.194 |
-| Lossless H.264 video | 15,152,920 | 2.493 |
+| Phasepaint painting and score | 890,875 | 0.731 |
+| Lossless H.264 video | 10,735,242 | 2.095 |
 
 Three fresh processes per path, single-thread software video decoding, both writing RGBA to the null device. Times include loading, runtime startup and output conversion. They exclude authoring, encoding, audio, presentation and energy. These numbers compare a painting to video generated from that painting. The video covers just the opening 32 seconds. The score continues indefinitely at the same size. Results do not compare against a short video played on repeat, lossy streaming codecs or hardware decoding.

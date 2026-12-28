@@ -72,8 +72,12 @@ def check(path):
     assert len(pos) == len(set(pos)) == 4288
     interior = np.flatnonzero(mask & np.roll(mask,1,1) & np.roll(mask,-1,1))
     flat = rgb.reshape(-1,3)
+    y,x = np.ogrid[:H,:W]
+    sun = np.flatnonzero((y-319)**2+(x-633)**2 < 17**2)
+    same_ink = [sun[(flat[sun] == c).all(1)] for c in np.unique(flat[sun],axis=0)]
     for t in [*range(0,97,6),97,384,43200,1036800]:
         f = frame(t)[:,:3]
+        assert all((f[g] == f[g[0]]).all() for g in same_ink), ('split sun', t)
         assert np.array_equal(f[interior],flat[interior])
         on = ((t%97)*16//97+shifts)%16
         active = (on>=2)&(on<7)
