@@ -1,7 +1,9 @@
 const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 ;(async()=>{
- const browser=await chromium.launch({executablePath:process.env.CHROME,headless:!process.env.HEADED,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl','--ozone-platform=wayland',...(process.argv.includes('--uncapped')?['--disable-frame-rate-limit','--disable-gpu-vsync']:[])]})
+ const software=process.argv.includes('--software')
+ if(software&&!process.argv.includes('--art-only'))throw Error('--software is only valid with --art-only; use hardware for timing checks')
+ const browser=await chromium.launch({executablePath:process.env.CHROME,headless:!process.env.HEADED,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl','--ozone-platform=wayland',...(software?['--enable-unsafe-swiftshader']:[]),...(process.argv.includes('--uncapped')?['--disable-frame-rate-limit','--disable-gpu-vsync']:[])]})
  try{
    const page=await browser.newPage({hasTouch:true,viewport:{width:3440,height:1440}})
    page.on('pageerror',console.error)
@@ -23,7 +25,7 @@ const assert=require('node:assert/strict')
    })
    console.log(model)
    assert.equal(model[0],'blood')
-   assert.match(model[1],/NVIDIA|AMD|Intel/)
+   assert.match(model[1],software?/SwiftShader|llvmpipe/i:/NVIDIA|AMD|Intel/)
    if(process.argv.includes('--preview')){
      await page.locator('#status').evaluate(s=>s.hidden=true)
      await page.screenshot({path:'/tmp/phase-giga.png'})
@@ -85,7 +87,7 @@ const assert=require('node:assert/strict')
      console.log(await page.locator('#note').textContent())
      return
    }
-   const result=await page.evaluate(async ({inject,skip,frozen})=>{
+   const result=await page.evaluate(async ({inject,skip,frozen,artOnly})=>{
      const {gl,render}=probe
      const sample=new Uint8Array(4)
      function sync(x=0,y=0){
@@ -110,6 +112,24 @@ const assert=require('node:assert/strict')
        const bytes=new Uint8Array(64*64*4)
        gl.readPixels(u,1440-v-64,64,64,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
        return new Uint32Array(bytes.buffer)
+     }
+     if(artOnly){
+       const sail=[]
+       for(const y of [468.6,474.6]){
+         const worldY=Math.round(y*40)
+         render(0,18832,worldY,1)
+         sync(0,1439)
+         const colour=sample.slice()
+         if(colour[0]<130 || colour[0]>166 || colour[1]>76 || colour[2]>76)
+           throw Error('sail cut at '+y+' '+colour)
+         // Moving a world sample within the viewport must preserve its colour.
+         render(0,18825,worldY-7,1)
+         sync(7,1432)
+         if(sample.some((channel,i)=>channel!==colour[i]))
+           throw Error('sail changed across viewport at '+y)
+         sail.push(Array.from(colour))
+       }
+       return {sailSamples:sail.length,windowMatches:true}
      }
      const a=read(0,30960,12960,1,3376,120)
      const b=read(5760,34336,13080,1,0,0)
@@ -204,7 +224,7 @@ const assert=require('node:assert/strict')
        render(Math.floor(now*.24)%5760)
      }
      return {overview,roaming,grid:{elapsed,tiles:summarize(tiles),distinctCentres:samples.size},callbackHz:120000/callback.reduce((a,b)=>a+b),callbacks:summarize(callback)}
-   },{inject:process.argv.includes('--inject'),skip:process.argv.includes('--skip'),frozen:process.argv.includes('--stall')})
+   },{inject:process.argv.includes('--inject'),skip:process.argv.includes('--skip'),frozen:process.argv.includes('--stall'),artOnly:process.argv.includes('--art-only')})
    console.log(JSON.stringify(result,null,2))
  }finally{await browser.close()}
 })()
