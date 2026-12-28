@@ -1,0 +1,127 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { validate } from '../experiments/living/validate.mjs';
+import { compileNative } from '../experiments/living/native.mjs';
+import { readCollection } from '../experiments/living/collection.mjs';
+
+export const MAX_SCENE_BYTES = 64 * 1024;
+export const MAX_LIVING_BYTES = 1024 * 1024;
+
+export class SceneInputError extends Error {
+  constructor(path, code, message) {
+    super(`${path}: ${message}`);
+    this.name = 'SceneInputError';
+    this.path = path;
+    this.code = code;
+  }
+}
+
+/** Parse and validate the canonical living-scene JSON without allocating past its limit. */
+export function parseLivingScene(input) {
+  const bytes = Buffer.isBuffer(input) ? input : Buffer.from(input);
+  if (bytes.length > MAX_SCENE_BYTES) {
+    throw new SceneInputError('$', 'size-limit', `input exceeds ${MAX_SCENE_BYTES} bytes`);
+  }
+  let scene;
+  try {
+    scene = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch (error) {
+    throw new SceneInputError('$', 'json', `invalid or truncated JSON (${error.message})`);
+  }
+  try {
+    validate(scene);
+  } catch (error) {
+    const message = String(error.message || error);
+    const colon = message.indexOf(':');
+    throw new SceneInputError(colon < 0 ? '$' : message.slice(0, colon), 'schema', colon < 0 ? message : message.slice(colon + 1).trim());
+  }
+  return scene;
+}
+
+/** Read a bounded manifest by descriptor so an oversized file is rejected before allocation. */
+export function readLivingScene(path) {
+  return parseLivingScene(readBounded(path, MAX_SCENE_BYTES));
+}
+
+/** Lower a validated canonical scene through the existing offline native compiler. */
+export function lowerLivingScene(scene) {
+  validate(scene);
+  return compileNative(scene);
+}
+
+function readBounded(pathname, limit) {
+  const fd = fs.openSync(pathname, 'r');
+  try {
+    const size = fs.fstatSync(fd).size;
+    if (size > limit) throw new SceneInputError('$', 'size-limit', `input exceeds ${limit} bytes`);
+    const bytes = Buffer.alloc(size);
+    let offset = 0;
+    while (offset < size) {
+      const count = fs.readSync(fd, bytes, offset, size - offset, offset);
+      if (count === 0) throw new SceneInputError('$', 'truncated-input', 'file ended during read');
+      offset += count;
+    }
+    return bytes;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/** Open a verified .living single-scene bundle or collection and select one scene. */
+export async function selectLivingScene(bytes, sceneId) {
+  if (bytes.byteLength > MAX_LIVING_BYTES) {
+    throw new SceneInputError('$', 'size-limit', `input exceeds ${MAX_LIVING_BYTES} bytes`);
+  }
+  let scenes;
+  try {
+    scenes = await readCollection(new Uint8Array(bytes));
+  } catch (error) {
+    throw new SceneInputError('$', 'bundle', error.message);
+  }
+  if (sceneId === undefined && scenes.length === 1) return scenes[0];
+  if (sceneId === undefined) {
+    throw new SceneInputError('--scene', 'required', `collection has multiple scenes: ${scenes.map(scene => scene.id).join(', ')}`);
+  }
+  const scene = scenes.find(candidate => candidate.id === sceneId);
+  if (!scene) throw new SceneInputError('--scene', 'missing-reference', `scene ${sceneId} was not found`);
+  return scene;
+}
+
+/** Compile one .living input to a named native QFP gzip output. */
+export async function compileLivingFile(inputPath, outputPath, sceneId) {
+  if (!outputPath.endsWith('.qfp.gz')) {
+    throw new SceneInputError('--out', 'extension', 'output filename must end in .qfp.gz');
+  }
+  const input = readBounded(inputPath, MAX_LIVING_BYTES);
+  const scene = await selectLivingScene(input, sceneId);
+  const output = lowerLivingScene(scene);
+  fs.writeFileSync(outputPath, output, { flag: 'wx' });
+  return { id: scene.id, outputPath, bytes: output.length };
+}
+
+export async function main(args = process.argv.slice(2)) {
+  let inputPath;
+  let outputPath;
+  let sceneId;
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '--scene') sceneId = args[++i];
+    else if (args[i] === '--out') outputPath = args[++i];
+    else if (args[i].startsWith('-')) throw new SceneInputError(args[i], 'argument', 'unknown option');
+    else if (inputPath === undefined) inputPath = args[i];
+    else throw new SceneInputError(args[i], 'argument', 'unexpected positional argument');
+  }
+  if (!inputPath || !outputPath) {
+    throw new SceneInputError('usage', 'usage', 'node engine/living-bridge.mjs INPUT.living --out OUTPUT.qfp.gz [--scene ID]');
+  }
+  return compileLivingFile(inputPath, outputPath, sceneId);
+}
+
+if (typeof process !== 'undefined' && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().then(result => {
+    process.stdout.write(`Compiled ${result.id} (${result.bytes} bytes) to ${result.outputPath}\n`);
+  }).catch(error => {
+    process.stderr.write(`${error.message}\n`);
+    process.exitCode = 1;
+  });
+}

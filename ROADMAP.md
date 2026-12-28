@@ -2,7 +2,7 @@
 
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Implementation status and tests](experiments/living/)
 
-All twelve areas have an initial experiment. The monthly checks below describe the release target. The current 64 × 32 fixture tests the data path. The Orchard remains a separate WebGL painting.
+All twelve areas have an initial experiment. The monthly checks below describe the release target. The 64 × 32 Reed Light fixture and 96 × 48 North Mole painting now share an editable collection, offline generation tools and native QFP export. See the [release checks and limits](experiments/living/README.md). The Orchard remains a separate WebGL painting.
 
 ## Product target
 

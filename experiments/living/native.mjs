@@ -9,87 +9,174 @@ const words = values => {
   return out;
 };
 const color = hex => [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16));
+const colorWord = hex => Number.parseInt(hex.slice(1), 16);
+const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
+const lcm = (a, b) => (a / gcd(a, b)) * b;
 
-/** Compile the small diagnostic scene into a full size native QFP1 pack. */
+function sweptRect(layer) {
+  const [left, top, width, height] = layer.rect;
+  if (layer.kind !== 'pose') return [left, top, left + width, top + height];
+  let minX = left, minY = top, maxX = left + width, maxY = top + height;
+  for (const [dx, dy] of layer.path) {
+    minX = Math.min(minX, left + dx); minY = Math.min(minY, top + dy);
+    maxX = Math.max(maxX, left + dx + width); maxY = Math.max(maxY, top + dy + height);
+  }
+  return [minX, minY, maxX, maxY];
+}
+const intersects = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+function animatedComponents(scene, animated) {
+  const bounds = animated.map(({ layer }) => sweptRect(layer));
+  const seen = new Set(), components = [];
+  for (let start = 0; start < animated.length; start++) {
+    if (seen.has(start)) continue;
+    const stack = [start], members = [];
+    seen.add(start);
+    while (stack.length) {
+      const current = stack.pop();
+      members.push(animated[current]);
+      for (let other = 0; other < animated.length; other++) {
+        if (seen.has(other) || !intersects(bounds[current], bounds[other])) continue;
+        seen.add(other); stack.push(other);
+      }
+    }
+    members.sort((a, b) => a.index - b.index);
+    let period = 1;
+    for (const { layer } of members) {
+      const clock = scene.clocks.find(item => item.id === layer.clock);
+      if (clock.period > PERIOD) throw new Error(`unsupported native clock for ${layer.id}`);
+      period = lcm(period, clock.period);
+      if (period > PERIOD) {
+        throw new Error(members.length > 1
+          ? `overlapping animated layers have an LCM above ${PERIOD} ticks`
+          : `unsupported native clock for ${layer.id}`);
+      }
+    }
+    components.push({ members, period });
+  }
+  return components;
+}
+
+function compileComponent(scene, component, staticPlate, staticOrder) {
+  const pixels = scene.width * scene.height;
+  const ownerBytes = component.period * pixels;
+  const owners = new Uint8Array(ownerBytes);
+  const touched = new Uint8Array(pixels);
+  for (let tick = 0; tick < component.period; tick++) {
+    const row = tick * pixels;
+    for (const { layer, index } of component.members) {
+      const frame = render(scene, tick, layer.id);
+      const owner = index + 1;
+      for (let pixel = 0; pixel < pixels; pixel++) {
+        if (frame[pixel * 4 + 3] === 0) continue;
+        owners[row + pixel] = owner;
+        if (owner > staticOrder[pixel]) touched[pixel] = 1;
+      }
+    }
+  }
+
+  // A signature stores the final visible RGB at this pixel for each tick.
+  // This folds static plates and all overlapping animation into one opaque
+  // track entry, avoiding the native format's transparent-to-base semantics.
+  const layerColors = scene.layers.map(layer => layer.kind === 'plate' || layer.clock
+    ? colorWord(layer.color) : 0);
+  const bySignature = new Map(), signatureColors = [];
+  for (let pixel = 0; pixel < pixels; pixel++) {
+    if (!touched[pixel]) continue;
+    let signature = '';
+    const y = Math.floor(pixel / scene.width), x = pixel % scene.width;
+    const baseColor = staticPlate.readUInt32BE((y * WIDTH + x) * 4) >>> 8;
+    for (let tick = 0; tick < component.period; tick++) {
+      const owner = owners[tick * pixels + pixel];
+      const visibleColor = owner > staticOrder[pixel] ? layerColors[owner - 1] : baseColor;
+      let token = signatureColors.indexOf(visibleColor);
+      if (token < 0) { token = signatureColors.length; signatureColors.push(visibleColor); }
+      signature += String.fromCharCode(token);
+    }
+    let positions = bySignature.get(signature);
+    if (positions === undefined) { positions = []; bySignature.set(signature, positions); }
+    positions.push(y * WIDTH + x);
+  }
+
+  const signatures = [...bySignature];
+  const parts = [];
+  for (let start = 0; start < signatures.length; start += 256) {
+    const group = signatures.slice(start, start + 256), paletteWords = group.length * 16;
+    if (paletteWords > 4096) throw new Error('native palette exceeds 4096 words');
+    const entries = group.flatMap(([trace, offsets], bank) => offsets.map(offset => [offset, bank, trace]));
+    const ramp = Buffer.alloc(paletteWords * 24 * 4);
+    for (const [bank, [trace]] of group.entries()) for (let phase = 0; phase < PERIOD; phase++) {
+      const nativeTick = Math.ceil(phase * component.period / PERIOD) % component.period;
+      const token = trace.charCodeAt(nativeTick);
+      const rgb = signatureColors[token];
+      const at = ((phase >> 4) * paletteWords + bank * 16 + (phase & 15)) * 4;
+      ramp[at] = (rgb >> 16) & 255; ramp[at + 1] = (rgb >> 8) & 255;
+      ramp[at + 2] = rgb & 255; ramp[at + 3] = 255;
+    }
+    entries.sort((a, b) => a[0] - b[0]);
+    const offsets = entries.map(([offset]) => offset), keys = entries.map(([, bank]) => bank * 16);
+    const stepTable = Array.from({ length: PERIOD }, (_, i) => i);
+    parts.push({ period: component.period,
+      data: Buffer.concat([words([entries.length, paletteWords, 24]), words(offsets), words(keys), ramp, words(stepTable)]) });
+  }
+  return parts;
+}
+
+/** Compile a bounded scene into a full size native QFP1 pack. */
 export function compileNative(scene) {
   validate(scene);
   if (scene.width > 256 || scene.height > 128 || scene.width * scene.height > 32768) {
     throw new Error('native diagnostic scenes must be at most 256x128 and 32768 pixels');
   }
-  const sky = scene.layers.find(layer => layer.kind === 'plate');
-  if (scene.layers[0] !== sky || !sky || sky.rect[0] !== 0 || sky.rect[1] !== 0 ||
-      sky.rect[2] !== scene.width || sky.rect[3] !== scene.height ||
-      scene.layers.filter(layer => layer.kind === 'plate').length !== 1) {
-    throw new Error('native proof requires one full-scene sky plate as the first layer');
+  const first = scene.layers[0];
+  if (!first || first.kind !== 'plate' || first.rect[0] !== 0 || first.rect[1] !== 0 ||
+      first.rect[2] !== scene.width || first.rect[3] !== scene.height) {
+    throw new Error('native proof requires a full-scene first plate');
   }
-  const clocks = new Map(scene.clocks.map(clock => [clock.id, clock]));
-  const animated = scene.layers.filter(layer => layer.kind !== 'plate');
-  const occupied = new Map();
-  for (const layer of animated) {
-    const clock = clocks.get(layer.clock);
-    if (!clock || clock.period > PERIOD) throw new Error(`unsupported native clock for ${layer.id}`);
-    for (let tick = 0; tick < clock.period; tick++) {
-      const frame = render(scene, tick, layer.id);
-      for (let pixel = 0; pixel < scene.width * scene.height; pixel++) {
-        if (frame[pixel * 4 + 3] === 0) continue;
-        const key = pixel;
-        const owner = occupied.get(key);
-        if (owner && owner !== layer.id) throw new Error(`animated layers overlap: ${owner} and ${layer.id}`);
-        occupied.set(key, layer.id);
-      }
-    }
-  }
-  const plateColor = color(sky.color);
+
+  // Fold every static plate in scene order into the immutable native base.
   const plate = Buffer.alloc(PIXELS * 4);
-  for (let i = 0; i < PIXELS; i++) {
-    plate[i * 4] = plateColor[0]; plate[i * 4 + 1] = plateColor[1];
-    plate[i * 4 + 2] = plateColor[2]; plate[i * 4 + 3] = 255;
+  const staticOrder = new Int16Array(scene.width * scene.height);
+  staticOrder.fill(1);
+  const layers = scene.layers;
+  const firstColor = color(first.color);
+  for (let pixel = 0; pixel < PIXELS; pixel++) {
+    const at = pixel * 4;
+    plate[at] = firstColor[0]; plate[at + 1] = firstColor[1];
+    plate[at + 2] = firstColor[2]; plate[at + 3] = 255;
   }
-  const tracks = animated.flatMap(layer => {
-    const clock = scene.clocks.find(item => item.id === layer.clock);
-    const frames = Array.from({ length: clock.period }, (_, tick) => render(scene, tick, layer.id));
-    const byTrace = new Map();
-    for (let y = 0; y < scene.height; y++) for (let x = 0; x < scene.width; x++) {
-      const local = y * scene.width + x;
-      const trace = frames.map(frame => frame[local * 4 + 3] ? 1 : 0).join('');
-      if (!trace.includes('1')) continue;
-      let positions = byTrace.get(trace);
-      if (positions === undefined) { positions = []; byTrace.set(trace, positions); }
-      positions.push(y * WIDTH + x);
+  for (let index = 0; index < layers.length; index++) {
+    const layer = layers[index];
+    if (layer.kind !== 'plate') continue;
+    const [left, top, width, height] = layer.rect, rgb = color(layer.color);
+    for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) {
+      const pixel = y * scene.width + x, at = (y * WIDTH + x) * 4;
+      plate[at] = rgb[0]; plate[at + 1] = rgb[1]; plate[at + 2] = rgb[2]; plate[at + 3] = 255;
+      staticOrder[pixel] = index + 1;
     }
-    const ink = color(layer.color);
-    const signatures = [...byTrace];
-    const parts = [];
-    for (let start = 0; start < signatures.length; start += 256) {
-      const group = signatures.slice(start, start + 256), paletteWords = group.length * 16;
-      const pixels = group.flatMap(([trace, offsets], bank) => offsets.map(offset => [offset, bank]));
-      const ramp = Buffer.alloc(paletteWords * 24 * 4);
-      for (const [bank, [trace]] of group.entries()) for (let phase = 0; phase < PERIOD; phase++) {
-        const nativeTick = Math.ceil(phase * clock.period / PERIOD) % clock.period;
-        const on = trace[nativeTick] === '1';
-        const at = ((phase >> 4) * paletteWords + bank * 16 + (phase & 15)) * 4;
-        ramp[at] = ink[0]; ramp[at + 1] = ink[1]; ramp[at + 2] = ink[2]; ramp[at + 3] = on ? 255 : 0;
-      }
-      pixels.sort((a, b) => a[0] - b[0]);
-      const offsets = pixels.map(([offset]) => offset), keys = pixels.map(([, bank]) => bank * 16);
-      const stepTable = Array.from({ length: PERIOD }, (_, i) => i);
-      parts.push({ period: clock.period,
-        data: Buffer.concat([words([pixels.length, paletteWords, 24]), words(offsets), words(keys), ramp, words(stepTable)]) });
-    }
-    return parts;
-  });
-  if (tracks.length < 1 || tracks.length > 64) throw new Error('native proof requires 1..64 animated layers');
+  }
+
+  const animated = layers.flatMap((layer, index) => layer.kind === 'plate' ? [] : [{ layer, index }]);
+  const components = animatedComponents(scene, animated);
+  const work = scene.width * scene.height * components.reduce(
+    (sum, group) => sum + group.period * group.members.length, 0);
+  if (work > 64_000_000) throw new RangeError('native bake exceeds 64 million layer pixels');
+  const tracks = components.flatMap(component => compileComponent(scene, component, plate, staticOrder));
+  if (tracks.length < 1 || tracks.length > 64) throw new Error('native proof requires 1..64 animated tracks');
   const clockBlock = Buffer.concat([words([0x534b4c43]), words(tracks.map(track => track.period))]);
   const tint = Buffer.concat([words([0x544e4954]), words(tracks.map(() => 1))]);
   const header = words([0x31504651, WIDTH, HEIGHT, PERIOD, tracks.length, 0]);
-  return gzipSync(Buffer.concat([header, plate, ...tracks.map(track => track.data), Buffer.alloc(PERIOD * 4),
-    clockBlock, tint]), { level: 6, mtime: 0 });
+  const blocks = [header, plate, ...tracks.map(track => track.data), Buffer.alloc(PERIOD * 4), clockBlock, tint];
+  if (blocks.reduce((sum, block) => sum + block.length, 0) > 32 * 1024 * 1024) {
+    throw new RangeError('decoded pack exceeds the 32 MiB native loader limit');
+  }
+  return gzipSync(Buffer.concat(blocks), { level: 6, mtime: 0 });
 }
 
 export function referenceFrame(scene, tick) {
   const frame = render(scene, tick);
   const out = Buffer.alloc(PIXELS * 4);
-  const sky = color(scene.layers.find(layer => layer.kind === 'plate').color);
+  const sky = color(scene.layers[0].color);
   for (let i = 0; i < PIXELS; i++) {
     out[i * 4] = sky[0]; out[i * 4 + 1] = sky[1]; out[i * 4 + 2] = sky[2]; out[i * 4 + 3] = 255;
   }

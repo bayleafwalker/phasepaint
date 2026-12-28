@@ -20,7 +20,7 @@ test('native player seeks match the JavaScript renderer and reject malformed pac
       const actual = execFileSync(PLAYER, ['--seek', 'demo', String(tick)], {
         env: { ...process.env, PP_PACK_DIR: dir }, maxBuffer: 6_000_000, timeout: 30_000,
       });
-      assert.deepEqual(actual, referenceFrame(scene, tick), `native frame mismatch at ${tick}`);
+      assert.ok(actual.equals(referenceFrame(scene, tick)), `native frame mismatch at ${tick}`);
     }
     await writeFile(path, Buffer.from('not a gzip pack'));
     const malformed = spawnSync(PLAYER, ['--seek', 'demo', '0'], {
@@ -47,8 +47,46 @@ test('native compiler emits the expected QFP1 dimensions and distinct layer cloc
 test('native compiler rejects oversized, reordered, and overlapping scenes before packing', () => {
   assert.throws(() => compileNative({ ...scene, width: 257 }), /at most 256x128/);
   const reordered = { ...scene, layers: [...scene.layers.slice(1), scene.layers[0]] };
-  assert.throws(() => compileNative(reordered), /sky plate as the first layer/);
+  assert.throws(() => compileNative(reordered), /full-scene first plate/);
   const overlap = { ...scene, layers: scene.layers.map(layer => layer.id === 'wick'
     ? { ...layer, rect: [23, 21, 8, 7] } : layer) };
-  assert.throws(() => compileNative(overlap), /animated layers overlap/);
+  assert.throws(() => compileNative(overlap), /LCM above 384/);
+});
+
+test('native player preserves ordered static plates and overlapping animated layers', { skip: !PLAYER }, async () => {
+  const layered = {
+    version: 1, id: 'layer-order', width: 8, height: 8, hz: 12,
+    clocks: [
+      { id: 'slow', period: 3, offset: 1 },
+      { id: 'fast', period: 4, offset: 2 },
+    ],
+    layers: [
+      { id: 'sky', kind: 'plate', color: '#102030', rect: [0, 0, 8, 8] },
+      { id: 'lower', kind: 'pose', color: '#ee3030', rect: [1, 1, 4, 4], clock: 'slow', path: [[0, 0], [1, 0]] },
+      { id: 'inset', kind: 'plate', color: '#20d060', rect: [2, 2, 3, 3] },
+      { id: 'upper', kind: 'pose', color: '#3050ff', rect: [3, 3, 3, 3], clock: 'fast', path: [[0, 0], [0, -1]] },
+      { id: 'corner', kind: 'plate', color: '#f0d040', rect: [0, 0, 1, 1] },
+    ],
+    events: [],
+  };
+  const dir = await mkdtemp(join(tmpdir(), 'living-native-overlap-'));
+  try {
+    await writeFile(join(dir, 'demo.qfp.gz'), compileNative(layered));
+    for (let tick = 0; tick < 25; tick++) {
+      const actual = execFileSync(PLAYER, ['--seek', 'demo', String(tick)], {
+        env: { ...process.env, PP_PACK_DIR: dir }, maxBuffer: 6_000_000, timeout: 30_000,
+      });
+      assert.ok(actual.equals(referenceFrame(layered, tick)), `ordered layers mismatch at ${tick}`);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('native bake rejects excessive work before sampling', () => {
+  const subject = { ...scene, width:256, height:128,
+    clocks:[{id:'spin',period:384,offset:0}],events:[],
+    layers:[{...scene.layers[0],rect:[0,0,256,128]},
+      ...Array.from({length:6},(_,i)=>({...scene.layers[2],id:'flame-'+i,clock:'spin'}))] };
+  assert.throws(()=>compileNative(subject),/64 million/);
 });

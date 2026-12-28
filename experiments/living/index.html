@@ -10,63 +10,171 @@ input[type=color]{height:38px;padding:2px;vertical-align:middle}input[type=range
 button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{color:#ffcb90}
 </style>
 <h1>Reed Light · Scene lab</h1>
-<p>Inspect three layers, two clocks and a marker. Change a colour, compare adjacent poses, or download a portable scene.</p>
+<nav><label>Painting <select id="scene"></select></label>
+<button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button></nav>
 <canvas aria-label="Animated scene preview"></canvas>
 <nav><button id="run">Play</button><button id="prev">−1</button><button id="next">+1</button>
 <input type="range" min="0" max="15810" step="1" value="0" aria-label="Tick" id="tick">
-<output id="time"></output></nav>
+<output id="time"></output><output id="event"></output></nav>
 <nav><select id="layer" aria-label="Selected layer"></select><label>Ink <input type="color" id="color"></label>
 <label><input type="checkbox" id="solo">Solo</label><label><input type="checkbox" id="onion">Onion skin</label>
 <button id="undo">Undo</button><button id="redo">Redo</button></nav>
-<nav><button id="save">Save bundle</button><label>Open bundle <input id="load" type="file"></label></nav>
+<details><summary>Edit layer</summary>
+<label>Bounds <input id="bounds" maxlength="64"></label>
+<label id="motion">Path or seed <input id="recipe" maxlength="6144"> Clock <select id="track"></select></label>
+<button id="apply">Apply</button></details>
+<nav><button id="pin">Pin frame</button><button id="crop" disabled>Save comparison</button>
+<label><input type="checkbox" id="outline">Show bounds</label></nav>
+<nav><button id="album">Save collection</button><button id="save">Save bundle</button><label>Open bundle <input id="load" type="file"></label></nav>
 <output id="notice"></output><pre id="inspect"></pre>
 <script type="module">
 import {render,renderOnion} from './render.mjs'
-import {pack,unpack} from './bundle.mjs'
+import {beacon} from './beacon.mjs'
+import {collect,readCollection,windowTicks} from './collection.mjs'
+import {pack} from './bundle.mjs'
 import {createHistory} from './edit.mjs'
 import {clockTicks} from './clocks.mjs'
 import {snapshot} from './events.mjs'
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
-let history,timer
+let history,timer,books,period,pinned
+const session=new Map()
+function bookmark(op){
+  const key='phasepaint.lab.view.1.'+history.scene.id
+  let value=session.get(key)
+  if(op==='mark'){
+    value=JSON.stringify({tick:Number($('tick').value),layer:$('layer').value})
+    session.set(key,value)
+  }else if(op==='forget')session.delete(key)
+  $('notice').textContent=''
+  try{
+    if(op==='mark')localStorage.setItem(key,value)
+    if(op==='forget')localStorage.removeItem(key)
+    if(op==='return')value=localStorage.getItem(key)??value
+  }catch{$('notice').textContent='Storage unavailable. Using this tab.'}
+  if(op==='return'){
+    try{
+      const data=JSON.parse(value)
+      if(!Number.isInteger(data.tick)||data.tick<0||data.tick>=period||
+        !history.scene.layers.some(l=>l.id===data.layer))throw Error()
+      stop();$('layer').value=data.layer;$('tick').value=data.tick;show()
+    }catch{$('notice').textContent='No matching bookmark.'}
+  }
+}
+for(const op of ['mark','return','forget'])$(op).onclick=()=>bookmark(op)
 function show(){
   const scene=history.scene,t=Number($('tick').value),id=$('layer').value
   const pixels=($('onion').checked?renderOnion:render)(scene,t,$('solo').checked?id:null)
   ctx.putImageData(new ImageData(pixels,scene.width,scene.height),0,0)
   $('time').textContent='Tick '+t
+  const phases=clockTicks(scene.clocks,t)
+  $('event').textContent=scene.events.filter(e=>phases[e.clock]===e.tick).map(e=>e.id).join(' · ')
   const layer=scene.layers.find(l=>l.id===id)
   $('color').value=layer.color
-  $('inspect').textContent=JSON.stringify({layer,clocks:clockTicks(scene.clocks,t),events:snapshot(scene,t)},null,2)
+  $('motion').hidden=layer.kind==='plate'
+  if($('outline').checked){
+    ctx.strokeStyle='#ff79aa'
+    const [x,y,w,h]=layer.rect
+    ctx.strokeRect(x+.5,y+.5,w-1,h-1)
+  }
+  if(!timer){
+    $('track').value=layer.clock??''
+    $('bounds').value=JSON.stringify(layer.rect)
+    $('recipe').value=JSON.stringify(layer.path??layer.seed??0)
+  }
+  $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:snapshot(scene,t)},null,2)
 }
 function stop(){clearInterval(timer);timer=null;$('run').textContent='Play'}
-function open(scene){
-  if(!scene.layers.length||scene.width*scene.height*scene.layers.length>2000000)throw Error('Use 1–64 layers and at most two million layer pixels for this interactive preview.')
-  const next=createHistory(scene)
+function install(scenes){
+  const next=scenes.map(scene=>{
+      if(!scene.layers.length||scene.width*scene.height*scene.layers.length>2000000)throw Error('Use 1–64 layers and at most two million layer pixels for this interactive preview.')
+    return createHistory(scene)
+  })
+  books=next
+  $('scene').replaceChildren(...books.map(b=>new Option(b.scene.id,b.scene.id)))
+  selectBook()
+}
+function selectBook(){
+  const next=books[$('scene').selectedIndex],scene=next.scene
+  period=windowTicks(scene)
+  $('tick').max=period-1
+  $('track').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
+  pinned=null;$('crop').disabled=true
   stop();history=next;canvas.width=scene.width;canvas.height=scene.height
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
 }
-function step(n){$('tick').value=(Number($('tick').value)+n+15811)%15811;show()}
+$('scene').onchange=selectBook
+$('apply').onclick=()=>{
+  stop()
+  try{
+    const id=$('layer').value,layer=history.scene.layers.find(l=>l.id===id)
+    const patch={rect:JSON.parse($('bounds').value)}
+    if(layer.kind!=='plate')patch[layer.kind==='pose'?'path':'seed']=JSON.parse($('recipe').value)
+    if(layer.kind!=='plate')patch.clock=$('track').value
+    history.apply(id,patch)
+    $('notice').textContent=''
+    show()
+  }catch(e){$('notice').textContent=e.message}
+}
+document.querySelector('details').ontoggle=e=>{if(e.target.open)stop()}
+function step(n){$('tick').value=(Number($('tick').value)+n+period)%period;show()}
 $('next').onclick=()=>step(1)
 $('prev').onclick=()=>step(-1)
 $('tick').oninput=show
 $('run').onclick=()=>{if(timer)return stop();$('run').textContent='Pause';timer=setInterval(()=>step(1),1000/history.scene.hz)}
 document.onvisibilitychange=()=>{if(document.hidden)stop()}
-for(const key of ['layer','solo','onion'])$(key).onchange=show
+for(const key of ['layer','solo','onion','outline'])$(key).onchange=show
 $('color').onchange=()=>{history.apply($('layer').value,{color:$('color').value});show()}
 for(const op of ['undo','redo'])$(op).onclick=()=>{history[op]();show()}
-$('save').onclick=async()=>{
+// Capture full composites without diagnostic overlays. Use a union of
+// authored poses so a moving subject never disappears from its crop.
+function snapshotFrame(){
+  stop()
+  const tick=Number($('tick').value)
+  return {tick,scene:history.scene,pixels:render(history.scene,tick)}
+}
+$('pin').onclick=()=>{
+  pinned=snapshotFrame()
+  $('crop').disabled=false
+  $('notice').textContent='Pinned tick '+pinned.tick
+}
+$('crop').onclick=()=>{
+  if(!pinned)return
+  const frames=[pinned,snapshotFrame()],id=$('layer').value
+  let left=canvas.width,top=canvas.height,right=0,bottom=0
+  for(const {scene} of frames){
+    const l=scene.layers.find(layer=>layer.id===id),[x,y,w,h]=l.rect
+    for(const [dx,dy] of l.path??[[0,0]]){
+      left=Math.min(left,x+dx);top=Math.min(top,y+dy)
+      right=Math.max(right,x+dx+w);bottom=Math.max(bottom,y+dy+h)
+    }
+  }
+  const sheet=document.createElement('canvas'),out=sheet.getContext('2d')
+  sheet.width=(right-left)*2;sheet.height=bottom-top
+  frames.forEach(({pixels,scene},i)=>{
+    out.putImageData(new ImageData(pixels,scene.width,scene.height),
+      i*(right-left)-left,-top,left,top,right-left,bottom-top)
+  })
   const a=document.createElement('a')
-  a.download=history.scene.id+'.living'
-  a.href=URL.createObjectURL(new Blob([await pack(history.scene)]))
+  a.download=[history.scene.id,id,left,top,...frames.map(f=>f.tick)].join('-')+'.png'
+  a.href=sheet.toDataURL();a.click()
+}
+for(const op of ['save','album'])$(op).onclick=async()=>{
+  try{
+  const album=op==='album'
+  const a=document.createElement('a')
+  a.download=(album?'collection':history.scene.id)+'.living'
+  a.href=URL.createObjectURL(new Blob([album?await collect(books.map(b=>b.scene)):await pack(history.scene)]))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }catch(e){$('notice').textContent=e.message}
 }
 $('load').onchange=async e=>{
   try{
     const f=e.target.files[0];if(!f)return
     if(f.size>1048576)throw Error('Bundle exceeds 1 MiB')
-    open(await unpack(new Uint8Array(await f.arrayBuffer())))
+    install(await readCollection(new Uint8Array(await f.arrayBuffer())))
   }catch(err){$('notice').textContent=err.message}finally{e.target.value=''}
 }
-open(await (await fetch('scene.json')).json())
+install([await (await fetch('scene.json')).json(),beacon()])
 </script></html>
