@@ -1,0 +1,73 @@
+# Phasepaint
+
+A small landscape player for the browser and Wayland. Paint one indexed PNG, pick the pixels that should move, and give them a colour cycle. The same scene function runs on both hosts.
+
+![The Passing Light, a blue lighthouse above jade surf](demo.png)
+
+*The Passing Light* sends a sweep of lemon light through the lantern panes. Three rhythms meet in the cove. Surf rolls toward shore, foam moves twice as fast and the sunset reflection breaks into short strokes. The dark lines of the lighthouse stay still.
+
+## Try it
+
+On x86-64 Linux, from a Wayland session with Nix flakes enabled, run
+
+```sh
+nix run github:bayleafwalker/phasepaint
+```
+
+Space pauses, F11 toggles fullscreen and Escape quits. The native player opens a normal SDL3 window. QuickJS evaluates the score and Rust runs the palette loop. Nothing runs in the background after you close it.
+
+For a browser preview, clone this repository and run the following in its root.
+
+```sh
+python3 -m http.server 8080 --bind 127.0.0.1
+```
+
+Open [the demo](http://127.0.0.1:8080/). Click the painting to pause. Reduced motion starts paused. Use `?engine=rust` or `?engine=js` to compare backends. The default probes a Blood WebAssembly module, falls back to Rust on a startup failure and uses JavaScript if neither module loads. The checked-in modules have no imports.
+
+To embed the demo, serve the top-level HTML, JS, PNG and Wasm files together as static assets.
+
+```html
+<iframe src="/phasepaint/index.html" title="The Passing Light"
+  loading="lazy" style="border:0;width:100%;aspect-ratio:43/18"></iframe>
+```
+
+## Author a scene
+
+Start with [scene.js](scene.js). The grid is fixed at 1720 × 720, giving a 2 × 2 block per painted pixel on a 3440 × 1440 display. Use an opaque 256-colour plate. [The art brief](brief.md) includes the indexing recipe. Replace demo.png or update scenes.js and the Nix input list together.
+
+```js
+function score(ctx, id, patch, tint, tau) {
+  const reflection = patch([515, 360, 220, 246], 96, (x, y, r, g, b) =>
+    r > 165 && g > b + 24 ? [-y / 5, 28] : null, tint, 6)
+  return tick => reflection(tick)
+}
+```
+
+A patch declares a rectangle in x, y, width, height order. The selector runs at load time and returns a starting phase and material number, or null to leave a pixel alone. Here the material controls the brightness swing. The default tint uses a sine wave. A custom function receives red, green, blue, fractional phase and material, then returns three byte values.
+
+Each source colour and material pair gets a sixteen-entry bank. Six substeps provide 96 positions by swapping small precomputed tables. Choose integer material numbers from 0 to 255, at most 256 distinct pairs per patch. Rectangles must be disjoint and select at least one pixel. Periods divide the 384-tick loop. At twelve ticks per second it lasts 32 seconds. Keep transient sprites inside a refreshed rectangle or restore their original background before drawing. The optional last patch argument forces a refresh. The integer source-over helper in palette.js blends into an opaque destination.
+
+The score is trusted application code. Keep the scene scripts in the build. Do not accept scripts from visitors. There is deliberately no general scene editor, networked asset loader or game simulation.
+
+## Reproduce the checks
+
+Use Node 24, npm and Chromium. Set CHROME to an installed executable or install the Playwright browser.
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+nix flake check
+out=$(nix build --no-link --print-out-paths)
+node native/verify.cjs "$out/bin/phasepaint"
+```
+
+The tests exercise the scheduler, invalid layouts, guard words and all phase pairs. The browser comparison checks every pixel at each tick plus the wrap. The native comparison streams the same loop and independently simulates dirty texture writes. Append `--inject-fault` to the native command or run `node assurance/browser.cjs --inject-fault` to see a one-pixel error caught at tick 1. Both tests share the scene's artistic decisions.
+
+The [Dafny model](assurance/Palette.md) proves bank isolation and untouched pixels under its preconditions. Its connection to the compiled implementations is tested. It gives no guarantee about compiler correctness, display hardware or the artistic choice of masks.
+
+To rebuild the included Wasm modules run `sh engine/build.sh` with Blood 0.0.25, Clang and wasm-ld 21.1.8 and Rust 1.100.1 with the wasm32-unknown-unknown target. Rerun the tests after a compiler change.
+
+## Licence
+
+The project code and demo are available under the [MIT licence](LICENSE). The Blood runtime notice is in [BLOOD-LICENSE.txt](BLOOD-LICENSE.txt). The demo painting was generated from the included text brief.

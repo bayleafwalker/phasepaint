@@ -1,0 +1,8 @@
+Package {
+    name: "grain",
+    caps: [],
+    ffi: Ffi {
+        symbols: ["cycle"],
+        common: Link { ld_flags: ["--export-memory"] },
+    },
+}

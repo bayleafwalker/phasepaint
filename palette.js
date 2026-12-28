@@ -1,0 +1,81 @@
+// The host owns the pixel surface and the scatter kernel. A scene owns the
+// colour score and the order of its layers. No previous frame is sampled.
+function compile(ctx,id,engine) {
+  const patches=[]
+  const clamp=new Uint8ClampedArray(4)
+  const word=new Uint32Array(clamp.buffer)
+  const tau=Math.PI*2
+  function tint(r,g,b,phase,strength) {
+    const d=Math.round(strength*Math.sin(tau*phase))
+    return [r+d,g+d*.85,b+d*.38]
+  }
+  // Bank width stays sixteen. Precompute intermediate palettes for slow
+  // changes, keeping interpolation out of the scatter loop.
+  function patch(rect,period,select,color=tint,substeps=1,refresh=false) {
+    const [x,y,w,h]=rect
+    if(!Number.isInteger(period) || period<=0 || 384%period ||
+       !Number.isInteger(substeps) || substeps<1 || substeps>24)
+      throw Error('Invalid cycle length')
+    const image=ctx.getImageData(x,y,w,h)
+    const bytes=image.data, pixels=new Uint32Array(bytes.buffer)
+    const offsets=new Uint32Array(pixels.length), phases=new Uint32Array(pixels.length), banks=new Map()
+    let count=0
+    const colors=Array.from({length:substeps},()=>[])
+    for(let i=0;i<pixels.length;i++){
+      const r=bytes[i*4],g=bytes[i*4+1],b=bytes[i*4+2]
+      const hit=select(x+i%w,y+Math.floor(i/w),r,g,b)
+      if(!hit)continue
+      const [phase,amount]=hit
+      const key=pixels[i]*256+amount
+      if(!banks.has(key)){
+        banks.set(key,colors[0].length)
+        for(let j=0;j<16;j++)for(let f=0;f<substeps;f++){
+          clamp.set(color(r,g,b,(j+f/substeps)/16,amount))
+          clamp[3]=255
+          colors[f].push(word[0])
+        }
+      }
+      offsets[count]=i
+      phases[count++]=banks.get(key)+(Math.floor(phase)&15)
+    }
+    const ramps=colors.map(a=>Uint32Array.from(a))
+    const ramp=ramps[0].slice()
+    const p={x,y,image,buffers:[pixels,offsets.slice(0,count),phases.slice(0,count),ramp]}
+    patches.push(p)
+    if(!engine.memory)p.run=step=>{
+      for(let i=0;i<count;i++){
+        const k=phases[i]
+        pixels[offsets[i]]=ramp[(k&~15)+((k+step)&15)]
+      }
+    }
+    return tick=>{
+      const slot=Math.floor((tick%period)*16*substeps/period)
+      if(refresh || p.previous!==slot){
+        if(substeps>1)p.buffers[3].set(ramps[slot%substeps])
+        p.run(Math.floor(slot/substeps))
+        ctx.putImageData(p.image,x,y)
+        p.previous=slot
+      }
+    }
+  }
+
+  const render=score(ctx,id,patch,tint,tau)
+  validate(patches)
+  bind(engine,patches)
+  return render
+}
+
+// Compose from the immutable sky each tick. Integer source-over keeps crossings
+// independent of host colour management and path history.
+function blendAt(dst,src,x,y,opacity) {
+  const a=src.data, b=dst.data
+  for(let row=Math.max(0,-y);row<Math.min(src.height,dst.height-y);row++){
+    const start=Math.max(0,-x), end=Math.min(src.width,dst.width-x)
+    let i=4*(row*src.width+start), j=4*((row+y)*dst.width+x+start)
+    for(let col=start;col<end;col++,i+=4,j+=4){
+      if(!a[i+3])continue
+      const k=Math.floor((a[i+3]*opacity+127)/255)
+      for(let c=0;c<3;c++)b[j+c]=Math.floor((a[i+c]*k+b[j+c]*(255-k)+127)/255)
+    }
+  }
+}

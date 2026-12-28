@@ -1,0 +1,9 @@
+namespace grain
+
+@export("cycle")
+pub fn cycle(mut pixels: [u32], offsets: [u32], keys: [u32], ramp: [u32], step: u32) {
+    for i in 0..keys.len() {
+        let k = keys[i]
+        pixels[offsets[i].to_u64()] = ramp[((k & 0xfffffff0u32) + ((k + step) & 15u32)).to_u64()]
+    }
+}

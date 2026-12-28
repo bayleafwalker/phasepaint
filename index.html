@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Passing Light · Phasepaint</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0a0a18;display:grid;place-items:center;min-height:100dvh}
+canvas{display:block;width:min(100vw,238.888889dvh);height:auto;image-rendering:pixelated}
+button{background:none;padding:0;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid gold;outline-offset:-3px}
+</style>
+<button aria-label="Pause animation" title="Play or pause">
+<canvas width="1720" height="720" role="img" aria-label="A cobalt lighthouse above jade surf at sunset"></canvas>
+</button>
+<script src="scenes.js"></script>
+<script src="player.js"></script>
+<script src="wasm.js"></script>
+<script src="palette.js"></script>
+<script src="scene.js"></script>
+<script src="demo.js"></script>
+</html>
