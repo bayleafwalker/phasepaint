@@ -141,7 +141,12 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
         const lit=.5+.5*(dy*.92-dx*.4)/l*q
         const ridge=g-floor(g)+sin(j*freq+phase)*.24
         const shade=1+floor(lit*4.7+sin(phase+j*.03)*.9+(ridge<depth?-1:ridge>.88?.9:0))
-        dot(x-dy*h/l,y+dx*h/l,bark[min(7,max(1,shade))])
+        let c=bark[min(7,max(1,shade))]
+        // A narrow warm edge catches the low sun on the light-facing side.
+        // Keep it in the bark grain so it follows every connected fork.
+        const rim=max(0,(dy*.88-dx*.48)/l*q)
+        if(r<8&&rim>.15)c=mix(c,mix(gold,leaves[8],bare*.45),rim*.42*(1-bare*.5))
+        dot(x-dy*h/l,y+dx*h/l,c)
       }
     }
   }
@@ -175,9 +180,11 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
     const count=floor(w*.62)
     for(let i=0;i<count;i++){
       const u=i/count*2-1
-      const x=cx+w*u,y=cy+u*u*16+6*sin(8*u+id)+rng()*8
+      // Willow shoulders are lopsided: longer combs trail from the outer,
+      // windward edge while the crown rises in broken, overlapping tiers.
+      const x=cx+w*u,y=cy+u*u*16+u*3.2+6*sin(8*u+id)+rng()*8
       const [X,Y]=pose(x,y)
-      const len=min(204-Y,(.43+.58*rng())*length*(1+.18*sin(u*7+id)))
+      const len=min(204-Y,(.43+.58*rng())*length*(1+.18*sin(u*7+id)+.11*u+.07*sin(u*3.4+id*1.7)))
       const side=u*7+3*sin(i), phase=rng()*6, tone=rng()*2.6
       const rank=rng()
       const grain=seed(6789*id+745611*i)

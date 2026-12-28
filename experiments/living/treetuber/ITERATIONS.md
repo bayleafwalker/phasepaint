@@ -17,3 +17,9 @@ The connectivity probe found detached blossoms in late winter. Attaching their s
 Linked tabs use explicit local pairing. The follower paints the latest received pose once per animation frame and never starts the demo. In Chromium, the control and follower canvases were byte-identical after pause and after changing pose. Disconnect held the last frame. A 40-update run measured overlay median / p95 / max of 18.1 / 32.0 / 51.2 ms and scene 35.5 / 60.3 / 70.6 ms. These are consecutive synthetic calls to the next canvas write in one headless browser, excluding linked delivery, display and device latency.
 
 Next priorities are reducing sustained scene cost under load, testing linked timing with a busy controller and refining the winter branch forks in motion. Keep shots and generated test media out of git. Device denial is simulated, with no camera or microphone access.
+
+## Willow silhouette and low-sun bark
+
+Inspected the full scene and transparent portrait in Chromium. The crown had read as a nearly even dome; deterministic lateral skew and strand-length variation now make the shoulders trail unevenly while retaining connected branches. Added a narrow, sun-facing bark glint blended into the existing grain, fading with the bare season. The willow review's suggested gravity offset was rejected because it depended on screen height rather than branch length and would move lower joints; its proposed rim faced away from the stated sun.
+
+Paint and driver suites passed. Browser smoke passed with synthetic signals/video and a denied-device stub; no camera or microphone was opened. Alpha remained clear at the cutout corner. In one 40-update Chromium run, signal-to-canvas-write was 18.0 / 19.5 / 23.0 ms median / p95 / max for overlay and 22.8 / 28.6 / 35.1 ms for the scene. The browser view shows a less regular canopy and warmer connected bark. Local inference at `127.0.0.1:8020` was unavailable, so no model-generated suggestions were used.
