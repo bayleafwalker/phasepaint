@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="../../"><link rel="icon" href="data:,">
+<title>The Orchard of Tides · Phasepaint</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;background:#090e1b;color:#fce7bc;display:grid;align-content:center;justify-items:center;font:15px/1.5 system-ui}
+main{width:min(100%,238.889dvh);position:relative}
+canvas{display:block;width:100%;aspect-ratio:43/18;image-rendering:pixelated;cursor:grab;touch-action:none}
+canvas:active{cursor:grabbing}
+[data-plant] canvas{cursor:crosshair}
+header,footer{width:min(100%,1540px);display:flex;align-items:center;justify-content:space-between;gap:.8rem;flex-wrap:wrap;padding:.9rem 2vw}
+h1{font:normal clamp(1.3rem,2vw,2rem) Georgia,serif;margin:0}
+nav{display:flex;gap:.4rem;flex-wrap:wrap;align-items:center}
+button,select{background:#121c30;border:1px solid #495267;color:inherit;padding:.45rem .8rem;border-radius:4px;font:inherit;cursor:pointer}
+button:hover,select:hover,button:focus-visible,select:focus-visible{border-color:#ffb36b;color:#fff4d8}
+#plant,[aria-pressed=true]{background:#ffd293;color:#281928}
+output{color:#a6cdc8;font-size:.92em;max-width:48rem}
+dialog{background:#111c30;border:1px solid #937656;color:inherit;width:min(30rem,94vw);padding:1.75rem}
+dialog::backdrop{background:#050811bc}
+dialog h2{margin:0;font:1.65rem Georgia,serif}
+@media(min-aspect-ratio:19/10) and (min-width:900px){
+ header,footer{position:fixed;z-index:1;left:0;max-width:none;width:100%;background:linear-gradient(#050917dd,transparent);transition:opacity .4s}
+ header{top:0}footer{bottom:0;background:linear-gradient(transparent,#050917ed)}
+ body.rest header:not(:focus-within),body.rest footer:not(:focus-within){opacity:0;pointer-events:none}
+}
+@media(max-width:750px){body{font-size:13px}header,footer{padding:1rem}button,select{padding:.42rem .59rem}}
+</style>
+<header><h1>The Orchard of Tides</h1>
+<nav aria-label="View"><button id="fit">Whole bay</button><button id="tree">Keeper</button><button id="town">Archive</button>
+<button id="near" aria-label="Zoom in">＋</button><button id="far" aria-label="Zoom out">−</button><button id="play">Pause</button></nav>
+</header>
+<main><canvas width="1720" height="720" tabindex="0" aria-label="An estuary of floating lights. Drag to pan, scroll to zoom, or use the view buttons."></canvas></main>
+<footer><nav aria-label="Orchard"><button id="plant" aria-pressed="false">Leave a light</button>
+<select aria-label="Preview the orchard" id="future"><option value="0">Present</option><option value="120">In two minutes</option><option value="2419200">In four weeks</option><option value="31557600">In a year</option><option value="315576000">In ten years</option></select>
+<button id="about">Field notes</button></nav><output>Opening the bay…</output></footer>
+<dialog><h2>A light remembers</h2>
+<p>Choose <b>Leave a light</b> and place it on open water. The little hull takes root in ninety seconds. Watch nearby and the buds brighten. Come back after at least 12 hours, 25 minutes and 12 seconds away and the orchard remembers your return.</p>
+<p>The planted tree grows while you are away. Its branches keep lengthening for ten years. Each tree raises a star above the bay. Their constellation follows the lights from the far shore to the near. Preview the orchard without spending its time. Return to <b>Present</b> to plant another light.</p>
+<p>Drag to pan and scroll or click to zoom. Space pauses motion. Escape returns to the whole bay. Twelve lights fit here. They live in this browser on this device.</p>
+<form method="dialog"><button>Return</button> <button type="button" id="clear">Clear my lights…</button></form></dialog>
+<script src="wasm.js"></script><script src="experiments/tidebook/viewer.js"></script></html>

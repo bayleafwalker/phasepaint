@@ -1,0 +1,23 @@
+namespace almanac
+
+// Seconds since planting and seconds actually spent tending the lamp.
+// The viewer supplies civil time. Previewing a future date earns no attention.
+@export("shoot")
+pub fn shoot(elapsed: u64, watched: u64) -> u32 {
+    let water = std.num.min(elapsed, 315576000)
+    let care = std.num.min(watched, 3600)
+    // Quick germination, slow woody growth, then a decade of fine branches.
+    let first = std.num.min(water, 90)*1500/90
+    let day = std.num.min(water, 86400)*1900/86400
+    let year = std.num.min(water, 31557600)*3000/31557600
+    (first + day + year + water*1800/315576000 + care*1800/3600).to_u32()
+}
+
+// A bud needs a return on a later tide or years of solitude.
+@export("bloom")
+pub fn bloom(elapsed: u64, watched: u64, returns: u32) -> u32 {
+    let patience = std.num.min(elapsed, 157788000)*5000/157788000
+    let care = std.num.min(watched, 90)*2000/90
+    let visits = std.num.min(returns.to_u64(), 6)*500
+    (patience + care + visits).to_u32()
+}

@@ -8,6 +8,9 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 ## Try it
 
+[Plant a light in The Orchard of Tides](https://bayleafwalker.github.io/phasepaint/experiments/tidebook/) · [How the orchard remembers](experiments/tidebook/)
+
+
 [Watch the long-form light study](https://bayleafwalker.github.io/phasepaint/web/?long&gpu) · [Compile a PNG](experiments/longform/)
 
 Use **Skip 1 hour** to watch the sky change while the reflection keeps its own rhythm. Seven clocks run from eight seconds to a day. The player can calculate any pose directly from the time.
