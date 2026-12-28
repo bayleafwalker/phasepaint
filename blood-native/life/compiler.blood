@@ -76,7 +76,11 @@ priv fn compile_clock(src: [u8], j: [u64], scene: u64, id: u64, drivers: u64, hz
     let x: u64 = 0
     let y: u64 = 1
     if drivers != 0 {
-        let clock = json_at(j,drivers,named_index(src,j,drivers,id))
+        let driver_index = named_index(src,j,drivers,id)
+        // Drivers and clocks are independently named lists. Equal lengths do
+        // not imply matching ids; reject a missing name before indexing.
+        if driver_index >= json_count(j,drivers) { return false }
+        let clock = json_at(j,drivers,driver_index)
         let seconds = json_field(src,j,clock,"seconds")
         let offset = json_field(src,j,clock,"offset")
         if json_count(j,clock) != 3 || !phase_pair(j,offset) || json_kind(j,seconds) != 2 || json_count(j,seconds) != 2 { return false }

@@ -19,8 +19,21 @@ const native={skip:!player}
 const width=1720, height=720
 
 function invoke(args,input,dir){
-  const r=spawnSync(player,args,{input,env:dir?{...process.env,PP_PACK_DIR:dir}:process.env,
-    maxBuffer:32*1024*1024,timeout:30000})
+  const env=dir?{...process.env,PP_PACK_DIR:dir}:process.env
+  let r
+  if(input===undefined){
+    r=spawnSync(player,args,{env,maxBuffer:32*1024*1024,timeout:30000})
+  }else{
+    const source=mkdtempSync(join(tmpdir(),'blood-input-'))
+    try{
+      const file=join(source,'scene.json')
+      writeFileSync(file,input)
+      // The C input bridge checks EOF after fread. A file-backed stdin keeps
+      // this test deterministic on runners whose child pipes do not close.
+      r=spawnSync('bash',['-c','input=$1; shift; exec "$@" < "$input"',
+        'blood-test',file,player,...args],{env,maxBuffer:32*1024*1024,timeout:30000})
+    }finally{rmSync(source,{recursive:true,force:true})}
+  }
   assert.ifError(r.error)
   assert.equal(r.signal,null,args.join(' '))
   return r
@@ -181,6 +194,9 @@ test('Blood compiles explicit drivers by name and allows independent clocks to o
   const run=compile(t,JSON.stringify({scene,drivers}),144)
   verify(run,scene,144,[0,1,7,9,65,66,384,12441600,10**12],[1,9,66],drivers)
   reject('missing driver',JSON.stringify({scene,drivers:drivers.slice(1)}))
+  const mismatched=structuredClone(drivers)
+  mismatched[0].id='unmatched'
+  reject('same-count mismatched driver id',JSON.stringify({scene,drivers:mismatched}))
   drivers[0].seconds=[604800,1]
   reject('oversized joint modulus',JSON.stringify({scene,drivers}))
   drivers[0].seconds=[1,0]

@@ -150,7 +150,10 @@ def main(binary):
         def reject(label):
             run(label, 1, "--dump", "demo", "0", message=b"Invalid or missing scene pack")
 
-        reject("missing file")
+        # The current catalog is built from files present in PP_PACK_DIR, so
+        # an empty directory has no selectable "demo" entry to load. Reject
+        # at scene selection rather than expecting a missing-file load error.
+        run("empty catalog", 2, "--dump", "demo", "0")
         compressed = gzip.compress(VALID, compresslevel=1)
         path.write_bytes(compressed)
         got = run("valid control", 0, "--dump", "demo", "0")
