@@ -81,7 +81,7 @@ async function painting(blob,canvas,gpu){
       if(gl){
         const pass=scanout(gl,words(base),words(keys),words(paths),words(lookup),4096*data[4])
         return {name:'GPU · Blood + WebGL2',gl,draw(t){
-          e.inks(...pack,...table,...lookup,t)
+          e.inks(...pack,...table,...lookup,BigInt(t))
           pass()
         }}
       }
@@ -91,7 +91,7 @@ async function painting(blob,canvas,gpu){
   const image=new ImageData(new Uint8ClampedArray(e.memory.buffer,pixels[0],N*4),WIDTH)
   let last=-2
   return {name:'CPU · Blood Wasm',ctx,draw(t,composeOnly=false){
-    e.frame(...base,...pixels,...pack,...table,t,(last+1)%384===t?1:0)
+    e.frame(...base,...pixels,...pack,...table,BigInt(t),last+1===t?1:0)
     if(!composeOnly)ctx.putImageData(image,0,0)
     last=t
   }}
@@ -120,8 +120,13 @@ function scanout(gl,base,keys,paths,lookup,offset){
         at=ivec2(i%1720,i/1720);
       }
       uint k=texelFetch(keys,at,0).r;
-      uint v=k==0xffffffffu?texelFetch(base,at,0).r:getWord(k);
-      pixel=vec4(uvec4(v,v>>8,v>>16,255u)&255u)/255.;
+      uint v=k==0xffffffffu?texelFetch(base,at,0).r:getWord(k&0x7fffffffu);
+      uvec3 rgb=uvec3(v,v>>8,v>>16)&255u;
+      if(k!=0xffffffffu && (k>>31)!=0u){
+        uint b=texelFetch(base,at,0).r,a=v>>24;
+        rgb=(rgb*a+(uvec3(b,b>>8,b>>16)&255u)*(255u-a)+127u)/255u;
+      }
+      pixel=vec4(vec3(rgb)/255.,1.);
     }`)
   gl.linkProgram(program)
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))

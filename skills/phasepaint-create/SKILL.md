@@ -32,3 +32,5 @@ For Phasepaint, use a copy or intended scene target when trying a new plate. Con
 For examples of converting colour bands into apparent motion see [Canvas Cycle](https://www.effectgames.com/demos/canvascycle/). For bounded GPU allocation and readback tradeoffs see [MDN WebGL best practices](https://developer.mozilla.org/en-US/docs/Web/API/WebGL_API/WebGL_best_practices).
 
 For a single palette track, copy author/tide.blood and run `nix run .#paint -- check score.blood`. Follow author/README.md for the mask contract and pack build. Keep the score trusted because build executes it.
+
+For a future one-pixel sway, plan separate left and right edge stencils, intact interiors and a clean background sample on both sides. Leave enough space between moving clusters to avoid borrowing a neighbouring leaf. Keep branch IDs and protected contacts alongside the plate. The paired-edge exercise in phasepaint-motion covers the animation and checks. For long-form work record each track's duration, the intended relationship to nearby events and the expected pose after an arbitrary seek.

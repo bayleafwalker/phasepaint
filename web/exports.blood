@@ -11,8 +11,8 @@ pub fn prepare(data: [u32], mut table: [u64], mut source: [u32]) -> u32 {
 }
 
 @export("frame")
-pub fn frame(mut source: [u32], mut pixels: [u32], data: [u32], table: [u64], tick: u32, advance: u32) {
-    draw(mut source, mut pixels, data, table, tick.to_u64()%PERIOD, advance == 1)
+pub fn frame(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], tick: u64, advance: u32) {
+    draw(mut source, mut pixels, data, mut table, tick, advance == 1)
 }
 
 @export("atlas")
@@ -22,7 +22,7 @@ pub fn atlas(data: [u32], table: [u64], mut keys: [u32], mut paths: [u32]) -> u3
     for track in 0..data[4].to_u64() {
         let n = data[at].to_u64()
         for i in 0..n {
-            keys[data[at+3+i].to_u64()] = track.to_u32()*4096+data[at+3+n+i]
+            keys[data[at+3+i].to_u64()] = (table[TINT+track].to_u32()<<31) | (track.to_u32()*4096+data[at+3+n+i])
         }
         at += 3+2*n+data[at+1].to_u64()*data[at+2].to_u64()+PERIOD
     }
@@ -42,14 +42,14 @@ pub fn atlas(data: [u32], table: [u64], mut keys: [u32], mut paths: [u32]) -> u3
 }
 
 @export("inks")
-pub fn inks(data: [u32], table: [u64], mut colors: [u32], tick: u32) {
-    let t = tick.to_u64()%PERIOD
+pub fn inks(data: [u32], table: [u64], mut colors: [u32], tick: u64) {
+    let t = tick%PERIOD
     let at = 6+SIZE
     for track in 0..data[4].to_u64() {
         let words = data[at+1].to_u64()
         let ramp = at+3+data[at].to_u64()*2
         let steps = ramp+words*data[at+2].to_u64()
-        let phase = data[steps+t].to_u64()
+        let phase = data[steps+pose(tick,table[CLOCKS+track])].to_u64()
         let bank = ramp+(phase/16)*words
         for i in 0..words {
             colors[track*4096+i] = data[bank+(i/16)*16+(i+phase)%16]

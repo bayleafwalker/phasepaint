@@ -8,6 +8,10 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 ## Try it
 
+[Watch the long-form light study](https://bayleafwalker.github.io/phasepaint/web/?long&gpu) · [Compile a PNG](experiments/longform/)
+
+Use **Skip 1 hour** to watch the sky change while the reflection keeps its own rhythm. Seven clocks run from eight seconds to a day. The player can calculate any pose directly from the time.
+
 [Play The Passing Light](https://bayleafwalker.github.io/phasepaint/) · [Explore The Night Mail](https://bayleafwalker.github.io/phasepaint/experiments/giga/) · [Follow the train](https://bayleafwalker.github.io/phasepaint/experiments/giga/?tour=train) · [Watch the town](https://bayleafwalker.github.io/phasepaint/experiments/giga/?tour=town)
 
 [Open a QFP painting in the browser](https://bayleafwalker.github.io/phasepaint/web/?gpu) · [Author in Blood](author/) · [Compare native and browser draws](web/)

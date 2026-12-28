@@ -25,7 +25,15 @@ priv const ROWS: u64 = 129 + PERIOD
 priv const BANDS: u64 = 30
 priv const DAMAGE: u64 = ROWS + 128*HEIGHT
 priv const OVERLAP: u64 = DAMAGE + PERIOD*BANDS
-priv const TABLE: u64 = OVERLAP + 1
+priv const CLOCKS: u64 = OVERLAP + 1
+priv const MASKS: u64 = CLOCKS + 64
+priv const ACTIVE: u64 = MASKS + 64*BANDS
+priv const TINT: u64 = ACTIVE + BANDS
+priv const TABLE: u64 = TINT + 64
+
+priv fn pose(time: u64, duration: u64) -> u64 {
+    (time % duration) * PERIOD / duration
+}
 
 priv fn columns(left: u64, right: u64) -> u64 {
     let bit: u64 = 1
@@ -76,10 +84,9 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
         }
         for i in 0..PERIOD {
             if data[steps+i].to_u64() >= banks * 16 { return false }
-            if data[steps+i] != data[steps+(i+PERIOD-1)%PERIOD] {
-                merge_damage(mut table, mask, i)
-            }
         }
+        table[CLOCKS+track] = PERIOD
+        for row in 0..BANDS { table[MASKS+track*BANDS+row] = mask[row] }
         at = steps + PERIOD
     }
     for i in 0..data[5].to_u64() {
@@ -127,6 +134,26 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
                 }
             }
             at += 4
+        }
+    }
+    // Optional CLKS block precedes LIFT. Old packs share a 384-tick clock.
+    if at < n && data[at] == 0x534b4c43 {
+        at += 1
+        if data[4] == 0 || at + data[4].to_u64() > n { return false }
+        for track in 0..data[4].to_u64() {
+            if data[at] == 0 { return false }
+            table[CLOCKS+track] = data[at].to_u64()
+            at += 1
+        }
+    }
+    // TINT mixes a track with the immutable plate, never the last frame.
+    if at < n && data[at] == 0x544e4954 {
+        at += 1
+        if data[4] == 0 || at + data[4].to_u64() > n { return false }
+        for track in 0..data[4].to_u64() {
+            if data[at] > 1 { return false }
+            table[TINT+track] = data[at].to_u64()
+            at += 1
         }
     }
     table[128+PERIOD] = 0
@@ -184,6 +211,12 @@ priv fn mix_pair(src: u32, dst: u32, a: u32) -> u32 {
     ((v + ((v >> 8) & mask)) >> 8) & mask
 }
 
+priv fn tint(ink: u32, base: u32, alpha: u32) -> u32 {
+    let rb = mix_pair(ink, base, alpha)
+    let g = mix_pair(ink >> 8, base >> 8, alpha) & 255
+    0xff000000 | rb | (g << 8)
+}
+
 priv fn blend(mut pixels: [u32], data: [u32], table: [u64], command: u64) {
     let id = data[command].to_u64()
     let sprite = table[id]
@@ -211,15 +244,15 @@ priv fn blend(mut pixels: [u32], data: [u32], table: [u64], command: u64) {
                 pixels[dst+col] = rgba
             } else if a != 0 {
                 let old = pixels[dst+col]
-                let rb = mix_pair(rgba, old, a)
-                let g = mix_pair(rgba >> 8, old >> 8, a) & 255
-                pixels[dst+col] = 0xff000000 | rb | (g << 8)
+                pixels[dst+col] = tint(rgba, old, a)
             }
         }
     }
 }
 
-priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], table: [u64], tick: u64, sequential: bool) {
+priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool) {
+    let tick = time % PERIOD
+    for row in 0..BANDS { table[ACTIVE+row] = table[DAMAGE+tick*BANDS+row] }
     // Every track overwrites its whole path. Untouched paint persists from
     // load. The sampling surface never sees displaced pixels or sprites.
     let at = 6 + SIZE
@@ -231,21 +264,31 @@ priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], table: [u64], ti
         let keys = offsets + count
         let ramps = keys + count
         let steps = ramps + words * banks
-        let phase = data[steps+tick]
+        let duration = table[CLOCKS+track]
+        let phase = data[steps+pose(time,duration)]
+        let prior = if time == 0 { duration-1 } else { time-1 }
+        let changed = phase != data[steps+pose(prior,duration)]
+        if changed {
+            for row in 0..BANDS {
+                table[ACTIVE+row] = table[ACTIVE+row] | table[MASKS+track*BANDS+row]
+            }
+        }
         // Preserve overwrite order for custom packs with intersecting tracks.
         at = steps + PERIOD
-        if sequential && ((table[OVERLAP] >> track) & 1) == 0 && phase == data[steps+(tick+PERIOD-1)%PERIOD] { continue }
+        if sequential && ((table[OVERLAP] >> track) & 1) == 0 && !changed { continue }
         let bank = ramps + (phase >> 4).to_u64() * words
         for i in 0..count {
             let k = data[keys+i]
             let color = (k & 0xfffffff0) | ((k + phase) & 15)
-            source[data[offsets+i].to_u64()] = data[bank+color.to_u64()]
+            let pos = data[offsets+i].to_u64()
+            let ink = data[bank+color.to_u64()]
+            source[pos] = if table[TINT+track] == 1 { tint(ink, data[6+pos], ink >> 24) } else { ink }
         }
     }
     // Keep clean bands in the destination. A seek or new destination
     // starts from the complete plate.
     for row in 0..BANDS {
-        if !sequential || table[DAMAGE+tick*BANDS+row] != 0 {
+        if !sequential || table[ACTIVE+row] != 0 {
             let begin = row * WIDTH * 24
             for i in begin..(begin+WIDTH*24) { pixels[i] = source[i] }
         }
@@ -286,7 +329,7 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
     let first = Vec.filled<u32>(SIZE, 0)
     for i in 0..1 {
         if !load(mut source, i.to_u32(), mut data, mut table) { return 1 }
-        draw(mut source, mut first, data, table, 0, false)
+        draw(mut source, mut first, data, mut table, 0, false)
         // The loop can close at tick 128 or move only on a single other tick.
         let moved = false
         // Simulate a persistent texture using only the marked tiles.
@@ -294,10 +337,10 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
         let texture = Vec.filled<u32>(SIZE, 0)
         for j in 0..SIZE { texture[j] = first[j] }
         for step in 1..(PERIOD+1) {
-            let tick = step % PERIOD
-            draw(mut source, mut pixels, data, table, tick, false)
+            let tick = step
+            draw(mut source, mut pixels, data, mut table, tick, false)
             for row in 0..BANDS {
-                let bits = table[DAMAGE+tick*BANDS+row]
+                let bits = table[ACTIVE+row]
                 for col in 0..54 {
                     if ((bits >> col) & 1) == 0 { continue }
                     let right = std.num.min(WIDTH,(col+1)*32)
@@ -312,7 +355,22 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
                 return 1
             }
         }
-        if !moved || !std.slice.eq(first, pixels) { return 1 }
+        let ordinary = true
+        for track in 0..data[4].to_u64() {
+            let duration = table[CLOCKS+track]
+            if duration != PERIOD {
+                ordinary = false
+                if !moved {
+                    for j in 1..PERIOD {
+                        draw(mut source, mut pixels, data, mut table, (j*duration+PERIOD-1)/PERIOD, false)
+                        if !std.slice.eq(first,pixels) { moved = true; break }
+                    }
+                }
+            }
+        }
+        if !moved || (ordinary && !std.slice.eq(first, pixels)) { return 1 }
+        draw(mut source, mut pixels, data, mut table, 0, false)
+        if !std.slice.eq(first,pixels) { return 1 }
     }
     std.sys.Stdio.eprintln("Demo pack passed validation, movement and replay")
     0
@@ -331,30 +389,30 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     let due: u64 = 0
     let dirty = true
     let reload = true
-    let previous = PERIOD
+    let previous: u64 = 0
     let damage = Vec.filled<u64>(BANDS, 0)
     while true {
         if reload {
             if !load(mut source, scene, mut data, mut table) { return 1 }
-            previous = PERIOD
+            previous = 0
             reload = false
             dirty = true
         }
         let visible = Platform.visible() != 0
         let now = Platform.now()
         if visible && !paused && !dirty && now >= due {
-            tick = (tick+1) % PERIOD
+            tick += 1
             dirty = true
         }
         if visible && dirty {
-            if previous != tick {
-                draw(mut source, mut pixels, data, table, tick, previous < PERIOD)
+            if shown == 0 || previous != tick {
+                draw(mut source, mut pixels, data, mut table, tick, shown > 0)
                 previous = tick
             }
-            for row in 0..BANDS { damage[row] = table[DAMAGE+tick*BANDS+row] }
+            for row in 0..BANDS { damage[row] = table[ACTIVE+row] }
             let target: u64 = if paused { 0 } else { hz }
             let start: u64 = if stats { now } else { 0 }
-            if Platform.present(pixels, damage, start, tick, target) == 0 { return 1 }
+            if Platform.present(pixels, damage, start, tick%PERIOD, target) == 0 { return 1 }
             shown += 1
             if shown == 1 { began = Platform.now() }
             if shown == limit { break }
@@ -396,7 +454,7 @@ priv fn scene_number(s: str) -> u32 {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --frames N | --check | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --frames N | --check | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     2
 }
 
@@ -432,20 +490,21 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if args.len() == 2 && args[0] == "--bench" {
         let setup = Platform.now() - before
         let times = Vec.filled<u64>(PERIOD, 0)
-        for t in 0..16 { draw(mut source, mut pixels, data, table, t, false) }
+        for t in 0..16 { draw(mut source, mut pixels, data, mut table, t, false) }
         for tick in 0..PERIOD {
             let start = Platform.now()
-            draw(mut source, mut pixels, data, table, tick, tick != 0)
+            draw(mut source, mut pixels, data, mut table, tick, tick != 0)
             times[tick] = Platform.now() - start
         }
         std.sys.Stdio.eprintln("load $setup")
         for t in 0..PERIOD { std.sys.Stdio.eprintln("draw ${times[t]}") }
         return 0
     }
-    if args.len() == 3 && args[0] == "--dump" {
-        let tick = std.num.parse_u64(args[2]) ?? PERIOD
-        if tick >= PERIOD { return usage() }
-        draw(mut source, mut pixels, data, table, tick, false)
+    if args.len() == 3 && (args[0] == "--dump" || args[0] == "--seek") {
+        let tick = std.num.parse_u64(args[2]) ?? 9007199254740992
+        if tick >= 9007199254740992 { return usage() }
+        if args[0] == "--dump" && tick >= PERIOD { return usage() }
+        draw(mut source, mut pixels, data, mut table, tick, false)
         if Platform.write(pixels) == 0 { return 1 }
         return 0
     }
@@ -455,7 +514,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let elapsed: u64 = 0
     for tick in 0..PERIOD {
         let start = Platform.now()
-        draw(mut source, mut pixels, data, table, tick, tick != 0)
+        draw(mut source, mut pixels, data, mut table, tick, tick != 0)
         elapsed += Platform.now() - start
         if compare {
             if Platform.read(mut reference) == 0 || !std.slice.eq(pixels,reference) {

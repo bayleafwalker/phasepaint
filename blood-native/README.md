@@ -19,9 +19,18 @@ The decoded scene uses little-endian 32-bit words. The QFP1 header describes the
 3. Draw clipped sprites in recorded order. Each takes the colour beneath it into account with integer source-over blending. The art author owns occlusion masks and the order of crossings.
 4. Present once. When hidden or paused the loop waits for an event. Late frames slow playback.
 
-Blood builds a 384 × 30 table of 64-bit masks when loading the scene. Each bit covers one 32 × 24 tile, clipped at the right edge. Each transition covers every changed track, every LIFT destination, and both the old and new clipped sprite footprints. A stationary span can still sample a cycling colour. The SDL bridge combines adjoining bands into horizontal runs and switches to one full upload at 80% area or more than 24 rectangles. It refreshes the whole texture on a new pack, a reset or a seek. Repeated poses redraw the held texture and overlay without uploading the painting again.
+Blood builds a 384 × 30 table of 64-bit masks for sprites and LIFT and up to 64 × 30 masks for palette tracks. Each draw merges the masks of tracks whose phase changed. Each bit covers one 32 × 24 tile, clipped at the right edge. Each transition covers every changed track, every LIFT destination, and both the old and new clipped sprite footprints. A stationary span can still sample a cycling colour. The SDL bridge combines adjoining bands into horizontal runs and switches to one full upload at 80% area or more than 24 rectangles. It refreshes the whole texture on a new pack, a reset or a seek. Repeated poses redraw the held texture and overlay without uploading the painting again.
 
-The full schedule takes 92,160 bytes. During loading a temporary 154,800-byte bitmap detects intersecting tracks. The renderer reuses its frame and sampling buffers. To load another trusted QFP1 or QFP2 gzip, put `demo.qfp.gz` in a directory and set `PP_PACK_DIR` to that directory.
+The sprite and LIFT schedule takes 92,160 bytes. Palette footprints add 15,360 bytes. During loading a temporary 154,800-byte bitmap detects intersecting tracks. The renderer reuses its frame and sampling buffers. To load another trusted QFP1 or QFP2 gzip, put `demo.qfp.gz` in a directory and set `PP_PACK_DIR` to that directory.
+
+## Long-form packs
+
+After the 384 command lists and before optional LIFT, the loader accepts two optional blocks in order. Each starts with four ASCII bytes followed by one little-endian u32 per track. Both require at least one track. Earlier players reject these extensions.
+
+- `CLKS` gives the positive duration D of each palette cycle in playback ticks. At absolute tick t the track reads step `floor((t % D) * 384 / D)`. Default D is 384. LIFT and sprites retain the original 384-tick period. The normal clock advances at 12 ticks per second of active playback. The HUD shows the legacy pose modulo 384.
+- `TINT` selects replacement (0, default) or straight-alpha ink over the immutable RGBA8 plate (1). For each RGB channel use `floor((ink*a + base*(255-a) + 127)/255)`. Output alpha is 255. The last track owns overlaps, including transparent ink which restores the plate. This is pixel arithmetic in encoded colour space.
+
+`--seek demo TICK` writes one raw RGBA frame for 0 through 2^53−1 inclusive. Legacy dump and stream bounds stay unchanged. The movement check exercises the first 384 transitions, probes slow tracks if needed, and seeks back to zero. See the [clock and edge controls](../experiments/longform/).
 
 ## Verify
 

@@ -42,3 +42,14 @@ If a desired change makes a pack stale, regenerate with `node blood-native/pack.
 Provide pause, respect reduced motion, suspend hidden work and keep noisy stress patterns opt-in and bounded. Review [W3C motion controls](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) and [flash thresholds](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) before shipping intense effects. Frame rate alone cannot establish flash safety.
 
 For a custom pack run `nix run .#review -- --pack painting.qfp.gz`. Check the wrap and direct seeks. A null parity result means there was no independent reference. Use studio/README.md to compare an editable selection with connected colour regions before trusting a model mask.
+
+## Move a silhouette one pixel without warping it
+
+For foliage, grass and broken reflections, try paired edge stencils from [Mark Ferrari’s Q&A](https://www.effectgames.com/effect/article-Q_A_with_Mark_J_Ferrari.html). Use two temporary marker colours or two masks to distinguish sides. Keep the markers out of the shipped palette.
+
+1. Trace the visible silhouette on the final grid. Reserve the core, contact points, foreground occluders and gaps between neighbouring shapes. At a crossing, take the background from the layer actually visible behind the subject. Reject ambiguous spans.
+2. On each eligible row mark the first and last inside pixel and their immediate outside neighbours. For a rightward beat fill the left inside pixel from the local background and the right outside pixel from the local leaf. Reverse both roles for the left beat. Both writes share a clock and a phase. Use the clean plate for rest. This keeps row width constant. Pin narrow tips where a full exchange would detach a cluster.
+3. Offset groups by branch or reflection fragment. Carry the delay along the stem in small increments. Keep the two sides together and leave a brief neutral pose between directions. Lock reflected light to the source before applying this local motion. Restore or sample the current underlying layer when a moving background is visible through a gap.
+4. Inspect both extremes, the neutral pose and the wrap at 1×. Check every pair changes together, no pixel is owned twice, the protected core stays intact and both directions occur. Freeze one side to prove the test catches a broken pair. Compare with the untouched still at viewing distance.
+
+See `experiments/longform/paint.py` for the static-background example and `check.py` for native controls. The 384-pose stock score and a QFP pack with CLKS differ. For CLKS, sample each track around its own period boundary and jump ahead by hours. The entire painting can legitimately differ after tick 384.
