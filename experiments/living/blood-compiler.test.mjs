@@ -1,0 +1,247 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {spawnSync} from 'node:child_process'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {gunzipSync,gzipSync} from 'node:zlib'
+import {activeEvents,sample} from './drivers.mjs'
+import {render} from './render.mjs'
+import {validate} from './validate.mjs'
+import {beacon} from './beacon.mjs'
+import {collect} from './collection.mjs'
+
+const player=process.env.PLAYER
+const raw=readFileSync(new URL('scene.json',import.meta.url))
+const reed=JSON.parse(raw)
+const collection=readFileSync(new URL('collection.living',import.meta.url))
+const native={skip:!player}
+const width=1720, height=720
+
+function invoke(args,input,dir){
+  const r=spawnSync(player,args,{input,env:dir?{...process.env,PP_PACK_DIR:dir}:process.env,
+    maxBuffer:32*1024*1024,timeout:30000})
+  assert.ifError(r.error)
+  assert.equal(r.signal,null,args.join(' '))
+  return r
+}
+
+function success(args,input,dir){
+  const r=invoke(args,input,dir)
+  assert.equal(r.status,0,args.join(' ')+' '+r.stderr)
+  return r
+}
+
+function reject(label,bytes,options=[]){
+  const r=invoke(['--compile','144',...options],bytes)
+  assert.notEqual(r.status,0,label+' accepted')
+  assert.equal(r.stdout.length,0,label+' emitted part of a pack')
+}
+
+function compile(t,input,hz,id){
+  const args=['--compile',String(hz)]
+  if(id)args.push(id)
+  const {stdout}=success(args,input)
+  const decoded=gunzipSync(stdout,{maxOutputLength:32*1024*1024})
+  assert.ok(decoded.length>=32)
+  assert.equal(decoded.toString('ascii',0,4),'LFB1')
+  const dir=mkdtempSync(join(tmpdir(),'blood-scene-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  writeFileSync(join(dir,'demo.qfp.gz'),stdout)
+  return (command,tick)=>success([command,'demo',String(tick)],undefined,dir)
+}
+
+// The oracle never reads the compiler's clock table, palette or layer list.
+function verify(run,scene,hz,ticks,transitions,drivers){
+  const inputs=t=>sample(scene,t,drivers,hz)
+  const fill=Buffer.from(scene.layers[0].color.slice(1)+'ff','hex')
+  const expected=Buffer.alloc(width*height*4,fill)
+  for(const tick of ticks){
+    const phases=inputs(tick)
+    const frame=render(scene,phases)
+    for(let y=0;y<scene.height;y++)
+      expected.set(frame.subarray(y*scene.width*4,(y+1)*scene.width*4),y*width*4)
+    const pixels=run('--seek',tick).stdout
+    assert.equal(pixels.length,expected.length)
+    if(!pixels.equals(expected)){
+      const i=pixels.findIndex((v,i)=>v!==expected[i])
+      assert.fail(scene.id+' tick '+tick+' at ('+(i>>2)%width+','+Math.floor(i/(4*width))+
+        ') channel '+(i%4)+' expected '+expected[i]+', saw '+pixels[i])
+    }
+    const ids=activeEvents(scene,phases)
+    assert.equal(run('--events',tick).stdout.toString(),ids.map(id=>id+'\n').join(''),
+      scene.id+' event membership at '+tick)
+  }
+  for(const tick of transitions){
+    const previous=render(scene,inputs(tick-1))
+    const current=render(scene,inputs(tick))
+    let changed=0
+    for(let i=0;i<current.length;i+=4){
+      if(current[i]!==previous[i]||current[i+1]!==previous[i+1]||
+         current[i+2]!==previous[i+2]||current[i+3]!==previous[i+3])changed++
+    }
+    assert.match(run('--check',tick).stderr.toString(),new RegExp('changed '+changed+' tiles '))
+  }
+}
+
+test('Blood compiles raw Reed Light and preserves a one-pose event at 144 Hz',native,t=>{
+  const run=compile(t,raw,144)
+  verify(run,reed,144,[0,1,251,252,263,264,291,1824,189732,Number.MAX_SAFE_INTEGER],[1,252,291,1824])
+})
+
+test('Blood selects both verified collection entries including articulated North Mole',native,t=>{
+  const run=compile(t,collection,144,'north-mole')
+  verify(run,beacon(),144,[0,12,239,240,287,288,299,300,599,600,719,720,2880,10**12],
+    [1,240,288,600,720])
+  verify(compile(t,collection,12,'reed-light'),reed,12,[0,20,21,22,2547,15811],[21,2547])
+})
+
+test('Blood honours edited mask, pose, palette, seed and wrapping event intervals',native,async t=>{
+  const scene=structuredClone(reed)
+  scene.id='painted'
+  scene.layers[0].color='#461b59'
+  scene.layers[1].seed=322
+  scene.layers[1].poses=7
+  Object.assign(scene.layers[2],{
+    rect:[5,9,3,2],coverage:Buffer.from([255,0,255,0,255,0]).toString('base64'),
+    color:'#23ab54',path:[[0,0],[1,2],[-1,0]]
+  })
+  scene.events=[{id:'across',clock:'sway',start:[3,4],end:[1,4]},
+    {id:'early',clock:'glow',start:[0,1],end:[1,6]}]
+  const bytes=await collect([scene])
+  const run=compile(t,bytes,144,scene.id)
+  verify(run,scene,144,[0,23,24,35,36,47,48,96,107,108,143,144],[24,48,96,144])
+})
+
+test('Blood rejects malformed scene fields before emitting a pack',native,()=>{
+  const cases=[
+    ['unknown field',s=>s.extra=1],
+    ['clock missing',s=>s.layers[1].clock='absent'],
+    ['clock repeated',s=>s.clocks[1].id=s.clocks[0].id],
+    ['layer repeated',s=>s.layers[2].id=s.layers[1].id],
+    ['invalid colour',s=>s.layers[1].color='#12zz00'],
+    ['zero width',s=>s.width=0],
+    ['outside canvas',s=>s.layers[1].rect[1]++],
+    ['too many poses',s=>s.layers[1].poses=385],
+    ['empty path',s=>s.layers[2].path=[]],
+    ['invalid final pose',s=>s.layers[2].path.at(-1)[0]=100],
+    ['zero denominator',s=>s.events[0].start=[0,0]],
+    ['same event endpoints',s=>s.events[0].start=[66,326]],
+    ['unknown event clock',s=>s.events[0].clock='missing']
+  ]
+  for(const [name,mutate] of cases){
+    const scene=structuredClone(reed)
+    mutate(scene)
+    assert.throws(()=>validate(scene),undefined,name)
+    reject(name,JSON.stringify(scene))
+  }
+})
+
+test('Blood rejects malformed binary masks and joint hierarchies',native,()=>{
+  const cases=[
+    ['short mask',s=>s.layers.at(-2).coverage='/w=='],
+    ['nonbinary mask',s=>s.layers.at(-2).coverage=Buffer.alloc(24,127).toString('base64')],
+    ['empty mask',s=>s.layers.at(-2).coverage=Buffer.alloc(24).toString('base64')],
+    ['invalid base64',s=>s.layers.at(-2).coverage='!'.repeat(32)],
+    ['parent cycle',s=>s.layers.at(-1).joints[1].parent='arm'],
+    ['missing joint',s=>s.layers.at(-1).parts[0].joint='ghost'],
+    ['unequal paths',s=>s.layers.at(-1).joints[1].path.pop()],
+    ['turn out of range',s=>s.layers.at(-1).joints[1].path.at(-1)[2]=4],
+    ['part mask missing',s=>delete s.layers.at(-1).parts[0].coverage]
+  ]
+  for(const [name,mutate] of cases){
+    const scene=beacon()
+    mutate(scene)
+    assert.throws(()=>validate(scene),undefined,name)
+    reject(name,JSON.stringify(scene))
+  }
+})
+
+test('Blood rejects malformed JSON, unknown selection and altered collections',native,()=>{
+  for(const bytes of ['',raw.subarray(0,-2),Buffer.concat([raw,Buffer.from([255])]),raw+'{}',
+    'null','[]',raw.toString().replace('"version": 2','"version": 02')]){
+    reject('malformed scene',bytes)
+  }
+  reject('unknown selection',collection,['absent'])
+  for(const i of [0,1]){
+    const bundle=JSON.parse(collection)
+    bundle.entries[i].scene.layers[0].color='#ffeebb'
+    reject('altered entry '+i,JSON.stringify(bundle),['reed-light'])
+  }
+  const duplicate=JSON.parse(collection)
+  duplicate.entries.push(duplicate.entries[0])
+  reject('repeated scene id',JSON.stringify(duplicate),['reed-light'])
+})
+
+test('Blood compiles explicit drivers by name and allows independent clocks to overlap',native,t=>{
+  const scene=structuredClone(reed)
+  scene.layers[2].rect[1]=22
+  const drivers=[{id:'glow',seconds:[86400,1],offset:[32,163]},
+    {id:'sway',seconds:[160,351],offset:[1,8]}]
+  const run=compile(t,JSON.stringify({scene,drivers}),144)
+  verify(run,scene,144,[0,1,7,9,65,66,384,12441600,10**12],[1,9,66],drivers)
+  reject('missing driver',JSON.stringify({scene,drivers:drivers.slice(1)}))
+  drivers[0].seconds=[604800,1]
+  reject('oversized joint modulus',JSON.stringify({scene,drivers}))
+  drivers[0].seconds=[1,0]
+  reject('zero period denominator',JSON.stringify({scene,drivers}))
+})
+
+test('Blood rejects corrupt LFB1 layer programs before writing pixels',native,t=>{
+  const valid=success(['--compile','144'],raw).stdout
+  const decoded=gunzipSync(valid)
+  const dir=mkdtempSync(join(tmpdir(),'blood-invalid-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const event=8+3*reed.clocks.length
+  const layer=event+54*reed.events.length
+  const firstRun=decoded.readUInt32LE(4*(layer+3))
+  const modulus=decoded.readUInt32LE(8*4)
+  const mutations=[[1,0],[1,1721],[2,721],[3,0],[3,1001],[4,65],[5,65],[6,65],[7,0],
+    [8,0],[9,modulus],[10,modulus],[event,64],[event+2,0],[event+5,0],[event+5,49],[event+6,32],
+    [layer,0],[layer+1,65],[layer+2,0],[layer+2,385],[layer+3,firstRun+1],[layer+4,firstRun+1],
+    [firstRun+1,0],[firstRun+1,reed.width+1],[firstRun+2,0],[decoded.length/4-1,0xffffffff]]
+  for(const [index,value] of mutations){
+    const altered=Buffer.from(decoded)
+    altered.writeUInt32LE(value,4*index)
+    writeFileSync(join(dir,'demo.qfp.gz'),gzipSync(altered))
+    const result=invoke(['--seek','demo','0'],undefined,dir)
+    assert.notEqual(result.status,0,'accepted damaged LFB1 word '+index)
+    assert.equal(result.stdout.length,0)
+  }
+  for(const bytes of [decoded,valid.subarray(0,-1),gzipSync(decoded.subarray(0,-1)),
+      gzipSync(decoded.subarray(0,-4)),gzipSync(Buffer.concat([decoded,Buffer.alloc(4)]))]){
+    writeFileSync(join(dir,'demo.qfp.gz'),bytes)
+    const result=invoke(['--seek','demo','0'],undefined,dir)
+    assert.notEqual(result.status,0,'accepted damaged framing')
+    assert.equal(result.stdout.length,0)
+  }
+})
+
+test('Blood JSON reader rejects ambiguous syntax and exhausted budgets',native,()=>{
+  const text=raw.toString()
+  const cases=[
+    ['duplicate root key',text.replace('"width": 64','"width": 32, "width": 64')],
+    ['duplicate layer key',text.replace('"id":"sky"','"id":"sky","id":"sky"')],
+    ['escaped field',text.replace('"width"',String.raw`"w\u0069dth"`)],
+    ['non-ASCII',text.replace('reed-light','reéd-light')],
+    ['trailing comma',text.replace('[-1,0]]','[-1,0],]')],
+    ['embedded NUL',text.replace('reed-light','reed\0light')],
+    ['signed overflow',text.replace('41,"poses"','9223372036854775808,"poses"')],
+    ['negative overflow',text.replace('[-1,0]','[-9223372036854775809,0]')],
+    ['float spelling',text.replace('"width": 64','"width": 64.0')],
+    ['exponent spelling',text.replace('"width": 64','"width": 64e0')],
+    ['deep nesting','['.repeat(34)+'0'+']'.repeat(34)],
+    ['too many tokens','['+'0,'.repeat(8192)+'0]'],
+    ['reader work budget',text+' '.repeat(1000001)],
+    ['byte budget',text+' '.repeat(1048576)]
+  ]
+  for(const [name,input] of cases){
+    assert.notEqual(input,text,name)
+    reject(name,input)
+  }
+  for(const rate of ['0','1001','-1','1.2']){
+    const r=invoke(['--compile',rate],raw)
+    assert.notEqual(r.status,0,rate)
+    assert.equal(r.stdout.length,0)
+  }
+})

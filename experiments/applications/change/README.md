@@ -1,0 +1,86 @@
+# What changes in one second?
+
+[Measured values, witnesses and file hashes](results.json) · [Clock model](../../living/) · [Native programs](../../living/lifeblood/programs/)
+
+A **change certificate for a specific sampling profile** answers a narrow
+question. Given these opaque pixels drawn at 144 samples per second, how
+many can change together, brighten, darken or reverse direction?
+
+| Painting | Native grid | Samples checked | Max changed pixels | First peak sample | Max brighter | Max darker | Max simultaneous reversals |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reed Light | 64 × 32 | 189,732 | 29 | 136,188 | 18 | 17 | 0 |
+| North Mole | 96 × 48 | 2,880 | 40 | 600 | 22 | 22 | 25 |
+
+Each column has its own maximum. In any rolling second Reed Light had at
+most zero local reversals under the one-second gap rule below, while North
+Mole had 186. The direction of total luminance reversed up to nine times in
+one second in each painting. Changes in different pixels can drive that total
+even when each pixel takes a long time to reverse.
+
+The native Blood player, Blood WebAssembly player and JavaScript reference
+agreed byte for byte on all 192,612 authored frames. WebAssembly event
+membership matched the reference at every sample. These checks cover one
+complete joint loop of each sample profile, including the last-to-first
+transition. They exclude player padding, overlays, arbitrary scrubs and
+display interpolation. Native event output has separate selected-sample
+tests in [the compiler suite](../../living/blood-compiler.test.mjs).
+
+## Method
+
+The [finite phase enumerator](../../living/phase-proof.mjs) renders one
+reference image per combination of pose and event boundaries. The checker
+indexes those images by held pose, computes the exact sample loop from the
+rational drivers and streams the matching native crop at each sample. It
+rejects short output or mismatches. It uses two seconds of cyclic history
+before sample zero to initialise the moving window and its direction state.
+
+- Changed area counts unequal opaque RGBA pixels.
+- Direction compares linearised sRGB luminance using weights 0.2126, 0.7152
+  and 0.0722, rounded to one part per million. Same-luminance colour changes
+  count toward area only.
+- A local reversal occurs when a pixel changes luminance in the opposite
+  direction to its last nonzero change within 144 samples, inclusive.
+  Holds leave the last direction intact. The rolling total sums those
+  events over 144 consecutive transitions. One pixel can contribute many
+  times. Aggregate reversals apply the same rule to the sum of luminance
+  over the entire image. No minimum contrast or area threshold is assumed.
+
+## Independent comparison
+
+FFmpeg 9.0.2 processed the **first 20 seconds** of each native crop after
+conversion to RGB24. The filter used
+`photosensitivity=frames=144:threshold=1:skip=1`. Its metadata reported no
+frames with a factor below one in either excerpt. Reed Light's peak occurs
+outside its excerpt. This comparison measures the filter's response, using
+its own state, thresholds and sampling. It does not duplicate the counts.
+
+Three generated 64 × 32 controls stay in memory and are never displayed.
+The still had no changes or attenuation. With the whole field alternating
+between black and white, the filter attenuated 131 of 144 frames. Inverting
+four-pixel stripes produced 2,048 local reversals on every cyclic step and
+zero aggregate reversals. The filter attenuated zero frames of that control.
+Neither the total nor a quiet filter result rules out strong local changes.
+
+This pilot cannot establish safety or compliance. It does not classify
+moving or reversing stripe patterns, red transitions, viewing angle, screen
+brightness, presentation cadence or physical display response. IRIS was
+unavailable on this host. A separate pattern review and pause control remain
+important.
+
+## Reproduce
+
+From this directory use Node 24, FFmpeg with photosensitivity metadata and a
+Blood player supporting `--crop-stream`. Set `FFMPEG` for another executable.
+The checker streams raw frames through pipes. It keeps only the reference
+cells, rolling state and bounded comparison excerpt in memory.
+
+```sh
+export PLAYER="$(nix build ../../..#blood --no-link --print-out-paths)/bin/phasepaint"
+node --test --test-isolation=none change.test.mjs
+node report.mjs > /tmp/phasepaint-change.json
+diff -u results.json /tmp/phasepaint-change.json
+```
+
+The report includes the FFmpeg version and hashes of the compressed programs
+and WebAssembly module. Re-run after changes to the samples, player, driver
+profile or filter version.

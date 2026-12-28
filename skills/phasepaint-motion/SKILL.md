@@ -67,7 +67,7 @@ For a periodic palette-only pack establish final ownership before summing per-tr
 Use these six checks when painting a cycle. The time cues refer to the supplied
 notes on Mark Ferrari’s 2016 GDC talk.
 
-1. At a fixed turn rate, a longer spatial gradient travels farther per turn (51:59). Mark two landmarks and time a crest between them before retiming a whole clock.
+1. At a fixed turn rate, speed is inversely proportional to phase change per pixel. A longer spatial gradient travels farther per turn (51:59). Mark two landmarks and time a crest between them before retiming a whole clock.
 2. Paint the return from the last colour into the first (53:16). Inspect a strip across the seam. `seam` in `experiments/directions/bank.mjs` flags unusually large RGB jumps for review.
 3. Stagger the starting phases of neighbouring cells along the flow (58:32). Watch a wide view for a mass flash and a close crop for checkerboard texture.
 4. Across adjacent materials, reuse a phase map and match gradient length and direction (55:04). Give each material a separate colour row so a crest crosses a shadow without losing its place.

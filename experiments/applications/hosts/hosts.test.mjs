@@ -1,0 +1,168 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, symlink, mkdir } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import { dirname, extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { gunzipSync } from 'node:zlib';
+import { chromium } from 'playwright';
+import { openProgram } from '../../living/lifeblood/program.mjs';
+import { wallSample } from './hosts.mjs';
+import { mapToLed } from './led.mjs';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const project = resolve(here, '../../..');
+const packPath = join(project, 'experiments/living/lifeblood/programs/north-mole.qfp.gz');
+const wasmPath = join(project, 'experiments/living/lifeblood/life.wasm');
+const nativePath = process.env.PLAYER ?? 'phasepaint';
+const MAX_COMPRESSED = 1024 * 1024;
+const MAX_DECOMPRESSED = 32 * 1024 * 1024;
+
+function digest(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+
+test('independent wallpaper and dashboard surfaces match native crop-stream at frozen UTC and +1 second', async t => {
+  const compressed = await readFile(packPath);
+  assert.ok(compressed.byteLength <= MAX_COMPRESSED, 'checked-in compressed pack fits its declared cap');
+  const decoded = gunzipSync(compressed, { maxOutputLength: MAX_DECOMPRESSED });
+  const wasm = await readFile(wasmPath);
+  const painter = await openProgram(wasm, new Uint8Array(decoded));
+  assert.ok(painter.hz >= 1 && painter.hz <= 1000);
+  assert.ok(painter.width > 0 && painter.height > 0);
+
+  const temp = await mkdtemp(join(tmpdir(), 'phasepaint-host-native-'));
+  const nativePackDir = join(temp, 'packs');
+  await mkdir(nativePackDir);
+  await symlink(packPath, join(nativePackDir, 'demo.qfp.gz'));
+  const frameCount = painter.hz + 1;
+  const nativeRun = spawnSync(nativePath, ['--crop-stream', 'demo', String(frameCount)], {
+    env: { ...process.env, PP_PACK_DIR: nativePackDir },
+    maxBuffer: frameCount * painter.width * painter.height * 4 + 1024,
+    timeout: 30_000,
+  });
+  assert.equal(nativeRun.status, 0, String(nativeRun.stderr));
+  assert.equal(nativeRun.signal, null);
+  const native = nativeRun.stdout;
+  const frameBytes = painter.width * painter.height * 4;
+  assert.equal(native.byteLength, frameCount * frameBytes, 'native emitted one packed RGBA frame per sample');
+
+  t.after(() => rm(temp, { recursive: true, force: true }));
+  const browser = await chromium.launch({
+    headless: true,
+    ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}),
+  });
+  t.after(() => browser.close());
+  const base = 'https://phasepaint.test';
+  const fixtures = [
+    { path: '/experiments/applications/hosts/wallpaper.html', now: 0, expectedSample: 0n, surface: 'wallpaper' },
+    { path: '/experiments/applications/hosts/dashboard.html', now: 0, expectedSample: 0n, nodeOffsetMs: 1000, expectedNodeSample: BigInt(painter.hz), surface: 'dashboard' },
+    { path: '/experiments/applications/hosts/dashboard.html', now: 1000, expectedSample: BigInt(painter.hz), expectedNodeSample: BigInt(painter.hz), surface: 'dashboard-skewed' },
+  ];
+  const hashes = new Map();
+  for (const fixture of fixtures) {
+    const context = await browser.newContext({ viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 });
+    t.after(() => context.close());
+    await context.route(`${base}/**`, async route => {
+      const urlPath = decodeURIComponent(new URL(route.request().url()).pathname);
+      const file = resolve(project, `.${normalize(urlPath)}`);
+      if (file !== project && !file.startsWith(`${project}/`)) {
+        await route.fulfill({ status: 403, body: 'forbidden' });
+        return;
+      }
+      try {
+        const body = await readFile(file);
+        const contentType = new Map([
+          ['.html', 'text/html; charset=utf-8'], ['.mjs', 'text/javascript; charset=utf-8'],
+          ['.wasm', 'application/wasm'], ['.gz', 'application/gzip'],
+        ]).get(extname(file)) ?? 'application/octet-stream';
+        await route.fulfill({ status: 200, body, contentType });
+      } catch {
+        await route.fulfill({ status: 404, body: 'not found' });
+      }
+    });
+    await context.addInitScript(fixedNow => {
+      const RealDate = Date;
+      globalThis.Date = class extends RealDate {
+        constructor(...args) { super(...(args.length ? args : [fixedNow])); }
+        static now() { return fixedNow; }
+      };
+    }, fixture.now);
+    const page = await context.newPage();
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await page.goto(`${base}${fixture.path}`, { waitUntil: 'networkidle' });
+    const surface = page.locator('[data-player]');
+    await surface.waitFor({ state: 'attached' });
+    await page.waitForFunction(() => document.querySelector('[data-player]')?.dataset.ready === 'true');
+    assert.deepEqual(pageErrors, [], 'browser surface has no uncaught errors');
+    if (fixture.nodeOffsetMs !== undefined) {
+      await page.locator('[data-skew]').evaluate((slider, value) => {
+        slider.value = String(value);
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }, fixture.nodeOffsetMs);
+    }
+    if (fixture.expectedNodeSample !== undefined) {
+      await page.waitForFunction(expected => BigInt(document.querySelector('[data-node-sample]').textContent) === BigInt(expected), fixture.expectedNodeSample.toString());
+    }
+
+    const result = await page.locator('[data-painting]').evaluate(canvas => ({
+      width: canvas.width,
+      height: canvas.height,
+      sample: document.querySelector('[data-sample]').textContent,
+      bytes: Array.from(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data),
+      nodeSample: document.querySelector('[data-node-sample]')?.textContent ?? null,
+      nodeBytes: document.querySelector('[data-led]')
+        ? Array.from(document.querySelector('[data-led]').getContext('2d').getImageData(0, 0, 32, 32).data)
+        : null,
+    }));
+    assert.equal(result.width, painter.width);
+    assert.equal(result.height, painter.height);
+    assert.equal(BigInt(result.sample), fixture.expectedSample);
+    assert.equal(new Date(fixture.now).toISOString(), fixture.now === 0 ? '1970-01-01T00:00:00.000Z' : '1970-01-01T00:00:01.000Z');
+    const browserBytes = Buffer.from(result.bytes);
+    const nativeFrame = native.subarray(Number(fixture.expectedSample) * frameBytes, (Number(fixture.expectedSample) + 1) * frameBytes);
+    const hash = digest(browserBytes);
+    hashes.set(`${fixture.surface}@${fixture.now}`, hash);
+    assert.equal(hash, digest(nativeFrame), `surface pixel digest matches native tick ${fixture.expectedSample}`);
+    const reference = Buffer.from(painter.draw(fixture.expectedSample));
+    assert.equal(hash, digest(reference), 'browser, native Blood crop-stream, and Wasm LFB1 pixels agree');
+    if (fixture.expectedNodeSample !== undefined) {
+      assert.equal(BigInt(result.nodeSample), fixture.expectedNodeSample);
+      const ledBytes = Buffer.from(result.nodeBytes);
+      const nodeTick = Number(fixture.expectedNodeSample);
+      const nodeFrame = native.subarray(nodeTick * frameBytes, (nodeTick + 1) * frameBytes);
+      const expectedLed = mapToLed(new Uint8ClampedArray(nodeFrame), painter.width, painter.height, 32, 32, 2.2);
+      const rgbaLed = Buffer.alloc(32 * 32 * 4);
+      for (let source = 0, target = 0; source < expectedLed.length; source += 3, target += 4) {
+        rgbaLed[target] = expectedLed[source]; rgbaLed[target + 1] = expectedLed[source + 1];
+        rgbaLed[target + 2] = expectedLed[source + 2]; rgbaLed[target + 3] = 255;
+      }
+      assert.equal(digest(ledBytes), digest(rgbaLed), 'separate LED instance maps its skewed native sample exactly');
+    }
+  }
+  assert.equal(hashes.get('wallpaper@0'), hashes.get('dashboard@0'), 'both surfaces agree at the same frozen UTC');
+});
+
+test('wall samples use exact integer flooring and reject invalid clocks', () => {
+  assert.equal(wallSample(1000, 12), 12n);
+  assert.equal(wallSample(1001, 12), 12n);
+  assert.equal(wallSample(1000n, 144), 144n);
+  assert.throws(() => wallSample(1.5, 12), RangeError);
+  assert.throws(() => wallSample(-1, 12), RangeError);
+  assert.throws(() => wallSample(1, 0), RangeError);
+});
+
+test('LED matrix mapping remains centered, gamma-adjusted, and bounded', () => {
+  const source = new Uint8ClampedArray(4 * 2 * 4);
+  source.fill(255);
+  const output = mapToLed(source, 4, 2, 4, 4, 2);
+  assert.equal(output.length, 4 * 4 * 3);
+  assert.deepEqual([...output.slice(0, 12)], Array(12).fill(0));
+  assert.deepEqual([...output.slice(12, 24)], Array(12).fill(255));
+  assert.deepEqual([...output.slice(24, 36)], Array(12).fill(255));
+  assert.deepEqual([...output.slice(36, 48)], Array(12).fill(0));
+  assert.throws(() => mapToLed(source, 4, 2, 65, 65), /4096/);
+  assert.throws(() => mapToLed(source, 4, 2, 0, 4), /dimensions/);
+  assert.throws(() => mapToLed(source, 4, 2, 4, 4, 4), /gamma/);
+});

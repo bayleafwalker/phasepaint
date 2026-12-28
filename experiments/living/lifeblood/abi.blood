@@ -45,3 +45,29 @@ pub fn paint(mut pixels: [u32], layers: [u32], offsets: [u32], runs: [u32], inpu
     }
     1
 }
+
+// The JS host keeps the verified input and its private index inaccessible
+// outside the closure. The public output view is copied out of Wasm memory.
+@export("program_index")
+pub fn program_index(data: [u32], mut table: [u64]) -> u32 {
+    if table.len() < TABLE || !life_index(data,data.len(),mut table) { return 0 }
+    1
+}
+
+@export("program_draw")
+pub fn program_draw(data: [u32], mut table: [u64], mut pixels: [u32], time: u64) -> u32 {
+    if data.len() < 8 || table.len() < TABLE || pixels.len() != data[1].to_u64()*data[2].to_u64() { return 0 }
+    let _ = life_choose(data,mut table,time,false)
+    life_paint(mut pixels,data,table,data[1].to_u64())
+    1
+}
+
+@export("program_events")
+pub fn program_events(data: [u32], time: u64) -> u64 {
+    let result: u64 = 0
+    for i in 0..data[6].to_u64() {
+        let at = 8+3*data[4].to_u64()+EVENT_WORDS*i
+        if life_active(data,at,time) { result = result | (1u64 << i) }
+    }
+    result
+}

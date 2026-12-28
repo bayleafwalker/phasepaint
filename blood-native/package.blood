@@ -6,7 +6,7 @@ Package {
     symbols: ["pp_*"]
     common: Link {
       c_sources: ["platform.c"]
-      libs: ["SDL3", "z"]
+      libs: ["SDL3", "z", "crypto", "m"]
     }
   }
 }

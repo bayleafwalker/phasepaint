@@ -6,6 +6,51 @@
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
+#include <unistd.h>
+#include <openssl/sha.h>
+#include <math.h>
+
+static SDL_FRect view = {0,0,1720,720}, target = {0,0,1720,720};
+
+void pp_view(uint32_t w, uint32_t h) {
+    float scale = SDL_min(1720.f/w,720.f/h);
+    view = (SDL_FRect){0,0,w,h};
+    target = (SDL_FRect){(1720-w*scale)/2,(720-h*scale)/2,w*scale,h*scale};
+}
+
+double pp_sin(double x) { return sin(x); }
+
+uint64_t pp_input(uint8_t *bytes, size_t capacity) {
+    size_t n = fread(bytes,1,capacity,stdin);
+    return ferror(stdin) || fgetc(stdin) != EOF ? 0 : n;
+}
+
+uint32_t pp_pack(const uint32_t *words, size_t capacity, uint64_t count) {
+    if (!count || count > capacity || count > 8388608) return 0;
+    int fd = dup(STDOUT_FILENO);
+    if (fd < 0) return 0;
+    gzFile stream = gzdopen(fd,"wb6");
+    if (!stream) { close(fd); return 0; }
+    int written = gzwrite(stream,words,count*4);
+    return gzclose(stream) == Z_OK && written == (int)(count*4);
+}
+
+uint32_t pp_digest(const uint8_t *bytes, size_t capacity, uint64_t start,
+                   uint64_t length, uint64_t hex) {
+    if (start > capacity || length > capacity-start || hex > capacity || capacity-hex < 64) return 0;
+    unsigned char digest[32];
+    const char digits[] = "0123456789abcdef";
+    if (!SHA256(bytes+start,length,digest)) return 0;
+    for (unsigned i=0;i<32;i++)
+        if (bytes[hex+2*i]!=digits[digest[i]>>4] || bytes[hex+2*i+1]!=digits[digest[i]&15]) return 0;
+    return 1;
+}
+
+uint32_t pp_name(const uint32_t *words, size_t capacity, uint64_t at) {
+    if (at >= capacity || words[at] > 48 || words[at] >= capacity-at) return 0;
+    for (unsigned i=0;i<words[at];i++) if (putchar(words[at+1+i])==EOF) return 0;
+    return putchar('\n')!=EOF;
+}
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
@@ -120,7 +165,7 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
 static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
     uint32_t table[256], planes[8192], header[2];
     if (capacity < 2 || gzread(input, header, 8) != 8) return 0;
-    if (header[0] == 0x31504651) {
+    if (header[0] == 0x31504651 || header[0] == 0x3142464c) {
         buffer[0] = header[0];
         buffer[1] = header[1];
         int bytes = gzread(input, buffer + 2, (unsigned)(4 * (capacity - 2)));
@@ -167,6 +212,9 @@ static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
     return used;
 }
 
+static char program_id[65];
+uint32_t pp_logging(void) { const char *p=getenv("PP_EVENT_LOG"); return p && *p; }
+
 uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     if (scene >= catalogue() || capacity > 0x1000000) return 0;
     char path[4096];
@@ -184,6 +232,11 @@ uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     int ok = words && end == -1 && status == Z_OK && gzeof(input) && !gzdirect(input);
     if (gzclose(input) != Z_OK || !ok) return 0;
     uploaded = UINT64_MAX;
+    if (pp_logging() && buffer[0] == 0x3142464c) {
+        unsigned char digest[32];
+        if (!SHA256((const unsigned char *)buffer,words*4,digest)) return 0;
+        for (int i=0;i<32;i++) snprintf(program_id+2*i,3,"%02x",(unsigned)digest[i]);
+    }
     return words;
 }
 
@@ -197,6 +250,12 @@ uint32_t pp_set_scene(uint32_t scene) {
     if (scene >= catalogue()) return 0;
     if (window) SDL_SetWindowTitle(window, strcmp(pack_names[scene], "demo") == 0 ? "The Passing Light" : pack_names[scene]);
     return 1;
+}
+
+uint32_t pp_crop(const uint32_t *p, size_t n, uint32_t w, uint32_t h) {
+    if (w > WIDTH || h > HEIGHT || n != WIDTH*HEIGHT) return 0;
+    for (uint32_t y=0;y<h;y++) if (fwrite(p+WIDTH*y,4,w,stdout)!=w) return 0;
+    return fflush(stdout)==0;
 }
 
 uint32_t pp_write(const uint32_t *p, size_t n) {
@@ -307,7 +366,7 @@ uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, si
         return 0;
     }
     if (SDL_RenderClear(renderer)
-        && SDL_RenderTexture(renderer, texture, NULL, NULL)
+        && SDL_RenderTexture(renderer, texture, &view, &target)
         && (!start || overlay(tick, hz)) && SDL_RenderPresent(renderer)) {
         if (start && hz) sample(start, submitted, SDL_GetTicksNS());
         return 1;
@@ -351,4 +410,46 @@ uint32_t pp_wait(int32_t timeout) {
         }
     }
     return 0;
+}
+
+// Optional local event journal. The digest covers decoded words, so two
+// gzip encodings of the same program share a playback frontier.
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <fcntl.h>
+#include <inttypes.h>
+
+uint32_t pp_record(const uint32_t *data, size_t n, uint64_t name, uint64_t sample) {
+    const char *path = getenv("PP_EVENT_LOG");
+    if (!path || !*path) return 1;
+    if (name >= n || !data[name] || data[name] > 48 || data[name] >= n-name) return 0;
+    char id[49];
+    for (unsigned i=0;i<data[name];i++) id[i]=(char)data[name+1+i];
+    id[data[name]]=0;
+    int fd=open(path,O_NOFOLLOW|O_NONBLOCK|O_RDWR|O_APPEND|O_CREAT|O_CLOEXEC,0600);
+    if (fd<0) return 0;
+    struct stat st;
+    if (flock(fd,LOCK_EX|LOCK_NB) || fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_size>1048576) {
+        close(fd);
+        return 0;
+    }
+    FILE *f=fdopen(fd,"a+");
+    if (!f) { close(fd); return 0; }
+    rewind(f);
+    char line[160],key[65],prior[49],extra;
+    uint64_t tick;
+    bool seen=false;
+    while (fgets(line,sizeof(line),f)) {
+        if (!strchr(line,'\n') ||
+            sscanf(line,"%64[0-9a-f] %48[a-z0-9-] %20" SCNu64 " %c",key,prior,&tick,&extra)!=3 ||
+            strlen(key)!=64) { fclose(f); return 0; }
+        if (!strcmp(key,program_id) && !strcmp(prior,id) && sample<=tick) seen=true;
+    }
+    int ok=!ferror(f);
+    if (ok && !seen) {
+        int count=snprintf(line,sizeof(line),"%s %s %" PRIu64 "\n",program_id,id,sample);
+        ok=count>0 && count<(int)sizeof(line) && st.st_size+count<=1048576 &&
+            fwrite(line,1,count,f)==(size_t)count && !fflush(f) && !fsync(fd);
+    }
+    return fclose(f)==0 && ok;
 }

@@ -1,0 +1,213 @@
+{
+  "ffmpegVersion": "ffmpeg version 9.0.2 Copyright (c) 2000-2026 the FFmpeg developers",
+  "paintings": [
+    {
+      "id": "reed-light",
+      "width": 64,
+      "height": 32,
+      "hz": 144,
+      "packSha256": "03599457dae82f3a2ec43a752e0125e3d13223ed7bf45a35cd45a38f175d6cdf",
+      "wasmSha256": "fcd1e736acf6b08e5ae08cc006fccccbd3d3a4f02abd2b12e881a062e55915e8",
+      "combinations": 652,
+      "matchedNativeFrames": 189732,
+      "matchedWasmFramesAndEvents": 189732,
+      "maxima": {
+        "changed": {
+          "count": 29,
+          "tick": 136188
+        },
+        "brighter": {
+          "count": 18,
+          "tick": 144336
+        },
+        "darker": {
+          "count": 17,
+          "tick": 19788
+        },
+        "sameY": {
+          "count": 0,
+          "tick": 0
+        },
+        "reversingPixels": {
+          "count": 0,
+          "tick": 0
+        },
+        "pixelReversalsPerSecond": {
+          "count": 0,
+          "tick": 0
+        },
+        "aggregateReversalsPerSecond": {
+          "count": 9,
+          "tick": 648
+        }
+      },
+      "ffmpegPrefix": {
+        "frames": 2880,
+        "attenuated": 0,
+        "minFactor": 1
+      }
+    },
+    {
+      "id": "north-mole",
+      "width": 96,
+      "height": 48,
+      "hz": 144,
+      "packSha256": "7871cb458b9e15541e79871ca23259673c748d996ce7e25d967e7f4700b4cec6",
+      "wasmSha256": "fcd1e736acf6b08e5ae08cc006fccccbd3d3a4f02abd2b12e881a062e55915e8",
+      "combinations": 240,
+      "matchedNativeFrames": 2880,
+      "matchedWasmFramesAndEvents": 2880,
+      "maxima": {
+        "changed": {
+          "count": 40,
+          "tick": 600
+        },
+        "brighter": {
+          "count": 22,
+          "tick": 2400
+        },
+        "darker": {
+          "count": 22,
+          "tick": 960
+        },
+        "sameY": {
+          "count": 0,
+          "tick": 0
+        },
+        "reversingPixels": {
+          "count": 25,
+          "tick": 288
+        },
+        "pixelReversalsPerSecond": {
+          "count": 186,
+          "tick": 1380
+        },
+        "aggregateReversalsPerSecond": {
+          "count": 9,
+          "tick": 936
+        }
+      },
+      "ffmpegPrefix": {
+        "frames": 2880,
+        "attenuated": 0,
+        "minFactor": 1
+      }
+    }
+  ],
+  "controls": [
+    {
+      "id": "still",
+      "maxima": {
+        "changed": {
+          "count": 0,
+          "tick": 0
+        },
+        "brighter": {
+          "count": 0,
+          "tick": 0
+        },
+        "darker": {
+          "count": 0,
+          "tick": 0
+        },
+        "sameY": {
+          "count": 0,
+          "tick": 0
+        },
+        "reversingPixels": {
+          "count": 0,
+          "tick": 0
+        },
+        "pixelReversalsPerSecond": {
+          "count": 0,
+          "tick": 0
+        },
+        "aggregateReversalsPerSecond": {
+          "count": 0,
+          "tick": 0
+        }
+      },
+      "ffmpeg": {
+        "frames": 144,
+        "attenuated": 0,
+        "minFactor": 1
+      }
+    },
+    {
+      "id": "alternating",
+      "maxima": {
+        "changed": {
+          "count": 2048,
+          "tick": 0
+        },
+        "brighter": {
+          "count": 2048,
+          "tick": 1
+        },
+        "darker": {
+          "count": 2048,
+          "tick": 0
+        },
+        "sameY": {
+          "count": 0,
+          "tick": 0
+        },
+        "reversingPixels": {
+          "count": 2048,
+          "tick": 0
+        },
+        "pixelReversalsPerSecond": {
+          "count": 294912,
+          "tick": 0
+        },
+        "aggregateReversalsPerSecond": {
+          "count": 144,
+          "tick": 0
+        }
+      },
+      "ffmpeg": {
+        "frames": 144,
+        "attenuated": 131,
+        "minFactor": 0.016337
+      }
+    },
+    {
+      "id": "stripes",
+      "maxima": {
+        "changed": {
+          "count": 2048,
+          "tick": 0
+        },
+        "brighter": {
+          "count": 1024,
+          "tick": 0
+        },
+        "darker": {
+          "count": 1024,
+          "tick": 0
+        },
+        "sameY": {
+          "count": 0,
+          "tick": 0
+        },
+        "reversingPixels": {
+          "count": 2048,
+          "tick": 0
+        },
+        "pixelReversalsPerSecond": {
+          "count": 294912,
+          "tick": 0
+        },
+        "aggregateReversalsPerSecond": {
+          "count": 0,
+          "tick": 0
+        }
+      },
+      "ffmpeg": {
+        "frames": 144,
+        "attenuated": 0,
+        "minFactor": 1
+      }
+    }
+  ]
+}

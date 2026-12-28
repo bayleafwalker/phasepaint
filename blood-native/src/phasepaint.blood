@@ -1,10 +1,19 @@
 namespace phasepaint
 
 extern service Platform {
+    fn record(data: [u32], name: u64, sample: u64) -> u32 = "pp_record";
+    fn logging() -> u32 = "pp_logging";
+    fn input(mut bytes: [u8]) -> u64 = "pp_input";
+    fn pack(words: [u32], count: u64) -> u32 = "pp_pack";
+    fn digest(bytes: [u8], start: u64, length: u64, hex: u64) -> u32 = "pp_digest";
+    fn name(words: [u32], at: u64) -> u32 = "pp_name";
+    fn sin(x: f64) -> f64 = "pp_sin";
+    fn view(w: u32, h: u32) = "pp_view";
     fn load(scene: u32, mut data: [u32]) -> u64 = "pp_load";
     fn pack_count() -> u32 = "pp_pack_count";
     fn demo_pack() -> u32 = "pp_demo_pack";
     fn set_scene(scene: u32) -> u32 = "pp_set_scene";
+    fn crop(pixels: [u32], w: u32, h: u32) -> u32 = "pp_crop";
     fn write(pixels: [u32]) -> u32 = "pp_write";
     fn read(mut pixels: [u32]) -> u32 = "pp_read";
     fn eof() -> u32 = "pp_eof";
@@ -298,6 +307,10 @@ priv fn blend(mut pixels: [u32], data: [u32], table: [u64], command: u64) {
 }
 
 priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool) {
+    if data[0] == LFB {
+        life_draw(mut source, mut pixels, data, mut table, time, sequential)
+        return
+    }
     let tick = time % PERIOD
     for row in 0..BANDS { table[ACTIVE+row] = table[DAMAGE+tick*BANDS+row] }
     // Every track overwrites its whole path. Untouched paint persists from
@@ -364,6 +377,15 @@ priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64]
 
 priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -> bool needs { Platform, std.sys.Stdio } {
     let n = Platform.load(scene, mut data)
+    if n >= 8 && data[0] == LFB {
+        if !life_index(data, n, mut table) {
+            std.sys.Stdio.eprintln("Invalid Lifeblood program")
+            return false
+        }
+        Platform.view(data[1],data[2])
+        return Platform.set_scene(scene) != 0
+    }
+    Platform.view(1720,720)
     if !index_pack(data, n, mut table) {
         std.sys.Stdio.eprintln("Invalid or missing scene pack $scene")
         return false
@@ -452,6 +474,12 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
                 return 1
             }
         }
+        if data[0] == LFB {
+            draw(mut source, mut pixels, data, mut table, 0, false)
+            if !std.slice.eq(first,pixels) { return 1 }
+            std.sys.Stdio.eprintln("Lifeblood spans, damage and replay passed")
+            return 0
+        }
         let ordinary = true
         for track in 0..data[4].to_u64() {
             let duration = table[CLOCKS+track]
@@ -478,6 +506,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     defer Platform.close_window()
     let scene = start
     let tick: u64 = 0
+    let logging = Platform.logging() != 0
     let shown: u64 = 0
     let began: u64 = 0
     let hz: u64 = 12
@@ -509,6 +538,10 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
         if visible && dirty {
             if shown == 0 || previous != tick || full {
                 draw(mut source, mut pixels, data, mut table, tick, shown > 0 && !full)
+                if logging && data[0] == LFB && !life_deliver(data,tick) {
+                    std.sys.Stdio.eprintln("Event journal write failed. Check PP_EVENT_LOG.")
+                    return 1
+                }
                 previous = tick
                 full = false
             }
@@ -576,13 +609,20 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --deliver demo COUNT | --crop-stream demo FRAMES | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
 
 priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let data = Vec.filled<u32>(8388608, 0)
+    if args.len() >= 1 && args[0] == "--compile" {
+        if args.len() != 2 && args.len() != 3 { return usage() }
+        let rate = std.num.parse_u64(args[1]) ?? 0
+        if rate < 1 || rate > 1000 { return usage() }
+        let wanted = if args.len() == 3 { args[2] } else { "" }
+        return compile_scene(mut data,rate,wanted)
+    }
     let source = Vec.filled<u32>(SIZE, 0)
     let pixels = Vec.filled<u32>(SIZE, 0)
     let table = Vec.filled<u64>(TABLE, 0)
@@ -621,6 +661,31 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if id >= Platform.pack_count() { return usage() }
     let before = Platform.now()
     if !load(mut source, id, mut data, mut table) { return 1 }
+    if args.len() == 3 && args[0] == "--deliver" {
+        let count = std.num.parse_u64(args[2]) ?? 0
+        if data[0] != LFB || count == 0 || count > 1000000 || Platform.logging() == 0 { return usage() }
+        for tick in 0..count {
+            if !life_deliver(data,tick) {
+                std.sys.Stdio.eprintln("Event journal write failed. Check PP_EVENT_LOG.")
+                return 1
+            }
+        }
+        return 0
+    }
+    if args.len() == 3 && args[0] == "--crop-stream" {
+        let count = std.num.parse_u64(args[2]) ?? 0
+        if data[0] != LFB || count == 0 || count > 1000000 { return usage() }
+        for tick in 0..count {
+            draw(mut source, mut pixels, data, mut table, tick, tick != 0)
+            if Platform.crop(pixels,data[1],data[2]) == 0 { return 1 }
+        }
+        return 0
+    }
+    if args.len() == 3 && args[0] == "--events" {
+        let tick = std.num.parse_u64(args[2]) ?? 9007199254740992
+        if tick >= 9007199254740992 || data[0] != LFB { return usage() }
+        return life_events(data,tick)
+    }
     if args.len() == 2 && args[0] == "--bench" {
         let setup = Platform.now() - before
         let times = Vec.filled<u64>(PERIOD, 0)

@@ -1,0 +1,164 @@
+
+// LFB1 keeps ordered ink layers and their held poses separate. The index
+// validates every run, including poses unreachable on the requested grid.
+priv const LFB: u32 = 0x3142464c
+priv const EVENT_WORDS: u64 = 54
+
+priv fn slug_byte(b: u32, i: u64) -> bool {
+    (b >= 97 && b <= 122) || (i > 0 && ((b >= 48 && b <= 57) || b == 45))
+}
+
+priv fn life_index(data: [u32], n: u64, mut table: [u64]) -> bool {
+    if n < 8 || n > data.len() || data[0] != LFB { return false }
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    let clocks = data[4].to_u64()
+    let layers = data[5].to_u64()
+    let events = data[6].to_u64()
+    if w == 0 || w > WIDTH || h == 0 || h > HEIGHT || data[3] < 1 || data[3] > 1000 ||
+        clocks > 64 || layers == 0 || layers > 64 || events > 64 || data[7] >> 24 != 255 { return false }
+    for i in 0..TABLE { table[i] = 0 }
+    table[RATE] = data[3].to_u64()
+    if 8+3*clocks+EVENT_WORDS*events > n { return false }
+    let at: u64 = 8
+    for _ in 0..clocks {
+        if data[at+1] >= data[at] || data[at+2] >= data[at] { return false }
+        at += 3
+    }
+    for e in 0..events {
+        if data[at].to_u64() >= clocks || data[at+1] >= data[at+2] || data[at+3] >= data[at+4] ||
+            data[at+1].to_u64()*data[at+4].to_u64() == data[at+3].to_u64()*data[at+2].to_u64() { return false }
+        let length = data[at+5].to_u64()
+        if length == 0 || length > 48 { return false }
+        for i in 0..length { if !slug_byte(data[at+6+i],i) { return false } }
+        for prev in 0..e {
+            let other = 8+3*clocks+EVENT_WORDS*prev
+            if data[other+5] == data[at+5] {
+                let same = true
+                for i in 0..length { if data[other+6+i] != data[at+6+i] { same = false; break } }
+                if same { return false }
+            }
+        }
+        at += EVENT_WORDS
+    }
+    let work: u64 = 0
+    for layer in 0..layers {
+        if at+5 > n || data[at] >> 24 != 255 { return false }
+        table[layer] = at
+        let clock = data[at+1].to_u64()
+        let poses = data[at+2].to_u64()
+        if poses == 0 || poses > PERIOD || (clock >= clocks && (clock != 64 || poses != 1)) { return false }
+        let base = at+3
+        at = base+poses+1
+        if at > n || data[base].to_u64() != at { return false }
+        for p in 0..poses {
+            let end = data[base+p+1].to_u64()
+            if end < at || end > n || (end-at)%2 != 0 { return false }
+            let last: u64 = 0
+            while at < end {
+                let a = data[at].to_u64()
+                let b = data[at+1].to_u64()
+                if a < last || b <= a || a/WIDTH >= h || b > (a/WIDTH)*WIDTH+w { return false }
+                last = b
+                work += b-a
+                if work > 64000000 { return false }
+                at += 2
+            }
+        }
+    }
+    at == n
+}
+
+priv fn life_turn(data: [u32], clock: u64, time: u64) -> u64 {
+    let c = 8 + clock*3
+    life_phase(time,data[c].to_u64(),data[c+1].to_u64(),data[c+2].to_u64())
+}
+
+priv fn life_active(data: [u32], at: u64, time: u64) -> bool {
+    let clock = data[at].to_u64()
+    let n = life_turn(data,clock,time)
+    let d = data[8+3*clock].to_u64()
+    let a = data[at+1].to_u64()
+    let b = data[at+2].to_u64()
+    let c = data[at+3].to_u64()
+    let e = data[at+4].to_u64()
+    let after = n*b >= d*a
+    let before = n*e < d*c
+    if a*e < c*b { after && before } else { after || before }
+}
+
+priv fn life_choose(data: [u32], mut table: [u64], time: u64, sequential: bool) -> bool {
+    let layers = data[5].to_u64()
+    let changed = !sequential
+    for layer in 0..layers {
+        let at = table[layer]
+        let clock = data[at+1].to_u64()
+        let slot: u64 = 0
+        if clock != 64 {
+            slot = life_slot(life_turn(data,clock,time),data[8+clock*3].to_u64(),data[at+2].to_u64())
+        }
+        if table[64+layer] != slot { changed = true }
+        table[64+layer] = slot
+    }
+    changed
+}
+
+priv fn life_paint(mut source: [u32], data: [u32], table: [u64], pitch: u64) {
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    let layers = data[5].to_u64()
+    for y in 0..h { for x in 0..w { source[y*pitch+x] = data[7] } }
+    for layer in 0..layers {
+        let at = table[layer]
+        let slot = at+3+table[64+layer]
+        let start = data[slot].to_u64()
+        let end = data[slot+1].to_u64()
+        while start < end {
+            let a = data[start].to_u64()
+            let b = data[start+1].to_u64()
+            let left = if pitch == WIDTH { a } else { (a/WIDTH)*pitch+a%WIDTH }
+            for i in left..(left+(b-a)) { source[i] = data[at] }
+            start += 2
+        }
+    }
+}
+
+// End portable program.
+priv fn life_events(data: [u32], time: u64) -> u8 needs { Platform } {
+    for i in 0..data[6].to_u64() {
+        let at = 8+3*data[4].to_u64()+EVENT_WORDS*i
+        if life_active(data,at,time) && Platform.name(data,at+5) == 0 { return 1 }
+    }
+    0
+}
+
+priv fn life_draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool) {
+    for i in 0..BANDS { table[ACTIVE+i] = 0 }
+    if !life_choose(data,mut table,time,sequential) { return }
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    if !sequential { for i in 0..SIZE { pixels[i] = data[7] } }
+    life_paint(mut source,data,table,WIDTH)
+    for y in 0..h {
+        let band = ACTIVE+y/24
+        for x in 0..w {
+            let i = y*WIDTH+x
+            if !sequential || pixels[i] != source[i] {
+                table[band] = table[band] | (1u64 << (x/32))
+                pixels[i] = source[i]
+            }
+        }
+    }
+}
+
+// Seeking and diagnostics remain side-effect free. Only advancing live
+// playback or an explicit delivery run can record sampled event entries.
+priv fn life_deliver(data: [u32], time: u64) -> bool needs { Platform } {
+    for i in 0..data[6].to_u64() {
+        let at = 8+3*data[4].to_u64()+EVENT_WORDS*i
+        if life_active(data,at,time) && (time == 0 || !life_active(data,at,time-1)) {
+            if Platform.record(data,at+5,time) == 0 { return false }
+        }
+    }
+    true
+}
