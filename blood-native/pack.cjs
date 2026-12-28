@@ -13,6 +13,7 @@ class ImageData {
 const code=['wasm','scenes','palette','scene'].map(id=>fs.readFileSync(path.join(root,id+'.js'),'utf8')).join('\n')
 const {compile,scenes}=new Function('ImageData','record',code+'\nbind=record;return {compile,scenes}')(ImageData,record)
 function record(engine,patches) {
+  assert(patches.length<=64,'Native patch count exceeds 64')
   engine.tracks=patches.map(p=>{
     engine.writes.set(p.image,p.y*W+p.x)
     const [,local,keys,ramp]=p.buffers
@@ -27,13 +28,31 @@ function record(engine,patches) {
     return track
   })
 }
+async function plate(input){
+  const {data,info}=await sharp(input).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+  assert(info.width===W && info.height===H && info.channels===4,'Invalid plate dimensions')
+  for(let i=3;i<data.length;i+=4)if(data[i]!==255)assert.fail('Expected opaque plate')
+  return data
+}
 async function bake(id){
-  const base=await sharp(path.join(root,id+'.png')).ensureAlpha().raw().toBuffer()
+  const base=await plate(path.join(root,id+'.png'))
+  const {packed,size,tracks,sprites}=encode(id,base)
+  const file=path.join(__dirname,'packs',id+'.qfp.gz')
+  if(process.argv.includes('--check'))assert(fs.readFileSync(file).equals(packed),id+' stale')
+  else fs.writeFileSync(file,packed)
+  console.log(id,size,packed.length,tracks,sprites)
+}
+function encode(id,base,compiler=compile){
   assert.equal(base.length,W*H*4)
   const paths=[],runs=[]
   const sprites=new Map(),commands=Array.from({length:N},()=>[])
   let tick=0
   const writes=new WeakMap()
+  function place(sprite,x,y,alpha){
+    assert((x|0)===x && (y|0)===y,'Expected signed 32-bit sprite coordinates')
+    assert(Number.isInteger(alpha) && alpha>=0 && alpha<=255,'Invalid sprite opacity')
+    commands[tick].push(sprite.id,x,y,alpha)
+  }
   const surface={
     getImageData(x,y,w,h){
       const data=new Uint8ClampedArray(w*h*4)
@@ -53,19 +72,31 @@ async function bake(id){
       assert.equal(writes.get(image),y*W+x,'Unrecorded canvas write in '+id+' at tick '+tick)
     },
     blend(image,x,y,alpha){
-      if(!sprites.has(image))sprites.set(image,{id:sprites.size,width:image.width,height:image.height,rgba:Buffer.from(image.data)})
-      commands[tick].push(sprites.get(image).id,x,y,alpha)
+      const {width:w,height:h,data}=image
+      assert(Number.isInteger(w) && w>0 && w<=W && Number.isInteger(h) && h>0 && h<=H,
+        'Invalid sprite dimensions')
+      assert((data instanceof Uint8ClampedArray || data instanceof Uint8Array) &&
+        data.byteLength===w*h*4,'Invalid sprite data')
+      const cached=sprites.get(image)
+      if(!cached)sprites.set(image,{id:sprites.size,width:w,height:h,rgba:Buffer.from(data)})
+      else {
+        // Compare the current view without allocating a second pixel copy.
+        const view=Buffer.from(data.buffer,data.byteOffset,data.byteLength)
+        assert(cached.width===w && cached.height===h && cached.rgba.equals(view),
+          'Reused mutated sprite at tick '+tick+'; use a distinct image per cel')
+      }
+      place(sprites.get(image),x,y,alpha)
     },
     fillRect(x,y,w,h){
       assert.equal(w,2);assert.equal(h,2)
       const pixel=Buffer.from(this.fillStyle.slice(1)+'ff','hex')
       if(!sprites.has(this.fillStyle))sprites.set(this.fillStyle,{id:sprites.size,width:w,height:h,rgba:Buffer.alloc(w*h*4,pixel)})
-      commands[tick].push(sprites.get(this.fillStyle).id,x,y,255)
+      place(sprites.get(this.fillStyle),x,y,255)
     }
   }
   assert.throws(()=>surface.putImageData({},0,0),/Unrecorded canvas write/)
   const engine={memory:true,writes}
-  const draw=compile(surface,id,engine)
+  const draw=compiler(surface,id,engine)
   for(;tick<N;tick++){
     draw(tick)
     for(const track of engine.tracks){
@@ -134,12 +165,10 @@ async function bake(id){
   }
   assert(size<33554432 && blocks<=2048 && paths.length<=4096 && sprites.size<=128 && commands.every(c=>c.length<=8192))
   const packed=gzipSync(Buffer.concat([words(0x32504651,blocks),...chunks]),{level:9})
-  const file=path.join(__dirname,'packs',id+'.qfp.gz')
-  if(process.argv.includes('--check'))assert(fs.readFileSync(file).equals(packed),id+' stale')
-  else fs.writeFileSync(file,packed)
-  console.log(id,size,packed.length,engine.tracks.length,sprites.size)
+  return {packed,size,tracks:engine.tracks.length,sprites:sprites.size}
 }
-;(async()=>{
+module.exports={encode,record,plate}
+if(require.main===module)(async()=>{
   const selected=process.argv.find(s=>s.startsWith('--scene='))
   const targets=selected?scenes.filter(s=>s.id===selected.slice(8)):scenes
   assert(targets.length,'Unknown scene')

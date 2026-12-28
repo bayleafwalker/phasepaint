@@ -2,7 +2,7 @@
   "name": "phasepaint",
   "private": true,
   "scripts": {
-    "test": "node assurance/contracts.cjs && node assurance/kernel.cjs && node assurance/browser.cjs"
+    "test": "node blood-native/pack-test.cjs && node assurance/contracts.cjs && node assurance/kernel.cjs && node assurance/browser.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1",

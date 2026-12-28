@@ -59,6 +59,10 @@ To replace pre-painted light under a moving layer, return `[phase, material, 0]`
 
 The score is trusted application code. Keep the scene scripts in the build. Do not accept scripts from visitors. There is deliberately no general scene editor, networked asset loader or game simulation.
 
+## Build and inspect a painting
+
+Run `nix run .#review` to compile the native players, compare all 384 frames and produce contact sheets, a motion map and a JSON report. See the [review guide](assurance/Review.md) and [product and research priorities](DIRECTION.md).
+
 ## Reproduce the checks
 
 Use Node 24, npm and Chromium. Set CHROME to an installed executable or install the Playwright browser.

@@ -77,7 +77,7 @@ async function start(){
   let x=0,y=0,stride=20,drag,tour='fit'
   function selectView(name){
     tour=name
-    for(const button of document.querySelectorAll('nav button'))
+    for(const button of document.querySelectorAll('[data-view]'))
       button.setAttribute('aria-pressed',button.dataset.view===name)
   }
   function follow(){
@@ -91,11 +91,12 @@ async function start(){
     x=Math.round(centre*40)-1720
   }
   function choose(name){
+    if(name==='fit')stop('Stopped')
     if(name==='train'){follow();view(x,12920,1,'train')}
     else if(name==='town')view(12460,16600,1,'town')
     else view(0,0,20,'fit')
   }
-  for(const button of document.querySelectorAll('nav button'))button.onclick=()=>choose(button.dataset.view)
+  for(const button of document.querySelectorAll('[data-view]'))button.onclick=()=>choose(button.dataset.view)
   const toggle=document.querySelector('#toggle'),panel=document.querySelector('#panel')
   const metrics=document.querySelector('#metrics'),run=document.querySelector('#run')
   const mode=document.querySelector('#mode'),note=document.querySelector('#note')
@@ -189,7 +190,14 @@ async function start(){
     if(next!==tick){tick=next;if(tour==='train')follow();paint()}
     frame=requestAnimationFrame(play)
   }
+  const playback=document.querySelector('#playback')
+  playback.disabled=false
+  playback.onclick=()=>{
+    if(load)stop('Stopped')
+    else {paused=!paused;schedule();show()}
+  }
   function schedule(){
+    playback.textContent=load?'Stop':paused?'Play':'Pause'
     cancelAnimationFrame(frame)
     previous=null
     if(!paused&&!document.hidden)frame=requestAnimationFrame(play)
@@ -239,8 +247,7 @@ async function start(){
     if(e.code==='KeyS'&&!e.ctrlKey&&!e.metaKey&&!e.repeat)toggleStats()
     if(e.code==='Space'&&!e.target.matches('button:focus-visible,select')){
       e.preventDefault()
-      if(load)stop('Stopped')
-      else {paused=!paused;schedule();show()}
+      playback.click()
     }
     if(e.key==='?')status.hidden=!status.hidden
 
@@ -253,7 +260,7 @@ async function start(){
   motion.onchange=()=>{stop('Motion preference changed');paused=motion.matches;schedule()}
   const hide=setTimeout(()=>status.hidden=true,5500)
   canvas.onwebglcontextlost=e=>{
-    e.preventDefault();stop('Context lost');paused=true;schedule();clearTimeout(hide);run.disabled=true
+    e.preventDefault();stop('Context lost');paused=true;schedule();clearTimeout(hide);run.disabled=playback.disabled=true
     status.hidden=false;status.textContent='Graphics context lost. Reload to restore.'
   }
   choose(qs.get('tour'))

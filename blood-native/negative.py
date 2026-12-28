@@ -104,6 +104,27 @@ def cases():
     yield "over capacity", VALID + bytes(33554436 - len(VALID))
 
 
+def overlap(reverse):
+    # The leftmost texel clips away. The centre has two translucent layers,
+    # and a transparent hole in the upper sprite exposes the lower layer.
+    layers = [(0xAD1397E5, 147), (0x78F5A327, 213)]
+    sprites = b"".join(words(3, 1, 0xFFFFFFFF, rgba, rgba if i == 0 else 0)
+                       for i, (rgba, _) in enumerate(layers))
+    order = [1, 0] if reverse else [0, 1]
+    commands = b"".join(words(i, 0xFFFFFFFF, 1, layers[i][1]) for i in order)
+    blob = words(0x31504651, W, H, N, 0, 2) + BASE + sprites + words(2) + commands + END
+    expected = bytearray(BASE)
+    for i in order:
+        rgba, opacity = layers[i]
+        alpha = round((rgba >> 24) * opacity / 255)
+        for x in range(2 if i == 0 else 1):
+            for channel in range(3):
+                pos = (W+x)*4 + channel
+                src = (rgba >> (8*channel)) & 255
+                expected[pos] = round(expected[pos] + (src - expected[pos])*alpha/255)
+    return blob, expected
+
+
 def main(binary):
     exe = str(Path(binary).resolve(strict=True))
     with tempfile.TemporaryDirectory(prefix="pp-negative-") as directory:
@@ -134,6 +155,13 @@ def main(binary):
         path.write_bytes(gzip.compress(COMPACT, compresslevel=1))
         if run("QFP2 control", 0, "--dump", "demo", "0") != got:
             raise AssertionError("QFP2 changed the frame")
+        for reverse in [False, True]:
+            blob, expected = overlap(reverse)
+            path.write_bytes(gzip.compress(blob, compresslevel=1))
+            result = run("translucent overlap", 0, "--dump", "demo", "0")
+            if result != expected or result == overlap(not reverse)[1]:
+                raise AssertionError("incorrect alpha rounding, clipping or layer order")
+        path.write_bytes(compressed)
         run("invalid scene", 2, "--dump", "lost", "0")
         run("missing id", 2, "--dump")
         for tick in ["-1", "384", "bogus", "18446744073709551616"]:

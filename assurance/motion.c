@@ -3,6 +3,10 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#ifdef REVIEW
+#include <zlib.h>
+static uint32_t checksums[384];
+#endif
 #include <string.h>
 enum { W=1720,H=720,N=W*H,T=384 };
 typedef struct { uint8_t r,g,b,a; } Pixel;
@@ -40,11 +44,15 @@ static void measure(const Pixel *a,const Pixel *b,const Pixel *c,int t) {
     }
 }
 int main(int argc,char **argv){
-    int fault=argc==2 && !strcmp(argv[1],"--inject-fault");
+    int report=argc>1 && !strcmp(argv[1],"--report");
+    int fault=argc>1 && !strcmp(argv[argc-1],"--inject-fault");
     for(int t=0;t<T+2;t++){
         Pixel *next=buf[t%3];
         if(t<T){
             if(fread(next,sizeof(Pixel),N,stdin)!=N)return 2;
+#ifdef REVIEW
+            if(report)checksums[t]=crc32(0,(const Bytef*)next,sizeof first);
+#endif
             if(t==0)memcpy(first,next,sizeof first);
             if(t==1)memcpy(second,next,sizeof second);
             if(t==16 && fault)for(int x=0;x<W;x++)next[W*80+x]=lum(next[W*80+x])<128?
@@ -57,7 +65,19 @@ int main(int argc,char **argv){
     for(int i=0;i<N;i++){changed+=peak[i]>0;visible+=peak[i]>=10;}
     long long total=0;
     for(int t=0;t<T;t++){total+=steps[t];if(steps[t]>steps[worst])worst=t;}
-    printf("active %d/%d, RGB change >=10 at %d, isolated returns %lld, longest %s boundary %d ending (%d,%d) tick %d, peak tick %d %.2fx, wrap %.2fx\n",
+    if(report){
+        FILE *map=fopen("peak.raw","wb");
+        if(!map || fwrite(peak,1,N,map)!=N || fclose(map))return 2;
+        printf("{\"active\":%d,\"visible\":%d,\"isolated\":%lld,"
+               "\"edge\":{\"length\":%d,\"x\":%d,\"y\":%d,\"tick\":%d,\"horizontal\":%d},"
+               "\"peakTick\":%d,\"rgbSteps\":[",changed,visible,isolated,longest,lx,ly,frame,axis,worst);
+        for(int i=0;i<T;i++)printf("%s%lld",i?",":"",steps[i]);
+#ifdef REVIEW
+        printf("],\"frameCRC32\":[");
+        for(int i=0;i<T;i++)printf("%s%u",i?",":"",checksums[i]);
+#endif
+        puts("]}");
+    } else printf("active %d/%d, RGB change >=10 at %d, isolated returns %lld, longest %s boundary %d ending (%d,%d) tick %d, peak tick %d %.2fx, wrap %.2fx\n",
         changed,N,visible,isolated,axis?"horizontal":"vertical",longest,lx,ly,frame,worst,
         total?steps[worst]*384.0/total:0,total?steps[0]*384.0/total:0);
     return !total || longest>=96 || steps[0]*T>total*4;

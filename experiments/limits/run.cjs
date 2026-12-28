@@ -9,7 +9,7 @@ async function run(gpu,inject){
   const page=await browser.newPage()
   await page.route('https://phasepaint.test/',r=>r.fulfill({contentType:'text/html',body:'<!doctype html>'}))
   await page.goto('https://phasepaint.test/')
-  const result=await page.evaluate(async({gpu,inject,wasm})=>{
+  const result=await page.evaluate(async({gpu,inject,wasm,stall})=>{
     const side=1024,n=side*side,words=4096
     // One tile in a 2^32 × 2^32 coordinate space. No full-image multiplication.
     let draw,read,renderer,gl
@@ -90,13 +90,25 @@ async function run(gpu,inject){
     for(const [w,count] of [[16,4096],[256,512],[1024,256]]){
       for(let i=0;i<8;i++)draw(0,0,i,w)
       const start=performance.now()
-      for(let i=0;i<count;i++)draw((i%16)*w,(i>>4)*w,i,w)
+      for(let i=0;i<count;i++)if(!stall)draw((i%16)*w,(i>>4)*w,i,w)
       const ms=performance.now()-start
-      if(!read(w).some(x=>x))throw Error('empty surface')
+      // Verify the last timed result independently of both render implementations.
+      const bytes=read(w),t=count-1
+      for(const [a,b] of [[0,0],[w-1,w-1],[w/2,1]]){
+        const x=BigInt((t%16)*w+a),y=BigInt(Math.floor(t/16)*w+b)
+        let h=(x*1597334677n^y*3812015801n^BigInt(t)*2246822519n)&0xffffffffn
+        h=((h^(h>>16n))*3266489917n)&0xffffffffn
+        const k=Number((h^(h>>13n))%4096n)
+        const rgb=(k-k%16+(k+t)%16)*65537
+        const offset=4*(b*w+a)
+        for(let i=0;i<3;i++)if(bytes[offset+i]!==((rgb>>>(8*i))&255))
+          throw Error('timed draw mismatch at '+[w,a,b])
+      }
+      if(!(ms>0))throw Error('invalid elapsed time')
       samples.push({w,count,ms,drawsPerSecond:Math.round(1000*count/ms)})
     }
     return {renderer,checks,samples}
-  },{gpu,inject,wasm:gpu?'':fs.readFileSync('blood.wasm').toString('base64')})
+  },{gpu,inject,stall:process.argv.includes("--stall"),wasm:gpu?'':fs.readFileSync('blood.wasm').toString('base64')})
   console.log(result.renderer,result.samples)
   assert.equal(new Set(result.checks.map(String)).size,3)
   return result.checks

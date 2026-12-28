@@ -3,7 +3,7 @@ const assert=require('node:assert/strict')
 ;(async()=>{
  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:!process.env.HEADED,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl','--ozone-platform=wayland',...(process.argv.includes('--uncapped')?['--disable-frame-rate-limit','--disable-gpu-vsync']:[])]})
  try{
-   const page=await browser.newPage({viewport:{width:3440,height:1440}})
+   const page=await browser.newPage({hasTouch:true,viewport:{width:3440,height:1440}})
    page.on('pageerror',console.error)
    page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
    if(process.argv.includes('--cut-sail')||process.argv.includes('--freeze')){
@@ -60,12 +60,23 @@ const assert=require('node:assert/strict')
    assert.deepEqual(await page.evaluate(()=>probe.view.slice(0,3)),[12460,16600,1])
    await page.keyboard.press('Escape')
    if(process.argv.includes('--stress')){
+     await page.setViewportSize({width:320,height:660})
+     await page.emulateMedia({reducedMotion:'reduce'})
+     await page.reload()
+     await page.waitForFunction(()=>window.probe)
+     const play=page.locator('#playback')
+     assert.equal(await play.textContent(),'Play')
+     await play.tap()
+     await page.waitForFunction(()=>probe.view[3]>0)
+     await play.tap()
+     assert.equal(await play.textContent(),'Play')
      await page.keyboard.press('s')
      await page.locator('#run').click()
      await page.waitForFunction(()=>probe.draws>=64)
      assert.equal(await page.evaluate(()=>probe.load),8)
-     await page.keyboard.press('Escape')
+     await page.locator('[data-view=fit]').tap()
      assert.equal(await page.evaluate(()=>probe.load),0)
+     assert.equal(await play.textContent(),'Play')
      await page.selectOption('#mode','1')
      await page.locator('#run').click()
      await page.waitForFunction(()=>probe.load===1&&probe.draws>=20)
@@ -74,7 +85,7 @@ const assert=require('node:assert/strict')
      console.log(await page.locator('#note').textContent())
      return
    }
-   const result=await page.evaluate(async inject=>{
+   const result=await page.evaluate(async ({inject,skip,frozen})=>{
      const {gl,render}=probe
      const sample=new Uint8Array(4)
      function sync(x=0,y=0){
@@ -136,13 +147,36 @@ const assert=require('node:assert/strict')
        ts.sort((a,b)=>a-b)
        return {samples:ts.length,median:ts[ts.length>>1],p95:ts[Math.floor(.95*ts.length)],worst:ts.at(-1),late144:ts.filter(v=>v>1000/144).length}
      }
+     // Reference one world sample through a scissored 1:1 camera.
+     // The timed overview instead selects the same point at stride 20.
+     // Bright green is outside the artwork and catches even an isolated
+     // skipped draw during an otherwise static run of pixels.
+     gl.clearColor(0,1,0,1)
+     function checked(x,y){
+       const colour=sync(x,y)
+       if(sample[0]===0&&sample[1]===255&&sample[2]===0)throw Error('skipped draw')
+       return colour
+     }
      function bench(native){
-       const times=[]
+       const times=[],expected=[]
+       const u=2328,v=299
+       gl.enable(gl.SCISSOR_TEST)
+       gl.scissor(u,v,1,1)
+       for(let i=0;i<416;i++){
+         const x=native?i%20*3440:u*19+10
+         const y=native?Math.floor(i/20)%20*1440:(1439-v)*19+10
+         gl.clear(gl.COLOR_BUFFER_BIT)
+         render(i*3,x,y,1)
+         expected.push(checked(u,v))
+       }
+       gl.disable(gl.SCISSOR_TEST)
+       if(new Set(expected).size<16)throw Error('reference stalled')
        for(let i=0;i<416;i++){
          const start=performance.now()
+         gl.clear(gl.COLOR_BUFFER_BIT)
          if(native)render(i*3,i%20*3440,Math.floor(i/20)%20*1440,1)
-         else render(i*3)
-         sync()
+         else if(!skip || i!==123)render(frozen?0:i*3)
+         if(checked(u,v)!==expected[i])throw Error('wrong timed pixel at '+i)
          if(i>=32)times.push(performance.now()-start)
        }
        return summarize(times)
@@ -154,8 +188,9 @@ const assert=require('node:assert/strict')
      const begin=performance.now()
      for(let y=0;y<28800;y+=1440)for(let x=0;x<68800;x+=3440){
        const start=performance.now()
+       gl.clear(gl.COLOR_BUFFER_BIT)
        render(1920,x,y,1)
-       samples.add(sync(1720,720))
+       samples.add(checked(1720,720))
        tiles.push(performance.now()-start)
      }
      const elapsed=performance.now()-begin
@@ -169,7 +204,7 @@ const assert=require('node:assert/strict')
        render(Math.floor(now*.24)%5760)
      }
      return {overview,roaming,grid:{elapsed,tiles:summarize(tiles),distinctCentres:samples.size},callbackHz:120000/callback.reduce((a,b)=>a+b),callbacks:summarize(callback)}
-   },process.argv.includes('--inject'))
+   },{inject:process.argv.includes('--inject'),skip:process.argv.includes('--skip'),frozen:process.argv.includes('--stall')})
    console.log(JSON.stringify(result,null,2))
  }finally{await browser.close()}
 })()

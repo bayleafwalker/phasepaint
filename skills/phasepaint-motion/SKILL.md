@@ -27,6 +27,8 @@ For the procedural WebGL2 panorama, follow its own clock and shader contract. Re
 
 Compare synchronized crops at the same ticks. Inspect consecutive steps, a wider stride, wrap and nonsequential seeks. Pair a defect measure with a guard against erasing motion. For example, count abrupt changes in reflected light while tracking lit area and checking a moving source. Deliberately freeze, shift or clip the subject and confirm the test notices. Record the chosen approach and the visual tradeoff. Stop when further edits do not improve the identified defect without harming another constraint.
 
+Use `nix run .#review` in the stock checkout for a native full-loop comparison, seek checks, a motion map and strips around the strongest edge, peak and wrap. Use `-- --crop X Y WIDTH HEIGHT` after the target to inspect the intended gesture. See `assurance/Review.md` for baseline comparisons.
+
 For the stock checkout, run relevant checks from its root after installing dependencies.
 
 ```sh

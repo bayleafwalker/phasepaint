@@ -18,9 +18,9 @@ h1{font:24px Georgia,serif;margin:0 0 .45rem}
 output{display:block;color:#ccdef4;white-space:pre-line;font:13px/1.75 ui-monospace,monospace;font-variant-numeric:tabular-nums}
 section p{font-size:13px;margin:.7rem 0;color:#e6c6ab}
 #run{margin:.5rem 0 0 .4rem;background:#ffd995;color:#12192c}
-nav{position:fixed;top:.8rem;left:.8rem;display:flex;gap:.32rem;font:14px/1.5 system-ui,sans-serif}
+nav{z-index:1;position:fixed;top:.8rem;left:.8rem;display:flex;gap:.32rem;font:14px/1.5 system-ui,sans-serif}
 nav button[aria-pressed=true]{background:#ffd995;color:#12192c}
-@media(max-width:480px){button{padding:.44rem .6rem}section{margin-top:.7rem}}
+@media(max-width:480px){nav,aside{font-size:13px}button{padding:.44rem .39rem}section{margin-top:.7rem}}
 </style>
 <canvas width="3440" height="1440" aria-label="A night train crosses a stone viaduct above a lantern fleet beneath the last sun."></canvas>
 <p id="status">Lighting the crossing…</p>
@@ -28,6 +28,7 @@ nav button[aria-pressed=true]{background:#ffd995;color:#12192c}
 <button data-view="fit" title="Full view (Escape)">Fit</button>
 <button data-view="train" title="Follow the train (T)">Train</button>
 <button data-view="town" title="Watch the town (C)">Town</button>
+<button id="playback" disabled>Play</button>
 </nav>
 <aside>
 <button id="toggle" aria-controls="panel" aria-expanded="false" disabled>Stats · S</button>

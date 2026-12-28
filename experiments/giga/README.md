@@ -6,11 +6,11 @@ Serve the repository root with `python3 -m http.server 8080 --bind 127.0.0.1` an
 
 | Control | Action |
 | --- | --- |
-| Train · T | Follow the passengers at native scale. The camera rejoins the next inbound train when the carriage leaves the scene. |
+| Train · T | Follow the passengers at native scale. When the carriage leaves the frame, the whole scene cuts ahead to second 16 for the next arrival. This skips about 7.65 seconds of the 24-second loop. Selecting Train while it is offscreen also cues that arrival. |
 | Town · C | Look into the houses under the viaduct. |
 | Fit · Escape | Return to the panorama and stop any stress run. |
 | Click, wheel, drag | Toggle native detail, step through zoom levels or pan. Manual navigation releases tracking. |
-| Space | Pause or resume. Reduced motion starts paused. |
+| Play / Pause · Space | Pause or resume. Reduced motion starts paused. |
 | Stats · S | Show submitted fps, CPU submission time, sampled drawing cost, grid size and GPU load controls. |
 
 Link to `?tour=train` or `?tour=town` for direct entry. Append `&engine=rust` or `&engine=js` to change palette backends. Blood is the default.
@@ -25,7 +25,7 @@ CPU submit measures the time to issue WebGL commands. Draw + sync includes a one
 
 ### Representation
 
-The shader evaluates a 68,800 × 28,800 world in integer pixel coordinates. Zooming in reveals native details. Fit takes one centre sample per 20 × 20 cell, so thin lines can alias. The full 1,981,440,000-pixel RGBA image would occupy 7,925,760,000 bytes. The drawing buffer uses 19,814,400 bytes before browser and driver overhead. HTML, viewer and shader occupy 27,206 bytes or 11,078 compressed with `cat index.html viewer.js plate.frag | gzip -9 | wc -c`, excluding the shared host and Wasm.
+The shader evaluates a 68,800 × 28,800 world in integer pixel coordinates. Zooming in reveals native details. Fit takes one centre sample per 20 × 20 cell, so thin lines can alias. The full 1,981,440,000-pixel RGBA image would occupy 7,925,760,000 bytes. The drawing buffer uses 19,814,400 bytes before browser and driver overhead. HTML, viewer and shader occupy 27,529 bytes or 11,166 compressed with `cat index.html viewer.js plate.frag | gzip -9 | wc -c`, excluding the shared host and Wasm.
 
 A single Phasepaint patch updates 256 entries across sixteen independent palette rates. WebGL shades the geometry, figures, reflections and lighting. Each draw uploads 1 KiB of ink. The 240 Hz clock selects timestamps from a 24-second loop. It can skip ticks between browser animation callbacks.
 
@@ -38,6 +38,8 @@ node bench.cjs
 node bench.cjs --stress
 ```
 
-The benchmark tests navigation, all 5,761 palette states through wrap on Blood, Rust and JS, a 64 × 64 overlap at two origins across wrap, moving silhouettes, water, carriages and sail colour above and below the shoreline. The stress check cancels an eight-pass run and lets drifting static finish. For intentional failures use `--inject` for a bad tile pixel, `--cut-sail` for clipping or `--freeze` for stalled gestures. Use `--uncapped` to remove Chromium frame throttling for a separate experiment.
+The benchmark tests navigation, all 5,761 palette states through wrap on Blood, Rust and JS, a 64 × 64 overlap at two origins across wrap, moving silhouettes, water, carriages and sail colour above and below the shoreline. The stress check taps Play and Pause in a 320-pixel reduced-motion viewport, cancels an eight-pass run with Fit and lets drifting static finish. For intentional failures use `--inject` for a bad tile pixel, `--cut-sail` for clipping `--freeze` for stalled gestures, `--skip` to omit a timed draw or `--stall` to freeze the measured view. Use `--uncapped` to remove Chromium frame throttling for a separate experiment.
 
-On an RTX 3090 with Chromium 159 headless, ANGLE OpenGL and Blood, both fit and moving native views took **0.9 ms median and 1.2 ms p95** over 384 synchronized draws each after 32 warmups. None exceeded 6.94 ms. All 400 native tiles at tick 1920 took **349.5 ms** in total. Each draw used the same framebuffer and a one-pixel readback before reuse. The test samples each tile centre and saves no full panorama. The browser delivered 60.0 callbacks/s over 120 intervals. **144 Hz display presentation remains unverified.**
+Before timing, the benchmark renders the expected sample of each frame through a one-pixel scissor at native scale. Timed frames clear to an unused colour and must overwrite it with the expected pixel. The clear and synchronous readback count toward draw time. The skipped draw left the clear colour visible and the frozen sequence diverged at frame 1. This catches missing draws and stalled animation without comparing entire frames.
+
+On an RTX 3090 with Chromium 159 headless, ANGLE OpenGL and Blood, fit and moving native views took **1.0 ms median** over 384 synchronized draws each after 32 warmups. The p95 times were 3.1 ms for fit and 1.2 ms for native views. Neither set exceeded 6.94 ms. All 400 native tiles at tick 1920 took **869.4 ms** in total. Five individual tiles exceeded 6.94 ms. Each tile used the same framebuffer and a one-pixel readback before reuse. The test samples each tile centre and saves no full panorama. The browser delivered 60.0 callbacks/s over 120 intervals. **144 Hz display presentation remains unverified.**
