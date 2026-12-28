@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TreeTuber · The willow at dusk</title>
+<link rel="stylesheet" href="style.css">
+<script>if(new URLSearchParams(location.search).has('overlay'))document.documentElement.className='capture'</script>
+<main>
+<section id="stage" aria-label="Willow portrait">
+  <video muted loop playsinline hidden></video>
+  <canvas width="384" height="288" tabindex="0" aria-label="Drag to lean the willow. Hold Space to speak and S to smile."></canvas>
+</section>
+<aside>
+<header><h1>TreeTuber</h1><a id="open" target="_blank" rel="noopener" href="?overlay">Overlay ↗</a></header>
+<p>Focus the willow and drag to lean. Hold <kbd>Space</kbd> to speak.</p>
+<div class="row"><button id="demo" aria-pressed="true">Demo</button><button id="pause">Pause</button><button id="mic">Use mic</button></div>
+<div class="sliders">
+<label>Voice <input id="voice" type="range" min="0" max="1" step=".01" value="0"></label>
+<label>Smile <input id="smile" type="range" min="0" max="1" step=".01" value="0"></label>
+<label>Season <input id="mood" type="range" min="0" max="1" step=".01" value="0"></label>
+</div>
+<div class="row"><button id="shock">Shed leaves</button><input id="name" maxlength="60" placeholder="Visitor name" aria-label="Visitor name"><button id="call">Call bird</button></div>
+<p role="status" id="status">Demo playing · Adjust any signal to take over.</p>
+<details open><summary>Stage &amp; overlay</summary>
+<label>Backdrop <select id="back"><option value="scene">Dusk lake</option><option value="dark">Dark</option><option value="light">Light</option><option value="video">Local video</option></select></label>
+<input type="file" id="video" accept="video/*" aria-label="Local preview video" hidden>
+<label>Size <input id="scale" type="range" min=".25" max="1" step=".01" value="1"></label>
+<label>Anchor <select id="anchor"><option value="center">Center</option><option value="left">Lower left</option><option value="right">Lower right</option><option value="bottom">Bottom</option></select></label>
+<div class="row"><label><input id="water" type="checkbox" checked> Root water</label><label><input id="fx" type="checkbox" checked> Effects</label></div>
+<p>Size and anchor apply to the cutout. Overlay opens a new transparent session. Press H to keep live input and toggle capture here.</p>
+</details>
+<details><summary>Signal log &amp; privacy</summary>
+<div class="row"><button id="record">Record phases</button><button id="replay">Replay</button><button id="save">Save</button></div>
+<label>Load log <input type="file" id="load" accept=".json"></label>
+<p>Hold S to smile. Press L to shed leaves. Arrow keys lean the focused portrait. Mic is optional and local. No camera. Logs contain numeric phases including voice levels and a visitor hash. No audio or video is saved or sent.</p>
+</details>
+</aside>
+</main>
+<script type="module" src="app.mjs"></script>
+</html>

@@ -1,0 +1,141 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const path=require('node:path')
+;(async()=>{
+ const b=await chromium.launch({executablePath:process.env.CHROME})
+ try{
+  const p=await b.newPage({viewport:{width:1360,height:800}})
+  const errors=[]
+  p.on('pageerror',e=>{errors.push(e.message);console.error(e)})
+  const url='https://paint.test/experiments/living/treetuber/'
+  let fallback=false
+  await p.route('**/*',r=>{
+    const loc=new URL(r.request().url())
+    const file=path.resolve(__dirname,'../../..','.'+loc.pathname+(loc.pathname.endsWith('/')?'index.html':''))
+    if(loc.origin!=='https://paint.test'||!(file.startsWith(__dirname+'/')||file===path.resolve(__dirname,'../../../blood.wasm')&&!fallback))return r.abort()
+    return r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'text/javascript'}:{})})
+  })
+  await p.addInitScript(()=>{
+    window.attempts=0
+    Object.defineProperty(navigator,'mediaDevices',{value:{getUserMedia:()=>{window.attempts++;throw Error('disabled')}}})
+  })
+  const visit=async(query='')=>{
+    await p.goto(url+query)
+    await p.waitForFunction(()=>document.querySelector('canvas').dataset.engine,null,{timeout:4000})
+    assert.equal(await p.evaluate(()=>window.attempts),0)
+    assert.equal(await p.locator('canvas').getAttribute('data-engine'),fallback?'JS':'Blood')
+  }
+  const shot=async name=>{if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/'+name+'.png',omitBackground:true})}
+  await visit()
+  await p.waitForTimeout(1400)
+  await shot('desk')
+  // Synthetic moving colour bars, encoded and decoded locally. No device input.
+  await p.click('#mic')
+  assert.match(await p.textContent('#status'),/Mic unavailable/)
+  assert.equal(await p.evaluate(()=>window.attempts),1)
+  await p.click('#demo')
+  await p.fill('#smile','1')
+  await p.fill('#voice','0.7')
+  await p.fill('#name','Sedge')
+  await p.click('#call')
+  await p.click('#shock')
+  await p.selectOption('#back','light')
+  await shot('light')
+  await p.selectOption('#back','dark')
+  await shot('dark')
+  await p.fill('#scale','0.65')
+  await p.selectOption('#anchor','right')
+  await p.selectOption('#back','video')
+  await p.evaluate(async()=>{
+    const c=document.createElement('canvas'),g=c.getContext('2d')
+    c.width=320;c.height=240
+    const stream=c.captureStream(24),rec=new MediaRecorder(stream,{mimeType:'video/webm'})
+    const chunks=[]
+    rec.ondataavailable=e=>chunks.push(e.data)
+    const done=new Promise(resolve=>rec.onstop=resolve)
+    rec.start()
+    for(let i=0;i<16;i++){
+      for(let j=0;j<6;j++){
+        g.fillStyle='hsl('+(j*46+i*10)+' 42% 52%)'
+        g.fillRect(j*54,0,54,240)
+      }
+      await new Promise(resolve=>setTimeout(resolve,52))
+    }
+    rec.stop();await done
+    stream.getTracks().forEach(t=>t.stop())
+    const dt=new DataTransfer()
+    dt.items.add(new File(chunks,'bars.webm',{type:'video/webm'}))
+    const input=document.querySelector('#video')
+    input.files=dt.files;input.dispatchEvent(new Event('change'))
+  })
+  await p.waitForFunction(()=>document.querySelector('video').currentTime>.08,null,{timeout:5000})
+  await shot('video')
+  await p.keyboard.press('h')
+  assert.equal(await p.isVisible('aside'),false)
+  await p.keyboard.press('h')
+  await p.click('details:last-child summary')
+  await p.click('#record')
+  await p.waitForTimeout(330)
+  await p.click('#record')
+  await p.click('#replay')
+  await p.waitForFunction(()=>document.querySelector('#status').textContent==='Replay complete.',null,{timeout:5000})
+  const link=await p.getAttribute('#open','href')
+  assert.match(link,/anchor=right/)
+  await visit(link)
+  assert.equal(await p.isVisible('aside'),false)
+  await shot('alpha')
+  const measure=()=>p.evaluate(async()=>{
+    const c=document.querySelector('canvas'),ctx=c.getContext('2d')
+    const before=ctx.getImageData(160,218,50,23).data
+    const times=[]
+    let resolve
+    const put=ctx.putImageData.bind(ctx)
+    ctx.putImageData=(...args)=>{
+      put(...args)
+      if(resolve){resolve(performance.now());resolve=null}
+    }
+    const sample=async voice=>{
+      const end=new Promise(r=>resolve=r)
+      const start=performance.now()
+      window.treeSignal({voice,smile:1,yaw:.7,tilt:.8})
+      times.push((await end)-start)
+    }
+    for(let i=0;i<40;i++)await sample(i%2)
+    const after=ctx.getImageData(160,218,50,23).data
+    times.sort((a,b)=>a-b)
+    return {median:times[19],p95:times[37],max:times.at(-1),changed:after.some((x,i)=>x!==before[i]),
+      corner:ctx.getImageData(0,0,1,1).data[3]}
+  })
+  const results=await measure()
+  console.log('40 supplied signals to putImageData, ms',results)
+  assert.ok(results.changed)
+  assert.equal(results.corner,0)
+  const parity=await p.evaluate(async()=>{
+    const {blood}=await import('./blood.mjs')
+    const {paint}=await import('./paint.mjs')
+    const {initial}=await import('./driver.mjs')
+    const cycle=await blood()
+    for(let i=0;i<16;i++){
+      const state={...initial(),wind:i/3}
+      const a=paint(state),b=paint(state,{cycle})
+      if(!a.every((x,j)=>x===b[j]))return false
+    }
+    return !!cycle
+  })
+  assert.ok(parity)
+  fallback=true
+  await p.setViewportSize({width:390,height:844})
+  await visit()
+  await shot('mobile')
+  assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await p.locator('canvas').focus()
+  await p.keyboard.down('Space')
+  await p.keyboard.down('s')
+  await p.waitForTimeout(400)
+  await p.keyboard.up('Space')
+  await p.keyboard.up('s')
+  assert.equal(await p.getAttribute('#demo','aria-pressed'),'false')
+  await p.mouse.move(150,160);await p.mouse.down();await p.mouse.move(300,85);await p.mouse.up()
+  assert.deepEqual(errors,[])
+ }finally{await b.close()}
+})()

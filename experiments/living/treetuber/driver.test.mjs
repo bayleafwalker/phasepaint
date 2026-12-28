@@ -1,0 +1,113 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {advance, initial, visitor, demo, validate, encode, decode} from './driver.mjs'
+
+const run = (p, signals, frames, dt = 1/60) => {
+  for (let i=0; i<frames; ++i) p = advance(p, signals, dt)
+  return p
+}
+
+test('direct response, integrated shimmer and gentle decay are distinct channels', () => {
+  const loud = {voice:1}
+  const p = Object.freeze(initial())
+  assert.equal(advance(p,loud,0).voice,0)
+  const onset = advance(p,loud,1/60)
+  assert.ok(onset.voice > .3 && onset.voice < .7)
+  const peak = run(p,loud,5)
+  assert.ok(peak.voice > .95)
+  const tail = run(peak,{},15)
+  assert.equal(tail.shimmer,peak.shimmer)
+  assert.ok(tail.voice < .1 && tail.glow > .1)
+  const integrate = (voice, n) => run(p,{voice},n).shimmer
+  assert.ok(Math.abs(integrate(.5,60)-integrate(1,30)) < 1e-10)
+  const wrapped = advance({...p,shimmer:.999},loud,.1)
+  assert.ok(wrapped.shimmer > 0 && wrapped.shimmer < .1)
+})
+
+test('large steps, held smile, shock edges and simultaneous seasonal change', () => {
+  const all = {voice:10, yaw:3, tilt:-4, mood:1, smile:1, shock:true}
+  const start = initial()
+  const p = advance(start,all,1/60)
+  assert.ok(p.yaw > p.sway && p.sway >= 0 && p.yaw <= 6/60)
+  assert.ok(p.tilt < 0 && p.tilt >= -6/60)
+  assert.ok(p.mood > start.mood && p.mood <= start.mood + .15/60)
+  assert.equal(p.bloom,0)
+  assert.equal(p.drop,0)
+  assert.ok(run(p,all,10).drop > 0)
+  assert.equal(run(p,all,10).bloom,0)
+  const full = run(p,all,200)
+  assert.equal(full.drop,1)
+  assert.equal(full.bloom,1)
+  assert.ok(full.mood > .3 && full.glow > .95 && full.shimmer !== p.shimmer)
+  assert.equal(advance(advance(full,{},.01),all,.01).drop,0)
+  assert.equal(run(full,{},200).bloom,0)
+  assert.deepEqual(advance(p,all,99),advance(p,all,.1))
+  assert.deepEqual(advance(p,all,NaN),advance(p,all,0))
+  assert.ok(validate(advance(p,{yaw:Infinity, voice:NaN, bird:-1, smile:'1'},.1)))
+})
+
+test('identity selects a stable visitor, repeated samples let it settle', () => {
+  const bird = visitor('Kingfisher 🐦')
+  assert.ok(bird > 0 && bird <= 0xffffffff)
+  assert.equal(visitor('Kingfisher 🐦'),bird)
+  const flying = advance(initial(),{bird},.05)
+  assert.equal(flying.landing,0)
+  const perch = run(flying,{bird},180)
+  assert.equal(perch.landing,1)
+  assert.equal(perch.bird,bird)
+  assert.equal(advance(perch,{bird:visitor('Dipper')},.01).landing,0)
+  assert.equal(advance(perch,{bird:0},.01).bird,0)
+})
+
+test('demo covers all seasons and exact replay can resume mid-motion', () => {
+  let phase = initial()
+  const frames = [phase]
+  for(let i=0;i<4320;i++){
+    phase = advance(phase,demo(i/60),1/60)
+    assert.ok(validate(phase))
+    frames.push(phase)
+  }
+  assert.ok(Math.max(...frames.map(p=>p.mood)) > .99)
+  assert.ok(frames.some(p=>p.bloom > .9))
+  assert.ok(frames.some(p=>p.drop < .1))
+  const saved = encode(frames)
+  const replay = decode(saved)
+  assert.deepEqual(replay,frames)
+  assert.deepEqual(advance(replay[200],demo(200/60),1/60),frames[201])
+})
+
+test('reject out of range, extra data, schema drift and reversed replay', () => {
+  const p = initial()
+  for (const bad of [null, [], {}, {...p,voice:-1}, {...p,wind:Infinity},
+    {...p,bird:2.4}, {...p,shimmer:1}, {...p,time:-1}, {...p,raw:'text'}]){
+    assert.equal(validate(bad),false)
+    assert.throws(()=>encode([bad]))
+  }
+  assert.throws(()=>encode([]))
+  assert.throws(()=>encode(Array(18001).fill(p)))
+  assert.throws(()=>encode([{...p,time:2},p]))
+  assert.throws(()=>decode('{}'))
+  assert.throws(()=>decode(encode([p]).replace('"voice"','"media"')))
+})
+
+test('supplied voice steps reach 95 percent inside 100 ms of simulated updates', () => {
+  for (const hz of [15,24,30,50,60,90,120,144,240]) {
+    const n = Math.ceil(hz/10) - 1
+    const p = run(initial(),{voice:1},n,1/hz)
+    assert.ok(p.voice >= .95, `${hz} Hz, ${n} steps reached ${p.voice}`)
+  }
+})
+
+test('reject damaged numeric rows, oversized or non-array payloads', () => {
+  const blob = JSON.parse(encode([initial()]))
+  const row = blob.rows[0]
+  for (const rows of [[row.slice(1)], [row.concat(0)], [null], [''], {}, []])
+    assert.throws(()=>decode(JSON.stringify({...blob,rows})))
+  for (let i=0;i<row.length;i++) {
+    for (const value of ['0',null,{},[],false]) {
+      const bad = row.with(i,value)
+      assert.throws(()=>decode(JSON.stringify({...blob,rows:[bad]})))
+    }
+  }
+  assert.throws(()=>decode(' '.repeat(10_000_001)))
+})
