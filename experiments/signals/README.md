@@ -89,6 +89,8 @@ The [32-frame control](check_adaptive.py) uses five original 32 × 32 regions. I
 
 Both settings used four curves per region. The smaller pack matched the native frame CRCs on Wasm and WebGL2 for all 384 ticks. Tests also cover 81 regions sharing a single clock and a deliberately corrupted expected pixel.
 
+For a direct representation comparison on the same 32 × 32 independent-light tile, the exact history dictionary used 32,629 estimated compressed bytes with zero RGB and change error. The four-curve cycle used 1,443 estimated compressed bytes (22.6× smaller), with RGB RMSE 10.60 and change RMSE 3.49. These are local DEFLATE estimates for the tile payload, not whole-pack sizes. The whole-pack 50,286 versus 15,016-byte control above changes the penalty and selects **rank2** for the light tile; it is not an exact-versus-cycle measurement.
+
 Use 16 to 384 samples in multiples of 16, up to 32 million pixel samples, tiles of 8 to 256 pixels and up to 4096 regions. The 32-second score repeats the closest feasible integer number of loops. A 3.2-second clip sampled at 32 frames repeats ten times. The 12 Hz clock can introduce uneven holds. Complex selections can exceed the existing 64-track, 4096-path or 32 MiB decoded limits and fail explicitly. Tile edges can be conspicuous, particularly for objects crossing a boundary. Review the rendered loop before using it.
 
 ## Natural camera comparison

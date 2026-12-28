@@ -1,7 +1,7 @@
 """Lossless and lossy regional controls with a native pixel oracle."""
 import argparse
 import json
-from adaptive import compile_clip, verify
+from adaptive import compile_clip, verify, choose
 import numpy as np
 
 
@@ -26,6 +26,14 @@ if __name__=='__main__':
     p.add_argument('--player')
     args=p.parse_args()
     frames=example()
+    # Compare exact histories and learned cycles on the same changing tile.
+    # This avoids attributing the whole-pack rank2 result to the cycle model.
+    _, candidates = choose(frames[:, :, 128:160], 4096, 4, 1, report_candidates=True)
+    by_method = {row['method']: row for row in candidates}
+    exact, cycle = by_method['exact'], by_method['cycle']
+    print(json.dumps({'same_tile_exact_vs_cycle': {'exact': exact, 'cycle': cycle}}), flush=True)
+    assert exact['rmse'] == 0 and exact['delta_rmse'] == 0
+    assert cycle['rmse'] > 0 and cycle['bytes'] < exact['bytes']
     blob,report,out=compile_clip(frames,3.2,tile=32,curves=4)
     print(json.dumps(report),flush=True)
     if args.player:

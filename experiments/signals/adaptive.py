@@ -79,19 +79,24 @@ def spans(h, w, dy, dx):
             yield y, int(l), int(r-l), (vertical+(l+dx)%w-l).astype('<i4')
 
 
-def choose(frames, cap, curves, penalty, phases=16, bank_limit=256):
+def choose(frames, cap, curves, penalty, phases=16, bank_limit=256, *, report_candidates=False):
     n, h, w, _ = frames.shape
     data = frames.transpose(1,2,0,3).reshape(-1,n,3)
     still = data.mean(1).round().astype(np.uint8)
     varying = (data != data[:, :1]).any((1,2))
     rows = data[varying]
     best = None
+    candidates = []
 
     def offer(method, predicted, stream, payload):
         nonlocal best
         cost = len(zlib.compress(stream, 3))
         err = predicted.astype(np.float32)-frames
         score = mse(err)+0.25*mse(err-np.roll(err, 1, axis=0))+penalty*cost/(h*w)
+        if report_candidates:
+            candidates.append(dict(method=method, bytes=cost,
+                                   rmse=math.sqrt(mse(err)),
+                                   delta_rmse=math.sqrt(mse(err-np.roll(err, 1, axis=0)))))
         if best is None or score < best[0]:
             best = score, method, predicted, payload, cost
 
@@ -116,7 +121,7 @@ def choose(frames, cap, curves, penalty, phases=16, bank_limit=256):
     fixed = np.broadcast_to(still.reshape(h,w,3), frames.shape)
     offer('still', fixed, still.tobytes(), None)
     if not len(rows):
-        return best
+        return (best, candidates) if report_candidates else best
     colors, ids = unique(rows)
     if len(colors) <= cap:
         palette('exact', ids, colors)
@@ -140,7 +145,7 @@ def choose(frames, cap, curves, penalty, phases=16, bank_limit=256):
             idx = paths.setdefault(path.tobytes(), len(paths))
             runs.extend(struct.pack('<III', y*W+l, width, idx))
         offer('motion', moved, frames[0].tobytes()+b''.join(paths)+runs, (dy,dx))
-    return best
+    return (best, candidates) if report_candidates else best
 
 
 def words(*v):
