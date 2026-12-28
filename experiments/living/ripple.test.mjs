@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { bakeRippleCycle, ripple } from './ripple.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 const layer = scene.layers.find((item) => item.kind === 'ripple');
 
 function differs(a, b) {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validate } from '../experiments/living/validate.mjs';
-import { compileNative } from '../experiments/living/native.mjs';
+import { compileNative, exportNative } from '../experiments/living/native.mjs';
 import { readCollection } from '../experiments/living/collection.mjs';
 
 export const MAX_SCENE_BYTES = 64 * 1024;
@@ -89,37 +89,84 @@ export async function selectLivingScene(bytes, sceneId) {
 }
 
 /** Compile one .living input to a named native QFP gzip output. */
-export async function compileLivingFile(inputPath, outputPath, sceneId) {
+export async function compileLivingFile(inputPath, outputPath, sceneId, options) {
   if (!outputPath.endsWith('.qfp.gz')) {
     throw new SceneInputError('--out', 'extension', 'output filename must end in .qfp.gz');
   }
   const input = readBounded(inputPath, MAX_LIVING_BYTES);
   const scene = await selectLivingScene(input, sceneId);
-  const output = lowerLivingScene(scene);
+  const { pack: output, profile } = exportNative(scene, options);
   fs.writeFileSync(outputPath, output, { flag: 'wx' });
-  return { id: scene.id, outputPath, bytes: output.length };
+  return { id: scene.id, outputPath, bytes: output.length, profile };
+}
+
+/** Compile every scene in a verified .living file to stock native packs. */
+export async function compileLivingCollection(inputPath, outputDirectory, options) {
+  const input = readBounded(inputPath, MAX_LIVING_BYTES);
+  let scenes;
+  try {
+    scenes = await readCollection(new Uint8Array(input));
+  } catch (error) {
+    throw new SceneInputError('$', 'bundle', error.message);
+  }
+  fs.mkdirSync(outputDirectory, { recursive: false });
+  const outputs = [];
+  try {
+    for (const scene of scenes) {
+      validate(scene);
+      const outputPath = path.join(outputDirectory, `${scene.id}.qfp.gz`);
+      const { pack: bytes, profile } = exportNative(scene, options);
+      fs.writeFileSync(outputPath, bytes, { flag: 'wx' });
+      outputs.push({ id: scene.id, outputPath, bytes: bytes.length, profile });
+    }
+    return outputs;
+  } catch (error) {
+    fs.rmSync(outputDirectory, { recursive: true, force: true });
+    throw error;
+  }
 }
 
 export async function main(args = process.argv.slice(2)) {
   let inputPath;
   let outputPath;
+  let collectionDirectory;
   let sceneId;
+  let hz;
+  let driverFile;
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '--scene') sceneId = args[++i];
+    if (['--scene','--out','--collection-dir','--hz','--drivers'].includes(args[i]) &&
+        (!args[i+1] || args[i+1].startsWith('--'))) {
+      throw new SceneInputError(args[i], 'argument', 'missing value');
+    }
+    if (args[i] === '--hz') {
+      const rate = args[++i];
+      if (!/^[1-9][0-9]{0,3}$/.test(rate) || Number(rate) > 1000)
+        throw new SceneInputError('--hz', 'argument', 'expected a rate from 1 to 1000');
+      hz = Number(rate);
+    }
+    else if (args[i] === '--drivers') driverFile = args[++i];
+    else if (args[i] === '--scene') sceneId = args[++i];
     else if (args[i] === '--out') outputPath = args[++i];
+    else if (args[i] === '--collection-dir') collectionDirectory = args[++i];
     else if (args[i].startsWith('-')) throw new SceneInputError(args[i], 'argument', 'unknown option');
     else if (inputPath === undefined) inputPath = args[i];
     else throw new SceneInputError(args[i], 'argument', 'unexpected positional argument');
   }
-  if (!inputPath || !outputPath) {
-    throw new SceneInputError('usage', 'usage', 'node engine/living-bridge.mjs INPUT.living --out OUTPUT.qfp.gz [--scene ID]');
+  if (!inputPath || (outputPath === undefined) === (collectionDirectory === undefined) ||
+      (collectionDirectory !== undefined && (sceneId !== undefined || driverFile !== undefined))) {
+    throw new SceneInputError('usage', 'usage', 'node engine/living-bridge.mjs INPUT.living [--hz RATE] (--out OUTPUT.qfp.gz [--scene ID] [--drivers FILE.json] | --collection-dir NEW_DIRECTORY)');
   }
-  return compileLivingFile(inputPath, outputPath, sceneId);
+  if (collectionDirectory) return compileLivingCollection(inputPath, collectionDirectory, {hz});
+  const drivers = driverFile ? JSON.parse(readBounded(driverFile, MAX_SCENE_BYTES)) : undefined;
+  return compileLivingFile(inputPath, outputPath, sceneId, {hz, drivers});
 }
 
 if (typeof process !== 'undefined' && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().then(result => {
-    process.stdout.write(`Compiled ${result.id} (${result.bytes} bytes) to ${result.outputPath}\n`);
+  main().then(outputs => {
+    for (const result of Array.isArray(outputs) ? outputs : [outputs]) {
+      process.stdout.write(`Compiled ${result.id} (${result.bytes} bytes) to ${result.outputPath}\n`);
+      process.stdout.write(JSON.stringify(result.profile)+'\n');
+    }
   }).catch(error => {
     process.stderr.write(`${error.message}\n`);
     process.exitCode = 1;

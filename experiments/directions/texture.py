@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
+from phasegrid import quantize
 from PIL import Image
 from scipy import ndimage
 
@@ -47,7 +48,7 @@ def selectors(rgb):
 
 
 def compile_track(rgb, mask, wavelengths, direction, bandwidth=0.6, spread=0.9,
-                  min_swing=0.025, max_swing=0.52, phase_bins=PHASES):
+                  min_swing=0.025, max_swing=0.52, phase_bins=PHASES, dither=False):
     """Return QFP track, diagnostics, and floating reference fields."""
     if rgb.shape != (H, W, 3) or mask.shape != (H, W):
         raise ValueError(f"expected RGB {W}x{H} plate and matching mask")
@@ -69,7 +70,7 @@ def compile_track(rgb, mask, wavelengths, direction, bandwidth=0.6, spread=0.9,
     # Build palette trajectories from the source-dependent base colour, texture swing
     # and phase. A key selects one base cluster, swing level and phase bin; native
     # ramp rows carry the 24 poses while a 16-wide phase palette gives 16 phase starts.
-    phases = np.mod(np.rint(-phi / (2*np.pi) * phase_bins), phase_bins).astype(int)
+    phases = quantize(-phi / (2*np.pi) * phase_bins,phase_bins,dither)
     pos = np.flatnonzero(live)
     if not len(pos):
         raise ValueError("texture selection has no pixels above the animation threshold")
@@ -136,13 +137,14 @@ def main():
     ap.add_argument("--direction", type=float, nargs=2, default=(-0.125, 1.0))
     ap.add_argument("--bandwidth", type=float, default=0.6)
     ap.add_argument("--spread", type=float, default=0.9)
+    ap.add_argument("--dither", action="store_true")
     args = ap.parse_args()
     rgb = np.asarray(Image.open(args.plate).convert("RGB"))
     if rgb.shape != (H, W, 3):
         ap.error(f"plate must be {W}x{H}")
     mask = selectors(rgb)[args.region]
     track, report, _ = compile_track(rgb, mask, args.wavelengths, args.direction,
-                                     args.bandwidth, args.spread)
+                                     args.bandwidth, args.spread, dither=args.dither)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_bytes(pack(rgb, [track]))
     if args.report:

@@ -2,7 +2,7 @@
 
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Implementation status and tests](experiments/living/)
 
-All twelve areas have an initial experiment. The monthly checks below describe the release target. The 64 × 32 Reed Light fixture and 96 × 48 North Mole painting now share an editable collection, offline generation tools and native QFP export. See the [release checks and limits](experiments/living/README.md). The Orchard remains a separate WebGL painting.
+All twelve areas have an initial experiment. The monthly checks below describe the release target. The 64 × 32 Reed Light fixture and 96 × 48 North Mole painting now share an editable collection, offline generation tools and native QFP export. See the [release checks and limits](experiments/living/README.md). Both lab scenes now take exact named phases. North Mole exercises cropped masks and a jointed signal. The browser journals sampled event entries locally and the native player can switch compiled packs. The [Orchard study](experiments/directions/#the-colour-of-a-day) also runs as a portable indexed plate and a native clear-day loop. The interactive Orchard still requires WebGL for its moving geometry, local history and deep zoom.
 
 ## Product target
 
@@ -14,13 +14,13 @@ The year is a sequence of small, independently useful slices. Each slice must bu
 
 Use a small versioned scene manifest as the boundary between tools and players. A v1 scene needs the following fields.
 
-- `id`, `version`, canvas dimensions, integer tick rate and loop length
+- `id`, `version`, canvas dimensions, named phase inputs
 - a bounded list of layers, each with a stable id, kind, z-order, asset references and deterministic parameters
-- named materials and clocks, with explicit integer phase/period values
+- named materials, held poses and cyclic event intervals
 - optional bounded events and review landmarks
 - asset hashes and declared encoding, so missing or changed inputs fail clearly.
 
-The manifest describes data, not executable scripts. Each layer kind has a narrow schema and limits. Unknown versions, kinds, references, dimensions, counts or out-of-range values are rejected before large allocation. Playback is a pure function of scene plus requested time. Persistent viewer state is separate. Use existing QFP/QFP2 packs as an initial compiled layer representation and retain old packs as fixtures. Keep shader code separately reviewed, as DIRECTION.md requires.
+The manifest describes data, not executable scripts. Each layer kind has a narrow schema and limits. Unknown versions, kinds, references, dimensions, counts or out-of-range values are rejected before large allocation. Playback is a pure function of scene plus named phase ratios. Persistent viewer state is separate. Use existing QFP/QFP2 packs as an initial compiled layer representation and retain old packs as fixtures. Keep shader code separately reviewed, as DIRECTION.md requires.
 
 ## Monthly slices
 
@@ -42,7 +42,7 @@ Add manifest references for a plate, exact binary masks and named materials. Pro
 
 ### 3. Named clocks and direct time evaluation
 
-Describe named clocks with integer period, phase and loop policy. Compile each requested timestamp to current Blood step/phase tables. Reuse longform’s direct seek rather than advancing mutable time state.
+Drive each input from a rational period in seconds, a scrub or externally supplied phase. Derive a joint loop and signed speed errors for each integer-tick export. Verify arbitrary held frames separately from transitions under a named sampling profile.
 
 - Compare all ticks over a short loop, distant seeks, negative/large time normalization and wrap. Repeated evaluation at the same time must return identical output.
 
@@ -74,7 +74,7 @@ Define compositing for plate, palette/motion and generated layers with explicit 
 
 ### 7. Events and viewer state boundary
 
-Add optional bounded named events at ticks/loop boundaries and a small explicit viewer-state record for pause, selected view and local authored additions. Score evaluation stays stateless. Journal updates are a separate operation.
+Add optional bounded named events over cyclic phase intervals and a small explicit viewer-state record for pause, selected view and local authored additions. Score evaluation stays stateless. Journal updates are a separate operation.
 
 - Replay the same event sequence from the same snapshot and compare state/output. Verify seeking or previewing does not write state, duplicate event delivery is handled, and storage failure still permits a session-only view.
 

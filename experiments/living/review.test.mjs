@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { review, reviewReport } from './review.mjs';
 import { render } from './render.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 
 test('review accepts generated valid landmarks', () => {
   const landmarks = [
@@ -89,6 +89,33 @@ test('scene report detects layer order through visible and occluded area', () =>
   assert.throws(() => reviewReport(reordered, [{
     id: 'wick', occlusionAtTick0: { covered: 56, visible: 56, occluded: 0 },
   }]), /layers\[wick\]\.occlusionAtTick0 at t=0/);
+});
+
+test('scene report samples articulated poses and reports joint and part counts', () => {
+  const mask = btoa(String.fromCharCode(255, 255));
+  const rig = {
+    version: 1, id: 'rig-review', width: 8, height: 8, hz: 12,
+    clocks: [{ id: 'limb', period: 4, offset: 0 }], events: [],
+    layers: [
+      { id: 'sky', kind: 'plate', color: '#101820', rect: [0, 0, 8, 8] },
+      { id: 'figure', kind: 'articulated', color: '#e0a050', rect: [1, 1, 6, 6], clock: 'limb',
+        joints: [
+          { id: 'root', parent: null, pivot: [2, 2], path: [[0, 0, 0], [1, 0, 0]] },
+          { id: 'arm', parent: 'root', pivot: [4, 2], path: [[0, 0, 0], [0, 0, 1]] },
+        ],
+        parts: [
+          { id: 'torso', joint: 'root', rect: [1, 1, 2, 2], coverage: btoa(String.fromCharCode(255, 255, 255, 255)) },
+          { id: 'arm', joint: 'arm', rect: [4, 2, 2, 1], coverage: mask },
+        ] },
+    ],
+  };
+  const report = reviewReport(rig);
+  const figure = report.layers.find(layer => layer.id === 'figure');
+  assert.equal(figure.rigid, null);
+  assert.deepEqual(figure.articulation, { joints: 2, parts: 2, poses: 2 });
+  assert.deepEqual(figure.phase, { clock: 'limb', period: 4, offset: 0, samples: 2 });
+  assert.equal(figure.loopClosed, true);
+  assert.equal(reviewReport(rig, [{ id: 'figure', articulation: { joints: 2, parts: 2, poses: 2 } }]).ok, true);
 });
 
 test('render matches an independent scalar source-over compositor', () => {

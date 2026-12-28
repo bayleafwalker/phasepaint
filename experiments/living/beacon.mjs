@@ -13,7 +13,7 @@ export function beacon(){
   mark('horizon','ae6a78',0,29,96,1)
   for(let i=0;i<7;i++){
     const w=10+i*2
-    layers.push({id:'glint-'+i,kind:'ripple',clock:'swell',seed:76+i,color:i<3?'#ffc579':'#b96c6c',rect:[29-w/2,30+2*i,w,1]})
+    layers.push({id:'glint-'+i,kind:'ripple',poses:16,clock:'swell',seed:76+i,color:i<3?'#ffc579':'#b96c6c',rect:[29-w/2,30+2*i,w,1]})
   }
   mark('breakwater',night,53,32,43,3)
   mark('pier',stone,60,30,36,3)
@@ -33,7 +33,20 @@ export function beacon(){
     path:[0,1,2,4,6,7,6,4,2,1].map(x=>[x,0])})
   for(const x of [70,74])mark('bar-'+x,night,x,8,1,4)
   for(let i=0;i<6;i++)mark('rock-'+i,night,52+i*7,33+i%2,6,2+i%3)
-  return {version:1,id:'north-mole',width:96,height:48,hz:12,
-    clocks:[{id:'turn',period:60,offset:0},{id:'swell',period:16,offset:3}],layers,
-    events:[{id:'passing-light',clock:'turn',tick:24}]}
+  // A wind signal on the end of the pier. The mast stays rooted while
+  // the hinged pennant lifts, folds and briefly holds for the passing beam.
+  const bits=rows=>btoa(rows.join('').replaceAll('#','\xff').replaceAll('.','\x00'))
+  layers.push({id:'ledge',kind:'mask',color:'#191b38',rect:[54,29,8,3],
+    coverage:bits(['......##','....####','.#######'])})
+  layers.push({id:'signal',kind:'articulated',clock:'turn',color:'#2d2137',rect:[57,17,7,14],
+    joints:[
+      {id:'pole',parent:null,pivot:[0,13],path:Array.from({length:6},()=>[0,0,0])},
+      {id:'arm',parent:'pole',pivot:[0,6],path:[0,0,3,3,3,0].map(turn=>[0,0,turn])}
+    ],parts:[
+      {id:'mast',joint:'pole',rect:[0,5,1,9],coverage:bits(['#########'])},
+      {id:'flag',joint:'arm',rect:[0,6,7,3],coverage:bits(['#######','..####.','..##...'])}
+    ]})
+  return {version:2,id:'north-mole',width:96,height:48,
+    clocks:[{id:'turn'},{id:'swell'}],layers,
+    events:[{id:'passing-light',clock:'turn',start:[2,5],end:[5,12]}]}
 }

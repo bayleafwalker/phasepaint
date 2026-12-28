@@ -1,6 +1,9 @@
 import { gzipSync } from 'node:zlib';
-import { render } from './render.mjs';
+import {profileFor, sample} from './drivers.mjs';
+import { render, renderValidated, prepare } from './render.mjs';
 import { validate } from './validate.mjs';
+import { articulatedBounds } from './articulated.mjs';
+import { maskCoverage } from './masks.mjs';
 
 const WIDTH = 1720, HEIGHT = 720, PIXELS = WIDTH * HEIGHT, PERIOD = 384;
 const words = values => {
@@ -13,7 +16,8 @@ const colorWord = hex => Number.parseInt(hex.slice(1), 16);
 const gcd = (a, b) => b === 0 ? a : gcd(b, a % b);
 const lcm = (a, b) => (a / gcd(a, b)) * b;
 
-function sweptRect(layer) {
+function sweptRect(scene, layer) {
+  if (layer.kind === 'articulated') return articulatedBounds(scene, layer);
   const [left, top, width, height] = layer.rect;
   if (layer.kind !== 'pose') return [left, top, left + width, top + height];
   let minX = left, minY = top, maxX = left + width, maxY = top + height;
@@ -26,7 +30,7 @@ function sweptRect(layer) {
 const intersects = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
 function animatedComponents(scene, animated) {
-  const bounds = animated.map(({ layer }) => sweptRect(layer));
+  const bounds = animated.map(({ layer }) => sweptRect(scene, layer));
   const seen = new Set(), components = [];
   for (let start = 0; start < animated.length; start++) {
     if (seen.has(start)) continue;
@@ -57,15 +61,16 @@ function animatedComponents(scene, animated) {
   return components;
 }
 
-function compileComponent(scene, component, staticPlate, staticOrder) {
+function compileComponent(scene, component, staticPlate, staticOrder, clocks) {
   const pixels = scene.width * scene.height;
   const ownerBytes = component.period * pixels;
   const owners = new Uint8Array(ownerBytes);
   const touched = new Uint8Array(pixels);
   for (let tick = 0; tick < component.period; tick++) {
     const row = tick * pixels;
+    const input = Object.fromEntries(clocks.map(c=>[c.id,[(tick+c.offset)%c.period,c.period]]));
     for (const { layer, index } of component.members) {
-      const frame = render(scene, tick, layer.id);
+      const frame = renderValidated(scene, input, layer.id);
       const owner = index + 1;
       for (let pixel = 0; pixel < pixels; pixel++) {
         if (frame[pixel * 4 + 3] === 0) continue;
@@ -78,8 +83,7 @@ function compileComponent(scene, component, staticPlate, staticOrder) {
   // A signature stores the final visible RGB at this pixel for each tick.
   // This folds static plates and all overlapping animation into one opaque
   // track entry, avoiding the native format's transparent-to-base semantics.
-  const layerColors = scene.layers.map(layer => layer.kind === 'plate' || layer.clock
-    ? colorWord(layer.color) : 0);
+  const layerColors = scene.layers.map(layer => colorWord(layer.color));
   const bySignature = new Map(), signatureColors = [];
   for (let pixel = 0; pixel < pixels; pixel++) {
     if (!touched[pixel]) continue;
@@ -123,8 +127,13 @@ function compileComponent(scene, component, staticPlate, staticOrder) {
 }
 
 /** Compile a bounded scene into a full size native QFP1 pack. */
-export function compileNative(scene) {
+export function compileNative(scene, options={}) {
+  return exportNative(scene,options).pack;
+}
+
+export function exportNative(scene, {drivers,hz}={}) {
   validate(scene);
+  const profile=profileFor(scene,drivers,hz);
   if (scene.width > 256 || scene.height > 128 || scene.width * scene.height > 32768) {
     throw new Error('native diagnostic scenes must be at most 256x128 and 32768 pixels');
   }
@@ -134,6 +143,7 @@ export function compileNative(scene) {
     throw new Error('native proof requires a full-scene first plate');
   }
 
+  prepare(scene);
   // Fold every static plate in scene order into the immutable native base.
   const plate = Buffer.alloc(PIXELS * 4);
   const staticOrder = new Int16Array(scene.width * scene.height);
@@ -147,21 +157,24 @@ export function compileNative(scene) {
   }
   for (let index = 0; index < layers.length; index++) {
     const layer = layers[index];
-    if (layer.kind !== 'plate') continue;
+    if (layer.kind !== 'plate' && layer.kind !== 'mask') continue;
     const [left, top, width, height] = layer.rect, rgb = color(layer.color);
+    const coverage = layer.kind === 'mask' ? maskCoverage(scene, layer) : null;
     for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x++) {
-      const pixel = y * scene.width + x, at = (y * WIDTH + x) * 4;
+      const pixel = y * scene.width + x;
+      if (coverage && coverage[pixel] === 0) continue;
+      const at = (y * WIDTH + x) * 4;
       plate[at] = rgb[0]; plate[at + 1] = rgb[1]; plate[at + 2] = rgb[2]; plate[at + 3] = 255;
       staticOrder[pixel] = index + 1;
     }
   }
 
-  const animated = layers.flatMap((layer, index) => layer.kind === 'plate' ? [] : [{ layer, index }]);
-  const components = animatedComponents(scene, animated);
+  const animated = layers.flatMap((layer, index) => layer.kind === 'plate' || layer.kind === 'mask' ? [] : [{ layer, index }]);
+  const components = animatedComponents({...scene,clocks:profile.clocks}, animated);
   const work = scene.width * scene.height * components.reduce(
     (sum, group) => sum + group.period * group.members.length, 0);
   if (work > 64_000_000) throw new RangeError('native bake exceeds 64 million layer pixels');
-  const tracks = components.flatMap(component => compileComponent(scene, component, plate, staticOrder));
+  const tracks = components.flatMap(component => compileComponent(scene, component, plate, staticOrder, profile.clocks));
   if (tracks.length < 1 || tracks.length > 64) throw new Error('native proof requires 1..64 animated tracks');
   const clockBlock = Buffer.concat([words([0x534b4c43]), words(tracks.map(track => track.period))]);
   const tint = Buffer.concat([words([0x544e4954]), words(tracks.map(() => 1))]);
@@ -170,11 +183,11 @@ export function compileNative(scene) {
   if (blocks.reduce((sum, block) => sum + block.length, 0) > 32 * 1024 * 1024) {
     throw new RangeError('decoded pack exceeds the 32 MiB native loader limit');
   }
-  return gzipSync(Buffer.concat(blocks), { level: 6, mtime: 0 });
+  return {pack:gzipSync(Buffer.concat(blocks), { level: 6, mtime: 0 }),profile};
 }
 
 export function referenceFrame(scene, tick) {
-  const frame = render(scene, tick);
+  const frame = render(scene, sample(scene,tick));
   const out = Buffer.alloc(PIXELS * 4);
   const sky = color(scene.layers[0].color);
   for (let i = 0; i < PIXELS; i++) {

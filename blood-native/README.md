@@ -23,6 +23,21 @@ Blood builds a 384 × 30 table of 64-bit masks for sprites and LIFT and up to 64
 
 The sprite and LIFT schedule takes 92,160 bytes. Palette footprints add 15,360 bytes. During loading a temporary 154,800-byte bitmap detects intersecting tracks. The renderer reuses its frame and sampling buffers. To load another trusted QFP1 or QFP2 gzip, put `demo.qfp.gz` in a directory and set `PP_PACK_DIR` to that directory.
 
+## Living scene collections
+
+Compile a single `.living` bundle or collection offline into stock QFP gzip files with the existing scene compiler:
+
+```sh
+node engine/living-bridge.mjs collection.living --collection-dir /tmp/phasepaint-packs
+PP_PACK_DIR=/tmp/phasepaint-packs nix run .
+```
+
+The output directory must be new. A pack contains sample indices. Match the exporter’s rate with `--hz RATE` (1–1000, default 12) and use a common rate for the collection. The player sorts up to 64 pack names, moves `demo` to the front if present and starts with the first. Left and Right switch scenes. Each accepted switch resets the scene clock to tick zero and fully rebuilds the frame. If a candidate pack is malformed, the player restores the prior scene and tick. Headless `--switch-check FIRST SECOND` exercises a valid switch or a rejected malformed candidate by pack index.
+
+```sh
+PP_PACK_DIR=/tmp/phasepaint-packs nix run . -- --switch-check 0 1
+```
+
 ## Long-form packs
 
 After the 384 command lists and before optional LIFT, the loader accepts two optional blocks in order. Each starts with four ASCII bytes followed by one little-endian u32 per track. Both require at least one track. Earlier players reject these extensions.
@@ -44,6 +59,8 @@ out=$(nix build --no-link --print-out-paths)
 python3 blood-native/negative.py "$out/bin/phasepaint"
 bash blood-native/check.sh
 ```
+
+To exercise a compiled multi-scene collection against a built native player, run `PHASEPAINT_PLAYER=/path/to/phasepaint node --test engine/collection-native.test.mjs`.
 
 With SDL3 and zlib development files available, test the overlay without opening a window. This uses synthetic timestamps, SDL key events and a software rendering surface.
 

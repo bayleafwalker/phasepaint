@@ -6,9 +6,10 @@ import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { compileNative, referenceFrame } from './native.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 const PLAYER = process.env.PLAYER;
 const ticks = [0, 1, 85, 86, 96, 97, 108, 151, 152, 162, 163, 164, 1_000_000_000_000];
+const coverage = values => btoa(String.fromCharCode(...values));
 
 test('native player seeks match the JavaScript renderer and reject malformed packs', { skip: !PLAYER }, async () => {
   const pack = compileNative(scene);
@@ -64,8 +65,11 @@ test('native player preserves ordered static plates and overlapping animated lay
       { id: 'sky', kind: 'plate', color: '#102030', rect: [0, 0, 8, 8] },
       { id: 'lower', kind: 'pose', color: '#ee3030', rect: [1, 1, 4, 4], clock: 'slow', path: [[0, 0], [1, 0]] },
       { id: 'inset', kind: 'plate', color: '#20d060', rect: [2, 2, 3, 3] },
-      { id: 'upper', kind: 'pose', color: '#3050ff', rect: [3, 3, 3, 3], clock: 'fast', path: [[0, 0], [0, -1]] },
+      { id: 'upper', kind: 'articulated', color: '#3050ff', rect: [3, 3, 3, 3], clock: 'fast',
+        joints: [{ id: 'root', parent: null, pivot: [1, 1], path: [[0, 0, 0], [0, 0, 1]] }],
+        parts: [{ id: 'arm', joint: 'root', rect: [1, 1, 2, 1], coverage: coverage([255, 255]) }] },
       { id: 'corner', kind: 'plate', color: '#f0d040', rect: [0, 0, 1, 1] },
+      { id: 'stars', kind: 'mask', color: '#ffffff', rect: [6, 0, 2, 2], coverage: coverage([255, 0, 0, 255]) },
     ],
     events: [],
   };

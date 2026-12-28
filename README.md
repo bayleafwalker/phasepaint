@@ -6,6 +6,8 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 *The Passing Light* sends a sweep of lemon light through the lantern panes. Three rhythms meet in the cove. Surf rolls toward shore, foam moves twice as fast and the sunset reflection breaks into short strokes. The dark lines of the lighthouse stay still.
 
+[The colour of a day](https://bayleafwalker.github.io/phasepaint/experiments/directions/orchard.html) · [Keyed palette study](experiments/directions/#the-colour-of-a-day)
+
 [Twelve-month roadmap](ROADMAP.md) · [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/)
 
 [Play the phase studies](https://bayleafwalker.github.io/phasepaint/experiments/directions/) · [Measurements and reproduction](experiments/directions/)

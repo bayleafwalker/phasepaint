@@ -1,5 +1,9 @@
-import { render } from './render.mjs';
-import { validate } from './validate.mjs';
+import {profileFor,sample} from './drivers.mjs';
+import { prepare, renderValidated } from './render.mjs';
+
+function frameAt(scene,t,solo){
+  return renderValidated(scene,sample(scene,t),solo)
+}
 
 const MAX_LANDMARKS = 4096;
 const MAX_REPORT_WORK = 64_000_000;
@@ -10,6 +14,7 @@ function fail(index, detail) {
 
 /** Compare bounded exact RGBA landmarks against rendered scene frames. */
 export function review(scene, landmarks) {
+  prepare(scene);
   if (!Array.isArray(landmarks)) throw new TypeError('landmarks must be an array');
   if (landmarks.length > MAX_LANDMARKS) {
     throw new RangeError(`landmarks may contain at most ${MAX_LANDMARKS} items`);
@@ -33,7 +38,7 @@ export function review(scene, landmarks) {
 
     let frame = frames.get(landmark.t);
     if (!frame) {
-      frame = render(scene, landmark.t);
+      frame = frameAt(scene, landmark.t);
       frames.clear();
       frames.set(landmark.t, frame);
     }
@@ -62,12 +67,13 @@ function pixelStats(frame, width, height) {
 }
 
 function layerTicks(scene, layer) {
-  if (layer.kind === 'plate') return [0];
+  if (layer.kind === 'plate' || layer.kind === 'mask') return [0];
   const clock = scene.clocks.find(item => item.id === layer.clock);
-  const states = layer.kind === 'pose' ? layer.path.length : Math.min(clock.period, 16);
+  const states = layer.kind === 'pose' ? layer.path.length
+    : layer.kind === 'articulated' ? layer.joints[0].path.length : Math.min(clock.period, 16);
   const ticks = new Set([0]);
   for (let state = 0; state < states; state++) {
-    const local = layer.kind === 'pose'
+    const local = layer.kind === 'pose' || layer.kind === 'articulated'
       ? Math.ceil(state * clock.period / states)
       : Math.floor(state * clock.period / states);
     ticks.add((local - clock.offset + clock.period) % clock.period);
@@ -94,21 +100,22 @@ function sameValue(left, right) {
  * first-to-last sampled coverage-centroid displacement in canvas pixels.
  */
 export function reviewReport(scene, expectations = []) {
-  validate(scene);
+  prepare(scene);
   if (!Array.isArray(expectations) || expectations.length > scene.layers.length) {
     throw new TypeError('expectations must be an array with at most one entry per layer');
   }
   const pixels = scene.width * scene.height;
+  if(scene.version===2)scene={...scene,clocks:profileFor(scene).clocks};
   const samples = scene.layers.map(layer => layerTicks(scene, layer));
-  const animated = scene.layers.filter(layer => layer.kind !== 'plate').length;
+  const animated = scene.layers.filter(layer => layer.kind !== 'plate' && layer.kind !== 'mask').length;
   const work = pixels * (scene.layers.length + 4 * animated + samples.reduce((sum, ticks) => sum + ticks.length, 0));
   if (work > MAX_REPORT_WORK) throw new RangeError(`review report exceeds ${MAX_REPORT_WORK} pixel-layer samples`);
 
   const reports = [];
   for (let i = 0; i < scene.layers.length; i++) {
     const layer = scene.layers[i];
-    const clock = layer.kind === 'plate' ? null : scene.clocks.find(item => item.id === layer.clock);
-    const measured = samples[i].map(tick => ({ tick, stats: pixelStats(render(scene, tick, layer.id), scene.width, scene.height) }));
+    const clock = layer.kind === 'plate' || layer.kind === 'mask' ? null : scene.clocks.find(item => item.id === layer.clock);
+    const measured = samples[i].map(tick => ({ tick, stats: pixelStats(frameAt(scene, tick, layer.id), scene.width, scene.height) }));
     const areas = measured.map(sample => sample.stats.area);
     const boxes = measured.map(sample => sample.stats.bounds).filter(Boolean);
     const bounds = boxes.length ? [
@@ -117,12 +124,12 @@ export function reviewReport(scene, expectations = []) {
     ] : null;
     const first = measured[0]?.stats.centroid;
     const last = measured.at(-1)?.stats.centroid;
-    const closure = clock ? samePixels(render(scene, 0, layer.id), render(scene, clock.period, layer.id)) : true;
+    const closure = clock ? samePixels(frameAt(scene, 0, layer.id), frameAt(scene, clock.period, layer.id)) : true;
     let wrapDirection = [0, 0];
     if (clock) {
       const beforeWrap = (clock.period - clock.offset - 1 + clock.period) % clock.period;
-      const before = pixelStats(render(scene, beforeWrap, layer.id), scene.width, scene.height).centroid;
-      const after = pixelStats(render(scene, beforeWrap + 1, layer.id), scene.width, scene.height).centroid;
+      const before = pixelStats(frameAt(scene, beforeWrap, layer.id), scene.width, scene.height).centroid;
+      const after = pixelStats(frameAt(scene, beforeWrap + 1, layer.id), scene.width, scene.height).centroid;
       if (before && after) wrapDirection = [after[0] - before[0], after[1] - before[1]];
     }
     const [red, green, blue] = [layer.color.slice(1, 3), layer.color.slice(3, 5), layer.color.slice(5, 7)].map(x => parseInt(x, 16));
@@ -134,6 +141,9 @@ export function reviewReport(scene, expectations = []) {
       sampledBounds: bounds,
       coveragePixels: { min: Math.min(...areas), max: Math.max(...areas) },
       rigid: layer.kind === 'pose' ? new Set(areas).size === 1 : null,
+      articulation: layer.kind === 'articulated'
+        ? { joints: layer.joints.length, parts: layer.parts.length, poses: layer.joints[0].path.length }
+        : null,
       direction: first && last ? [last[0] - first[0], last[1] - first[1]] : [0, 0],
       wrapDirection,
       phase: clock ? { clock: clock.id, period: clock.period, offset: clock.offset, samples: measured.length } : null,
@@ -145,7 +155,7 @@ export function reviewReport(scene, expectations = []) {
 
   // At tick zero, the last covering layer owns each visible pixel. This
   // reports actual layer order and overlap without confusing it with bounds.
-  const masks = scene.layers.map(layer => render(scene, 0, layer.id));
+  const masks = scene.layers.map(layer => frameAt(scene, 0, layer.id));
   const covered = new Array(scene.layers.length).fill(0);
   const visible = new Array(scene.layers.length).fill(0);
   for (let pixel = 0; pixel < pixels; pixel++) {
@@ -165,16 +175,17 @@ export function reviewReport(scene, expectations = []) {
     }
     const actual = reports.find(item => item.id === expected.id);
     if (!actual) throw new RangeError(`expectations[${i}].id references unknown layer ${expected.id}`);
-    for (const key of ['sampledBounds', 'rigid', 'direction', 'wrapDirection', 'phase', 'luminousPixels', 'loopClosed', 'occlusionAtTick0']) {
+    for (const key of ['sampledBounds', 'rigid', 'articulation', 'direction', 'wrapDirection', 'phase', 'luminousPixels', 'loopClosed', 'occlusionAtTick0']) {
       if (!Object.hasOwn(expected, key)) continue;
       if (sameValue(actual[key], expected[key])) continue;
       const layerIndex = scene.layers.findIndex(layer => layer.id === expected.id);
-      const clock = scene.layers[layerIndex].kind === 'plate' ? null : scene.clocks.find(item => item.id === scene.layers[layerIndex].clock);
+      const clock = scene.layers[layerIndex].kind === 'plate' || scene.layers[layerIndex].kind === 'mask'
+        ? null : scene.clocks.find(item => item.id === scene.layers[layerIndex].clock);
       const sampleTick = key === 'direction' ? samples[layerIndex].at(-1) : null;
       const wrapTick = clock ? (clock.period - clock.offset - 1 + clock.period) % clock.period + 1 : 0;
       const tick = key === 'occlusionAtTick0' ? 0 : key === 'wrapDirection' ? wrapTick : sampleTick ?? 0;
-      const centroid = key === 'direction' ? pixelStats(render(scene, sampleTick, expected.id), scene.width, scene.height).centroid
-        : key === 'wrapDirection' ? pixelStats(render(scene, tick, expected.id), scene.width, scene.height).centroid : null;
+      const centroid = key === 'direction' ? pixelStats(frameAt(scene, sampleTick, expected.id), scene.width, scene.height).centroid
+        : key === 'wrapDirection' ? pixelStats(frameAt(scene, tick, expected.id), scene.width, scene.height).centroid : null;
       const point = centroid ? `, x=${centroid[0].toFixed(2)}, y=${centroid[1].toFixed(2)}` : '';
       throw new Error(`layers[${expected.id}].${key} at t=${tick}${point}: expected ${JSON.stringify(expected[key])}, got ${JSON.stringify(actual[key])}`);
     }

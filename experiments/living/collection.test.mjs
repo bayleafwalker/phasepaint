@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises'
 import {collect,readCollection,windowTicks} from './collection.mjs'
 import {beacon} from './beacon.mjs'
 import {pack} from './bundle.mjs'
+import {sample} from './drivers.mjs'
 import {render} from './render.mjs'
 const demo=JSON.parse(await readFile(new URL('scene.json',import.meta.url)))
 test('switch two paintings, preserve bytes, clocks and seek across the loop',async()=>{
@@ -13,8 +14,8 @@ test('switch two paintings, preserve bytes, clocks and seek across the loop',asy
   assert.deepEqual(await collect(opened),bytes)
   assert.deepEqual(await readCollection(await pack(demo)),[demo])
   assert.deepEqual(opened.map(windowTicks),[15811,240])
-  assert.deepEqual(render(opened[1],240),render(scenes[1],0))
-  assert.notDeepEqual(render(opened[1],24),render(scenes[1],0))
+  assert.deepEqual(render(opened[1],sample(opened[1],240)),render(scenes[1],sample(scenes[1],0)))
+  assert.notDeepEqual(render(opened[1],sample(opened[1],24)),render(scenes[1],sample(scenes[1],0)))
 })
 test('reject corruption before switching scenes',async()=>{
   const obj=JSON.parse(new TextDecoder().decode(await collect([demo,beacon()])))

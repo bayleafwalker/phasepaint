@@ -61,3 +61,13 @@ node experiments/tidebook/check.cjs --inject  # expected failure, placement lost
 ```
 
 The check samples the actual WebGL pixels, compares a native tile at two camera origins, moves a planted light, compares care histories at equal time, verifies reload and simulated return, and tests mobile layout. It uses a fresh browser context. The long horizons are simulated. No decade-long durability claim follows from these checks.
+
+## A closer view and a portable study
+
+At close range `close.glsl` samples nearby pigment values to guide short
+brush marks. It retains the centre alpha so details stop at cutouts. These
+marks extend a finite painted source. Extreme magnification can still reveal
+the original shapes. The [indexed daylight study](../directions/#the-colour-of-a-day)
+uses the same landscape on a fixed grid, with a Blood browser renderer and
+a short native pack. Use this WebGL view for moving sky geometry and the
+history of the lights you planted.

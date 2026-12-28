@@ -1,0 +1,52 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const path=require('node:path')
+;(async()=>{
+ const b=await chromium.launch({executablePath:process.env.CHROME})
+ try{
+  const p=await b.newPage({viewport:{width:915,height:820},reducedMotion:'reduce'})
+  const root=path.resolve(__dirname,'../..'),errors=[]
+  p.on('pageerror',e=>errors.push(e.message))
+  if(!process.env.LIVE)await p.route('https://paint.test/**',r=>{
+    const f=path.resolve(root,'.'+new URL(r.request().url()).pathname)
+    return f.startsWith(root+'/')?r.fulfill({path:f,...(f.endsWith('.mjs')?{contentType:'text/javascript'}:{})}):r.abort()
+  })
+  await p.goto((process.env.LIVE||'https://paint.test/experiments/directions/')+'orchard.html')
+  const ready=()=>p.waitForFunction(()=>document.querySelector('output').textContent.startsWith('Blood'),null,{timeout:10000})
+  const shot=async n=>p.locator('canvas').screenshot({path:'/tmp/day-'+n+'.png'})
+  await ready()
+  const original=await shot('history')
+  for(const name of ['noon-','arrival-','']){
+    await p.selectOption('#method',name);await ready()
+    const frame=await shot(name||'restored')
+    assert.equal(frame.equals(original),!name)
+  }
+  await p.fill('#hour','720')
+  await p.selectOption('#sky','storm')
+  await shot('storm')
+  await p.click('#next')
+  assert.match(await p.locator('output').textContent(),/day 2/)
+  await p.selectOption('#sky','clear')
+  const still=await shot('clear')
+  await p.click('#zoom')
+  for(const mode of ['ordered','round','weave']){
+    await p.selectOption('#water',mode)
+    const area=await p.locator('main').boundingBox()
+    await p.screenshot({path:'/tmp/phase-detail-'+mode+'.png',clip:{x:area.x+130,y:area.y+690,width:590,height:160},fullPage:true})
+  }
+  await p.click('#zoom')
+  await p.selectOption('#water','weave')
+  assert(!(await shot('weave')).equals(still))
+  await p.click('#play')
+  await p.waitForTimeout(300)
+  await p.click('#play')
+  assert.equal(await p.locator('time').textContent(),'12:00')
+  assert(!(await shot('later')).equals(await require('node:fs/promises').readFile('/tmp/day-weave.png')))
+  await p.fill('#hour','0');await shot('midnight')
+  await p.setViewportSize({width:360,height:720})
+  await p.click('#zoom')
+  assert(await p.evaluate(()=>document.body.scrollWidth<=innerWidth))
+  assert.deepEqual(errors,[])
+  console.log('Daylight, three ink layouts, weather, water, hold, mobile and replay passed')
+ }finally{await b.close()}
+})()

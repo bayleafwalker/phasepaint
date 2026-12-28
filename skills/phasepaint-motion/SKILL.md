@@ -61,3 +61,23 @@ Inspect still, quarter-cycle and wrap views in the actual player. For a translat
 For distant water or cloud interiors, use the [phase studies](../../experiments/directions/) to test a directional band on an eroded mask. Compare the best shifted correlation against zero and verify a stationary control. A shimmer can score as travel with a fixed contour. Use authored poses or displacement for breaking waves, articulated people and silhouettes crossing other materials. Inspect whole composition and close views for repeated figures, uniform canopy spacing and contact shadows. Check the same light in the water and sky.
 
 For a periodic palette-only pack establish final ownership before summing per-track changes. Inspect the predicted worst transition with the native player. Keep chance-driven details out of exact periodic claims. For a normal-lit painting, review the predicted normal map before baking. Treat emissive surfaces, water and painted highlights separately.
+
+## Design a gradient that moves
+
+Use these six checks when painting a cycle. The time cues refer to the supplied
+notes on Mark Ferrari’s 2016 GDC talk.
+
+1. At a fixed turn rate, a longer spatial gradient travels farther per turn (51:59). Mark two landmarks and time a crest between them before retiming a whole clock.
+2. Paint the return from the last colour into the first (53:16). Inspect a strip across the seam. `seam` in `experiments/directions/bank.mjs` flags unusually large RGB jumps for review.
+3. Stagger the starting phases of neighbouring cells along the flow (58:32). Watch a wide view for a mass flash and a close crop for checkerboard texture.
+4. Across adjacent materials, reuse a phase map and match gradient length and direction (55:04). Give each material a separate colour row so a crest crosses a shadow without losing its place.
+5. Stencil one or two pixels on opposing leaf or reflection edges (56:25, 65:32). Match half the moving band to the core and half to the local surround. Pair the expanding side with a receding side and offset neighbouring clusters.
+6. Vary range lengths and clocks in fire (66:46). Share a source between flame, reflected light and sparks. Check the silhouette at the slow and fast wraps.
+
+For a changing sky, blend the day keys before cycling each row. Split matching
+inks by light arrival only where their later histories diverge. Compare a
+noon crop and a whole day against full-history grouping. Inspect ordered
+phase rounding on smooth ramps and keep hard edges protected. For held
+poses supply exact named ratios to the scene lab, test each pose boundary
+independently, then check transitions at the actual delivery rate. Record
+signed speed error when exporting integer periods.

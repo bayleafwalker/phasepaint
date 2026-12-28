@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { generateLayer, verifyGeneratedLayer } from './generate.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 const layer = scene.layers.find((item) => item.kind === 'ripple');
 
 test('generated ripple asset is deterministic, cropped, and carries source and recipe provenance', () => {

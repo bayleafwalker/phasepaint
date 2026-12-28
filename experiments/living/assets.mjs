@@ -39,14 +39,33 @@ export function verifyPlate(image,report){
 }
 // Merge equal horizontal runs on successive rows. Emit ordinary plate layers
 // beneath all authored marks. Never quantize or coerce an over-budget plate.
-export function importPlate(scene,image){
+export function importPlate(scene,image,masked=false){
   validate(scene)
   if(scene.width!==image.width||scene.height!==image.height)throw Error('Plate dimensions differ')
   const base=scene.layers[0]
   if(base?.kind!=='plate'||base.rect.join()!==[0,0,image.width,image.height].join())throw Error('Full base plate required')
-  const {colors}=indexed(image)
+  const {colors,masks}=indexed(image)
   const {data,width,height}=image
   const layers=[{...base,color:hex(colors[0])}]
+  if(masked){
+    for(let i=1;i<masks.length;i++){
+      const mask=masks[i]
+      let left=width,top=height,right=0,bottom=0
+      for(let j=0;j<mask.length;j++)if(mask[j]){
+        const x=j%width,y=Math.floor(j/width)
+        left=Math.min(x,left);top=Math.min(y,top)
+        right=Math.max(x+1,right);bottom=Math.max(y+1,bottom)
+      }
+      const crop=Buffer.alloc((right-left)*(bottom-top))
+      for(let y=top;y<bottom;y++)
+        crop.set(mask.subarray(y*width+left,y*width+right),(y-top)*(right-left))
+      layers.push({id:'plate-ink-'+i,kind:'mask',color:hex(colors[i]),
+        rect:[left,top,right-left,bottom-top],coverage:crop.toString('base64')})
+    }
+    const result=validate({...scene,layers:[...layers,...scene.layers.slice(1)]})
+    if(Buffer.byteLength(JSON.stringify(result))>1048400)throw Error('Masked plate exceeds bundle budget')
+    return result
+  }
   let previous=new Map()
   for(let y=0;y<height;y++){
     const current=new Map()
@@ -77,7 +96,7 @@ export function importPlate(scene,image){
   return validate({...scene,layers:[...layers,...scene.layers.slice(1)]})
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  const [png,report,source,out]=process.argv.slice(2)
+  const [png,report,source,out,mode]=process.argv.slice(2)
   if(!report||!!source!==!!out)throw Error('Use PLATE.png REPORT.json [SCENE.json OUT.json]')
   const sharp=(await import('sharp')).default
   const {data,info}=await sharp(png,{limitInputPixels:4194304}).ensureAlpha().toColourspace('srgb').raw().toBuffer({resolveWithObject:true})
@@ -85,7 +104,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const assets=inspectPlate(image)
   if(source){
     if((await stat(source)).size>1048576)throw Error('Source exceeds 1 MiB')
-    const scene=importPlate(JSON.parse(await readFile(source,'utf8')),image)
+    const scene=importPlate(JSON.parse(await readFile(source,'utf8')),image,mode==='--masks')
     await writeFile(out,JSON.stringify(scene)+'\n',{flag:'wx'})
   }
   await writeFile(report,JSON.stringify(assets,null,2)+'\n',{flag:'wx'})

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { rgba, material, indexed } from './materials.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 
 test('rgba parses exact six digit hex', () => {
   assert.deepEqual(rgba('#64e4cd'), [100, 228, 205, 255]);

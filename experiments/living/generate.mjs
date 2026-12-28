@@ -28,7 +28,8 @@ function layerAndClock(scene, layerId) {
 export function generateLayer(scene, layerId) {
   const { layer, clock } = layerAndClock(scene, layerId);
   const [, , width, height] = layer.rect;
-  if (clock.period > 384 || width * height * clock.period > MAX_SAMPLES) {
+  const poses = layer.poses ?? clock.period;
+  if (poses > 384 || width * height * poses > MAX_SAMPLES) {
     throw new RangeError('bake exceeds 384 phases or 8 MiB of coverage');
   }
   const recipe = {
@@ -37,12 +38,12 @@ export function generateLayer(scene, layerId) {
     seed: layer.seed,
     rect: [...layer.rect],
     clock: { ...clock },
-    cycleLength: clock.period,
+    cycleLength: poses,
   };
   const crop = { width, height };
   const local = { ...layer, rect: [0, 0, width, height] };
-  const frames = Array.from({ length: clock.period }, (_, tick) => {
-    const cropped = ripple(crop, local, tick, clock.period);
+  const frames = Array.from({ length: poses }, (_, tick) => {
+    const cropped = ripple(crop, local, tick, poses);
     return { sha256: sha256(cropped), base64: Buffer.from(cropped).toString('base64') };
   });
   return {

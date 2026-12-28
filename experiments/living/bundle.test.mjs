@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { pack, unpack } from './bundle.mjs';
 
-const fixture = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const fixture = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 
 test('packs and unpacks the scene fixture without changing scene order or values', async () => {
   const bytes = await pack(structuredClone(fixture));

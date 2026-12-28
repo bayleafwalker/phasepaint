@@ -1,15 +1,74 @@
 // The bridge handles ABI-specific SDL events and byte I/O only. It never keeps
 // Blood's slice pointers across a call. No scene instructions run here.
 #include <SDL3/SDL.h>
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <zlib.h>
 
 static SDL_Window *window;
 static SDL_Renderer *renderer;
 static SDL_Texture *texture;
-static const char *names[] = {"demo"};
-static const char *titles[] = {"The Passing Light"};
+#define PACK_LIMIT 64
+#define PACK_NAME 128
+static char pack_names[PACK_LIMIT][PACK_NAME];
+static uint32_t pack_count;
+static bool pack_catalogued;
+static bool pack_overflow;
+
+static int compare_names(const void *a, const void *b) {
+    return strcmp((const char *)a, (const char *)b);
+}
+
+static bool valid_pack_name(const char *name, size_t n) {
+    if (!n || n >= PACK_NAME || name[0] < 'a' || name[0] > 'z') return false;
+    for (size_t i = 1; i < n; i++)
+        if (!((name[i] >= 'a' && name[i] <= 'z') ||
+              (name[i] >= '0' && name[i] <= '9') || name[i] == '-')) return false;
+    return true;
+}
+
+static uint32_t catalogue(void) {
+    if (pack_catalogued) return pack_count;
+    pack_catalogued = true;
+    const char *dir = getenv("PP_PACK_DIR");
+    if (!dir) {
+        memcpy(pack_names[0], "demo", 5);
+        pack_count = 1;
+        return pack_count;
+    }
+    DIR *handle = opendir(dir);
+    if (!handle) return 0;
+    struct dirent *entry;
+    while ((entry = readdir(handle)) != NULL) {
+        size_t length = strlen(entry->d_name);
+        if (length <= 7 || strcmp(entry->d_name + length - 7, ".qfp.gz") != 0) continue;
+        size_t stem = length - 7;
+        if (!valid_pack_name(entry->d_name, stem)) continue;
+        if (pack_count == PACK_LIMIT) { pack_overflow = true; break; }
+        memcpy(pack_names[pack_count], entry->d_name, stem);
+        pack_names[pack_count][stem] = '\0';
+        pack_count++;
+    }
+    closedir(handle);
+    if (pack_overflow) {
+        pack_count = 0;
+        memset(pack_names, 0, sizeof(pack_names));
+        return 0;
+    }
+    qsort(pack_names, pack_count, sizeof(pack_names[0]), compare_names);
+    for (uint32_t i = 0; i < pack_count; i++) if (strcmp(pack_names[i], "demo") == 0) {
+        if (i != 0) {
+            char demo[PACK_NAME];
+            memcpy(demo, pack_names[i], sizeof(demo));
+            memmove(pack_names[1], pack_names[0], i * sizeof(pack_names[0]));
+            memcpy(pack_names[0], demo, sizeof(demo));
+        }
+        break;
+    }
+    return pack_count;
+}
 
 // The texture persists across presents. Changes are relative to the preceding
 // pose only. Losing the texture, loading a pack or seeking invalidates it.
@@ -109,12 +168,12 @@ static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
 }
 
 uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
-    if (scene >= 1 || capacity > 0x1000000) return 0;
+    if (scene >= catalogue() || capacity > 0x1000000) return 0;
     char path[4096];
     const char *dir = getenv("PP_PACK_DIR");
     const char *base = dir ? dir : SDL_GetBasePath();
-    if (!base || snprintf(path, sizeof(path), "%s/%s/%s.qfp.gz", base,
-                         dir ? "." : "../share/phasepaint", names[scene]) >= (int)sizeof(path))
+    if (!base || snprintf(path, sizeof(path), dir ? "%s/%s.qfp.gz" : "%s/../share/phasepaint/%s.qfp.gz",
+                         base, pack_names[scene]) >= (int)sizeof(path))
         return 0;
     gzFile input = gzopen(path, "rb");
     if (!input) { perror(path); return 0; }
@@ -125,8 +184,19 @@ uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     int ok = words && end == -1 && status == Z_OK && gzeof(input) && !gzdirect(input);
     if (gzclose(input) != Z_OK || !ok) return 0;
     uploaded = UINT64_MAX;
-    if (window) SDL_SetWindowTitle(window, titles[scene]);
     return words;
+}
+
+uint32_t pp_pack_count(void) { return catalogue(); }
+uint32_t pp_demo_pack(void) {
+    if (!catalogue()) return UINT32_MAX;
+    for (uint32_t i = 0; i < pack_count; i++) if (strcmp(pack_names[i], "demo") == 0) return i;
+    return UINT32_MAX;
+}
+uint32_t pp_set_scene(uint32_t scene) {
+    if (scene >= catalogue()) return 0;
+    if (window) SDL_SetWindowTitle(window, strcmp(pack_names[scene], "demo") == 0 ? "The Passing Light" : pack_names[scene]);
+    return 1;
 }
 
 uint32_t pp_write(const uint32_t *p, size_t n) {
@@ -270,8 +340,8 @@ uint32_t pp_wait(int32_t timeout) {
         case SDLK_ESCAPE: case SDLK_Q: return 1;
         case SDLK_SPACE: SDL_zero(stats); return 2;
         case SDLK_F3: SDL_zero(stats); return 8;
-        case SDLK_LEFT: return 3;
-        case SDLK_RIGHT: return 4;
+        case SDLK_LEFT: return 9;
+        case SDLK_RIGHT: return 10;
         case SDLK_F11: case SDLK_F: return 5;
         }
     }

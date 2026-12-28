@@ -1,3 +1,4 @@
+import {profileFor,sample} from './drivers.mjs';
 import { validate } from './validate.mjs';
 import { pack, unpack } from './bundle.mjs';
 import { render } from './render.mjs';
@@ -6,7 +7,7 @@ const LATE_SEEK = 1_000_000_000_000;
 
 function replayTicks(scene) {
   const ticks = new Set([0, LATE_SEEK]);
-  for (const clock of scene.clocks) {
+  for (const clock of profileFor(scene).clocks) {
     const wrap = clock.period - clock.offset;
     for (const tick of [wrap - 1, wrap, wrap + 1]) {
       if (tick >= 0) ticks.add(tick);
@@ -27,8 +28,8 @@ export async function verifyRelease(scene, bytes) {
   const reopened = await unpack(bytes);
   const ticks = replayTicks(scene);
   const frames = ticks.map(t => {
-    const expected = render(scene, t);
-    const actual = render(reopened, t);
+    const expected = render(scene, sample(scene,t));
+    const actual = render(reopened, sample(reopened,t));
     if (!equalPixels(expected, actual)) throw new Error(`release replay pixels differ at tick ${t}`);
     return { tick: t, pixels: expected.length / 4, exact: true };
   });

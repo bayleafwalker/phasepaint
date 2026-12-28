@@ -1,0 +1,29 @@
+// Q12 weights. A day interpolates colours before rotation within a row.
+// The host supplies one Q12 phase per row. The scatter kernel stays unchanged.
+priv fn lerp8(a: u32, b: u32, w: u32) -> u32 {
+    (a * (4096u32 - w) + b * w + 2048u32) >> 12u32
+}
+
+priv fn fade(a: u32, b: u32, w: u32) -> u32 {
+    let r = lerp8(a & 255u32, b & 255u32, w)
+    let g = lerp8((a >> 8u32) & 255u32, (b >> 8u32) & 255u32, w)
+    let blue = lerp8((a >> 16u32) & 255u32, (b >> 16u32) & 255u32, w)
+    0xff000000u32 | r | (g << 8u32) | (blue << 16u32)
+}
+
+@export("bank")
+pub fn bank(mut ramp: [u32], a: [u32], b: [u32], phases: [u32], w: u32) -> u32 {
+    if w > 4096 || phases.len() > 256 || phases.len() * 16 != ramp.len() ||
+       a.len() != ramp.len() || b.len() != ramp.len() { return 0 }
+    for row in 0..phases.len() {
+        let start = row * 16
+        let phase = phases[row]
+        for j in 0..16 {
+            let at = (j + (phase >> 12u32).to_u64()) & 15u64
+            let i = start + at
+            let next = start + ((at + 1) & 15u64)
+            ramp[start+j] = fade(fade(a[i], b[i], w), fade(a[next], b[next], w), phase & 4095u32)
+        }
+    }
+    1
+}

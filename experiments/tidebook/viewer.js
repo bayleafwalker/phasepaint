@@ -213,7 +213,7 @@ async function start(){
     await img.decode()
     return img
   }))
-  const files=['common','heavens','clouds','forest','aurora',...(lean?[]:['crags']),'sky','readers',
+  const files=['common','heavens','clouds','forest','aurora',...(lean?[]:['close','crags']),'sky','readers',
     ...(lean?['keeper','harbour','crown','tree']:['pigments']),'currents','sprouts','water','weather','finish']
   const [engine,wasm,sources]=await Promise.all([kernel(),fetch(root+'time.wasm').then(r=>r.arrayBuffer()),
     Promise.all(files.map(async name=>{

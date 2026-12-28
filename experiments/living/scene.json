@@ -1,13 +1,10 @@
 {
-  "version": 1, "id": "reed-light", "width": 64, "height": 32, "hz": 12,
-  "clocks": [
-    {"id": "sway", "period": 97, "offset": 0},
-    {"id": "glow", "period": 163, "offset": 11}
-  ],
+  "version": 2, "id": "reed-light", "width": 64, "height": 32,
+  "clocks": [{"id":"sway"},{"id":"glow"}],
   "layers": [
-    {"id": "sky", "kind": "plate", "color": "#223855", "rect": [0,0,64,32]},
-    {"id": "reflection", "kind": "ripple", "color": "#64e4cd", "rect": [0,21,64,11], "clock": "glow", "seed": 41},
-    {"id": "wick", "kind": "pose", "color": "#ffb252", "rect": [23,11,8,7], "clock": "sway", "path": [[0,0],[1,0],[0,0],[-1,0]]}
+    {"id":"sky","kind":"plate","color":"#223855","rect":[0,0,64,32]},
+    {"id":"reflection","kind":"ripple","color":"#64e4cd","rect":[0,21,64,11],"clock":"glow","seed":41,"poses":163},
+    {"id":"wick","kind":"pose","color":"#ffb252","rect":[23,11,8,7],"clock":"sway","path":[[0,0],[1,0],[0,0],[-1,0]]}
   ],
-  "events": [{"id":"high","clock":"glow","tick":32}]
+  "events":[{"id":"high","clock":"glow","start":[32,163],"end":[33,163]}]
 }

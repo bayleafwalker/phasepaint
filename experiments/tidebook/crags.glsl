@@ -1,8 +1,5 @@
 // Close range marks for the painted ridge plate.  The plate keeps its authored
 // silhouette; these world-locked marks only describe the material inside it.
-float cragHash(vec2 q) {
-    return hash21(q);
-}
 vec3 crags(vec2 p, vec2 uv, vec3 rock) {
     vec4 plate = texture(ridgePlate, uv);
     float cover = smoothstep(.025, .48, plate.a);

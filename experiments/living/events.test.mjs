@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { markers, snapshot } from './events.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 
 test('snapshot counts occurrences from tick zero through the requested tick', () => {
   assert.deepEqual(snapshot(scene, 0), { high: 0 });

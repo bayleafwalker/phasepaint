@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { translate, compileLift } from './pose.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 const layer = scene.layers.find(item => item.kind === 'pose');
 
 test('translate moves a full-canvas mask according to the selected path entry', () => {

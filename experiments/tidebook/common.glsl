@@ -44,10 +44,16 @@ vec3 ember(float phase){
 }
 // Stylised orbits. Both bodies cross the waterline behind the mountains.
 vec2 sunPoint(){
+#ifdef FIXED_LIMB
+    return WORLD*vec2(.416,.299);
+#endif
     float a=TAU*(hour-.25);
     return WORLD*vec2(.365-.049*cos(a),.495-.345*sin(a));
 }
 vec2 moonPoint(){
+#ifdef FIXED_LIMB
+    return WORLD*vec2(.416,.299);
+#endif
     float a=TAU*(hour-.71)+.24*sin(TAU*lunar);
     return WORLD*vec2(.43-.135*cos(a),.555-.351*sin(a)-.043*cos(TAU*season));
 }

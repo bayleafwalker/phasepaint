@@ -1,3 +1,4 @@
+import {profileFor} from './drivers.mjs'
 import {pack,unpack} from './bundle.mjs'
 const encode=s=>new TextEncoder().encode(JSON.stringify(s))
 const decode=b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b))
@@ -25,6 +26,7 @@ export async function readCollection(bytes){
   return scenes
 }
 export function windowTicks(scene){
+  if(scene.version===2)return Number(BigInt(profileFor(scene).loop)>1000000n?1000000n:BigInt(profileFor(scene).loop))
   function gcd(a,b){return b?gcd(b,a%b):a}
   let period=1
   for(const clock of scene.clocks){

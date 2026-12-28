@@ -3,6 +3,7 @@ const $=id=>document.getElementById(id)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 let active,run=!reduced,tick=0,request=0,prior=0
 const notes={
+  orchard:'A clear day in 384 ticks. Open The colour of a day above to change weather and separate the clocks.',
   water:'The texture supplies its own phase. Watch the quieter water between the breaking waves. The white lip of the surf stays put.',
   clouds:'Compare the violet cloud interiors against the original. Their lighting moves while the silhouette holds.',
   original:'The original lighthouse uses hand-selected motions. Compare its silhouettes and contrast with the two band-pass studies.',

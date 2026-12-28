@@ -28,6 +28,9 @@ test('invalid inputs never silently lose exact coverage',()=>{
   const {scene,image}=fixture(21,8)
   for(let i=0;i<168;i+=2)image.data[4*i]=77
   assert.throws(()=>importPlate(scene,image),/budget/)
+  const compact=importPlate(scene,image,true)
+  assert.equal(compact.layers[1].kind,'mask')
+  assert.deepEqual(render(compact,0),image.data)
   assert.throws(()=>importPlate(scene,{...image,width:1}),/dimensions/)
   assert.throws(()=>encodeMask([1]),/Nonbinary/)
   assert.throws(()=>decodeMask([1],1),/padding/)

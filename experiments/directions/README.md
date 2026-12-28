@@ -97,3 +97,56 @@ PP_PACK_DIR="$work" "$PLAYER"
 ```
 
 See the [shared-index comparison](BASELINE.md) for a small approximation of Javid and Mould's published video method. No new motion-prediction network was trained.
+
+## The colour of a day
+
+[Scrub the Orchard](https://bayleafwalker.github.io/phasepaint/experiments/directions/orchard.html) · [Native clear-day pack](orchard.qfp.gz)
+
+Hold the sky at twilight and watch the water. Move the sun while the waves
+run. The Blood kernel blends the nearest two of twelve day keys within each
+row, then cycles that row. A pixel still looks up one address. Precipitation
+occupies spare cells in dry inks. A stable hash chooses a daily sky, or the
+viewer can choose clear, storm or snow. The three weather sets share the
+860 × 360 ink map. The default compressed painting takes 158,998 bytes.
+
+The study compares three ways of assigning 190 dry inks. These RGB errors
+use only dry pixels at the twelve clear keys used to fit the painting.
+Lower is closer to the captured plate. They tell us little about unseen
+hours, precipitation or whether a wave reads well in motion.
+
+| Grouping | Day RMSE | Noon RMSE |
+| --- | ---: | ---: |
+| Noon colour | 7.277 | 4.719 |
+| 38 noon colours split into five light-arrival groups each | 8.597 | 8.564 |
+| Full colour history | 4.982 | 5.660 |
+
+History wins across this day. The arrival experiment gives siblings the same
+noon colour, sacrificing noon detail with that reduced vocabulary. Keep it
+for direct control over when light reaches neighbouring patches. The
+separate relief test traces terrain shadows. In water, ordered phase rounding
+preserves smoother travel. Interleaving independent clocks can leave a
+diagonal weave at close range. Inspect both at the painted grid.
+
+The frame clock uses integer milliseconds and rounds to the final smooth
+colour interpolation coordinate. The [scene lab](../living/) selects held
+poses with exact ratios. The native comparison bakes 384 samples of a clear
+32-second day at 12 Hz and doubles each logical pixel to 1720 × 720.
+The sun and moon share a fixed opening to avoid ghost discs. The moving sky
+geometry, zoom and planted lights remain in [Tidebook](../tidebook/).
+
+Rebuild from this directory using Blood, Node 24, Playwright with a
+WebGL-capable Chromium in `CHROME`, and Python with NumPy, Pillow and SciPy.
+Capture uses the project's own painting with the celestial positions pinned.
+Graphics drivers can vary the source samples.
+
+```sh
+sh bank.sh
+work=$(mktemp -d)
+node capture.cjs "$work/keys"
+python daylight.py "$work/keys" orchard.day.gz
+python measure_day.py "$work/keys"
+node export-day.mjs "$work/orchard.qfp.gz"
+node --test bank.test.mjs
+node check-day.cjs
+python -m unittest discover -p 'test_*.py'
+```

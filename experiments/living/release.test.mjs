@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { release, releaseJson, verifyRelease } from './release.mjs';
 
-const scene = JSON.parse(await readFile(new URL('./scene.json', import.meta.url), 'utf8'));
+const scene = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 
 test('release packages, reopens, and exactly replays clock wraps and a late seek', async () => {
   const result = await release(structuredClone(scene));

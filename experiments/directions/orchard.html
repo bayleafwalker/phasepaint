@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Orchard of Tides · The colour of a day</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#0a101d;color:#ffdea6;max-width:1510px;padding:3vw;font:16px/1.5 system-ui}
+header,nav,footer{display:flex;flex-wrap:wrap;align-items:center;gap:.7em;margin:1.2em 0}
+header,footer{justify-content:space-between}a,output,label{color:#abd2d3}a{text-underline-offset:.25em}
+h1{font:normal clamp(1.7em,4vw,3.8em)/1.1 Georgia;margin:0}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;background:#111831}
+button,select{font:inherit;background:#142134;border:1px solid #57617a;color:#ffe4b2;padding:.4em .65em;border-radius:.32em;cursor:pointer;max-width:100%}
+button:focus-visible,select:focus-visible,button:hover{border-color:#ffb255}
+input{flex:1;min-width:120px;accent-color:#ffc471}time{font:20px monospace}
+p{color:#d8dfe5;max-width:74ch}label{display:flex;gap:.5em;align-items:center;flex-wrap:wrap}
+footer{padding-top:.75em;border-top:1px solid #30415a}main{overflow:auto}main.close canvas{width:2580px}
+</style>
+<header><h1>The colour of a day</h1><a href="../tidebook/">Enter the full Orchard ↗</a></header>
+<main><canvas width="860" height="360" aria-label="The Orchard of Tides rendered from keyed lighting"></canvas></main>
+<nav><button id="play">Play</button><time id="time">17:15</time>
+<input type="range" min="0" max="1439" id="hour" value="1035" aria-label="Minute of day">
+<button id="hold" aria-pressed="false">Hold daylight</button>
+<label>Sky <select id="sky"><option value="clear">Clear</option><option value="storm">Storm</option><option value="flurry">Snow</option><option value="daily">Daily choice</option></select></label>
+<button id="next">Next day</button></nav>
+<nav><label>Group by <select id="method"><option value="">All twelve keys</option><option value="arrival-">Light arrival</option><option value="noon-">Noon colour</option></select></label>
+<label>Water <select id="water"><option value="ordered">Ordered phase</option><option value="round">Rounded phase</option><option value="weave">Three currents</option></select></label>
+<label>Clock <select id="clock"><option value="frame">Display frames</option><option value="tick">12 Hz</option></select></label>
+<button id="zoom">Inspect 3×</button></nav>
+<output id="report">Opening the keyed painting…</output>
+<p>Hold daylight and follow a ripple. Then drag the sun through dusk. The same ink positions carry different light across the water. The Three currents option interleaves separate wave trains on neighbouring pixels. Check the texture at 3× before choosing it for a painting.</p>
+<footer><a href="orchard.qfp.gz" download="demo.qfp.gz">Native loop · 32 seconds, clear sky</a>
+<a href="./">All phase studies</a></footer>
+<script type="module" src="orchard.mjs"></script></html>

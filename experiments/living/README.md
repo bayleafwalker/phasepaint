@@ -2,15 +2,69 @@
 
 [Open the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Download both paintings](collection.living) · [Roadmap](../../ROADMAP.md)
 
-Choose **north-mole** and play the 240-tick loop. Watch the moving light pass behind two fixed bars. Seven broken reflections cross the water on a separate clock. At tick 24 the passing-light marker appears. Reed Light is the original three-layer control with a 15,811-tick loop.
+Both paintings use named phases. The original Reed Light is preserved in
+[legacy.json](legacy.json) for v1 comparisons. North Mole joins a rooted pier signal, exact masks, a moving beam,
+and seven water glints in one painting. Use the host tick controls to play and
+seek all clocks together. The selected-clock phase control can scrub one clock
+independently. Previous/next pose steps to the adjacent authored pose boundary.
 
-Select **beam** and pin a frame. Step forward, change the ink or edit the path, then save a comparison. The PNG contains two clean composites cropped to the union of the layer’s poses. Its name records the painting, layer, origin and both ticks. Bounds shows the authored rectangle. Solo and onion skin apply to preview only. A bookmark saves one tick and layer per scene id on this browser. Recall pauses at that view. Forget removes it. Seeking alone never writes a bookmark. When storage is blocked, bookmarks last for the tab.
+Choose a layer to inspect its bounds and clock. The editor supports color,
+path, seed, mask coverage and articulated joint/part JSON edits, with undo and
+redo. Mask coverage is canonical base64 for cropped row-major bytes of `0` or
+`255`. A static `mask` can draw an exact shape, and a `pose` may move one exact
+mask instead of filling its rectangle. An `articulated` layer has ordered
+parented joints with integer offsets and quarter turns. Its parts carry exact
+binary masks. Solo and onion skin affect preview. Pin two views and save their
+composite comparison.
 
-Undo histories stay separate while switching paintings. Opening a file replaces the collection. Save edits before opening another file. A single file or collection fits in 1 MiB. A collection holds up to eight scenes with distinct ids. Each entry has a SHA-256 integrity check. Reordering entries is allowed. Digests do not establish authorship. Imported loops longer than one million ticks use a one-million-tick inspection window.
+## Scene versions and clocks
+
+Version 1 keeps `hz`, clock period/offset pairs, ripple recipes without a pose
+count, and events at integer clock ticks. Version 2 removes `hz` and stores
+clock ids only. Each v2 ripple declares 1–384 poses. A v2 event is a cyclic
+half-open interval with exact `start` and `end` fractions `[numerator,
+denominator]`. Endpoints must differ, and an interval may cross phase zero.
+Validation compares fractions exactly with `BigInt`.
+
+Version 2 timing comes from a separate driver profile. Each driver gives
+a clock's rational period in seconds and rational cycle offset. The default
+host profile uses 12 samples per second. `sample(scene, tick)` maps a host tick
+to exact rational phases. `profileFor(scene)` exports nearest integer-tick
+periods and offsets, signed relative speed errors, and the joint loop length.
+The renderer accepts named phase records for v2, so clocks can be previewed
+independently without changing the saved scene.
+
+## Events and local state
+
+V2 events stay active over their declared phase interval. Playback journals an
+event when the playhead enters that interval, keyed by event id and absolute
+host tick. Duplicate delivery is ignored. Sequential tabs merge the latest
+saved journal before writing. Storage errors fall back to tab memory. Reset
+clears the journal. Seeking or scrubbing does not deliver events. Bookmarks
+store a scene-local host tick and selected layer in this browser. They are
+separate from scene data and the event journal.
+
+## Bounds
+
+- Scenes have at most 64 layers, clocks and events, and at most 4,194,304 canvas
+  pixels. Exact binary crops total at most 16 million bytes. Articulated layers
+  have 1–16 joints, 1–32 parts and 1–384 matching poses. Validation limits
+  covered-mask pose checks to 16 million pixel samples across a scene.
+- Interactive preview is limited to two million canvas pixels times layer
+  count. A `.living` file or collection is at most 1 MiB. A collection holds up
+  to eight distinct scenes and verifies each scene's SHA-256 digest.
+- The offline native compiler accepts scenes up to 256 × 128 pixels. Static
+  layers are folded in order. Overlapping animated regions retain draw order
+  when their joint clock period is at most 384 ticks. Compilation is bounded
+  to 64 million layer-pixel samples, 64 output tracks and 32 MiB decoded QFP.
+- The phase profile's full joint loop may be longer than the lab's one-million
+  host-tick inspection window. Seeking still evaluates the selected exact
+  phases directly.
 
 ## Build and compare offline
 
-With the repository dependencies installed, use Node 24 and the Blood player. Run in this directory. The last command requires Chromium and Playwright. The browser test serves the checkout through local request interception.
+With repository dependencies installed, use Node 24 and the Blood player. The
+browser check also requires Playwright, Chromium and its shared libraries.
 
 ```sh
 export PLAYER="$(nix build ../..#blood --no-link --print-out-paths)/bin/phasepaint"
@@ -23,13 +77,72 @@ cmp "$out/build/north-mole.qfp.gz" "$out/demo.qfp.gz"
 PP_PACK_DIR="$out" "$PLAYER" --seek demo 24 > "$out/frame.rgba"
 ```
 
-The example builder writes editable JSON, generated coverage, review reports, two QFPs and the collection to a fresh directory. It makes no network calls. The native player uses the compiled QFP. Collection selection happens in the offline compiler. Use a fresh output path for each export.
+The example builder writes editable JSON, generated coverage, review reports,
+QFP packs and a collection without network access. The bridge validates the
+portable scene or collection, selects a scene, exports its phase profile and
+compiles the existing native QFP format. Use `--collection-dir NEW_DIRECTORY`
+to compile every scene. Start the player with `PP_PACK_DIR` set to that
+directory and press Left or Right to switch paintings.
 
-## What the checks cover
+For a source plate, `node assets.mjs plate.png report.json scene.json
+edited.json --masks` inspects and imports an opaque PNG into a scene. It preserves
+first-seen palette order, emits exact high-bit-first binary coverage and hashes,
+and rejects more than 256 colors or 64 layers. `reviewReport` measures layer
+bounds, coverage, pose direction, loop closure and tick-zero occlusion.
+Landmarks and scalar pixel comparisons provide exact checks alongside visual
+review.
 
-- **Assets.** Run `node assets.mjs plate.png report.json scene.json edited.json` to replace the first full plate from an opaque PNG. Omit the last two arguments for inspection alone. Materials follow first appearance. The report includes dimensions, coverage, high-bit-first binary masks and hashes. The importer merges matching horizontal runs into rectangles and rejects more than 256 colours or 64 total layers. Arbitrary photographic plates will usually exceed those bounds.
-- **Generation.** [Bake and verify](GENERATION.md) one cropped mask per phase. The live renderer evaluates the recipe directly. The shipped collection stores the recipe. A test compares every pixel across all 163 local phases of the original ripple.
-- **Review.** The report samples pose boundaries and up to sixteen ripple phases plus the initial view. It measures bounds, area, direction, phase, wrap and tick-zero occlusion. Constant area is a limited rigidity check. Exact landmarks and an independent scalar compositor catch additional faults. Review still requires looking at the result.
-- **Native.** The compiler accepts up to 256 × 128 scene pixels on a 1720 × 720 sky-coloured plate. It flattens static layers and evaluates overlapping motion in draw order. Intersecting swept rectangles share a period up to 384 ticks. Disjoint groups keep independent clocks. Compiles are bounded by 64 million layer pixels, 64 output tracks and the 32 MiB decoded pack limit. Browser and Blood are compared on eight North Mole seeks. Native tests cover thirteen Reed Light seeks and 25 overlapping-layer seeks.
+The original QFP packs and v1 scenes remain compatibility fixtures. The
+interactive Orchard uses WebGL. A [portable study](../directions/#the-colour-of-a-day) also runs in Blood.
 
-This is a portable scene experiment. General mask layers, pinned articulated joints, native runtime collection switching and persistent event delivery remain open. The Orchard uses a separate shader pipeline.
+## Drive a painting from outside
+
+```js
+import {render} from './render.mjs'
+import {sample} from './drivers.mjs'
+
+const drivers = [
+  {id:'sway', seconds:[160,351], offset:[0,1]},
+  {id:'glow', seconds:[1,2], offset:[1,4]}
+]
+const inputs = sample(scene, 1n, drivers, 144)
+const pixels = render(scene, {...inputs, glow:[3n,4n]})
+```
+
+Save the driver array as JSON to use `--drivers FILE.json` for a single
+export. From the repository root, with a fresh destination directory, run
+
+```sh
+mkdir /tmp/reed-144
+node engine/living-bridge.mjs experiments/living/collection.living --scene reed-light --hz 144 --drivers drivers.json --out /tmp/reed-144/demo.qfp.gz
+PP_PACK_DIR=/tmp/reed-144 nix run . -- --hz 144
+```
+
+The native clock takes 66 samples per sway turn here. Relative speed error
+is −7/1287. At 12 Hz the five-sample export runs 11/117 fast. Live phase
+evaluation keeps the exact requested period at both rates. Clock periods
+and overlapping component loops above 384 samples exceed this QFP compiler.
+Use a shared rate when switching native packs. The rate lives with the host.
+
+`phase-proof.mjs` takes two different passes over a bounded v2 painting.
+`enumerateBoundaryFrames` visits the Cartesian product of held-pose and
+event boundaries. Each combination represents a constant region of phase
+space, including states reached by scrubbing. `enumerateTransitions` visits
+a complete sample loop for specific rational drivers and a chosen rate,
+retaining state changes and checking the return to zero. A narrow event can
+fall between samples. These passes reject oversized jobs. They cover the
+declared finite model and cannot establish aesthetic quality or display safety.
+
+The example builder records `sourcePhases` in each review file. The report
+checks every pair of held frames when it fits 160 million variable-pixel
+comparisons. Larger pairs receive `scrub: null` and a conservative variable
+pixel count. The profile pass counts every transition including wrap.
+
+| Painting | Held cells | Pixels ever varying | Largest arbitrary scrub | Largest 12 Hz change | First sample reaching it |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reed Light | 652 | 732 | 626 | 29 | 2547 of 15811 |
+| North Mole | 240 | 163 | 136 | 40 | 50 of 240 |
+
+Counts measure changed RGBA pixels. They do not measure upload cost, flash
+intensity or frame time. Tests replay the maximum pairs and compare both
+adjacent frames of the 12 Hz witnesses in the native player.

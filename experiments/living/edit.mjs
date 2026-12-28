@@ -1,6 +1,6 @@
 import { validate } from './validate.mjs';
 
-const EDITABLE = new Set(['color', 'rect', 'path', 'seed', 'clock']);
+const EDITABLE = new Set(['color', 'rect', 'path', 'seed', 'clock', 'coverage', 'joints', 'parts']);
 
 /** Return a validated scene with one layer's editable fields replaced. */
 export function edit(scene, layerId, patch) {
@@ -20,14 +20,20 @@ export function edit(scene, layerId, patch) {
   for (const key of keys) {
     if ((key === 'path' && current.kind !== 'pose') ||
         (key === 'seed' && current.kind !== 'ripple') ||
-        (key === 'clock' && current.kind === 'plate')) {
+        (key === 'clock' && (current.kind === 'plate' || current.kind === 'mask')) ||
+        (key === 'coverage' && current.kind !== 'mask' && current.kind !== 'pose') ||
+        ((key === 'joints' || key === 'parts') && current.kind !== 'articulated')) {
       throw new TypeError(`${key} cannot be edited on a ${current.kind} layer`);
     }
   }
   const layers = scene.layers.slice();
   layers[index] = { ...current, ...patch,
     ...(Object.hasOwn(patch, 'rect') ? { rect: patch.rect.slice() } : {}),
-    ...(Object.hasOwn(patch, 'path') ? { path: patch.path.map(pair => pair.slice()) } : {}) };
+    ...(Object.hasOwn(patch, 'path') ? { path: patch.path.map(pair => pair.slice()) } : {}),
+    ...(Object.hasOwn(patch, 'joints') ? { joints: patch.joints.map(joint => ({ ...joint,
+      pivot: joint.pivot.slice(), path: joint.path.map(pose => pose.slice()) })) } : {}),
+    ...(Object.hasOwn(patch, 'parts') ? { parts: patch.parts.map(part => ({ ...part,
+      rect: part.rect.slice() })) } : {}) };
   const next = { ...scene, layers };
   validate(next);
   return next;

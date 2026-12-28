@@ -27,7 +27,7 @@ vec3 sky(vec2 p){
     vec2 delta=p-moonPoint();
     float r=length(delta);
     float solar=length(p-sunPoint());
-    c+=vec3(.46,.22,.07)*exp(-solar/3150.)*(1.-overcast());
+    c+=vec3(.46,.22,.07)*exp(-solar/3150.)*(1.-overcast())*(1.-night);
     if(solar<1870.)c=mix(ink(0xffe78b),ink(0xfffee4),1.-solar/1870.);
     c+=vec3(.17,.24,.31)*night*exp(-r/2090.);
     // Planted lights rise a second time. Their order follows water depth.
@@ -62,7 +62,7 @@ vec3 sky(vec2 p){
     c=clouds(p,c);
     if(y<.158)return c;
 #ifdef PAINTED
-    vec4 peaks=texture(ridgePlate,vec2(x+.092,(y-.177)/.435));
+    vec4 peaks=brush(ridgePlate,vec2(x+.092,(y-.177)/.435));
     vec3 rock=crags(p,vec2(x+.092,(y-.177)/.435),peaks.rgb)*mix(vec3(.91,1.,1.05),vec3(1.15,.84,.73),dusk);
     rock=mix(rock,rock*vec3(.21,.33,.61),night);
     float haze=.15+.22*rain+.19*snow+.17*smoothstep(.35,.60,y);

@@ -2,6 +2,9 @@ namespace phasepaint
 
 extern service Platform {
     fn load(scene: u32, mut data: [u32]) -> u64 = "pp_load";
+    fn pack_count() -> u32 = "pp_pack_count";
+    fn demo_pack() -> u32 = "pp_demo_pack";
+    fn set_scene(scene: u32) -> u32 = "pp_set_scene";
     fn write(pixels: [u32]) -> u32 = "pp_write";
     fn read(mut pixels: [u32]) -> u32 = "pp_read";
     fn eof() -> u32 = "pp_eof";
@@ -322,7 +325,57 @@ priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -
         return false
     }
     for i in 0..SIZE { source[i] = data[6+i] }
+    if Platform.set_scene(scene) == 0 { return false }
     true
+}
+
+// Pack validation writes working tables in place. If a candidate is malformed,
+// reload the previously active pack before returning so playback can continue.
+priv fn switch_scene(target: u32, mut scene: u32, mut tick: u64, mut source: [u32], mut data: [u32], mut table: [u64]) -> bool needs { Platform, std.sys.Stdio } {
+    if target >= Platform.pack_count() { return false }
+    let old_scene = scene
+    let old_tick = tick
+    if load(mut source, target, mut data, mut table) {
+        scene = target
+        tick = 0
+        return true
+    }
+    if !load(mut source, old_scene, mut data, mut table) {
+        // No validated scene remains available to render. Make the caller fail
+        // closed instead of presenting a partially indexed candidate.
+        scene = 4294967295
+        return false
+    }
+    scene = old_scene
+    tick = old_tick
+    false
+}
+
+priv fn switch_check(first: u32, second: u32, mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64]) -> u8 needs { Platform, std.sys.Stdio } {
+    if first >= Platform.pack_count() || second >= Platform.pack_count() || first == second { return 2 }
+    if !load(mut source, first, mut data, mut table) { return 1 }
+    let scene = first
+    let tick: u64 = 23
+    draw(mut source, mut pixels, data, mut table, tick, false)
+    let oldFrame = pixels.to_vec()
+    let accepted = switch_scene(second, mut scene, mut tick, mut source, mut data, mut table)
+    if accepted {
+        if scene != second || tick != 0 { return 1 }
+        draw(mut source, mut pixels, data, mut table, tick, false)
+        let resetFrame = pixels.to_vec()
+        tick = 201
+        draw(mut source, mut pixels, data, mut table, tick, false)
+        if !switch_scene(second, mut scene, mut tick, mut source, mut data, mut table) || tick != 0 { return 1 }
+        draw(mut source, mut pixels, data, mut table, tick, false)
+        if !std.slice.eq(resetFrame, pixels) { return 1 }
+        std.sys.Stdio.eprintln("Collection switch accepted; target clock reset to zero")
+        return 0
+    }
+    if scene != first || tick != 23 { return 1 }
+    draw(mut source, mut pixels, data, mut table, tick, false)
+    if !std.slice.eq(oldFrame, pixels) { return 1 }
+    std.sys.Stdio.eprintln("Malformed collection switch rejected; active scene and clock retained")
+    0
 }
 
 priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64]) -> u8 needs { Platform, std.sys.Stdio } {
@@ -389,6 +442,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     let due: u64 = 0
     let dirty = true
     let reload = true
+    let full = true
     let previous: u64 = 0
     let damage = Vec.filled<u64>(BANDS, 0)
     while true {
@@ -397,6 +451,8 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             previous = 0
             reload = false
             dirty = true
+            full = true
+            due = 0
         }
         let visible = Platform.visible() != 0
         let now = Platform.now()
@@ -405,9 +461,10 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             dirty = true
         }
         if visible && dirty {
-            if shown == 0 || previous != tick {
-                draw(mut source, mut pixels, data, mut table, tick, shown > 0)
+            if shown == 0 || previous != tick || full {
+                draw(mut source, mut pixels, data, mut table, tick, shown > 0 && !full)
                 previous = tick
+                full = false
             }
             for row in 0..BANDS { damage[row] = table[ACTIVE+row] }
             let target: u64 = if paused { 0 } else { hz }
@@ -440,6 +497,25 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             dirty = true
             due = 0
         }
+        if event == 9 || event == 10 {
+            let count = Platform.pack_count().to_u64()
+            if count > 1 {
+                let target = if event == 9 { (scene.to_u64()+count-1)%count } else { (scene.to_u64()+1)%count }
+                if switch_scene(target.to_u32(), mut scene, mut tick, mut source, mut data, mut table) {
+                    previous = 0
+                    full = true
+                    dirty = true
+                    due = 0
+                } else {
+                    if scene == 4294967295 { return 1 }
+                    // A rejected candidate restored the old pack. Redraw it at
+                    // the held tick with a full composite and keep its clock.
+                    full = true
+                    dirty = true
+                    due = 0
+                }
+            }
+        }
     }
     if shown > 1 {
         let span = Platform.now() - began
@@ -448,13 +524,14 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     0
 }
 
-priv fn scene_number(s: str) -> u32 {
-    if s == "demo" { 0 } else { 1 }
+priv fn scene_number(s: str) -> u32 needs { Platform } {
+    if s == "demo" { Platform.demo_pack() } else { 4294967295 }
 }
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
 
@@ -468,8 +545,19 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         if args[0] == "--check" { return check(mut source, mut pixels, mut data, mut table) }
         if args[0] == "--help" { let _ = usage(); return 0 }
         let id = scene_number(args[0])
-        if id >= 1 { return usage() }
+        if id >= Platform.pack_count() { return usage() }
         return play(mut source, mut pixels, mut data, mut table, id, 0, 12)
+    }
+    if args.len() == 3 && args[0] == "--switch-check" {
+        let first = std.num.parse_u64(args[1]) ?? 18446744073709551615
+        let second = std.num.parse_u64(args[2]) ?? 18446744073709551615
+        if first >= Platform.pack_count().to_u64() || second >= Platform.pack_count().to_u64() || first > 4294967295 || second > 4294967295 { return usage() }
+        return switch_check(first.to_u32(), second.to_u32(), mut source, mut pixels, mut data, mut table)
+    }
+    if args.len() == 2 && args[0] == "--hz" {
+        let hz = std.num.parse_u64(args[1]) ?? 0
+        if hz == 0 || hz > 1000 { return usage() }
+        return play(mut source, mut pixels, mut data, mut table, 0, 0, hz)
     }
     if args.len() == 2 && args[0] == "--frames" {
         let n = std.num.parse_u64(args[1]) ?? 0
@@ -480,11 +568,11 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         let scene = scene_number(args[1])
         let hz = std.num.parse_u64(args[2]) ?? 0
         let n = std.num.parse_u64(args[3]) ?? 0
-        if scene >= 1 || hz == 0 || hz > 1000 || n < 2 || n > 1000000 { return usage() }
+        if scene >= Platform.pack_count() || hz == 0 || hz > 1000 || n < 2 || n > 1000000 { return usage() }
         return play(mut source, mut pixels, mut data, mut table, scene, n, hz)
     }
     let id = scene_number(args[1])
-    if id >= 1 { return usage() }
+    if id >= Platform.pack_count() { return usage() }
     let before = Platform.now()
     if !load(mut source, id, mut data, mut table) { return 1 }
     if args.len() == 2 && args[0] == "--bench" {

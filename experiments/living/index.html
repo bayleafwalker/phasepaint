@@ -4,24 +4,34 @@
 <style>
 *{box-sizing:border-box}body{max-width:900px;margin:6vh auto;padding:0 20px;background:#0a1422;color:#c5e1df;font:16px/1.6 system-ui}
 h1{font:2rem Georgia;color:#ffd299}canvas{width:100%;image-rendering:pixelated;background:#192739}
-nav{display:flex;align-items:center;gap:.6em;flex-wrap:wrap;margin:1em 0}
-input,button,select{font:inherit;background:#20384a;color:inherit;border:1px solid #6c989c;padding:.25em .6em;border-radius:4px;max-width:100%}
+nav[hidden]{display:none}nav{display:flex;align-items:center;gap:.6em;flex-wrap:wrap;margin:1em 0}
+input,button,select,textarea{font:inherit;background:#20384a;color:inherit;border:1px solid #6c989c;padding:.25em .6em;border-radius:4px;max-width:100%}
 input[type=color]{height:38px;padding:2px;vertical-align:middle}input[type=range]{flex:1;accent-color:#ffc37e}
+textarea{display:block;width:min(100%,42em);font:13px/1.35 ui-monospace,monospace}
 button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{color:#ffcb90}
 </style>
 <h1>Reed Light · Scene lab</h1>
 <nav><label>Painting <select id="scene"></select></label>
-<button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button></nav>
+<button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button>
+<button id="reset-journal">Reset event journal</button></nav>
 <canvas aria-label="Animated scene preview"></canvas>
 <nav><button id="run">Play</button><button id="prev">−1</button><button id="next">+1</button>
 <input type="range" min="0" max="15810" step="1" value="0" aria-label="Tick" id="tick">
-<output id="time"></output><output id="event"></output></nav>
+<output id="time"></output><output id="event"></output><output id="journal" aria-live="polite"></output></nav>
+<nav id="scrub"><label>Clock <select id="input"></select></label>
+<button id="back-pose">Previous pose</button><button id="next-pose">Next pose</button>
+<input type="range" min="0" max="9999" step="1" id="phase" aria-label="Clock phase">
+<output id="ratio"></output></nav>
 <nav><select id="layer" aria-label="Selected layer"></select><label>Ink <input type="color" id="color"></label>
 <label><input type="checkbox" id="solo">Solo</label><label><input type="checkbox" id="onion">Onion skin</label>
 <button id="undo">Undo</button><button id="redo">Redo</button></nav>
 <details><summary>Edit layer</summary>
 <label>Bounds <input id="bounds" maxlength="64"></label>
-<label id="motion">Path or seed <input id="recipe" maxlength="6144"> Clock <select id="track"></select></label>
+<div id="motion"><label id="recipe-field">Path or seed <input id="recipe" maxlength="6144"></label>
+<label>Clock <select id="track"></select></label></div>
+<label id="coverage-field" hidden>Mask coverage (canonical base64)<textarea id="coverage" rows="3" spellcheck="false"></textarea></label>
+<section id="articulated-fields" hidden><label>Joints JSON<textarea id="joints" rows="6" spellcheck="false"></textarea></label>
+<label>Parts JSON<textarea id="parts" rows="8" spellcheck="false"></textarea></label></section>
 <button id="apply">Apply</button></details>
 <nav><button id="pin">Pin frame</button><button id="crop" disabled>Save comparison</button>
 <label><input type="checkbox" id="outline">Show bounds</label></nav>
@@ -33,12 +43,27 @@ import {beacon} from './beacon.mjs'
 import {collect,readCollection,windowTicks} from './collection.mjs'
 import {pack} from './bundle.mjs'
 import {createHistory} from './edit.mjs'
-import {clockTicks} from './clocks.mjs'
-import {snapshot} from './events.mjs'
+import {sample,profileFor,activeEvents,entriesAt,adjacentPose,hostHz} from './drivers.mjs'
+let manual=null
+function current(){return manual??sample(history.scene,playCursor??Number($('tick').value))}
+function move(direction){
+  stop()
+  const phases=current(),id=$('input').value
+  manual=direction?adjacentPose(history.scene,phases,id,direction):
+    {...phases,[id]:[BigInt($('phase').value),10000n]}
+  show()
+}
+
+import {openJournal} from './journal.mjs'
+import {articulatedBounds} from './articulated.mjs'
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
-let history,timer,books,period,pinned
+let history,timer,books,period,pinned,journal,playCursor=null
 const session=new Map()
+$('back-pose').onclick=()=>move(-1)
+$('next-pose').onclick=()=>move(1)
+$('phase').oninput=()=>move(0)
+$('input').onchange=show
 function bookmark(op){
   const key='phasepaint.lab.view.1.'+history.scene.id
   let value=session.get(key)
@@ -57,34 +82,51 @@ function bookmark(op){
       const data=JSON.parse(value)
       if(!Number.isInteger(data.tick)||data.tick<0||data.tick>=period||
         !history.scene.layers.some(l=>l.id===data.layer))throw Error()
-      stop();$('layer').value=data.layer;$('tick').value=data.tick;show()
+      stop(true);$('layer').value=data.layer;$('tick').value=data.tick;show()
     }catch{$('notice').textContent='No matching bookmark.'}
   }
 }
 for(const op of ['mark','return','forget'])$(op).onclick=()=>bookmark(op)
 function show(){
   const scene=history.scene,t=Number($('tick').value),id=$('layer').value
-  const pixels=($('onion').checked?renderOnion:render)(scene,t,$('solo').checked?id:null)
+  const phases=current(),key=$('input').value,solo=$('solo').checked?id:null
+  const canStep=scene.layers.some(l=>l.clock===key)
+  $('back-pose').disabled=$('next-pose').disabled=!canStep
+  if(key){
+    const [n,d]=phases[key]
+    $('phase').value=String(n*10000n/d)
+    $('ratio').textContent=n+'/'+d
+  }
+  const pixels=$('onion').checked?renderOnion(scene,phases,solo,
+    manual&&canStep?adjacentPose(scene,phases,key,-1):sample(scene,(playCursor??t)-1)):render(scene,phases,solo)
   ctx.putImageData(new ImageData(pixels,scene.width,scene.height),0,0)
   $('time').textContent='Tick '+t
-  const phases=clockTicks(scene.clocks,t)
-  $('event').textContent=scene.events.filter(e=>phases[e.clock]===e.tick).map(e=>e.id).join(' · ')
+  $('event').textContent=activeEvents(scene,phases).join(' · ')
+  $('journal').textContent=journal?`${journal.count} delivered · through ${journal.throughTick<0?'none':journal.throughTick} · ${journal.persistent?'saved':'session only'}`:''
   const layer=scene.layers.find(l=>l.id===id)
   $('color').value=layer.color
-  $('motion').hidden=layer.kind==='plate'
+  $('motion').hidden=!layer.clock
+  $('recipe-field').hidden=layer.kind!=='pose'&&layer.kind!=='ripple'
+  $('coverage-field').hidden=layer.kind!=='mask'&&layer.kind!=='pose'
+  $('articulated-fields').hidden=layer.kind!=='articulated'
   if($('outline').checked){
     ctx.strokeStyle='#ff79aa'
-    const [x,y,w,h]=layer.rect
+    const [x,y,w,h]=layer.kind==='articulated'
+      ? (()=>{const [left,top,right,bottom]=articulatedBounds(scene,layer);return [left,top,right-left,bottom-top]})()
+      : layer.rect
     ctx.strokeRect(x+.5,y+.5,w-1,h-1)
   }
   if(!timer){
-    $('track').value=layer.clock??''
+    $('track').value=layer.clock??scene.clocks[0]?.id??''
     $('bounds').value=JSON.stringify(layer.rect)
-    $('recipe').value=JSON.stringify(layer.path??layer.seed??0)
+    $('recipe').value=JSON.stringify(layer.kind==='pose'?layer.path:layer.kind==='ripple'?layer.seed:'')
+    $('coverage').value=layer.coverage??''
+    $('joints').value=JSON.stringify(layer.joints??[],null,2)
+    $('parts').value=JSON.stringify(layer.parts??[],null,2)
   }
-  $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:snapshot(scene,t)},null,2)
+  $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:scene.events,export:profileFor(scene)},(_,v)=>typeof v==='bigint'?String(v):v,2)
 }
-function stop(){clearInterval(timer);timer=null;$('run').textContent='Play'}
+function stop(resetCursor=false){clearInterval(timer);timer=null;if(resetCursor){playCursor=null;manual=null}$('run').textContent='Play'}
 function install(scenes){
   const next=scenes.map(scene=>{
       if(!scene.layers.length||scene.width*scene.height*scene.layers.length>2000000)throw Error('Use 1–64 layers and at most two million layer pixels for this interactive preview.')
@@ -98,41 +140,74 @@ function selectBook(){
   const next=books[$('scene').selectedIndex],scene=next.scene
   period=windowTicks(scene)
   $('tick').max=period-1
+  $('scrub').hidden=!scene.clocks.length
+  $('input').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   $('track').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   pinned=null;$('crop').disabled=true
-  stop();history=next;canvas.width=scene.width;canvas.height=scene.height
+  stop(true);history=next;journal=openJournal(scene.id);canvas.width=scene.width;canvas.height=scene.height
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
 }
 $('scene').onchange=selectBook
 $('apply').onclick=()=>{
-  stop()
+  stop(true)
   try{
     const id=$('layer').value,layer=history.scene.layers.find(l=>l.id===id)
     const patch={rect:JSON.parse($('bounds').value)}
-    if(layer.kind!=='plate')patch[layer.kind==='pose'?'path':'seed']=JSON.parse($('recipe').value)
-    if(layer.kind!=='plate')patch.clock=$('track').value
+    if(layer.kind==='pose')patch.path=JSON.parse($('recipe').value)
+    if(layer.kind==='ripple')patch.seed=JSON.parse($('recipe').value)
+    if(layer.kind==='mask')patch.coverage=$('coverage').value.trim()
+    if(layer.kind==='pose'&&$('coverage').value.trim())patch.coverage=$('coverage').value.trim()
+    if(layer.kind==='articulated'){
+      patch.joints=JSON.parse($('joints').value)
+      patch.parts=JSON.parse($('parts').value)
+    }
+    if(layer.clock)patch.clock=$('track').value
     history.apply(id,patch)
     $('notice').textContent=''
     show()
   }catch(e){$('notice').textContent=e.message}
 }
 document.querySelector('details').ontoggle=e=>{if(e.target.open)stop()}
-function step(n){$('tick').value=(Number($('tick').value)+n+period)%period;show()}
+function step(n){stop(true);$('tick').value=(Number($('tick').value)+n+period)%period;show()}
 $('next').onclick=()=>step(1)
 $('prev').onclick=()=>step(-1)
-$('tick').oninput=show
-$('run').onclick=()=>{if(timer)return stop();$('run').textContent='Pause';timer=setInterval(()=>step(1),1000/history.scene.hz)}
+$('tick').oninput=()=>{stop(true);show()}
+function playStep(){
+  const to=playCursor+1
+  try{
+    const events=entriesAt(history.scene,to)
+    if(events.length)journal.deliver(events)
+  }catch(e){$('notice').textContent=e.message}
+  playCursor=to
+  $('tick').value=to%period
+  show()
+}
+$('run').onclick=()=>{
+  if(timer)return stop()
+  manual=null
+  if(playCursor===null){
+    playCursor=Number($('tick').value)
+    try{const events=entriesAt(history.scene,playCursor);if(events.length)journal.deliver(events)}
+    catch(e){$('notice').textContent=e.message}
+  }
+  $('tick').value=playCursor%period
+  show();$('run').textContent='Pause'
+  timer=setInterval(playStep,1000/(history.scene.hz??hostHz))
+}
+$('reset-journal').onclick=()=>{
+  stop(true);journal.reset();$('notice').textContent=journal.error;show()
+}
 document.onvisibilitychange=()=>{if(document.hidden)stop()}
 for(const key of ['layer','solo','onion','outline'])$(key).onchange=show
-$('color').onchange=()=>{history.apply($('layer').value,{color:$('color').value});show()}
-for(const op of ['undo','redo'])$(op).onclick=()=>{history[op]();show()}
+$('color').onchange=()=>{stop(true);history.apply($('layer').value,{color:$('color').value});show()}
+for(const op of ['undo','redo'])$(op).onclick=()=>{stop(true);history[op]();show()}
 // Capture full composites without diagnostic overlays. Use a union of
 // authored poses so a moving subject never disappears from its crop.
 function snapshotFrame(){
   stop()
   const tick=Number($('tick').value)
-  return {tick,scene:history.scene,pixels:render(history.scene,tick)}
+  return {tick,scene:history.scene,pixels:render(history.scene,current())}
 }
 $('pin').onclick=()=>{
   pinned=snapshotFrame()
@@ -145,7 +220,11 @@ $('crop').onclick=()=>{
   let left=canvas.width,top=canvas.height,right=0,bottom=0
   for(const {scene} of frames){
     const l=scene.layers.find(layer=>layer.id===id),[x,y,w,h]=l.rect
-    for(const [dx,dy] of l.path??[[0,0]]){
+    if(l.kind==='articulated'){
+      const [artLeft,artTop,artRight,artBottom]=articulatedBounds(scene,l)
+      left=Math.min(left,artLeft);top=Math.min(top,artTop)
+      right=Math.max(right,artRight);bottom=Math.max(bottom,artBottom)
+    }else for(const [dx,dy] of l.path??[[0,0]]){
       left=Math.min(left,x+dx);top=Math.min(top,y+dy)
       right=Math.max(right,x+dx+w);bottom=Math.max(bottom,y+dy+h)
     }

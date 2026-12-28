@@ -15,7 +15,7 @@ vec3 harbour(vec2 p,vec3 under){
     vec2 uv=vec2((p.x-36400.)/32400.,(p.y-1080.)/16200.);
     if(min(uv.x,uv.y)<0.)return under;
     vec2 v=uv*vec2(1774.,887.);
-    vec4 paint=texture(islandPlate,uv);
+    vec4 paint=brush(islandPlate,uv);
     if(paint.a<.02)return under;
     vec3 rgb=paint.rgb;
     float amber=smoothstep(.48,.83,rgb.r)*smoothstep(.15,.43,rgb.r-rgb.b);
@@ -128,7 +128,7 @@ vec3 tree(vec2 p,vec3 under){
     float flex=max(canopy,limb);
     float fixedLamp=min(length((v-vec2(980.,332.))*vec2(2.,1.)),length((v-vec2(246.,413.))*vec2(2.,1.)));
     flex*=smoothstep(80.,160.,fixedLamp);
-    vec4 paint=texture(pinePlate,mix(uv,leafUv,flex));
+    vec4 paint=brush(pinePlate,mix(uv,leafUv,flex));
     if(flex==0. && basePaint.a>.97 && movingPaint.a>.97)
         paint.rgb=mix(basePaint.rgb,movingPaint.rgb,herbs*.48);
     vec3 rgb=paint.rgb;
