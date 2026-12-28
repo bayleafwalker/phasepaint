@@ -7,6 +7,23 @@ description: Animate an existing pixel painting, refine palette cycles and refle
 
 Keep a reproducible baseline and a few protected samples. Look at the still at display size, then inspect the busiest crossing at the painted grid. Identify the owner of every visible edge there. Record a concrete defect or intended gesture before changing the score.
 
+## Hand off a repair
+
+Before proposing a fix, write a short observation that another artist or agent can verify:
+
+```text
+Observation: reflection separates from the lamp's vertical line
+Where: water crop x=420..510, y=500..565
+When: ticks 191..193 and the 384→0 wrap
+Evidence: at tick 192 the bright endpoint is 6 painted pixels from the projected source
+Protect: source position, water boundary, and the still image
+Check: compare the same crop at both endpoints, the bad tick, and a direct seek to 192
+```
+
+Keep the visible symptom separate from its suspected cause and proposed change. If the symptom or region is uncertain, make a contact sheet or inspect the layer ownership first. Then choose one bounded intervention, state the expected visual change, and rerun the listed check plus a nearby invariant (for example, source alignment while reducing reflection drift). Record the result and any tradeoff so the next pass can continue from evidence instead of repeating diagnosis. For a small, obvious edit this can be a few lines in the review note; use a durable issue or scene note when work will cross sessions or agents.
+
+Name a recurring pattern only when it helps locate the first check: a detached tip at wrap points to endpoint poses and clock boundaries; a bright band stopping at an outline points to selector ownership; a mass flash points to neighbouring phase starts; a breathing rectangle points to mask bounds. These are starting hypotheses, not diagnoses. Confirm them against the image and the owning layer before changing the score.
+
 ## Choose movement by material
 
 - Light and ripening travel through painted clusters. Trace path distance from each source, including individual tips or kernels, and offset the palette phase along that distance. Preview the direction on adjacent ticks. If a band stops at an outline, inspect its selector, bank identity and material boundary before widening the mask.
