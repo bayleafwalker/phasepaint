@@ -27,6 +27,7 @@ function palette(mood){
   return seasons[i].map((c,k)=>mix(c,seasons[i+1][k],2*mood-i))
 }
 
+let dusk
 export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
   const a=new Uint32Array(W*H), leaves=palette(p.mood)
   const {wind:t,voice:v}=p
@@ -80,17 +81,32 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
         const base=158+16*k
         const y0=round(base+noise+sin(x*.037+k*7)*6+cos(x*.089+k)*2-
           (1-x/W)*6-max(0,x-285)*.22+sin(x*.013+k*4)*10)
-        const tree=k>1?rng()**3*(k===3?19:8):0
-        for(let y=y0-floor(tree);y<lake;y++){
-          const c=mix(shade,k===3?rgb('36546a'):rgb('ffc3a0'),(y-base+4)/44)
-          if(y<y0)bar(x-floor((y-y0+tree)*.18),y,1+floor((y-y0+tree)*.36*rng()),c)
-          else dot(x,y,c)
+        const mist=k===3?rgb('36546a'):rgb('ffc3a0')
+        for(let y=y0;y<lake;y++)dot(x,y,mix(shade,mist,(y-base+4)/44))
+        // Stands of conifers with gaps in the skyline and tiered boughs.
+        if(k<2||rng()>.25)continue
+        const rise=(.72+.25*cos(.15*x)+.22*sin(.045*x))
+        const tree=round((4+15*rng()**2)*rise*(k===2?.52:1))
+        for(let h=0;h<tree;h++){
+          const y=y0-tree+h
+          const c=mix(shade,mist,(y-base+4)/44)
+          const b=h*(.18+.16*(h%4)/3)
+          bar(x-floor(b),y,1+floor(b)+floor(b*(.7+rng()*.7)),c)
         }
       }
     }
     for(let y=lake;y<H;y++)bar(0,y,W,mix(rgb('986280'),rgb('132f4a'),(y-lake)/62))
   }
-  if(!overlay)landscape()
+  if(!overlay){
+    if(!dusk){landscape();dusk=a.slice()}
+    else a.set(dusk)
+    // Cool the western light through the last part of autumn.
+    const frost=max(0,(p.mood-.48)/.52)
+    if(frost>0){
+      const haze=rgb('92c1dc')
+      for(let i=0;i<a.length;i++)a[i]=mix(a[i],haze,.38*frost)
+    }
+  }
 
   // Every branch and twig shares the same continuous deformation at its joints.
   function pose(x,y){
@@ -104,7 +120,8 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
     const samples=[]
     for(let j=1;j<path.length;j++){
       const b=path[j-1],c=path[j],d=path[j+1]||c,e=path[j-2]||b
-      const n=Math.ceil(Math.hypot(c[0]-b[0],c[1]-b[1])*1.6)
+      // Sample count belongs to the rest pose so grain never crawls with tilt.
+      const n=Math.ceil(Math.hypot(points[j][0]-points[j-1][0],points[j][1]-points[j-1][1])*1.6)
       for(let i=0;i<n;i++){
         const f=i/n
         samples.push(b.map((z,k)=>z+.5*f*(c[k]-e[k]+f*(2*e[k]-5*z+4*c[k]-d[k]+f*(3*(z-c[k])+d[k]-e[k])))))
@@ -152,7 +169,7 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
   const stems=[[146,92],[220,90],[97,90],[265,110],[190,53],[143,55],[255,62],
     [293,86],[74,94],[143,55],[205,66],[118,83],[265,110],[173,77]]
   const tips=[]
-  function crown([cx,cy,w,length,level],id){
+  function crown([cx,cy,w,length,level],id,stemsOnly=false){
     const [ax,ay]=pose(...stems[id])
     const rng=seed(385+id*7999)
     const count=floor(w*.62)
@@ -164,17 +181,15 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
       const side=u*7+3*sin(i), phase=rng()*6, tone=rng()*2.6
       const rank=rng()
       const grain=seed(6789*id+745611*i)
-      const junction=.38+.2*(i%4)/3
-      const mx=ax+(X-ax)*junction,my=ay+(Y-ay)*junction-6
-      const h=len*(.13+.34*rank)
       if(rank<bare){
-        if(i%3!==1){
-          line(ax,ay,mx,my,bark[1])
-          line(mx,my,X,Y+5,bark[1])
-          line(X,Y+5,X+side,Y+h,bark[2])
-          if(i%3===0)line(mx,my-1,X,Y+4,leaves[4])
-        }
-        tips.push(null)
+        if(!stemsOnly)tips.push(null)
+        continue
+      }
+      if(stemsOnly){
+        // Tuck the petiole beneath its curtain, even on the last living strand.
+        const bendX=(ax+X)*.5,bendY=min(ay,Y)+2
+        line(ax,ay,bendX,bendY,leaves[1])
+        line(bendX,bendY,X,Y,leaves[2])
         continue
       }
       const light=level+tone-1.6*u
@@ -199,7 +214,40 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
       tips.push([lx,ly])
     }
   }
-  groups.slice(0,4).forEach(crown)
+  // Sparse forked spurs behind the leaf curtains. Alternate sides share
+  // a shoulder, with frost collecting only on the outward-facing ridges.
+  function spur([cx,cy,w,length],id){
+    const rng=seed(397*id+121)
+    const [ax,ay]=pose(...stems[id])
+    const frost=mix(bark[3],rgb('e1f3fc'),bare**3)
+    for(const side of [-1,1]){
+      const [mx,my]=pose(cx+side*w*.46,cy+6+rng()*6)
+      const [x,y]=pose(cx+side*w*.93,cy+18+rng()*9)
+      line(ax,ay,mx,my,bark[0])
+      line(ax,ay-1,mx,my-1,bark[2])
+      line(mx,my,x,y,bark[1])
+      line(mx,my-1,x,y-1,frost)
+      for(let j=0;j<3;j++){
+        const f=j/2
+        let lx=mx+(x-mx)*f,ly=my+(y-my)*f
+        const baseX=lx,baseY=ly,span=length*(.23+.46*rng())
+        const curl=side*(4+rng()*9),phase=rng()*6
+        for(let k=1;k<=12;k++){
+          const r=k/12
+          const X=baseX+curl*sin(r*2.15)+r*(3*p.sway+2*sin(t+phase+r*2))
+          const Y=baseY+span*r**1.45
+          line(lx,ly,X,Y,bark[k<8?1:2])
+          if(k<4)line(lx,ly-1,X,Y-1,frost)
+          if(k===6&&j===1)line(X,Y,X+side*4,Y+7,bark[2])
+          lx=X;ly=Y
+        }
+        if(j===0)bar(lx-1,ly,2,frost)
+      }
+    }
+  }
+  groups.forEach(spur)
+  groups.forEach((g,i)=>crown(g,i,true))
+  groups.slice(0,4).forEach((g,i)=>crown(g,i))
   limbs.forEach(limb)
   ;[
     [[178,199,13],[156,208,8],[135,210,4],[120,219,.6]],
@@ -211,14 +259,32 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
     [[215,218,4],[204,206,7],[200,192,3],[203,175,.4]]
   ].forEach((path,i)=>limb(path,60+i))
   for(let i=4;i<groups.length;i++)crown(groups[i],i)
+  // Overhanging tufts soften three exposed crown junctions.
+  for(const [x,y] of [[187,43],[205,40],[216,60],[116,51],[270,67],[316,98]]){
+    const [X,Y]=pose(x,y)
+    const buds=seed(482*x)
+    for(let i=0;i<28;i++){
+      const dx=buds()*18-9,dy=buds()*10+dx*dx*.1-3
+      if(buds()<bare)continue
+      line(X,Y,X+dx,Y+dy,leaves[2])
+      line(X+dx,Y+dy,X+dx-2,Y+dy+4,leaves[dx<0?6:4])
+      bar(X+dx-2,Y+dy,3,leaves[dx<0?7:5])
+    }
+  }
   // Flower clusters open from the sunlit bank towards the far limb.
   const flowers=[[84,107],[107,81],[117,91],[139,61],[155,104],[159,56],[186,47],[212,70],[238,89],[265,101],[286,81],[302,119],[317,109]]
+  const sockets=[8,2,11,5,13,9,4,10,1,12,6,7,7]
   flowers.forEach(([x,y],i)=>{
     const [X,Y]=pose(x,y)
+    const [ax,ay]=pose(...stems[sockets[i]])
+    let lastX=X,lastY=Y
     for(let j=0;j<4;j++){
-      const r=min(1,(p.bloom*15-i-j*.39)*(1-bare))
+      const r=min(1,p.bloom*15-i-j*.39)*(1-.35*bare)
       if(r<=0)continue
       const xx=X+sin(j*4+i)*5,yy=Y+j*3
+      if(!j&&bare>.4)line(ax,ay,X,Y,bark[2])
+      if(bare>.4)line(lastX,lastY,xx,yy,bark[2])
+      lastX=xx;lastY=yy
       oval(xx,yy,r*3,r*2,rgb('b94e66'))
       oval(xx,yy-1,r*2,r*2,rgb('ffaba1'))
       dot(xx-1,yy-2,snow);dot(xx,yy-1,gold)
@@ -244,7 +310,10 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
     const coat=ramp('53d2d3 f68258 bba1ff ffe477')[floor(p.bird/4)%4]
     const wing=f>0?sin(38*f)*6-3:0
     line(X,Y+3,X,Y+7,bark[0])
+    line(X+d*2,Y+3,X+d*2,Y+7,bark[0])
+    line(X-d*10,Y+1,X,Y-1,bark[0])
     line(X-d*9,Y+3,X,Y-1,bark[0])
+    line(X-d*9,Y+2,X,Y-1,coat)
     oval(X,Y,6,4,bark[0]);oval(X,Y,4,3,snow)
     oval(X+d*3,Y-3,4,4,bark[0]);oval(X+d*3,Y-3,3,3,coat);bar(X+d*6-1,Y-3,3,gold)
     oval(X-d*2,Y-1+wing/2,4,2+abs(wing/2),coat)
@@ -271,7 +340,9 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
         const c=a[(lake-1-floor(z*1.45))*W+min(W-1,max(0,x+dx))]
         const idx=y*W+x
         if(overlay){
-          if(abs(x-184)<78-z*.65&&z<32&&c&&z%5!==4)a[idx]=(c&0xffffff)|round(180-5*z)<<24
+          const edge=1-((x-184)/77)**2-(z/32)**2
+          if(edge>0&&c&&z%5!==4)a[idx]=(c&0xffffff)|round((206-5*z)*min(1,edge*2))<<24
+          else a[idx]=0
         }else{
           a[idx]=mix(a[idx],c,.77-z*.005)
           if(abs(x-39)<(2+sin(z*12+t)*7+z*.2)&&z%3)a[idx]=mix(a[idx],gold,.65)
@@ -282,12 +353,37 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
       const x=rng()*W,y=lake+rng()*70
       if(!overlay)bar(x+sin(t+y)*3,y,rng()*22,mix(a[floor(y)*W+floor(x)],j%3?rgb('183151'):rgb('eb9c89'),.38))
     }
+    if(!overlay){
+      // Lily pads and bank reeds frame the lake, never the isolated model.
+      const pond=seed(824)
+      for(let j=0;j<36;j++){
+        const right=j%3!==0
+        const x=right?W-pond()*102:pond()*61,y=242+pond()*50
+        const r=(y-230)*.28*pond()+2
+        oval(x,y+2,r,1+r*.13,bark[0])
+        oval(x,y,r,1+r*.13,leaves[1])
+        bar(x-r*.68,y-1,r*.97,leaves[4])
+        if(j%7===0){
+          oval(x,y-3,4,2,rgb('db7990'))
+          bar(x-2,y-4,4,snow)
+        }
+      }
+      for(let i=0;i<110;i++){
+        const x=i%2?pond()*54:W-pond()*73,y=H+pond()*9
+        const h=pond()**2*42*abs(x-W/2)/(W/2)
+        const bend=pond()*19-12+sin(t*.72+x)*2
+        const c=leaves[i%3]
+        line(x,y,x+bend*.3,y-h*.6,c)
+        line(x+bend*.3,y-h*.6,x+bend,y-h,c)
+      }
+    }
     for(let i=0;i<3;i++){
       const w=22+i*18+v*21,h=1+v*(4+i*2)+i*2
       for(let s=0;s<320;s++){
         const angle=s*.02
         if(sin(angle*5+t+i)<-.58)continue
         const x=184+w*cos(angle),y=lake+9+h*sin(angle)
+        if(overlay&&angle<Math.PI)bar(x,y+1,2,0x87473224)
         bar(x,y,2,mix(rgb('779da8'),gold,v+i*.07))
       }
     }

@@ -1,4 +1,4 @@
-import {advance,initial,demo,visitor,encode,decode} from './driver.mjs'
+import {advance,initial,demo,visitor,encode,decode,validate} from './driver.mjs'
 import {paint,W,H} from './paint.mjs'
 import {blood} from './blood.mjs'
 
@@ -6,7 +6,10 @@ const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
 const video=document.querySelector('video'),root=document.documentElement
 const query=new URLSearchParams(location.search)
-let p=initial(),manual={},automatic=query.get('demo')!=='0',paused=false
+const room=new URLSearchParams(location.hash.slice(1)).get('follow')
+const follower=query.has('overlay')&&/^[0-9a-f]{32}$/.test(room)
+let channel
+let p=initial(),manual={},automatic=!follower&&query.get('demo')!=='0',paused=false
 if(!automatic){
   for(const k of ['voice','smile','mood'])manual[k]=Math.max(0,Math.min(1,Number(query.get(k))||0))
   p.mood=p.target=manual.mood
@@ -17,6 +20,7 @@ const notice=s=>$('status').textContent=s
 blood().then(fn=>{cycle=fn;canvas.dataset.engine=fn?'Blood':'JS';draw()})
 function capture(){return root.classList.contains('capture')}
 function draw(){
+  if(channel&&!follower)send()
   const overlay=capture()||$('back').value!=='scene'
   const pixels=paint(p,{overlay,water:$('water').checked,effects:$('fx').checked,cycle})
   ctx.putImageData(new ImageData(new Uint8ClampedArray(pixels.buffer),W,H),0,0)
@@ -26,6 +30,60 @@ $('water').checked=query.get('water')!=='0'
 $('fx').checked=query.get('fx')!=='0'
 $('anchor').value=query.get('anchor')||'center'
 if(!$('anchor').value)$('anchor').value='center'
+// An opt-in local pairing sends only validated numeric poses and layout.
+const anchors=['center','left','right','bottom']
+function send(){
+  channel.postMessage({phase:p,scale:+$('scale').value,anchor:anchors.indexOf($('anchor').value),
+    water:+$('water').checked,fx:+$('fx').checked})
+}
+function disconnect(){
+  channel?.close()
+  channel=null
+  $('follow').hidden=true
+  $('follow').removeAttribute('href')
+  $('link').textContent='Link a second tab'
+}
+$('link').onclick=()=>{
+  if(channel){disconnect();notice('Link stopped. The other tab holds its last frame.');return}
+  try{
+    const id=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('')
+    channel=new BroadcastChannel('treetuber-'+id)
+    channel.onmessage=e=>{if(e.data==='ready')send()}
+    $('link').textContent='Stop link'
+    $('follow').href='?overlay=1#follow='+id
+    $('follow').hidden=false
+    notice('Open the linked view in the same browser. Keep this window visible.')
+  }catch{disconnect();notice('Pairing unavailable. Press H for capture here.')}
+}
+function listen(){
+  try{
+    channel=new BroadcastChannel('treetuber-'+room)
+    let pending=false,layoutChanged=false
+    channel.onmessage=({data})=>{
+      if(!validate(data?.phase)||!Number.isFinite(data.scale)||data.scale<.25||data.scale>1||
+        !Number.isInteger(data.anchor)||!anchors[data.anchor]||![0,1].includes(data.water)||![0,1].includes(data.fx))return
+      p=data.phase
+      const changed=+$('scale').value!==data.scale||$('anchor').value!==anchors[data.anchor]||
+        +$('water').checked!==data.water||+$('fx').checked!==data.fx
+      if(changed){
+        $('scale').value=data.scale
+        $('anchor').value=anchors[data.anchor]
+        $('water').checked=!!data.water
+        $('fx').checked=!!data.fx
+        layoutChanged=true
+      }
+      if(pending)return
+      pending=true
+      requestAnimationFrame(()=>{
+        pending=false
+        if(layoutChanged)configure()
+        else draw()
+        layoutChanged=false
+      })
+    }
+    channel.postMessage('ready')
+  }catch{console.warn('Linked view unavailable')}
+}
 function configure(){
   const mode=$('back').value,anchor=$('anchor').value
   $('stage').style.background=mode==='light'?'#fffae9':'#161821'
@@ -83,15 +141,20 @@ $('call').onclick=()=>{takeOver();manual.bird=visitor($('name').value.trim()||'R
 $('name').onkeydown=e=>{if(e.key==='Enter')$('call').click()}
 function drag(e){
   const r=canvas.getBoundingClientRect()
-  manual.yaw=(e.clientX-r.left)*2/r.width-1
-  manual.tilt=(e.clientY-r.top)*2/r.height-1
+  const fit=Math.min(r.width/canvas.width,r.height/canvas.height)
+  const w=fit*canvas.width,h=fit*canvas.height
+  const anchor=capture()||$('back').value!=='scene'?$('anchor').value:'center'
+  const x=r.left+(r.width-w)*(anchor==='left'?0:anchor==='right'?1:.5)
+  const y=r.top+(r.height-h)*(anchor==='center'?.5:1)
+  manual.yaw=(e.clientX-x)*2/w-1
+  manual.tilt=(e.clientY-y)*2/h-1
 }
-canvas.onpointerdown=e=>{takeOver();canvas.setPointerCapture(e.pointerId);drag(e)}
+canvas.onpointerdown=e=>{if(follower)return;takeOver();canvas.setPointerCapture(e.pointerId);drag(e)}
 canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))drag(e)}
 canvas.onlostpointercapture=()=>{manual.yaw=manual.tilt=0}
 const held=new Set()
 window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
+  if(follower||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return
   if(e.code==='KeyH'&&e.target!==$('name')){
     root.classList.toggle('capture');configure();return
   }
@@ -105,7 +168,7 @@ window.addEventListener('keyup',e=>held.delete(e.code))
 window.addEventListener('blur',()=>held.clear())
 // Same-document adapters can submit normalized values. No messaging or network listener.
 window.treeSignal=input=>{
-  if(!input||typeof input!=='object')return
+  if(follower||!input||typeof input!=='object')return
   takeOver()
   for(const key of ['voice','smile','yaw','tilt','mood'])if(Number.isFinite(input[key]))manual[key]=input[key]
   if(input.shock===true)manual.shock=true
@@ -143,7 +206,8 @@ $('mic').onclick=async()=>{
     if(ticket===request){stopMic();notice('Mic unavailable. Use Space or the voice slider.')}
   }
 }
-window.addEventListener('pagehide',stopMic)
+window.addEventListener('pagehide',()=>{stopMic();disconnect()})
+window.addEventListener('pageshow',e=>{if(e.persisted&&follower)listen()})
 function input(){
   if(automatic)return demo(p.time)
   const signals={...manual}
@@ -204,8 +268,8 @@ function tick(now){
       if(frames.length===18000)record(false)
     }
     for(const key of ['voice','smile','mood']){
-      if(document.activeElement!==$(key))$(key).value=automatic||replaying?
-        (key==='smile'?p.bloom:p[key]):manual[key]??0
+      if(document.activeElement!==$(key)||automatic||replaying||mic&&key==='voice')$(key).value=automatic||replaying?
+        (key==='smile'?p.bloom:p[key]):mic&&key==='voice'?p.voice:manual[key]??0
     }
     draw()
   }
@@ -213,4 +277,5 @@ function tick(now){
 }
 if(!automatic){$('demo').setAttribute('aria-pressed','false');notice('Manual · Waiting for signals.')}
 configure()
-requestAnimationFrame(tick)
+if(follower)listen()
+else requestAnimationFrame(tick)

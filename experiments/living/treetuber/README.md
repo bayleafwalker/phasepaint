@@ -21,6 +21,12 @@ window.treeSignal({voice:.7, yaw:-.3, tilt:.25, smile:1, mood:.45, shock:true, v
 
 Record phases stores up to 18,000 numeric frames in memory. Starting a new recording replaces the previous one. Save downloads a local JSON file. Load log replays a saved take. Use the same backdrop and effect settings for the same pixels. Logs contain voice levels and a deterministic visitor hash which may identify a known name. They contain no raw media.
 
+## Linked view
+
+Choose **Link a second tab**, then **Open linked view**. Keep the controls and linked portrait visible in separate windows of the same browser profile and origin. Browsers can suspend hidden tabs. The second view draws the supplied phases without its own simulation, even if the controller is paused or replaying. It follows size, anchor, water and effects. The environment and preview video stay in the control window.
+
+The temporary URL fragment identifies a local BroadcastChannel. Treat the link as private. Only the numeric phases and layout are shared, never the chosen video, mic samples or visitor name. The follower holds its last frame when the link stops. Reloading the control page requires a new pairing. A different browser or embedded streaming browser may have separate storage and cannot be assumed to receive this channel. For independent use, the ordinary overlay link and same-page adapter work without pairing.
+
 ## Reproduce
 
 From this directory with Node 24, the repository Playwright dependency and Chromium installed, run the following. Set CHROME to a browser executable if using a system Chromium. Set SHOTS to an existing scratch directory to inspect screenshots.

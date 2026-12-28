@@ -46,3 +46,29 @@ test('independent held smile, shock, visitor, shimmer and landing',()=>{
     assert.ok(diff(quiet,paint({...base,...changes}))>25)
   assert.ok(diff(paint({...base,bird:2}),paint({...base,bird:2,landing:.7}))>60)
 })
+
+// A single isolated dry tree should form one eight-connected pixel island.
+// This catches both detached winter blossom clusters and misplaced perches.
+function connected(pixels){
+  const stack=[pixels.findIndex(Boolean)]
+  while(stack.length){
+    const j=stack.pop()
+    if(!pixels[j])continue
+    pixels[j]=0
+    for(let y=-1;y<=1;y++)for(let x=-1;x<=1;x++){
+      const n=j+x+y*W
+      if(pixels[n])stack.push(n)
+    }
+  }
+  return !pixels.some(Boolean)
+}
+test('dry silhouette includes every bloom and settled visitor',()=>{
+  const broken=paint(base,cut)
+  broken[5*W+5]=0xffffffff
+  assert.equal(connected(broken),false)
+  for(const mood of [0,.5,.75,.9,.98,1])for(const bird of [1,2,3,4]){
+    const yaw=bird%2?1:-1,tilt=bird<3?1:-1
+    const pose={...base,mood,bird,bloom:1,yaw,tilt,sway:-yaw,wind:bird}
+    assert.ok(connected(paint(pose,cut)),JSON.stringify(pose))
+  }
+})
