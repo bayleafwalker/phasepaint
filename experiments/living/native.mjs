@@ -1,5 +1,6 @@
 import { gzipSync } from 'node:zlib';
-import {profileFor, sample} from './drivers.mjs';
+import {lifeProfile} from './lifeblood.mjs';
+import {profileFor, sample, poseCount} from './drivers.mjs';
 import { render, renderValidated, prepare } from './render.mjs';
 import { validate } from './validate.mjs';
 import { articulatedBounds } from './articulated.mjs';
@@ -29,7 +30,7 @@ function sweptRect(scene, layer) {
 }
 const intersects = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-function animatedComponents(scene, animated) {
+function animatedComponents(scene, animated, profile) {
   const bounds = animated.map(({ layer }) => sweptRect(scene, layer));
   const seen = new Set(), components = [];
   for (let start = 0; start < animated.length; start++) {
@@ -45,18 +46,25 @@ function animatedComponents(scene, animated) {
       }
     }
     members.sort((a, b) => a.index - b.index);
+    const clocks = new Set(members.map(({layer})=>layer.clock));
+    const direct = profile.exact && clocks.size === 1;
     let period = 1;
     for (const { layer } of members) {
-      const clock = scene.clocks.find(item => item.id === layer.clock);
-      if (clock.period > PERIOD) throw new Error(`unsupported native clock for ${layer.id}`);
-      period = lcm(period, clock.period);
+      const clock = profile.clocks.find(item => item.id === layer.clock);
+      // A shared input needs only its authored boundaries. A crossing
+      // between independent inputs needs the full joint sample sequence.
+      const slots = direct ? poseCount(layer) ?? scene.clocks.find(c=>c.id===layer.clock).period : clock.period;
+      if (slots > PERIOD) throw new Error(`unsupported native clock for ${layer.id}`);
+      period = lcm(period, slots);
       if (period > PERIOD) {
         throw new Error(members.length > 1
           ? `overlapping animated layers have an LCM above ${PERIOD} ticks`
           : `unsupported native clock for ${layer.id}`);
       }
     }
-    components.push({ members, period });
+    const driver = direct ? profile.clocks.find(c=>c.id===members[0].layer.clock)
+      : {modulus:period,step:1%period,offset:0};
+    components.push({ members, period, direct, driver });
   }
   return components;
 }
@@ -68,7 +76,11 @@ function compileComponent(scene, component, staticPlate, staticOrder, clocks) {
   const touched = new Uint8Array(pixels);
   for (let tick = 0; tick < component.period; tick++) {
     const row = tick * pixels;
-    const input = Object.fromEntries(clocks.map(c=>[c.id,[(tick+c.offset)%c.period,c.period]]));
+    const input = Object.fromEntries(clocks.map(c => {
+      if (component.direct) return [c.id,[tick,component.period]];
+      if (c.modulus) return [c.id,[(tick*c.step+c.offset)%c.modulus,c.modulus]];
+      return [c.id,[(tick+c.offset)%c.period,c.period]];
+    }));
     for (const { layer, index } of component.members) {
       const frame = renderValidated(scene, input, layer.id);
       const owner = index + 1;
@@ -120,7 +132,7 @@ function compileComponent(scene, component, staticPlate, staticOrder, clocks) {
     entries.sort((a, b) => a[0] - b[0]);
     const offsets = entries.map(([offset]) => offset), keys = entries.map(([, bank]) => bank * 16);
     const stepTable = Array.from({ length: PERIOD }, (_, i) => i);
-    parts.push({ period: component.period,
+    parts.push({ period: component.period, driver:component.driver,
       data: Buffer.concat([words([entries.length, paletteWords, 24]), words(offsets), words(keys), ramp, words(stepTable)]) });
   }
   return parts;
@@ -131,9 +143,10 @@ export function compileNative(scene, options={}) {
   return exportNative(scene,options).pack;
 }
 
-export function exportNative(scene, {drivers,hz}={}) {
+export function exportNative(scene, {drivers,hz,exact=false}={}) {
   validate(scene);
-  const profile=profileFor(scene,drivers,hz);
+  if(typeof exact!=='boolean')throw Error('Expected boolean exact option');
+  const profile=(exact?lifeProfile:profileFor)(scene,drivers,hz);
   if (scene.width > 256 || scene.height > 128 || scene.width * scene.height > 32768) {
     throw new Error('native diagnostic scenes must be at most 256x128 and 32768 pixels');
   }
@@ -170,7 +183,7 @@ export function exportNative(scene, {drivers,hz}={}) {
   }
 
   const animated = layers.flatMap((layer, index) => layer.kind === 'plate' || layer.kind === 'mask' ? [] : [{ layer, index }]);
-  const components = animatedComponents({...scene,clocks:profile.clocks}, animated);
+  const components = animatedComponents(scene, animated, profile);
   const work = scene.width * scene.height * components.reduce(
     (sum, group) => sum + group.period * group.members.length, 0);
   if (work > 64_000_000) throw new RangeError('native bake exceeds 64 million layer pixels');
@@ -180,6 +193,8 @@ export function exportNative(scene, {drivers,hz}={}) {
   const tint = Buffer.concat([words([0x544e4954]), words(tracks.map(() => 1))]);
   const header = words([0x31504651, WIDTH, HEIGHT, PERIOD, tracks.length, 0]);
   const blocks = [header, plate, ...tracks.map(track => track.data), Buffer.alloc(PERIOD * 4), clockBlock, tint];
+  if (exact) blocks.push(words([0x3130464c,profile.hz,...tracks.flatMap(({driver,period})=>
+    [driver.modulus,driver.step,driver.offset,period])]));
   if (blocks.reduce((sum, block) => sum + block.length, 0) > 32 * 1024 * 1024) {
     throw new RangeError('decoded pack exceeds the 32 MiB native loader limit');
   }

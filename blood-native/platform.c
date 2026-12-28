@@ -215,7 +215,12 @@ static int new_texture(void) {
 }
 
 uint32_t pp_open(void) {
-    if (!SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland") || !SDL_Init(SDL_INIT_VIDEO)) goto error;
+    // SDL refuses a normal-priority hint when the environment already
+    // selects the same driver. Honour that selection on Wayland sessions.
+    const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+    if ((!driver || strcmp(driver, "wayland") != 0) &&
+        !SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland")) goto error;
+    if (!SDL_Init(SDL_INIT_VIDEO)) goto error;
     force_full = SDL_getenv("PP_FULL_UPLOAD") != NULL;
     report = SDL_getenv("PP_UPLOAD_REPORT") != NULL;
     window = SDL_CreateWindow("Phasepaint", 1290, 540,

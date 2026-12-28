@@ -69,9 +69,10 @@ function browserStorage() {
 }
 
 /** Open a scene-local event journal. Persistence failure degrades to tab memory. */
-export function openJournal(sceneId, storage = undefined) {
+export function openJournal(sceneId, storage = undefined, rate = null) {
   checkSceneId(sceneId);
-  const key = journalKey(sceneId);
+  if (rate !== null && (!Number.isInteger(rate) || rate < 1 || rate > 1000)) throw Error('Invalid journal rate');
+  const key = journalKey(sceneId) + (rate === null ? '' : '.' + rate);
   const target = storage === undefined ? browserStorage() : storage;
   let persistent = Boolean(target && typeof target.getItem === 'function' && typeof target.setItem === 'function');
   let error = persistent ? '' : 'Storage unavailable. Event deliveries are for this tab.';

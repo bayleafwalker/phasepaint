@@ -32,7 +32,7 @@ node engine/living-bridge.mjs collection.living --collection-dir /tmp/phasepaint
 PP_PACK_DIR=/tmp/phasepaint-packs nix run .
 ```
 
-The output directory must be new. A pack contains sample indices. Match the exporter’s rate with `--hz RATE` (1–1000, default 12) and use a common rate for the collection. The player sorts up to 64 pack names, moves `demo` to the front if present and starts with the first. Left and Right switch scenes. Each accepted switch resets the scene clock to tick zero and fully rebuilds the frame. If a candidate pack is malformed, the player restores the prior scene and tick. Headless `--switch-check FIRST SECOND` exercises a valid switch or a rejected malformed candidate by pack index.
+The output directory must be new. [Lifeblood packs](../experiments/living/lifeblood/) exported with `--exact` select their own sample rate on load. Conventional packs default to 12 Hz. The optional `--hz RATE` override (1–1000) applies to the whole collection. The player sorts up to 64 pack names, moves `demo` to the front if present and starts with the first. Left and Right switch scenes. Each accepted switch resets the scene clock to tick zero and fully rebuilds the frame. If a candidate pack is malformed, the player restores the prior scene and tick. Headless `--switch-check FIRST SECOND` exercises a valid switch or a rejected malformed candidate by pack index.
 
 ```sh
 PP_PACK_DIR=/tmp/phasepaint-packs nix run . -- --switch-check 0 1

@@ -131,14 +131,15 @@ export async function main(args = process.argv.slice(2)) {
   let outputPath;
   let collectionDirectory;
   let sceneId;
-  let hz;
+  let hz, exact=false;
   let driverFile;
   for (let i = 0; i < args.length; i++) {
     if (['--scene','--out','--collection-dir','--hz','--drivers'].includes(args[i]) &&
         (!args[i+1] || args[i+1].startsWith('--'))) {
       throw new SceneInputError(args[i], 'argument', 'missing value');
     }
-    if (args[i] === '--hz') {
+    if (args[i] === '--exact') exact=true;
+    else if (args[i] === '--hz') {
       const rate = args[++i];
       if (!/^[1-9][0-9]{0,3}$/.test(rate) || Number(rate) > 1000)
         throw new SceneInputError('--hz', 'argument', 'expected a rate from 1 to 1000');
@@ -154,11 +155,11 @@ export async function main(args = process.argv.slice(2)) {
   }
   if (!inputPath || (outputPath === undefined) === (collectionDirectory === undefined) ||
       (collectionDirectory !== undefined && (sceneId !== undefined || driverFile !== undefined))) {
-    throw new SceneInputError('usage', 'usage', 'node engine/living-bridge.mjs INPUT.living [--hz RATE] (--out OUTPUT.qfp.gz [--scene ID] [--drivers FILE.json] | --collection-dir NEW_DIRECTORY)');
+    throw new SceneInputError('usage', 'usage', 'node engine/living-bridge.mjs INPUT.living [--exact] [--hz RATE] (--out OUTPUT.qfp.gz [--scene ID] [--drivers FILE.json] | --collection-dir NEW_DIRECTORY)');
   }
-  if (collectionDirectory) return compileLivingCollection(inputPath, collectionDirectory, {hz});
+  if (collectionDirectory) return compileLivingCollection(inputPath, collectionDirectory, {hz,exact});
   const drivers = driverFile ? JSON.parse(readBounded(driverFile, MAX_SCENE_BYTES)) : undefined;
-  return compileLivingFile(inputPath, outputPath, sceneId, {hz, drivers});
+  return compileLivingFile(inputPath, outputPath, sceneId, {hz, drivers,exact});
 }
 
 if (typeof process !== 'undefined' && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

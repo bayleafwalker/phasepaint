@@ -1,0 +1,112 @@
+# Lifeblood
+
+[Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Reed Light](packs/reed-light.qfp.gz) · [North Mole](packs/north-mole.qfp.gz)
+
+Lifeblood is the exact phase runtime in Phasepaint. A turn lasts a rational
+number of seconds. The artist decides how many poses to hold during that turn.
+The player can seek to any supported sample without stepping through earlier
+frames. Change the sample rate in the lab, scrub a second input independently,
+then step through a single clock's poses.
+
+Run the included 144 Hz packs on Wayland from the repository root. Press
+Left or Right to switch paintings. F3 toggles statistics.
+
+```sh
+PP_PACK_DIR="$PWD/experiments/living/lifeblood/packs" nix run .#blood
+```
+
+Build your own collection at any integer rate from 1 to 1000 Hz. The
+destination directory must be new.
+
+```sh
+folder=$(mktemp -d)
+node engine/living-bridge.mjs experiments/living/collection.living --exact --hz 144 --collection-dir "$folder/packs"
+PP_PACK_DIR="$folder/packs" nix run .#blood
+```
+
+## What runs in Blood
+
+The native player and the 3,231-byte Wasm module share the same integer
+phase and pose functions. The browser prepares each layer's held masks once
+as runs of opaque ink. Blood chooses a pose per layer and paints the runs
+in order. Adjacent runs can overlap across layers. Solo mode clears the
+other layers. Rebuilding masks, drawing the onion overlay, scheduling
+samples, storing event deliveries and hosting the editor remain in JavaScript.
+The browser samples every elapsed event boundary on its sample grid, draws
+the latest visible sample and pauses after a stall over two seconds. A very
+short event can fall entirely between samples. Rate-specific journals keep
+sample numbers from different grids separate.
+
+The browser falls back to scalar drawing above four million layer-pose pixels
+or 500,000 runs. It can also use BigInt clocks when Wasm is unavailable.
+The shared kernel is extracted from the native source by `build.sh`. Its
+markers are checked before compilation. The span interpreter is specific to
+the browser. Native playback uses the existing Blood palette and damage paths.
+
+## LF01 pack extension
+
+All words are unsigned little-endian 32-bit integers. The optional terminal
+block follows the QFP1 clock and tint blocks. It begins with the four bytes
+`LF01` and the sample rate. Each palette track then carries four words in order.
+
+| Word | Meaning |
+| --- | --- |
+| modulus | Positive denominator for a turn |
+| step | Phase advance per sample, reduced modulo the denominator |
+| offset | Starting phase numerator, strictly below the denominator |
+| slots | Number of held poses from 1 to 384 |
+
+The player computes these values once per track. Multiplication stays within
+u64 even at the largest valid modulus.
+
+```text
+phase = ((sample % modulus) * step + offset) % modulus
+slot  = floor(phase * slots / modulus)
+index = floor(slot * 384 / slots)
+```
+
+For an eight-pose turn lasting 160/351 seconds, the 12 Hz grid advances by
+351/1920 and the 144 Hz grid by 351/23040. The sampled sequences repeat
+after 640 and 2560 samples. Both have zero speed rounding error. Fewer
+samples per turn than poses still means some poses go unseen. A zero step
+is valid when sampling always lands at the same phase.
+
+Single-clock components bake the least common multiple of their authored
+pose counts. A seven-day clock with eight poses still needs only eight slots.
+Overlapping independent clocks bake the joint sample sequence, subject to
+the same 384-slot limit. Oversized components or irreducible denominators
+above u32 fail export. The exact mode never silently rounds a clock.
+Sprites and LIFT remain outside this extension. Native packs carry visible
+motion. Journals and named event intervals stay in the editable scene.
+Old players need a conventional export, produced by omitting `--exact`.
+The new player picks the embedded rate on opening or switching packs.
+An explicit player `--hz` or stress rate overrides playback speed.
+
+## Verification and cost
+
+From the repository root with Node 24, Blood and the Wasm toolchain available
+
+```sh
+sh experiments/living/lifeblood/build.sh
+export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+export PHASEPAINT_PLAYER="$PLAYER"
+node --test --test-isolation=none experiments/living/*.test.mjs experiments/living/lifeblood/*.test.mjs engine/*.test.mjs
+node experiments/living/lifeblood/bench.mjs
+```
+
+One Node 24 run on the development workstation measured the median of five
+480-frame batches after warmup. It includes clock sampling and CPU drawing.
+It excludes display, DOM updates, asset loading and initial compilation.
+
+| Painting | Scalar reference µs/frame | Blood Wasm µs/frame | Span preparation ms |
+| --- | ---: | ---: | ---: |
+| Reed Light | 40.60 | 1.63 | 9.68 |
+| North Mole | 1303.05 | 6.94 | 9.84 |
+
+The scalar path rebuilds masks and composites full planes. The span path
+prepares runs once and reuses an output buffer. This comparison measures
+those implementation choices together. Both fixtures are small. Test larger
+paintings separately before projecting throughput. Pixel tests compare all
+652 and 240 held cells, including combinations omitted by normal playback.
+Native tests independently seek, check incremental changes, corrupt records
+and compare both downloadable packs byte for byte with fresh builds.

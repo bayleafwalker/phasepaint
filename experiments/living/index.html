@@ -15,6 +15,13 @@ button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{co
 <button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button>
 <button id="reset-journal">Reset event journal</button></nav>
 <canvas aria-label="Animated scene preview"></canvas>
+<nav><output id="runtime"></output>
+<label>Sample rate <select id="rate"><option>12</option><option>60</option><option>144</option></select> Hz</label>
+<details id="native"><summary>Native packs · 144 Hz</summary>
+<a style="color:#ffd299" href="lifeblood/packs/reed-light.qfp.gz" download>Reed Light</a> ·
+<a style="color:#ffd299" href="lifeblood/packs/north-mole.qfp.gz" download>North Mole</a>
+<p>Save both in one folder. Set PP_PACK_DIR to that folder and run the latest Blood player.
+Use Left and Right to switch. These are the original paintings.</p></details></nav>
 <nav><button id="run">Play</button><button id="prev">−1</button><button id="next">+1</button>
 <input type="range" min="0" max="15810" step="1" value="0" aria-label="Tick" id="tick">
 <output id="time"></output><output id="event"></output><output id="journal" aria-live="polite"></output></nav>
@@ -38,14 +45,32 @@ button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{co
 <nav><button id="album">Save collection</button><button id="save">Save bundle</button><label>Open bundle <input id="load" type="file"></label></nav>
 <output id="notice"></output><pre id="inspect"></pre>
 <script type="module">
-import {render,renderOnion} from './render.mjs'
+import {render,renderOnion,prepare,renderValidated} from './render.mjs'
 import {beacon} from './beacon.mjs'
 import {collect,readCollection,windowTicks} from './collection.mjs'
 import {pack} from './bundle.mjs'
 import {createHistory} from './edit.mjs'
-import {sample,profileFor,activeEvents,entriesAt,adjacentPose,hostHz} from './drivers.mjs'
-let manual=null
-function current(){return manual??sample(history.scene,playCursor??Number($('tick').value))}
+import {sample,profileFor,activeEvents,adjacentPose,hostHz} from './drivers.mjs'
+import {lifeProfile} from './lifeblood.mjs'
+import {compilePainting} from './lifeblood/painting.mjs'
+import {createRuntime} from './lifeblood/runtime.mjs'
+let life=null,profile,rate,manual=null,prepared=null,paint=null
+try{
+  const response=await fetch('lifeblood/life.wasm')
+  if(response.ok)life=await createRuntime(await response.arrayBuffer())
+}catch{ /* The BigInt driver remains available when Wasm is disabled. */ }
+function phasesAtTick(t){
+  if(life&&profile.exact&&t>=0)return life.sample(profile.clocks,t)
+  return sample(history.scene,t,undefined,rate)
+}
+function current(){return manual??phasesAtTick(playCursor??Number($('tick').value))}
+function deliver(t){
+  const scene=history.scene
+  if(!scene.events.length)return
+  const previous=new Set(t>0?activeEvents(scene,phasesAtTick(t-1)):[])
+  const events=activeEvents(scene,phasesAtTick(t)).filter(id=>!previous.has(id)).map(id=>({id,tick:t}))
+  if(events.length)journal.deliver(events)
+}
 function move(direction){
   stop()
   const phases=current(),id=$('input').value
@@ -65,7 +90,7 @@ $('next-pose').onclick=()=>move(1)
 $('phase').oninput=()=>move(0)
 $('input').onchange=show
 function bookmark(op){
-  const key='phasepaint.lab.view.1.'+history.scene.id
+  const key='phasepaint.lab.view.1.'+history.scene.id+(rate===(history.scene.hz??hostHz)?'':'.'+rate)
   let value=session.get(key)
   if(op==='mark'){
     value=JSON.stringify({tick:Number($('tick').value),layer:$('layer').value})
@@ -97,8 +122,13 @@ function show(){
     $('phase').value=String(n*10000n/d)
     $('ratio').textContent=n+'/'+d
   }
+  if(prepared!==scene){
+    paint=life&&profile.exact?compilePainting(scene,life.module):null
+    prepared=prepare(scene)
+    $('runtime').textContent=paint?'Lifeblood · Wasm':life&&profile.exact?'Lifeblood · clocks only':'BigInt reference'
+  }
   const pixels=$('onion').checked?renderOnion(scene,phases,solo,
-    manual&&canStep?adjacentPose(scene,phases,key,-1):sample(scene,(playCursor??t)-1)):render(scene,phases,solo)
+    manual&&canStep?adjacentPose(scene,phases,key,-1):phasesAtTick((playCursor??t)-1)):paint?paint(phases,solo):renderValidated(scene,phases,solo,profile.exact?life?.slot:undefined)
   ctx.putImageData(new ImageData(pixels,scene.width,scene.height),0,0)
   $('time').textContent='Tick '+t
   $('event').textContent=activeEvents(scene,phases).join(' · ')
@@ -124,9 +154,9 @@ function show(){
     $('joints').value=JSON.stringify(layer.joints??[],null,2)
     $('parts').value=JSON.stringify(layer.parts??[],null,2)
   }
-  $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:scene.events,export:profileFor(scene)},(_,v)=>typeof v==='bigint'?String(v):v,2)
+  $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:scene.events,export:profile},(_,v)=>typeof v==='bigint'?String(v):v,2)
 }
-function stop(resetCursor=false){clearInterval(timer);timer=null;if(resetCursor){playCursor=null;manual=null}$('run').textContent='Play'}
+function stop(resetCursor=false){cancelAnimationFrame(timer);timer=null;if(resetCursor){playCursor=null;manual=null}$('run').textContent='Play'}
 function install(scenes){
   const next=scenes.map(scene=>{
       if(!scene.layers.length||scene.width*scene.height*scene.layers.length>2000000)throw Error('Use 1–64 layers and at most two million layer pixels for this interactive preview.')
@@ -138,15 +168,31 @@ function install(scenes){
 }
 function selectBook(){
   const next=books[$('scene').selectedIndex],scene=next.scene
-  period=windowTicks(scene)
+  $('rate').disabled=scene.version===1
+  $('rate').replaceChildren(...(scene.version===1?[scene.hz]:[12,60,144]).map(h=>new Option(h,h)))
+  configureRate(scene)
   $('tick').max=period-1
   $('scrub').hidden=!scene.clocks.length
   $('input').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   $('track').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   pinned=null;$('crop').disabled=true
-  stop(true);history=next;journal=openJournal(scene.id);canvas.width=scene.width;canvas.height=scene.height
+  stop(true);history=next;canvas.width=scene.width;canvas.height=scene.height
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
+}
+function configureRate(scene){
+  rate=Number($('rate').value)
+  profile=scene.version===2?lifeProfile(scene,undefined,rate):profileFor(scene)
+  period=profile.exact?Number(BigInt(profile.loop)>1000000n?1000000n:BigInt(profile.loop)):windowTicks(scene)
+  $('tick').max=period-1
+  journal=openJournal(scene.id,undefined,rate===(scene.hz??hostHz)?null:rate)
+}
+$('rate').onchange=()=>{
+  const tick=Number($('tick').value),oldRate=rate
+  stop(true)
+  configureRate(history.scene)
+  $('tick').value=Math.floor(tick*rate/oldRate)%period
+  show()
 }
 $('scene').onchange=selectBook
 $('apply').onclick=()=>{
@@ -168,32 +214,38 @@ $('apply').onclick=()=>{
     show()
   }catch(e){$('notice').textContent=e.message}
 }
-document.querySelector('details').ontoggle=e=>{if(e.target.open)stop()}
+document.querySelector('details:not(#native)').ontoggle=e=>{if(e.target.open)stop()}
 function step(n){stop(true);$('tick').value=(Number($('tick').value)+n+period)%period;show()}
 $('next').onclick=()=>step(1)
 $('prev').onclick=()=>step(-1)
 $('tick').oninput=()=>{stop(true);show()}
-function playStep(){
-  const to=playCursor+1
-  try{
-    const events=entriesAt(history.scene,to)
-    if(events.length)journal.deliver(events)
-  }catch(e){$('notice').textContent=e.message}
-  playCursor=to
-  $('tick').value=to%period
-  show()
+function playFrom(origin,start){
+  function advance(now){
+    const target=origin+Math.floor(Math.max(0,now-start)*rate/1000)
+    // Pause on prolonged stalls. Never skip journal entries to catch up.
+    if(target-playCursor>rate*2){stop();$('notice').textContent='Playback paused after a stall.';return}
+    if(target>playCursor){
+      try{for(let t=playCursor+1;t<=target;t++)deliver(t)}
+      catch(e){$('notice').textContent=e.message}
+      playCursor=target
+      $('tick').value=target%period
+      show()
+    }
+    timer=requestAnimationFrame(advance)
+  }
+  timer=requestAnimationFrame(advance)
 }
 $('run').onclick=()=>{
   if(timer)return stop()
   manual=null
   if(playCursor===null){
     playCursor=Number($('tick').value)
-    try{const events=entriesAt(history.scene,playCursor);if(events.length)journal.deliver(events)}
+    try{deliver(playCursor)}
     catch(e){$('notice').textContent=e.message}
   }
   $('tick').value=playCursor%period
   show();$('run').textContent='Pause'
-  timer=setInterval(playStep,1000/(history.scene.hz??hostHz))
+  playFrom(playCursor,performance.now())
 }
 $('reset-journal').onclick=()=>{
   stop(true);journal.reset();$('notice').textContent=journal.error;show()

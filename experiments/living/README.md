@@ -95,6 +95,15 @@ review.
 The original QFP packs and v1 scenes remain compatibility fixtures. The
 interactive Orchard uses WebGL. A [portable study](../directions/#the-colour-of-a-day) also runs in Blood.
 
+## Lifeblood playback
+
+[Run the exact packs and inspect their format](lifeblood/). The lab now
+starts in Blood Wasm on v2 scenes with 12, 60 and 144 Hz sampling options.
+The display can present fewer frames. The native exporter accepts `--exact`
+to keep rational periods and offsets. For an exact export the 384 limit
+applies to held slots in a component, allowing long single-clock periods.
+The rounded example below remains available for earlier players.
+
 ## Drive a painting from outside
 
 ```js
@@ -118,10 +127,10 @@ node engine/living-bridge.mjs experiments/living/collection.living --scene reed-
 PP_PACK_DIR=/tmp/reed-144 nix run . -- --hz 144
 ```
 
-The native clock takes 66 samples per sway turn here. Relative speed error
+The conventional export takes 66 samples per sway turn here. Relative speed error
 is −7/1287. At 12 Hz the five-sample export runs 11/117 fast. Live phase
 evaluation keeps the exact requested period at both rates. Clock periods
-and overlapping component loops above 384 samples exceed this QFP compiler.
+and overlapping component loops above 384 samples exceed the conventional QFP compiler.
 Use a shared rate when switching native packs. The rate lives with the host.
 
 `phase-proof.mjs` takes two different passes over a bounded v2 painting.

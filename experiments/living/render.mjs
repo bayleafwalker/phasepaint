@@ -27,7 +27,7 @@ export function prepare(scene) {
 }
 
 /** Render after an explicit prepare(scene) call, for bounded offline compilers. */
-export function renderValidated(scene, t, solo = null) {
+export function renderValidated(scene, t, solo = null, slot = phaseIndex) {
   const direct = typeof t === 'object' && t !== null && !Array.isArray(t);
   if (!direct && scene.version === 2) throw Error('Expected named phases');
   if (!direct && (!Number.isSafeInteger(t) || t < 0)) throw new RangeError('t must be a nonnegative safe integer');
@@ -61,18 +61,18 @@ export function renderValidated(scene, t, solo = null) {
         if (scene.version === 2) {
           const frames = baked.get(layer)?.frames;
           if (!frames) throw Error('Prepare the scene before sampling');
-          mask = placeCoverage(scene,layer.rect,frames[phaseIndex(turn,layer.poses)]);
+          mask = placeCoverage(scene,layer.rect,frames[slot(turn,layer.poses)]);
         } else {
           mask = ripple(scene,layer,phaseIndex(turn,clock.period),clock.period);
         }
       } else if (layer.kind === 'pose') {
-        const index = phaseIndex(turn,layer.path.length);
+        const index = slot(turn,layer.path.length);
         const source = layer.coverage
           ? placeCoverage(scene, layer.rect, decodeCoverage(layer.coverage, layer.rect[2], layer.rect[3], `${layer.id}.coverage`))
           : material(scene, layer);
         mask = translate(scene, layer, source, index);
       } else {
-        const index = phaseIndex(turn,layer.joints[0].path.length);
+        const index = slot(turn,layer.joints[0].path.length);
         mask = articulatedMask(scene, layer, index);
       }
     }

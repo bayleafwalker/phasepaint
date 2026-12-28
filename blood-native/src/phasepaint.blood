@@ -32,7 +32,28 @@ priv const CLOCKS: u64 = OVERLAP + 1
 priv const MASKS: u64 = CLOCKS + 64
 priv const ACTIVE: u64 = MASKS + 64*BANDS
 priv const TINT: u64 = ACTIVE + BANDS
-priv const TABLE: u64 = TINT + 64
+priv const RATE: u64 = TINT + 64
+priv const LIFE: u64 = RATE + 1
+priv const TABLE: u64 = LIFE + 64*3
+
+// Lifeblood kernel. All operands except time fit u32. Reducing time
+// before multiplication keeps the product plus offset within u64.
+priv fn life_phase(time: u64, modulus: u64, step: u64, offset: u64) -> u64 {
+    ((time % modulus) * step + offset) % modulus
+}
+
+priv fn life_slot(phase: u64, modulus: u64, slots: u64) -> u64 {
+    phase * slots / modulus
+}
+// End Lifeblood kernel.
+
+priv fn track_pose(table: [u64], track: u64, time: u64, duration: u64) -> u64 {
+    if table[RATE] == 0 { return pose(time, duration) }
+    let i = LIFE + track*3
+    let phase = life_phase(time, duration, table[i], table[i+1])
+    let slots = table[i+2]
+    life_slot(phase, duration, slots) * PERIOD / slots
+}
 
 priv fn pose(time: u64, duration: u64) -> u64 {
     (time % duration) * PERIOD / duration
@@ -159,6 +180,29 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
             at += 1
         }
     }
+    // LF01 is terminal. It replaces the palette clock only. Disallow
+    // sprite commands and LIFT, which still have their own tick semantics.
+    if at < n && data[at] == 0x3130464c {
+        let tracks = data[4].to_u64()
+        if tracks == 0 || data[5] != 0 || at + 2 + tracks*4 != n { return false }
+        let rate = data[at+1].to_u64()
+        if rate == 0 || rate > 1000 { return false }
+        table[RATE] = rate
+        at += 2
+        for track in 0..tracks {
+            let modulus = data[at].to_u64()
+            let step = data[at+1].to_u64()
+            let offset = data[at+2].to_u64()
+            let slots = data[at+3].to_u64()
+            if modulus == 0 || step >= modulus || offset >= modulus || slots == 0 || slots > PERIOD { return false }
+            table[CLOCKS+track] = modulus
+            let i = LIFE + track*3
+            table[i] = step
+            table[i+1] = offset
+            table[i+2] = slots
+            at += 4
+        }
+    }
     table[128+PERIOD] = 0
     if at == n { return true }
     table[128+PERIOD] = at
@@ -268,9 +312,9 @@ priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64]
         let ramps = keys + count
         let steps = ramps + words * banks
         let duration = table[CLOCKS+track]
-        let phase = data[steps+pose(time,duration)]
+        let phase = data[steps+track_pose(table,track,time,duration)]
         let prior = if time == 0 { duration-1 } else { time-1 }
-        let changed = phase != data[steps+pose(prior,duration)]
+        let changed = phase != data[steps+track_pose(table,track,prior,duration)]
         if changed {
             for row in 0..BANDS {
                 table[ACTIVE+row] = table[ACTIVE+row] | table[MASKS+track*BANDS+row]
@@ -429,14 +473,14 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
     0
 }
 
-priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64], start: u32, limit: u64, hz: u64) -> u8 needs { Platform, std.sys.Stdio } {
+priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64], start: u32, limit: u64, requested: u64) -> u8 needs { Platform, std.sys.Stdio } {
     if Platform.open_window() == 0 { return 1 }
     defer Platform.close_window()
     let scene = start
     let tick: u64 = 0
     let shown: u64 = 0
     let began: u64 = 0
-    let interval = 1000000000 / hz
+    let hz: u64 = 12
     let paused = false
     let stats = Platform.stats() != 0
     let due: u64 = 0
@@ -454,6 +498,8 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             full = true
             due = 0
         }
+        hz = if requested != 0 { requested } else if table[RATE] != 0 { table[RATE] } else { 12 }
+        let interval = 1000000000 / hz
         let visible = Platform.visible() != 0
         let now = Platform.now()
         if visible && !paused && !dirty && now >= due {
@@ -540,13 +586,13 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let source = Vec.filled<u32>(SIZE, 0)
     let pixels = Vec.filled<u32>(SIZE, 0)
     let table = Vec.filled<u64>(TABLE, 0)
-    if args.len() == 0 { return play(mut source, mut pixels, mut data, mut table, 0, 0, 12) }
+    if args.len() == 0 { return play(mut source, mut pixels, mut data, mut table, 0, 0, 0) }
     if args.len() == 1 {
         if args[0] == "--check" { return check(mut source, mut pixels, mut data, mut table) }
         if args[0] == "--help" { let _ = usage(); return 0 }
         let id = scene_number(args[0])
         if id >= Platform.pack_count() { return usage() }
-        return play(mut source, mut pixels, mut data, mut table, id, 0, 12)
+        return play(mut source, mut pixels, mut data, mut table, id, 0, 0)
     }
     if args.len() == 3 && args[0] == "--switch-check" {
         let first = std.num.parse_u64(args[1]) ?? 18446744073709551615
@@ -562,7 +608,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if args.len() == 2 && args[0] == "--frames" {
         let n = std.num.parse_u64(args[1]) ?? 0
         if n == 0 || n > 1000000 { return usage() }
-        return play(mut source, mut pixels, mut data, mut table, 0, n, 12)
+        return play(mut source, mut pixels, mut data, mut table, 0, n, 0)
     }
     if args.len() == 4 && args[0] == "--stress" {
         let scene = scene_number(args[1])
@@ -595,6 +641,8 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         if tick == 0 || tick >= 9007199254740992 { return usage() }
         let prior = Vec.filled<u32>(SIZE, 0)
         draw(mut source, mut prior, data, mut table, tick-1, false)
+        // Incremental drawing retains untouched rows of the previous image.
+        for i in 0..SIZE { pixels[i] = prior[i] }
         draw(mut source, mut pixels, data, mut table, tick, true)
         let changes: u64 = 0
         let tiles: u64 = 0

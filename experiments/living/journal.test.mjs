@@ -102,3 +102,12 @@ test('delivery frontier suppresses older replay and journal reset clears both st
   assert.deepEqual(reopened.snapshot.deliveries, []);
   assert.equal(storage.values.has(journalKey('reed-light')), false);
 });
+
+test('different sampling rates keep independent delivery frontiers',()=>{
+  const store=new Map()
+  const storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)}
+  openJournal('bay',storage,144).deliver([{id:'bell',tick:252}])
+  assert.equal(openJournal('bay',storage).count,0)
+  assert.equal(openJournal('bay',storage,144).throughTick,252)
+  assert.throws(()=>openJournal('bay',storage,0),/rate/)
+})
