@@ -81,6 +81,17 @@ vec3 harbour(vec2 p,vec3 under){
             c=mix(c,ink(0x592f35),mullion*.94);
             float edgeLight=max(1.-smoothstep(1.05,1.8,vx),1.-smoothstep(1.1,1.8,outer))*screen;
             c=mix(c,ink(0xe4a45f),edgeLight*.17);
+            // A pair of clipped sky glints sits on the washi surface, in
+            // front of both the reader and the timber grid. Their break keeps
+            // the diagonal from reading as another structural rail.
+            if(room==mod(row+1.,3.)){
+                float ray=1.-smoothstep(.20,.62,abs(q.y-(1.+.30*q.x)));
+                float left=smoothstep(-31.,-27.,q.x)*(1.-smoothstep(-3.,1.,q.x));
+                float right=smoothstep(2.,6.,q.x)*(1.-smoothstep(25.,29.,q.x));
+                vec3 reflectedSky=mix(ink(0x8eabb6),ink(0xffdf9f),dusk*(1.-.72*night));
+                float sheen=(.15+.12*(1.-overcast()))*(1.-.66*night);
+                c=mix(c,reflectedSky,ray*(left+right)*sheen);
+            }
         }
     }
     float haze=.07+fog*.67+rain*.14;

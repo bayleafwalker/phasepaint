@@ -123,6 +123,21 @@ const path=require('node:path')
     await p.selectOption('#detail',name)
     await shot(name)
   }
+  const glassProbe=await p.evaluate(t=>{
+    draw(t,camera(),[])
+    const [left,top,step]=camera(),gl=canvas.getContext('webgl2')
+    const sample=(qx,qy)=>{
+      const vx=1225.4+qx,vy=235.-qy-.087*qx
+      const wx=36400.+vx*32400./1774.,wy=1080.+vy*16200./887.
+      const x=Math.floor((wx-left)/step),y=Math.floor((wy-top)/step)
+      const rgba=new Uint8Array(4)
+      gl.readPixels(x,canvas.height-y-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+      return rgba
+    }
+    const qx=13.,qy=1.+.30*qx,a=sample(qx,qy),b=sample(qx,qy-2.)
+    return {delta:a.reduce((sum,value,i)=>sum+Math.abs(value-b[i]),0),a:[...a],b:[...b]}
+  },t)
+  assert(glassProbe.delta>4,'inhabited study glass reflection missing: '+JSON.stringify(glassProbe))
   if(!process.env.LEAN){
     for(const [name,x,y] of [['face',12720,22140],['reader',59090,5370],['grove',27400,15900],['rock',37200,13400]]){
       await p.evaluate(([x,y])=>focus(W/canvas.width,x,y),[x,y])
