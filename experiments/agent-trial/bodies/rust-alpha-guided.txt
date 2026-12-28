@@ -1,0 +1,15 @@
+for i in 0..keys.len() {
+    let slot = offsets[i] as usize;
+    let src = ramp[keys[i] as usize];
+    let dst = pixels[slot];
+    let mut out = dst & 0xff000000u32;
+    let mut shift = 0u32;
+    while shift < 24u32 {
+        let s = (src >> shift) & 0xffu32;
+        let d = (dst >> shift) & 0xffu32;
+        let c = (s * step + d * (255u32 - step) + 127u32) / 255u32;
+        out |= c << shift;
+        shift += 8u32;
+    }
+    pixels[slot] = out;
+}

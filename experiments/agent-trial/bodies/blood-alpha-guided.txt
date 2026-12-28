@@ -1,0 +1,18 @@
+```
+for i in 0..keys.len() {
+    let slot = offsets[i].to_u64()
+    let src = ramp[keys[i].to_u64()]
+    let dst = pixels[slot]
+    let sr = src & 0xffu32
+    let sg = (src >> 8u32) & 0xffu32
+    let sb = (src >> 16u32) & 0xffu32
+    let dr = dst & 0xffu32
+    let dg = (dst >> 8u32) & 0xffu32
+    let db = (dst >> 16u32) & 0xffu32
+    let r = (sr * step + dr * (255u32 - step) + 127u32) / 255u32
+    let g = (sg * step + dg * (255u32 - step) + 127u32) / 255u32
+    let b = (sb * step + db * (255u32 - step) + 127u32) / 255u32
+    let alpha = dst & 0xff000000u32
+    pixels[slot] = alpha | (b << 16u32) | (g << 8u32) | r
+}
+```

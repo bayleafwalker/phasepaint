@@ -16,12 +16,18 @@ commands={
     'rust':'rustc --target wasm32-unknown-unknown -C linker=wasm-ld -C opt-level=z -C panic=abort -C strip=symbols --crate-type cdylib grain.rs -o rust.wasm'
 }
 
-def run(name,edit=None):
+def unpack(lang,body):
+    first,_,rest=body.partition('\n')
+    if first in ('```','```'+lang) and rest.rstrip().endswith('\n```'):
+        return rest.rstrip()[:-3]
+    return body
+
+def run(name,edit=None,body=None):
     lang,task=name.split('-')[:2]
     header=scaffold(lang)[0]
-    body=Path('bodies',name+'.txt').read_text()
-    if body.startswith('```\n') and body.endswith('```\n'):
-        body=body[4:-4]
+    if body is None:
+        body=Path('bodies',name+'.txt').read_text()
+    body=unpack(lang,body)
     source=work/('src/grain.blood' if lang=='blood' else 'grain.rs')
     if edit is not None:
         # Distinct syntax even in a content-addressed compiler cache.

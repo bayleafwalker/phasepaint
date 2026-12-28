@@ -1,0 +1,4 @@
+interface:
+  display_name: "Refine Phasepaint motion"
+  short_description: "Animate and test layered pixel art without seams"
+  default_prompt: "Use $phasepaint-motion to refine the timing and crossings in my scene."

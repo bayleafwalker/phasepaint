@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paint a Phasepaint scene"
+  short_description: "Compose an indexed landscape for palette animation"
+  default_prompt: "Use $phasepaint-create to design and prepare a new animated landscape."

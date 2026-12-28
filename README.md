@@ -8,13 +8,17 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 ## Try it
 
+[Play The Passing Light](https://bayleafwalker.github.io/phasepaint/) · [Explore The Night Mail](https://bayleafwalker.github.io/phasepaint/experiments/giga/) · [Follow the train](https://bayleafwalker.github.io/phasepaint/experiments/giga/?tour=train) · [Watch the town](https://bayleafwalker.github.io/phasepaint/experiments/giga/?tour=town)
+
+The [panorama](experiments/giga/) draws a 68,800 × 28,800 world through a WebGL2 viewport. Press S for stats and optional ten-second stress runs. The [offscreen lab](experiments/limits/) compares CPU and GPU rendering of seeded static. On the lighthouse demo S or F3 shows draw FPS and timing. None of these counters measures physical scanout.
+
 On x86-64 Linux, from a Wayland session with Nix flakes enabled, run
 
 ```sh
 nix run github:bayleafwalker/phasepaint
 ```
 
-Space pauses, F11 toggles fullscreen and Escape quits. The native player opens a normal SDL3 window. Blood runs the clock, palette, motion and compositor from a bundled data pack. [Native build and checks](blood-native/README.md) cover the format and the optional QuickJS and Rust reference. Nothing runs in the background after you close it.
+Space pauses, F3 toggles stats, F11 toggles fullscreen and Escape quits. The native player opens a normal SDL3 window. Blood runs the clock, palette, motion and compositor from a bundled data pack. [Native build and checks](blood-native/README.md) cover the format and the optional QuickJS and Rust reference. Nothing runs in the background after you close it.
 
 For a browser preview, clone this repository and run the following in its root.
 
@@ -32,6 +36,8 @@ To embed the demo, serve the top-level HTML, JS, PNG and Wasm files together as 
 ```
 
 ## Author a scene
+
+Two installable agent skills cover [composing a scene](skills/phasepaint-create/SKILL.md) and [refining motion](skills/phasepaint-motion/SKILL.md). Copy the desired folder under `skills/` into your agent’s skills directory, preserving its name. For Codex use `~/.agents/skills/`. The [Blood authoring kit](experiments/agent-trial/) provides examples, diagnostic hints, a fast typecheck and guarded Wasm exercises.
 
 Start with [scene.js](scene.js). The grid is fixed at 1720 × 720, giving a 2 × 2 block per painted pixel on a 3440 × 1440 display. Use an opaque 256-colour plate. [The art brief](brief.md) includes the indexing recipe. Replace demo.png and regenerate the native pack with `node blood-native/pack.cjs`. The catalog and native executable expect the demo id.
 

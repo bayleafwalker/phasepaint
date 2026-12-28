@@ -1,0 +1,43 @@
+# The Night Mail
+
+A train passes through the mountains above a lantern fleet. Follow its carriage windows to see a cup being raised, a book opened and a traveller walking down the aisle. Jump to town for a look behind the curtains. The rigging and sailcloth pass in front of the harbour while their broken reflections start at each hull.
+
+Serve the repository root with `python3 -m http.server 8080 --bind 127.0.0.1` and [open the viewer](http://127.0.0.1:8080/experiments/giga/). It needs WebGL2 and a 3440 × 1440 drawing buffer.
+
+| Control | Action |
+| --- | --- |
+| Train · T | Follow the passengers at native scale. The camera rejoins the next inbound train when the carriage leaves the scene. |
+| Town · C | Look into the houses under the viaduct. |
+| Fit · Escape | Return to the panorama and stop any stress run. |
+| Click, wheel, drag | Toggle native detail, step through zoom levels or pan. Manual navigation releases tracking. |
+| Space | Pause or resume. Reduced motion starts paused. |
+| Stats · S | Show submitted fps, CPU submission time, sampled drawing cost, grid size and GPU load controls. |
+
+Link to `?tour=train` or `?tour=town` for direct entry. Append `&engine=rust` or `&engine=js` to change palette backends. Blood is the default.
+
+### Optional GPU stress
+
+Open Stats, select a load and press Start. The panorama mode averages eight time samples into each frame using hardware blending. Drifting static computes 32 random samples per pixel on a moving 3440 × 1440 window within a virtual 3,440,000 × 1,440,000 field. It visits only a strip of that 4.95-terapixel space.
+
+Runs can increase power draw and fan speed. They end after ten seconds, on a sampled draw exceeding 100 ms, on hiding the page or panel, or when stopped. Stop or Escape cancels early. The viewer restores the previous playback state. Timers can be delayed by a busy browser or driver. After graphics context loss, reload.
+
+CPU submit measures the time to issue WebGL commands. Draw + sync includes a one-pixel readback roughly every half second while Stats is open, including any queued GPU work. Submitted fps counts draws of complete frames, independent of display scanout.
+
+### Representation
+
+The shader evaluates a 68,800 × 28,800 world in integer pixel coordinates. Zooming in reveals native details. Fit takes one centre sample per 20 × 20 cell, so thin lines can alias. The full 1,981,440,000-pixel RGBA image would occupy 7,925,760,000 bytes. The drawing buffer uses 19,814,400 bytes before browser and driver overhead. HTML, viewer and shader occupy 27,206 bytes or 11,078 compressed with `cat index.html viewer.js plate.frag | gzip -9 | wc -c`, excluding the shared host and Wasm.
+
+A single Phasepaint patch updates 256 entries across sixteen independent palette rates. WebGL shades the geometry, figures, reflections and lighting. Each draw uploads 1 KiB of ink. The 240 Hz clock selects timestamps from a 24-second loop. It can skip ticks between browser animation callbacks.
+
+### Reproduce
+
+With the server running, use Node 24, the repository Playwright dependency, Chromium and a hardware-accelerated Wayland session. Set `CHROME` to the browser executable and optionally `ORIGIN` to a different server root. Run from this directory.
+
+```sh
+node bench.cjs
+node bench.cjs --stress
+```
+
+The benchmark tests navigation, all 5,761 palette states through wrap on Blood, Rust and JS, a 64 × 64 overlap at two origins across wrap, moving silhouettes, water, carriages and sail colour above and below the shoreline. The stress check cancels an eight-pass run and lets drifting static finish. For intentional failures use `--inject` for a bad tile pixel, `--cut-sail` for clipping or `--freeze` for stalled gestures. Use `--uncapped` to remove Chromium frame throttling for a separate experiment.
+
+On an RTX 3090 with Chromium 159 headless, ANGLE OpenGL and Blood, both fit and moving native views took **0.9 ms median and 1.2 ms p95** over 384 synchronized draws each after 32 warmups. None exceeded 6.94 ms. All 400 native tiles at tick 1920 took **349.5 ms** in total. Each draw used the same framebuffer and a one-pixel readback before reuse. The test samples each tile centre and saves no full panorama. The browser delivered 60.0 callbacks/s over 120 intervals. **144 Hz display presentation remains unverified.**

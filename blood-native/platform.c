@@ -111,10 +111,65 @@ void pp_close(void) {
     SDL_Quit();
 }
 
-uint32_t pp_present(const uint32_t *pixels, size_t n) {
+uint32_t pp_stats(void) {
+    const char *value = getenv("PP_STATS");
+    return value && SDL_strcmp(value, "1") == 0;
+}
+
+// Measure completed submission intervals, excluding the initial warmup frame.
+// The stats layer is drawn after the artwork upload, never into scene pixels.
+static struct {
+    uint64_t since, frames, draw, submit;
+    char line[96];
+} stats;
+
+static void sample(uint64_t start, uint64_t submitted, uint64_t end) {
+    if (!stats.since) {
+        stats.since = end;
+        return;
+    }
+    stats.frames++;
+    stats.draw += submitted - start;
+    stats.submit += end - submitted;
+    uint64_t elapsed = end - stats.since;
+    if (elapsed < 500000000) return;
+    double ms = 1e-6 / stats.frames;
+    snprintf(stats.line, sizeof(stats.line), "%.1f FPS   Draw %.2f ms   SDL %.2f ms",
+             stats.frames * 1e9 / elapsed, stats.draw * ms, stats.submit * ms);
+    stats.since = end;
+    stats.frames = stats.draw = stats.submit = 0;
+}
+
+static bool overlay(uint64_t tick, uint64_t hz) {
+    char text[144];
+    if (hz) {
+        snprintf(text, sizeof(text), "%s   Target %u Hz   Tick %03u",
+                 stats.line[0] ? stats.line : "Sampling...", (unsigned)hz, (unsigned)tick);
+    } else {
+        snprintf(text, sizeof(text), "Paused   Tick %03u", (unsigned)tick);
+    }
+    SDL_FRect box = {8, 8, 16 + 8 * SDL_strlen(text), 22};
+    SDL_FRect art;
+    if (!SDL_GetRenderLogicalPresentationRect(renderer, &art) || art.w <= 0) return false;
+    // Keep at least one display pixel per glyph pixel when the line fits.
+    float scale = SDL_min(1720.0f / (box.w + 16), SDL_max(2.0f, 1720.0f / art.w));
+    return SDL_SetRenderScale(renderer, scale, scale)
+        && SDL_SetRenderDrawColor(renderer, 12, 21, 33, 255)
+        && SDL_RenderFillRect(renderer, &box)
+        && SDL_SetRenderDrawColor(renderer, 206, 247, 225, 255)
+        && SDL_RenderDebugText(renderer, 16, 15, text)
+        && SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+        && SDL_SetRenderScale(renderer, 1, 1);
+}
+
+uint32_t pp_present(const uint32_t *pixels, size_t n, uint64_t start, uint64_t tick, uint64_t hz) {
+    uint64_t submitted = start ? SDL_GetTicksNS() : 0;
     if (n == 1720 * 720 && SDL_UpdateTexture(texture,NULL,pixels,1720*4)
         && SDL_RenderClear(renderer) && SDL_RenderTexture(renderer, texture, NULL, NULL)
-        && SDL_RenderPresent(renderer)) return 1;
+        && (!start || overlay(tick, hz)) && SDL_RenderPresent(renderer)) {
+        if (start && hz) sample(start, submitted, SDL_GetTicksNS());
+        return 1;
+    }
     fprintf(stderr, "SDL: %s\n", SDL_GetError());
     return 0;
 }
@@ -135,7 +190,9 @@ uint32_t pp_wait(int32_t timeout) {
     switch (e.type) {
     case SDL_EVENT_QUIT: case SDL_EVENT_WINDOW_CLOSE_REQUESTED: return 1;
     case SDL_EVENT_WINDOW_EXPOSED: case SDL_EVENT_WINDOW_SHOWN:
-    case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: return 6;
+    case SDL_EVENT_WINDOW_RESTORED: case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        SDL_zero(stats);
+        return 6;
     case SDL_EVENT_RENDER_DEVICE_RESET: case SDL_EVENT_RENDER_TARGETS_RESET:
         SDL_DestroyTexture(texture);
         return new_texture() ? 6 : 7;
@@ -144,7 +201,8 @@ uint32_t pp_wait(int32_t timeout) {
         if (e.key.repeat) return 0;
         switch (e.key.key) {
         case SDLK_ESCAPE: case SDLK_Q: return 1;
-        case SDLK_SPACE: return 2;
+        case SDLK_SPACE: SDL_zero(stats); return 2;
+        case SDLK_F3: SDL_zero(stats); return 8;
         case SDLK_LEFT: return 3;
         case SDLK_RIGHT: return 4;
         case SDLK_F11: case SDLK_F: return 5;

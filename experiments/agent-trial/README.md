@@ -1,5 +1,49 @@
 # A paired kernel-writing trial
 
+## Blood authoring kit
+
+Run from this directory. The offline commands use Python 3 and Blood 0.0.25. For the Wasm tests add wasm-ld and Node 24. Use a sandbox for generated code. The scripts share a scratch package under `.build/`, so run one command at a time.
+
+```sh
+python3 kit.py prompt wrap
+python3 kit.py check bodies/blood-wrap-guided.txt
+python3 kit.py test wrap bodies/blood-wrap-guided.txt
+python3 test_kit.py
+```
+
+Choose `wrap`, `alpha` or `validate`. The prompt includes the interface, an example, a short language guide and the task. Save the returned function body to a file or pipe it into `check` and `test`. A single outer Markdown fence, optionally tagged with the matching language, is removed. Both commands exit nonzero on failure.
+
+`check` runs the compiler's package typecheck without linking. Try `python3 kit.py check bodies/blood-wrap.txt` to see an expected failure. The original diagnostic points to line 6 in the generated wrapper. The kit identifies line 2 in the submitted body and explains that the index is already u64. It also recognises Rust-style casts and integer negation with `!` in the observed Blood diagnostics. Other diagnostics pass through. The hints depend on compiler wording.
+
+`test` builds an import-free release Wasm module and checks the chosen task against the same oracle as the trial. A wrong bit mask can typecheck successfully. The diagnostic regression suite injects that mistake and verifies that the output check rejects it.
+
+Here is a small example for the supplied slice wrapper. It guards a destination before writing the upper three bytes of a key. The loop counter is already u64, the stored offset is u32, and the mask is a typed literal.
+
+```blood
+for i in 0..keys.len() {
+    let slot = offsets[i].to_u64()
+    if slot >= pixels.len() { return }
+    let upper = keys[i] & 0xffffff00u32
+    pixels[slot] = upper
+}
+```
+
+This example can write earlier entries before returning. For an all-or-nothing contract, complete the validation pass before any writes.
+
+## Guided repeat
+
+Six fresh tool-free sessions received prompts from `python3 kit.py prompt TASK --lang LANGUAGE`, using the same model alias, resolved model, session options, task specifications and guarded tests as below. Both languages received corresponding index, mask and arithmetic examples. The typecheck helper was tested separately. The model never invoked it. The saved responses have the suffix `-guided.txt`.
+
+| First submission | Blood | Rust |
+| --- | ---: | ---: |
+| Original, with fence extraction | 1/3 | 3/3 |
+| Guided, with fence extraction | 3/3 | 3/3 |
+| Guided, strict code-only format | 2/3 | 2/3 |
+
+Blood alpha used an untagged fence and Rust validation used a Rust-tagged fence. The harness accepted these delimiters without modifying code. All six guided submissions passed without diagnostic retries. The guide targets the earlier mistakes and the tasks were repeated. One new sample per task cannot establish causation or predict performance on unseen work. The build timings below belong to the original trial.
+
+## Original trial
+
 One Claude Code 2.1.358 run per task and language, using the Haiku alias resolved to `claude-haiku-5-5`. Each call started a fresh session with no tools. The model supplied only a function body. The harness supplied both slice wrappers, the panic handler where needed and the build flags. This measures a narrow editing task with an example, leaving setup and project navigation untested.
 
 | Task | Cases | Blood attempts to pass | Rust attempts to pass | Blood median build (ms) | Rust median build (ms) |

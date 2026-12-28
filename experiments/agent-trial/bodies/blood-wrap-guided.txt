@@ -1,0 +1,9 @@
+let s = step % 16u32
+for i in 0..keys.len() {
+    let k = keys[i]
+    let bank = k & 0xfffffff0u32
+    let low = k & 0xfu32
+    let rot = (low + s) % 16u32
+    let idx = (bank + rot).to_u64()
+    pixels[offsets[i].to_u64()] = ramp[idx]
+}

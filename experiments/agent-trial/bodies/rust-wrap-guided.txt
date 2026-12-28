@@ -1,0 +1,6 @@
+for i in 0..keys.len() {
+    let key = keys[i];
+    let base = (key & 0xfffffff0u32) as usize;
+    let low = ((key & 0xfu32) + (step & 0xfu32)) & 0xfu32;
+    pixels[offsets[i] as usize] = ramp[base + low as usize];
+}

@@ -1,8 +1,14 @@
 # The native player
 
-Run `nix run .` from the checkout on x86-64 Linux under Wayland. Space pauses, F11 toggles fullscreen and Escape closes the window. The release build uses Blood 0.0.25, Clang and a small C bridge. The executable links SDL3, zlib and libc. Blood owns pack validation, the clock, the pixel renderer and input decisions. The bridge handles file and byte I/O, time and the SDL ABI. Closing the window ends the process.
+Run `nix run .` from the checkout on x86-64 Linux under Wayland. Space pauses, F3 toggles live statistics, F11 toggles fullscreen and Escape closes the window. The release build uses Blood 0.0.25, Clang and a small C bridge. The executable links SDL3, zlib and libc. Blood owns pack validation, the clock, the pixel renderer and input decisions. The bridge handles file and byte I/O, time and the SDL ABI. Closing the window ends the process.
 
 A checked-in pack lets the normal build and playback skip JavaScript, Node, QuickJS, Rust, Wasm and PNG decoding. The authoring tools still use JavaScript. After changing art or a score, run `npm ci`, then `node blood-native/pack.cjs` and stage the packs before building this Git flake. The recorder expects palette patches, optional full-width drift fields and ordered sprites. It cannot infer arbitrary Canvas operations. Compare the entire result before shipping.
+
+## Live statistics
+
+Press **F3** while playing or paused. To start with the overlay visible, run `PP_STATS=1 nix run .` or `PP_STATS=1 nix run . -- --stress demo 60 180`. The overlay is off by default. When off, the player skips the extra timing calls, formatting and text drawing.
+
+The first FPS measurement appears after about half a second of playback. FPS counts completed SDL submissions per second. Target shows the requested cadence. Draw measures average time spent composing the painting, and SDL measures average time to upload, draw the overlay and present. Both use elapsed milliseconds. The compositor may display fewer frames. Tick is the current pose, numbered 0–383. Pausing shows the held tick and clears the timing sample. F3 only affects the display. Dumps, comparisons and benchmarks use the original pixels.
 
 ## Frame contract
 
@@ -26,6 +32,13 @@ node assurance/paths.cjs
 out=$(nix build --no-link --print-out-paths)
 python3 blood-native/negative.py "$out/bin/phasepaint"
 bash blood-native/check.sh
+```
+
+With SDL3 and zlib development files available, test the overlay without opening a window. This uses synthetic timestamps, SDL key events and a software rendering surface.
+
+```sh
+cc -O2 blood-native/hud-test.c $(pkg-config --cflags --libs sdl3 zlib) -o /tmp/phasepaint-hud-test
+/tmp/phasepaint-hud-test
 ```
 
 The Python fixtures include a bad CRC and a displacement that only becomes invalid on the last tick. The shell check streams all frames through the independent reference host. The timings cover drawing only. The comparison shares the authored paths, so it cannot tell whether a crossing looks right.

@@ -1,0 +1,40 @@
+---
+name: phasepaint-motion
+description: Animate an existing pixel painting, refine palette cycles and reflections, repair clipping or deformation, and check loop seams and renderer parity in Phasepaint.
+---
+
+# Refine motion from a fixed reference
+
+Keep a reproducible baseline and a few protected samples. Look at the still at display size, then inspect the busiest crossing at the painted grid. Identify the owner of every visible edge there. Record a concrete defect or intended gesture before changing the score.
+
+## Choose movement by material
+
+- Light and ripening travel through painted clusters. Trace path distance from each source, including individual tips or kernels, and offset the palette phase along that distance. Preview the direction on adjacent ticks. If a band stops at an outline, inspect its selector, bank identity and material boundary before widening the mask.
+- Stalks, flags and hands need a joint. Move connected rigid parts together. Key the pull, hold, recoil and rest. Delay neighbouring clusters and taper near roots. Compare a rigid cutout, a few hand-authored poses and a light-only pass where a displacement field bends hard edges.
+- For flame or steam, release packets from persistent sources. Reuse earlier launches higher up, vary rise and lifetime and leave cool gaps. Use the same emission to light nearby surfaces. Protect the hearth. Review a strip of consecutive frames for detached tips or a breathing rectangular mask.
+- For a reflected light use its current world position and brightness, then project, shorten, interrupt and attenuate within the water mask. A separate ripple clock can break the image. Keep the source and reflection paired on seeks and wrap.
+- Compose distant layers through foreground occluders. Clip a reflection to water. A sail in front of a city must keep its full height above the waterline. Test a crossing at entry, maximum overlap and exit. Keep window figures behind mullions. Use stable world or object seeds so panning never changes the cast.
+
+## Apply the right contract
+
+In the [Phasepaint checkout](https://github.com/bayleafwalker/phasepaint), inspect `palette.js`, `scene.js` and the selected host before editing. The stock player uses non-overlapping half-open patch rectangles. Put multiple materials in one selector where they share bounds. A hit returns `[phase,material]`, a miss returns null. Budget at most 256 sixteen-entry banks per patch. Track unique source-colour and material pairs. Integer periods divide 384. Substeps run from 1 to 24.
+
+Render from immutable paint at the requested tick. Refresh the underlying patch when a moving overlay can uncover it during a held palette step. Sample displacement from the newly coloured image. Native drift needs a full-width region. Place a signal and its echo after the surface displacement when they must stay aligned. For native export pair the browser blend with an ordered `ctx.blend` command using the same immutable sprite. Arbitrary canvas paint can escape the recorder. Check the actual binary.
+
+For the procedural WebGL2 panorama, follow its own clock and shader contract. Reuse world-space functions for reflected geometry. Test at fit and at native detail, including tile overlaps, time wrap and moving cameras. Keep blocking GPU reads in tests or sparse diagnostics.
+
+## Compare and carry forward
+
+Compare synchronized crops at the same ticks. Inspect consecutive steps, a wider stride, wrap and nonsequential seeks. Pair a defect measure with a guard against erasing motion. For example, count abrupt changes in reflected light while tracking lit area and checking a moving source. Deliberately freeze, shift or clip the subject and confirm the test notices. Record the chosen approach and the visual tradeoff. Stop when further edits do not improve the identified defect without harming another constraint.
+
+For the stock checkout, run relevant checks from its root after installing dependencies.
+
+```sh
+node assurance/paths.cjs
+npm test
+node blood-native/pack.cjs --check
+```
+
+If a desired change makes a pack stale, regenerate with `node blood-native/pack.cjs` and verify again. Include the intended files in the Nix source before running `bash blood-native/check.sh`. See `blood-native/README.md` for contact sheets and the edge scanner. Browser parity cannot detect a mistake shared by all hosts. Report visual checks and tested limits separately.
+
+Provide pause, respect reduced motion, suspend hidden work and keep noisy stress patterns opt-in and bounded. Review [W3C motion controls](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html) and [flash thresholds](https://www.w3.org/WAI/WCAG22/Understanding/three-flashes-or-below-threshold.html) before shipping intense effects. Frame rate alone cannot establish flash safety.

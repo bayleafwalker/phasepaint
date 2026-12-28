@@ -8,7 +8,8 @@ extern service Platform {
     fn now() -> u64 = "pp_now";
     fn open_window() -> u32 = "pp_open";
     fn close_window() = "pp_close";
-    fn present(pixels: [u32]) -> u32 = "pp_present";
+    fn stats() -> u32 = "pp_stats";
+    fn present(pixels: [u32], start: u64, tick: u64, hz: u64) -> u32 = "pp_present";
     fn visible() -> u32 = "pp_visible";
     fn fullscreen() -> u32 = "pp_fullscreen";
     fn wait(ms: i32) -> u32 = "pp_wait";
@@ -234,6 +235,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     let began: u64 = 0
     let interval = 1000000000 / hz
     let paused = false
+    let stats = Platform.stats() != 0
     let due: u64 = 0
     let dirty = true
     let reload = true
@@ -251,7 +253,9 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
         }
         if visible && dirty {
             draw(mut source, mut pixels, data, table, tick)
-            if Platform.present(pixels) == 0 { return 1 }
+            let target: u64 = if paused { 0 } else { hz }
+            let start: u64 = if stats { now } else { 0 }
+            if Platform.present(pixels, start, tick, target) == 0 { return 1 }
             shown += 1
             if shown == 1 { began = Platform.now() }
             if shown == limit { break }
@@ -266,10 +270,19 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             else { ((due-remaining+999999)/1000000).to_i32() }
         let event = Platform.wait(timeout)
         if event == 1 { return 0 }
-        if event == 2 { paused = !paused; due = 0 }
+        if event == 2 {
+            paused = !paused
+            due = 0
+            if stats && paused { dirty = true }
+        }
         if event == 5 && Platform.fullscreen() == 0 { return 1 }
         if event == 6 { dirty = true; due = 0 }
         if event == 7 { return 1 }
+        if event == 8 {
+            stats = !stats
+            dirty = true
+            due = 0
+        }
     }
     if shown > 1 {
         let span = Platform.now() - began
@@ -283,6 +296,7 @@ priv fn scene_number(s: str) -> u32 {
 }
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
     std.sys.Stdio.eprintln("phasepaint [demo] | --frames N | --check | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --compare SCENE")
     2
 }

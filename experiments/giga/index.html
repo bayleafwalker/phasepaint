@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><base href="../../"><title>The Night Mail · Phasepaint</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#070c1e;color:#ffe4a8;font:16px Georgia,serif;overflow:hidden}
+canvas{display:block;width:min(100vw,238.888889dvh);height:auto;cursor:zoom-in;touch-action:none}
+body.zoom canvas{cursor:grab}
+body.zoom canvas:active{cursor:grabbing}
+#status{position:fixed;bottom:1rem;background:#070c1ecc;padding:.7rem 1rem;margin:0;text-align:center;pointer-events:none}
+aside{position:fixed;top:.8rem;right:.8rem;max-width:calc(100vw - 1.6rem);max-height:calc(100dvh - 1.6rem);overflow:auto;text-align:right;font:14px/1.5 system-ui,sans-serif}
+button,select{background:#0d1832eb;color:#ffdfa8;border:1px solid #ca9165a8;padding:.5rem .85rem;font:inherit;border-radius:.28rem;cursor:pointer}
+button:hover,button:focus,select:focus{border-color:#ffdea3;background:#30253c}
+button:disabled,select:disabled{opacity:.6;cursor:default}
+section{margin-top:.45rem;background:#070e20f2;padding:1.1rem;text-align:left;border-left:2px solid #d78958;max-width:23rem}
+h1{font:24px Georgia,serif;margin:0 0 .45rem}
+output{display:block;color:#ccdef4;white-space:pre-line;font:13px/1.75 ui-monospace,monospace;font-variant-numeric:tabular-nums}
+section p{font-size:13px;margin:.7rem 0;color:#e6c6ab}
+#run{margin:.5rem 0 0 .4rem;background:#ffd995;color:#12192c}
+nav{position:fixed;top:.8rem;left:.8rem;display:flex;gap:.32rem;font:14px/1.5 system-ui,sans-serif}
+nav button[aria-pressed=true]{background:#ffd995;color:#12192c}
+@media(max-width:480px){button{padding:.44rem .6rem}section{margin-top:.7rem}}
+</style>
+<canvas width="3440" height="1440" aria-label="A night train crosses a stone viaduct above a lantern fleet beneath the last sun."></canvas>
+<p id="status">Lighting the crossing…</p>
+<nav aria-label="Views">
+<button data-view="fit" title="Full view (Escape)">Fit</button>
+<button data-view="train" title="Follow the train (T)">Train</button>
+<button data-view="town" title="Watch the town (C)">Town</button>
+</nav>
+<aside>
+<button id="toggle" aria-controls="panel" aria-expanded="false" disabled>Stats · S</button>
+<section id="panel" hidden>
+<h1>The Night Mail</h1>
+<output id="metrics" aria-live="off"></output>
+<p id="note">Optional GPU load · 10 seconds max. May increase power and fan speed. Escape stops.</p>
+<select id="mode" aria-label="Stress mode">
+<option value="8">8 passes · panorama</option>
+<option value="1">5 Tpx · drifting static</option>
+</select><button id="run">Start</button>
+</section>
+</aside>
+<script src="wasm.js"></script>
+<script src="experiments/giga/viewer.js"></script>
+</html>

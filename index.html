@@ -9,10 +9,12 @@ body{margin:0;background:#0a0a18;display:grid;place-items:center;min-height:100d
 canvas{display:block;width:min(100vw,238.888889dvh);height:auto;image-rendering:pixelated}
 button{background:none;padding:0;border:0;cursor:pointer}
 button:focus-visible{outline:2px solid gold;outline-offset:-3px}
+#stats{position:fixed;top:.8rem;left:.8rem;margin:0;padding:.6rem .8rem;background:#090d1deb;color:#ffdc95;font:14px/1.6 monospace;white-space:pre-wrap;pointer-events:none}
 </style>
 <button aria-label="Pause animation" title="Play or pause">
 <canvas width="1720" height="720" role="img" aria-label="A cobalt lighthouse above jade surf at sunset"></canvas>
 </button>
+<output id="stats" hidden aria-live="off"></output>
 <script src="scenes.js"></script>
 <script src="player.js"></script>
 <script src="wasm.js"></script>

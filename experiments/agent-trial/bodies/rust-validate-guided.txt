@@ -1,0 +1,10 @@
+```rust
+for i in 0..keys.len() {
+    if keys[i] as usize >= ramp.len() || offsets[i] as usize >= pixels.len() {
+        return;
+    }
+}
+for i in 0..keys.len() {
+    pixels[offsets[i] as usize] = ramp[keys[i] as usize];
+}
+```
