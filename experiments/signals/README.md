@@ -48,7 +48,7 @@ RMSE is per channel on a 0–255 scale. Reduction measures the drop in mean squa
 
 The bar's arrival time varies across 172 columns. Two curves offer at most 32 distinct timings. Rotation helps appearance more than motion here, with change RMSE only improving from 18.375 to 17.815. Noise buys almost nothing. The cut is exact and still jumps 210 levels at wrap, reported as `wrap_mae`. A small reconstruction error says little about whether the result makes a good loop.
 
-The four-second FFmpeg example above with 16 curves gave RGB RMSE 38.958, change RMSE 14.658, 39.91% reduction against the still and an 84,499-byte pack. It passed the native movement and replay check. These synthetic controls establish representational limits. Natural footage and artist review remain untested.
+The four-second FFmpeg example above with 16 curves gave RGB RMSE 38.958, change RMSE 14.658, 39.91% reduction against the still and an 84,499-byte pack. It passed the native movement and replay check. These synthetic controls establish representational limits. The natural camera comparison below adds a separate clip. Artist review remains open.
 
 ## Choose a representation per region
 
@@ -86,3 +86,26 @@ The [32-frame control](check_adaptive.py) uses five original 32 × 32 regions. I
 Both settings used four curves per region. The smaller pack matched the native frame CRCs on Wasm and WebGL2 for all 384 ticks. Tests also cover 81 regions sharing a single clock and a deliberately corrupted expected pixel.
 
 Use 16 to 384 samples in multiples of 16, up to 32 million pixel samples, tiles of 8 to 256 pixels and up to 4096 regions. The 32-second score repeats the closest feasible integer number of loops. A 3.2-second clip sampled at 32 frames repeats ten times. The 12 Hz clock can introduce uneven holds. Complex selections can exceed the existing 64-track, 4096-path or 32 MiB decoded limits and fail explicitly. Tile edges can be conspicuous, particularly for objects crossing a boundary. Review the rendered loop before using it.
+
+## Natural camera comparison
+
+The first 3.2 seconds of [Tiny Water Fall-HD](https://commons.wikimedia.org/wiki/File:Tiny_Water_Fall-HD.ogv) by leeroy LIFEOFVIDS (CC0 / CC BY 3.0) provide a moving-water control. [camera.py](camera.py) converts the same 32 RGB samples at 10 fps into both formats. It checks every reconstructed source frame by native seek and runs the full native replay test. The adaptive compiler used the default penalty, 16 curves and tiles of 64 or 96 pixels respectively. The comparison uses single-threaded libx264rgb, medium preset and raw H.264, searching integer CRFs for a nearby byte count. Both errors use RGB units out of 255. Change error measures differences across the 31 consecutive transitions without wrap.
+
+| Grid | Representation | Bytes | RGB RMSE | Change RMSE |
+| --- | --- | ---: | ---: | ---: |
+| 320 × 180 | Phasepaint | 179,412 | 12.47 | 17.00 |
+| 320 × 180 | H.264 CRF 29 | 183,306 | 5.74 | 6.38 |
+| 640 × 360 | Phasepaint | 582,396 | 13.06 | 17.73 |
+| 640 × 360 | H.264 CRF 29 | 560,206 | 4.67 | 5.29 |
+
+For this clip H.264 kept substantially more detail at similar size. The smaller grid selected seven still and eight cycle regions, the larger twelve still and sixteen cycle regions. Neither selected a spatial trajectory. The repeating QFP2 score has a fixed 1720 × 720 canvas and a quantised 12 Hz clock. Errors exclude padding and cadence. No decoding time, energy or artistic preference follows from these numbers. One camera clip cannot establish codec performance in general.
+
+Reproduce from the repository root with NumPy and FFmpeg including libx264rgb. Measurements used FFmpeg 9.0.2. The source and outputs stay in scratch.
+
+```sh
+work=$(mktemp -d)
+curl -fLsS https://upload.wikimedia.org/wikipedia/commons/3/3d/Tiny_Water_Fall-HD.ogv -o "$work/source.ogv"
+echo "139dd598202a51685835b024644f2738760aa5dd8c556d3ce7da82fa6f47322c  $work/source.ogv" | sha256sum -c -
+player="$(nix build --no-link --print-out-paths)/bin/phasepaint"
+OPENBLAS_NUM_THREADS=2 python3 experiments/signals/camera.py "$work/source.ogv" "$work" "$player"
+```
