@@ -1,0 +1,8 @@
+```
+for i in 0..keys.len() {
+    let k = keys[i]
+    let low = ((k & 15u32) + (step & 15u32)) & 15u32
+    let sel = (k - (k & 15u32)) | low
+    pixels[offsets[i].to_u64()] = ramp[sel.to_u64()]
+}
+```

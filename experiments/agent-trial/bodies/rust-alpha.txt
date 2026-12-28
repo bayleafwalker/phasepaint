@@ -1,0 +1,10 @@
+let inv = 255u32 - step;
+for i in 0..keys.len() {
+    let s = ramp[keys[i] as usize];
+    let o = offsets[i] as usize;
+    let d = pixels[o];
+    let r = ((s & 0xFFu32) * step + (d & 0xFFu32) * inv + 127u32) / 255u32;
+    let g = (((s >> 8u32) & 0xFFu32) * step + ((d >> 8u32) & 0xFFu32) * inv + 127u32) / 255u32;
+    let b = (((s >> 16u32) & 0xFFu32) * step + ((d >> 16u32) & 0xFFu32) * inv + 127u32) / 255u32;
+    pixels[o] = (d & 0xFF00_0000u32) | (b << 16u32) | (g << 8u32) | r;
+}

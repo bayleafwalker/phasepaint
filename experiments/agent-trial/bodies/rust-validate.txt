@@ -1,0 +1,15 @@
+let n = keys.len();
+let mut i = 0usize;
+while i < n {
+    let k = keys[i] as usize;
+    let o = offsets[i] as usize;
+    if k >= ramp.len() || o >= pixels.len() {
+        return;
+    }
+    i += 1;
+}
+i = 0;
+while i < n {
+    pixels[offsets[i] as usize] = ramp[keys[i] as usize];
+    i += 1;
+}

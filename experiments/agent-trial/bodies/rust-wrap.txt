@@ -1,0 +1,7 @@
+for i in 0..keys.len() {
+    let k = keys[i];
+    let bank = k & !15u32;
+    let low = (k & 15u32).wrapping_add(step) & 15u32;
+    let sel = bank | low;
+    pixels[offsets[i] as usize] = ramp[sel as usize];
+}

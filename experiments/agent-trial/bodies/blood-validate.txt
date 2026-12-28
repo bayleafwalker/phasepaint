@@ -1,0 +1,11 @@
+let _ = step;
+let plen = pixels.len() as u64;
+let rlen = ramp.len() as u64;
+for i in 0..keys.len() {
+    if (offsets[i] as u64) >= plen || (keys[i] as u64) >= rlen {
+        return;
+    }
+}
+for i in 0..keys.len() {
+    pixels[offsets[i] as usize] = ramp[keys[i] as usize];
+}
