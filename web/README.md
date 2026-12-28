@@ -2,6 +2,8 @@
 
 [Open the player](https://bayleafwalker.github.io/phasepaint/web/?gpu). Open QFP reads a local gzip in the browser. The CPU path runs the native Blood compositor compiled for Wasm. JavaScript handles transport, scheduling and presentation. WebGL2 uses Blood-generated indices and colours for dense draws. Unsupported layers such as ordered sprites fall back to the CPU. The panorama has a separate procedural shader.
 
+The timing line starts with the active renderer. The switch button names the destination. The live counter averages main-thread time inside draw over roughly one second at 12 ticks per second. CPU includes Blood Wasm composition and Canvas2D submission. GPU includes palette updates and WebGL command submission. GPU execution can continue after the call returns. The benchmark below adds a synchronous readback on WebGL.
+
 ## The Passing Light at 1720 × 720
 
 | Work per tick | Median ms | p95 ms |

@@ -11,7 +11,7 @@ input{position:absolute;width:1px;height:1px;opacity:0}
 output{position:fixed;bottom:1rem;font:14px monospace;max-width:95vw}
 </style>
 <main></main>
-<nav><button id="play" disabled>Play</button><button id="swap" disabled>GPU</button>
+<nav><button id="play" disabled>Play</button><button id="swap" disabled>Switch renderer</button>
 <label>Open QFP<input type="file" accept=".gz,.qfp.gz"></label></nav>
 <output aria-live="off">Loading Blood…</output>
 <script src="runtime.js"></script>
@@ -53,10 +53,10 @@ async function load(file,accelerated){
     active?.gl?.getExtension('WEBGL_lose_context')?.loseContext()
     main.replaceChildren(c)
     source=await file;active=next;gpu=!!next.gl
-    swap.textContent=gpu?'CPU':'GPU'
+    swap.textContent=gpu?'Switch to CPU':'Switch to GPU'
     c.onwebglcontextlost=()=>{if(main.contains(c))load(source,false)}
     schedule()
-    if(accelerated&&!gpu)note.textContent='Using CPU for this pack or device'
+    if(accelerated&&!gpu)note.textContent='CPU · Blood Wasm · GPU unavailable for this pack or device'
   }catch(error){
     if(revision!==generation)return
     schedule()
