@@ -33,6 +33,21 @@ class Review(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'invalid box'):
             connected(self.rgb, [-1,0,10,10], [(1,1)], 60)
 
+    def test_proposal_does_not_absorb_large_matching_region(self):
+        rgb = np.zeros((H, W, 3), dtype=np.uint8)
+        rgb[20:40, 1420:1440] = 100
+        rgb[20:30, 1460:1470] = 100  # small disconnected pane island
+        rgb[80:280, 1500:1690] = 100  # large disconnected sky-like region
+        proposal = np.zeros((H, W), dtype=bool)
+        proposal[20:40, 1420:1440] = True
+        proposal[20:30, 1460:1470] = True
+        proposal[80:280, 1500:1615] = True  # majority of large region
+        mask = connected(rgb, (1400, 0, 1700, 300), [(1425, 25)], 60, proposal)
+        self.assertEqual(int(mask.sum()), 500)
+        self.assertTrue(mask[25, 1465])
+        self.assertFalse(mask[100, 1500])
+        self.assertFalse(connected(rgb, (1400, 0, 1700, 300), [], 60, proposal).any())
+
     def test_edit(self):
         with TemporaryDirectory() as tmp:
             file = Path(tmp)/'mask.png'

@@ -19,12 +19,13 @@ SIDE = 192
 
 
 def connected(rgb, box, points, tolerance, proposal=None):
-    """Four-connected seed fills. Snap proposals to whole colour components."""
+    """Four-connected seed fills with size-bounded proposal snapping."""
     l, t, r, b = box
     if not (0 <= l < r <= W and 0 <= t < b <= H and 0 <= tolerance <= 255):
         raise ValueError('invalid box or tolerance')
     crop = rgb[t:b, l:r].astype(np.int16)
     mask = np.zeros((H, W), bool)
+    seeded = []
     for x, y in points:
         if not (l <= x < r and t <= y < b):
             raise ValueError('point outside box')
@@ -32,13 +33,20 @@ def connected(rgb, box, points, tolerance, proposal=None):
         labels, _ = ndimage.label(near)
         seed = labels[y-t, x-l]
         selected = labels == seed
-        if proposal is not None:
-            # Include disconnected matching islands only with majority support.
-            hits = np.bincount(labels[proposal[t:b, l:r]], minlength=labels.max()+1)
-            extra = hits * 2 > np.bincount(labels.ravel())
-            extra[0] = False
-            selected |= extra[labels]
+        seeded.append((labels, seed, selected))
         mask[t:b, l:r] |= selected
+    if proposal is not None and seeded:
+        largest_seed = max(int(selected.sum()) for _, _, selected in seeded)
+        # A broad proposal can cover most of a huge background region. Keep
+        # disconnected snap additions comparable to the hand-seeded material.
+        max_component = max(2048, 4 * largest_seed)
+        for labels, seed, _ in seeded:
+            hits = np.bincount(labels[proposal[t:b, l:r]], minlength=labels.max()+1)
+            sizes = np.bincount(labels.ravel())
+            extra = (hits * 2 > sizes) & (sizes <= max_component)
+            extra[0] = False
+            extra[seed] = True
+            mask[t:b, l:r] |= extra[labels]
     return mask
 
 
