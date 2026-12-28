@@ -39,3 +39,32 @@ node web/compare.cjs --long experiments/longform/demo.qfp.gz
 The native controls encode pose numbers as colours, reject seven malformed packs and check a synthetic plate with 1,238,400 distinct RGB values. The lighthouse checks cover 4,288 edge addresses and 23,891 interior pixels. CPU and WebGL readbacks agreed on ticks 0–384, five distant seeks and the return to zero. Twelve native seeks agreed with the browser. The browser test requires a hardware renderer.
 
 On the workstation the medians of three 384-draw native runs were 2.76 ms for median composition and 3.70 ms for p95. One Chromium run measured 5.8 ms median for Wasm and Canvas submission and 0.2 ms for WebGL2 with one-pixel synchronization on an RTX 3090. The workloads and timing boundaries differ. None measures display scanout, energy or the relative cost of hardware video decoding.
+
+## Recover independent rhythms from a short local clip
+
+Use a local video you can reuse, with FFmpeg on PATH. The tool reads the visual stream only. It samples 12 seconds by default. Choose 36–1,152 ticks using `--ticks`. For a supported period there must be at least three repeats in the sample.
+
+```sh
+work=$(mktemp -d)
+python3 experiments/longform/recover.py input.mkv "$work/demo.qfp.gz"
+PP_PACK_DIR="$work" "$PLAYER"
+python3 experiments/longform/check_recover.py "$PLAYER"
+python3 experiments/longform/check_recover.py "$PLAYER" --inject  # fails at 155
+```
+
+For each of 172 × 72 cells the compiler uses a zero-padded real FFT to measure how closely the RGB trace agrees with itself after each candidate delay. It compares only the overlapping samples. It picks the shortest near-best delay from 2 to 384 ticks, then folds the trace by that delay. A slow fade passed the first test because adjacent samples were similar. Requiring the folded template to explain at least 95% of the observed variation rejected it. This is a conservative periodicity heuristic. It misses weak signals, noninteger periods and combinations whose shared cycle falls outside the sample.
+
+Equal RGB sequences share a dictionary entry. Each selected period gets independent tracks. Unexplained or over-budget cells hold their temporal mean. Playback expands each cell to a 10 × 10 square. This loses fine detail. The report lists period and coverage in cells, including how many were held. If nothing qualifies the compiler stops.
+
+On a synthetic FFV1 study with a sliding band, a blinking area and a changing light, the detector recovered 13, 17 and 31 ticks from 144 samples without period hints. Native playback matched seven withheld frames and four later computed poses exactly. The pack occupied 23,480 bytes. Noise, a constant field and a one-way ramp produced no cycles. This is a controlled test of periodic material. A natural camera clip remains a much harder problem, as the [waterfall comparison](../signals/#natural-camera-comparison) shows.
+
+## Cost of identical pixels
+
+Run `python3 experiments/longform/cost.py "$PLAYER"` with FFmpeg and libx264rgb. The control encodes 384 consecutive native frames as lossless RGB H.264 at 12 Hz with the medium preset. It verifies all 1,902,182,400 decoded RGBA bytes by stream length and SHA-256 before timing. Pass `--inject` to invert the decoded picture and force a mismatch. Passthrough timing prevents FFmpeg from adding output frames.
+
+| First 32 seconds of the light study | Stored bytes | Median process CPU seconds |
+| --- | ---: | ---: |
+| Phasepaint painting and score | 915,989 | 1.194 |
+| Lossless H.264 video | 15,152,920 | 2.493 |
+
+Three fresh processes per path, single-thread software video decoding, both writing RGBA to the null device. Times include loading, runtime startup and output conversion. They exclude authoring, encoding, audio, presentation and energy. These numbers compare a painting to video generated from that painting. The video covers just the opening 32 seconds. The score continues indefinitely at the same size. Results do not compare against a short video played on repeat, lossy streaming codecs or hardware decoding.

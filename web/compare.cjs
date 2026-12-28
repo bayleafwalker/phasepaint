@@ -6,6 +6,7 @@ const path=require('node:path')
 const {crc32}=require('node:zlib')
 const pack=path.resolve(process.argv.slice(2).find(a=>!a.startsWith('--'))||'blood-native/packs/demo.qfp.gz')
 const exe=process.env.PLAYER
+if(exe&&path.basename(pack)==='demo.qfp.gz')process.env.PP_PACK_DIR=path.dirname(pack)
 const longForm=process.argv.includes('--long')
 const late=longForm?[43200,1036799,1036800,2**32+97,2**48+31]:[]
 const inject=process.argv.includes('--inject')
