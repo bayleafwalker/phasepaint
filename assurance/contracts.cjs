@@ -54,3 +54,22 @@ for(const b of bad)assert.throws(()=>box.validate([b]),/Invalid|bounds/)
 assert.throws(()=>box.validate([p,p]),/overlap/)
 box.validate([p])
 console.log('invalid layouts rejected')
+
+// Compare both rounding stages with the division-based oracle, including
+// clipped edges. Every possible source alpha and opacity pair occurs.
+vm.runInNewContext(read('palette.js'),box)
+const src={width:258,height:1,data:new Uint8ClampedArray(258*4)}
+for(let i=0;i<256;i++)src.data.set([i,255-i,77,i],(i+1)*4)
+for(let opacity=0;opacity<=255;opacity++){
+  const dst={width:256,height:1,data:new Uint8ClampedArray(1024)}
+  for(let i=0;i<256;i++)dst.data.set([255-i,i,10,255],i*4)
+  box.blendAt(dst,src,-1,0,opacity)
+  for(let i=0;i<256;i++){
+    const k=Math.round(i*opacity/255)
+    for(const [channel,old] of [255-i,i,10].entries())
+      assert.equal(dst.data[i*4+channel],Math.round((src.data[(i+1)*4+channel]*k+old*(255-k))/255))
+    assert.equal(dst.data[i*4+3],255)
+  }
+}
+for(let n=0;n<=65025;n++)assert.equal(((n+128)*257)>>>16,Math.round(n/255))
+console.log('Rounded blend, alpha, opacity and clipping checks passed')

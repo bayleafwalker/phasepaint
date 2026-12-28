@@ -74,8 +74,11 @@ function blendAt(dst,src,x,y,opacity) {
     let i=4*(row*src.width+start), j=4*((row+y)*dst.width+x+start)
     for(let col=start;col<end;col++,i+=4,j+=4){
       if(!a[i+3])continue
-      const k=Math.floor((a[i+3]*opacity+127)/255)
-      for(let c=0;c<3;c++)b[j+c]=Math.floor((a[i+c]*k+b[j+c]*(255-k)+127)/255)
+      // For 0..65025, rounded division by 255 is exact with this fixed-point multiplier.
+      const k=((a[i+3]*opacity+128)*257)>>>16, q=255-k
+      b[j+0]=((a[i+0]*k+b[j+0]*q+128)*257)>>>16
+      b[j+1]=((a[i+1]*k+b[j+1]*q+128)*257)>>>16
+      b[j+2]=((a[i+2]*k+b[j+2]*q+128)*257)>>>16
     }
   }
 }
