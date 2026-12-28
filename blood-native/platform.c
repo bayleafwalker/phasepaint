@@ -11,6 +11,50 @@ static SDL_Texture *texture;
 static const char *names[] = {"demo"};
 static const char *titles[] = {"The Passing Light"};
 
+// QFP2 is a reversible transport filter. Blood still validates every
+// reconstructed QFP1 table. No block can allocate or seek outside the slab.
+static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
+    uint32_t table[256], planes[8192], header[2];
+    if (capacity < 2 || gzread(input, header, 8) != 8) return 0;
+    if (header[0] == 0x31504651) {
+        buffer[0] = header[0];
+        buffer[1] = header[1];
+        int bytes = gzread(input, buffer + 2, (unsigned)(4 * (capacity - 2)));
+        return bytes > 0 && bytes % 4 == 0 ? 2 + bytes / 4 : 0;
+    }
+    if (header[0] != 0x32504651 || header[1] > 2048) return 0;
+    uint32_t blocks = header[1];
+    size_t used = 0;
+    for (uint32_t b = 0; b < blocks; b++) {
+        if (gzread(input, header, 8) != 8) return 0;
+        uint32_t kind = header[0], n = header[1];
+        if (!n || n > capacity - used) return 0;
+        uint32_t *out = buffer + used;
+        if (kind == 0 || kind == 5) { // verbatim or sorted addresses
+            if (gzread(input, out, 4*n) != (int)(4*n)) return 0;
+            if (kind == 5) for (uint32_t i = 1; i < n; i++) {
+                if (!out[i] || out[i] > UINT32_MAX - out[i-1]) return 0;
+                out[i] += out[i-1];
+            }
+        } else if (kind == 1 || kind == 2) { // expand byte indices or 16-bit words backwards
+            if (kind == 1 && gzread(input, table, 1024) != 1024) return 0;
+            unsigned char *p = (unsigned char *)out;
+            if (gzread(input, p, kind*n) != (int)(kind*n)) return 0;
+            for (uint32_t i = n; i-- > 0;)
+                out[i] = kind == 1 ? table[p[i]] : p[2*i] + 256u*p[2*i+1];
+        } else if (kind == 3 || kind == 4) { // LIFT triples or sprite commands
+            if (n % kind || n / kind > 2048 || gzread(input, planes, 4*n) != (int)(4*n)) return 0;
+            uint32_t rows = n / kind;
+            for (uint32_t j = 0; j < kind; j++)
+                for (uint32_t i = 0; i < rows; i++) out[i*kind+j] = planes[j*rows+i];
+            // LIFT addresses may decrease between patches. Gaps are modulo 2^32.
+            if (kind == 3) for (uint32_t i = 3; i < n; i += 3) out[i] += out[i-3];
+        } else return 0;
+        used += n;
+    }
+    return used;
+}
+
 uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     if (scene >= 1 || capacity > 0x1000000) return 0;
     char path[4096];
@@ -21,14 +65,14 @@ uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
         return 0;
     gzFile input = gzopen(path, "rb");
     if (!input) { perror(path); return 0; }
-    int bytes = gzread(input, buffer, (unsigned)(4 * capacity));
-    // A positive gzread count and EOF can accompany a trailer CRC failure.
-    int status;
+    size_t words = read_words(input, buffer, capacity);
+    // Force the trailer read even when the last block filled its output exactly.
+    int end = gzgetc(input), status;
     gzerror(input, &status);
-    int ok = status == Z_OK && bytes > 0 && bytes % 4 == 0 && gzeof(input) && !gzdirect(input);
+    int ok = words && end == -1 && status == Z_OK && gzeof(input) && !gzdirect(input);
     if (gzclose(input) != Z_OK || !ok) return 0;
     if (window) SDL_SetWindowTitle(window, titles[scene]);
-    return (uint64_t)bytes / 4;
+    return words;
 }
 
 uint32_t pp_write(const uint32_t *p, size_t n) {

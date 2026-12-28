@@ -6,9 +6,9 @@ A checked-in pack lets the normal build and playback skip JavaScript, Node, Quic
 
 ## Frame contract
 
-Each gzip member contains little-endian 32-bit words. The QFP1 header describes the 1720 × 720 plate, 384 ticks, palette track count and sprite count. It precedes the opaque RGBA plate, sorted pixel addresses and bank keys per track, 16-colour banks, phase choices, straight-alpha sprites and one ordered command list per tick. An optional LIFT section stores a signed source offset per trajectory per tick and the destination row spans that use each trajectory. The loader bounds the uncompressed input below 32 MiB and checks indices and both extrema of each trajectory before rendering. CRC detects accidental damage. Only load trusted art.
+The decoded scene uses little-endian 32-bit words. The QFP1 header describes the 1720 × 720 plate, 384 ticks, palette track count and sprite count. It precedes the opaque RGBA plate, sorted pixel addresses and bank keys per track, 16-colour banks, phase choices, straight-alpha sprites and one ordered command list per tick. An optional LIFT section stores a signed source offset per trajectory per tick and the destination row spans that use each trajectory. The loader bounds the uncompressed input below 32 MiB and checks indices and both extrema of each trajectory before rendering. CRC detects accidental damage. Only load trusted art.
 
-1. Restore the original plate and scatter each current palette into its selected pixels.
+1. Load a working copy of the plate once per scene. Every tick overwrites the entire tracked set, then copies the result for composition.
 2. Where motion is defined, sample the newly coloured image into the destination using integer coordinates. The source stays frozen throughout this step. This keeps a moving highlight attached to its material.
 3. Draw clipped sprites in recorded order. Each takes the colour beneath it into account with integer source-over blending. The art author owns occlusion masks and the order of crossings.
 4. Present once. When hidden or paused the loop waits for an event. Late frames slow playback.
@@ -41,3 +41,11 @@ node assurance/inspect.cjs "$out/bin/phasepaint" demo 230 385 370 220 12 74 2 2 
 The sheet arguments are scene, left, top, width, height, first tick, stride, columns and rows. Use stride one for flicker and a longer stride for colour progression. The motion scanner compares every horizontal and vertical pair across every transition, including the wrap. It reports isolated one-tick returns, the longest abrupt line in the luminance change and the ratio of wrap energy to mean transition energy. A frozen loop, a line of 96 or more samples, a wrap above four times the mean or a malformed stream fails. Add `--inject-fault` to the scanner to insert a one-frame stripe. Long straight objects can also trigger it. Inspect the reported location before changing the art.
 
 The complementary paths test compares every distinct pair of adjacent drift schedules. A two-pixel jump between neighbours fails even for identical source colours. Sprites and palette-only motion require their own visual checks.
+
+## Throughput and storage
+
+Run `--bench demo` for one headless loop after 16 warmup frames. The native and reference executables report load and 384 draw times in nanoseconds. Compare labels with `python3 assurance/load.py Blood="$out/bin/phasepaint"`. Wall time, CPU seconds and peak resident memory cover the entire child process. The per-frame times exclude texture upload and presentation.
+
+Run `--stress demo 144 576` to submit 576 successive poses in a Wayland window at a requested 144 per second. It intentionally speeds up the painting. The ordinary player keeps its twelve-tick clock. The elapsed time between the first and last SDL presents measures submission cadence. The compositor can display fewer distinct frames.
+
+New packs use QFP2, a reversible filter around the QFP1 layout described above. An indexed plate, sorted address gaps, short palette keys and transposed command and motion columns reduce repeated bytes before gzip. The loader accepts either format and validates the expanded words. Update older players before sharing new packs. The encoder rejects direct canvas writes that cannot be recorded. A new overlay must provide a sprite command and a browser blend with the same clipping and draw order.

@@ -116,7 +116,7 @@ function drift(ctx,rect,choose,trajectory) {
       last=k
     }
   }
-  ctx.recordDrift?.(rect,curves,spans)
+  ctx.recordDrift?.(rect,curves,spans,base)
   const target=new Uint32Array(base.data.buffer)
   return (image,t)=>{
     const source=new Uint32Array(image.data.buffer,image.data.byteOffset,image.data.byteLength/4)

@@ -399,6 +399,21 @@ int main(int argc, char **argv) {
     script(ART_DIR "scene.js");
     script(ART_DIR "host.js");
     if (argc == 2 && !strcmp(argv[1], "--check")) check();
+    else if (argc == 3 && !strcmp(argv[1], "--bench")) {
+        Uint64 start = SDL_GetTicksNS(), times[PERIOD];
+        select_scene(argv[2], 0);
+        Uint64 load = SDL_GetTicksNS() - start;
+        for (int i = 0; i < 16; ++i) { draw(i); changed = 0; }
+        for (int i = 0; i < PERIOD; ++i) {
+            start = SDL_GetTicksNS();
+            draw(i);
+            times[i] = SDL_GetTicksNS() - start;
+            changed = 0;
+        }
+        fprintf(stderr, "load %llu\n", (unsigned long long)load);
+        for (int i = 0; i < PERIOD; ++i)
+            fprintf(stderr, "draw %llu\n", (unsigned long long)times[i]);
+    }
     else if (argc == 3 && !strcmp(argv[1], "--compare")) compare_loop(argv[2]);
     else if (argc == 4 && !strcmp(argv[1], "--dump")) {
         int tick = number(argv[3], 0, PERIOD - 1);
@@ -408,7 +423,7 @@ int main(int argc, char **argv) {
     } else if (argc == 3 && !strcmp(argv[1], "--frames")) play(NULL, number(argv[2], 1, 1000000));
     else if (argc == 1 || (argc == 2 && argv[1][0] != '-')) play(argv[1], 0);
     else {
-        puts("phasepaint [scene] | --frames N | --check | --compare SCENE | --dump SCENE TICK\n"
+        puts("phasepaint [scene] | --frames N | --check | --bench SCENE | --compare SCENE | --dump SCENE TICK\n"
              "Left/Right switch, Space pauses, F11 toggles fullscreen, Esc exits.");
         if (argc != 2 || strcmp(argv[1], "--help")) return EXIT_FAILURE;
     }

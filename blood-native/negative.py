@@ -24,11 +24,50 @@ END = words(0) * (N - 1)
 VALID = HEADER + BASE + PATCH + SPRITE + COMMAND + END
 
 
+def raw(data):
+    return words(0, len(data)//4) + data
+
+
+# Exercise every transport filter with the same visible result as VALID.
+# The second command clips completely. Both LIFT spans use a zero offset.
+BLOCKS = [
+    raw(HEADER),
+    words(1, W*H) + bytes(1020) + words(0xFF000000) + b"\xff" * (W*H),
+    raw(PATCH[:12]),
+    words(5, 1, 0),
+    words(2, 1) + struct.pack("<H", 15),
+    raw(PATCH[20:] + SPRITE + words(2)),
+    words(4, 8, 0, 0, W-1, W, H-1, 0, 255, 255),
+    raw(END + words(0x5446494C, 1, 2) + bytes(4*N)),
+    words(3, 6, 0, W*H-1, 1, 1, 0, 0),
+]
+COMPACT = words(0x32504651, len(BLOCKS)) + b"".join(BLOCKS)
+
+
 def changed(pos, *values):
     return VALID[:pos] + words(*values) + VALID[pos + len(values) * 4:]
 
 
 def cases():
+    yield "excess blocks", words(0x32504651, 2049) + b"".join(BLOCKS)
+    yield "truncated column", COMPACT[:-1]
+    yield "transport trailing byte", COMPACT + b"X"
+    yield "transport trailing words", COMPACT + words(0)
+    # A complete valid stream must not mask an invalid final block.
+    prefix = words(0x32504651, len(BLOCKS)+1) + COMPACT[8:]
+    for label, tail in [
+        ("missing block", b""), ("empty block", words(0, 0)),
+        ("unknown filter", words(6, 1, 0)),
+        ("decoded capacity", words(1, 8388608)),
+        ("truncated table", words(1, 1) + bytes(1023)),
+        ("truncated indices", words(1, 3) + bytes(1026)),
+        ("truncated keys", words(2, 1) + b"X"),
+        ("short triple", words(3, 2, 0, 0)),
+        ("oversized column", words(4, 8196) + bytes(4*8196)),
+        ("repeated addresses", words(5, 2, 1, 0)),
+        ("overflowing address", words(5, 2, 0xFFFFFFFF, 1)),
+    ]:
+        yield label, prefix + tail
     patch = len(HEADER) + len(BASE)
     sprite = patch + len(PATCH)
     command = sprite + len(SPRITE)
@@ -92,12 +131,17 @@ def main(binary):
         got = run("valid control", 0, "--dump", "demo", "0")
         if got != words(0) + BASE[4:-4] + words(0xFF123456):
             raise AssertionError("incorrect palette wrap or clipped sprite")
+        path.write_bytes(gzip.compress(COMPACT, compresslevel=1))
+        if run("QFP2 control", 0, "--dump", "demo", "0") != got:
+            raise AssertionError("QFP2 changed the frame")
         run("invalid scene", 2, "--dump", "lost", "0")
         run("missing id", 2, "--dump")
         for tick in ["-1", "384", "bogus", "18446744073709551616"]:
             run("invalid tick " + tick, 2, "--dump", "demo", tick)
         for limit in ["0", "1000001", "bogus"]:
             run("invalid limit " + limit, 2, "--frames", limit)
+        for args in [("lost","144","2"),("demo","0","2"),("demo","1001","2"),("demo","144","1")]:
+            run("invalid stress", 2, "--stress", *args)
         run("early EOF", 1, "--compare", "demo", message=b"Reference mismatch at tick 0")
         for label, blob in cases():
             path.write_bytes(gzip.compress(blob, compresslevel=1))
