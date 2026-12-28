@@ -49,6 +49,8 @@ Each source colour and material pair gets a sixteen-entry bank. Six substeps pro
 
 The demo uses `drift` to sample moving water after palette cycling. Give it a full-width patch rectangle, a selector returning a trajectory key or null, and a function returning integer source offsets for a key and tick. Apply it to the image returned by the patch before drawing sprites. Run `node assurance/paths.cjs` to check adjacent motion.
 
+To replace pre-painted light under a moving layer, return `[phase, material, 0]` and define the replacement colour using only phase and material. This shares one bank across all the source colours of that material. Without the third value each source colour keeps its own bank.
+
 The score is trusted application code. Keep the scene scripts in the build. Do not accept scripts from visitors. There is deliberately no general scene editor, networked asset loader or game simulation.
 
 ## Reproduce the checks

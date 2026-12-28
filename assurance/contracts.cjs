@@ -73,3 +73,23 @@ for(let opacity=0;opacity<=255;opacity++){
 }
 for(let n=0;n<=65025;n++)assert.equal(((n+128)*257)>>>16,Math.round(n/255))
 console.log('Rounded blend, alpha, opacity and clipping checks passed')
+
+// A replacement ink can erase baked-in light without spending a palette
+// bank for every source colour. Different materials still get separate banks.
+function replacement(source){
+  const host={Uint8ClampedArray,Uint32Array}
+  vm.runInNewContext(source,host)
+  let ramps
+  host.validate=ps=>{ramps=ps[0].buffers[3].length}
+  host.bind=()=>{}
+  const colors=new Uint8ClampedArray([65,1,2,255,90,3,4,255,65,1,2,255])
+  const surface={getImageData:()=>({data:colors,width:3,height:1}),putImageData(){}}
+  host.score=(ctx,id,patch)=>patch([0,0,3,1],16,x=>[0,x===2?2:1,0],
+    (r,g,b,p,k)=>[k,30,40])
+  host.compile(surface,'sample',{})(0)
+  assert.equal(ramps,32)
+  assert.deepEqual([...colors],[1,30,40,255,1,30,40,255,2,30,40,255])
+}
+const paletteSource=read('palette.js')
+assert.throws(()=>replacement(paletteSource.replace('hit[2]??','')),assert.AssertionError)
+replacement(paletteSource)

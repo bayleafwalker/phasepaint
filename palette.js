@@ -26,7 +26,9 @@ function compile(ctx,id,engine) {
       const hit=select(x+i%w,y+Math.floor(i/w),r,g,b)
       if(!hit)continue
       const [phase,amount]=hit
-      const key=pixels[i]*256+amount
+      // A selector may replace several source colours with one canonical
+      // ink. Its colour function must then ignore the old RGB values.
+      const key=(hit[2]??pixels[i])*256+amount
       if(!banks.has(key)){
         banks.set(key,colors[0].length)
         for(let j=0;j<16;j++)for(let f=0;f<substeps;f++){
