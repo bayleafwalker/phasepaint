@@ -33,8 +33,9 @@ def decode(path, seconds):
 
 def dictionary(curves, phases):
     # Consecutive rows are alternative starting positions on the same curve.
-    times = (np.arange(T) + np.arange(phases)[:, None]*STRIDE) % T
-    return curves[:, times].reshape(-1, T, 3)
+    ticks = curves.shape[1]
+    times = (np.arange(ticks) + np.arange(phases)[:, None]*(ticks//16)) % ticks
+    return curves[:, times].reshape(-1, ticks, 3)
 
 
 def assign(traces, choices):
@@ -43,7 +44,7 @@ def assign(traces, choices):
     penalty = (c*c).sum(axis=1)/2
     indices = np.empty(len(traces), dtype=np.int32)
     for i in range(0, len(traces), 512):
-        batch = traces[i:i+512].reshape(-1, 3*T).astype(np.float64)
+        batch = traces[i:i+512].reshape(-1, c.shape[1]).astype(np.float64)
         indices[i:i+512] = (batch @ c.T - penalty).argmax(axis=1)
     return indices
 
@@ -66,7 +67,8 @@ def train(traces, budget, phases):
     for _ in range(6):
         keys = assign(sample, dictionary(curves, phases))
         groups, offsets = np.divmod(keys, phases)
-        times = (np.arange(T) - offsets[:, None]*STRIDE) % T
+        ticks = traces.shape[1]
+        times = (np.arange(ticks) - offsets[:, None]*(ticks//16)) % ticks
         aligned = sample[np.arange(len(sample))[:, None], times]
         updated = curves.copy()
         for i in np.unique(groups):

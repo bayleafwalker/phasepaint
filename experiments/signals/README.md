@@ -49,3 +49,40 @@ RMSE is per channel on a 0–255 scale. Reduction measures the drop in mean squa
 The bar's arrival time varies across 172 columns. Two curves offer at most 32 distinct timings. Rotation helps appearance more than motion here, with change RMSE only improving from 18.375 to 17.815. Noise buys almost nothing. The cut is exact and still jumps 210 levels at wrap, reported as `wrap_mae`. A small reconstruction error says little about whether the result makes a good loop.
 
 The four-second FFmpeg example above with 16 curves gave RGB RMSE 38.958, change RMSE 14.658, 39.91% reduction against the still and an 84,499-byte pack. It passed the native movement and replay check. These synthetic controls establish representational limits. Natural footage and artist review remain untested.
+
+## Choose a representation per region
+
+[Adaptive compiler](adaptive.py) keeps the source grid centred on the 1720 × 720 plate. Use NumPy, FFmpeg and ffprobe with a local clip you can reuse. Choose fresh output paths. From the repository root run
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+work=$(mktemp -d)
+player="$(nix build --no-link --print-out-paths)/bin/phasepaint"
+python3 experiments/signals/check_adaptive.py --player "$player"
+python3 experiments/signals/adaptive.py "$clip" "$work/demo.qfp.gz" \
+  --seconds 3.2 --frames 32 --tile 64 --curves 16 --penalty 1 \
+  --raw "$work/reconstruction.rgb" --player "$player"
+```
+
+Set `clip` to the input path. FFmpeg samples the first requested interval at a constant rate without audio or rotation metadata. The optional raw output is RGB24 at the source dimensions before clock remapping. The optional player check compares each distinct source time against a full native frame including padding. JSON reports regional decisions, actual packed size, RGB RMSE and RMSE of successive RGB changes including wrap.
+
+For each square tile and its clipped edges the candidates are
+
+- **Still** uses a rounded temporal mean.
+- **Exact** stores each distinct changing RGB history once, packing independent columns into palette banks. This option is available when the dictionary fits the region budget.
+- **Cycle** learns curves with 16 starting phases. The curve count is bounded by --curves and the available track capacity.
+- **Rank2** projects centred RGB histories onto two principal components, quantises their coordinates into at most twice the curve budget and bakes the resulting histories into palette tables.
+- **Motion** finds integer circular translations by FFT correlation. It splits wrapped samples into bounded LIFT spans within the region. Highly fragmented paths are skipped.
+
+Each candidate pays RGB mean squared error plus one quarter of change mean squared error, plus --penalty times estimated compressed bytes per tile pixel. Local DEFLATE estimates omit shared headers, expanded clocks and interactions across tiles. Increasing the penalty favours smaller local descriptions. Actual total size can change differently. The winning tiles share tracks when their clocks and palette capacities permit. No new playback operations are needed.
+
+The [32-frame control](check_adaptive.py) uses five original 32 × 32 regions. Its still pattern, three exact histories, phase pattern and translated texture reconstructed exactly at both settings. Only the changing light varied.
+
+| Penalty | Light method | Whole pack bytes | RGB RMSE | Change RMSE |
+| ---: | --- | ---: | ---: | ---: |
+| 1 | Exact | 50,286 | 0 | 0 |
+| 5 | Rank2 | 15,016 | 3.866 | 1.154 |
+
+Both settings used four curves per region. The smaller pack matched the native frame CRCs on Wasm and WebGL2 for all 384 ticks. Tests also cover 81 regions sharing a single clock and a deliberately corrupted expected pixel.
+
+Use 16 to 384 samples in multiples of 16, up to 32 million pixel samples, tiles of 8 to 256 pixels and up to 4096 regions. The 32-second score repeats the closest feasible integer number of loops. A 3.2-second clip sampled at 32 frames repeats ten times. The 12 Hz clock can introduce uneven holds. Complex selections can exceed the existing 64-track, 4096-path or 32 MiB decoded limits and fail explicitly. Tile edges can be conspicuous, particularly for objects crossing a boundary. Review the rendered loop before using it.
