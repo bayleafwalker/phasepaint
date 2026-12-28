@@ -24,10 +24,33 @@ node engine/living-bridge.mjs experiments/living/collection.living --exact --hz 
 PP_PACK_DIR="$folder/packs" nix run .#blood
 ```
 
+## Compile a living scene directly in Blood
+
+The [native compiler](../../../blood-native/life/) reads v2 JSON or a
+verified collection on standard input and emits a gzip-compressed LFB1
+program. No Node installation or build-time JavaScript is needed. Try its
+[Reed Light](programs/reed-light.qfp.gz) and [North Mole](programs/north-mole.qfp.gz)
+programs with the current native player.
+
+```sh
+player="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+export PP_PACK_DIR="$(mktemp -d)"
+"$player" --compile 144 north-mole < experiments/living/collection.living > "$PP_PACK_DIR/demo.qfp.gz"
+"$player" --compile 144 < experiments/living/scene.json > "$PP_PACK_DIR/reed-light.qfp.gz"
+"$player" --events demo 288
+"$player"
+```
+
+The first examples above use the earlier LF01 palette format. The newer
+LFB1 programs store independent layers and support much longer overlapping
+motions. The [wallpaper and dashboard](../../applications/hosts/) read
+the same LFB1 file as Wayland. The editor remains a separate authoring
+surface and can open the original editable collection.
+
 ## What runs in Blood
 
-The native player and the 3,231-byte Wasm module share the same integer
-phase and pose functions. The browser prepares each layer's held masks once
+The native player and the 8,417-byte Wasm module share integer phase and
+pose functions, the LFB1 validator, the event predicate and the span painter. The browser prepares each layer's held masks once
 as runs of opaque ink. Blood chooses a pose per layer and paints the runs
 in order. Adjacent runs can overlap across layers. Solo mode clears the
 other layers. Rebuilding masks, drawing the onion overlay, scheduling
@@ -40,8 +63,8 @@ sample numbers from different grids separate.
 The browser falls back to scalar drawing above four million layer-pose pixels
 or 500,000 runs. It can also use BigInt clocks when Wasm is unavailable.
 The shared kernel is extracted from the native source by `build.sh`. Its
-markers are checked before compilation. The span interpreter is specific to
-the browser. Native playback uses the existing Blood palette and damage paths.
+markers are checked before compilation. The editor also has a browser-specific mask interpreter.
+Native LF01 playback uses the existing Blood palette and damage paths.
 
 ## LF01 pack extension
 

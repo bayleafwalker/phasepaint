@@ -1,5 +1,7 @@
 # Reed Light and North Mole
 
+[Native Blood compiler](../../blood-native/life/) · [Independent clocks in two hosts](../applications/hosts/)
+
 [Open the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Download both paintings](collection.living) · [Roadmap](../../ROADMAP.md)
 
 Both paintings use named phases. The original Reed Light is preserved in

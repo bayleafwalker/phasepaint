@@ -19,8 +19,8 @@ let
   };
   cc = pkgs.writeShellScript "blood-cc" ''
     exec ${pkgs.clang}/bin/clang \
-      -isystem ${pkgs.sdl3.dev}/include -isystem ${pkgs.zlib.dev}/include \
-      -L${pkgs.lib.getLib pkgs.sdl3}/lib -L${pkgs.lib.getLib pkgs.zlib}/lib \
+      -isystem ${pkgs.sdl3.dev}/include -isystem ${pkgs.zlib.dev}/include -isystem ${pkgs.openssl.dev}/include \
+      -L${pkgs.lib.getLib pkgs.sdl3}/lib -L${pkgs.lib.getLib pkgs.zlib}/lib -L${pkgs.lib.getLib pkgs.openssl}/lib \
       -Wno-unused-command-line-argument "$@"
   '';
 in pkgs.stdenv.mkDerivation {
@@ -29,14 +29,16 @@ in pkgs.stdenv.mkDerivation {
   version = "0.1.0";
   src = pkgs.lib.fileset.toSource {
     root = ./.;
-    fileset = pkgs.lib.fileset.unions [ ./src ./package.blood ./platform.c ./packs ];
+    fileset = pkgs.lib.fileset.unions [ ./src ./life ./package.blood ./platform.c ./packs ];
   };
   nativeBuildInputs = [ compiler pkgs.clang ];
-  buildInputs = [ pkgs.sdl3 pkgs.zlib ];
+  buildInputs = [ pkgs.sdl3 pkgs.zlib pkgs.openssl ];
   BLOOD_CC = cc;
   buildPhase = ''
     export HOME="$TMPDIR"
     export XDG_CACHE_HOME="$TMPDIR/cache"
+    cat life/*.blood >> src/phasepaint.blood
+    mv life "$TMPDIR/life-parts"
     blood build --release -o phasepaint
   '';
   installPhase = ''

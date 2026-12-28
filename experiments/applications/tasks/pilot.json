@@ -1,0 +1,487 @@
+[
+  {
+    "entry": "A",
+    "passed": 3,
+    "attempts": 10,
+    "passRate": 0.3,
+    "results": [
+      {
+        "id": "east",
+        "pass": false,
+        "checks": {},
+        "points": 0,
+        "error": "Invalid JSON"
+      },
+      {
+        "id": "west",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "87b619833ff667b81037cf54569a12f174d3cf8dab0ffee7c68ffa3f336707ca",
+        "packBytes": 5814,
+        "native": 64
+      },
+      {
+        "id": "rise",
+        "pass": false,
+        "checks": {},
+        "points": 0,
+        "error": "Keep the supplied harbour"
+      },
+      {
+        "id": "drift",
+        "pass": false,
+        "checks": {},
+        "points": 0,
+        "error": "Invalid JSON"
+      },
+      {
+        "id": "rest",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "a80b521e06bad0d293d270c7240632313a7d75f68e6f3eec98c09606bd3e3fbd",
+        "packBytes": 5782,
+        "native": 64
+      },
+      {
+        "id": "return",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "f736a17d47c4d07cc85f42dfb72b2a45a2c4be43767c69f9c918a988a28c7d87",
+        "packBytes": 5789,
+        "native": 64
+      },
+      {
+        "id": "orbit",
+        "pass": false,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": false,
+          "pixels": false,
+          "events": true,
+          "compiles": true
+        },
+        "points": 5,
+        "firstMismatch": {
+          "tide": 2,
+          "watch": 0
+        },
+        "framesSha256": "efbe6f75633813c68dd4963ab049b4bf9cd3d26ee0f3e4a96b5fdbbca458da44",
+        "packBytes": 5892
+      },
+      {
+        "id": "cutout",
+        "pass": false,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": false,
+          "pixels": false,
+          "events": true,
+          "compiles": true
+        },
+        "points": 5,
+        "firstMismatch": {
+          "tide": 0,
+          "watch": 0
+        },
+        "framesSha256": "b9ba112dcac55bd733eff253aeb0af989a7c111c1bf73eb02d311023ab01d4b2",
+        "packBytes": 5823
+      },
+      {
+        "id": "watch",
+        "pass": false,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": false,
+          "pixels": false,
+          "events": true,
+          "compiles": true
+        },
+        "points": 5,
+        "firstMismatch": {
+          "tide": 0,
+          "watch": 1
+        },
+        "framesSha256": "c9236db6d0e5e4db09523e07f248bd488a2a7ff81b12c97aed8642a637851237",
+        "packBytes": 5795
+      },
+      {
+        "id": "crossing",
+        "pass": false,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": false,
+          "pixels": false,
+          "events": true,
+          "compiles": true
+        },
+        "points": 5,
+        "firstMismatch": {
+          "tide": 4,
+          "watch": 0
+        },
+        "framesSha256": "b2c8b3a13c0dac2f5fec5adc862cdf995b130cc6ed0491375a3e2a7c084f804c",
+        "packBytes": 5907
+      }
+    ]
+  },
+  {
+    "entry": "B",
+    "passed": 9,
+    "attempts": 10,
+    "passRate": 0.9,
+    "results": [
+      {
+        "id": "east",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "2e19d4398dab124e296acf6b25dd92bc412cb8d2bb759a4f1e1cb1dee188279b",
+        "packBytes": 5842,
+        "native": 64
+      },
+      {
+        "id": "west",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "988fbf2fafa9da3a5e7d401066a04513a12a3ec29128443eb53082c54cb4a050",
+        "packBytes": 5814,
+        "native": 64
+      },
+      {
+        "id": "rise",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "f39ebd79ceff0198d63ba58a92ce03b22a97e944da6ff7150f66b74a53f307c1",
+        "packBytes": 5813,
+        "native": 64
+      },
+      {
+        "id": "drift",
+        "pass": false,
+        "checks": {},
+        "points": 0,
+        "error": "Keep the supplied harbour"
+      },
+      {
+        "id": "rest",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "cf187e8efdb7859b18e1581696da5eea11d6ec8e4feb2b1bfd88d76d3c4bbe66",
+        "packBytes": 5782,
+        "native": 64
+      },
+      {
+        "id": "return",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "73caea7de64d2757005dce512c2ff402ff6e89dad982a12bee08cf6e73a013b9",
+        "packBytes": 5790,
+        "native": 64
+      },
+      {
+        "id": "orbit",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "a5d6f018ef182685be0cd8fe6a85b6311cf6f490e554e05df5c2c59dc3fa5ab2",
+        "packBytes": 5968,
+        "native": 64
+      },
+      {
+        "id": "cutout",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "0fb42955a20bf3acfcca614736464c2eaa881e75f82f63fe4f2817ed765ba81b",
+        "packBytes": 5943,
+        "native": 64
+      },
+      {
+        "id": "watch",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "9c5928b7e39006cf93a4db581a029841c7dc1137553460c2fe18eb028a2d0752",
+        "packBytes": 5766,
+        "native": 64
+      },
+      {
+        "id": "crossing",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "73caea7de64d2757005dce512c2ff402ff6e89dad982a12bee08cf6e73a013b9",
+        "packBytes": 5790,
+        "native": 64
+      }
+    ]
+  },
+  {
+    "entry": "C",
+    "passed": 7,
+    "attempts": 10,
+    "passRate": 0.7,
+    "results": [
+      {
+        "id": "east",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "2e19d4398dab124e296acf6b25dd92bc412cb8d2bb759a4f1e1cb1dee188279b",
+        "packBytes": 5842,
+        "native": 64
+      },
+      {
+        "id": "west",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "988fbf2fafa9da3a5e7d401066a04513a12a3ec29128443eb53082c54cb4a050",
+        "packBytes": 5814,
+        "native": 64
+      },
+      {
+        "id": "rise",
+        "pass": false,
+        "checks": {},
+        "points": 0,
+        "error": "Keep the supplied harbour"
+      },
+      {
+        "id": "drift",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "6059fb8d58528899d0ff66eca398a9f7c0db83c854ab0a79608c45ac4f431742",
+        "packBytes": 5950,
+        "native": 64
+      },
+      {
+        "id": "rest",
+        "pass": false,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": false,
+          "compiles": true
+        },
+        "points": 6,
+        "framesSha256": "cf187e8efdb7859b18e1581696da5eea11d6ec8e4feb2b1bfd88d76d3c4bbe66",
+        "packBytes": 5782
+      },
+      {
+        "id": "return",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "73caea7de64d2757005dce512c2ff402ff6e89dad982a12bee08cf6e73a013b9",
+        "packBytes": 5790,
+        "native": 64
+      },
+      {
+        "id": "orbit",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "a5d6f018ef182685be0cd8fe6a85b6311cf6f490e554e05df5c2c59dc3fa5ab2",
+        "packBytes": 5968,
+        "native": 64
+      },
+      {
+        "id": "cutout",
+        "pass": false,
+        "checks": {},
+        "points": 0,
+        "error": "layers[1].coverage: layers[1].coverage has the wrong encoded length"
+      },
+      {
+        "id": "watch",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "9c5928b7e39006cf93a4db581a029841c7dc1137553460c2fe18eb028a2d0752",
+        "packBytes": 5766,
+        "native": 64
+      },
+      {
+        "id": "crossing",
+        "pass": true,
+        "checks": {
+          "validCanvas": true,
+          "warmInk": true,
+          "cadence": true,
+          "geometry": true,
+          "pixels": true,
+          "events": true,
+          "compiles": true
+        },
+        "points": 7,
+        "framesSha256": "73caea7de64d2757005dce512c2ff402ff6e89dad982a12bee08cf6e73a013b9",
+        "packBytes": 5790,
+        "native": 64
+      }
+    ]
+  }
+]

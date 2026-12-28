@@ -1,0 +1,115 @@
+# The Blood scene compiler
+
+[Try the applications](../../experiments/applications/) · [Open the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/)
+
+Build with Nix at the repository root. The first example compiles
+[editable JSON](../../experiments/living/scene.json) and a second scene from
+the [collection](../../experiments/living/collection.living). Redirect only
+to fresh files. The shell opens the destination before validation.
+
+```sh
+player="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+export PP_PACK_DIR="$(mktemp -d)"
+"$player" --compile 144 north-mole < experiments/living/collection.living > "$PP_PACK_DIR/demo.qfp.gz"
+"$player" --compile 144 < experiments/living/scene.json > "$PP_PACK_DIR/reed-light.qfp.gz"
+"$player" --check
+"$player" --check demo 600
+"$player" --events demo 288
+"$player"
+```
+
+The native compiler and player require neither a JS engine nor a model.
+Blood reads the source, checks it, resolves rational clocks, bakes static
+and moving masks, and indexes the resulting spans. The C boundary handles
+streams, compression, SHA-256 via OpenSSL, sine via libm, local journal
+storage and SDL. Nix assembles the Blood source units for one compilation.
+The browser builds the same span and event reader into [life.wasm](../../experiments/living/lifeblood/).
+[openProgram](../../experiments/living/lifeblood/program.mjs) accepts
+decompressed bytes. Serve trusted built-in packs or bound decompression
+before passing user data to this interface.
+
+## Input and timing
+
+Use an editable v2 scene, a v1 envelope around a v2 scene, or a v1 collection
+of envelopes with a scene id. Every envelope digest is checked against its
+exact embedded scene bytes. Keep the compact serialization from the editor.
+Reformatting JSON inside the scene changes the digest. A digest checks
+integrity, it does not authenticate a publisher. Only the selected scene
+passes through the full compiler. The previous v1 tick scene reader and
+LF01 exporter remain in the JS authoring tools.
+
+The clock defaults match [drivers.mjs](../../experiments/living/drivers.mjs).
+To specify all inputs externally, use a JSON object with `scene` and
+`drivers`. Supply each named input exactly once. For example, wrap the
+contents of Reed Light's scene file with the following driver array.
+
+```json
+[
+  {"id":"sway","seconds":[160,351],"offset":[1,8]},
+  {"id":"glow","seconds":[86400,1],"offset":[32,163]}
+]
+```
+
+Periods are positive rational seconds. Offsets and half-open event endpoints
+are rational fractions in [0,1). Endpoints can wrap through zero. Every
+component must fit u32. The compiler reduces each sample increment and
+offset before finding their common denominator, rejecting an irreducible
+modulus beyond u32. Playback uses integer arithmetic after the procedural
+masks have been baked. Large offsets and elapsed times never enter a
+floating-point phase calculation. A sampled event entirely between two
+samples is invisible to playback.
+
+## Program contract
+
+LFB1 shares the native `.qfp.gz` catalog and uses its own magic. The
+decompressed file is a little-endian u32 array. Ranges exclude their ends.
+
+| Section | Contents |
+| --- | --- |
+| Header | ASCII LFB1, width, height, samples per second, clock count, layer count, event count, opaque RGBA fill |
+| Each clock | Modulus, step and offset, with both residues below the modulus |
+| Each event | Zero-based clock index, start numerator and denominator, end numerator and denominator, id length, 48 words of ASCII slug storage |
+| Each layer | Opaque RGBA ink, clock index or 64 for static, pose count, pose count + 1 absolute word offsets, then the run data |
+| Each pose | Pairs of absolute start and end pixel indices in increasing order, one row per run using a 1720-pixel stride |
+
+Each layer stores its own poses once. At a given sample the interpreter
+selects a pose for every layer, then replays in paint order. Even layers
+that cross need no product of their clock periods. A held composite skips
+drawing. A changed composite repaints the logical rectangle and marks
+only changed 32 × 24 tiles for upload. The SDL viewer fits the authored
+crop in the window. `--seek demo N` still writes the full 1720 × 720 RGBA
+reference canvas. `--crop-stream demo COUNT` writes just the authored RGBA
+rectangle at samples zero through COUNT−1, up to a million frames.
+
+The JSON reader accepts unescaped printable ASCII strings, signed integers,
+arrays, objects and null. It rejects duplicate keys, fractions, exponents
+and trailing input. Limits include 1 MiB source, depth 32, 8,192 nodes,
+a one-million-step parser work guard and 32 MiB decompressed program.
+The canvas fits 1720 × 720 with an opaque full-canvas first plate. Up to
+64 layers, clocks and events each, 384 poses per layer, 1–1000 Hz and
+64 million canvas pixels summed over layer poses are accepted, subject
+to the other limits. Poses, binary cutouts and articulated quarter-turn
+rigs use the [editor conventions](../../experiments/living/MASKS-AND-JOINTS.md).
+
+## Event delivery
+
+`--events demo N` lists currently active ids without writing anything.
+Set `PP_EVENT_LOG` to a local file to journal entries during playback.
+The opt-in headless equivalent can replay a bounded prefix.
+
+```sh
+export PP_EVENT_LOG="$PP_PACK_DIR/entries.log"
+"$player" --deliver demo 1100
+"$player" --deliver demo 1100
+cat "$PP_EVENT_LOG"
+```
+
+North Mole records `passing-light` at 288 and 1008 once per decoded program
+digest. Each line contains that digest, the event id and the sample. The
+journal suppresses previously delivered or earlier samples for the same
+program and event, including after process restart. It locks on each
+entry and fails on contention, malformed records or a full 1 MiB log.
+Choose a fresh path for a new performance. This is a local history, with
+no guarantee of external message delivery or crash recovery after a torn
+write. Reading and syncing a large log may stall a frame. Logging is off
+unless a path is supplied.

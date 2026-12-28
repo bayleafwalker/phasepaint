@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>North Mole · wallpaper surface</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 62%,#26363a 0,#111d25 52%,#090f16 100%);color:#e2eee8;font:14px/1.45 system-ui,sans-serif}.stage{width:min(94vw,calc(92vh * 2));display:grid;gap:1rem}.frame{position:relative;padding:clamp(10px,2vw,28px);background:linear-gradient(145deg,#34414a,#111b23 65%);border:1px solid #53605e;border-radius:10px;box-shadow:0 28px 80px #0009,inset 0 1px #ffffff18}.frame:before{content:"";position:absolute;inset:5px;border:1px solid #b6aa8a22;border-radius:6px;pointer-events:none}canvas{display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:contain;image-rendering:pixelated;background:#101920}.caption{display:flex;justify-content:space-between;gap:1rem;align-items:center;color:#aebeb8}.caption strong{font:400 1rem Georgia,serif;color:#e4d1ac}.caption a{color:#abd5c8;text-decoration:none}.status{font-variant-numeric:tabular-nums}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}@media(max-aspect-ratio:1/1){.stage{width:96vw}.caption{font-size:.8rem}}
+</style>
+<main class="stage" data-player data-surface="wallpaper">
+  <div class="frame"><canvas data-painting aria-label="North Mole animated wallpaper"></canvas></div>
+  <div class="caption"><strong>North Mole</strong><span class="status" data-status>Loading the compiled Lifeblood program…</span><a href="dashboard.html">Clock dashboard ↗</a></div>
+  <span class="visually-hidden">UTC <span data-utc></span>; Lifeblood sample <span data-sample></span>; frame fingerprint <span data-fingerprint></span></span>
+</main>
+<script type="module" src="wallpaper.mjs"></script>
+</html>

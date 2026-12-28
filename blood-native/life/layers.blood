@@ -1,0 +1,253 @@
+
+// Scene preparation calls life_mask once per authored pose. The player can
+// then select immutable coverage without parsing JSON or computing waves.
+priv fn layer_num(j: [u64], a: u64, index: u64) -> i64 {
+    json_num(j, json_at(j, a, index))
+}
+
+priv fn layer_rect(j: [u64], r: u64, w: u64, h: u64) -> bool {
+    if json_kind(j,r) != 2 || json_count(j,r) != 4 { return false }
+    let x = layer_num(j,r,0)
+    let y = layer_num(j,r,1)
+    let a = layer_num(j,r,2)
+    let b = layer_num(j,r,3)
+    if x < 0 || y < 0 || a < 1 || b < 1 || x >= w.to_i64() || y >= h.to_i64() { return false }
+    a <= w.to_i64()-x && b <= h.to_i64()-y
+}
+
+priv fn layer_seed(seed: u64, salt: u64) -> f64 {
+    let v = seed ^ salt
+    v = ((v ^ (v >> 16))*0x7feb352d) & 0xffffffffu64
+    v = ((v ^ (v >> 15))*0x846ca68b) & 0xffffffffu64
+    (v ^ (v >> 16)).to_f64() / 4294967296.0
+}
+
+priv fn layer_ripple(seed: u64, pose: u64, poses: u64, start: u64, stride: u64,
+                     width: u64, height: u64, mut mask: [u8]) needs { Platform } {
+    let pi: f64 = 3.141592653589793
+    let phase = (pose.to_f64()/poses.to_f64()) * pi * 2.0
+    let a = layer_seed(seed,0x9e3779b9) * pi * 2.0
+    let b = layer_seed(seed,0x85ebca6b) * pi * 2.0
+    let frequency = 1.25 + layer_seed(seed,0xc2b2ae35)*1.25
+    let scale = 1.4 + layer_seed(seed,0x27d4eb2f)*1.8
+    let threshold = 0.16 + layer_seed(seed,0x165667b1)*0.12
+    for y in 0..height {
+        let ny = (y.to_f64()+0.5) / height.to_f64()
+        let crest = Platform.sin(ny*pi*scale+b)*0.72
+        for x in 0..width {
+            let nx = (x.to_f64()+0.5) / width.to_f64()
+            let wave = Platform.sin(nx*pi*2.0*frequency-phase+a+crest)
+                + 0.34*Platform.sin(nx*pi*2.0*(frequency*0.53+0.31)+phase*2.0+b+ny*5.2)
+            if wave > threshold { mask[start+y*stride+x] = 255 }
+        }
+    }
+}
+
+priv fn layer_digit(c: u64) -> u64 {
+    if c >= 65 && c <= 90 { return c-65 }
+    if c >= 97 && c <= 122 { return c-71 }
+    if c >= 48 && c <= 57 { return c+4 }
+    if c == 43 { return 62 }
+    if c == 47 { return 63 }
+    64
+}
+
+priv fn layer_rx(turn: i64, x: i64, y: i64) -> i64 {
+    if turn == 0 { return x }
+    if turn == 1 { return -y }
+    if turn == 2 { return -x }
+    y
+}
+
+priv fn layer_ry(turn: i64, x: i64, y: i64) -> i64 {
+    if turn == 0 { return y }
+    if turn == 1 { return x }
+    if turn == 2 { return -y }
+    -x
+}
+
+// Decode canonical base64 directly into the destination. Only occupied
+// pixels count against the transformed canvas bounds.
+priv fn layer_coverage(src: [u8], j: [u64], encoded: u64, width: u64, height: u64,
+                       left: i64, top: i64, turn: i64, w: u64, h: u64, mut mask: [u8]) -> bool {
+    let size = width * height
+    let length = 4*((size+2)/3)
+    if json_kind(j,encoded) != 4 || json_len(j,encoded) != length { return false }
+    let start = json_start(j,encoded)
+    if start > src.len() || length > src.len()-start { return false }
+    let digits = (size*8+5)/6
+    let bits: u64 = 0
+    let value: u64 = 0
+    let pixel: u64 = 0
+    let occupied = false
+    for i in 0..digits {
+        let digit = layer_digit(src[start+i].to_u64())
+        if digit > 63 { return false }
+        value = (value << 6) | digit
+        bits += 6
+        if bits >= 8 {
+            bits -= 8
+            let byte = value >> bits
+            value = value & ((1u64 << bits)-1)
+            if byte == 255 {
+                let x = (pixel%width).to_i64()
+                let y = (pixel/width).to_i64()
+                let tx = left + layer_rx(turn,x,y)
+                let ty = top + layer_ry(turn,x,y)
+                if tx < 0 || ty < 0 || tx >= w.to_i64() || ty >= h.to_i64() { return false }
+                mask[ty.to_u64()*w + tx.to_u64()] = 255
+                occupied = true
+            } else if byte != 0 { return false }
+            pixel += 1
+        }
+    }
+    for i in digits..length {
+        if src[start+i] != 61 { return false }
+    }
+    occupied && value == 0 && pixel == size
+}
+
+priv fn layer_find(src: [u8], j: [u64], ids: [u64], count: u64, name: u64) -> u64 {
+    for i in 0..count {
+        if same_text(src,j,ids[i],name) { return i }
+    }
+    count
+}
+
+// A parent must already have been evaluated. Each transform is a
+// translation plus one of four quarter turns in the layer's local grid.
+priv fn layer_rig(src: [u8], j: [u64], layer: u64, pose: u64, rect: u64,
+                  w: u64, h: u64, mut mask: [u8]) -> u64 {
+    let joints = json_field(src,j,layer,"joints")
+    let parts = json_field(src,j,layer,"parts")
+    let count = json_count(j,joints)
+    let pieces = json_count(j,parts)
+    if json_kind(j,joints) != 2 || count == 0 || count > 16 { return 0 }
+    if json_kind(j,parts) != 2 || pieces == 0 || pieces > 32 { return 0 }
+    let ids = Vec.filled<u64>(count,0)
+    let turns = Vec.filled<i64>(count,0)
+    let xs = Vec.filled<i64>(count,0)
+    let ys = Vec.filled<i64>(count,0)
+    let width = layer_num(j,rect,2)
+    let height = layer_num(j,rect,3)
+    let poses: u64 = 0
+    for i in 0..count {
+        let joint = json_at(j,joints,i)
+        if json_kind(j,joint) != 1 || json_count(j,joint) != 4 { return 0 }
+        let name = json_field(src,j,joint,"id")
+        let parent = json_field(src,j,joint,"parent")
+        let pivot = json_field(src,j,joint,"pivot")
+        let path = json_field(src,j,joint,"path")
+        if !valid_slug(src,j,name) || layer_find(src,j,ids,i,name) != i { return 0 }
+        ids[i] = name
+        if json_kind(j,pivot) != 2 || json_count(j,pivot) != 2 { return 0 }
+        let px = layer_num(j,pivot,0)
+        let py = layer_num(j,pivot,1)
+        if px < 0 || py < 0 || px >= width || py >= height { return 0 }
+        if i == 0 { poses = json_count(j,path) }
+        if json_kind(j,path) != 2 || json_count(j,path) != poses || pose >= poses || poses > 384 { return 0 }
+        let item = json_at(j,path,pose)
+        if json_kind(j,item) != 2 || json_count(j,item) != 3 { return 0 }
+        let dx = layer_num(j,item,0)
+        let dy = layer_num(j,item,1)
+        let turn = layer_num(j,item,2)
+        if dx < -4096 || dx > 4096 || dy < -4096 || dy > 4096 || turn < 0 || turn > 3 { return 0 }
+        let x = px + dx - layer_rx(turn,px,py)
+        let y = py + dy - layer_ry(turn,px,py)
+        if i == 0 {
+            if json_kind(j,parent) != 5 { return 0 }
+            xs[i] = x
+            ys[i] = y
+            turns[i] = turn
+        } else {
+            if !valid_slug(src,j,parent) { return 0 }
+            let p = layer_find(src,j,ids,i,parent)
+            if p == i { return 0 }
+            xs[i] = xs[p] + layer_rx(turns[p],x,y)
+            ys[i] = ys[p] + layer_ry(turns[p],x,y)
+            turns[i] = (turns[p] + turn)%4
+        }
+    }
+
+    let names = Vec.filled<u64>(pieces,0)
+    let work: u64 = 0
+    for i in 0..pieces {
+        let part = json_at(j,parts,i)
+        if json_kind(j,part) != 1 || json_count(j,part) != 4 { return 0 }
+        let name = json_field(src,j,part,"id")
+        if !valid_slug(src,j,name) || layer_find(src,j,names,i,name) != i { return 0 }
+        names[i] = name
+        let joint = json_field(src,j,part,"joint")
+        if !valid_slug(src,j,joint) { return 0 }
+        let p = layer_find(src,j,ids,count,joint)
+        if p == count { return 0 }
+        let local = json_field(src,j,part,"rect")
+        if !layer_rect(j,local,width.to_u64(),height.to_u64()) { return 0 }
+        let left = layer_num(j,local,0)
+        let top = layer_num(j,local,1)
+        let a = layer_num(j,local,2).to_u64()
+        let b = layer_num(j,local,3).to_u64()
+        work += a*b*poses
+        if work > 16000000 { return 0 }
+        let x = layer_num(j,rect,0) + xs[p] + layer_rx(turns[p],left,top)
+        let y = layer_num(j,rect,1) + ys[p] + layer_ry(turns[p],left,top)
+        let coverage = json_field(src,j,part,"coverage")
+        if !layer_coverage(src,j,coverage,a,b,x,y,turns[p],w,h,mut mask) { return 0 }
+    }
+    poses
+}
+
+priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64, mut mask: [u8]) -> u64 needs { Platform } {
+    if w == 0 || h == 0 || w > 4096 || h > 4096 || w*h > 4194304 || mask.len() < w*h { return 0 }
+    let rect = json_field(src,j,layer,"rect")
+    if json_kind(j,layer) != 1 || !layer_rect(j,rect,w,h) { return 0 }
+    let fields = json_count(j,layer)
+    let kind = json_field(src,j,layer,"kind")
+    let x = layer_num(j,rect,0)
+    let y = layer_num(j,rect,1)
+    let width = layer_num(j,rect,2).to_u64()
+    let height = layer_num(j,rect,3).to_u64()
+    let coverage = json_field(src,j,layer,"coverage")
+    let poses: u64 = 1
+    if text_is(src,j,kind,"ripple") {
+        let seed = json_num(j,json_field(src,j,layer,"seed"))
+        let count = json_num(j,json_field(src,j,layer,"poses"))
+        if fields != 7 || seed < 0 || seed > 4294967295 || count < 1 || count > 384 { return 0 }
+        poses = count.to_u64()
+        if pose >= poses || width*height*poses > 16000000 { return 0 }
+        layer_ripple(seed.to_u64(),pose,poses,y.to_u64()*w+x.to_u64(),w,width,height,mut mask)
+        return poses
+    }
+    if text_is(src,j,kind,"articulated") {
+        if fields != 7 { return 0 }
+        return layer_rig(src,j,layer,pose,rect,w,h,mut mask)
+    }
+    if text_is(src,j,kind,"pose") {
+        if (coverage == 0 && fields != 6) || (coverage != 0 && fields != 7) { return 0 }
+        let path = json_field(src,j,layer,"path")
+        poses = json_count(j,path)
+        if json_kind(j,path) != 2 || pose >= poses || poses > 384 { return 0 }
+        let item = json_at(j,path,pose)
+        if json_kind(j,item) != 2 || json_count(j,item) != 2 { return 0 }
+        let dx = layer_num(j,item,0)
+        let dy = layer_num(j,item,1)
+        if dx < -4096 || dx > 4096 || dy < -4096 || dy > 4096 { return 0 }
+        x += dx
+        y += dy
+        if x < 0 || y < 0 || x.to_u64()+width > w || y.to_u64()+height > h { return 0 }
+    } else if text_is(src,j,kind,"mask") {
+        if pose != 0 || fields != 5 || coverage == 0 { return 0 }
+    } else if text_is(src,j,kind,"plate") {
+        if pose != 0 || fields != 4 || coverage != 0 { return 0 }
+    } else { return 0 }
+
+    if coverage != 0 {
+        if !layer_coverage(src,j,coverage,width,height,x,y,0,w,h,mut mask) { return 0 }
+    } else {
+        for row in 0..height {
+            let at = (y.to_u64()+row)*w + x.to_u64()
+            for col in 0..width { mask[at+col] = 255 }
+        }
+    }
+    poses
+}

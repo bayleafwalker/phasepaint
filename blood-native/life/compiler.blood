@@ -1,0 +1,273 @@
+
+// Editable v2 source to a bounded, seekable LFB1 program.
+priv fn text_is(src: [u8], j: [u64], node: u64, value: str) -> bool {
+    if json_kind(j,node) != 4 || json_len(j,node) != value.len() { return false }
+    let at = json_start(j,node)
+    for i in 0..value.len() { if src[at+i] != value.byte(i) { return false } }
+    true
+}
+
+priv fn same_text(src: [u8], j: [u64], a: u64, b: u64) -> bool {
+    if json_kind(j,a) != 4 || json_kind(j,b) != 4 || json_len(j,a) != json_len(j,b) { return false }
+    for i in 0..json_len(j,a) { if src[json_start(j,a)+i] != src[json_start(j,b)+i] { return false } }
+    true
+}
+
+priv fn valid_slug(src: [u8], j: [u64], node: u64) -> bool {
+    let n = json_len(j,node)
+    if json_kind(j,node) != 4 || n == 0 || n > 48 { return false }
+    for i in 0..n { if !slug_byte(src[json_start(j,node)+i].to_u32(),i) { return false } }
+    true
+}
+
+priv fn named_list(src: [u8], j: [u64], list: u64) -> bool {
+    if json_kind(j,list) != 2 || json_count(j,list) > 64 { return false }
+    for i in 0..json_count(j,list) {
+        let id = json_field(src,j,json_at(j,list,i),"id")
+        if !valid_slug(src,j,id) { return false }
+        for k in 0..i {
+            if same_text(src,j,id,json_field(src,j,json_at(j,list,k),"id")) { return false }
+        }
+    }
+    true
+}
+
+priv fn named_index(src: [u8], j: [u64], list: u64, id: u64) -> u64 {
+    for i in 0..json_count(j,list) {
+        if same_text(src,j,id,json_field(src,j,json_at(j,list,i),"id")) { return i }
+    }
+    64
+}
+
+priv fn ink_word(src: [u8], j: [u64], node: u64) -> u32 {
+    let at = json_start(j,node)
+    if json_kind(j,node) != 4 || json_len(j,node) != 7 || src[at] != 35 { return 0 }
+    let rgba: u32 = 0xff000000
+    for i in 0..6 {
+        let c = src[at+i+1].to_u32()
+        if c >= 48 && c <= 57 { c -= 48 }
+        else if c >= 65 && c <= 70 { c -= 55 }
+        else if c >= 97 && c <= 102 { c -= 87 }
+        else { return 0 }
+        rgba = rgba | (c << ((i/2)*8+4-(i%2)*4).to_u32())
+    }
+    rgba
+}
+
+priv fn life_gcd(a: u64, b: u64) -> u64 {
+    let x = a
+    let y = b
+    while y != 0 { let r = x%y; x = y; y = r }
+    x
+}
+
+priv fn phase_pair(j: [u64], node: u64) -> bool {
+    if json_kind(j,node) != 2 || json_count(j,node) != 2 { return false }
+    let a = layer_num(j,node,0)
+    let b = layer_num(j,node,1)
+    a >= 0 && a < b && b <= 4294967295
+}
+
+// Only host defaults depend on the fixture names. A project may supply
+// its own driver array alongside a scene, independent of the scene schema.
+priv fn compile_clock(src: [u8], j: [u64], scene: u64, id: u64, drivers: u64, hz: u64, mut out: [u32], at: u64) -> bool {
+    let a: u64 = 1
+    let b: u64 = 1
+    let x: u64 = 0
+    let y: u64 = 1
+    if drivers != 0 {
+        let clock = json_at(j,drivers,named_index(src,j,drivers,id))
+        let seconds = json_field(src,j,clock,"seconds")
+        let offset = json_field(src,j,clock,"offset")
+        if json_count(j,clock) != 3 || !phase_pair(j,offset) || json_kind(j,seconds) != 2 || json_count(j,seconds) != 2 { return false }
+        let p = layer_num(j,seconds,0)
+        let q = layer_num(j,seconds,1)
+        if p < 1 || p > 4294967295 || q < 1 || q > 4294967295 { return false }
+        a = p.to_u64()
+        b = q.to_u64()
+        x = layer_num(j,offset,0).to_u64()
+        y = layer_num(j,offset,1).to_u64()
+    } else if text_is(src,j,scene,"reed-light") {
+        if text_is(src,j,id,"sway") { a = 97; b = 12 }
+        if text_is(src,j,id,"glow") { a = 163; b = 12; x = 11; y = 163 }
+    } else if text_is(src,j,scene,"north-mole") {
+        if text_is(src,j,id,"turn") { a = 5 }
+        if text_is(src,j,id,"swell") { a = 4; b = 3; x = 3; y = 16 }
+    }
+    let g = life_gcd(a*hz,b)
+    let base = a*hz/g
+    let step = (b/g)%base
+    let d = life_gcd(x,y)
+    x = x/d
+    y = y/d
+    let scale = y/life_gcd(y,base)
+    if base > 4294967295/scale { return false }
+    let modulus = base*scale
+    out[at] = modulus.to_u32()
+    out[at+1] = (step*scale).to_u32()
+    out[at+2] = (x*(modulus/y)).to_u32()
+    true
+}
+
+priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h: u64, mut out: [u32], start: u64) -> u64 needs { Platform, std.sys.Stdio } {
+    let mask = Vec.filled<u8>(w*h,0)
+    let at = start
+    let work: u64 = 0
+    for k in 0..json_count(j,layers) {
+        let layer = json_at(j,layers,k)
+        let kind = json_field(src,j,layer,"kind")
+        let color = ink_word(src,j,json_field(src,j,layer,"color"))
+        if color == 0 { return 0 }
+        let clock = json_field(src,j,layer,"clock")
+        let channel = named_index(src,j,clocks,clock)
+        if text_is(src,j,kind,"plate") || text_is(src,j,kind,"mask") {
+            if clock != 0 { return 0 }
+        } else if channel == 64 { return 0 }
+        if k == 0 {
+            let r = json_field(src,j,layer,"rect")
+            if !text_is(src,j,kind,"plate") || layer_num(j,r,2) != w.to_i64() || layer_num(j,r,3) != h.to_i64() { return 0 }
+            out[7] = color
+        }
+        let base = at
+        let count: u64 = 1
+        let p: u64 = 0
+        while p < count {
+            work += w*h
+            if work > 64000000 { return 0 }
+            for i in 0..(w*h) { mask[i] = 0 }
+            let poses = life_mask(src,j,layer,p,w,h,mut mask)
+            if poses == 0 || poses > 384 {
+                std.sys.Stdio.eprintln("Invalid layer $k pose $p")
+                return 0
+            }
+            if p == 0 {
+                count = poses
+                at += 4+poses
+                if at > out.len() { return 0 }
+                out[base] = color
+                out[base+1] = channel.to_u32()
+                out[base+2] = count.to_u32()
+                out[base+3] = at.to_u32()
+            }
+            for y in 0..h {
+                let x: u64 = 0
+                while x < w {
+                    if mask[y*w+x] == 0 { x += 1; continue }
+                    let left = x
+                    while x < w && mask[y*w+x] != 0 { x += 1 }
+                    if at+2 > out.len() { return 0 }
+                    out[at] = (y*WIDTH+left).to_u32()
+                    out[at+1] = (y*WIDTH+x).to_u32()
+                    at += 2
+                }
+            }
+            out[base+4+p] = at.to_u32()
+            p += 1
+        }
+    }
+    at
+}
+
+priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut out: [u32]) -> u64 needs { Platform, std.sys.Stdio } {
+    let id = json_field(src,j,root,"id")
+    let width = json_num(j,json_field(src,j,root,"width"))
+    let height = json_num(j,json_field(src,j,root,"height"))
+    let clocks = json_field(src,j,root,"clocks")
+    let layers = json_field(src,j,root,"layers")
+    let events = json_field(src,j,root,"events")
+    if json_count(j,root) != 7 || json_num(j,json_field(src,j,root,"version")) != 2 || !valid_slug(src,j,id) ||
+       width < 1 || width > 1720 || height < 1 || height > 720 || !named_list(src,j,clocks) ||
+       !named_list(src,j,layers) || json_count(j,layers) < 1 || !named_list(src,j,events) { return 0 }
+    if drivers != 0 && (!named_list(src,j,drivers) || json_count(j,drivers) != json_count(j,clocks)) { return 0 }
+    out[0] = LFB
+    out[1] = width.to_u32()
+    out[2] = height.to_u32()
+    out[3] = hz.to_u32()
+    out[4] = json_count(j,clocks).to_u32()
+    out[5] = json_count(j,layers).to_u32()
+    out[6] = json_count(j,events).to_u32()
+    let at: u64 = 8
+    for i in 0..json_count(j,clocks) {
+        let c = json_at(j,clocks,i)
+        if json_count(j,c) != 1 || !compile_clock(src,j,id,json_field(src,j,c,"id"),drivers,hz,mut out,at) { return 0 }
+        at += 3
+    }
+    for i in 0..json_count(j,events) {
+        let e = json_at(j,events,i)
+        let name = json_field(src,j,e,"id")
+        let a = json_field(src,j,e,"start")
+        let b = json_field(src,j,e,"end")
+        if json_count(j,e) != 4 || !phase_pair(j,a) || !phase_pair(j,b) { return 0 }
+        out[at] = named_index(src,j,clocks,json_field(src,j,e,"clock")).to_u32()
+        out[at+1] = layer_num(j,a,0).to_u32()
+        out[at+2] = layer_num(j,a,1).to_u32()
+        out[at+3] = layer_num(j,b,0).to_u32()
+        out[at+4] = layer_num(j,b,1).to_u32()
+        out[at+5] = json_len(j,name).to_u32()
+        for k in 0..json_len(j,name) { out[at+6+k] = src[json_start(j,name)+k].to_u32() }
+        at += EVENT_WORDS
+    }
+    compile_layers(src,j,layers,clocks,width.to_u64(),height.to_u64(),mut out,at)
+}
+
+priv fn envelope_scene(src: [u8], j: [u64], envelope: u64) -> u64 needs { Platform } {
+    let scene = json_field(src,j,envelope,"scene")
+    let hash = json_field(src,j,envelope,"sha256")
+    if json_count(j,envelope) != 3 || json_num(j,json_field(src,j,envelope,"v")) != 1 ||
+        json_kind(j,scene) != 1 || json_kind(j,hash) != 4 || json_len(j,hash) != 64 { return 0 }
+    if Platform.digest(src,json_start(j,scene),json_len(j,scene),json_start(j,hash)) == 0 { return 0 }
+    scene
+}
+
+priv fn select_scene(src: [u8], j: [u64], root: u64, wanted: str) -> u64 needs { Platform } {
+    let collection = json_field(src,j,root,"collection")
+    if collection != 0 {
+        let entries = json_field(src,j,root,"entries")
+        let n = json_count(j,entries)
+        if json_count(j,root) != 2 || json_num(j,collection) != 1 || json_kind(j,entries) != 2 || n < 1 || n > 8 { return 0 }
+        let ids = Vec.filled<u64>(8,0)
+        let selected: u64 = 0
+        for i in 0..n {
+            let item = envelope_scene(src,j,json_at(j,entries,i))
+            let id = json_field(src,j,item,"id")
+            if !valid_slug(src,j,id) { return 0 }
+            for k in 0..i { if same_text(src,j,id,ids[k]) { return 0 } }
+            ids[i] = id
+            if text_is(src,j,id,wanted) || (n == 1 && wanted.len() == 0) { selected = item }
+        }
+        return selected
+    }
+    let scene = root
+    if json_field(src,j,root,"drivers") != 0 {
+        if json_count(j,root) != 2 { return 0 }
+        scene = json_field(src,j,root,"scene")
+    } else if json_field(src,j,root,"scene") != 0 {
+        scene = envelope_scene(src,j,root)
+    }
+    if wanted.len() != 0 && !text_is(src,j,json_field(src,j,scene,"id"),wanted) { return 0 }
+    scene
+}
+
+priv fn compile_scene(mut out: [u32], hz: u64, wanted: str) -> u8 needs { Platform, std.sys.Stdio } {
+    let src = Vec.filled<u8>(1048576,0)
+    let n = Platform.input(mut src)
+    let j = Vec.filled<u64>(81921,0)
+    let root = json_parse(src,n,mut j)
+    if root == 0 {
+        std.sys.Stdio.eprintln("Invalid JSON or input exceeds reader budget")
+        return 1
+    }
+    let scene = select_scene(src,j,root,wanted)
+    if scene == 0 {
+        std.sys.Stdio.eprintln("Invalid bundle or missing scene selection")
+        return 1
+    }
+    let size = life_compile(src,j,scene,json_field(src,j,root,"drivers"),hz,mut out)
+    let table = Vec.filled<u64>(TABLE,0)
+    if !life_index(out,size,mut table) {
+        std.sys.Stdio.eprintln("Invalid v2 scene, clock profile or program budget")
+        return 1
+    }
+    if Platform.pack(out,size) == 0 { return 1 }
+    0
+}
