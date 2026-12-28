@@ -33,19 +33,7 @@ vec3 gallery(vec2 p,vec3 c,float cx,float sill,float width,float stories,float s
             if(n>.4 && mod(q.x+9.,5.)<.75)c*=.54;
             // Each reader's head, shoulders, sleeve, moving book and desk.
             float bend=sin(seconds*(.52+n*.63)+n*32.);
-            if(n<.25){
-                if(mod(y,8.)<1.3||y<11.)c=beam;
-                else if(mod(q.x,3.)<1.9 && mod(y,8.)<4.+hash21(floor(q/vec2(3,8)))*3.)c=mix(beam,rail,n*3.);
-            }else if(n<.54){
-                q.x*=n<.38?-1.:1.;
-                q.x+=sin(seconds*.37+n*312.)*3.;
-                vec2 head=q-vec2(1.+bend,27.+bend*.65);
-                if(length(head)<3.15 || length(head-vec2(-1.,3.))<1.6)c=beam;
-                if(abs(q.x)<4.+(23.-y)*.19 && y>11.&&y<24.)c=ink(0x532c36);
-                if(stroke(q,vec2(-1,21),vec2(-7,17.+bend*2.),1.3)>.5)c=beam;
-                if(stroke(q,vec2(-8,15),vec2(-4,16.+bend*3.),.76)>.5)c=ink(0xffedb5);
-                if(y<14.)c=beam;
-            }
+            c=readingRoom(q,n,c);
         }
         if(across<3. || x>w-5.)c=x>w-2.?gold:rail;
         if(y<9. || y>44.)c=beam;

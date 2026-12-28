@@ -16,7 +16,8 @@ function load(){
   return []
 }
 let lights=load()
-const opened=now()
+const opened=now(),bay=bayClock(opened)
+const clockNow=()=>paused?held:now()
 function save(){
   try{localStorage.setItem(journalName,JSON.stringify(lights))}
   catch{live=false}
@@ -63,6 +64,14 @@ function arm(value){
 function paint(){
   if(!draw)return
   const t=(paused?held:now())+offset
+  const civil=bay.at(t-offset)+offset
+  const minutes=Math.floor(((civil%DAY+DAY)%DAY)/60)
+  const stamp=String(Math.floor(minutes/60)).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0')
+  if($('clock').textContent!==stamp||!$('scrub').hasAttribute('aria-valuetext')){
+    $('clock').textContent=stamp
+    $('scrub').value=minutes
+    $('scrub').setAttribute('aria-valuetext',stamp)
+  }
   draw(t,camera(),lights)
 }
 function tick(ms){
@@ -100,11 +109,24 @@ function resize(){
   canvas.height=canvas.width*18/43
   focus(old)
 }
-function actions(){
+function actions(lean){
+  $('pace').onchange=e=>{bay.change(clockNow(),Number(e.target.value));paint()}
+  $('liveTime').onclick=()=>{
+    $('future').value='0';offset=0;$('plant').disabled=false
+    $('pace').value='1'
+    if(paused)held=now()
+    bay.live(clockNow());arm(false);paint()
+  }
+  $('scrub').oninput=e=>{
+    const t=clockNow(), day=Math.floor((bay.at(t)+offset)/DAY)
+    bay.set(t,day*DAY+Number(e.target.value)*60-offset)
+    paint()
+  }
+  $('weather').onchange=paint
   $('play').onclick=()=>pause(!paused)
   $('fit').onclick=()=>focus(1)
-  $('tree').onclick=()=>focus(6,8700,22000)
-  $('town').onclick=()=>focus(6,54000,8200)
+  $('tree').onclick=()=>lean?focus(6,8700,22000):focus(7,12800,23090)
+  $('town').onclick=()=>lean?focus(6,54000,8200):focus(5,58700,4750)
   $('near').onclick=()=>focus(zoom*2)
   $('far').onclick=()=>focus(zoom/2)
   $('plant').onclick=()=>arm(!planting)
@@ -150,7 +172,7 @@ function actions(){
     drag=null
   }
   addEventListener('keydown',e=>{
-    if(document.querySelector('dialog').open||e.target.tagName==='SELECT')return
+    if(document.querySelector('dialog').open||e.target.matches('select,input'))return
     if(e.key==='Escape'){arm(false);focus(1)}
     if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();pause(!paused)}
     if(e.target===canvas){
@@ -178,7 +200,15 @@ function actions(){
 async function start(){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false})
   if(!gl)throw Error('This painting needs WebGL2.')
-  const files=['common','sky','harbour','water','tree','finish']
+  const lean=new URLSearchParams(location.search).has('lean')
+  const plates=lean?[]:await Promise.all(['archive','pine','warden','ridge'].map(async name=>{
+    const img=new Image()
+    img.src=root+name+'.webp'
+    await img.decode()
+    return img
+  }))
+  const files=['common','heavens','clouds','forest','aurora','sky','readers',
+    ...(lean?['keeper','harbour','crown','tree']:['pigments']),'currents','sprouts','water','weather','finish']
   const [engine,wasm,sources]=await Promise.all([kernel(),fetch(root+'time.wasm').then(r=>r.arrayBuffer()),
     Promise.all(files.map(async name=>{
       const r=await fetch(root+name+'.glsl')
@@ -195,11 +225,11 @@ async function start(){
     gl.attachShader(program,obj);gl.deleteShader(obj)
   }
   shader(gl.VERTEX_SHADER,'void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(2.*v-1.,0.,1.);}')
-  shader(gl.FRAGMENT_SHADER,sources.join('\n'))
+  shader(gl.FRAGMENT_SHADER,(lean?'':'#define PAINTED\n')+sources.join('\n'))
   gl.linkProgram(program)
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
   gl.useProgram(program);gl.disable(gl.DITHER)
-  const u=Object.fromEntries(['hour','heightPx','origin','pixel','seconds','night','season','age','tide','count','lamps','visits'].map(k=>[k,gl.getUniformLocation(program,k)]))
+  const u=Object.fromEntries(['rain','snow','dusk','fog','wind','cloud','lunar','sidereal','hour','heightPx','origin','pixel','seconds','night','season','age','tide','count','lamps','visits'].map(k=>[k,gl.getUniformLocation(program,k)]))
   const image=new ImageData(16,1),addr=Uint32Array.from({length:16},(_,i)=>i)
   const ramp=addr.map(i=>{
     const f=.5+.5*Math.cos(i*TAU/16)
@@ -212,18 +242,25 @@ async function start(){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,16,1,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+  plates.forEach((img,i)=>{
+    gl.activeTexture(gl.TEXTURE1+i)
+    gl.bindTexture(gl.TEXTURE_2D,gl.createTexture())
+    for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST)
+    for(const param of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,param,gl.CLAMP_TO_EDGE)
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img)
+    gl.uniform1i(gl.getUniformLocation(program,['islandPlate','pinePlate','wardenPlate','ridgePlate'][i]),i+1)
+  })
+  gl.activeTexture(gl.TEXTURE0)
   const uniform=new Float32Array(48),visits=new Float32Array(12)
   draw=(t,[left,top,step],list)=>{
     gl.viewport(0,0,canvas.width,canvas.height)
     gl.uniform1f(u.heightPx,canvas.height)
     gl.uniform2f(u.origin,left,top);gl.uniform1f(u.pixel,step)
-    const hour=(t/86400)%1
-    gl.uniform1f(u.hour,hour)
-    // Keep fast gestures independent of the civil midnight boundary.
-    gl.uniform1f(u.seconds,t-opened-offset+offset%86400)
-    gl.uniform1f(u.night,.5+.5*Math.cos(TAU*hour))
-    gl.uniform1f(u.season,(t/31557600)%1)
-    gl.uniform1f(u.tide,Math.sin(t*TAU/44712)*(.76+.24*Math.cos(t*TAU/1275700)))
+    const civil=bay.at(t-offset)+offset
+    const weather=forecast(civil,$('weather').value)
+    for(const k in weather)gl.uniform1f(u[k],weather[k])
+    const motion=t-opened-offset
+    gl.uniform1f(u.seconds,motion)
     let max=0
     list.forEach((l,i)=>{
       const elapsed=BigInt(Math.floor(Math.max(0,t-l.born))),care=BigInt(Math.floor(l.care))
@@ -234,13 +271,13 @@ async function start(){
     })
     gl.uniform1fv(u.visits,visits)
     gl.uniform1f(u.age,max);gl.uniform1i(u.count,list.length);gl.uniform4fv(u.lamps,uniform)
-    patch.run(Math.floor(t*4)&15)
+    patch.run(Math.floor(motion*4)&15)
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,16,1,gl.RGBA,gl.UNSIGNED_BYTE,patch.image.data)
     gl.drawArrays(gl.TRIANGLES,0,3)
   }
   canvas.onwebglcontextlost=e=>{e.preventDefault();cancelAnimationFrame(frame);report('Graphics context lost. Waiting for recovery…')}
   canvas.onwebglcontextrestored=()=>location.reload()
-  resize();actions();info();schedule()
+  resize();actions(lean);info();schedule()
   canvas.dataset.ready=engine.name
 }
 start().catch(e=>{report(e.message);console.error(e)})

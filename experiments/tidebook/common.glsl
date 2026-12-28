@@ -2,6 +2,7 @@ precision highp float;
 precision highp int;
 uniform vec2 origin;
 uniform float hour, seconds, night, season, tide, age, pixel;
+uniform float dusk, wind, rain, snow, fog, cloud, lunar, sidereal;
 uniform vec4 lamps[12];
 uniform float visits[12];
 uniform int count;
@@ -40,4 +41,13 @@ float stroke(vec2 p,vec2 a,vec2 b,float radius){
 }
 vec3 ember(float phase){
     return texelFetch(gold,ivec2(int(phase)&15,0),0).rgb;
+}
+// Stylised orbits. Both bodies cross the waterline behind the mountains.
+vec2 sunPoint(){
+    float a=TAU*(hour-.25);
+    return WORLD*vec2(.365-.049*cos(a),.495-.345*sin(a));
+}
+vec2 moonPoint(){
+    float a=TAU*(hour-.71)+.24*sin(TAU*lunar);
+    return WORLD*vec2(.43-.135*cos(a),.555-.351*sin(a)-.043*cos(TAU*season));
 }

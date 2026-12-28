@@ -106,15 +106,7 @@ vec3 tree(vec2 p, vec3 under) {
   needles=min(needles,trNeedle(q,vec2(.077,.428),vec2(.064,.414),.007));
   needles=min(needles,trNeedle(q,vec2(.118,.354),vec2(.108,.340),.006));
   needles=min(needles,trNeedle(q,vec2(.188,.260),vec2(.184,.241),.005));
-  float cluster=fb(grid*vec2(.019,.032));
-  float crown=needles-.019-(cluster-.5)*.045-(grain-.5)*.011;
-  if(crown<0.){
-    float fleck=floor((grain*.53+cluster*.47)*8.)/8.;
-    c=mix(ink(0x091c2c),ink(0x387366),fleck);
-    if(crown>-.014 && grain>.47)c=ink(0x77a06e);
-    if(cluster>.58 && grain>.52-.11*age)
-        c=mix(ink(0xa73546),ink(0xffb060),smoothstep(.52,.79,grain));
-  }
+  c=pineCrown(q,needles,c);
   // Four finely ribbed lanterns hang close to their branches. Their warmth
   // spills only a few pixels and never washes out the pine silhouette.
   for(int k=0;k<4;k++) {
@@ -132,28 +124,5 @@ vec3 tree(vec2 p, vec3 under) {
     if(abs(q.y-lc.y)<.00055 && abs(q.x-lc.x)<.002)c=ink(0xd8864e);
   }
 
-  // Keeper tends a lantern on the sheltered rock shelf. Coordinates are
-  // stable except for a subtle breathing stance: center x=.103, y=.795.
-  vec2 d=(p-vec2(8610.,23116.))/14.;
-  float handY=-55.+sin(seconds*.82)*4.;
-  vec2 lamp=vec2(33.,handY+19.);
-  if(length(d-vec2(1.,-67.))<9.)c=ink(0xffbf87);
-  if(abs(d.x)<14. && d.y> -76.+abs(d.x)*.48 && d.y< -67.+abs(d.x)*.17)c=ink(0x3c1b31);
-  if(abs(d.x)<8.+.12*(d.y+55.) && d.y> -59. && d.y< -9.)c=d.x<2.?ink(0x762039):ink(0xf46839);
-  if(abs(abs(d.x)-6.)<3. && d.y> -11. && d.y<1.)c=ink(0x271323);
-  if(stroke(d,vec2(1,-54),vec2(33,handY),3.)>.5)c=ink(0xdb5637);
-  if(stroke(d,vec2(33.,handY),lamp,.8)>.5)c=bark;
-  float r=length((d-lamp)*vec2(1.,.72));
-  c+=gold*.5/(1.+r*r/210.);
-  if(r<7.)c=r<5.?cream:gold;
-  // fireflies stay near the figure and the root hollow
-  for(int m=0;m<5;m++) {
-    float f=float(m);
-    vec2 fc=vec2(.057+f*.012+.0025*sin(seconds*.3+f*2.),.774-.009*mod(f,3.));
-    float d=length((q-fc)*vec2(1.1,.9));
-    float blink=.25+.75*max(0.,sin(seconds*2.+f*2.4));
-    c+=ink(0xffd77e)*(.045*blink/(1.+d*d*35000.));
-    if(d<.0008 && blink>.4)c=cream;
-  }
-  return c;
+  return keeper(p,c);
 }

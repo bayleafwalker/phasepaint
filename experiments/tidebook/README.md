@@ -6,6 +6,8 @@ A keeper stands at the water's edge with a light. Across the bay, readers are st
 
 Try **In two minutes**, **In a year**, then **In ten years**. Return to **Present**. A preview never tends the plants or writes an older future over a younger present. A recording captures one visit. It cannot respond to where the next viewer plants a light, or which corner of the bay they choose to watch.
 
+The day begins near sunset and takes four minutes. Drag the sky clock to midnight or hold the sky while the lake moves. **Live UTC** returns to the present at real speed. Select clear skies, breeze, mist, showers, storm or snow, or let the weather change with the sky. Stars rotate around a pole, planets wander independently, and distant forest, archive and mountain light return through the moving water.
+
 ## The clocks
 
 | Clock | What it changes |
@@ -27,7 +29,23 @@ Click to zoom. Drag to pan. Wheel to magnify around the pointer. The Keeper and 
 
 The world covers 68,800 × 28,800 addressable pixels (1,981,440,000 locations). WebGL2 evaluates the visible region procedurally. Zoom all the way in for one world pixel per drawing-buffer pixel. Canvas width is bounded from 688 to 3440 pixels, so small screens and very large displays may rescale the buffer. At fit, fine marks can alias. Water samples the same sky and town geometry as the direct view, using a broken reflected ray. Planted trees have their own reflections. The foreground bank occludes both.
 
-The [Blood clock](time.blood) computes growth and bloom. The existing Phasepaint palette kernel updates a 16-entry light ramp. The browser manages input and the journal. Six shader fragments draw the landscape. This is a procedural web experiment, separate from the fixed-grid QFP player. The native player cannot open this scene.
+The [Blood clock](time.blood) computes growth and bloom. The existing Phasepaint palette kernel updates a 16-entry light ramp. The browser manages input and the journal. The default shader samples four original AI-generated WebP layers for the pine bank, keeper, mountain range and archive. Their fixed source resolutions remain visible under magnification. Wind, lamp light, windows, weather, the lake and new growth use world coordinates. The [procedural edition](https://bayleafwalker.github.io/phasepaint/experiments/tidebook/?lean) substitutes drawn geometry for all four layers. This is a procedural web experiment, separate from the fixed-grid QFP player. The native player cannot open this scene.
+
+## What the viewport costs
+
+The full address space would take 7,925,760,000 bytes as one RGBA8 raster. The 3440 × 1440 colour buffer takes 19,814,400 bytes. The four images total 2,538,434 bytes in the download and 25,165,784 decoded RGBA8 bytes. Those figures exclude browser copies and other GPU resources. The complete successful Blood load was about 2.61 MB before HTTP compression, compared with about 88 KB for the procedural edition. Download size stays constant with viewing time.
+
+One Chromium/ANGLE run on an RTX 3090 at 3440 × 1440, five warmup draws and thirty timed draws per case. Each sample includes uniforms, drawing and a blocking one-pixel readback. Values are median / p95 milliseconds.
+
+| View | Painted | Procedural |
+| --- | ---: | ---: |
+| Clear sunset | 2.2 / 2.8 | 5.1 / 29.7 |
+| Clear midnight | 2.2 / 2.7 | 4.5 / 5.1 |
+| Midnight storm, twelve mature trees | 3.9 / 4.3 | 6.9 / 7.2 |
+
+The procedural sunset had a large tail. Repeat on the target device before choosing a frame budget. The viewer caps motion at 24 draws per second. These samples exclude scanout, power, load and shader compilation. They give no evidence of sustained 144 Hz or an energy advantage over hardware video decoding.
+
+A movie is a practical way to show a fixed visit with a known camera. A game engine offers scene editing, collisions and streaming at the cost of more runtime machinery. This approach earns its complexity when a visitor can change where a tree grows and when it flowers. For deeper zoom, the next useful experiment is a tiled image pyramid with registered close views of the reader rooms and shoreline. Keep lighting, occlusion masks and reflection coordinates shared across levels. Test seams while panning and cap decoded tile memory. For larger worlds, stream artist-authored local histories and materials by region and evaluate only visible events.
 
 ## Reproduce
 
@@ -36,6 +54,9 @@ From the repository root, serve with `python3 -m http.server 8080 --bind 127.0.0
 ```sh
 bash experiments/tidebook/build.sh
 node experiments/tidebook/check.cjs
+LEAN=1 node experiments/tidebook/check.cjs
+MEASURE=1 node experiments/tidebook/check.cjs
+LEAN=1 MEASURE=1 node experiments/tidebook/check.cjs
 node experiments/tidebook/check.cjs --inject  # expected failure, placement lost
 ```
 

@@ -25,18 +25,42 @@ dialog h2{margin:0;font:1.65rem Georgia,serif}
  body.rest header:not(:focus-within),body.rest footer:not(:focus-within){opacity:0;pointer-events:none}
 }
 @media(max-width:750px){body{font-size:13px}header,footer{padding:1rem}button,select{padding:.42rem .59rem}}
+.timebar{width:min(100%,1540px);padding:.5rem 2vw;display:flex;gap:.7rem;align-items:center;flex-wrap:wrap;background:#101b2c;color:#ffe1a4;border-block:1px solid #354354;z-index:2;font-size:14px}
+.timebar input{flex:1;min-width:105px;accent-color:#edb65f;cursor:ew-resize}
+.timebar time{font:15px ui-monospace,monospace;font-variant-numeric:tabular-nums}
+.timebar button,.timebar select{padding:.32rem .62rem}
+.timebar label{display:flex;gap:.5rem;align-items:center;color:#abcbc6}
+.timebar select{color:#ffe1a4}
+@media(min-aspect-ratio:19/10) and (min-width:900px){
+ .timebar{position:fixed;bottom:4.7rem;width:min(96vw,1060px);border:1px solid #676452;border-radius:6px;background:#0b1528eb}
+ body.rest .timebar:not(:focus-within){opacity:0;pointer-events:none}
+ body.rest:has(:focus-visible) .timebar,body.rest:has(:focus-visible) footer{opacity:1;pointer-events:auto}
+}
+@media(max-width:780px){
+ .timebar{gap:.4rem;font-size:12px;padding:.65rem}
+ .timebar input{flex-basis:60%}
+ .timebar label{flex:1;justify-content:space-between}
+}
 </style>
 <header><h1>The Orchard of Tides</h1>
 <nav aria-label="View"><button id="fit">Whole bay</button><button id="tree">Keeper</button><button id="town">Archive</button>
 <button id="near" aria-label="Zoom in">＋</button><button id="far" aria-label="Zoom out">−</button><button id="play">Pause</button></nav>
 </header>
 <main><canvas width="1720" height="720" tabindex="0" aria-label="An estuary of floating lights. Drag to pan, scroll to zoom, or use the view buttons."></canvas></main>
+<section class="timebar" aria-label="Sky and weather">
+<time id="clock" aria-label="Sky time in UTC">17:16</time>
+<input type="range" min="0" max="1439" step="1" value="1036" id="scrub" aria-label="Time of day">
+<label>One day<select id="pace"><option value="0">Hold sky</option><option value="1440">1 minute</option><option value="360" selected>4 minutes</option><option value="60">24 minutes</option><option value="1">24 hours</option></select></label>
+<button id="liveTime" title="Match the sky to the current UTC time">Live UTC</button>
+<label>Weather<select id="weather"><option value="auto">Changing</option><option value="clear">Clear</option><option value="breeze">Breeze</option><option value="mist">Mist</option><option value="shower">Showers</option><option value="storm">Storm</option><option value="flurry">Snow</option></select></label>
+</section>
 <footer><nav aria-label="Orchard"><button id="plant" aria-pressed="false">Leave a light</button>
 <select aria-label="Preview the orchard" id="future"><option value="0">Present</option><option value="120">In two minutes</option><option value="2419200">In four weeks</option><option value="31557600">In a year</option><option value="315576000">In ten years</option></select>
 <button id="about">Field notes</button></nav><output>Opening the bay…</output></footer>
 <dialog><h2>A light remembers</h2>
+<p>The sky starts near sunset. One day passes in four minutes. Scrub the clock or hold the sky while water and people keep moving. Live UTC restores real time. Only real time grows the orchard. The future menu previews its growth.</p>
 <p>Choose <b>Leave a light</b> and place it on open water. The little hull takes root in ninety seconds. Watch nearby and the buds brighten. Come back after at least 12 hours, 25 minutes and 12 seconds away and the orchard remembers your return.</p>
 <p>The planted tree grows while you are away. Its branches keep lengthening for ten years. Each tree raises a star above the bay. Their constellation follows the lights from the far shore to the near. Preview the orchard without spending its time. Return to <b>Present</b> to plant another light.</p>
 <p>Drag to pan and scroll or click to zoom. Space pauses motion. Escape returns to the whole bay. Twelve lights fit here. They live in this browser on this device.</p>
 <form method="dialog"><button>Return</button> <button type="button" id="clear">Clear my lights…</button></form></dialog>
-<script src="wasm.js"></script><script src="experiments/tidebook/viewer.js"></script></html>
+<script src="experiments/tidebook/almanac.js"></script><script src="wasm.js"></script><script src="experiments/tidebook/viewer.js"></script></html>

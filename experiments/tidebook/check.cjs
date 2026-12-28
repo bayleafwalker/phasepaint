@@ -12,11 +12,36 @@ const path=require('node:path')
   })
   p.on('pageerror',console.error)
   p.on('console',m=>{if(m.type()==='error')console.error(m.text())})
-  await p.goto(process.env.LIVE||'https://paint.test/experiments/tidebook/index.html')
+  await p.goto((process.env.LIVE||'https://paint.test/experiments/tidebook/index.html')+(process.env.LEAN?'?lean':''))
   await p.waitForFunction(()=>document.querySelector('canvas').dataset.ready||!document.querySelector('output').textContent.startsWith('Opening'))
   console.log(await p.locator('output').textContent())
   assert.equal(await p.locator('canvas').getAttribute('data-ready'),'blood')
-  const shot=async n=>p.locator('canvas').screenshot({path:'/tmp/tide-'+n+'.png'})
+  const shot=async n=>p.locator('canvas').screenshot({path:'/tmp/'+(process.env.LEAN?'lean-':'tide-')+n+'.png'})
+  if(process.env.MEASURE){
+    console.log(await p.evaluate(()=>{
+      const gl=canvas.getContext('webgl2'),debug=gl.getExtension('WEBGL_debug_renderer_info')
+      const renderer=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'masked'
+      canvas.width=3440;canvas.height=1440
+      const timings={},probe=new Uint8Array(4)
+      const planted=Array.from({length:12},(_,i)=>({x:23000+i%6*7160,y:19600+5800*Math.floor(i/6),born:opened-315576000,care:3600,visits:6}))
+      for(const [name,minute,weather,list] of [['sunset',1036,'clear',[]],['night',0,'clear',[]],['full',0,'storm',planted]]){
+        bay.scrub(held,minute)
+        $('weather').value=weather
+        const elapsed=[]
+        for(let i=0;i<35;i++){
+          const start=performance.now()
+          draw(held+i/24,[0,0,20],list)
+          gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,probe)
+          if(i>=5)elapsed.push(performance.now()-start)
+        }
+        elapsed.sort((a,b)=>a-b)
+        timings[name]=[elapsed[14],elapsed[28]]
+        if(gl.getError()||gl.isContextLost())throw Error('timing read failed')
+      }
+      return {renderer,timings}
+    }))
+    return
+  }
   const state=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('phasepaint.tides.v1')||'[]'))
   const checkClock=await p.evaluate(async()=>{
     const api=(await WebAssembly.instantiate(await (await fetch('experiments/tidebook/time.wasm')).arrayBuffer())).instance.exports
@@ -41,6 +66,22 @@ const path=require('node:path')
   assert.notEqual(empty,await pixels(t+3,[]))
   assert.equal(empty,await pixels(t,[]))
   await shot('bay')
+  await p.selectOption('#pace','0')
+  await p.locator('#scrub').fill('359')
+  assert.equal(await p.locator('#clock').textContent(),'05:59')
+  assert(await p.evaluate(()=>bay.at(held)===bay.at(held+300)))
+  await p.click('#liveTime')
+  assert(await p.evaluate(()=>bay.at(held)===held&&bay.rate()===1))
+  const variants=new Set()
+  for(const [name,minute,weather] of [['night',0,'clear'],['storm',820,'storm'],['day',720,'breeze'],['snow',355,'flurry']]){
+    await p.selectOption('#weather',weather)
+    await p.evaluate(m=>{bay.scrub(held,m);paint()},minute)
+    variants.add(await pixels(t,[]))
+    await shot(name)
+  }
+  assert.equal(variants.size,4)
+  await p.selectOption('#weather','clear')
+  await p.evaluate(()=>{bay.scrub(held,1036);paint()})
   await p.click('#plant');await p.locator('canvas').click({position:{x:593,y:445}})
   const seed=await state()
   assert.equal(seed.length,1)
