@@ -1,6 +1,6 @@
 # A portable painting and its playback contract
 
-The next product test is an independent author adding a second painting to the browser and native player without changing either host, the tests or the build logic. The [Blood author](author/) now builds single-track packs for both players and the [album experiment](format/album.py) tests shared tiles. The Night Mail uses a separate shader. Neither demonstrates a general authoring format yet.
+The next product test is an independent author adding a second painting to the browser and native player without changing either host, the tests or the build logic. The [Blood author](author/) now builds packs with up to 64 independent palette tracks for both players and the [album experiment](format/album.py) tests shared tiles. The Night Mail uses a separate shader. Neither demonstrates a general authoring format yet.
 
 ## Priorities
 

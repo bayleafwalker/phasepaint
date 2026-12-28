@@ -24,6 +24,11 @@ def compile_score(a,d):
         shutil.copyfile(ROOT/f,d/f)
     (d/"src").mkdir()
     host=(ROOT/"host.blood").read_text()
+    host+=f"priv const TRACKS: u32 = {a.tracks or 1}\n"
+    if a.tracks is None:
+        host+="""priv fn shade(track: u32, bank: u32, phase: u32) -> u32 { ink(bank,phase) }
+priv fn advance(track: u32, tick: u32) -> u32 { step(tick) }
+"""
     (d/"src/paint.blood").write_text(host+a.score.read_text()+"\n")
     start=time.monotonic()
     p=sp.run(["blood","--json","check","paint"],cwd=d,capture_output=True,text=True,timeout=30)
@@ -53,8 +58,8 @@ def compile_score(a,d):
     sp.run(["blood","build","--release","-o","score"],cwd=d,check=True,timeout=90)
     result=sp.run([d/"score"],cwd=d,input=plate+mask,stdout=sp.PIPE,timeout=20)
     if result.returncode:
-        raise ValueError({3:"key must be 0..4095 or STILL",4:"selection is empty",
-                          5:"step must be 0..15"}.get(result.returncode,"score failed"))
+        raise ValueError({3:"invalid track or key (expected 0..4095 or STILL)",4:"at least one track is empty",
+                          5:"step or advance must be 0..15"}.get(result.returncode,"score failed"))
     payload=gzip.compress(album.compact(result.stdout),compresslevel=9,mtime=0)
     # Verify a load and independent seeks before publishing the pack.
     preview(d,payload,["--check"])
@@ -72,6 +77,8 @@ def main():
     for name in ["check","build"]:
         q=sub.add_parser(name)
         q.add_argument("score",type=Path)
+        q.add_argument("--tracks",type=int,choices=range(1,65),metavar="1..64",
+                       help="use the multi-track shade and advance callbacks")
         if name=="build":
             q.add_argument("plate",type=Path)
             q.add_argument("--mask",type=Path)

@@ -50,7 +50,7 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
     let mask = Vec.filled<u64>(BANDS, 0)
     let seen = Vec.filled<u64>(SIZE/64, 0)
     let at = 6 + SIZE
-    for _ in 0..data[4].to_u64() {
+    for track in 0..data[4].to_u64() {
         if at + 3 > n { return false }
         let count = data[at].to_u64()
         let words = data[at+1].to_u64()
@@ -67,7 +67,8 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
             let pixel = data[at+i].to_u64()
             let one: u64 = 1
             let bit = one << (pixel % 64)
-            if (seen[pixel/64] & bit) != 0 { table[OVERLAP] = 1 }
+            // Only later painters need to restore a held colour after an earlier write.
+            if (seen[pixel/64] & bit) != 0 { table[OVERLAP] = table[OVERLAP] | (one << track) }
             seen[pixel/64] = seen[pixel/64] | bit
             let row = pixel / (WIDTH*24)
             let x = pixel % WIDTH
@@ -222,7 +223,7 @@ priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], table: [u64], ti
     // Every track overwrites its whole path. Untouched paint persists from
     // load. The sampling surface never sees displaced pixels or sprites.
     let at = 6 + SIZE
-    for _ in 0..data[4].to_u64() {
+    for track in 0..data[4].to_u64() {
         let count = data[at].to_u64()
         let words = data[at+1].to_u64()
         let banks = data[at+2].to_u64()
@@ -233,7 +234,7 @@ priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], table: [u64], ti
         let phase = data[steps+tick]
         // Preserve overwrite order for custom packs with intersecting tracks.
         at = steps + PERIOD
-        if sequential && table[OVERLAP] == 0 && phase == data[steps+(tick+PERIOD-1)%PERIOD] { continue }
+        if sequential && ((table[OVERLAP] >> track) & 1) == 0 && phase == data[steps+(tick+PERIOD-1)%PERIOD] { continue }
         let bank = ramps + (phase >> 4).to_u64() * words
         for i in 0..count {
             let k = data[keys+i]

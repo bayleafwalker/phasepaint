@@ -14,7 +14,21 @@ Open the same gzip file in the [browser player](../web/). Edit a copy of tide.bl
 
 - Supply an opaque 1720 × 720 PNG. Optionally add `--mask mask.png` to build with [light.blood](light.blood) and a [studio](../studio/) selection. Greyscale values of 128 and above set selected. Without a mask every pixel starts selected.
 - Return STILL from key to keep the plate, or bank × 16 + phase. Red occupies the low byte. Each of up to 256 banks has 16 colours supplied by ink. Step returns 0 through 15 for each of 384 ticks.
-- This path authors a single palette track. The [existing recorder](../blood-native/) also handles sprites, multiple tracks and displacement. Blood constructs the score tables, C carries bytes, Python handles PNG, diagnostics and compression. No JavaScript runs in the Blood authoring path.
+- The [existing recorder](../blood-native/) also handles sprites and displacement. Blood constructs the score tables, C carries bytes, Python handles PNG, diagnostics and compression. No JavaScript runs in the Blood authoring path.
+
+## Give different materials independent clocks
+
+[Crossing](crossing.blood) assigns slower water to lane zero and brighter whitecaps to lane one. Their palette phases travel in opposite directions and repeat every 96 and 32 ticks. Each pixel has one owner. Use the same flag for checking and building.
+
+```sh
+nix run .#paint -- check author/crossing.blood --tracks 2
+nix run .#paint -- build author/crossing.blood demo.png --tracks 2 --out "$out/crossing.qfp.gz"
+nix run .#review -- --pack "$out/crossing.qfp.gz" --crop 600 480 320 160 --out "$out/crossing"
+```
+
+With `--tracks N` choose 1 to 64 nonempty tracks. Return `lane(track, bank*16+phase)` or STILL from key. Track numbers run from zero to N−1. Define `shade(track,bank,phase)` and `advance(track,tick)` with u32 arguments and results. Advance must return 0 through 15 on every tick. Without the flag, existing ink and step scores keep their original interface.
+
+The encoder counts and scatters pixels in two passes independent of the number of tracks. Existing QFP2 readers accept the resulting per-track address deltas and 16-bit keys. Crossing animates 441,039 pixels. The filtered gzip measured 641,749 bytes against 1,377,405 bytes for the same unfiltered QFP1 gzip. The single-track tide pack stayed byte-identical. Both browser paths matched the native frame checksums for all 384 Crossing ticks.
 
 ## Pack a collection
 

@@ -176,6 +176,17 @@ def main(binary):
                                 capture_output=True,timeout=10)
         if result.returncode!=1 or b"Reference mismatch at tick 2" not in result.stderr:
             raise AssertionError("sequential overlap, old sprite or resting span mismatch")
+        # Hit the highest bit of the overlap mask with a held final layer.
+        fillers = b"".join(words(1,16,1,x,0)+words(0xff000000)*16+words(0)*N
+                           for x in range(1,63))
+        top = (words(0x31504651,W,H,N,64,1) + plate + moving + fillers + later
+               + SPRITE + COMMAND + END + lift)
+        path.write_bytes(gzip.compress(top,compresslevel=1))
+        result = subprocess.run([exe,"--compare","demo"],input=first+second,env=env,
+                                capture_output=True,timeout=10)
+        if result.returncode!=1 or b"Reference mismatch at tick 2" not in result.stderr:
+            raise AssertionError("held track 63 lost its pixel")
+        checks += 1
         for reverse in [False, True]:
             blob, expected = overlap(reverse)
             path.write_bytes(gzip.compress(blob, compresslevel=1))

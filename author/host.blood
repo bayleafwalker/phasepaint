@@ -8,51 +8,69 @@ extern service Pipe {
 priv const AREA: u64 = 1238400
 priv const STILL: u32 = 4096
 
-// Input is an opaque plate followed by one mask word per pixel.
-// Construct the same bounded scatter tables the player reads.
+// A zero-based track and a 12-bit palette key. STILL remains reserved.
+priv fn lane(track: u32, k: u32) -> u32 {
+    if track >= TRACKS || k >= STILL { return 0xffffffff }
+    (track << 16) | k
+}
+
+// Count first, then scatter in plate order. Every pixel has one owner.
 priv fn encode() -> u8 needs { Pipe } {
     let source = Vec.filled<u32>(AREA*2, 0)
     if Pipe.read(mut source) == 0 { return 2 }
-    let count: u64 = 0
-    let banks: u64 = 0
+    let tracks = TRACKS.to_u64()
+    let count = Vec.filled<u64>(tracks, 0)
+    let banks = Vec.filled<u64>(tracks, 0)
+    let next = Vec.filled<u64>(tracks, 0)
     for i in 0..AREA {
         let k = key((i%1720).to_u32(), (i/1720).to_u32(), source[i], source[i+AREA] != 0)
-        if k > STILL { return 3 }
         source[i+AREA] = k
         if k != STILL {
-            count += 1
-            banks = std.num.max(banks, (k/16).to_u64()+1)
+            let j = (k >> 16).to_u64()
+            let local = k & 65535
+            if j >= tracks || local >= STILL { return 3 }
+            count[j] += 1
+            banks[j] = std.num.max(banks[j], (local/16).to_u64()+1)
         }
     }
-    if count == 0 { return 4 }
-    let ramp = 9+AREA+2*count
-    let clock = ramp+16*banks
-    let pack = Vec.filled<u32>(clock+768, 0)
+    let length = 6+AREA+384
+    for j in 0..tracks {
+        if count[j] == 0 { return 4 }
+        length += 3+count[j]*2+banks[j]*16+384
+    }
+    let pack = Vec.filled<u32>(length, 0)
     pack[0] = 0x31504651
     pack[1] = 1720
     pack[2] = 720
     pack[3] = 384
-    pack[4] = 1
-    pack[6+AREA] = count.to_u32()
-    pack[7+AREA] = (16*banks).to_u32()
-    pack[8+AREA] = 1
-    let next = 9+AREA
+    pack[4] = TRACKS
+    let at = 6+AREA
+    for j in 0..tracks {
+        pack[at] = count[j].to_u32()
+        pack[at+1] = (16*banks[j]).to_u32()
+        pack[at+2] = 1
+        next[j] = at+3
+        let ramp = at+3+2*count[j]
+        for i in 0..16*banks[j] {
+            pack[ramp+i] = shade(j.to_u32(),(i/16).to_u32(),(i%16).to_u32()) | 0xff000000
+        }
+        let clock = ramp+16*banks[j]
+        for t in 0..384 {
+            let phase = advance(j.to_u32(),t.to_u32())
+            if phase >= 16 { return 5 }
+            pack[clock+t] = phase
+        }
+        at = clock+384
+    }
     for i in 0..AREA {
         pack[6+i] = source[i]
-        let k = source[AREA+i]
+        let k = source[i+AREA]
         if k != STILL {
-            pack[next] = i.to_u32()
-            pack[next+count] = k
-            next += 1
+            let j = (k >> 16).to_u64()
+            pack[next[j]] = i.to_u32()
+            pack[next[j]+count[j]] = k & 65535
+            next[j] += 1
         }
-    }
-    for i in 0..16*banks {
-        pack[ramp+i] = ink((i/16).to_u32(),(i%16).to_u32()) | 0xff000000
-    }
-    for t in 0..384 {
-        let phase = step(t.to_u32())
-        if phase >= 16 { return 5 }
-        pack[clock+t] = phase
     }
     if Pipe.emit(pack) == 0 { return 6 }
     0

@@ -18,7 +18,7 @@ def words(*v):
     return struct.pack("<"+"I"*len(v),*v)
 
 def compact(raw):
-    """Filter one-track native author output, keeping the decoded QFP1 words unchanged."""
+    """Filter native author output, keeping the decoded QFP1 words unchanged."""
     require(sys.byteorder=="little" and raw[:4]==b"QFP1","expected little-endian QFP1")
     from PIL import Image
     rgb=Image.frombytes("RGBA",(W,H),raw[24:24+4*N])
@@ -29,16 +29,27 @@ def compact(raw):
     plane=memoryview(raw)[24:24+4*N].cast("I")
     index=bytes(lookup.setdefault(v,len(lookup)) for v in plane)
     table=words(*lookup).ljust(1024,b"\0")
+    tracks=struct.unpack_from("<I",raw,16)[0]
+    require(1<=tracks<=64,"bad track count")
+    result=bytearray(b"QFP2"+words(2+4*tracks,0,6)+raw[:24]+words(1,N)+table+index)
     pos=24+4*N
-    n=struct.unpack_from("<I",raw,pos)[0]
-    require(0<n<=N,"bad track")
-    offsets=memoryview(raw)[pos+12:pos+12+4*n].cast("I")
-    gaps=array.array("I", (v-offsets[i-1] if i else v for i,v in enumerate(offsets)))
-    keys=array.array("H",memoryview(raw)[pos+12+4*n:pos+12+8*n].cast("I"))
-    tail=raw[pos+12+8*n:]
-    return b"".join([b"QFP2",words(6,0,6),raw[:24],words(1,N),table,index,
-        words(0,3),raw[pos:pos+12],words(5,n),gaps.tobytes(),words(2,n),keys.tobytes(),
-        words(0,len(tail)//4),tail])
+    for track in range(tracks):
+        require(pos+12<=len(raw),"short track")
+        n,width,banks=struct.unpack_from("<III",raw,pos)
+        end=pos+12+8*n+4*(width*banks+384)
+        require(0<n<=N and end<=len(raw),"bad track")
+        offsets=memoryview(raw)[pos+12:pos+12+4*n].cast("I")
+        gaps=array.array("I", (v-offsets[i-1] if i else v for i,v in enumerate(offsets)))
+        keys=memoryview(raw)[pos+12+4*n:pos+12+8*n].cast("I")
+        result.extend(words(0,3)+raw[pos:pos+12]+words(5,n)+gaps.tobytes())
+        result.extend(words(2,n)+array.array("H",keys).tobytes())
+        # Combine the final palette and the empty sprite command lists.
+        if track+1==tracks:
+            end=len(raw)
+        start=pos+12+8*n
+        result.extend(words(0,(end-start)//4)+raw[start:end])
+        pos=end
+    return bytes(result)
 
 def unpack_gzip(blob):
     gz=zlib.decompressobj(31)
