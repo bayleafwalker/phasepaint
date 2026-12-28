@@ -18,6 +18,20 @@ export PP_PACK_DIR="$(mktemp -d)"
 "$player"
 ```
 
+## Reproduce the compiler checks
+
+Run the independent JavaScript pixel oracle against the native compiler and
+the damaged-pack/CLI checks against the same executable.
+
+```sh
+player="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+PLAYER="$player" node --test --test-isolation=none experiments/living/blood-compiler.test.mjs
+python3 blood-native/negative.py "$player"
+```
+
+On 2026-12-29, the compiler suite passed 9 tests, including both entries of
+`collection.living`; the native loader suite passed 74 checks.
+
 The native compiler and player require neither a JS engine nor a model.
 Blood reads the source, checks it, resolves rational clocks, bakes static
 and moving masks, and indexes the resulting spans. The C boundary handles
