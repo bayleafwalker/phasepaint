@@ -14,7 +14,7 @@ On x86-64 Linux, from a Wayland session with Nix flakes enabled, run
 nix run github:bayleafwalker/phasepaint
 ```
 
-Space pauses, F11 toggles fullscreen and Escape quits. The native player opens a normal SDL3 window. QuickJS evaluates the score and Rust runs the palette loop. Nothing runs in the background after you close it.
+Space pauses, F11 toggles fullscreen and Escape quits. The native player opens a normal SDL3 window. Blood runs the clock, palette, motion and compositor from a bundled data pack. [Native build and checks](blood-native/README.md) cover the format and the optional QuickJS and Rust reference. Nothing runs in the background after you close it.
 
 For a browser preview, clone this repository and run the following in its root.
 
@@ -33,7 +33,7 @@ To embed the demo, serve the top-level HTML, JS, PNG and Wasm files together as 
 
 ## Author a scene
 
-Start with [scene.js](scene.js). The grid is fixed at 1720 × 720, giving a 2 × 2 block per painted pixel on a 3440 × 1440 display. Use an opaque 256-colour plate. [The art brief](brief.md) includes the indexing recipe. Replace demo.png or update scenes.js and the Nix input list together.
+Start with [scene.js](scene.js). The grid is fixed at 1720 × 720, giving a 2 × 2 block per painted pixel on a 3440 × 1440 display. Use an opaque 256-colour plate. [The art brief](brief.md) includes the indexing recipe. Replace demo.png and regenerate the native pack with `node blood-native/pack.cjs`. The catalog and native executable expect the demo id.
 
 ```js
 function score(ctx, id, patch, tint, tau) {
@@ -47,6 +47,8 @@ A patch declares a rectangle in x, y, width, height order. The selector runs at 
 
 Each source colour and material pair gets a sixteen-entry bank. Six substeps provide 96 positions by swapping small precomputed tables. Choose integer material numbers from 0 to 255, at most 256 distinct pairs per patch. Rectangles must be disjoint and select at least one pixel. Periods divide the 384-tick loop. At twelve ticks per second it lasts 32 seconds. Keep transient sprites inside a refreshed rectangle or restore their original background before drawing. The optional last patch argument forces a refresh. The integer source-over helper in palette.js blends into an opaque destination.
 
+The demo uses `drift` to sample moving water after palette cycling. Give it a full-width patch rectangle, a selector returning a trajectory key or null, and a function returning integer source offsets for a key and tick. Apply it to the image returned by the patch before drawing sprites. Run `node assurance/paths.cjs` to check adjacent motion.
+
 The score is trusted application code. Keep the scene scripts in the build. Do not accept scripts from visitors. There is deliberately no general scene editor, networked asset loader or game simulation.
 
 ## Reproduce the checks
@@ -58,7 +60,7 @@ npm ci
 npx playwright install chromium
 npm test
 nix flake check
-out=$(nix build --no-link --print-out-paths)
+out=$(nix build --no-link --print-out-paths .#reference)
 node native/verify.cjs "$out/bin/phasepaint"
 ```
 

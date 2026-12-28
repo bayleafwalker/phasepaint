@@ -1,0 +1,12 @@
+Package {
+  name: "phasepaint"
+  entry: "phasepaint.main"
+  caps: [.Env, .Stdio]
+  ffi: Ffi {
+    symbols: ["pp_*"]
+    common: Link {
+      c_sources: ["platform.c"]
+      libs: ["SDL3", "z"]
+    }
+  }
+}

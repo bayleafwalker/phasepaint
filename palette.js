@@ -56,6 +56,7 @@ function compile(ctx,id,engine) {
         ctx.putImageData(p.image,x,y)
         p.previous=slot
       }
+      return p.image
     }
   }
 
@@ -80,5 +81,52 @@ function blendAt(dst,src,x,y,opacity) {
       b[j+1]=((a[i+1]*k+b[j+1]*q+128)*257)>>>16
       b[j+2]=((a[i+2]*k+b[j+2]*q+128)*257)>>>16
     }
+  }
+}
+
+// Quantise a motion field into shared trajectories and horizontal spans.
+// Each sample reads the freshly coloured source. Never feed last tick back.
+function drift(ctx,rect,choose,trajectory) {
+  const [x,y,w,h]=rect, base=ctx.getImageData(x,y,w,h)
+  const groups=new Map(), curves=[], spans=[]
+  for(let row=0;row<h;row++){
+    let last=-1
+    for(let col=0;col<w;col++){
+      const i=row*w+col
+      const key=choose(x+col,y+row,base.data,i*4)
+      if(key==null){last=-1;continue}
+      if(!groups.has(key)){
+        groups.set(key,curves.length)
+        const path=new Int32Array(384)
+        let l=0,r=0,u=0,d=0
+        for(let t=0;t<384;t++){
+          const [a,b]=trajectory(key,t)
+          const dx=Math.round(a),dy=Math.round(b)
+          l=Math.min(l,dx);r=Math.max(r,dx);u=Math.min(u,dy);d=Math.max(d,dy)
+          path[t]=dy*w+dx
+        }
+        curves.push({l,r,u,d,path})
+      }
+      const k=groups.get(key), {l,r,u,d}=curves[k]
+      if(col+l<0 || col+r>=w || row+u<0 || row+d>=h){last=-1;continue}
+      if(last===k)spans[spans.length-2]++
+      else spans.push(i,1,k)
+      last=k
+    }
+  }
+  ctx.recordDrift?.(rect,curves,spans)
+  const target=new Uint32Array(base.data.buffer)
+  return (image,t)=>{
+    const source=new Uint32Array(image.data.buffer,image.data.byteOffset,image.data.byteLength/4)
+    target.set(source)
+    for(let j=0;j<spans.length;j+=3){
+      const offset=curves[spans[j+2]].path[t%384]
+      if(offset){
+        const end=spans[j]+spans[j+1]
+        for(let i=spans[j];i<end;i++)target[i]=source[i+offset]
+      }
+    }
+    ctx.putImageData(base,x,y)
+    return base
   }
 }

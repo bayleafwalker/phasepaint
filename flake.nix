@@ -40,7 +40,7 @@
         meta.mainProgram = "phasepaint";
       };
     in {
-      packages.${system}.default = player;
-      checks.${system}.player = player;
+      packages.${system} = { default = self.packages.${system}.blood; reference = player; blood = import ./blood-native { inherit pkgs; }; };
+      checks.${system} = { inherit player; inherit (self.packages.${system}) blood; };
     };
 }

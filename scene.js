@@ -21,5 +21,9 @@ function score(ctx,id,patch,tint,tau) {
   },6)
   const clouds=patch([0,0,1390,240],384,(x,y,r,g,b)=>
     b>g+19 && r>122 && b>141 && y<214?[-x/88+y/27,14]:null,tint,8)
-  return tick=>{clouds(tick);water(tick);glass(tick)}
+  const swell=drift(ctx,[0,358,1720,362],(x,y,data,i)=>{
+    const r=data[i],g=data[i+1],b=data[i+2]
+    if(g>r+15 && b>r+8 && g>52)return Math.floor(y/3)
+  },(row,t)=>[.87*Math.sin(t*tau/96-row*.34),0])
+  return tick=>{clouds(tick);swell(water(tick),tick);glass(tick)}
 }
