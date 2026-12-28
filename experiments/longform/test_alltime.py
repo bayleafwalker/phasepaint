@@ -40,6 +40,22 @@ class ExactMaximumTests(unittest.TestCase):
                   np.array([0, 2, 0, 7, 1, 0, 4, 0])]
         self.check(tables, limit=24)
 
+    def test_seeded_crt_partition_vectors_against_full_period(self):
+        # Force the exact two-side CRT path. Periods 6 and 10 share residues;
+        # period 7 makes the connected component's full period 210, while the
+        # chosen partition periods (42 and 10) fit the enumeration limit.
+        rng = np.random.default_rng(20261229)
+        periods = (6, 10, 7)
+        for case in range(64):
+            tables = [rng.integers(0, 20, size=p, dtype=np.int64) for p in periods]
+            got = all_time_maximum(tables, limit=42, chunk_size=5 + case % 7)
+            values = [sum(int(d[t % len(d)]) for d in tables)
+                      for t in range(math.lcm(*periods))]
+            self.assertEqual(got.period, 210)
+            self.assertEqual(got.changes, max(values))
+            self.assertEqual(got.changes,
+                             sum(int(d[got.tick % len(d)]) for d in tables))
+
     def test_coprime_components_combine_by_crt(self):
         tables = [np.array([0, 5, 1]), np.array([2, 0, 4, 1, 0])]
         self.check(tables, limit=5)
