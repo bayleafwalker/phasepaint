@@ -3,6 +3,7 @@ import ctypes as c
 import json
 from pathlib import Path
 import time
+import sys
 
 lib = Path('/run/opengl-driver/lib/libnvidia-ml.so.1')
 nv = c.CDLL(str(lib) if lib.exists() else 'libnvidia-ml.so.1')
@@ -27,11 +28,19 @@ try:
     read('SystemGetDriverVersion', version, len(version))
     print(json.dumps(dict(device=name.value.decode(), driver=version.value.decode())), flush=True)
     total = c.c_ulonglong()
+    activity = '--activity' in sys.argv
+    utilization = (c.c_uint * 2)()
+    decoder, period = c.c_uint(), c.c_uint()
     while True:
         start = time.monotonic_ns()
         read('DeviceGetTotalEnergyConsumption', device, c.byref(total))
         stop = time.monotonic_ns()
-        print(json.dumps([start, stop, total.value]), flush=True)
+        row = [start, stop, total.value]
+        if activity:
+            read('DeviceGetUtilizationRates', device, c.byref(utilization))
+            read('DeviceGetDecoderUtilization', device, c.byref(decoder), c.byref(period))
+            row.extend([*utilization, decoder.value])
+        print(json.dumps(row), flush=True)
         time.sleep(.01)
 finally:
     nv.nvmlShutdown()
