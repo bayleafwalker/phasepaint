@@ -80,6 +80,30 @@ const fs=require('node:fs/promises')
     assert.equal(leaf.layers.at(-2).parts.at(-1).joint,'bough')
     await click('undo')
     for(const l of repaired.layers.filter(l=>l.kind==='articulated'))assert.deepEqual(l.joints[1].path[4],[0,0,0])
+    const revise=async scene=>{
+      await p.setInputFiles('#revision',{name:'version.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(scene))})
+      await p.waitForSelector('#review[open]')
+    }
+    const next=structuredClone(repaired)
+    next.layers.at(-3).color='#ffffff'
+    next.layers.at(-2).parts.reverse()
+    next.layers.at(-2).parts[0].joint='bough'
+    next.layers.at(-2).color='#123456'
+    await revise(next)
+    assert.ok(await p.isDisabled('#accept'))
+    await click('cancel')
+    assert.deepEqual(await download('export'),repaired)
+    await revise(next)
+    await click('replace')
+    assert.match(await p.textContent('#changes'),/lantern kept on lamp/)
+    await click('accept')
+    const revised=await download('save')
+    assert.deepEqual(revised.links,doc.links)
+    assert.equal(revised.scene.layers.at(-2).parts[0].joint,'lamp')
+    assert.equal(revised.scene.layers.at(-2).color,'#123456')
+    assert.equal(revised.scene.layers.at(-3).color,doc.links[0].color)
+    await click('undo')
+    assert.deepEqual(await download('export'),repaired)
     const bad=structuredClone(doc)
     bad.scene.layers.at(-2).parts[0].coverage='!'
     await load(bad)

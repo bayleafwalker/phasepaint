@@ -9,6 +9,8 @@ import {openProgram} from '../lifeblood/program.mjs'
 import {render} from '../render.mjs'
 import {articulatedMask} from '../articulated.mjs'
 import {contacts,convert,frames,linked,project,track} from './model.mjs'
+import {readArtwork,revise} from './revision.mjs'
+import {collect} from '../collection.mjs'
 import {dusk} from './dusk.mjs'
 
 test('all poses, socket support and deliberate one-pixel seam drift',()=>{
@@ -69,8 +71,11 @@ test('promoted pose preserves every source pixel',()=>{
 
 test('repaired loop in Blood native and Wasm matches source including wrap',{skip:!process.env.PLAYER},async t=>{
   const doc=dusk()
-  doc.scene.layers.at(-2).joints[1].path[4]=[0,0,0]
-  const {scene}=project(doc,true)
+  const fresh=structuredClone(doc.scene)
+  fresh.layers.at(-2).color='#432134'
+  fresh.layers.at(-2).joints[1].path[4]=[0,0,0]
+  fresh.layers.at(-2).parts.reverse()
+  const {doc:{scene}}=revise(doc,fresh,{motion:true})
   const dir=mkdtempSync(join(tmpdir(),'rig-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const run=(args,options={})=>{
@@ -92,4 +97,50 @@ test('repaired loop in Blood native and Wasm matches source including wrap',{ski
     for(let y=0;y<scene.height;y++)
       assert.ok(native.subarray(y*1720*4,(y*1720+scene.width)*4).equals(Buffer.from(pixels.buffer,y*scene.width*4,scene.width*4)))
   }
+})
+
+test('revision keeps live attachments by ID and rebuilds missing or stale mirrors',()=>{
+  const doc=dusk(),original=structuredClone(doc),next=structuredClone(doc.scene)
+  const l=next.layers.at(-2)
+  l.parts.reverse()
+  l.parts[0].joint='bough'
+  l.joints[1].path[4]=[0,0,0]
+  l.color='#543232'
+  next.layers.splice(-3,1)
+  const draft=structuredClone(next)
+  for(const motion of [true,false]){
+    const {doc:updated,notes}=revise(doc,next,{motion})
+    const branch=updated.scene.layers.at(-2)
+    assert.equal(branch.parts[0].joint,'lamp')
+    assert.equal(branch.color,l.color)
+    assert.deepEqual(branch.joints[1].path[4],motion?[0,0,0]:[3,3,0])
+    assert.deepEqual(updated.scene.layers.at(-3),linked(branch,updated.links[0]))
+    assert.match(notes.join(' '),/restored/)
+    assert.deepEqual(project(JSON.parse(JSON.stringify(updated))),updated)
+  }
+  assert.deepEqual(doc,original)
+  assert.deepEqual(next,draft)
+})
+
+test('revision detects changed copies, lost attachments and foreign scene identity',()=>{
+  const doc=dusk(),next=structuredClone(doc.scene)
+  next.layers.at(-3).color='#ffffff'
+  assert.throws(()=>revise(doc,next),/Independent change to echo/)
+  const {doc:updated}=revise(doc,next,{replace:true})
+  assert.equal(updated.scene.layers.at(-3).color,doc.links[0].color)
+  next.layers.at(-2).parts.pop()
+  assert.throws(()=>revise(doc,next),/Missing attachment willow\/lantern/)
+  next.id='another'
+  assert.throws(()=>revise(doc,next),/Expected painting/)
+})
+
+test('revision opens a named scene from checked collection and rejects tampering',async()=>{
+  const scene=dusk().scene
+  const reed=JSON.parse(readFileSync(new URL('../scene.json',import.meta.url)))
+  const data=await collect([reed,scene])
+  assert.deepEqual(await readArtwork(data,scene.id),scene)
+  await assert.rejects(readArtwork(data,'unknown'),/containing/)
+  const changed=JSON.parse(Buffer.from(data))
+  changed.entries[1].scene.layers[0].color='#ffffff'
+  await assert.rejects(readArtwork(Buffer.from(JSON.stringify(changed)),scene.id),/integrity/)
 })

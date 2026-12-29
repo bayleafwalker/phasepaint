@@ -3,6 +3,7 @@ import argparse
 import base64
 import hashlib
 import json
+import re
 from pathlib import Path
 import subprocess
 import zlib
@@ -170,6 +171,49 @@ def assemble(doc, native=True):
     return out, parts
 
 
+def validate_marks(marks, w, h):
+    check(isinstance(marks, list) and 1 <= len(marks) <= 64, 'expected 1..64 landmarks')
+    names = set()
+    for mark in marks:
+        check(isinstance(mark, dict) and set(mark)=={'name','intent','rect'}, 'invalid landmark')
+        name, rect = mark['name'], mark['rect']
+        check(isinstance(name,str) and re.fullmatch(r'[\w .-]{1,60}', name) and name.strip()
+              and name not in names, 'invalid or duplicate landmark name')
+        names.add(name)
+        check(mark['intent'] in ('still','motion'), 'expected still or motion')
+        check(isinstance(rect,list) and len(rect)==4 and all(type(i) is int for i in rect),
+              'expected integer landmark [x,y,width,height]')
+        x,y,a,b = rect
+        check(0<=x<x+a<=w and 0<=y<y+b<=h, 'landmark outside working grid')
+    return marks
+
+
+def review(doc, frames):
+    """Measure hand-labelled areas on the same decoded samples, excluding wrap."""
+    check(not doc.get('view'), 'review requires the editable revision')
+    marks = validate_marks(doc.get('marks'), doc['w'], doc['h'])
+    reference = np.empty_like(frames)
+    for row in doc['regions']:
+        x,y = row['x'], row['y']
+        reference[:,y:y+row['h'],x:x+row['w']] = decode(dict(row,method='footage'),doc['n'])[0]
+    check(hashlib.sha256(reference.tobytes()).hexdigest()==doc['rgbSHA256'], 'source digest mismatch')
+
+    def rms(a):
+        return round(float(np.sqrt(np.mean(a*a, dtype=np.float64))),3)
+
+    scores = []
+    for mark in marks:
+        x,y,w,h = mark['rect']
+        src,edit = (a[:,y:y+h,x:x+w].astype(np.float32) for a in (reference,frames))
+        motion, result = np.diff(src,axis=0), np.diff(edit,axis=0)
+        error = np.square(result-motion).mean(axis=(1,2,3))
+        scores.append(dict(**mark, rgbRMSE=rms(edit-src), changeRMSE=rms(result-motion),
+                           sourceMotion=rms(motion), editedMotion=rms(result),
+                           seamMAE=round(float(np.abs(edit[0]-edit[-1]).mean()),3),
+                           worst=int(error.argmax()+1)))
+    return dict(rgbSHA256=doc['rgbSHA256'], marks=scores)
+
+
 def import_clip(args):
     clip = args.input.resolve(strict=True)
     check(args.start>=0, 'negative start')
@@ -177,14 +221,26 @@ def import_clip(args):
         '-show_entries','stream=width,height','-of','json',clip])
     stream = json.loads(info)['streams'][0]
     h,w,n = stream['height'],stream['width'],args.frames
+    source_grid = [w,h]
+    scale = ''
+    if args.width is not None:
+        check(1<=args.width<=w, 'width must be positive and cannot upscale')
+        h,w = max(1,(h*args.width+w//2)//w),args.width
+        scale = f',scale={w}:{h}:flags=area'
     validate_reel(n,h,w,args.ms,args.tile,args.curves,args.penalty)
+    if args.marks:
+        check(args.marks.stat().st_size<=65536,'landmark file too large')
+        marks = validate_marks(json.loads(args.marks.read_text()),w,h)
     raw = subprocess.check_output(['ffmpeg','-v','error','-nostdin','-noautorotate',
         '-ss',f'{args.start/1000:.3f}','-i',clip,'-map','0:v:0','-an','-vf',
-        f'setpts=PTS-STARTPTS,fps={1000*n}/{args.ms}', '-frames:v',str(n),
+        f'setpts=PTS-STARTPTS,fps={1000*n}/{args.ms}{scale}', '-frames:v',str(n),
         '-pix_fmt','rgb24','-f','rawvideo','-'])
     check(len(raw)==n*h*w*3,'clip too short for interval')
     frames = np.frombuffer(raw,np.uint8).reshape(n,h,w,3)
     doc = project(frames,args.ms,args.tile,args.curves,args.penalty,args.start)
+    doc['sourceGrid'] = source_grid
+    if args.marks:
+        doc['marks'] = marks
     template = (HERE/'reel.html').read_text()
     with args.output.open('x') as f:
         f.write(template.replace('REEL_DATA', json.dumps(doc, separators=(',',':'), allow_nan=False)))
@@ -196,7 +252,11 @@ def deliver(args):
     doc = json.loads(args.input.read_text().split(START,1)[1].split('</script>',1)[0])
     frames, parts = assemble(doc,args.command=='native')
     n,h,w,_ = frames.shape
-    if args.command=='native':
+    if args.command=='review':
+        report = review(doc,frames)
+        with args.output.open('x') as f:
+            f.write(json.dumps(report,indent=2)+'\n')
+    elif args.command=='native':
         blob, stats, out = compile_clip(frames,doc['ms']/1000,doc['tile'],selections=parts)
         check(np.array_equal(out,frames),'native assembly mismatch')
         if args.player:
@@ -221,11 +281,13 @@ def deliver(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command',required=True)
-    for name in ('import','native','video','seek'):
+    for name in ('import','native','video','seek','review'):
         cmd = commands.add_parser(name)
         cmd.add_argument('input',type=Path)
         cmd.add_argument('output',type=Path)
         if name=='import':
+            cmd.add_argument('--width',type=int,help='area downsample to this width before fitting')
+            cmd.add_argument('--marks',type=Path,help='hand-labelled rectangles in working pixels')
             cmd.add_argument('--start',type=int,default=0,help='start in milliseconds')
             cmd.add_argument('--ms',type=int,required=True,help='loop duration in milliseconds')
             cmd.add_argument('--frames',type=int,default=32)

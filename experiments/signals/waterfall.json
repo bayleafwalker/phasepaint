@@ -1,0 +1,8 @@
+[
+  {"name":"Moss on left bank","intent":"still","rect":[33,52,79,27]},
+  {"name":"Pale stone","intent":"still","rect":[4,124,62,47]},
+  {"name":"Right wall","intent":"still","rect":[301,21,17,47]},
+  {"name":"Upper lip","intent":"motion","rect":[126,82,89,13]},
+  {"name":"Falling water","intent":"motion","rect":[161,97,35,78]},
+  {"name":"Left stream","intent":"motion","rect":[112,116,14,40]}
+]

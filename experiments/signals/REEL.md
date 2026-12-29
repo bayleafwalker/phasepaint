@@ -62,4 +62,31 @@ python3 experiments/signals/check_adaptive.py --player "$player"
 
 The [synthetic control](check_reel.py) imports after two lead-in frames. [Chromium](check_reel.cjs) reverses and offsets a translation, paints a hold, selects footage, directional bands and rank fits, undoes an edit and downloads both documents offline. All 32 browser poses matched the reopened files, the Python assembly and decoded FFV1. Native seeks matched the same assembly. One run produced a 212,223-byte revision, 23,550-byte standalone player, 328,764-byte FFV1 and 15,152-byte QFP2. The 256 × 112 test card above yielded a 133,838-byte native pack. Sizes depend on tooling and the embedded editor revision.
 
-The original adjacent-frame heuristic called a steady fade a one-frame repeat. The folded variance test now rejects it and random noise while recognizing a 16-frame wave. Other controls cover cuts, a painted diagonal on a clipped tile, short input, invalid edits, existing output, distant timestamps and an injected pixel error. These are synthetic checks. Natural footage, artist preference, audio sync and real display cadence remain unmeasured.
+The original adjacent-frame heuristic called a steady fade a one-frame repeat. The folded variance test now rejects it and random noise while recognizing a 16-frame wave. Other controls cover cuts, a painted diagonal on a clipped tile, short input, invalid edits, existing output, distant timestamps and an injected pixel error. These synthetic controls complement the camera check below. Artist preference, audio sync and real display cadence remain unmeasured.
+
+## Find a lost detail in natural footage
+
+The [waterfall control](README.md#natural-camera-comparison) has a pale stone and moss beside moving water. The [six hand-labelled rectangles](waterfall.json) mark three mostly static details and three moving ones. Use the local source from that comparison, without uploading it. No training is involved. From the repository root, set `source` to the clip path and `player` to the native Blood executable.
+
+```sh
+work=$(mktemp -d)
+reel=experiments/signals/reel.py
+python3 "$reel" import "$source" "$work/study.html" --ms 3200 --width 320 \
+  --marks experiments/signals/waterfall.json --penalty 24 --curves 16
+python3 "$reel" review "$work/study.html" "$work/before.json"
+python3 experiments/signals/check_waterfall.py "$source" "$player"
+```
+
+Open the editor and select **Falling water** under **Landmark**. The dashed cyan rectangle spans several tiles. Choose **Find largest change error**. This seeks the transition with the highest mean squared change error inside the rectangle and selects the tile containing its worst pixel. Switch that orange tile to **Footage**. Check the reading, undo and compare, then save the revision. Reopen it and run `review` on the saved HTML to measure the change. Review requires an editable revision with original samples. The standalone player drops unused fits.
+
+Use `--width` to area-downsample before fitting. The working height follows the encoded aspect ratio rounded to the nearest pixel. Mark your own details with a JSON array containing up to 64 objects like `{"name":"Falling water","intent":"motion","rect":[161,97,35,78]}`. Give each rectangle a unique name up to 60 characters using letters, digits, spaces, dots, underscores or hyphens. Rectangles use zero-based working pixels in x, y, width, height order. The `still` and `motion` labels describe the intended effect and leave the fit untouched.
+
+Motion RMS measures successive channel changes, in 8-bit RGB levels. Change RMSE compares those changes against the decoded source samples. They exclude wrap because the source has no recorded transition from the end back to the beginning. The report lists the seam separately and verifies the digest of the source samples.
+
+| 320 × 180, 32 poses | Native gzip bytes | Tracks | Falling water motion RMS | Falling water change RMSE |
+| --- | ---: | ---: | ---: | ---: |
+| Default fit | 1,677,797 | 13 | 51.54 | 0.00 |
+| Compact settings above | 192,962 | 2 | 37.07 | 34.95 |
+| One tile restored at frame 8 | 275,122 | 3 | 43.82 | 26.42 |
+
+The native Blood player matched all 32 edited poses for each delivery. The compact settings held all three labelled rock and moss patches still. Source motion there was under one RMS level. Replacing a single tile improved the falling water while leaving the other five scores unchanged. These observations describe one 3.2-second excerpt. The test does not establish a natural loop period, general camera compression performance or perceptual quality.

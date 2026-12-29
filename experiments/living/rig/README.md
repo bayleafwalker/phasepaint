@@ -22,6 +22,15 @@ scene or track to a server. File imports and downloads use JSON.
    source renderer or compiler. Reopen either with **Open file**. An exported
    scene has independent baked layers. Keep the project for later changes.
 
+## Bring in new art without losing the rig
+
+1. Keep the rig project open. Use **Update artwork** with a revised plain scene, checked scene bundle or collection containing the same scene ID. The incoming scene supplies the plate, layer order, colours, masks, events and clocks. Keep a project file for every version that needs editable links.
+2. Review the attachment and socket report. Existing parts keep their joint by ID even if the mask list was reordered. The default retains current joints, paths and clock selection. **Use revised joints, paths and clock** adopts the incoming hierarchy and timings while retaining attachment owners. The incoming scene must contain the selected clock. New parts keep their incoming assignments.
+3. Linked shadows and reflections regenerate from their sources. Missing copies return immediately behind the source. When a copy differs from both its previous and regenerated form, inspect the incoming file separately before choosing **Replace independent edits to linked copies**. Cancel leaves the open project untouched.
+4. **Apply revision** makes one undoable change. Review the whole loop and save the project. Missing sources, deleted parts, missing joints, damaged bundle digests and out-of-bounds results block the update. For intentional deletions edit the active rig first.
+
+This is an update from a revised picture. Background changes in the incoming scene replace local background edits. Keep the original file if you want to compare later. **Open file** opens a whole rig project or a standalone scene without carrying local links over.
+
 ## Make your own
 
 Open a [living scene](../README.md) with a rig, or select a plate, exact mask

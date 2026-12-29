@@ -7,8 +7,17 @@
 <header>
   <h1>Phasepaint <em>Joints</em></h1>
   <button id="open">Open file</button><input id="file" type="file" hidden accept=".json,.living">
+  <button id="revise">Update artwork</button><input id="revision" type="file" hidden accept=".json,.living">
   <button id="save">Save project</button><button id="export" class="primary">Export scene</button>
 </header>
+<dialog id="review" aria-labelledby="reviewTitle">
+  <h2 id="reviewTitle">Update artwork</h2>
+  <p>Bring in the revised painting and part masks. Keep existing attachments and links by name.</p>
+  <label><input id="motion" type="checkbox"> Use revised joints, paths and clock</label>
+  <label><input id="replace" type="checkbox"> Replace independent edits to linked copies</label>
+  <p id="changes" role="status"></p>
+  <div class="row"><button id="accept" class="primary">Apply revision</button><button id="cancel">Cancel</button></div>
+</dialog>
 <div id="error" role="alert"></div>
 <main>
 <section>

@@ -1,6 +1,7 @@
 import {prepare,renderValidated} from '../render.mjs'
 import {decodeCoverage} from '../masks.mjs'
 import {contacts,convert,encode,frames,linked,project,track} from './model.mjs'
+import {readArtwork,revise} from './revision.mjs'
 import {dusk} from './dusk.mjs'
 
 const $=id=>document.getElementById(id)
@@ -77,15 +78,45 @@ const click=(id,fn)=>$(id).onclick=()=>attempt(fn)
 click('undo',()=>travel(past,future))
 click('redo',()=>travel(future,past))
 click('open',()=>$('file').click())
-$('file').onchange=async e=>{
-  const f=e.target.files[0]
+click('revise',()=>$('revision').click())
+let request=0, incoming, candidate
+function review(){
+  candidate=null
+  $('accept').disabled=true
+  try{
+    const {doc,notes}=revise(state.doc,incoming,{motion:$('motion').checked,replace:$('replace').checked})
+    check({doc})
+    candidate=doc
+    $('accept').disabled=false
+    $('changes').textContent=notes.join('\n')||'The revised painting has no existing attachments.'
+  }catch(e){$('changes').textContent=e.message}
+}
+$('motion').onchange=$('replace').onchange=review
+$('review').onclose=()=>{incoming=candidate=null}
+$('cancel').onclick=()=>$('review').close()
+$('accept').onclick=()=>{
+  const doc=candidate
+  if(!doc)return
+  $('review').close()
+  attempt(()=>open(doc))
+}
+for(const id of ['file','revision'])$(id).onchange=async e=>{
+  const f=e.target.files[0],ticket=++request,base=state
   e.target.value=''
   if(!f)return
   try{
     if(f.size>64*1024*1024)throw Error('File exceeds 64 MiB')
-    const raw=await f.text()
-    attempt(()=>open(JSON.parse(raw)))
-  }catch(err){$('error').textContent=err.message}
+    const data=await readArtwork(new Uint8Array(await f.arrayBuffer()),base.doc.scene.id)
+    if(ticket!==request)return
+    if(state!==base||drag)throw Error('The active painting changed. Select the file again.')
+    attempt(()=>{
+      if(id==='file')return open(data)
+      incoming=data
+      $('motion').checked=$('replace').checked=false
+      review()
+      $('review').showModal()
+    })
+  }catch(err){if(ticket===request)$('error').textContent=err.message}
 }
 function save(full){
   const a=document.createElement('a')
@@ -404,7 +435,7 @@ svg.onpointerup=e=>{
 svg.onpointercancel=()=>{drag=null;draw()}
 window.onresize=()=>paint(state)
 window.onkeydown=e=>{
-  if(drag||e.target.matches('input,textarea,select')||!layer(state).joints)return
+  if($('review').open||drag||e.target.matches('input,textarea,select')||!layer(state).joints)return
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){
     e.preventDefault();$(e.shiftKey?'redo':'undo').click();return
   }

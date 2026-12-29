@@ -1,0 +1,47 @@
+const assert = require('node:assert/strict')
+const {chromium} = require('playwright')
+const {join,resolve} = require('node:path')
+const {pathToFileURL} = require('node:url')
+const fs = require('node:fs')
+
+;(async()=>{
+  const root=resolve(process.argv[2])
+  const file=name=>join(root,name)
+  const report=JSON.parse(fs.readFileSync(file('compact.json')))
+  const browser=await chromium.launch({executablePath:process.env.CHROME})
+  try{
+    const page=await browser.newPage({offline:true})
+    page.setDefaultTimeout(10000)
+    const errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    const open=async name=>{
+      await page.goto(pathToFileURL(file(name)).href)
+      await page.waitForSelector('#landmarks')
+    }
+    await open('compact.html')
+    const index=report.marks.findIndex(m=>m.name==='Falling water')
+    const expected=report.marks[index]
+    const reading=()=>page.innerText('#reading')
+    await page.selectOption('#mark',String(index))
+    const before=await reading()
+    const score=s=>Number(s.match(/change RMSE ([0-9.]+)/)[1])
+    assert.ok(Math.abs(score(before)-expected.changeRMSE)<.006)
+    await page.click('#locate')
+    assert.equal(+await page.inputValue('#scrub'),expected.worst)
+    const repair=()=>page.getByRole('button',{name:'Footage'}).click()
+    await repair()
+    const after=await reading()
+    assert.ok(score(after)<score(before))
+    await page.click('#undo')
+    assert.equal(await reading(),before)
+    await repair()
+    const done=page.waitForEvent('download')
+    await page.click('#save')
+    await (await done).saveAs(file('repair.html'))
+    await open('repair.html')
+    await page.selectOption('#mark',String(index))
+    assert.equal(await reading(),after)
+    assert.deepEqual(errors,[])
+    console.log(before+' → '+after)
+  }finally{await browser.close()}
+})()

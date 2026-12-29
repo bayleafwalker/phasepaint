@@ -32,3 +32,8 @@ svg{position:absolute;height:100%;top:0;cursor:crosshair;touch-action:none}
 .warn{color:var(--red)}
 #links span{overflow-wrap:anywhere;flex:1}
 @media(max-width:850px){main{display:block}h1{width:100%}header{gap:4px}header button{font-size:13px}#view{max-height:48vh}}
+#review{width:min(430px,95vw);background:#f6f3eb;color:#19202a;border:1px solid var(--line);border-radius:8px;padding:22px}
+#review::backdrop{background:#19202a99}
+#review label{display:block;margin:10px 0}
+#review h2{margin:0;font: bold 22px Georgia,serif}
+#changes{white-space:pre-line;overflow-wrap:anywhere;max-height:35vh;overflow:auto;background:white;padding:12px;border-left:3px solid var(--teal)}

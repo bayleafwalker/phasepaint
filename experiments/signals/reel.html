@@ -23,6 +23,7 @@ section,nav,header{padding:1rem 0;border-bottom:1px solid var(--rule)}
 .pair,#tools{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
 canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:crosshair;touch-action:none}
 .stage{position:relative;background:black}
+#landmark{position:absolute;pointer-events:none;outline:2px dashed var(--ice)}
 #border{position:absolute;pointer-events:none;outline:2px solid #ffbc89;box-shadow:0 0 0 1px #111 inset}
 table{width:100%;text-align:right;font:14px/1.4 monospace;border-collapse:collapse}
 caption{text-align:left;font-family:system-ui;margin-bottom:.6rem}
@@ -44,13 +45,17 @@ body.view #border{display:none}
 <main hidden>
 <section class="pair">
 <div class="edit"><h2>Source <small id="origin"></small></h2><canvas id="source"></canvas></div>
-<div><h2 id="title">Revision</h2><div class="stage"><canvas id="edit"></canvas><div id="border"></div></div></div>
+<div><h2 id="title">Revision</h2><div class="stage"><canvas id="edit"></canvas><div id="border"></div><div hidden id="landmark"></div></div></div>
 </section>
 <nav><button class="primary" id="play">Play</button>
 <button id="back" aria-label="Previous frame">−1</button><button id="next" aria-label="Next frame">+1</button>
 <input id="scrub" type="range" min="0" value="0" aria-label="Frame">
 <output id="pose"></output>
 <form id="seek"><label><input id="time" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="40" required value="0"> ms</label> <button>Seek</button></form></nav>
+<section class="edit" id="landmarks" hidden>
+<div class="line"><label>Landmark <select id="mark"><option value="">Select a detail</option></select></label>
+<button id="locate" disabled>Find largest change error</button></div>
+<p id="reading" role="status"></p></section>
 <section id="tools" class="edit">
 <div>
 <div class="line"><label>Region <select id="region"></select></label>
@@ -191,6 +196,48 @@ function compare(){
   $('worst').onclick=()=>go(index)
 }
 
+// Accumulate change errors across every tile intersecting the marked detail.
+// A non-looping camera shot has no measured transition across its seam.
+function landmark(){
+  if(!data.marks)return
+  const mark=data.marks[$('mark').value]
+  $('landmark').hidden=!mark
+  $('locate').disabled=true
+  $('reading').textContent=''
+  if(!mark)return
+  const [x,y,a,b]=mark.rect
+  Object.assign($('landmark').style,{left:100*x/w+'%',top:100*y/h+'%',width:100*a/w+'%',height:100*b/h+'%'})
+  const errors=new Float64Array(n), peaks=new Float64Array(n), owners=[]
+  let before=0,after=0
+  for(const row of regions){
+    const l=Math.max(x,row.x),right=Math.min(x+a,row.x+row.w)
+    const top=Math.max(y,row.y),bottom=Math.min(y+b,row.y+row.h)
+    if(l>=right||top>=bottom)continue
+    const src=rgb(row,'footage'),dest=rgb(row),step=3*row.w*row.h,holds=new Set(row.hold)
+    for(let t=1;t<n;t++){
+      const now=step*at(row,t),last=step*at(row,t-1)
+      for(let j=top;j<bottom;j++)for(let i=l;i<right;i++){
+        const cell=(j-row.y)*row.w+i-row.x,held=holds.has(cell)
+        let local=0
+        for(let c=3*cell;c<3*cell+3;c++){
+          const u=src[t*step+c]-src[(t-1)*step+c]
+          const v=held?0:dest[now+c]-dest[last+c]
+          before+=u*u;after+=v*v;local+=(u-v)**2
+        }
+        errors[t]+=local
+        if(local>peaks[t]){peaks[t]=local;owners[t]=row}
+      }
+    }
+  }
+  const rms=q=>fixed(Math.sqrt(q/(3*a*b*(n-1))))
+  const worst=errors.indexOf(Math.max(...errors))
+  $('reading').textContent=mark.intent+' · motion RMS '+rms(before)+' → '+rms(after)+
+    ' · change RMSE '+rms(errors.reduce((s,v)=>s+v,0))+' · '+(worst?'largest error at '+worst:'exact changes')
+  $('locate').disabled=!worst
+  $('locate').onclick=()=>{r=owners[worst];go(worst);refresh()}
+}
+$('mark').onchange=landmark
+
 function remember(){
   historyEdits.push([r,r.method,r.phase,r.rate,[...r.hold]])
   if(historyEdits.length>64)historyEdits.shift()
@@ -232,6 +279,7 @@ function refresh(){
   $('size').textContent='Selected payloads '+regions.reduce((s,row)=>s+row.options[row.method].data.length,0)+
     ' B · masks '+regions.reduce((s,row)=>s+JSON.stringify(row.hold).length,0)+' B. Export reports the complete file size.'
   compare()
+  landmark()
   draw()
 }
 $('region').onchange=e=>{r=regions[+e.target.value];refresh()}
@@ -279,6 +327,10 @@ async function openReel(){
   }
   if(view){$('title').textContent='Loop';draw()}
   else{
+    if(data.marks){
+      $('landmarks').hidden=false
+      data.marks.forEach((m,i)=>$('mark').add(new Option(m.name,i)))
+    }
     for(let i=-4;i<=4;i++)$('rate').add(new Option(i?i+'×':'Freeze',i))
     $('show').onchange=draw
     $('source').onpointerdown=pointer

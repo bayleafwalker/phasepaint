@@ -69,3 +69,43 @@ This is a favorable synthetic test. The supplied connections match the
 simulator and all trajectories share the same rig and dynamics. Only the
 motion update is learned. Tracking, grouping, appearance, occlusion,
 generalization to other rigs and runtime savings remain untested.
+
+## Repair hidden pins in the joint editor
+
+The [repair tool](repair.mjs) fills missing landmarks in an original [joint project](../living/rig/). Run from this directory with Node 24, Python and CPU PyTorch. The examples below use a fresh destination. Setting `PLAYER` enables native compilation and verification.
+
+```sh
+export PY=python3
+export PLAYER="$(nix build ../..#blood --no-link --print-out-paths)/bin/phasepaint"
+work=$(mktemp -d)
+node repair.mjs --dusk willow lamp --slip "$work/bell"
+"$PY" -m unittest -v
+```
+
+Open `repaired.rig.json` in the joint editor. Inspect pose five of the lamp and its reflection. The original demonstration has a deliberate [3,3] slip on that key. The command hides it and estimates its position from the neighbouring poses. All methods restored [0,0] in parent coordinates. The original project stays intact. The optional native Blood check compares the repaired scene with the reference at every pose and the loop seam, holding other clocks at zero. The test matched all 13 inputs. `demo.qfp.gz` is the resulting LFB1 program.
+
+For a new rig, export its project and the selected joint's numeric track. In the track array replace unobserved canvas pins with `null`, leaving one entry for every pose. Supply exact integer coordinates, keep at least one observation and leave at most 12 consecutive gaps including across wrap. Use a source joint, since the editor regenerates linked reflections and shadows. For example, with a bough selected in a saved project:
+
+```sh
+node repair.mjs my.rig.json willow bough observed.json "$work/repair"
+```
+
+Paste the returned `points.json` array into the numeric track field and preview at full weight, or reopen the complete new project. Compare against `review.json`, which lists zero-based repaired indices and RMS error in pixels. The automatic choice hides other fully observed windows with the same width as the longest gap, reducing width if needed. With no suitable window it defaults to interpolation and reports null scores. Ties favour interpolation. To choose another suggestion, append `hold`, `interpolate`, `hermite`, `harmonic`, `linearGraph`, `compact` or `graph` to the command using a fresh destination. Check the motion and reveal manually. A proposal outside the rig's canvas fails validation.
+
+The predictor uses offsets from the moving socket before the selected joint's own turn. Original turns and observed canvas pins survive. The harmonic method fits a constant and one sine/cosine pair to the visible loop. It falls back to local interpolation with fewer than four observations or a poorly conditioned fit. The graph methods train only on the synthetic trajectories above and predict forwards and backwards from the two gap edges. In this coordinate frame the parent is fixed at zero. Child reactions are unknown and set to zero. This projection tests whether the simulator fits a different kind of motion. No network weights ship with the painting.
+
+### Held-out movement on Evening Bell
+
+The example also hides every cyclic window of one through four poses in the hand-authored bough path. Each cell gives RMS position error after integer rounding over all 12 window starts. The source path never enters the training tensors. These are simulated missing observations on one artwork.
+
+| Method | One pose | Two | Three | Four |
+| --- | ---: | ---: | ---: | ---: |
+| Hold | 0.816 | 1.155 | 1.414 | 1.633 |
+| Interpolate | 0 | 0.707 | 0.816 | 0.866 |
+| Hermite | 0 | 0.577 | 0.882 | 0.957 |
+| Harmonic | 0.577 | 0.707 | 0.745 | 0.500 |
+| Linear graph | 0 | 0.577 | 1.202 | 1.225 |
+| Compact graph | 0 | 0.577 | 1.202 | 1.414 |
+| Graph | 0.577 | 0.577 | 1.269 | 1.581 |
+
+The graph models' simulator advantage did not transfer to longer gaps on this bough. A single harmonic captured the longer swing better. Linear interpolation recovered every isolated pin. This comparison does not address automatic tracking, hidden rotation, actual camera occlusion or other artists' rigs.
