@@ -1,0 +1,87 @@
+const {chromium}=require('playwright')
+const assert=require('node:assert/strict')
+const path=require('node:path')
+
+;(async()=>{
+  const browser=await chromium.launch({executablePath:process.env.CHROME})
+  try{
+    const p=await browser.newPage()
+    const errors=[]
+    p.setDefaultTimeout(5000)
+    p.on('pageerror',e=>errors.push(e.message))
+    p.on('dialog',dialog=>dialog.accept())
+    await p.route('https://paint.test/**',r=>{
+      const file=path.resolve(__dirname,'.'+new URL(r.request().url()).pathname)
+      return file.startsWith(__dirname+'/')?r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'text/javascript'}:{})}):r.abort()
+    })
+    await p.goto('https://paint.test/index.html?scene=glasswater')
+    const visible=async()=>{
+      await p.waitForFunction(()=>document.querySelector('#scene').value==='glasswater'&&!document.querySelector('#checkpoint').disabled)
+      await p.locator('#recovery').evaluate(e=>e.open=true)
+    }
+    const image=()=>p.locator('canvas').evaluate(canvas=>canvas.toDataURL())
+    const message=text=>p.waitForFunction(s=>document.querySelector('#edit-status').textContent.includes(s),text,{timeout:5000})
+    const color=value=>p.locator('#color').evaluate((node,v)=>{
+      node.value=v
+      node.dispatchEvent(new Event('change'))
+    },value)
+    await visible()
+    const initial=await image()
+    await p.selectOption('#layer','gate-0')
+    await color('#eeaa88')
+    const one=await image()
+    assert.notEqual(initial,one)
+    await color('#669988')
+    const two=await image()
+    await p.click('#undo')
+    await p.click('#checkpoint')
+    await message('Saved edits')
+    await p.reload()
+    await visible()
+    assert.equal(await image(),initial)
+    await p.click('#recover')
+    await message('Recovered edits')
+    assert.equal(await image(),one)
+    await p.click('#redo')
+    assert.equal(await image(),two)
+    await p.check('#auto-edits')
+    await message('Saved edits')
+    await p.click('#undo')
+    await message('Saved edits')
+    await p.reload()
+    await visible()
+    await p.click('#recover')
+    await message('Recovered edits')
+    assert.equal(await image(),one)
+    await p.click('#undo')
+    assert.equal(await image(),initial)
+    await p.click('#redo')
+    const corrupt=await p.evaluate(()=>{
+      const k=Object.keys(localStorage).find(k=>k.startsWith('phasepaint.edits.1.'))
+      const value=localStorage.getItem(k)
+      localStorage.setItem(k,value.slice(0,-1))
+      return k
+    })
+    await p.click('#recover')
+    await message('checksum')
+    assert.equal(await image(),one)
+    await p.click('#redo')
+    assert.equal(await image(),two)
+    await p.click('#discard-edits')
+    await message('removed')
+    assert.equal(await p.evaluate(k=>localStorage.getItem(k),corrupt),null)
+    assert.equal(await image(),two)
+    await p.evaluate(()=>{
+      const set=Storage.prototype.setItem
+      Storage.prototype.setItem=function(key,value){
+        if(key.startsWith('phasepaint.edits.1.'))throw Error('Storage quota reached')
+        return set.call(this,key,value)
+      }
+    })
+    await p.click('#checkpoint')
+    await message('Storage quota')
+    assert.equal(await image(),two)
+    assert.deepEqual(errors,[])
+    console.log('Glasswater local checkpoint, auto-save, hidden redo, corruption, discard and quota recovery passed')
+  }finally{await browser.close()}
+})()

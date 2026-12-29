@@ -88,6 +88,45 @@ parented joints with integer offsets and quarter turns. Its parts carry exact
 binary masks. Solo and onion skin affect preview. Pin two views and save their
 composite comparison.
 
+### Local edit recovery
+
+Open **Layer → Local recovery → Checkpoint** to keep the current painting
+edits, undo and redo in this browser. Check **Save after each edit this
+session** to update that copy on edits, undo and redo while this painting is
+open. Wait for **Saved edits** before closing. Reopen the original source and
+choose **Recover** to restore the saved branch. **Discard copy** leaves the
+open painting in memory. Use **Save bundle** to take the current scene to
+another device. The bundle does not carry edit history.
+
+Each painting has a separate history. Undo and redo share a 256 KiB budget
+and a 256-step ceiling. The counter measures UTF-8 bytes of reversible
+layer changes. It excludes the source, current painting, JavaScript object
+overhead and external references. The oldest steps expire first. An edit
+larger than the whole budget still applies and clears both stacks. A no-op
+keeps redo. The checkpoint stores the net changes from the original source
+as well as the retained steps, so expired edits survive recovery.
+
+The 1 MiB checkpoint is keyed by SHA-256 of the original scene JSON,
+including field order. A changed source with the same name gets a different
+slot. Recovery verifies a checksum and replays both directions against
+the scene validator before replacing anything. These checks detect damage
+and mismatches. They do not authenticate the writer. Web Crypto and local
+storage must be available. A quota error leaves open edits usable.
+Auto-save refuses to replace a different saved revision. Use one editing tab
+per painting because local storage has no atomic cross-tab comparison.
+Saved takes, bookmarks, playback position and event journals remain separate.
+
+In [the repeatable Glasswater check](edit.test.mjs), 96 three-by-three
+strokes on `gate-0` used 7,138 bytes of reversible deltas. Keeping every
+prior mask took 1,966,080 ASCII characters. The checkpoint at 76 undo
+and 20 redo steps occupied 13,978 bytes. This compares serialized data.
+Actual heap use depends on the engine and retained views.
+
+```sh
+node --test experiments/living/edit.test.mjs
+CHROME="$(command -v chromium)" node experiments/living/recovery-check.cjs
+```
+
 ## Scene versions and clocks
 
 Version 1 keeps `hz`, clock period/offset pairs, ripple recipes without a pose

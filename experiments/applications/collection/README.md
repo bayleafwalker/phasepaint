@@ -170,13 +170,60 @@ contains the rebuilt gallery. Keep the original compiler and project
 revision available. Restore checks the rebuilt catalogue against the
 archived digest before placing anything at the requested destination.
 
-The archive contains sources, bindings, rigs and takes. Keep original
-footage, map ZIPs and layered camera projects separately. There is no
-encryption. Integrity checks catch damage and stale relationships. Use
-trusted backups. Limits are eight scenes, 64 edit files, 8 MiB per edit,
-24 MiB combined edits and 32 MiB decoded archive.
+The original PPA1 archive contains sources, bindings, rigs and takes.
+It remains the default without map options. Use trusted backups.
+The checksums detect damage. Archives are unencrypted and may contain
+private source imagery. Limits are eight scenes, 64 edit files, 8 MiB per
+edit, 24 MiB combined edits and 32 MiB decoded archive.
 
 If a changed viewer or compiler prevents an exact rebuild, use
 `node "$tool" recover-work "$work/studio.ppa" "$work/sources"`.
 This checks the archive and revision links, then recovers just the editable
 files under `sources/work/` without requiring a player or recreating a viewer.
+
+
+### Keep editable maps, camera backing and a directed shot
+
+Add `--maps DIRECTORY` to include one [Map room](../../../studio/maps/)
+project in a PPA2 archive. Use a compiler directory or an extracted
+project ZIP. For a layered stage include its whole working directory as
+the map project. Optionally pair it with the matching [live camera
+export](../../../studio/spatial/) and a shot saved by that viewer.
+Use the studio Python dependencies for saving and full restore.
+
+```sh
+tool=experiments/applications/collection/archive.mjs
+export PY=python3
+node "$tool" save "$work/edition" "$work/private.ppa" \
+  --maps "$work/dusk/stage" --camera "$work/camera" --shot "$work/shot.json"
+node "$tool" restore "$work/private.ppa" "$work/reopened"
+node experiments/applications/collection/check-recovery.mjs "$work/reopened"
+```
+
+Open `reopened/camera/index.html` offline and choose **Direct a shot →
+Open shot**. Select `reopened/work/camera/shot.json`. To revise the masks or
+hidden surfaces, open `reopened/work/maps` in Map room or the spatial editor.
+The check uses Playwright, Chromium and PLAYER to compare the saved view,
+the wrap and a distant seek against native Blood.
+
+Only declared inputs travel. These include the base painting, map planes,
+editor recipe, source reference and binary corrections when present,
+plus surface textures, geometry and painted backing. A compiler directory
+without editor metadata cannot recover earlier editing history. Keep
+original sequence frames, unused artwork, unimported rear plates and
+alternate takes separately. The camera report binds the stage files and
+the shot binds its camera profile. The backup stores neither executable
+HTML nor a second copy of the camera pack. Full restore rebuilds both
+and checks every rendered pose digest and the pack and viewer identities
+before making the destination visible.
+
+Use `recover-work` for source-only recovery with Node alone. It verifies
+archive, asset and shot integrity without invoking Python or Blood. It
+does not rebuild or render. The original report remains in
+`work/camera/camera.json`. The PPA2 map budget is 64 files of up to
+16 MiB each, 40 MiB combined before base64 encoding, one camera and one
+128 KiB shot. The decoded archive limit is 96 MiB. Keep each destination
+fresh. Use the same tool versions for byte-identical full restore.
+
+Run `node --test --test-isolation=none experiments/applications/collection/*.test.mjs`
+with PY, PLAYER and CHROME set for the recovery and damaged input tests.

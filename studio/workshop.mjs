@@ -5,6 +5,7 @@ import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {advance,initial,demo,encode} from '../experiments/living/treetuber/driver.mjs'
 import {adapt,performanceSource} from '../experiments/living/performance.mjs'
+import {timeline,serializeShot} from './spatial/shots.mjs'
 import {replay} from '../experiments/living/replay.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -38,8 +39,6 @@ try{
   writeFileSync(file,JSON.stringify(take))
   const report=await replay(source,path('edition','packs',id+'.qfp.gz'),file,[3000,70,43])
   writeFileSync(path('trace.json'),JSON.stringify(report,null,2)+'\n')
-  node(archive,'save',path('edition'),path('artist.ppa'),path('bell','repaired.rig.json'),file)
-  node(archive,'restore',path('artist.ppa'),path('restored'))
   const reel='experiments/signals/reel.py'
   python(reel,'blood',path('edition','packs',id+'.qfp.gz'),path('loop.html'),
     '--player',process.env.PLAYER,'--frames','96','--stride','12','--penalty','240',
@@ -51,9 +50,20 @@ try{
   python(camera,'fill',geometry,'--plate',path('dusk','rear.png'))
   python(camera,'check',geometry)
   python(camera,'live',geometry,path('camera'),'--weather','snow','--frames','12','--stride','4')
-  node('studio/maps/check.mjs',path('camera'),'13')
+  const spec=JSON.parse(readFileSync(path('camera','camera.json')))
+  const tour=timeline([
+    {slot:0,t:0,x:75,y:53,zoom:1,ms:24000,curve:'ease',time:'run'},
+    {slot:24,t:5,x:131,y:60,zoom:3,ms:12000,curve:'linear',time:'reverse'},
+    {slot:12,t:3,x:77,y:55,zoom:2,ms:9000,curve:'ease',time:'toNext'}
+  ],spec)
+  writeFileSync(path('shot.json'),await serializeShot(tour,18000,spec))
+  node(archive,'save',path('edition'),path('artist.ppa'),path('bell','repaired.rig.json'),file,
+    '--maps',geometry,'--camera',path('camera'),'--shot',path('shot.json'))
+  node(archive,'restore',path('artist.ppa'),path('restored'))
+  node('studio/maps/check.mjs',path('restored','camera'),'13')
   if(process.env.CHROME){
-    node('studio/spatial/check-live.cjs',path('camera'))
+    node('studio/spatial/check-live.cjs',path('restored','camera'))
+    node('experiments/applications/collection/check-recovery.mjs',path('restored'))
     node('studio/spatial/check-shots.cjs',path('camera'))
   }
   renameSync(stage,dest)

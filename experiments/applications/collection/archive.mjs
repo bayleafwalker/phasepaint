@@ -6,7 +6,9 @@ import {join,resolve} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs'
 import {identity,readTake} from '../../living/direction.mjs'
+import {captureProject,restoreProject} from './map-archive.mjs'
 import {project} from '../../living/rig/model.mjs'
+import {validate} from '../../living/validate.mjs'
 
 const MiB=1024**2
 const hash=b=>createHash('sha256').update(b).digest('hex')
@@ -22,12 +24,12 @@ function read(path,limit){
   return readFileSync(path)
 }
 async function check(body){
-  if(body?.version!==1||!Number.isInteger(body.hz)||body.hz<1||body.hz>1000||
+  if(![1,2].includes(body?.version)||(body.version===2)!==Object.hasOwn(body,'project')||!Number.isInteger(body.hz)||body.hz<1||body.hz>1000||
     !Array.isArray(body.sources)||!body.sources.length||body.sources.length>8||
     !Array.isArray(body.edits)||body.edits.length>64)throw Error('Invalid archive')
   const sources=new Map()
   for(const entry of body.sources){
-    const s=entry.scene
+    const s=validate(entry.scene)
     if(sources.has(s.id))throw Error('Duplicate scene')
     sources.set(s.id,await identity(s))
   }
@@ -40,7 +42,17 @@ async function check(body){
   }
 }
 
-async function save(folder,out,edits){
+async function save(folder,out,args){
+  const edits=[],options=new Map()
+  for(let i=0;i<args.length;i++){
+    const name=args[i]
+    if(!name.startsWith('--')){edits.push(name);continue}
+    if(!['--maps','--camera','--shot'].includes(name)||options.has(name)||!args[i+1]||args[i+1].startsWith('--'))
+      throw Error('Expected one path after each map option')
+    options.set(name,args[++i])
+  }
+  if(options.size&&!options.has('--maps')||options.has('--shot')&&!options.has('--camera'))
+    throw Error('Use --maps DIRECTORY [--camera EXPORT [--shot FILE]]')
   if(edits.length>64)throw Error('Too many edits')
   deliver('verify',folder)
   const index=JSON.parse(read(join(folder,'index.json'),4*MiB))
@@ -53,18 +65,24 @@ async function save(folder,out,edits){
     body.edits.push(JSON.parse(bytes))
   }
   await check(body)
+  if(options.size){
+    body.version=2
+    body.project=await captureProject(options.get('--maps'),options.get('--camera'),options.get('--shot'))
+  }
   const bytes=Buffer.from(JSON.stringify(body))
-  if(bytes.length>32*MiB)throw Error('Archive exceeds 32 MiB')
-  writeFileSync(out,Buffer.concat([Buffer.from('PPA1'+hash(bytes)),gzipSync(bytes)]),{flag:'wx',mode:0o600})
+  if(bytes.length>(body.version===2?96:32)*MiB)throw Error('Oversized archive')
+  writeFileSync(out,Buffer.concat([Buffer.from('PPA'+body.version+hash(bytes)),gzipSync(bytes)]),{flag:'wx',mode:0o600})
 }
 
 async function restore(file,destination,workOnly){
   const dest=resolve(destination)
   if(existsSync(dest))throw Error('Choose a new restore directory')
-  const data=read(file,33*MiB)
-  const bytes=gunzipSync(data.subarray(68),{maxOutputLength:32*MiB})
-  if(data.subarray(0,68).toString()!=='PPA1'+hash(bytes))throw Error('Archive digest mismatch')
+  const data=read(file,97*MiB),magic=data.subarray(0,4).toString()
+  if(!['PPA1','PPA2'].includes(magic))throw Error('Unknown archive')
+  const bytes=gunzipSync(data.subarray(68),{maxOutputLength:(magic==='PPA2'?96:32)*MiB})
+  if(data.subarray(4,68).toString()!==hash(bytes))throw Error('Archive digest mismatch')
   const body=JSON.parse(bytes)
+  if(magic!=='PPA'+body.version)throw Error('Archive version mismatch')
   await check(body)
   const stage=mkdtempSync(dest+'.recover-')
   try{
@@ -79,6 +97,7 @@ async function restore(file,destination,workOnly){
       const name=edit.rig===1?edit.scene.id+'.rig':edit.scene+'.take'
       writeFileSync(join(edits,i+'-'+name+'.json'),JSON.stringify(edit))
     })
+    if(body.version===2)await restoreProject(body.project,stage,workOnly)
     if(workOnly){
       renameSync(stage,dest)
       return
@@ -92,6 +111,6 @@ async function restore(file,destination,workOnly){
 
 const [mode,src,out,...extra]=process.argv.slice(2)
 if(!src||!out||!(mode==='save'||['restore','recover-work'].includes(mode)&&!extra.length))
-  throw Error('Use save EDITION FILE [RIG_OR_TAKE...] or restore/recover-work FILE NEW_FOLDER')
+  throw Error('Use save EDITION FILE [RIG_OR_TAKE...] [--maps DIRECTORY [--camera EXPORT [--shot FILE]]] or restore/recover-work FILE NEW_FOLDER')
 if(mode==='save')await save(src,out,extra)
 else await restore(src,out,mode==='recover-work')

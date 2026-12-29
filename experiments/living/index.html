@@ -43,7 +43,12 @@
 <div class="row"><select id="layer" aria-label="Selected layer"></select><label>Ink <input type="color" id="color"></label></div>
 <div class="row"><label><input type="checkbox" id="solo">Solo</label><label><input type="checkbox" id="onion">Onion skin</label>
 <label><input type="checkbox" id="outline">Bounds</label></div>
-<div class="row"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+<div class="row"><button id="undo">Undo</button><button id="redo">Redo</button><output id="edit-bytes"></output></div>
+<details id="recovery"><summary>Local recovery</summary>
+<p>Keep edits and both history directions for this source on this browser. Save a bundle for a portable copy.</p>
+<div class="row"><button id="checkpoint">Checkpoint</button><button id="recover" disabled>Recover</button><button id="discard-edits" disabled>Discard copy</button></div>
+<label><input id="auto-edits" type="checkbox"> Save after each edit this session</label>
+<output id="edit-status" role="status"></output></details>
 <details id="edit-layer"><summary>Edit layer</summary>
 <label>Bounds <input id="bounds" maxlength="64"></label>
 <div id="motion"><label id="recipe-field">Path or seed <input id="recipe" maxlength="6144"></label>
@@ -510,9 +515,86 @@ function selectBook(){
   $('input').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   $('track').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   pinned=null;$('crop').disabled=true
-  stop(true);history=next;routes();canvas.width=scene.width;canvas.height=scene.height
+  stop(true);history=next;selectHistory();routes();canvas.width=scene.width;canvas.height=scene.height
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
+}
+const slots=new WeakMap()
+function historyControls(){
+  const {undo,redo,bytes,byteBudget,dropped}=history.stats
+  $('undo').disabled=!undo
+  $('redo').disabled=!redo
+  $('edit-bytes').textContent=bytes.toLocaleString()+' B / '+byteBudget/1024+' KiB'+(dropped?' · '+dropped+' expired':'')
+  $('edit-bytes').title=undo+' undo · '+redo+' redo'
+  const slot=slots.get(history)
+  $('checkpoint').disabled=$('auto-edits').disabled=!slot.key
+  $('auto-edits').checked=slot.auto
+  $('recover').disabled=$('discard-edits').disabled=!slot.digest
+  $('edit-status').textContent=slot.message
+}
+async function selectHistory(){
+  const book=history
+  if(!slots.has(book))slots.set(book,{serial:0,auto:false,message:'Checking browser storage…'})
+  const slot=slots.get(book)
+  historyControls()
+  const serial=slot.serial
+  try{
+    const key=await book.storageKey()
+    if(slot.serial!==serial)return
+    const copy=localStorage.getItem(key)
+    slot.key=key
+    slot.digest=copy===null?null:copy.slice(0,64)||'invalid'
+    slot.message=copy===null?'No saved edits.':'Local checkpoint available.'
+  }catch{slot.message='Local storage unavailable. Save a bundle.'}
+  if(history===book)historyControls()
+}
+async function checkpoint(action){
+  const book=history,slot=slots.get(book),serial=++slot.serial
+  const revision=book.revision
+  try{
+    if(action==='recover'){
+      const copy=localStorage.getItem(slot.key)
+      if(copy===null)throw Error('Local checkpoint missing.')
+      if(revision&&!confirm('Replace the current edits and history with the local checkpoint?'))return
+      await book.recover(copy)
+      slot.digest=slot.owned=copy.slice(0,64)
+      slot.message='Recovered edits and history.'
+      if(book===history){endTake();stop(true);show()}
+    }else if(action==='discard'){
+      if(!confirm('Remove the saved checkpoint? Your open edits will stay.'))return
+      localStorage.removeItem(slot.key)
+      slot.digest=null;slot.auto=false;slot.message='Local copy removed.'
+    }else{
+      const data=await book.checkpoint()
+      if(serial!==slot.serial||revision!==book.revision)return
+      const prior=localStorage.getItem(slot.key)
+      if(action==='auto'&&prior!==null&&prior.slice(0,64)!==slot.owned)
+        throw Error('A different checkpoint exists. Recover it or save manually.')
+      if(action==='manual'&&prior!==null&&prior.slice(0,64)!==slot.owned&&
+        !confirm('Replace the existing local checkpoint?'))return
+      localStorage.setItem(slot.key,data)
+      slot.digest=slot.owned=data.slice(0,64)
+      slot.message='Saved edits · '+data.length.toLocaleString()+' B'
+    }
+  }catch(e){
+    slot.auto=false
+    slot.message=e.message+' Open work retained.'
+  }finally{if(book===history)historyControls()}
+}
+function edited(){
+  const slot=slots.get(history)
+  slot.message=slot.auto?'Saving edits…':'Changes in memory.'
+  historyControls()
+  if(slot.auto)checkpoint('auto')
+}
+$('checkpoint').onclick=()=>checkpoint('manual')
+$('recover').onclick=()=>checkpoint('recover')
+$('discard-edits').onclick=()=>checkpoint('discard')
+$('auto-edits').onchange=()=>{
+  const slot=slots.get(history)
+  slot.auto=$('auto-edits').checked
+  if(slot.auto)checkpoint('auto')
+  else slot.serial++
 }
 function showJournal(){
   $('journal').textContent=journal?`${journal.count} delivered · through ${journal.throughTick<0?'none':journal.throughTick} · ${journal.persistent?'saved':'session only'}`:''
@@ -553,7 +635,7 @@ $('apply').onclick=()=>{
       patch.parts=JSON.parse($('parts').value)
     }
     if(layer.clock)patch.clock=$('track').value
-    history.apply(id,patch)
+    history.apply(id,patch);edited()
     $('notice').textContent=''
     show()
   }catch(e){$('notice').textContent=e.message}
@@ -597,8 +679,8 @@ $('reset-journal').onclick=async()=>{
 }
 document.onvisibilitychange=()=>{if(document.hidden){stop();endTake()}}
 for(const key of ['layer','solo','onion','outline'])$(key).onchange=show
-$('color').onchange=()=>{endTake();stop(true);history.apply($('layer').value,{color:$('color').value});show()}
-for(const op of ['undo','redo'])$(op).onclick=()=>{endTake();stop(true);history[op]();show()}
+$('color').onchange=()=>{endTake();stop(true);history.apply($('layer').value,{color:$('color').value});edited();show()}
+for(const op of ['undo','redo'])$(op).onclick=()=>{endTake();stop(true);history[op]();edited();show()}
 // Capture full composites without diagnostic overlays. Use a union of
 // authored poses so a moving subject never disappears from its crop.
 function snapshotFrame(){

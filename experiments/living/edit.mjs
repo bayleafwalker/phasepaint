@@ -39,32 +39,177 @@ export function edit(scene, layerId, patch) {
   return next;
 }
 
-/** Small reversible edit stack. apply returns the new scene; undo/redo return null when unavailable. */
-export function createHistory(initialScene) {
+const MAX_STEPS = 256;
+const MAX_CHECKPOINT = 1024 * 1024;
+const encode = text => new TextEncoder().encode(text);
+const requireValid = condition => {
+  if (!condition) throw new Error('Invalid edit checkpoint');
+};
+
+async function digest(text) {
+  if (!globalThis.crypto?.subtle) throw new Error('Recovery requires Web Crypto');
+  const bytes = await crypto.subtle.digest('SHA-256', encode(text));
+  return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
+}
+
+// Layer JSON is ASCII by schema. Mask strokes (including masks inside parts)
+// leave most of the base64 untouched. Store runs of changed characters, joining
+// short gaps to avoid paying for an extra offset. Length changes use one splice.
+function delta(index, before, after) {
+  const a = JSON.stringify(before), b = JSON.stringify(after);
+  if (a === b) return null;
+  let start = 0, end = a.length, next = b.length;
+  while (a[start] === b[start]) start++;
+  while (end > start && next > start && a[end-1] === b[next-1]) { end--; next--; }
+  const spans = [];
+  if (end === next) {
+    let first = start, last = start;
+    for (let i = start+1; i < end; i++) {
+      if (a[i] === b[i]) continue;
+      if (i-last > 12) {
+        spans.push([first, a.slice(first,last+1), b.slice(first,last+1)]);
+        if (spans.length === 4096) break;
+        first = i;
+      }
+      last = i;
+    }
+    if (spans.length < 4096) {
+      spans.push([first, a.slice(first,end), b.slice(first,end)]);
+      return [index, spans];
+    }
+  }
+  return [index, [[start, a.slice(start,end), b.slice(start,next)]]];
+}
+
+function replay(scene, change, forward, limit = Infinity) {
+  requireValid(Array.isArray(change) && change.length === 2);
+  const [index, spans] = change;
+  requireValid(Number.isInteger(index) && index >= 0 && index < scene.layers.length &&
+    Array.isArray(spans) && spans.length > 0 && spans.length <= 4096);
+  const old = scene.layers[index], text = JSON.stringify(old);
+  const chunks = [];
+  let at = 0;
+  for (const span of spans) {
+    requireValid(Array.isArray(span) && span.length === 3);
+    const [offset, before, after] = span;
+    const from = forward ? before : after, to = forward ? after : before;
+    requireValid(Number.isInteger(offset) && offset >= at && offset <= text.length &&
+      typeof from === 'string' && typeof to === 'string' && from !== to &&
+      (spans.length === 1 || from.length === to.length) && text.startsWith(from, offset));
+    chunks.push(text.slice(at, offset), to);
+    at = offset + from.length;
+  }
+  chunks.push(text.slice(at));
+  const result = chunks.join('');
+  requireValid(result.length <= limit);
+  const layer = JSON.parse(result);
+  requireValid(layer?.id === old.id && layer.kind === old.kind && layer.poses === old.poses &&
+    JSON.stringify(layer) === result);
+  const layers = scene.layers.slice();
+  layers[index] = layer;
+  return validate({...scene, layers});
+}
+
+/** Byte budget counts retained UTF-8 delta payloads across both directions.
+ * The current scene and immutable source live outside this budget. */
+export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
   validate(initialScene);
-  let current = initialScene;
-  const undoStack = [];
-  const redoStack = [];
+  if (!Number.isSafeInteger(byteBudget) || byteBudget < 0) throw new RangeError('Invalid history byte budget');
+  let current = initialScene, entries = [], cursor = 0, bytes = 0, dropped = 0, revision = 0;
+  let source;
+  const sourceDigest = () => source ??= digest(JSON.stringify(initialScene));
+  const entry = change => {
+    const text = JSON.stringify(change);
+    return {text, size: encode(text).length};
+  };
+  function move(forward) {
+    const item = entries[forward ? cursor : cursor-1];
+    if (!item) return null;
+    // Keep object identity while a caller still holds the scene (compiled
+    // programs and takes key on it), without retaining old masks ourselves.
+    const cached = (forward ? item.after : item.before)?.deref();
+    const next = cached ?? replay(current, JSON.parse(item.text), forward);
+    item[forward ? 'before' : 'after'] = new WeakRef(current);
+    cursor += forward ? 1 : -1;
+    revision++;
+    return current = next;
+  }
   return {
     get scene() { return current; },
+    get stats() { return {bytes, byteBudget, undo:cursor, redo:entries.length-cursor, dropped}; },
+    get revision() { return revision; },
+    async storageKey() { return 'phasepaint.edits.1.' + await sourceDigest(); },
     apply(layerId, patch) {
       const next = edit(current, layerId, patch);
-      undoStack.push(current);
-      current = next;
-      redoStack.length = 0;
-      return current;
+      const index = current.layers.findIndex(l => l.id === layerId);
+      const change = delta(index, current.layers[index], next.layers[index]);
+      if (!change) return current;
+      const item = entry(change);
+      item.before = new WeakRef(current);
+      item.after = new WeakRef(next);
+      while (entries.length > cursor) bytes -= entries.pop().size;
+      entries.push(item);
+      bytes += item.size;
+      while (bytes > byteBudget || entries.length > MAX_STEPS) {
+        bytes -= entries.shift().size;
+        dropped++;
+      }
+      cursor = entries.length;
+      revision++;
+      return current = next;
     },
-    undo() {
-      if (undoStack.length === 0) return null;
-      redoStack.push(current);
-      current = undoStack.pop();
-      return current;
+    undo() { return move(false); },
+    redo() { return move(true); },
+    async checkpoint() {
+      const changes = [];
+      current.layers.forEach((layer, i) => {
+        if (initialScene.layers[i] === layer) return;
+        const change = delta(i, initialScene.layers[i], layer);
+        if (change) changes.push(change);
+      });
+      const snapshot = {v:1, changes, cursor, dropped, log:entries.map(e => e.text)};
+      snapshot.source = await sourceDigest();
+      const payload = JSON.stringify(snapshot);
+      if (encode(payload).length + 65 > MAX_CHECKPOINT) throw new Error('Checkpoint exceeds 1 MiB. Save a bundle.');
+      return await digest(payload) + '\n' + payload;
     },
-    redo() {
-      if (redoStack.length === 0) return null;
-      undoStack.push(current);
-      current = redoStack.pop();
-      return current;
+    async recover(text) {
+      const start = revision;
+      requireValid(typeof text === 'string' && text.length <= MAX_CHECKPOINT &&
+        text[64] === '\n' && encode(text).length <= MAX_CHECKPOINT);
+      const payload = text.slice(65);
+      if (await digest(payload) !== text.slice(0,64)) throw new Error('Checkpoint checksum mismatch');
+      const data = JSON.parse(payload);
+      requireValid(data?.v === 1 && Array.isArray(data.changes) &&
+        data.changes.length <= initialScene.layers.length &&
+        Array.isArray(data.log) && data.log.length <= MAX_STEPS &&
+        Number.isSafeInteger(data.dropped) && data.dropped >= 0 &&
+        Number.isInteger(data.cursor) && data.cursor >= 0 && data.cursor <= data.log.length);
+      if (data.source !== await sourceDigest()) throw new Error('Checkpoint source changed');
+      if (start !== revision) throw new Error('Edits changed during recovery');
+      let restored = initialScene, last = -1;
+      for (const change of data.changes) {
+        restored = replay(restored, change, true, MAX_CHECKPOINT);
+        requireValid(change[0] > last);
+        last = change[0];
+      }
+      const pending = data.log.map(line => {
+        requireValid(typeof line === 'string');
+        return {text:line, size:encode(line).length};
+      });
+      const size = pending.reduce((n,e) => n + e.size, 0);
+      if (size > byteBudget) throw new Error('Checkpoint exceeds history byte budget');
+      // Test both tails before replacing anything, including currently hidden redo.
+      let past = restored, future = restored;
+      for (let i = data.cursor-1; i >= 0; i--) past = replay(past, JSON.parse(pending[i].text), false, MAX_CHECKPOINT);
+      for (let i = data.cursor; i < pending.length; i++) future = replay(future, JSON.parse(pending[i].text), true, MAX_CHECKPOINT);
+      if (!data.dropped) requireValid(JSON.stringify(past) === JSON.stringify(initialScene));
+      entries = pending;
+      cursor = data.cursor;
+      bytes = size;
+      dropped = data.dropped;
+      revision++;
+      return current = restored;
     },
   };
 }

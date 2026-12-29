@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHistory, edit } from './edit.mjs';
 import { validate } from './validate.mjs';
+import { createHash } from 'node:crypto';
+import { glasswater } from './crossing/glasswater.mjs';
 
 const fixture = JSON.parse(await readFile(new URL('./legacy.json', import.meta.url), 'utf8'));
 
@@ -76,4 +78,117 @@ test('edit and history immutably update exact masks and articulated joint keys',
   assert.deepEqual(changed.layers[2].parts[0].rect, [0, 0, 2, 2]);
   assert.equal(history.undo().layers[2].joints[0].path[1][1], 0);
   assert.equal(history.redo().layers[2].joints[0].path[1][1], 1);
+});
+
+test('combined byte budget expires oldest edits, including a single oversize edit', () => {
+  const change = (history, i) => history.apply('sky', {color:'#' + i.toString(16).padStart(6,'0')});
+  const h = createHistory(fixture, {byteBudget:70});
+  for (let i=1; i<=12; i++) {
+    change(h,i);
+    assert.ok(h.stats.bytes <= 70);
+  }
+  const {undo,bytes,dropped} = h.stats;
+  assert.ok(undo > 0 && dropped > 0);
+  assert.equal(undo+dropped,12);
+  for (let i=0; i<undo; i++) h.undo();
+  assert.equal(h.undo(),null);
+  assert.equal(h.stats.bytes,bytes);
+  assert.equal(h.stats.redo,undo);
+  h.apply('sky',{color:h.scene.layers[0].color});
+  assert.equal(h.stats.redo,undo,'a no-op must preserve redo');
+  assert.throws(()=>change(h,0x1000000), /color/);
+  assert.equal(h.stats.redo,undo);
+  change(h,99);
+  assert.equal(h.redo(),null);
+  const many = createHistory(fixture);
+  for (let i=1;i<=260;i++) change(many,i);
+  assert.equal(many.stats.undo,256);
+  assert.equal(many.stats.dropped,4);
+  const tiny = createHistory(fixture,{byteBudget:1});
+  assert.equal(change(tiny,1).layers[0].color,'#000001');
+  assert.equal(tiny.stats.bytes,0);
+  assert.equal(tiny.undo(),null);
+  assert.throws(()=>createHistory(fixture,{byteBudget:-1}),/budget/);
+});
+
+test('checkpoint replays length changes and additions, including edits that expired',async()=>{
+  const h=createHistory(fixture,{byteBudget:90});
+  h.apply('wick',{coverage:btoa('\xff'.repeat(56)),path:[[0,0],[1,1]]});
+  h.apply('reflection',{seed:205613});
+  const baseline=h.scene;
+  h.apply('sky',{color:'#ffbb11'});
+  const final=h.scene;
+  h.undo();
+  assert.ok(h.stats.dropped);
+  const restored=createHistory(fixture,{byteBudget:90});
+  assert.deepEqual(await restored.recover(await h.checkpoint()),baseline);
+  assert.deepEqual(restored.stats,h.stats);
+  assert.deepEqual(restored.redo(),final);
+  assert.deepEqual(restored.undo(),baseline);
+  const all=createHistory(fixture);
+  all.apply('wick',{coverage:btoa('\xff'.repeat(56)),path:[[0,0],[1,1]]});
+  const fresh=createHistory(fixture);
+  await fresh.recover(await all.checkpoint());
+  assert.deepEqual(fresh.undo(),fixture);
+  assert.deepEqual(fresh.redo(),all.scene);
+});
+
+test('wrong source, damaged redo, altered ids, invalid coverage, over-budget and stale restore fail atomically',async()=>{
+  const h=createHistory(fixture);
+  h.apply('sky',{color:'#111111'});
+  h.apply('wick',{coverage:btoa('\xff'.repeat(56))});
+  h.undo();
+  const saved=await h.checkpoint();
+  const other=createHistory(edit(fixture,'sky',{color:'#aabbcc'}));
+  assert.notEqual(await other.storageKey(),await h.storageKey());
+  await assert.rejects(other.recover(saved),/source/);
+  await assert.rejects(createHistory(fixture,{byteBudget:1}).recover(saved),/byte budget/);
+  const current=h.scene,stats=h.stats;
+  const damaged=fn=>{
+    const data=JSON.parse(saved.slice(65));
+    fn(data);
+    const payload=JSON.stringify(data);
+    return createHash('sha256').update(payload).digest('hex')+'\n'+payload;
+  };
+  for (const bad of [saved.slice(0,-1),saved+'!',null,'x'.repeat(1048577),
+    damaged(d=>d.cursor=99),
+    damaged(d=>d.log[1]=JSON.stringify([2,[[99999,'x','y']]])),
+    damaged(d=>d.log[1]=d.log[1].replace('////','AAAB')),
+    damaged(d=>d.changes=[[0,[[7,'sky','sun']]]]),
+    damaged(d=>d.log[0]='not json')]){
+    assert.notEqual(bad,saved);
+    await assert.rejects(h.recover(bad));
+    assert.equal(h.scene,current);
+    assert.deepEqual(h.stats,stats);
+  }
+  const pending=h.recover(saved);
+  h.redo();
+  await assert.rejects(pending,/changed during/);
+  assert.equal(h.stats.redo,0);
+});
+
+test('Glasswater sparse multi-row brush history is reversible across a checkpoint',async t=>{
+  const original=glasswater(), h=createHistory(original);
+  const layer=original.layers.find(l=>l.id==='gate-0');
+  const [, , w, height]=layer.rect;
+  const bytes=Uint8Array.from(atob(layer.coverage),v=>v.charCodeAt(0));
+  const controls=[layer.coverage];
+  for(let i=0;i<96;i++){
+    const x=i*37%(w-3), y=i*13%(height-3);
+    for(let row=0;row<3;row++)for(let col=0;col<3;col++)bytes[(y+row)*w+x+col]^=255;
+    const coverage=btoa(String.fromCharCode(...bytes));
+    controls.push(coverage);
+    h.apply(layer.id,{coverage});
+  }
+  assert.equal(h.stats.undo,96);
+  const previous=layer.coverage.length*96;
+  assert.ok(h.stats.bytes < previous/20);
+  for(let i=0;i<20;i++)h.undo();
+  const saved=await h.checkpoint(), restored=createHistory(original);
+  await restored.recover(saved);
+  const value=scene=>scene.layers.find(l=>l.id===layer.id).coverage;
+  for(let i=75;i>=0;i--)assert.equal(value(restored.undo()),controls[i]);
+  assert.deepEqual(restored.scene,original);
+  for(let i=1;i<=96;i++)assert.equal(value(restored.redo()),controls[i]);
+  t.diagnostic('96 × 3×3 strokes · prior mask characters '+previous+' · undo + redo '+h.stats.bytes+' B · checkpoint '+saved.length+' B');
 });

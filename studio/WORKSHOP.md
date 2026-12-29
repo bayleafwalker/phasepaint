@@ -1,6 +1,6 @@
 # A painting from repair to replay
 
-Build four paintings, a viewer-controlled winter scene and an editable artist
+Build five paintings, a viewer-controlled winter scene and an editable artist
 backup from the repository. No third-party footage, remote services or
 downloaded model weights are used. Playback uses native Blood and its Wasm
 build. Python and Node run the authoring and verification steps.
@@ -50,11 +50,17 @@ out of temporary storage to keep them.
    including a possible seam in the water and sky. Keep the scene to change
    the underlying clocks.
 6. The build reopens `artist.ppa` into `restored/` and verifies the rebuilt
-   gallery. This [artist archive](../experiments/applications/collection/)
-   includes original scene inputs, clock bindings, the rig and the adapted
-   take. Retain the camera stage and original performer file separately.
+   gallery and winter camera. This [artist archive](../experiments/applications/collection/)
+   includes original scene inputs, clock bindings, the rig, the adapted
+   take, editable stage maps, hidden backing and a 45-second shot.
+   Open `restored/camera/index.html` offline, choose **Direct a shot →
+   Open shot** and select `restored/work/camera/shot.json`. At 18 seconds
+   the camera is approaching the lamp. The Chromium check compares this
+   picture, both loop endpoints and a distant seek with native Blood.
+   Edit `restored/work/maps` to revisit the stage. Keep the original
+   performer file and unused source material separately.
 
-Run the four-scene catalogue on the desktop with
+Run the five-scene catalogue on the desktop with
 `PP_PACK_DIR="$out/edition/packs" "$PLAYER"`. Open an exported
 `index.html` directly for offline playback. The gallery runs authored clocks.
 The scene editor plays the supplied performance.
