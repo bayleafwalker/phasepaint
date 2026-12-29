@@ -65,7 +65,30 @@ const path=require('node:path')
   const empty=await pixels(t,[])
   assert.notEqual(empty,await pixels(t+3,[]))
   assert.equal(empty,await pixels(t,[]))
+  const waterFrames=await p.evaluate(({held,inject})=>{
+    const gl=canvas.getContext('webgl2')
+    bay.scrub(held,1036)
+    const frame=time=>{
+      draw(time,[0,0,68800/canvas.width],[])
+      const x=Math.floor(canvas.width*.33),y=Math.floor(canvas.height*.035)
+      const w=Math.floor(canvas.width*.34),h=Math.floor(canvas.height*.24)
+      const data=new Uint8Array(w*h*4)
+      gl.readPixels(x,y,w,h,gl.RGBA,gl.UNSIGNED_BYTE,data)
+      let hash=0
+      for(let i=0;i<data.length;i+=4)hash=Math.imul(hash^data[i]^data[i+1]<<8^data[i+2]<<16,16777619)
+      return hash
+    }
+    return [frame(held),frame(held),frame(inject?held:held+37)]
+  },{held:t,inject:process.argv.includes('--water-inject')})
+  assert.equal(waterFrames[0],waterFrames[1],'water reflection is nondeterministic at fixed time')
+  assert.notEqual(waterFrames[0],waterFrames[2],'water layering stopped responding to the tide')
   await shot('bay')
+  if(process.env.WATER_ONLY){
+    await p.evaluate(()=>focus(W/canvas.width,34000,21500))
+    await shot('water-close')
+    console.log('Water reflection is stable at fixed time and changes with the tide')
+    return
+  }
   await p.selectOption('#pace','0')
   await p.locator('#scrub').fill('359')
   assert.equal(await p.locator('#clock').textContent(),'05:59')

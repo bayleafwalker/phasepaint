@@ -10,7 +10,6 @@ vec3 currents(vec2 p){
     }
 
     float energy=.30+.52*wind+.34*rain;
-    float reach=.58+depth*.92;
     vec2 waveP=vec2(p.x*.00019-seconds*(.018+.035*wind), depth*2.7+seconds*.009);
     float broad=noise2(waveP)-.5;
     float middle=noise2(waveP*vec2(2.17,1.63)+vec2(7.4,-seconds*.013))-.5;
@@ -18,22 +17,17 @@ vec3 currents(vec2 p){
     float undulation=(broad*.70+middle*.23+fine*.07)*energy;
     float phaseWarp=(noise2(vec2(p.x*.000075+seconds*.008,depth*1.9))- .5)*2.1;
 
-    // The slight cross-current and warped phase keep long wavelets from lining up.
-    float longWave=sin(p.x*.00034+depth*7.1+phaseWarp-seconds*(.025+.055*wind));
-    float crossWave=sin(p.x*.00083-depth*4.3+phaseWarp*1.7+seconds*.041);
-    float displacement=(undulation*410.+longWave*(48.+depth*78.)+
-                        crossWave*(13.+depth*24.))*reach;
-    // Foreshortened facets disturb the reflected ray before any light is sampled.
+    // Surface facets modulate the glints independently of the mirrored scene.
     vec2 slope=vec2(p.x*.0021,p.y*.019);
     slope.y+=1.3*middle+.7*sin(p.x*.00087+seconds*.39);
     float crest=noise2(slope+vec2(-seconds*.39,seconds*.67));
     float chop=noise2(slope*vec2(2.4,1.95)+vec2(seconds*.61,-seconds*.95));
     float facet=.67*crest+.33*chop-.5;
-    displacement+=facet*(530.+depth*1950.)*(.46+energy);
-    displacement*=smoothstep(0.,520.,p.y-coast);
     vec2 q;
-    q.x=p.x+displacement*1.55+sin(depth*5.2+phaseWarp)*depth*35.;
-    q.y=coast-1.-(p.y-coast)*(1.02+.025*undulation)-displacement;
+    q.x=p.x+sin(depth*5.2+phaseWarp)*depth*35.;
+    // Keep reflected landmarks tied to their mirrored height. Facets shear
+    // the ray sideways; their full relief made trees and roofs swim vertically.
+    q.y=coast-1.-(p.y-coast)*(1.02+.025*undulation);
     q=clamp(floor(q),vec2(0.),vec2(WORLD.x-1.,coast-1.));
     vec3 reflected=harbour(q,sky(q));
 
