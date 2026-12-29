@@ -3,7 +3,8 @@ priv fn viewport_run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let w = std.num.parse_u64(args[1]) ?? 0
     let h = std.num.parse_u64(args[2]) ?? 0
     let n = std.num.parse_u64(args[3]) ?? 0
-    let delta = args[4] == "delta" || args[4] == "short"
+    let joined = args[4] == "join" || args[4] == "wide"
+    let delta = joined || args[4] == "delta" || args[4] == "short"
     let ring = args[4] == "ring" || delta
     let bench = args[4] == "bench"
     if n < 1 || n > 65536 || w < 1 || w > WIDTH || h < 1 || h > HEIGHT ||
@@ -60,6 +61,7 @@ priv fn viewport_run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         let start = (x+w-state[2])%w
         let row = (y+h-state[3])%h
         if delta {
+            if joined { view_join(mut state,if args[4] == "wide" { 4096u64 } else { 512u64 }) }
             stream[0] = i.to_u32()
             stream[1] = start.to_u32()
             stream[2] = row.to_u32()

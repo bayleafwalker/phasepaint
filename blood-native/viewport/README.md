@@ -115,3 +115,9 @@ The local stream assumes trusted pixel data and reliable byte delivery.
 For persistent files use a painting pack with its revision and checksums.
 
 [Hardware measurements and reproduction](../../assurance/viewport/UPLOAD.md)
+
+For hosts with high per-call overhead, `join` and `wide` produce the
+same packet format as `delta` with bounded extra coverage. They change
+only the upload list. The [paired measurements](../../assurance/viewport/UPLOAD.md#when-is-copying-extra-paint-worthwhile)
+show why both remain optional. The runner is a separate build, so this
+policy adds no work to the standard player.

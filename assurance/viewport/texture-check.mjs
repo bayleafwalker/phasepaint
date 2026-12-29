@@ -10,7 +10,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME,args:hard
 try{
   const page=await browser.newPage({offline:true})
   await page.addScriptTag({content:'window.createTexture='+textureViewport.toString()})
-  for(const mode of ['delta','short']){
+  for(const mode of process.argv.includes('--joins')?['join','wide']:['delta','short']){
     const w=127,h=69
     const plan=Array.from({length:64},(_,i)=>[i<4?0:i%17,i===0?0:Math.min(i,2)*2+i%13,Math.floor(i/2)%10])
     plan[1]=plan[0]

@@ -133,3 +133,44 @@ priv fn view_update(mut dst: [u32], pixels: [u32], damage: [u64], mut state: [u6
     }
     copied
 }
+
+// Host-priced rectangle joins. Only change the upload list after the
+// complete ring has been populated. Never span a third upload, including
+// a gap that was absorbed by an earlier join.
+priv fn view_join(mut state: [u64], price: u64) {
+    if state[7] < 2 || state[7] > 64 { return }
+    let count = state[7]
+    let j: u64 = 1
+    while j < count {
+        let b = 8+4*j
+        let target = b
+        let best = price+1
+        for k in 0..j {
+            let a = 8+4*k
+            let x = std.num.min(state[a],state[b])
+            let y = std.num.min(state[a+1],state[b+1])
+            let r = std.num.max(state[a]+state[a+2],state[b]+state[b+2])
+            let d = std.num.max(state[a+1]+state[a+3],state[b+1]+state[b+3])
+            let extra = (r-x)*(d-y)-state[a+2]*state[a+3]-state[b+2]*state[b+3]
+            if extra >= best { continue }
+            let clear = true
+            for m in 0..count {
+                let t = 8+4*m
+                if t != a && t != b && state[t] < r && x < state[t]+state[t+2] &&
+                    state[t+1] < d && y < state[t+1]+state[t+3] { clear = false; break }
+            }
+            if clear { best = extra; target = a }
+        }
+        if target == b { j += 1; continue }
+        let a = target
+        let right = std.num.max(state[a]+state[a+2],state[b]+state[b+2])
+        let bottom = std.num.max(state[a+1]+state[a+3],state[b+1]+state[b+3])
+        state[a] = std.num.min(state[a],state[b])
+        state[a+1] = std.num.min(state[a+1],state[b+1])
+        state[a+2] = right-state[a]
+        state[a+3] = bottom-state[a+1]
+        count -= 1
+        for k in 0..4 { state[b+k] = state[8+count*4+k] }
+    }
+    state[7] = count
+}
