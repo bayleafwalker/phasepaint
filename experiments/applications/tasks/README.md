@@ -2,6 +2,8 @@
 
 [Open the two figures](./) · [Download the briefs and starter](./#briefs) · [Scene format](../../living/)
 
+[Run an offline reader or artist study](STUDY.md) · [Start review](study.html)
+
 ## One run with three authoring tools
 
 Each model received the same starter and rules in a fresh context for each

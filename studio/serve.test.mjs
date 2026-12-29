@@ -18,7 +18,7 @@ test('editor launcher serves browser assets only on the local origin',async t=>{
   assert.equal((await get('/')).headers.location,'/experiments/living/?scene=last-ferry')
   assert.match((await get('/camera/')).headers['content-security-policy'],/sandbox allow-scripts/)
   assert.equal((await get('/gallery/')).statusCode,404)
-  for(const path of ['/studio/light/','/experiments/applications/hosts/dashboard.html','/experiments/living/','/experiments/living/rig/',
+  for(const path of ['/studio/light/','/experiments/applications/tasks/study.html','/experiments/applications/hosts/dashboard.html','/experiments/living/','/experiments/living/rig/',
       '/experiments/living/treetuber/','/experiments/living/programs.json','/blood.wasm'])
     assert.equal((await get(path)).statusCode,200,path)
   for(const path of ['/.git/config','/README.md','/experiments/living/../living/index.html',

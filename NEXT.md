@@ -70,7 +70,7 @@ The [Blood compiler](blood-native/life/) accepts v2 scenes and verified collecti
 
 Artists can [rig a figure](experiments/living/rig/), [direct a layered camera](studio/spatial/), [grade material lighting](studio/light/), [retime a recurring shot](experiments/signals/) and [ship an offline collection](experiments/applications/collection/). The [artist archive](experiments/applications/collection/) preserves scenes, bindings, rigs and takes across recovery. Preserve the editable [surface maps](studio/maps/) and camera backing when a layer changes, bind lighting to its moving parts, and explain which output choices bake those controls into SDR. The portable LFB1 program still delivers opaque SDR pixels. Wide-gamut and high-precision exports need review on calibrated displays.
 
-The [Orchard](experiments/tidebook/) and [Night Mail](experiments/giga/) use separate shaders. Their virtual canvases exceed the portable compiler's 1720 × 720 limit. The [application results](experiments/applications/) document software behaviour. Real display timing, power, physical clock drift and audience response need their own observations.
+The [Orchard](experiments/tidebook/) and [Night Mail](experiments/giga/) use separate shaders. Their virtual canvases exceed the portable compiler's 1720 × 720 limit. The [application results](experiments/applications/) document software behaviour. The [validation record](assurance/VALIDATION.md) separates compositor timing on attached outputs and measured graphics-board power from optical response, physical matrix drift and participant feedback.
 
 Reproduce the current compiler and reader checks from the repository root with Nix and Node 24.
 

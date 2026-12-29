@@ -15,15 +15,15 @@ The tools below cover different parts of a painting. Keep the editable sources a
 | 1 · Inspect | [Trace a delivered pack](experiments/living/) by rebuilding its source and comparing native pixels and events. | Requires the editable scene and correct compiler. |
 | 2 · Maps | [Compare depth proposals](studio/maps/) around edges and retain protected corrections. | Artists still resolve ambiguous occlusions. |
 | 3 · Phases | [Map named signals](experiments/living/performance.mjs) across paintings and [stream exact inputs](blood-native/life/) into Blood. | Free clocks in adapted takes use 60 Hz fills between source samples. |
-| 4 · Attachment | [Reconcile rigs by ID](experiments/living/rig/) and [repair missing pins](experiments/predict/) in parent coordinates. | One bough and simulated trajectories cannot establish general prediction quality. |
+| 4 · Attachment | [Reconcile rigs by ID](experiments/living/rig/) and [repair missing pins](experiments/predict/) in parent coordinates. | Four [transfer repairs](experiments/predict/#transfer-beyond-the-willow) reproduced their edited sources, with up to 1 px RMS error against hidden original pins. |
 | 5 · Weather | [Export Map room geometry](studio/maps/) and named material responses to the light desk. | A pack carries a selected weather geometry. |
 | 6 · Depth | [Direct the camera](studio/spatial/) in a self-contained Blood viewer. | Finite viewpoints and cropped zoom. |
-| 7 · Light | [Grade mapped materials](studio/light/) and export SDR, P3 and PQ. | Calibrated luminance and physical HDR output remain unmeasured. |
+| 7 · Light | [Grade mapped materials](studio/light/) and export SDR, P3 and PQ. | All 44 [test rasters](studio/light/MEASUREMENT.md) passed independent checks. Instrument readings remain open. |
 | 8 · Performance | [Reuse a TreeTuber recording](experiments/living/) with different scene clocks, then save native inputs. | Timing and names stay with the JSON take. |
-| 9 · Footage | [Measure a labelled waterfall](experiments/signals/REEL.md), repair one region and compare all poses on native Blood. | One natural shot, without an authored seamless wrap. |
+| 9 · Footage | [Measure a labelled waterfall](experiments/signals/REEL.md), repair one region and compare all poses on native Blood. | Three nonoverlapping windows from one natural shot, without an authored seamless wrap. |
 | 10 · Repair | [Seek a change witness](experiments/applications/change/) and step through departing and arriving owners. | Peak links cover the three registered paintings at 144 Hz. |
-| 11 · Navigation | [Measure Night Mail](experiments/limits/) on hardware through a virtual Wayland output. | Compositor feedback excludes physical scanout and energy consumption. |
-| 12 · Delivery | [Recover an artist archive](experiments/applications/collection/) and [drive two hosts](experiments/applications/hosts/) by UTC or external inputs. | Source recovery covers rig and take files. Physical matrices and independent audiences remain untested. |
+| 11 · Navigation | [Measure Night Mail](experiments/limits/) on hardware through a virtual Wayland output. | Measured whole-board GPU energy and [native presentation feedback](assurance/display/). Optical response and whole-machine power remain open. |
+| 12 · Delivery | [Recover an artist archive](experiments/applications/collection/) and [drive two hosts](experiments/applications/hosts/) by UTC or external inputs. | Source recovery covers rig and take files. The [paired LED validator](experiments/applications/hosts/) and [blinded review](experiments/applications/tasks/STUDY.md) await external observations. |
 
 ## Author a painting
 
@@ -104,6 +104,8 @@ Package editable source and portable playback data with versions, asset hashes, 
 Carry the work into [desktop and web hosts, displays, games and embeds](experiments/applications/). Give a wall display dependable resume, a game predictable event control and a teaching figure a clear way to inspect time. Improve delivery with [shared tiles](format/album.py), delta spans and independently seekable compressed groups. Keep decoder cost, cold start and peak memory visible alongside download size.
 
 ## Evidence that guides the work
+
+[Validation record and limits](assurance/VALIDATION.md) · [Run the independent study](experiments/applications/tasks/study.html)
 
 Keep verification close to the feature it protects. The examples below are reusable ways to find defects and make improvements visible.
 
