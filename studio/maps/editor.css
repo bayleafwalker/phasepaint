@@ -200,3 +200,11 @@ canvas {
   }
 }
 [hidden] {display: none !important;}
+#channels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 4px;
+  margin-bottom: 12px;
+}
+#channels label { justify-content: flex-start; font-size: 13px; }
+#channels input { width: auto; }

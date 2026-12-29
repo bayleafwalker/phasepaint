@@ -71,6 +71,7 @@
           >Tool
           <select id="tool">
             <option value="inspect">Inspect</option>
+            <option value="stamp">Paint surface</option>
             <option value="brush">Paint</option>
             <option value="select">Select colour</option>
             <option value="box">Select box</option>
@@ -79,6 +80,13 @@
         >
         <label>Radius <input id="radius" type="number" min="0" max="80" value="4" /></label>
       </div>
+      <details id="surface">
+        <summary>Sample a surface</summary>
+        <p>Point to a source pixel and press S on the canvas. Choose the maps to carry across an edge, then use Paint surface. Locks, existing corrections and pixels outside your selection stay untouched.</p>
+        <button id="sample">Sample at cursor</button>
+        <p id="sampleInfo" role="status"></p>
+        <div id="channels"></div>
+      </details>
       <label>Paint value <input id="value" type="number" min="0" max="255" value="255" /></label>
       <input id="slider" aria-label="Paint value" type="range" min="0" max="255" value="255" />
       <label>Colour tolerance <input id="tol" type="number" min="0" max="255" value="12" /></label>

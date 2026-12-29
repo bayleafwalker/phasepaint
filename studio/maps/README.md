@@ -146,3 +146,18 @@ The Python review checks that sources still produce the submitted pack with the 
 The Node check compares every native pixel against the Wasm reader. The Python tests include a separate expected composition for moving snow, holes and revealed background. Set `PLAYER` to include that native test. The tests also exercise incorrect locks, malformed maps, clipping, stale source hashes, reproducible compilation and independent weather edits.
 
 On the repository lighthouse with the settings above, native and Wasm agreed for 97 samples per weather choice, including the 96-sample wrap. Compressed sizes were 1,251,791 bytes clear, 1,312,430 cloudy, 2,158,085 rainy and 1,524,379 snowy. The moving foreground control separately covers 241 samples through the 48- and 60-sample clocks' joint wrap. Custom periods can have much longer joint loops. These checks cover the inputs described here. Artistic coherence still needs eye review.
+
+## Carry a surface across an edge
+
+Focus the canvas, move to a good pixel with the arrow keys and press
+**S**. Alternatively use **Sample at cursor** under **Sample a surface**.
+Select which maps to carry. Drag or press Space at the destination to
+apply **Paint surface**. Try depth, rain and snow to extend shelter,
+or pool, motion and phase to redraw the edge of water. Release earlier
+edits on the relevant map if you want to replace them.
+
+A stroke works inside the selection and skips locked pixels. Each map
+keeps its existing corrections independently. Undo restores every affected
+map together. The ZIP saves the corrections. The temporary sample clears
+when opening a project. This works on the base maps. It leaves artwork,
+cutout geometry, attached snow and lock values alone.

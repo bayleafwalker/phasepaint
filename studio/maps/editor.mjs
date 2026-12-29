@@ -21,7 +21,31 @@ const help = {
   light: 'Local light response. Zero keeps windows clear of moving ground shadows.',
   shadow: 'Cloud shadow coverage on any depth. Light and normal modulate the result.',
 }
-let candidate, proposalName
+let candidate, proposalName, surface
+function sampleSurface() {
+  if (busy || stroke) return
+  const i = y*w+x
+  surface = Object.fromEntries(Object.keys(help)
+    .filter(k => maps[k] && k !== 'lock' && k !== 'cap')
+    .map(k => [k, maps[k][i]]))
+  $('sampleInfo').textContent = 'Source at '+x+', '+y+' · base maps'
+  const previous = new Set(channels())
+  const first = !$('channels').children.length
+  $('channels').replaceChildren(...Object.entries(surface).map(([k,v]) => {
+    const label = document.createElement('label')
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.value = k
+    box.checked = first ? ['depth','rain','snow','motion','phase','pool'].includes(k) : previous.has(k)
+    label.append(box, k+' '+v)
+    return label
+  }))
+  $('surface').open = true
+  $('tool').value = 'stamp'
+  anchor = null
+}
+const channels = () => [...$('channels').querySelectorAll('input:checked')].map(b=>b.value)
+$('sample').onclick = sampleSurface
 let state, maps, edits, w, h, original, base, front, frame, selected, anchor, stroke
 let x = 0,
   y = 0,
@@ -98,6 +122,9 @@ function load(data) {
   frame = ctx.createImageData(w, h)
   x = w >> 1
   y = h >> 1
+  surface = null
+  $('channels').replaceChildren()
+  $('sampleInfo').textContent = 'No sample'
   selected = anchor = stroke = program = null
   past.length = future.length = 0
   dirty = false
@@ -184,9 +211,9 @@ function record(k) {
   past.push(snapshot())
   if (past.length > 16) past.shift()
   future.length = 0
-  if (k) {
-    maps[k] = maps[k].slice()
-    edits[k] = edits[k].slice()
+  for (const name of Array.isArray(k) ? k : k ? [k] : []) {
+    maps[name] = maps[name].slice()
+    edits[name] = edits[name].slice()
   }
 }
 function changed() {
@@ -462,6 +489,17 @@ function box() {
 }
 function apply(i, value, release = false) {
   if (selected && !selected[i]) return
+  if (stroke?.channels) {
+    if (maps.lock[i]) return
+    for (const name of stroke.channels) {
+      if (edits[name][i]) continue
+      if (!stroke.count) record(stroke.channels)
+      maps[name][i] = surface[name]
+      edits[name][i] = 1
+      stroke.count++
+    }
+    return
+  }
   const k = key()
   if (k === 'cap' && !front[4 * i + 3]) return
   if (!release) maps[k][i] = k === 'lock' ? (value >= 128 ? 255 : 0) : value
@@ -486,8 +524,15 @@ function begin(keyboard = false) {
       anchor = { x, y, keyboard }
       return inspect()
     default:
-      record(key())
-      stroke = { x, y }
+      if ($('tool').value === 'stamp') {
+        $('surface').open = true
+        const names = channels()
+        if (!surface || !names.length) return message('Sample a surface and choose at least one map.')
+        stroke = { x, y, channels: names, count: 0 }
+      } else {
+        record(key())
+        stroke = { x, y }
+      }
       $('view').value = $('tool').value === 'release' ? 'edits' : 'overlay'
       stop()
       dab(x, y)
@@ -497,8 +542,11 @@ function begin(keyboard = false) {
 }
 function finish() {
   if (stroke) {
+    const count = stroke.count
     stroke = null
+    if (count === 0) return message('No eligible pixels. Existing corrections are protected.')
     changed()
+    if (count) message(count+' map values corrected · Undo restores the whole stroke.')
   } else if (anchor) box()
 }
 function move(e) {
@@ -532,6 +580,11 @@ canvas.onkeydown = (e) => {
   if (stroke) return
   const step = e.shiftKey ? 10 : 1
   switch (e.key) {
+    case 's':
+    case 'S':
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (!e.repeat) sampleSurface()
+      break
     case 'ArrowLeft':
       x = Math.max(0, x - step)
       break
