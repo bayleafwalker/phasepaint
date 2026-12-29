@@ -141,13 +141,50 @@ try{
   await page.waitForFunction(()=>document.querySelector('p').textContent.includes('restored'))
   assert.equal(await digest(),hash(draw(key)))
   await page.click('#reset')
+  await page.check('#local')
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  const ids=gunzipSync(read('owners.gz'))
+  const prefix='#v2.'+crc(ids.subarray(0,-4)).toString(16).padStart(8,'0')+'.'
+  const logs=Array(9).fill(100)
+  let token
+  for(const [i,t] of [4400,6100,5500].entries()){
+    await page.locator('#age').fill(String(t))
+    for(const [j,label] of ['drop','ember','glow'].entries()){
+      const percent=45+j*15+i
+      await page.locator('#log-'+(i+1)+'-'+label).fill(String(percent))
+      logs[i*3+j]=percent
+      token=prefix+[345678,t,100,100,100,100,...logs].join(',')
+      assert.equal(await digest(),hash(draw(token)),token)
+    }
+  }
+  await page.click('#save')
+  assert.equal(page.url(),origin+'/'+token)
+  await page.click('#reset')
+  assert(!await page.isChecked('#local'))
+  assert.equal(await digest(),hash(draw(345678)))
+  await page.evaluate(k=>location.hash=k,key)
+  await page.waitForFunction(()=>document.querySelector('#age').value==='4350')
+  await page.evaluate(k=>location.hash=k,token)
+  await page.waitForFunction(()=>document.querySelector('#local').checked)
+  assert.equal(await digest(),hash(draw(token)))
+  await page.click('#reset')
   await page.locator('[data-time="7500"]').click()
   assert.equal(await digest(),reference.get(450000))
   await page.locator('[data-time="0"]').click()
   await page.click('#play')
-  await page.waitForFunction(()=>document.querySelector('input').valueAsNumber>2)
+  await page.waitForFunction(()=>document.querySelector('#seek').valueAsNumber>2)
   await page.click('#play')
   assert.equal(requests,count)
+  await page.context().setOffline(false)
+  await page.route('**/owners.gz',route=>route.fulfill({body:'broken'}))
+  await page.goto(origin+'/'+token)
+  await page.reload()
+  await page.waitForFunction(()=>document.querySelector('p').textContent.includes('Cannot restore'))
+  assert(await page.locator('#billets').isHidden())
+  assert.equal(await digest(),reference.get(0))
+  await page.evaluate(k=>location.hash=k,key)
+  await page.waitForFunction(()=>document.querySelector('#age').value==='4350')
+  assert.equal(await digest(),hash(draw(key)))
   assert.deepEqual(errors,[])
   console.log('Offline Chromium, late entry, reverse seeks, reduced motion, playback and damaged score checks passed')
 }finally{await browser.close()}

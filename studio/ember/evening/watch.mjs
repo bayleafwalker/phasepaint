@@ -56,7 +56,8 @@ function paint(n,force=false){
     if(force||seconds<6600||lastAge!==seconds){
       const data=player.draw(n,controls)
       image??=new ImageData(data,3840,2160)
-      ctx.putImageData(image,0,0)
+      if(player.damage)ctx.putImageData(image,0,0,...player.damage)
+      else ctx.putImageData(image,0,0)
     }
     sample=n
     range.value=String(n)
@@ -161,6 +162,7 @@ for(const button of document.querySelectorAll('[data-time]'))button.onclick=()=>
 play.onclick=()=>{
   if(sample===end)paint(0)
   playing=!playing
+  if(playing&&canvas.getBoundingClientRect().bottom<=0)canvas.scrollIntoView({block:'center'})
   sync()
 }
 full.hidden=!document.fullscreenEnabled

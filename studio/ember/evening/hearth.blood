@@ -40,9 +40,14 @@ pub fn hearth_plate(data: [u32], table: [u64], mut base: [u32], tile: u32) -> u3
 // then from bottom to top for the falling timber. Each slice must
 // continue the previous one in the same private staging buffer.
 @export("hearth_band")
-pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start: u32, finish: u32, drop_percent: u32, ember_percent: u32, glow_percent: u32) -> u32 {
+pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start: u32, finish: u32, drop_percent: u32, ember_percent: u32, glow_percent: u32, owner: [u8], logs: [u32], field: [u32], x0: u64, x1: u64) -> u32 {
     if base.len()!=PIXELS || bed.len()!=PIXELS || fuel.len()!=2073600 || seconds>10800 ||
-        start>=finish || finish>4320 || drop_percent>100 || ember_percent>100 || glow_percent>100 { return 0 }
+        x0>=x1 || x1>960 || start>=finish || finish>4320 || drop_percent>100 || ember_percent>100 || glow_percent>100 { return 0 }
+    let local_light=logs.len()!=0
+    if local_light {
+        if owner.len()!=518400 || logs.len()!=9 || field.len()!=518400 { return 0 }
+        for i in 0u64..9 { if logs[i]>100 { return 0 } }
+    }
     let shade=if seconds<4800 { seconds*256/4800 } else { 256u32 }
     let grey=0xff0f0b0bu32
     let cooling=if seconds<5700 { 256u32 } else { (10800-seconds)*256/5100 }
@@ -53,9 +58,10 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
     for block in (start.to_u64()/4)..((wall_end+3)/4) {
         let first=if block*4<start.to_u64() { start.to_u64() } else { block*4 }
         let last=if block*4+4>wall_end { wall_end } else { block*4+4 }
-        for col in 0u64..960 {
+        for col in x0..x1 {
             let at=block*960+col
             let bounced=fuel[at+1555200].to_u32()*heat/256
+            if local_light { bounced+=field[at]/2 }
             let wall=fade_ink(grey,0xff263773u32,bounced)
             for y in first..last {
                 let p=y*3840+col*4
@@ -71,17 +77,24 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
     for row in low..finish.to_u64() {
         let reverse=row-2160
         let y=2159u64-reverse
-        for col in 0u64..960 {
+        for col in x0..x1 {
             let at=(y/4)*960+col
             let life=fuel[at].to_u32()*48
             if life==0 { continue }
-            let fall=fuel[at+1036800].to_u32()*48
-            let drop=fuel[at+518400].to_u64()*4*drop_percent.to_u64()/100
-            let offset=0u64
-            if fall>0 && seconds>fall && drop>0 {
-                let elapsed=(seconds-fall).to_u64()
-                offset=if elapsed>=45 { drop } else { drop*elapsed*elapsed/2025 }
+            let local_drop=100u32
+            let local_ember=100u32
+            if local_light {
+                let id=owner[at].to_u64()
+                if id>3 { return 0 }
+                if id>0 {
+                    local_drop=logs[(id-1)*3]
+                    local_ember=logs[(id-1)*3+1]
+                }
             }
+            let offset=hearth_fall(fuel,at,seconds,drop_percent,local_drop)
+            let level=ember_percent*local_ember*256/10000
+            let bounce=0u32
+            if local_light && y+offset<2160 { bounce=field[((y+offset)/4)*960+col]/4 }
             let breath=(seconds+life/48)%13
             let pulse=if breath<7 { breath } else { 13-breath }
             let left=y*3840+col*4
@@ -93,12 +106,15 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
                 let hot=fade_ink(0xff110935u32,0xff399bffu32,red+life%61+pulse*5)
                 // Independently grade the exposed coals. Cold ash and unburnt
                 // faces keep their own ink and share the original fracture clock.
-                let core=fade_ink(ash,hot,ember_percent*256/100)
+                let core=fade_ink(ash,hot,level)
                 let lit=if seconds+1050<life { light }
                     else if seconds<life { fade_ink(light,core,(seconds+1050-life)*256/1050) }
                     else { fade_ink(core,ash,(seconds-life)*256/1800) }
+                if bounce>0 { lit=fade_ink(lit,0xff376fc8u32,bounce) }
                 if offset>0 {
-                    bed[p]=fade_ink(grey,0xff263773u32,fuel[at+1555200].to_u32()*heat/256)
+                    let wall_light=fuel[at+1555200].to_u32()*heat/256
+                    if local_light { wall_light+=field[at]/2 }
+                    bed[p]=fade_ink(grey,0xff263773u32,wall_light)
                     if y+offset<2160 { bed[p+offset*3840]=lit }
                 } else { bed[p]=lit }
             }
@@ -154,11 +170,12 @@ pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32,
 // sample time. The caller must discard all slots on a rejected request.
 @export("hearth_request")
 pub fn hearth_request(text: [u8], edition: u32, mut values: [u32]) -> u32 {
-    if values.len()!=6 || text.len()==0 || text.len()>41 { return 0 }
+    if (values.len()!=6 && values.len()!=15) || text.len()==0 || text.len()>77 { return 0 }
     let start=0u64
     let fields=1u64
+    if values.len()==15 && text[0]!=35 { return 0 }
     if text[0]==35 {
-        if text.len()<24 || text[1]!=118 || text[2]!=49 || text[3]!=46 || text[12]!=46 { return 0 }
+        if text.len()<24 || text[1]!=118 || text[2]!=(if values.len()==15 { 50u8 } else { 49u8 }) || text[3]!=46 || text[12]!=46 { return 0 }
         let id=0u32
         for i in 4u64..12 {
             let c=text[i].to_u32()
@@ -168,7 +185,7 @@ pub fn hearth_request(text: [u8], edition: u32, mut values: [u32]) -> u32 {
         }
         if id!=edition { return 0 }
         start=13
-        fields=6
+        fields=values.len()
     }
     values[1]=10801
     for i in 2u64..6 { values[i]=100 }

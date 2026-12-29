@@ -92,3 +92,18 @@ These single local runs show why the distinction matters. In five seconds of fir
 | Rain | AV1 CRF 30 | 143 | 34.03 MB | 100.91 MB | 16.78 MB |
 
 Sizes are decimal MB. Settings across encoders do not imply equal visual quality. This is a partial set of the planned twelve comparisons.
+
+## Three codecs on the same minute
+
+The first complete setting for each codec has a 3,600-frame score, hardware and software decoder comparison and local cold visit for each painting. MB below are decimal. The last column gives the observed head start of video over the corresponding original minute painting. The complete files, packet sizes through five seconds and actual response bodies in five seconds answer different questions.
+
+| Print | Codec and CRF | File MB | 5 s packets MB | 5 s bodies MB | Mean SSIM | Video motion earlier by ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Fire | H.264 20 | 81.90 | 7.19 | 25.25 | 0.994920 | 687 |
+| Fire | AV1 30 | 108.96 | 9.93 | 32.72 | 0.994675 | 498 |
+| Fire | VP9 28 | 101.07 | 8.83 | 29.25 | 0.994765 | 720 |
+| Rain | H.264 20 | 220.40 | 19.56 | 71.55 | 0.985592 | 1,785 |
+| Rain | AV1 30 | 383.14 | 34.03 | 100.91 | 0.979062 | 1,547 |
+| Rain | VP9 28 | 352.45 | 30.88 | 98.82 | 0.985871 | 1,801 |
+
+The fire painting delivered 12.01 MB by five seconds and rain delivered 16.78 MB. For fire, each video's first five seconds of packets cost less than the painting, but all three local Chromium visits fetched more by then. Buffering and network conditions matter. Across the six files the hardware and software NV12 checksums agreed at all 21,600 frames. That compares two decodes of each encoded file. The browser visits use their own decoder paths. The selected presets and CRFs have different tradeoffs, and no blind preferences or energy measurements enter this table. It cannot rank codecs at equal perceived quality.

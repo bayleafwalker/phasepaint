@@ -37,7 +37,7 @@ Open **Direct the fire** and hold the fuel while the air keeps moving. The age s
 
 **Bookmark this moment** pauses and writes a fragment such as [the held fire](http://127.0.0.1:8080/#v1.fb8e974a.345678,4350,25,90,54,0). After the version and eight lowercase hex digits of the FC01 checksum, the fields are sample, age, timber fall, ember light, wall glow and sparks. Sample is 0–648000, age is 0–10800 seconds or a dash to follow playback, and the remaining fields are 0–100. Use canonical unsigned decimal numbers. This identifies the fuel and its parent edition for accidental mixups. CRC32 provides no authenticity guarantee.
 
-The same Blood routine parses the fragment in the browser and the native binary. Both compute the picture directly, including when a held flame is requested at the time normally reserved for ash. Changing a material control invalidates any partially prepared bed. A spark-only edit leaves the bed intact. At present the controls apply across the whole painting. Individual logs retain their own authored maps.
+The same Blood routine parses the fragment in the browser and the native binary. Both compute the picture directly, including when a held flame is requested at the time normally reserved for ash. Changing a material control invalidates any partially prepared bed. A spark-only edit leaves the bed intact. These master controls apply across the whole painting. The optional timber map adds a separate set of controls for each log.
 
 A machine with only the static media, Python and a compatible native binary can reopen the moment. The helper validates the nine PP01 files and FC01, stages bounded transport bytes in a temporary directory, and lets Blood expand the span deltas. The native reader checks the expanded plate CRC before drawing. It never needs the source recording, original LFB files, browser or network.
 
@@ -47,6 +47,25 @@ python3 -B studio/ember/evening/check_offline.py "$D" "$OUT"
 ```
 
 The check accepts an optional third path to a prior unedited build. Ten static exports matched direct native draws, six default frames matched the prior build, and twenty invalid inputs were rejected. The browser test exercises offline edits, bookmark restoration and rejecting a mismatched edition. Native and Wasm share Blood, so this is cross-host evidence only.
+
+## Follow a falling ember
+
+[Open three independently lit logs](http://127.0.0.1:8080/#v2.61e539eb.327000,5500,100,100,100,100,100,100,100,50,80,85,70,100,100). Uncheck **Hold the fuel** to let the wood burn down. The left rear, right and front diagonal logs each have a fall distance, ember strength and reflected light percentage. Each percentage multiplies the corresponding master setting. The reflected light control changes how strongly the log lights nearby surfaces. Disabling **Let each log cast its own light** returns to the original lighting model.
+
+The optional owners.gz expands to OW01, the four checksum bytes of its parent FC01, a 960 × 540 row-major grid of bytes, and a little-endian CRC32 of all preceding bytes. The table uses 0 for ground or loose coals and 1, 2 and 3 for the logs in panel order. Nonzero entries must agree with the fracture mask. It adds 2,496 compressed bytes and leaves all four fuel planes unchanged. A v2 fragment uses the OW01 checksum and appends nine integers to the previous six values, in panel order. Old fragments still refer to FC01. A missing or damaged map leaves v1 available and prevents v2 restoration.
+
+For each material cell Blood computes the fall distance at the requested second, rounds the displaced centre to the nearest four-pixel row and resolves overlaps before spreading light. A dark surface blocks an emitter behind it. The field uses two horizontal and vertical box passes with a 16-cell radius and zero outside the painting. Each pass divides by 33 with integer truncation. Light on wood is sampled at its landing position. Exposed masonry uses the light at the original position. This is a bounded artistic approximation. It has no ray tracing, and a landing can change light cells in four-pixel steps.
+
+At a fixed sample and age, editing only a log invalidates its original extent, every possible landing and 32 cells of surrounding light. Blood repaints the affected columns at full height to include pieces falling from above. Canvas receives a clipped rectangle. A fresh native draw matched the entire image reconstructed from the old picture and each of the nine edits, including reversing them. The left rear edit submitted 21.58% of the 4K frame, the right edit 19.90% and the front diagonal edit 20.46%. This measures submitted area only. Field generation and frame copies still cover the whole picture.
+
+```sh
+python3 -B studio/ember/evening/light_check.py "$D" "$OUT"
+node studio/ember/evening/check-logs.mjs "$D" "$OUT"
+node studio/ember/evening/check.mjs "$D" "$OUT"
+python3 -B studio/ember/evening/check_offline.py "$D" "$OUT"
+```
+
+The independent NumPy reconstruction matched 35 complete incident fields including overlapping and clipped fragments. The full browser test exercises real controls at a 390-pixel viewport, bookmark changes and damaged ownership data. Thirteen fresh offline exports matched full native draws, and 34 negative cases were rejected. The whole site was 12,232,492 bytes. Loading the map brought Wasm linear memory to 213,385,216 bytes. The specialised hearth module was 34,246 bytes. Its size is separate from the common media decoder.
 
 ## How time reaches the pixels
 
@@ -90,7 +109,7 @@ Single local Node/Wasm runs, milliseconds for drawing into the borrowed RGBA sur
 | 390,000 | 0.93 | 7.14 | 8.80 |
 | 24 distant seeks | 74.53 | 77.01 | 77.18 |
 
-Device power, actual refresh, long-session memory and independent artistic review remain open. The next authoring work is to let each split log carry its own settings, including local reflected light, and to review the last flame contours where the compressed envelope is shallow.
+Device power, actual refresh, long-session memory and independent artistic review remain open. Review late flame contours at native scale and compare the four-pixel incident grid with finer landing positions during a slow fall.
 
 ## Continuous offline playback
 

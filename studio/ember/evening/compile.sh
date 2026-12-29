@@ -4,8 +4,8 @@ out=$(realpath "$1")
 for target in native wasm; do
   work="$out/$target"
   sh sdk/blood/assemble.sh "$work" "$target"
-  cat studio/ember/evening/hearth.blood >> "$work/src/life.blood"
-  sed -i 's/symbols: \[/symbols: ["hearth_request","hearth_band","hearth_plate","hearth_flame",/' "$work/package.blood"
+  cat studio/ember/evening/{light,hearth}.blood >> "$work/src/life.blood"
+  sed -i 's/symbols: \[/symbols: ["hearth_support","hearth_light","hearth_request","hearth_band","hearth_plate","hearth_flame",/' "$work/package.blood"
   if [[ $target == wasm ]]; then
     (cd "$work"; blood build life --target wasm32 --release --emit cdylib --opt z -o ../coal.wasm)
   else

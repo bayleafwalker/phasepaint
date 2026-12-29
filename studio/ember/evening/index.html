@@ -29,6 +29,10 @@ input[type=checkbox]{flex:none;min-width:1em;width:1em}
 #logs legend{padding:0;color:#f8bf89;font:1.15rem Georgia,serif}
 #logs label{min-height:1.8rem}
 #logs span{min-width:4ch}
+@media (max-aspect-ratio: 3/4) {
+  main:has(details[open]) canvas:not(:fullscreen){position:sticky;top:0;z-index:1;box-shadow:0 .4rem .8rem #0d0c0e}
+  html:has(details[open]){scroll-padding-top:calc(53vw + 1rem)}
+}
 </style>
 <main>
 <header><h1>The Last Coal</h1><output>0:00:00</output></header>
