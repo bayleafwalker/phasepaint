@@ -51,6 +51,26 @@ test('isolated water alpha carries its own color across backing plates',()=>{
   assert.ok(partial>100,'water reflection has real fractional coverage')
   assert.equal(first[0],0,'portrait corners stay transparent')
 })
+test('seasonal atmosphere turns from dusk to dawn without touching the cutout',()=>{
+  const scene=(time,mood)=>paint({...base,time,mood,wind:0})
+  const springDusk=scene(0,0),springDawn=scene(72,0)
+  const autumnDusk=scene(0,.5)
+  const winterDusk=scene(0,1),winterDawn=scene(72,1)
+  const skyEnd=218*W
+  assert.ok(diff(springDusk.slice(0,205*W),autumnDusk.slice(0,205*W))>10_000,
+    'spring and autumn use distinct canopy colors')
+  assert.ok(diff(springDusk.slice(0,skyEnd),springDawn.slice(0,skyEnd))>20_000,
+    'dawn moves the sky and horizon colors')
+  assert.ok(diff(springDusk.slice(0,skyEnd),winterDusk.slice(0,skyEnd))>20_000,
+    'winter cools the atmosphere')
+  assert.ok(diff(springDusk.slice(skyEnd),springDawn.slice(skyEnd))>10_000,
+    'water follows the daylight color')
+  assert.ok(diff(springDusk.slice(skyEnd),winterDusk.slice(skyEnd))>10_000,
+    'winter changes the water color')
+  assert.deepEqual(paint({...base,time:0,wind:0},{overlay:true}),
+    paint({...base,time:72,wind:0},{overlay:true}),
+    'transparent avatar stays independent of background lighting')
+})
 test('out-of-order replay paints identical pixels for the same phase',()=>{
   const frames=[]
   let p=base

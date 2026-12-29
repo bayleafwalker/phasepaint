@@ -45,3 +45,11 @@ Checked the untrusted review against the canvas API and source. `putImageData` r
 Inspected a three-plate render at 2× and found no edge fringe; dry silhouette connectivity, pinned roots, signal response, bird poses and season checks still pass. Driver tests (11) and paint tests (7) pass under local Node 24. Chromium smoke is blocked because the available browser lacks runtime libraries including `libglib-2.0.so.0`; its updated replay and in-browser alpha cases are syntax-checked but not executed. The local inference endpoint refused the connection. No camera or microphone was opened.
 
 Next: run the browser checks in an environment with Chromium’s shared libraries, inspect linked resize at phone scale, then revisit the reflection edge at native pixel size.
+
+## Seasonal atmosphere and water study
+
+Inspected the full scene and enlarged canopy, root and lake crops. The review’s proposed fourth season was based on a stale read: the renderer already interpolates three palettes through the winter ramp. Its depth-scaled horizontal wave warp was already present too; per-channel offsets would make colored fringes on the crisp pixel reflection. The valid sky concern was only partly right: winter already tinted the landscape, but the cached backdrop made that a flat wash.
+
+Added a repeatable 144-second dusk-to-dawn light arc from local phase time, with a warmer horizon, cooler upper air, and season-aware water tint. Increased deep-water breakup slightly while keeping the near-root reflection bright and legible. Checked four full-scene combinations (spring/winter at dusk/dawn) and zoomed crops; dawn changes 48,149 sky pixels and 22,952 lake pixels in the sampled frame. Added regressions for sky and water color transitions and for time-independent transparent overlay output.
+
+Next: inspect seasonal transition cadence in a browser with Chromium’s shared libraries and review whether the slower ambient cycle feels right during a long idle session.

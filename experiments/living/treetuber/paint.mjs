@@ -22,6 +22,10 @@ const seasons=[
 ]
 const bark=ramp('161a30 262034 402839 633641 874944 b56349 e08c58 ffb967')
 const snow=rgb('fff1da'),gold=rgb('ffdd7c')
+const blueHour=rgb('394766'),dawnRose=rgb('e2a982'),winterAir=rgb('829db5')
+const morningAir=rgb('9ab8ba'),morningHorizon=rgb('efc58d')
+const waterDusk=rgb('596777'),waterDawn=rgb('b3a092')
+const winterWaterTone=rgb('617b94'),deepWaterTone=rgb('173c55')
 const fallSeed=seed(98)
 const fallers=Array.from({length:24},()=>({
   release:.04+fallSeed()*.48,
@@ -107,11 +111,31 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
   if(!overlay){
     if(!dusk){landscape();dusk=a.slice()}
     else a.set(dusk)
-    // Cool the western light through the last part of autumn.
-    const frost=max(0,(p.mood-.48)/.52)
-    if(frost>0){
-      const haze=rgb('92c1dc')
-      for(let i=0;i<a.length;i++)a[i]=mix(a[i],haze,.38*frost)
+    // The local phase clock carries a slow blue-hour-to-dawn turn. Keep the
+    // horizon warm while the upper air moves from indigo to pearl; winter
+    // shifts both ends cooler instead of laying one flat wash over everything.
+    const day=(1-cos((p.time%144)*Math.PI/72))*.5
+    const winter=max(0,(p.mood-.5)*2)
+    for(let y=0;y<lake;y++){
+      const h=y/lake
+      let air=mix(blueHour,morningAir,day)
+      air=mix(air,mix(dawnRose,morningHorizon,day),h*h*.82)
+      air=mix(air,winterAir,winter*(.24+.15*(1-h)))
+      const amount=(.27+.11*(1-h))*(.8+.2*sin(day*Math.PI))
+      for(let x=0;x<W;x++){
+        const i=y*W+x
+        a[i]=mix(a[i],air,amount)
+      }
+    }
+    const waterAir=mix(waterDusk,waterDawn,day*.55)
+    const winterWater=mix(waterAir,winterWaterTone,winter*.48)
+    for(let y=lake;y<H;y++){
+      const near=(y-lake)/(H-lake)
+      const tint=mix(winterWater,deepWaterTone,near*.24)
+      for(let x=0;x<W;x++){
+        const i=y*W+x
+        a[i]=mix(a[i],tint,.1+.08*near)
+      }
     }
   }
 
@@ -360,7 +384,8 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
     for(let y=lake;y<H;y++){
       const z=y-lake
       for(let x=0;x<W;x++){
-        const dx=round((sin(z*2.7+t+x*.049)+sin(z*.76-t*.64)+.5*sin(z*9+t*2))*z*.09)
+        const depth=z/(H-lake)
+        const dx=round((sin(z*2.7+t+x*.049)+sin(z*.76-t*.64)+.5*sin(z*9+t*2))*z*(.09+.025*depth))
         const c=a[(lake-1-floor(z*1.45))*W+min(W-1,max(0,x+dx))]
         const idx=y*W+x
         if(overlay){
@@ -368,7 +393,8 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
           if(edge>0&&c&&z%5!==4)a[idx]=(c&0xffffff)|round((206-5*z)*min(1,edge*2))<<24
           else a[idx]=0
         }else{
-          a[idx]=mix(a[idx],c,.77-z*.005)
+          const mirror=.79-.32*depth
+          a[idx]=mix(a[idx],c,mirror)
           if(abs(x-39)<(2+sin(z*12+t)*7+z*.2)&&z%3)a[idx]=mix(a[idx],gold,.65)
         }
       }
