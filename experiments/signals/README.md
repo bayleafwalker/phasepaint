@@ -75,12 +75,12 @@ For each square tile and its clipped edges the candidates are
 - **Still** uses a rounded temporal mean.
 - **Exact** stores each distinct changing RGB history once, packing independent columns into palette banks. This option is available when the dictionary fits the region budget.
 - **Cycle** learns curves with 16 starting phases. The curve count is bounded by --curves and the available track capacity.
-- **Rank2** projects centred RGB histories onto two principal components, quantises their coordinates into at most twice the curve budget and bakes the resulting histories into palette tables.
+- **Rank2** projects centred RGB histories onto two principal components, quantises their coordinates into at most twice the curve budget and bakes the resulting histories into palette tables. After byte rounding and clipping, it reassigns each history against the actual stored templates so the selected key minimizes RGB error for that palette.
 - **Motion** finds integer circular translations by FFT correlation. It splits wrapped samples into bounded LIFT spans within the region. Highly fragmented paths are skipped.
 
 Each candidate pays RGB mean squared error plus one quarter of change mean squared error, plus --penalty times estimated compressed bytes per tile pixel. Local DEFLATE estimates omit shared headers, expanded clocks and interactions across tiles. Increasing the penalty favours smaller local descriptions. Actual total size can change differently. The winning tiles share tracks when their clocks and palette capacities permit. No new playback operations are needed.
 
-The [32-frame control](check_adaptive.py) uses five original 32 × 32 regions. Its still pattern, three exact histories, phase pattern and translated texture reconstructed exactly at both settings. Only the changing light varied.
+The [32-frame control](check_adaptive.py) uses five original 32 × 32 regions. Its still pattern, three exact histories, phase pattern and translated texture reconstructed exactly at both settings. Only the changing light varied. The Rank2 assignment regression also checks a deterministic quantization edge case, an exactly representable pair of phase-offset pulses, and a one-centre noise control that must retain nonzero residual error.
 
 | Penalty | Light method | Whole pack bytes | RGB RMSE | Change RMSE |
 | ---: | --- | ---: | ---: | ---: |

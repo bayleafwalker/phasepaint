@@ -56,6 +56,15 @@ def low_rank(x, budget):
         for k in np.unique(ids):
             centers[k] = points[ids == k].mean(0)
     colors = np.clip(np.rint(center+centers@basis.T), 0, 255).astype(np.uint8)
+    # Quantisation and clipping change the templates from the floating-point
+    # PCA centroids. Reassign against the actual byte curves that the packer
+    # will store, so every ID picks its lowest-error serialized template.
+    templates = colors.reshape(len(colors), -1).astype(np.float32)
+    source = x.reshape(len(x), -1).astype(np.float32)
+    norms = np.square(templates).sum(1)
+    for start in range(0, len(source), 512):
+        batch = source[start:start+512]
+        ids[start:start+len(batch)] = (norms[None, :] - 2*(batch@templates.T)).argmin(1)
     return ids, colors.reshape(-1, x.shape[1], 3)
 
 

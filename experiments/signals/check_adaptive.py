@@ -1,7 +1,7 @@
 """Lossless and lossy regional controls with a native pixel oracle."""
 import argparse
 import json
-from adaptive import compile_clip, verify, choose
+from adaptive import compile_clip, verify, choose, low_rank
 import numpy as np
 
 
@@ -21,10 +21,39 @@ def example():
     return np.concatenate([still,exact,cycle,shift,rank],axis=2)
 
 
+def rank2_assignment_check():
+    # Regression: on this deterministic fixture, the last PCA centroid update
+    # and byte quantisation used to leave one ID pointing at a worse template.
+    rng = np.random.default_rng(29)
+    histories = rng.integers(256, size=(32,16,3), dtype=np.uint8)
+    ids, templates = low_rank(histories, 4)
+    distances = ((histories[:,None].astype(np.int32) - templates[None].astype(np.int32))**2).sum((2,3))
+    np.testing.assert_array_equal(ids, distances.argmin(1))
+
+    # Positive phase-offset case from the local review: both independent
+    # histories remain exactly representable in the four-curve Rank2 bank.
+    t = np.arange(32)
+    pulse = np.rint(127.5 + 127.5*np.sin(2*np.pi*t/16)).astype(np.uint8)
+    phase = np.zeros((32,1,2,3), dtype=np.uint8)
+    phase[:,0,0,0] = pulse
+    phase[:,0,1,2] = np.roll(pulse, 8)
+    _, candidates = choose(phase, 4096, 4, 1, report_candidates=True)
+    rank2 = next(row for row in candidates if row['method'] == 'rank2')
+    assert rank2['rmse'] == 0 and rank2['delta_rmse'] == 0, rank2
+
+    # Deliberately negative capacity control: a one-centre low-rank palette
+    # cannot explain independent noise and must report nonzero residual error.
+    noise = np.random.default_rng(71).integers(256, size=(32,8,8,3), dtype=np.uint8)
+    _, candidates = choose(noise, 1, 1, 1, report_candidates=True)
+    rank2 = next(row for row in candidates if row['method'] == 'rank2')
+    assert rank2['rmse'] > 20, rank2
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('--player')
     args=p.parse_args()
+    rank2_assignment_check()
     frames=example()
     # Compare exact histories and learned cycles on the same changing tile.
     # This avoids attributing the whole-pack rank2 result to the cycle model.
