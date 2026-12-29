@@ -26,3 +26,84 @@ Repack both the native directory and the site with `pack.mjs` when upgrading. Ea
 ## Fullscreen
 
 Wide screens fill from live pixels. The forest crops around the path and the hearth keeps the base of the fire in view. Click the fullscreen canvas or press F to switch to a complete frame on black. Narrow screens default to the full picture. The poster never supplies a frozen extension of the picture. Run `node sdk/tiles/check-wide.mjs 8174 8175` with the two static site directories served on those loopback ports. The check compares both 440-pixel margins before and after a seek at 3440 × 1440, then paints a solid control to distinguish a genuinely still part of the picture from a margin outside the canvas.
+
+## Budget several open prints
+
+A PT01 header reports decoded asset sizes. The player also reserves
+working space before requesting the ground, decoder or first tile.
+Use one pool for the viewers sharing a host. Each open needs its own
+3840 × 2160 canvas, with the `data-ground` attribute for the forest.
+The imports below resolve in the built site.
+
+```js
+import {memoryPool,openTiles,bytes} from './edition.mjs'
+import {get} from './host.mjs'
+import {open} from './core.mjs'
+const pool=memoryPool(1024**3)
+const wire=await get('edition.pt',undefined,bytes)
+const view=await openTiles(wire,{canvas,pool,get,open})
+try {
+  console.log(view.cost,pool.stats)
+  // Draw using view.tiles in order, as in watch.mjs.
+} finally {
+  view.close()
+}
+```
+
+The default shared pool allows 1 GiB per loaded module instance. Each
+open reserves its peak synchronously. An over-budget request fails before
+starting asset downloads. Once all nine renderers exist, the view releases
+its temporary allowance so another request can retry. Supply an AbortSignal
+as `signal` to cancel. A failed open closes already-created renderers.
+Close successful views when retiring their canvas and borrowed images.
+The host owns the canvas and any copies it retained. Different tabs,
+workers and separately loaded copies of the SDK need their own coordination.
+
+`memoryPlan(wire, 'native')` estimates the command-line reader's bytes.
+Set `PP_TILE_BUDGET` to the available byte count to enforce that estimate
+before loading a print. This applies per process. A supervisor can hold a
+`pool.reserve(wire, 'native')` reservation until each child exits. Keep
+the entire peak charged if the supervisor cannot observe when opening
+finishes.
+
+### What gets charged
+
+* Both readers count the decoded programs, retained ground and two UHD
+  RGBA frames. One frame covers the nine renderer outputs, the other the
+  presentation target. ImageData borrows the tile arrays.
+* The native estimate adds 4 KiB per scene and renderer header pair and
+  the largest temporary LFB input. The reader opens tiles sequentially.
+* The browser estimate adds the inspection copy of the programs, pose
+  boxes bounded by 64 × 4,096 × 8 bytes per tile, up to 1 MiB of Wasm
+  source per decoder and actual page rounding for the bundled Blood
+  layout. The `linear` subtotal belongs to `decoder`. Each Wasm instance
+  starts with 17 pages, then grows separately for the program with its
+  tables and the scratch frame with optional ground.
+* Opening scratch includes the shared Wasm source and the larger of the
+  ground and tile pipelines. The model allows three simultaneous copies
+  at the respective 32 MiB PNG and 36 MiB PP01 input limits, an extra
+  tile decode buffer and ground readback where applicable. These are
+  conservative reservations for the bundled loader and decoder. They
+  do not bound OS RSS, delayed garbage collection, browser codec internals,
+  JIT code, heap overhead, GPU or compositor allocations, or custom loaders.
+
+### Local observations
+
+Rebuild the site modules and tile reader for the print before checking.
+Run `node --test sdk/tiles/edition.test.mjs` and
+`node sdk/tiles/check-memory.mjs "$D"`. The latter checks native admission
+at the exact limit and one byte short, forces overlapping browser opens
+against a shared budget, then opens both successfully in sequence. It reads
+the nine actual Wasm memory lengths for each open and verifies cleanup.
+
+| Print (edition.pt SHA-256 prefix) | Browser resident estimate B | Browser opening estimate B | Observed linear B | Native opening estimate B | Native peak RSS KiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| The Cobalt Hour (6be007639c57) | 354045464 | 488093464 | 116785152 | 158897572 | 145156 |
+| After the Rain (9f26a8063211) | 455439136 | 601811616 | 160563200 | 211476752 | 190908 |
+
+Linear memory matched the calculation on each of two open copies per
+print in local Chromium with life.wasm digest prefix 1b54b323d87f.
+Native peak RSS is one Linux observation per print, using a fresh
+Python parent and `resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss`
+after rendering sample zero to /dev/null. Browser process RSS and physical
+display memory remain unmeasured.

@@ -39,13 +39,23 @@ static int read_asset(const char *dir,const char *name,void *buf,size_t len) {
 static int preflight(const char *dir,uint32_t *d){
     if(!read_asset(dir,"edition.pt",d,128) || d[0]!=0x31305450u ||
        d[1]>1 || (!d[1]&&(d[2]||d[3])) || d[31]!=crc(d,124)) return 0;
-    size_t bytes=d[1]*sizeof frame;
+    size_t bytes=d[1]*sizeof frame, largest=0;
     for(int i=0;i<9;i++){
         size_t n=d[4+3*i];
         if(n<32||n>33554432||n%4) return 0;
         bytes+=n;
+        if(n>largest) largest=n;
     }
-    return bytes<=192u*1024*1024;
+    if(bytes>192u*1024*1024) return 0;
+    // One copy in the scene, one held ground, two RGBA frames, one input
+    // scratch buffer. Reserve 4 KiB per ABI scene/renderer header pair.
+    size_t peak=bytes+2*sizeof frame+9*4096+largest;
+    const char *limit=getenv("PP_TILE_BUDGET");
+    if(limit && peak>number(limit)) {
+        fprintf(stderr,"Tile working memory exceeds budget (%zu bytes required)\n",peak);
+        return -1;
+    }
+    return 1;
 }
 static pp_scene *load(const char *dir,int i,const uint32_t *d){
     char name[]="0.lfb";
@@ -67,7 +77,11 @@ int main(int argc,char **argv) {
     pp_target tile[9];
     int result=1;
     uint32_t d[32];
-    if(!preflight(argv[1],d)) { fprintf(stderr,"Invalid or missing edition.pt\n"); return 1; }
+    int valid=preflight(argv[1],d);
+    if(valid<=0) {
+        if(!valid) fprintf(stderr,"Invalid or missing edition.pt\n");
+        return 1;
+    }
     if(d[1] && (!read_asset(argv[1],"ground.rgba",frame,sizeof frame)||crc(frame,sizeof frame)!=d[2])){
         fprintf(stderr,"Missing or mismatched ground\n");
         return 1;

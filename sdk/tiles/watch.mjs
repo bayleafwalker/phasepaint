@@ -1,12 +1,13 @@
 import {get} from './host.mjs'
 import {open} from './core.mjs'
-import {edition,crc,bytes} from './edition.mjs'
+import {openTiles,bytes} from './edition.mjs'
 
 const $=q=>document.querySelector(q)
-const canvas=$('canvas'),ctx=canvas.getContext('2d',{alpha:false})
+const canvas=$('canvas')
+let ctx,view
 const scrub=$('input'),play=$('#play'),full=$('#full'),status=$('p')
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
-const tiles=[]
+let tiles=[]
 let sample=0,base=0,raf=0,playing=false,visible=false
 
 function paint(n){
@@ -55,39 +56,24 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('fullscreenchange',()=>canvas.classList.remove('alternate'))
 full.onclick=()=>canvas.requestFullscreen().catch(()=>{status.textContent='Fullscreen unavailable.'})
 try{
-  const print=edition(await get('edition.pt',undefined,bytes))
-  if(print.ground!==canvas.hasAttribute('data-ground'))throw Error('Different print edition')
-  if(print.ground){
-    const png=await get('ground.png',undefined,32*1024*1024)
-    const head=new DataView(png.buffer)
-    if(crc(png)!==print.png||head.getUint32(0)!==0x89504e47||head.getUint32(12)!==0x49484452||
-       head.getUint32(16)!==3840||head.getUint32(20)!==2160)throw Error('Incorrect ground')
-    const bitmap=await createImageBitmap(new Blob([png],{type:'image/png'}),{colorSpaceConversion:'none'})
-    try{ctx.drawImage(bitmap,0,0)}finally{bitmap.close()}
-    if(crc(ctx.getImageData(0,0,3840,2160).data)!==print.rgba)throw Error('Ground pixel mismatch')
-  }
-  const life=await get('life.wasm',undefined,1024*1024)
-  // Limit peak decompression memory. One drawing turn presents all nine tiles.
-  for(const [i,entry] of print.tiles.entries()){
-    const data=await get(i+'.pp')
-    if(crc(data)!==entry.packed)throw Error('Mixed print at plate '+i)
-    const ground=print.ground?ctx.getImageData(i%3*1280,Math.floor(i/3)*720,1280,720).data:undefined
-    const scene=await open(data,{life,ground,limits:{maxDecodedBytes:entry.size}})
-    try{
-      const {profile,width,height,hz,cost}=scene.info
-      if(profile!=='layers'||width!==1280||height!==720||hz!==60||cost.programBytes!==entry.size)
-        throw Error('Incorrect plate '+i)
-      tiles.push({renderer:await scene.createRenderer()})
-    }finally{scene.close()}
-  }
+  view=await openTiles(await get('edition.pt',undefined,bytes),{canvas,get,open})
+  ;({ctx,tiles}=view)
+  canvas.dataset.resident=view.cost.resident
+  canvas.dataset.peak=view.cost.peak
+  window.addEventListener('pagehide',event=>{
+    if(event.persisted)return
+    playing=false
+    sync()
+    view.close()
+  })
   paint(0)
   status.textContent=''
   play.disabled=scrub.disabled=false
   playing=!motion.matches
   sync()
 }catch(e){
-  for(const {renderer} of tiles)renderer.close()
-  tiles.length=0
+  view?.close()
+  ctx=canvas.getContext('2d',{alpha:false})
   ctx.clearRect(0,0,canvas.width,canvas.height)
   const poster=new Image()
   poster.onload=()=>ctx.drawImage(poster,0,0,canvas.width,canvas.height)
