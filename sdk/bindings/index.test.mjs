@@ -90,3 +90,22 @@ test('named URL fragments bind the edition and reject duplicate controls',()=>{
   const {saved}=run()
   assert.deepEqual(parseFragment(changed,fragment(changed,saved)),saved)
 })
+
+import {readWeather,writeWeather,separate,weather} from './revisions.mjs'
+test('weather masks keep all compact presets and new independent layers',()=>{
+  for(const edition of ['28c747d7','aabbccdd']){
+    for(let i=0;i<8;i++)for(let lamps=0;lamps<16;lamps++){
+      const saved=readWeather('#v2.'+edition+'.3599,'+i+',617,'+lamps,edition)
+      const preset=[0,1,3,7].indexOf(i)
+      const link=writeWeather(saved,edition)
+      assert.equal(link,(preset<0?'#v2.':'#v1.')+edition+'.3599,'+(preset<0?i:preset)+',617,'+lamps)
+      assert.deepEqual(readWeather(link,edition),saved)
+      if(edition==='28c747d7')assert.deepEqual(readWeather(fragment(weather,saved)),saved)
+      else assert.throws(()=>readWeather(link))
+    }
+  }
+  assert.deepEqual(readWeather(fragment(waymarks,original)),separate(original))
+  for(const link of ['#v2.28c747d7.0,8,-,0','#v2.28c747d7.0,0,3600,1','#v1.28c747d7.0,4,-,15'])
+    assert.throws(()=>readWeather(link))
+  assert.throws(()=>readWeather('#0,0,-,15','aabbccdd'))
+})

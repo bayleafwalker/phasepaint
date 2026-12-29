@@ -7,7 +7,15 @@ const $=q=>document.querySelector(q)
 const canvas=$('canvas'),seek=$('#seek'),play=$('#play'),rain=$('#rain'),hold=$('#hold')
 const lamps=[...document.querySelectorAll('.lamp')].reverse()
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
-const planes=['mist','shower','drops']
+import {planes,weather,readWeather,writeWeather} from './bindings/revisions.mjs'
+import {fragment} from './bindings/index.mjs'
+import {moments} from './bindings/panel.mjs'
+const layers=[...document.querySelectorAll('.plane')]
+const bits=items=>items.reduce((a,l,i)=>a|(Number(l.checked)<<i),0)
+function reflect(){
+  const preset=[0,1,3,7].indexOf(bits(layers))
+  rain.selectedIndex=preset<0?4:preset
+}
 
 async function start(){
   const wire=await get('edition.pt',undefined,128)
@@ -55,7 +63,7 @@ async function start(){
   }
   let n=0,fixed=null,active=false,origin=0,frame=0,visible=false
   function draw(force=false){
-    const req={sample:n,hidden:planes.slice(rain.selectedIndex)}
+    const req={sample:n,hidden:planes.filter((_,i)=>!layers[i].checked)}
     if(fixed!==null)req.phases={walk:[fixed,3600]}
     for(const [i,tile] of tiles.entries()){
       const patch=tile.renderer.patch(req)
@@ -82,17 +90,21 @@ async function start(){
   }
   function restore(){
     if(location.hash){
-      const match=/^#(?:v1\.([0-9a-f]{8})\.)?(\d{1,4}),([0-3]),(-|\d{1,4}),(\d{1,2})$/.exec(location.hash)
-      if(!match||+match[2]>=3600||(match[4]!=='-'&&+match[4]>=3600)||+match[5]>=16||
-          (match[1]??'28c747d7')!==edition){
+      let saved
+      try{
+        saved=readWeather(location.hash,edition)
+      }catch{
         run(false)
         draw()
         $('output').textContent='Cannot restore this bookmark · check the edition'
         return
       }
-      n=+match[2];rain.selectedIndex=+match[3];fixed=match[4]==='-'?null:+match[4]
+      n=saved.sample
+      fixed=saved.controls.walk
       hold.checked=fixed!==null
-      lamps.forEach((lamp,i)=>patches[i](lamp.checked=!!(+match[5]&(1<<i))))
+      layers.forEach((l,i)=>l.checked=!!saved.controls[planes[i]])
+      reflect()
+      lamps.forEach((lamp,i)=>patches[i](lamp.checked=!!saved.controls[['lamp-iv','lamp-iii','lamp-ii','lamp-i'][i]]))
     }
     draw()
     run(!location.hash&&!motion.matches)
@@ -101,13 +113,21 @@ async function start(){
   hold.onchange=()=>{fixed=hold.checked?n:null;draw()}
   play.onclick=()=>run(!active)
   seek.oninput=()=>{run(false);n=+seek.value;draw()}
-  rain.onchange=()=>draw()
-  canvas.addEventListener('contextrestored',()=>draw(true))
-  $('#save').onclick=()=>{
-    run(false)
-    const mask=lamps.reduce((a,l,i)=>a|(Number(l.checked)<<i),0)
-    history.replaceState(null,'','#v1.'+edition+'.'+[n,rain.selectedIndex,fixed??'-',mask].join(','))
+  rain.onchange=()=>{
+    layers.forEach((l,i)=>l.checked=i<rain.selectedIndex)
+    draw()
   }
+  layers.forEach(l=>l.onchange=()=>{reflect();draw()})
+  canvas.addEventListener('contextrestored',()=>draw(true))
+  function capture(){
+    run(false)
+    return writeWeather(readWeather('#v2.'+edition+'.'+[n,bits(layers),fixed??'-',bits(lamps)].join(','),edition),edition)
+  }
+  $('#save').onclick=()=>history.replaceState(null,'',capture())
+  if(edition===weather.edition.slice(0,8))moments({capture,convert:text=>{
+    const saved=readWeather(text)
+    return {saved,named:fragment(weather,saved)}
+  },apply:({named})=>{history.replaceState(null,'',named);restore()}})
   addEventListener('hashchange',restore)
   document.addEventListener('visibilitychange',()=>run())
   motion.onchange=()=>{if(motion.matches)run(false)}

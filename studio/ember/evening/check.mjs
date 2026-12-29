@@ -124,7 +124,7 @@ try{
     await page.locator('#seek').fill(String(n))
     assert.equal(await digest(),reference.get(n),'offline browser at '+n)
   }
-  await page.locator('summary').click()
+  await page.getByText('Direct the fire',{exact:true}).click()
   await page.locator('#seek').fill('345678')
   for(const [name,value] of Object.entries(selected))await page.locator('#'+name).fill(String(value))
   assert(await page.isChecked('#hold'))

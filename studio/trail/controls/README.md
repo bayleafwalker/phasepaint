@@ -2,7 +2,14 @@
 
 Hold the travellers, then scrub forward. Their footfalls, carried lights and reflections share the same held phase. The sky reflected in the puddle and the movement of the leaves continue. The rain selector retains zero to three authored depth planes. Each carries its own drops, impacts and rings. Switching off a stone lamp replaces the flame and warm spill down to the wet verge, leaving the stone, unlit glass and shadow in place.
 
-Bookmark moment saves the current sample, rain plane count, held walk sample (a dash follows the clock) and lamp bits in the URL fragment. [Example](http://127.0.0.1:4878/#v1.28c747d7.3599,1,617,6) shows sample 3599 with the walkers held at 617 and the two middle lamps lit. The farthest light is bit zero. The fragment starts with a format version and the eight-digit CRC32 of lamps.json, which covers both the edition checksum and the four lamp crops. This detects accidental changes, including repacking the JSON. It provides no authenticity guarantee. The original unversioned links resolve only against the original 28c747d7 edition. A mismatch pauses the browser without applying the edits and causes native export to fail. An offline edit needs no fetch once the site has loaded. Reopening the URL needs the files again.
+Bookmark moment saves the current sample, rain settings, held walk sample (a dash follows the clock) and lamp bits in the URL fragment. [Example](http://127.0.0.1:4878/#v1.28c747d7.3599,1,617,6) shows sample 3599 with the walkers held at 617 and the two middle lamps lit. The farthest light is bit zero. The fragment starts with a format version and the eight-digit CRC32 of lamps.json, which covers both the edition checksum and the four lamp crops. This detects accidental changes, including repacking the JSON. It provides no authenticity guarantee. The original unversioned links resolve only against the original 28c747d7 edition. A mismatch pauses the browser without applying the edits and causes native export to fail. An offline edit needs no fetch once the site has loaded. Reopening the URL needs the files again.
+
+Mist, Shower and Drops can be selected separately. Combinations matching
+a preset retain the original v1 link. Other combinations use v2 with
+a three-bit mask in the second position. Mist is bit zero, shower bit one
+and drops bit two. For example, `#v2.28c747d7.3599,5,617,6` leaves mist
+and drops active. The [transfer panel](../../../sdk/bindings/) previews old
+and new settings and saves named links for browser and native playback.
 
 ## Reproduce locally
 

@@ -121,6 +121,13 @@ Single local Node/Wasm runs, milliseconds for drawing into the borrowed RGBA sur
 
 Device power, actual refresh, long-session memory and independent artistic review remain open. Review late flame contours at native scale and compare the four-pixel incident grid with finer landing positions during a slow fall.
 
+## Transfer a saved moment
+
+[Preview a saved link](../../../sdk/bindings/) to see its edition and
+settings. To switch an old fire to individual log lighting, enable it in
+the preview before applying. Leave it off to retain the original light.
+The offline exporter also accepts the resulting named link.
+
 ## Continuous offline playback
 
 The wall-clock check runs in a local headless Chromium context with unmodified animation timing. It serves the compiled site from the output directory, takes the context offline after startup and checks a full canvas digest against a fresh native process at the observed sample once a minute. It also tracks foreground visibility, new requests, sample drift and Canvas submissions. Start with a new output directory or retain the previous log before redirecting.

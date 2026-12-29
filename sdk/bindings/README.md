@@ -2,9 +2,8 @@
 
 A host can carry a saved moment between editions and review every changed
 binding before touching the player. The library uses plain JavaScript with no
-DOM, clock, fetch or storage dependency. The existing studio players still
-consume their original fragments. The host chooses whether to save a named
-fragment or convert the settings back for those players.
+DOM, clock, fetch or storage dependency. Both studio players accept compact and named links.
+The optional panel uses the DOM and leaves the conversion library independent.
 
 ~~~js
 import {fragment, parseFragment} from './index.mjs'
@@ -75,3 +74,44 @@ lamp and reversed directory are test edits. To check all 18 tile directories,
 the lamp checksum and legacy Blood round trips against local trusted builds,
 run `node sdk/bindings/check.mjs WAYMARKS_SITE HEARTH_BILLETS_SITE`.
 The latter loads the built hearth player and Wasm from the second directory.
+
+## Transfer a saved moment
+
+Open the transfer panel in either editor. Choose **Use current settings** or
+paste a bookmark and choose **Preview**. The panel reads only the fragment.
+Preview lists the destination edition, sample and resolved controls. Editing
+the text cancels the prepared request. **Apply and save named link** pauses
+the painting and replaces the fragment. The ordinary bookmark button still
+writes a compact link.
+
+Waymarks separates each of the four original rain settings into three
+independent switches. A saved shower can keep the same lamps and held
+travellers while the artist removes mist. The mapping retains the source
+plate checksum and gives the new named schema a weather suffix. A different
+plate can use its own compact links but needs an explicit binding to support
+named transfers.
+
+The Last Coal retains the original lighting model for old bookmarks.
+Choosing individual logs explicitly adds nine 100% multipliers. The new
+lighting follows the falling timber, so even these neutral settings can
+change the picture. Existing individual settings survive a second transfer.
+The two studio offline commands also accept named URLs. A separate Python
+reader checks the exact field set, spelling, types and bounds before passing
+compact settings to the existing native paths. Neither reader visits the URL.
+
+Build Waymarks into `$OUT/rain` and The Last Coal into `$OUT/fire`.
+The native library must exist under `sdk/native/out`. Use a Python with
+Pillow and set CHROME to Chromium. Run from the repository root.
+
+~~~sh
+node sdk/bindings/index.test.mjs
+node sdk/bindings/check-named.mjs "$OUT"
+node sdk/bindings/check-panel.mjs "$OUT"
+~~~
+
+The local browser run compared both named links against fresh native 4K
+output and exercised invalid previews while offline. At sample 3599 with
+the travellers held at 617 and the middle two lamps lit, all eight rain
+combinations gave distinct frames and all matched the native renderer.
+The split of rain controls and the addition of per-log lighting are working
+editor revisions. Clock reordering and splitting a lamp remain fixture cases.

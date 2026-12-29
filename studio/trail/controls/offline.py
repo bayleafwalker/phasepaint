@@ -1,9 +1,14 @@
 """Reopen a Waymarks bookmark using only the static media and native Blood SDK."""
 import argparse
+import sys
 import ctypes as C
 import io
 import json
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'sdk' / 'bindings'))
+from named import compact
+
 import re
 import struct
 import zlib
@@ -61,12 +66,15 @@ def unpack(wire,size):
 
 def bookmark(text,edition):
     # A pasted URL is only a source of a fragment. Never fetch its origin.
-    match=re.fullmatch(r'(?:v1\.([a-f0-9]{8})\.)?(\d{1,4}),([0-3]),(-|\d{1,4}),(\d{1,2})',text.rsplit('#',1)[-1],re.ASCII)
+    text=compact(text,'waymarks')
+    match=re.fullmatch(r'(?:(v[12])\.([a-f0-9]{8})\.)?(\d{1,4}),([0-7]),(-|\d{1,4}),(\d{1,2})',text.rsplit('#',1)[-1],re.ASCII)
     require(match,'Bad bookmark')
-    key,n,rain,fixed,mask=match.groups()
+    version,key,n,rain,fixed,mask=match.groups()
+    require(version=='v2' or int(rain)<4,'Bad preset')
+    layers=int(rain) if version=='v2' else (1<<int(rain))-1
     require((key or '28c747d7')==edition,'Different bookmark edition')
     require(int(n)<3600 and (fixed=='-' or int(fixed)<3600) and int(mask)<16,'Bookmark range')
-    return int(n),int(rain),None if fixed=='-' else int(fixed),int(mask)
+    return int(n),layers,None if fixed=='-' else int(fixed),int(mask)
 
 def sdk():
     lib=C.CDLL(str(Path(__file__).resolve().parents[3]/'sdk/native/out/libphasepaint.so'))
@@ -104,7 +112,7 @@ def render(site,fragment):
         raw,names=unpack(asset(site/f'{i}.pp',36<<20,d[6+3*i]),d[4+3*i])
         clocks=struct.iter_unpack('<III',raw[32:32+12*len(names)])
         pairs=(Phase*len(names))()
-        hidden=sum(1<<names.index(k) for k in ['mist','shower','drops'][rain:])
+        hidden=sum(1<<names.index(k) for j,k in enumerate(['mist','shower','drops']) if rain & (1<<j)==0)
         scene,renderer=P(),P()
         require(lib.pp_open(raw,len(raw),None,C.byref(scene))==0,'Native open')
         try:

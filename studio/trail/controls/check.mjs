@@ -30,7 +30,7 @@ try{
   }
   const errors=[]
   page.on('pageerror',error=>errors.push(String(error)))
-  const url='http://127.0.0.1:4878/'
+  const url=process.env.WAYMARKS_URL??'http://127.0.0.1:4878/'
   async function ready(){
     await page.waitForFunction(()=>!document.querySelector('fieldset').disabled||document.querySelector('output').textContent.startsWith('Still'))
     assert.equal(await page.locator('output').textContent().then(s=>s.startsWith('Still')),false,await page.locator('output').textContent())

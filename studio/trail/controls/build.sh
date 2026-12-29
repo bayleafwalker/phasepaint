@@ -7,3 +7,5 @@ cp sdk/{core,host}.mjs sdk/tiles/{edition,present}.mjs experiments/living/lifebl
 cp sdk/media/index.mjs "$out/media"
 cp studio/trail/controls/{index.html,direct.mjs} "$out"
 "${PY:-python3}" -B studio/trail/controls/compile.py "$1" "$out"
+mkdir -p "$out/bindings"
+cp sdk/bindings/{index,editions,revisions,panel}.mjs "$out/bindings/"

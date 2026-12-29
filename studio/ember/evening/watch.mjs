@@ -1,3 +1,5 @@
+import {moments} from './bindings/panel.mjs'
+import {fireplace} from './bindings/revisions.mjs'
 import {hearth,end} from './player.mjs'
 const $=q=>document.querySelector(q)
 const play=$('#play'),range=$('#seek'),status=$('p'),canvas=$('canvas'),full=$('#full')
@@ -120,7 +122,8 @@ $('#save').onclick=()=>{
 function restore(){
   playing=false
   try{
-    const saved=player.restore(location.hash)
+    const saved=player.restore(location.hash.startsWith('#named1.')?
+      fireplace(player,location.hash).compact:location.hash)
     if(saved.controls.logs&&!player.hasLogs)throw Error('Missing timber map')
     logValues=defaults()
     settings(saved.controls)
@@ -187,6 +190,9 @@ try{
     player=await hearth(wasm,edition,fuel,readPlate)
   }
   if(player.hasLogs)buildLogs()
+  moments({upgrade:player.hasLogs,capture:()=>{playing=false;sync();return player.bookmark(sample,controls)},
+    convert:(text,upgrade)=>fireplace(player,text,upgrade),
+    apply:({named})=>{history.replaceState(null,'',named);restore()}})
   const requested=new URLSearchParams(location.search).get('sample')
   const start=requested&&/^\d+$/.test(requested)&&+requested<=end?+requested:0
   if(location.hash)restore()

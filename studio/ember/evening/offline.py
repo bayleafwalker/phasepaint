@@ -6,8 +6,13 @@ SITE contains the static edition. COAL is a separately supplied, trusted
 native player. No scripts or binaries from the painting are executed.
 """
 import argparse
+import sys
 import json
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'sdk' / 'bindings'))
+from named import compact
+
 import re
 import struct
 import subprocess
@@ -111,9 +116,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('site', type=Path)
     parser.add_argument('coal', type=Path)
-    parser.add_argument('bookmark', help='decimal sample or quoted #v1 or #v2 fragment')
+    parser.add_argument('bookmark', help='decimal sample, compact fragment or named link')
     args = parser.parse_args()
     try:
+        args.bookmark = compact(args.bookmark, 'last-coal')
         # Keep bookmark semantics and validation in the native player.
         with tempfile.TemporaryDirectory(prefix='last-coal-') as name:
             work = Path(name)
