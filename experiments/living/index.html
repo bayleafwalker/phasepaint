@@ -63,16 +63,21 @@
 <label><input id="auto-edits" type="checkbox"> Save after each edit this session</label>
 <output id="edit-status" role="status"></output>
 <h2>Compare edits</h2>
-<p>Save a branch before recovering. Compare a file or a browser checkpoint against the same source. Only the chosen layer changes.</p>
+<p>Save a branch before recovering. Compare a file or browser checkpoint. Choose a shared ancestor if you both started from an edited version. Restore branch replaces the entire open history.</p>
+<div class="row"><label class="file">Common ancestor<input id="branch-base" type="file" accept=".edits"></label>
+<button id="branch-reset">Use original</button></div>
+<output id="branch-origin">Original source</output>
+<div class="row"><button id="branch-resume" hidden>Resume</button><button id="branch-clear" hidden>Dismiss remaining</button></div>
 <div class="row"><button id="branch-save">Save branch</button>
+<label class="file">Restore branch<input id="branch-restore" type="file" accept=".edits"></label>
 <button id="branch-compare">Compare checkpoint</button>
 <label class="file">Compare file<input id="branch-file" type="file" accept=".edits"></label></div>
 <div id="branch-panel" hidden>
 <label>Layer <select id="branch-layer"></select></label>
-<label>Action <select id="branch-mode"><option value="combine">Combine independent edits</option><option value="replace">Replace from branch</option></select></label>
+<label>Action <select id="branch-mode"><option value="combine">Combine independent edits</option><option value="replace">Replace from branch</option><option value="keep">Keep open layer</option></select></label>
 <div id="branch-images"><div>Open<img id="branch-before" alt="Open work at comparison time"></div>
 <div>Proposed<img id="branch-after" alt="Proposed layer at the same time"></div></div>
-<div class="row"><button id="branch-apply">Apply layer</button><button id="branch-close">Keep open work</button></div>
+<div class="row"><button id="branch-apply">Apply layer</button><button id="branch-hold">Mark for later</button><button id="branch-close">Close preview</button></div>
 </div><output id="branch-info" role="status"></output></details>
 <details id="edit-layer"><summary>Edit layer</summary>
 <label>Bounds <input id="bounds" maxlength="64"></label>
@@ -685,10 +690,10 @@ const updateBranches=branchReview({
   read:()=>slots.get(history).store?.read(),
   freeze:()=>current(),
   paint:(scene,phases)=>renderValidated(prepare(scene),phases),
-  finish:id=>{
+  finish:(id,restore=false)=>{
     const slot=slots.get(history)
     slot.auto=false;slot.serial++
-    endTake();stop()
+    endTake();stop(restore)
     $('layer').value=id
     edited();show()
   }

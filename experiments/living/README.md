@@ -336,8 +336,18 @@ the exact source, including layer order.
 Choose a layer to compare both pictures at the same frozen pose. The
 readout gives a bounding box in painting coordinates when pixels change.
 Another layer can hide an edit. Review a different pose by opening the
-comparison there. The common base is the original source. Shared changes
-made after opening the source are not a separate merge base.
+comparison there. The original source is the default base.
+If you both began from edited work, choose **Common ancestor** and
+select the shared `.edits` copy before comparing. The editor checks the
+source, checksum, layers and history of both files. You identify the
+actual fork point. The files cannot prove descent. **Use original**
+clears the selection.
+
+With an explicit ancestor, only incoming changes that still differ from
+your open layers appear. Returning to the original ink counts as an edit
+if the ancestor used a different ink. Applying a choice also retains
+the other outstanding layers. **Mark for later** keeps all outstanding
+incoming edits without changing pixels. **Close preview** simply exits.
 
 **Combine independent edits** can carry a colour change and a geometry
 change together. It combines individual binary mask pixels when placement
@@ -347,3 +357,18 @@ Keep the open layer or replace it with the branch layer. Applying one layer
 is undoable and pauses automatic saving. Review the remaining layers
 before replacing the saved checkpoint. Only the chosen result enters local
 history. The imported branch's undo and redo steps stay with that branch.
+
+Use **Checkpoint** after marking or resolving, then **Recover → Resume**
+after reopening the source. For a portable review use **Save branch**,
+then **Restore branch**. Restoring replaces the open history after
+confirmation and leaves the browser checkpoint alone. Resume rebuilds the
+comparison against your current edits. Choosing **Keep open layer**,
+**Dismiss remaining** and deciding a layer are all undoable, even if the
+visible frame stays the same.
+
+Checkpoints with review state or review history use version 2. They
+store source-relative changes for the ancestor and incoming alternatives.
+Version 1 checkpoints still open. The history byte budget covers review
+actions. An oversized action fails before editing. The same 1 MiB file
+limit covers the whole checkpoint. A scene bundle carries the painting
+alone, so keep the two input branches if a checkpoint would exceed it.

@@ -117,7 +117,45 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
   validate(initialScene);
   if (!Number.isSafeInteger(byteBudget) || byteBudget < 0) throw new RangeError('Invalid history byte budget');
   let current = initialScene, entries = [], cursor = 0, bytes = 0, dropped = 0, revision = 0;
-  let source;
+  let source, marks = [];
+  // Each unresolved layer stores two source-relative deltas. Reconstruct
+  // both branches instead of trusting a persisted conflict classification.
+  function unpack(list) {
+    requireValid(Array.isArray(list) && list.length <= initialScene.layers.length);
+    let base = initialScene, incoming = initialScene, last = -1;
+    for (const mark of list) {
+      requireValid(Array.isArray(mark) && mark.length === 3);
+      const [i,a,b] = mark;
+      requireValid(Number.isInteger(i) && i > last && i < initialScene.layers.length);
+      last = i;
+      if (a !== null) {
+        requireValid(a?.[0] === i);
+        base = replay(base,a,true,MAX_CHECKPOINT);
+      }
+      if (b !== null) {
+        requireValid(b?.[0] === i);
+        incoming = replay(incoming,b,true,MAX_CHECKPOINT);
+      }
+      requireValid(JSON.stringify(base.layers[i]) !== JSON.stringify(incoming.layers[i]));
+    }
+    return {base,incoming};
+  }
+  function step(scene,list,change,forward,limit,allowReview=true) {
+    if (change?.[0] !== 'review') return [replay(scene,change,forward,limit),list];
+    requireValid(allowReview && Array.isArray(change) && change.length === 4);
+    const [,pixel,removed,added] = change;
+    const remove = forward ? removed : added, add = forward ? added : removed;
+    requireValid(Array.isArray(remove) && Array.isArray(add) && (remove.length || add.length));
+    const remaining = new Map(list.map(m=>[m[0],m]));
+    for (const mark of remove) {
+      requireValid(JSON.stringify(remaining.get(mark?.[0])) === JSON.stringify(mark));
+      remaining.delete(mark[0]);
+    }
+    unpack(add);
+    const next = [...remaining.values(),...add].sort((a,b)=>a[0]-b[0]);
+    requireValid(next.every((m,i)=>!i || m[0] > next[i-1][0]));
+    return [pixel===null ? scene : replay(scene,pixel,forward,limit),next];
+  }
   const sourceDigest = () => source ??= digest(JSON.stringify(initialScene));
   const entry = change => {
     const text = JSON.stringify(change);
@@ -129,16 +167,24 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
     // Keep object identity while a caller still holds the scene (compiled
     // programs and takes key on it), without retaining old masks ourselves.
     const cached = (forward ? item.after : item.before)?.deref();
-    const next = cached ?? replay(current, JSON.parse(item.text), forward);
+    const change = JSON.parse(item.text);
+    const [next,list] = cached && change[0] !== 'review' ? [cached,marks] :
+      step(current,marks,change,forward,MAX_CHECKPOINT);
+    marks = list;
     item[forward ? 'before' : 'after'] = new WeakRef(current);
     cursor += forward ? 1 : -1;
     revision++;
-    return current = next;
+    return current = cached ?? next;
   }
-  function commit(next,index){
-      const change = delta(index, current.layers[index], next.layers[index]);
+  function commit(next,index,review=null){
+      const pixel = next===current ? null : delta(index,current.layers[index],next.layers[index]);
+      const change = review ? ['review',pixel,...review] : pixel;
       if (!change) return current;
       const item = entry(change);
+      if (review) {
+        if (item.size > byteBudget) throw Error('Resolution exceeds undo budget');
+        marks = step(current,marks,change,true,MAX_CHECKPOINT)[1];
+      }
       item.before = new WeakRef(current);
       item.after = new WeakRef(next);
       while (entries.length > cursor) bytes -= entries.pop().size;
@@ -152,6 +198,53 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
       revision++;
       return current = next;
   }
+  function reviewRows(base,other,resuming,explicit) {
+    const expected=revision;
+    const ensure=()=>{if(expected!==revision)throw Error('Review expired after an edit')};
+    const rows=reconcile(base,current,other);
+    const pending=resuming?marks:[];
+    const byId=new Map(rows.map(r=>[r.id,r]));
+    const targets=[];
+    for(const [index,origin] of initialScene.layers.entries()){
+      const id=origin.id, row=byId.get(id);
+      const relevant=JSON.stringify(base.layers[index])!==JSON.stringify(other.layers[index]);
+      if(resuming ? !relevant : !row || (explicit&&!relevant))continue;
+      if(!resuming && relevant)pending.push([index,delta(index,origin,base.layers[index]),delta(index,origin,other.layers[index])]);
+      targets.push({index,id,row});
+    }
+    return targets.map(({index,id,row})=>{
+      function candidate(mode){
+        ensure();
+        if(mode==='keep'||(!row&&mode==='combine'))return current;
+        if(mode==='combine'&&row?.combined)return edit(current,id,row.combined);
+        if(mode!=='replace')throw Error('Choose a resolution for '+id);
+        const layers=current.layers.slice();
+        layers[index]=structuredClone(other.layers[index]);
+        return validate({...current,layers});
+      }
+      return {id,conflicts:row?.conflicts??[],own:row?.own,added:row?.incoming,
+        preview(mode){return structuredClone(candidate(mode))},
+        canRemember:!resuming&&pending.length>0&&marks.length===0,
+        remember(){
+          ensure();
+          if(resuming||!pending.length||marks.length)throw Error('Finish the open review first');
+          return commit(current,null,[[],pending]);
+        },
+        apply(mode){
+          const next=candidate(mode);
+          if(resuming)return commit(next,index,[[pending.find(m=>m[0]===index)],[]]);
+          if(explicit){
+            if(marks.length)throw Error('Finish the open review first');
+            const rest=pending.filter(m=>m[0]!==index);
+            if(rest.length)return commit(next,index,[[],rest]);
+          }
+          const change=delta(index,current.layers[index],next.layers[index]);
+          if(change&&entry(change).size>byteBudget)throw Error('Resolution exceeds undo budget');
+          return commit(next,index);
+        }
+      };
+    });
+  }
   return {
     get scene() { return current; },
     get stats() { return {bytes, byteBudget, undo:cursor, redo:entries.length-cursor, dropped}; },
@@ -162,35 +255,20 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
       const index = current.layers.findIndex(l => l.id === layerId);
       return commit(next,index);
     },
-    async compare(text) {
+    get unresolved() { return marks.map(([i])=>initialScene.layers[i].id); },
+    async compare(text,ancestor) {
       const expected = revision;
-      const incoming = createHistory(initialScene,{byteBudget});
-      const other = await incoming.recover(text);
-      const ensure = () => {
-        if(expected!==revision) throw Error('Review expired after an edit');
-      };
-      ensure();
-      return reconcile(initialScene,current,other).map(row=>{
-        const {id,conflicts,own,incoming:added,combined}=row;
-        const index=current.layers.findIndex(l=>l.id===id);
-        function candidate(mode){
-          ensure();
-          if(mode==='combine'&&combined)return edit(current,id,combined);
-          if(mode!=='replace')throw Error('Choose a resolution for '+id);
-          const layers=current.layers.slice();
-          layers[index]=structuredClone(other.layers[index]);
-          return validate({...current,layers});
-        }
-        return {id,conflicts,own,added,
-          preview(mode){return structuredClone(candidate(mode))},
-          apply(mode){
-            const next=candidate(mode);
-            const change=delta(index,current.layers[index],next.layers[index]);
-            if(change&&entry(change).size>byteBudget)throw Error('Resolution exceeds undo budget');
-            return commit(next,index);
-          }
-        };
-      });
+      const read = data => createHistory(initialScene,{byteBudget}).recover(data);
+      const [other,base] = await Promise.all([read(text),ancestor===undefined?initialScene:read(ancestor)]);
+      if(expected!==revision) throw Error('Review expired after an edit');
+      return reviewRows(base,other,false,ancestor!==undefined);
+    },
+    resume() {
+      const {base,incoming} = unpack(marks);
+      return reviewRows(base,incoming,true,true);
+    },
+    clearReview() {
+      return marks.length ? commit(current,null,[marks,[]]) : current;
     },
     undo() { return move(false); },
     redo() { return move(true); },
@@ -202,6 +280,10 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
         if (change) changes.push(change);
       });
       const snapshot = {v:1, changes, cursor, dropped, log:entries.map(e => e.text)};
+      if (marks.length || snapshot.log.some(line=>line.startsWith('["review",'))) {
+        snapshot.v=2;
+        snapshot.marks=marks;
+      }
       snapshot.source = await sourceDigest();
       const payload = JSON.stringify(snapshot);
       if (encode(payload).length + 65 > MAX_CHECKPOINT) throw new Error('Checkpoint exceeds 1 MiB. Save a bundle.');
@@ -214,7 +296,7 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
       const payload = text.slice(65);
       if (await digest(payload) !== text.slice(0,64)) throw new Error('Checkpoint checksum mismatch');
       const data = JSON.parse(payload);
-      requireValid(data?.v === 1 && Array.isArray(data.changes) &&
+      requireValid((data?.v === 1 || data?.v === 2) && Array.isArray(data.changes) &&
         data.changes.length <= initialScene.layers.length &&
         Array.isArray(data.log) && data.log.length <= MAX_STEPS &&
         Number.isSafeInteger(data.dropped) && data.dropped >= 0 &&
@@ -228,16 +310,21 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
         last = change[0];
       }
       const pending = data.log.map(line => {
-        requireValid(typeof line === 'string');
+        requireValid(typeof line === 'string' && JSON.stringify(JSON.parse(line))===line);
         return {text:line, size:encode(line).length};
       });
       const size = pending.reduce((n,e) => n + e.size, 0);
       if (size > byteBudget) throw new Error('Checkpoint exceeds history byte budget');
       // Test both tails before replacing anything, including currently hidden redo.
-      let past = restored, future = restored;
-      for (let i = data.cursor-1; i >= 0; i--) past = replay(past, JSON.parse(pending[i].text), false, MAX_CHECKPOINT);
-      for (let i = data.cursor; i < pending.length; i++) future = replay(future, JSON.parse(pending[i].text), true, MAX_CHECKPOINT);
-      if (!data.dropped) requireValid(JSON.stringify(past) === JSON.stringify(initialScene));
+      const active=data.v===2?data.marks:[];
+      unpack(active);
+      let past=restored,future=restored,earlier=active,later=active;
+      for(let i=data.cursor-1;i>=0;i--)
+        [past,earlier]=step(past,earlier,JSON.parse(pending[i].text),false,MAX_CHECKPOINT,data.v===2);
+      for(let i=data.cursor;i<pending.length;i++)
+        [future,later]=step(future,later,JSON.parse(pending[i].text),true,MAX_CHECKPOINT,data.v===2);
+      if(!data.dropped)requireValid(!earlier.length&&JSON.stringify(past)===JSON.stringify(initialScene));
+      marks=active;
       entries = pending;
       cursor = data.cursor;
       bytes = size;

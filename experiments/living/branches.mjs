@@ -2,7 +2,7 @@
 export function branchReview({book,read,freeze,paint,finish}){
   const el=id=>document.getElementById(id)
   const panel=el('branch-panel'),info=el('branch-info'),layer=el('branch-layer')
-  let pending=0,review=null
+  let pending=0,review=null,owner=null
   function close(){
     ++pending
     review=null
@@ -12,6 +12,14 @@ export function branchReview({book,read,freeze,paint,finish}){
     for(const id of ['branch-before','branch-after'])el(id).removeAttribute('src')
   }
   function refresh(){
+    if(owner!==book()){
+      close()
+      owner=book()
+      resetBase()
+    }
+    const count=owner.unresolved.length
+    el('branch-resume').hidden=el('branch-clear').hidden=!count
+    el('branch-resume').textContent='Resume · '+count+' unresolved'
     if(review&&(review.history!==book()||review.version!==book().revision))close()
   }
   function show(){
@@ -44,21 +52,42 @@ export function branchReview({book,read,freeze,paint,finish}){
       row.own!==undefined?row.own+' local and '+row.added+' incoming mask pixels differ. ':''
     info.textContent=issue+(same?'No layer change.':count?count+' changed pixels at this pose · ('+
       x0+', '+y0+') to ('+x1+', '+y1+')':'Layer differs outside this visible pose.')
-    el('branch-apply').disabled=same
+    el('branch-hold').hidden=!row.canRemember
+    el('branch-apply').disabled=same&&!review.resuming&&!(review.explicit&&review.rows.length>1)
   }
   function preview(){
     try{show()}catch(e){info.textContent=e.message}
+  }
+  function resetBase(){
+    el('branch-base').value=''
+    el('branch-origin').textContent='Original source'
+  }
+  el('branch-reset').onclick=()=>{close();resetBase()}
+  el('branch-base').onchange=e=>{
+    close()
+    const f=e.target.files[0]
+    el('branch-origin').textContent=f?'Ancestor · '+f.name:'Original source'
+  }
+  function load(f){
+    if(f.size>1048576)throw Error('Checkpoint exceeds 1 MiB')
+    return f.text()
   }
   async function inspect(get){
     close()
     const token=pending,history=book(),version=history.revision
     try{
-      const data=await get()
-      if(!data)throw Error('No checkpoint to compare.')
-      const rows=await history.compare(data)
+      const base=el('branch-base').files[0]
+      let rows
+      if(get){
+        if(history.unresolved.length)throw Error('Resume or dismiss the unresolved layers first.')
+        const data=await get()
+        if(!data)throw Error('No checkpoint to compare.')
+        rows=await history.compare(data,base?await load(base):undefined)
+      }else rows=history.resume()
       if(token!==pending||history!==book()||version!==history.revision)return
-      if(!rows.length)throw Error('The paintings match.')
-      review={history,version,rows,phases:freeze()}
+      if(!rows.length)throw Error(base?'No outstanding incoming edits.':'The paintings match.')
+      review={history,version,rows,phases:freeze(),resuming:!get,explicit:!!base}
+      el('branch-mode').options[2].hidden=!!get&&!base
       layer.replaceChildren(...rows.map((r,i)=>new Option(r.id+(r.conflicts.length?' · conflict':''),i)))
       el('branch-mode').value='combine'
       panel.hidden=false
@@ -74,13 +103,47 @@ export function branchReview({book,read,freeze,paint,finish}){
       a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
     }catch(e){info.textContent=e.message}
   }
+  el('branch-restore').onchange=async e=>{
+    const f=e.target.files[0]
+    e.target.value=''
+    if(!f)return
+    close()
+    const token=pending,history=book(),version=history.revision
+    try{
+      const data=await load(f)
+      if(token!==pending||history!==book()||version!==history.revision)return
+      if(!confirm('Replace the open painting, review and undo history with this branch?'))return
+      await history.recover(data)
+      if(history!==book())return
+      resetBase()
+      finish(el('layer').value,true)
+      info.textContent='Restored branch. Automatic saving is off.'
+    }catch(error){if(token===pending)info.textContent=error.message}
+  }
   el('branch-compare').onclick=()=>inspect(read)
   el('branch-file').onchange=e=>{
     const f=e.target.files[0];e.target.value=''
-    if(f)inspect(()=>{
-      if(f.size>1048576)throw Error('Checkpoint exceeds 1 MiB')
-      return f.text()
-    })
+    if(f)inspect(()=>load(f))
+  }
+  el('branch-resume').onclick=()=>inspect()
+  el('branch-clear').onclick=()=>{
+    try{
+      book().clearReview()
+      close()
+      finish(el('layer').value)
+      info.textContent='Dismissed remaining choices. Undo to bring them back.'
+    }catch(e){info.textContent=e.message}
+  }
+  el('branch-hold').onclick=()=>{
+    refresh()
+    if(!review)return
+    try{
+      const row=review.rows[layer.selectedIndex]
+      row.remember()
+      close()
+      finish(row.id)
+      info.textContent='Choices marked. Checkpoint now to resume after reload.'
+    }catch(e){info.textContent=e.message}
   }
   layer.onchange=()=>{el('branch-mode').value='combine';preview()}
   el('branch-mode').onchange=preview
@@ -93,7 +156,7 @@ export function branchReview({book,read,freeze,paint,finish}){
       row.apply(el('branch-mode').value)
       close()
       finish(row.id)
-      info.textContent='Applied '+row.id+'. Automatic saving is off. Undo to restore this layer.'
+      info.textContent='Reviewed '+row.id+'. Automatic saving is off. Checkpoint to retain choices.'
     }catch(e){info.textContent=e.message}
   }
   return refresh
