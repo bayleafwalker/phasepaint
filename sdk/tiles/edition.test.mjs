@@ -109,3 +109,12 @@ test('broken plate and cancellation release every charge and completed renderer'
   entry.close()
   assert.throws(()=>entry.ready(),/closed/)
 })
+
+test('retained plans reserve all Wasm mask pages plus nine host masks',()=>{
+  const cost=memoryPlan(valid,'retained'),web=memoryPlan(valid)
+  const cells=160*90*4
+  const growth=9*65536*(Math.ceil((1280*720*4+cells)/65536)-Math.ceil(1280*720*4/65536))
+  assert.equal(cost.linear-web.linear,growth)
+  assert.equal(cost.resident-web.resident,growth+9*cells)
+  assert.throws(()=>memoryPool(cost.peak-1).reserve(valid,'retained'),/budget/)
+})
