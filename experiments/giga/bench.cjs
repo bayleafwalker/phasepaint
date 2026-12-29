@@ -8,7 +8,14 @@ const assert=require('node:assert/strict')
  if(artOnly&&inhabitedOnly)throw Error('choose one focused check')
  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:!process.env.HEADED,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl','--ozone-platform=wayland',...(software?['--enable-unsafe-swiftshader']:[]),...(process.argv.includes('--uncapped')?['--disable-frame-rate-limit','--disable-gpu-vsync']:[])]})
  try{
-   const page=await browser.newPage({hasTouch:true,viewport:{width:3440,height:1440}})
+   const page=await browser.newPage({hasTouch:true,viewport:{width:timerCheck||stallCheck?860:3440,height:timerCheck||stallCheck?540:1440}})
+   const local=process.argv.includes('--local')
+   if(local)await require('./local.cjs')(page)
+   async function fixture(route){
+     if(!local)return route.fetch()
+     const file=new URL(route.request().url()).pathname.split('/').pop()
+     return {text:()=>require('node:fs').readFileSync(__dirname+'/'+file,'utf8')}
+   }
    page.on('pageerror',console.error)
    page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
    if(process.argv.includes('--mock-gpu-timer')||process.argv.includes('--mock-slow-gpu-timer'))await page.addInitScript(({slow})=>{
@@ -27,26 +34,26 @@ const assert=require('node:assert/strict')
    },{slow:process.argv.includes('--mock-slow-gpu-timer')})
    if(process.argv.includes('--no-gpu-timer')){
      await page.route('**/viewer.js',async route=>{
-       const response=await route.fetch()
-       const body=(await response.text()).replace("const gpuTimer=gl.getExtension('EXT_disjoint_timer_query_webgl2')","const gpuTimer=null")
-       await route.fulfill({response,body})
+       const response=await fixture(route)
+       const body=(await response.text()).replace("gpuTimer=gl.getExtension('EXT_disjoint_timer_query_webgl2')","gpuTimer=null")
+       await route.fulfill(local?{body,contentType:'text/javascript'}:{response,body})
      })
    }
    if(process.argv.includes('--omit-frame-gap-guard')){
      await page.route('**/viewer.js',async route=>{
-       const response=await route.fetch()
+       const response=await fixture(route)
        const body=(await response.text()).replace(
          "    if(load && previous!==null && now-previous>100){\n      stop('Stopped after frame gap >100 ms')\n      return\n    }\n",'')
-       await route.fulfill({response,body})
+       await route.fulfill(local?{body,contentType:'text/javascript'}:{response,body})
      })
    }
    if(process.argv.includes('--cut-sail')||process.argv.includes('--freeze')){
      await page.route('**/plate.frag',async route=>{
-       const response=await route.fetch()
+       const response=await fixture(route)
        let body=await response.text()
        if(process.argv.includes('--cut-sail'))body=body.replace('p.y>447.','p.y>472.')
        if(process.argv.includes('--freeze'))body=body.replace('float t=fract(time*','float t=fract(0.*')
-       await route.fulfill({response,body})
+       await route.fulfill(local?{body,contentType:'text/javascript'}:{response,body})
      })
    }
    await page.goto((process.env.ORIGIN||'http://127.0.0.1:8080')+'/experiments/giga/?still')
@@ -165,6 +172,10 @@ const assert=require('node:assert/strict')
        gl.readPixels(x,y,1,1,gl.RGBA,gl.UNSIGNED_BYTE,sample)
        if(gl.getError()!==gl.NO_ERROR || gl.isContextLost())throw Error('GPU readback failed')
        return new Uint32Array(sample.buffer)[0]
+     }
+     if(artOnly||inhabitedOnly){
+       gl.enable(gl.SCISSOR_TEST)
+       gl.scissor(0,1440-80,80,80)
      }
      const models=[]
      for(const name of ['js','rust','blood']){

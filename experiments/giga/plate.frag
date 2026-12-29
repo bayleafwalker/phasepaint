@@ -1,6 +1,9 @@
 precision highp float;
 precision highp int;
-uniform ivec3 camera;
+uniform ivec2 originPixel;
+uniform ivec2 extent;
+uniform ivec2 resolution;
+uniform int margin;
 uniform float time;
 uniform int drift;
 uniform sampler2D inks;
@@ -290,8 +293,11 @@ vec3 fleet(vec2 p,vec3 c){
 }
 void main(){
   ivec2 at=ivec2(gl_FragCoord.xy);
-  at.y=1439-at.y;
-  ivec2 grid=camera.xy+at*camera.z+camera.z/2;
+  at-=ivec2(margin);
+  at.y=resolution.y-1-at.y;
+  // Floor centre samples on both sides of the viewport, including the apron.
+  ivec2 n=(2*at+1)*extent, d=2*resolution;
+  ivec2 grid=originPixel+(n+min(sign(n),ivec2(0))*(d-1))/d;
   if(drift>0){
     // Sample one drifting window of a 1000 × 1000 tile noise field.
     // Keep contrast low and transport each sample instead of strobing.

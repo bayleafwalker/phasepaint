@@ -1,0 +1,13 @@
+// Fixed local fixtures for Playwright. No listening socket or external requests.
+const path=require('node:path')
+const root=path.resolve(__dirname,'../..')
+module.exports=async page=>{
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    const file=url.pathname==='/experiments/giga/'?'experiments/giga/index.html':url.pathname.slice(1)
+    if(url.origin!=='http://127.0.0.1:8080'||
+       !['experiments/giga/index.html','experiments/giga/viewer.js','experiments/giga/plate.frag',
+         'wasm.js','blood.wasm','rust.wasm'].includes(file))return route.abort()
+    return route.fulfill({path:path.join(root,file)})
+  })
+}

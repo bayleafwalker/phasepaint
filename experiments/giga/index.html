@@ -5,11 +5,11 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;display:grid;place-items:center;min-height:100dvh;background:#070c1e;color:#ffe4a8;font:16px Georgia,serif;overflow:hidden}
-canvas{display:block;width:min(100vw,238.888889dvh);height:auto;cursor:zoom-in;touch-action:none}
+canvas{display:block;width:min(100vw,238.888889dvh);height:auto;aspect-ratio:43/18;cursor:zoom-in;touch-action:none}
 body.zoom canvas{cursor:grab}
 body.zoom canvas:active{cursor:grabbing}
-#status{position:fixed;bottom:1rem;background:#070c1ecc;padding:.7rem 1rem;margin:0;text-align:center;pointer-events:none}
-aside{position:fixed;top:.8rem;right:.8rem;max-width:calc(100vw - 1.6rem);max-height:calc(100dvh - 1.6rem);overflow:auto;text-align:right;font:14px/1.5 system-ui,sans-serif}
+#status{position:fixed;bottom:2.6rem;max-width:90vw;background:#070c1ecc;padding:.7rem 1rem;margin:0;text-align:center;pointer-events:none}
+aside{z-index:2;position:fixed;top:.8rem;right:.8rem;max-width:calc(100vw - 1.6rem);max-height:calc(100dvh - 1.6rem);overflow:auto;text-align:right;font:14px/1.5 system-ui,sans-serif}
 button,select{background:#0d1832eb;color:#ffdfa8;border:1px solid #ca9165a8;padding:.5rem .85rem;font:inherit;border-radius:.28rem;cursor:pointer}
 button:hover,button:focus,select:focus{border-color:#ffdea3;background:#30253c}
 button:disabled,select:disabled{opacity:.6;cursor:default}
@@ -18,16 +18,24 @@ h1{font:24px Georgia,serif;margin:0 0 .45rem}
 output{display:block;color:#ccdef4;white-space:pre-line;font:13px/1.75 ui-monospace,monospace;font-variant-numeric:tabular-nums}
 section p{font-size:13px;margin:.7rem 0;color:#e6c6ab}
 #run{margin:.5rem 0 0 .4rem;background:#ffd995;color:#12192c}
-nav{z-index:1;position:fixed;top:.8rem;left:.8rem;display:flex;gap:.32rem;font:14px/1.5 system-ui,sans-serif}
+nav{max-width:calc(100vw - 130px);flex-wrap:wrap;z-index:1;position:fixed;top:.8rem;left:.8rem;display:flex;gap:.32rem;font:14px/1.5 system-ui,sans-serif}
 nav button[aria-pressed=true]{background:#ffd995;color:#12192c}
+#retry{position:fixed;top:30%}
+#position{position:fixed;bottom:.6rem;left:.8rem;background:#070c1ecc;padding:.25rem .5rem;font:12px system-ui;pointer-events:none}
+@media(max-width:600px){nav,aside{top:.35rem}nav{left:.35rem;gap:.15rem}aside{right:.35rem;pointer-events:none}aside button,section{pointer-events:auto}#panel{max-width:calc(100vw - .7rem);padding:.6rem}}
+@media(max-width:480px){nav{max-width:calc(100vw - 90px)}#panel{margin-top:3rem}}
 @media(max-width:480px){nav,aside{font-size:13px}button{padding:.44rem .39rem}section{margin-top:.7rem}}
 </style>
-<canvas width="3440" height="1440" aria-label="A night train crosses a stone viaduct above a lantern fleet beneath the last sun."></canvas>
-<p id="status">Lighting the crossing…</p>
+<canvas width="43" height="18" tabindex="0" aria-label="A night train crosses a stone viaduct above a lantern fleet beneath the last sun."></canvas>
+<span id="position"></span><button id="retry" hidden>Retry</button>
+<p id="status" role="status">Lighting the crossing…</p>
 <nav aria-label="Views">
 <button data-view="fit" title="Full view (Escape)">Fit</button>
 <button data-view="train" title="Follow the train (T)">Train</button>
 <button data-view="town" title="Watch the town (C)">Town</button>
+<button data-view="room" title="Visit the upstairs room (R)">Room</button>
+<button id="out" aria-label="Zoom out">−</button>
+<button id="in" aria-label="Zoom in">+</button>
 <button id="playback" disabled>Play</button>
 </nav>
 <aside>
