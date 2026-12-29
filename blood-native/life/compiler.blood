@@ -97,6 +97,10 @@ priv fn compile_clock(src: [u8], j: [u64], scene: u64, id: u64, drivers: u64, hz
     } else if text_is(src,j,scene,"north-mole") {
         if text_is(src,j,id,"turn") { a = 5 }
         if text_is(src,j,id,"swell") { a = 4; b = 3; x = 3; y = 16 }
+    } else if text_is(src,j,scene,"last-ferry") {
+        if text_is(src,j,id,"crossing") { a = 8 }
+        if text_is(src,j,id,"current") { a = 5; b = 3 }
+        if text_is(src,j,id,"wind") { a = 3 }
     }
     let g = life_gcd(a*hz,b)
     let base = a*hz/g

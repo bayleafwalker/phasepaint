@@ -1,9 +1,39 @@
 // The same Blood index, event evaluator and ordered span renderer as Wayland.
-// Copy the verified program into a private instance. Only RGBA escapes.
+// Copy the verified program into a private instance. Copy RGBA and event names out.
 function sample(t){
   if(Number.isSafeInteger(t))t=BigInt(t)
   if(typeof t!=='bigint'||t<0n||t>0xffffffffffffffffn)throw RangeError('Expected unsigned 64-bit sample')
   return t
+}
+
+function integer(value,slot){
+  if(typeof value==='bigint')return value
+  if(Number.isSafeInteger(value))return BigInt(value)
+  throw TypeError(`Clock ${slot} requires BigInt or safe integer components`)
+}
+
+function encode(ratios,clocks){
+  if(!Array.isArray(ratios)||ratios.length!==clocks)
+    throw RangeError(`Expected ${clocks} phase pairs in clock order`)
+  const words=new Uint32Array(2*clocks)
+  for(let i=0;i<clocks;i++){
+    const pair=ratios[i]
+    if(!Array.isArray(pair)||pair.length!==2)throw TypeError(`Clock ${i} requires [numerator, denominator]`)
+    let n=integer(pair[0],i),d=integer(pair[1],i)
+    if(d<=0n)throw RangeError(`Clock ${i} denominator must be positive`)
+    n%=d
+    if(n<0n)n+=d
+    if(d>0xffffffffn){
+      let a=n,b=d
+      while(b)[a,b]=[b,a%b]
+      n/=a
+      d/=a
+      if(d>0xffffffffn)throw RangeError(`Clock ${i} denominator exceeds u32 after reduction`)
+    }
+    words[2*i]=Number(n)
+    words[2*i+1]=Number(d)
+  }
+  return words
 }
 
 export async function openProgram(wasmBytes,decoded){
@@ -13,8 +43,10 @@ export async function openProgram(wasmBytes,decoded){
   const e=instance.exports
   e.__wasm_call_ctors?.()
   const words=decoded.length/4
-  const base=e.memory.grow(Math.ceil((decoded.length+1040)/65536))*65536
-  const table=base+Math.ceil(decoded.length/8)*8
+  // Reserve aligned space for the index, one event mask and up to 64 pairs.
+  const aligned=Math.ceil(decoded.length/8)*8
+  const base=e.memory.grow(Math.ceil((aligned+129*8+8+64*8)/65536))*65536
+  const table=base+aligned
   new Uint8Array(e.memory.buffer,base,decoded.length).set(decoded)
   if(!e.program_index(base,words,table,129))throw Error('Invalid LFB1 program')
   const data=new Uint32Array(e.memory.buffer,base,words)
@@ -23,19 +55,33 @@ export async function openProgram(wasmBytes,decoded){
     const at=8+3*clocks+54*i+5
     return String.fromCharCode(...data.subarray(at+1,at+1+data[at]))
   })
+  const mask=table+129*8,inputs=mask+8
   const area=width*height
   const pixels=e.memory.grow(Math.ceil(area/16384))*65536
   const rgba=new Uint8ClampedArray(area*4)
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
-  return Object.freeze({width,height,hz,
+  const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
+  const result=new BigUint64Array(e.memory.buffer,mask,1)
+  const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
+  return Object.freeze({width,height,hz,clockCount:clocks,
     draw(t){
       if(!e.program_draw(base,words,table,129,pixels,area,sample(t)))throw Error('Drawing failed')
       rgba.set(bytes)
       return rgba
     },
     events(t){
-      const bits=e.program_events(base,words,sample(t))
-      return names.filter((_,i)=>bits&(1n<<BigInt(i)))
+      return active(e.program_events(base,words,sample(t)))
+    },
+    drawPhases(ratios){
+      phases.set(encode(ratios,clocks))
+      if(!e.program_draw_phases(base,words,table,129,pixels,area,inputs,phases.length))throw Error('Invalid phase vector')
+      rgba.set(bytes)
+      return rgba
+    },
+    eventsAtPhases(ratios){
+      phases.set(encode(ratios,clocks))
+      if(!e.program_events_phases(base,words,inputs,phases.length,mask,1))throw Error('Invalid phase vector')
+      return active(result[0])
     }
   })
 }

@@ -609,7 +609,7 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --deliver demo COUNT | --crop-stream demo FRAMES | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --crop-stream demo FRAMES | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
@@ -661,6 +661,27 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if id >= Platform.pack_count() { return usage() }
     let before = Platform.now()
     if !load(mut source, id, mut data, mut table) { return 1 }
+    if args[0] == "--draw-phases" || args[0] == "--events-phases" {
+        if data[0] != LFB { return usage() }
+        let clocks = data[4].to_u64()
+        if args.len() != 2+2*clocks {
+            std.sys.Stdio.eprintln("Expected $clocks numerator denominator pairs in clock order")
+            return 2
+        }
+        let inputs = Vec.filled<u32>(2*clocks,0)
+        for i in 0..clocks {
+            if !life_ratio(args[2+2*i],args[3+2*i],mut inputs,2*i) {
+                std.sys.Stdio.eprintln("Invalid phase at clock $i. Use integer turns with positive denominator reducing to u32.")
+                return 2
+            }
+        }
+        if !life_inputs_valid(data,inputs) { return 2 }
+        if args[0] == "--events-phases" { return life_events(data,0,inputs) }
+        let _ = life_choose(data,mut table,0,inputs,false)
+        life_paint(mut pixels,data,table,WIDTH)
+        if Platform.crop(pixels,data[1],data[2]) == 0 { return 1 }
+        return 0
+    }
     if args.len() == 3 && args[0] == "--deliver" {
         let count = std.num.parse_u64(args[2]) ?? 0
         if data[0] != LFB || count == 0 || count > 1000000 || Platform.logging() == 0 { return usage() }
@@ -684,7 +705,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if args.len() == 3 && args[0] == "--events" {
         let tick = std.num.parse_u64(args[2]) ?? 9007199254740992
         if tick >= 9007199254740992 || data[0] != LFB { return usage() }
-        return life_events(data,tick)
+        return life_events(data,tick,data[0..0])
     }
     if args.len() == 2 && args[0] == "--bench" {
         let setup = Platform.now() - before

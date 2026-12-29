@@ -75,6 +75,31 @@ masks have been baked. Large offsets and elapsed times never enter a
 floating-point phase calculation. A sampled event entirely between two
 samples is invisible to playback.
 
+## Supply independent turns
+
+With North Mole installed as `demo.qfp.gz` above, hold the lamp at the
+start of `passing-light` and change just the water. Each output is a
+96 × 48 RGBA rectangle (18,432 bytes).
+
+```sh
+"$player" --draw-phases demo 2 5 0 1 > "$PP_PACK_DIR/calm.rgba"
+"$player" --draw-phases demo 2 5 1 2 > "$PP_PACK_DIR/swell.rgba"
+"$player" --events-phases demo 2 5 1 2  # passing-light
+"$player" --events-phases demo 5 12 1 2 # end excluded
+```
+
+Pass one decimal numerator and positive denominator per LFB1 clock in
+the original scene's `clocks` order, even for unused clocks. The order
+of any `drivers` array is immaterial. A static zero-clock program takes
+no pairs. Component magnitudes must fit unsigned 64 bits. Negative
+numerators wrap through zero. After reduction each denominator must fit
+unsigned 32 bits. Malformed vectors exit with status 2 before emitting
+output. Both commands seek directly without advancing a journal.
+
+These are absolute turns. The player applies neither sample-rate conversion
+nor the compiled offset to them. To supply the same values from JavaScript,
+see [the Wasm player](../../experiments/living/lifeblood/#drive-a-compiled-painting).
+
 ## Program contract
 
 LFB1 shares the native `.qfp.gz` catalog and uses its own magic. The

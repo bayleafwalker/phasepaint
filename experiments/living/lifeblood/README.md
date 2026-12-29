@@ -49,9 +49,46 @@ motions. The [wallpaper and dashboard](../../applications/hosts/) read
 the same LFB1 file as Wayland. The editor remains a separate authoring
 surface and can open the original editable collection.
 
+## Drive a compiled painting
+
+Given the decompressed North Mole LFB1 bytes, hold the lamp and move only
+the water. The same player can immediately return to sample playback.
+
+```js
+import {openProgram} from './program.mjs'
+
+const p = await openProgram(wasmBytes, decoded)
+const turns = [[2, 5], [0, 1]] // turn, swell
+const calm = p.drawPhases(turns).slice()
+turns[1] = [1n, 2n]
+const swell = p.drawPhases(turns).slice()
+const active = p.eventsAtPhases(turns) // ['passing-light']
+const sampled = p.draw(288)
+```
+
+Both draw methods reuse one RGBA array. Copy frames you want to keep.
+Both event queries are read-only and return active names in declaration
+order. Intervals include the start and exclude the end, even through zero.
+
+Supply exactly `p.clockCount` pairs in the compiled scene's `clocks` order.
+For a named phase map use `scene.clocks.map(({id}) => phases[id])`.
+LFB1 omits clock names, so keep the mapping with the matching program
+revision. Each turn replaces the entire sampled phase, including offset.
+Use safe integers or BigInt. The numerator wraps modulo the positive
+denominator, which must fit u32 after reduction. Invalid vectors throw
+before replacing the frame. [Native CLI examples](../../../blood-native/life/#supply-independent-turns)
+use the same order and output dimensions.
+
+Raw Wasm callers first index the program and keep the program and index
+private. Pass disjoint, aligned slices as pointer and element count.
+`program_draw_phases(data, table, pixels, inputs)` and
+`program_events_phases(data, inputs, mask)` consume interleaved u32 pairs
+with `0 <= n < d`. The latter writes one u64 with event zero in the low bit.
+Both return 1 on success or 0 for an invalid vector without writing output.
+
 ## What runs in Blood
 
-The native player and the 8,417-byte Wasm module share integer phase and
+The native player and the Wasm module share integer phase and
 pose functions, the LFB1 validator, the event predicate and the span painter. The browser prepares each layer's held masks once
 as runs of opaque ink. Blood chooses a pose per layer and paints the runs
 in order. Adjacent runs can overlap across layers. Solo mode clears the
