@@ -31,6 +31,12 @@ The [workshop](studio/WORKSHOP.md) builds the examples from local sources. The w
 
 **Count calls as well as pixels.** A moving camera batch originally issued 485 rectangle uploads and sometimes lost to full transfers. Joining adjacent spans brought that count to 282 without transferring extra paint. A dense redraw is still useful. The [paired trials](assurance/viewport/upload.jsonl) include the slower cases.
 
+## What changes when the painting leaves the studio
+
+[The media plan](MEDIA.md) separates how long a work runs from how much territory a viewer can explore. The lighthouse keeps the same score over long playback. The train evaluates a large world locally. A paged river can fetch the same motion twice. Record the active profile and cache state with every delivery result.
+
+Extend paths 11 and 12 with [paired playback measurements](MEDIA.md#playback-and-hosting-benchmark). Compare complete visits against both a cached MP4 and a continuously changing rendition. Keep [illustrative transfer calculations](MEDIA.md#delivery-model) separate from network traces, provider bills and whole-device energy.
+
 ## Evidence still needed outside this build
 
 The [seven application studies](experiments/applications/) separate repeatable software results from audience and hardware observations. A connected display's presentation feedback cannot establish optical response. Digital LED agreement leaves independent oscillator drift and physical colour open. A verified colour transform leaves actual emitted light open. Motion rankings, teaching transfer, long-term use and developer adoption need independent participants. The [review materials](experiments/applications/tasks/STUDY.md) are ready for that work. No flash-safety certification, audience result or whole-system power saving follows from these checks.

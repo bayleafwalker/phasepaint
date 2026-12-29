@@ -113,6 +113,8 @@ Connect Rillpaint, the [scene lab](experiments/living/) and [native review](assu
 
 ### 11. Navigate large paintings smoothly
 
+Let a viewer bookmark a place and an instant together. Preserve the world rectangle across displays and expose the detail available at each zoom. Compare [procedural views and paged assets](MEDIA.md#evidence-already-in-the-project) over the same journey, including an offline return to the bookmark.
+
 [Blood desktop playback](blood-native/) sleeps until the next pose or
 event boundary and clips sparse repairs to affected rows. Extend the
 [paired measurements](assurance/VALIDATION.md) to panning viewports and
@@ -124,7 +126,7 @@ Page visible tiles with margins for camera and pose reach. Combine sparse spans,
 
 ### 12. Share one work across hosts
 
-Package editable source and portable playback data with versions, asset hashes, clock bindings and output profiles. Let an author preview what each target will preserve, open a collection offline and switch paintings without losing the current scene on a failed load. Support later edits and reliable rebuilds.
+Keep the editable recovery archive separate from the [public playback package](MEDIA.md#from-studio-to-viewer). Give both versions, asset hashes, clock bindings and output profiles. Offer conventional exports alongside a shared player and an isolated embed. Show complete cold and warm payloads alongside scene size. Let an author preview what each target will preserve, open a collection offline and switch paintings without losing the current scene on a failed load. Support later edits and reliable rebuilds.
 
 Carry the work into [desktop and web hosts, displays, games and embeds](experiments/applications/). Give a wall display dependable resume, a game predictable event control and a teaching figure a clear way to inspect time. Improve delivery with [shared tiles](format/album.py), delta spans and independently seekable compressed groups. Keep decoder cost, cold start and peak memory visible alongside download size.
 

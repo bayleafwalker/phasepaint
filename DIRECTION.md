@@ -6,6 +6,12 @@
 
 An independent artist should be able to add a painting to the collection, revise it and play it on both hosts without changing either player or its build. The [Blood author](author/) supports up to 64 independent palette tracks. The [map compiler](studio/maps/) produces portable weather and motion layers. The Night Mail still uses a separate shader. The next opportunity is to bring these capabilities together in the artist's workflow.
 
+## A painting as portable media
+
+Make the smallest useful operation a [request for a view](MEDIA.md#one-rendering-contract). Give the decoder scene data, exact phases or elapsed time, a world rectangle, output dimensions and resolved controls. Keep networking, scheduling, playback history and UI in the host. A Blood reference implementation and a versioned specification should let independent native and browser players agree on the result.
+
+Share discovery, resource limits and fallback behaviour across declarative paintings and reviewed procedural renderers. Test the distinction by opening the same export from a static site and an offline archive, then reconstructing a saved viewpoint in a fresh process.
+
 ## Priorities
 
 1. **One scene description.** Give each asset a version, dimensions, timebase, allowed operations, bounded counts, named materials and a few observable events. Compile to the current native commands and a browser reader. Preserve old packs as interoperability fixtures. Let users select, seek, pause and switch scenes at runtime without losing their current work. Reject unsupported features before allocation. Keep procedural shaders as separately reviewed code.

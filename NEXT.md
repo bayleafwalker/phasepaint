@@ -26,6 +26,8 @@ These are overlapping priorities for the coming year. The order follows the depe
 
 ### Q1 · Let the host supply the phases
 
+Carry the [portable draw request](MEDIA.md#one-rendering-contract) through Blood, a C-compatible caller and Wasm. Save a view with its resolved controls and replay it out of order across hosts. Include boundary poses and resource errors in the conformance fixtures.
+
 An artist can pin the tide, move the sun and scrub the glitter on the water. A performer can drive a branch with a gesture, save a take locally and replay it over another background. Show the source of each input, its current value and what will change next. Make it easy to return to live control without a jump.
 
 Bring the [scene editor's named phases](experiments/living/phases.mjs) to the [compiled player](experiments/living/lifeblood/program.mjs). Let the existing sample API and a new supplied-input API share the evaluator. Bind names to stable clock slots and the correct program revision. Keep smoothing in the driver and record the actual values supplied. Retain the old pack readers.
@@ -33,6 +35,8 @@ Bring the [scene editor's named phases](experiments/living/phases.mjs) to the [c
 Carry this through to usable controls for transparent and full-scene playback, device loss, pause, recovery and replay. Measure response from the input to the visible frame. A canvas write accounts for only part of that delay.
 
 ### Q2 · Direct weather, material and light together
+
+Export one [declarative painting](MEDIA.md#capabilities-and-trust) and let two viewers choose different local light and rain from the same bytes. Show the artist which controls remain editable on each host and which are fixed in the poster and video.
 
 An artist opens a PNG, corrects the depth of a stone arch, paints shelter under it and watches rain pass through the opening. The same edit should make sense in the reflection. The artist can save the project, reopen it and revise the arch without losing hand-painted corrections elsewhere.
 
@@ -42,6 +46,8 @@ Use [high-precision lighting](studio/maps/COLOUR.md) to carry the look from the 
 
 ### Q3 · Move through the painting
 
+Drive The Night Mail and a paged painting with the same [recorded camera route](MEDIA.md#playback-and-hosting-benchmark). Account for the full player, navigation traffic, abandoned work, retained surfaces and time to the correct view. Preserve each renderer’s own detail and sampling rules.
+
 Let the viewer lean past a branch or zoom from a whole landscape into an inhabited window. Give the artist a view of the paint that camera movement can expose. Keep shadows, reflected light and attached details coherent as the viewpoint changes.
 
 Use [layered surfaces and selective geometry](studio/maps/DEPTH.md) to preserve hand-drawn silhouettes. A flat sign may need only a depth assignment. A turning lantern may benefit from painted side panels on a small mesh. Preserve a portable view of the composition for simpler hosts.
@@ -49,6 +55,8 @@ Use [layered surfaces and selective geometry](studio/maps/DEPTH.md) to preserve 
 Carry this into the Orchard and Night Mail. Stream visible tiles with enough surrounding paint for movement. Redraw areas revealed by departing objects as well as arriving ones. Keep performance visible in the player, with separate measurements for drawing, upload, presentation and missed frames.
 
 ### Q4 · Deliver long-form works across hosts
+
+Carry the [studio export](MEDIA.md#from-studio-to-viewer) through a shared web player, isolated embed and offline collection. Compare cold visits, second paintings, ten simultaneous views and disconnected restart. Record mobile energy against hardware video separately from workstation board power.
 
 An author can turn a recurring scene into a work that develops over hours or seasons. They can mix painted regions and source footage, revise the timing of one subject, jump to a future event and deliver the work without baking every possible frame.
 
