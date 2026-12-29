@@ -1,0 +1,96 @@
+# Lean past the branch
+
+Move a camera through a [map painting](../maps/README.md), check what the movement uncovers and paint directly into the exposed background. Turn a lantern to show its other painted faces. Bake a fixed view or a directed take for the existing native and Wasm players.
+
+![The branch moves across the windows at three camera positions. Close views show the lamp turning from amber to red.](views.png)
+
+The six views show the original dusk study at camera −12, 0 and +12 with the first three lantern poses. The lower row uses 3× zoom aimed at (112, 57). Snow on the bough moves with the wood. The reflection samples the same turning face as the lantern.
+
+## Try it
+
+Run from the repository root with the [studio dependencies](../requirements.txt). The interactive desk also needs Python's Tk bindings and a desktop. The remaining commands run headless. Use fresh destinations for the example, mask and pack.
+
+```sh
+work=$(mktemp -d)
+python3 studio/spatial/example.py "$work/dusk"
+stage="$work/dusk/stage"
+camera=studio/spatial/camera.py
+python3 "$camera" check "$stage" --mask "$work/missing.png"
+```
+
+The first check deliberately exits 1. White pixels need paint somewhere in the allowed range. The mask includes three columns of overscan on each side. Its left edge is rear x = −3. Open the desk to examine individual views.
+
+```sh
+python3 "$camera" edit "$stage"
+```
+
+1. Move **Camera** from left to right with the slider or arrow keys. Pink shows gaps in the current pose. Shift-click a window, then raise **Zoom**. **Centre** restores the whole frame. Hover to inspect the visible owner and underlying stack in local coordinates.
+2. Choose **still** to check the original colours without the map effects. **Clear** includes water motion. Play or scrub the sample. Set **Sway** and **Turn** independently, or return either to −1 to follow its clock. The desk loops 240 preview samples at a nominal 12 Hz.
+3. Right-click a colour to sample it, or use **Brush colour**. Drag across pink to paint the rear. Only uncovered backing can change. Try **Fill gaps** for a nearest-source proposal over the entire range. Tint the revealed paint to check the joins. Undo reverses the last brush segment or fill. Save writes `backing.json`. The original painting stays intact.
+4. **Append** captures one snapshot including weather, camera, focus and phase overrides. Advance the sample and append again. **Pop** removes the last snapshot. **Save take** writes a JSON array to a separate file. Save backing edits too before baking.
+
+Nearest colour extends sky well here but can break the bars of a window. The example includes the painted room before the branch was added. Import that plate to restore the missing details, retain brush edits and fill the outer margins. Alternatively omit `--plate` to fill only gaps. Inspect from both directions again.
+
+```sh
+python3 "$camera" fill "$stage" --plate "$work/dusk/rear.png"
+python3 "$camera" check "$stage"
+python3 "$camera" bake "$stage" "$work/movie" --track "$work/dusk/pan.json"
+export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+node studio/maps/check.mjs "$work/movie" 49
+PP_PACK_DIR="$work/movie" "$PLAYER"
+```
+
+## Bring a painting
+
+Start with a [map project](../maps/README.md). To lift something already drawn on the plate, supply an aligned 8-bit grayscale PNG with 255 for that object and 0 elsewhere. The tool removes those pixels from the rear and projects their original colours as a moving cutout. Leave some background. For a separately painted foreground over a complete plate, use the map tool's `--front` and omit `--lift`. Both can coexist.
+
+```sh
+python3 studio/maps/paint.py init painting.png coast --colors 48
+python3 studio/spatial/camera.py init coast --lift tree-mask.png --radius 8 --rear 1 4
+python3 studio/spatial/camera.py edit coast
+python3 studio/spatial/camera.py bake coast winter --weather snow --camera -4 --frames 12
+```
+
+Edit `spatial.json` and reopen to change the stage. The stage lives beside the maps and checks their base hash. Keep the whole directory together. Each file named below is relative to that directory.
+
+| Setting | Meaning |
+| --- | --- |
+| `radius`, `rear` | Signed camera range −radius through +radius (0–32), and rear gain [numerator, denominator]. Gain magnitude is at most 4. Every pose starts from absolute inputs. Shifts round −camera × gain to nearest with half ties away from zero. |
+| `surfaces` | Up to 16 entries in strictly increasing depth order, painted over the rear. Each has a unique lowercase slug `id`, a `kind`, a rational `gain` and integer `depth` from 0 to 255. A crossing over a locked base pixel fails validation. |
+| `lift`, `front` | Aligned surfaces with matching IDs. The lift uses `lift.png`. Front uses `front.png`, `cap.png` and the map sway. |
+| `card`, `prism` | Paint `<id>.png` in RGBA with binary alpha, at most 1720 × 720. Set signed `x` and `y` to the top left at rest. A card is a cropped sprite. A prism has four equal-width upright panels in clockwise order, with the first facing the viewer at turn 0. |
+| `sway` | Optional twelve horizontal offsets sharing the map sway clock. Caps follow their own opaque texels. The map front takes offsets from `maps.json`. |
+| `mirror`, `shadow` | Optional waterline row and [dx, dy] shadow offset. These project onto the rear before foreground composition. Keep the water below the subject. Reflection uses half-bright face paint and a ripple driven by the motion clock. Shadow halves the receiver colour. |
+| `turnPeriod` | Samples per revolution. The prism rotates about its vertical axis in twelve held steps. Orthographic projection uses fixed-point sine values, shared corners and nearest texel sampling. Transparent texels show through to other surfaces. Only outward-facing panels draw. |
+
+The lamp in the example uses this entry before the branch.
+
+```json
+{"id":"lamp","kind":"prism","x":125,"y":50,"gain":[1,4],"depth":175,"mirror":78}
+```
+
+The [reveal check](../maps/DEPTH.md) unions the rear addresses visible through actual silhouettes over every camera position, distinct joint sway tuple and independent turn. Zoom 1 covers all 1–8× integer crops. Weather, shadows and reflections never count as structural coverage. Only the rear needs backing in this profile. Cards and prisms are separate complete assets. Backing records sparse [x, y, RGB hex, origin] entries. Generated fills and brush or plate edits retain different tags. A plate replaces generated paint in the cutout. A repeated fill preserves existing entries. If resizing the range would strand saved margin paint outside the new bounds, keep the old project and adjust a copy.
+
+Motion, cloud, shelter, depth and settle maps describe the rear, including the newly exposed area. Correct those fields behind a lifted object if the original proposal traced its silhouette. Outer margins inherit edge map values. Falling weather follows seeded world paths with gain depth/256. At each pixel the nearest visible owner clips particles at or behind its depth. The precipitation allowance comes from the underlying rear map even over cutouts. A moving snow cap follows the local top edge, or the edited front cap.
+
+## Portable take and checks
+
+A take is an array of 1–240 snapshots. Each plays for one 12 Hz sample. Omitted values default to sample 0, centred camera and focus, 1× zoom, clear weather and clock-driven sway and turn. For example, hold the light and turn the object while leaning in.
+
+```json
+[
+  {"sample":17,"camera":-4,"turn":0,"weather":"snow"},
+  {"sample":17,"camera":0,"turn":1,"weather":"snow"},
+  {"sample":17,"camera":4,"turn":2,"weather":"snow","zoom":3,"focus":[125,53]}
+]
+```
+
+Without a track, `--frames` advances the sample from zero at the specified camera and weather. Each snapshot bakes visible face colours and occlusion into ordinary [LFB1](../../blood-native/life/README.md#program-contract) runs on one repeating clock. The player can seek and loop the take. Live camera changes and geometry editing stay in the studio. The output includes `first.png`, `demo.qfp.gz` and `take.json` with source hashes, input states, pack digest and frame RGB hashes. Keep the original stage for future directions.
+
+Export checks the actual crops for missing paint. A narrower take can play while the full-range check still reports gaps. The encoder rejects more than 65 colours including fill, over 32 MiB decoded or more than 64 million viewport pixels across the take. It reserves an entire viewport per snapshot against the coverage limit. Shorten large takes or reduce the working palette explicitly. There is no implicit quantisation.
+
+```sh
+python3 studio/spatial/test_camera.py -v
+```
+
+Set `PLAYER` for direct native comparisons and `DISPLAY` for the Tk brush test. Tests include two missing columns in the 119-state branch example, an interior-only exposure, crossing a lock, tied weather depth, shadow displacement, reflected face timing, deep seeks, sparse reopen and input corruption. On the supplied study, the initial scan found 1,841 missing pixels over 2,100 transform combinations. Baking the pan failed at rear (−3, 0). Restoring the plate and filling margins left zero holes. The 48-sample take occupied 142,537 compressed bytes in the tested environment. Native and Wasm agreed for 49 frames including wrap. A three-frame snowy export of the repository lighthouse at 1720 × 720 also agreed through wrap. These are software checks. The desk repaints full frames and makes no real-time display guarantee.
