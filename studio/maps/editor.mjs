@@ -24,21 +24,47 @@ const help = {
 }
 let candidate, proposalName, surface
 let knots = [], ramp = null
+function shiftAtTick(){
+  if(!front)return 0
+  const period=state.config.periods.sway
+  const pose=Math.floor((Number($('tick').value)%period)*12/period)
+  return state.config.sway[pose]
+}
+function attachedIndex(i,dx){
+  const u=i%w-dx
+  return u>=0&&u<w&&front?.[(i-dx)*4+3]?i-dx:-1
+}
+function posedCap(){
+  return key()==='cap'&&$('tool').value==='stamp'&&['overlay','solo','edits','preview'].includes($('view').value)
+}
 function sampleSurface() {
   if (busy || stroke) return
+  stop()
   const i = y*w+x
+  // Preview and the stamp overlay show the posed cutout. The ordinary
+  // cap brush, gradient and correction views use the original silhouette.
+  const shift=$('view').value==='preview'||posedCap()?shiftAtTick():0
+  const local=key()==='cap'||$('view').value==='preview'?attachedIndex(i,shift):-1
+  if(key()==='cap'&&local<0){
+    surface=null
+    $('channels').replaceChildren()
+    $('sampleInfo').textContent='No sample'
+    return message('Point inside the cutout to sample attached snow.',true)
+  }
   surface = Object.fromEntries(Object.keys(help)
     .filter(k => maps[k] && k !== 'lock' && k !== 'cap')
     .map(k => [k, maps[k][i]]))
-  $('sampleInfo').textContent = 'Source at '+x+', '+y+' · base maps'
+  if(local>=0)surface.cap=maps.cap[local]
+  $('sampleInfo').textContent = 'Source at '+x+', '+y+' · base maps'+
+    (local>=0?' · cap at local '+(local%w)+', '+y:'')
   const previous = new Set(channels())
-  const first = !$('channels').children.length
+  const first = !$('channels').children.length || (previous.size===1&&previous.has('cap')&&local<0)
   $('channels').replaceChildren(...Object.entries(surface).map(([k,v]) => {
     const label = document.createElement('label')
     const box = document.createElement('input')
     box.type = 'checkbox'
     box.value = k
-    box.checked = first ? ['depth','rain','snow','motion','phase','pool'].includes(k) : previous.has(k)
+    box.checked = key()==='cap' ? k==='cap' : first ? ['depth','rain','snow','motion','phase','pool'].includes(k) : previous.has(k)
     label.append(box, k+' '+v)
     return label
   }))
@@ -170,6 +196,7 @@ function load(data) {
 function sync() {
   $('undo').disabled = !past.length
   $('redo').disabled = !future.length
+  $('capHint').hidden = !front
   $('mirrorRow').hidden = !front
   $('shoreRow').hidden = !front
   $('slope').disabled = !state.config.mirror
@@ -373,18 +400,20 @@ function render() {
   $('view').querySelector('[value="difference"]').disabled = !candidate
   const dst = frame.data
   const compiled = view === 'preview' && program
+  const shifted=posedCap(),offset=shifted?shiftAtTick():0
   if (compiled) dst.set(program.draw(Number($('tick').value)))
   else
     for (let i = 0, p = 0; i < w * h; i++, p += 4) {
-      const cut = front && front[p + 3] && view !== 'source' && view !== 'base' && k === 'cap'
+      const source=shifted?attachedIndex(i,offset):i
+      const cut = front && source>=0 && front[4*source+3] && view !== 'source' && view !== 'base' && k === 'cap'
       const rgb = cut ? front : src,
-        j = cut ? p : i * 3
+        j = cut ? 4*source : i * 3
       let r = rgb[j],
         g = rgb[j + 1],
         b = rgb[j + 2]
-      if (view === 'solo') r = g = b = mask[i]
+      if (view === 'solo') r = g = b = source<0?0:mask[source]
       if (view === 'overlay' || view === 'edits') {
-        const a = 0.72 * (view === 'edits' ? marks[i] : mask[i] / 255)
+        const a = source<0?0:0.72 * (view === 'edits' ? marks[source] : mask[source] / 255)
         r += (255 - r) * a
         g += (94 - g) * a
         b += (154 - b) * a
@@ -478,14 +507,12 @@ function inspect() {
   const i = y * w + x,
     k = key(),
     d = maps.depth[i]
-  $('pixel').textContent =
-    x + ', ' + y + ' · ' + k + ' ' + maps[k][i] + (edits[k][i] ? ' · corrected' : ' · generated')
+  const pos=posedCap()||($('view').value==='preview'&&k==='cap')?attachedIndex(i,shiftAtTick()):i
+  $('pixel').textContent = x+', '+y+' · '+k+' '+(pos<0?'outside cutout':
+    maps[k][pos]+(edits[k][pos]?' · corrected':' · generated'))
   if (ramp && ramp.maps[k] && ['overlay','solo'].includes($('view').value) &&
       !edits[k][i] && ramp.edits[k][i]) $('pixel').textContent += ' → '+ramp.maps[k][i]+' preview'
-  const pose = Math.floor(
-    ((Number($('tick').value) % state.config.periods.sway) * 12) / state.config.periods.sway,
-  )
-  const local = x - (state.config.sway?.[pose] || 0)
+  const local = x - shiftAtTick()
   const owner = front && local >= 0 && local < w && front[(y * w + local) * 4 + 3]
   $('effects').textContent =
     (owner ? 'Cutout at local x ' + local : 'Base') +
@@ -585,10 +612,11 @@ function apply(i, value, release = false) {
   if (stroke?.channels) {
     if (maps.lock[i]) return
     for (const name of stroke.channels) {
-      if (edits[name][i]) continue
+      const dest=name==='cap'?attachedIndex(i,stroke.shift):i
+      if (dest<0 || maps.lock[dest] || edits[name][dest]) continue
       if (!stroke.count) record(stroke.channels)
-      maps[name][i] = surface[name]
-      edits[name][i] = 1
+      maps[name][dest] = surface[name]
+      edits[name][dest] = 1
       stroke.count++
     }
     return
@@ -623,7 +651,7 @@ function begin(keyboard = false) {
         $('surface').open = true
         const names = channels()
         if (!surface || !names.length) return message('Sample a surface and choose at least one map.')
-        stroke = { x, y, channels: names, count: 0 }
+        stroke = { x, y, channels: names, count: 0, shift:shiftAtTick() }
       } else {
         record(key())
         stroke = { x, y }
@@ -727,6 +755,7 @@ $('tool').onchange = () => {
 $('all').onclick = () => selection(null)
 $('fill').onclick = () => {
   if (!selected) return
+  if (posedCap()) return message('Use the brush view to fill a selection on the original cutout.',true)
   record(key())
   const v = clamp($('value').value, 255)
   for (let i = 0; i < w * h; i++) if (selected[i]) apply(i, v)

@@ -159,8 +159,18 @@ edits on the relevant map if you want to replace them.
 A stroke works inside the selection and skips locked pixels. Each map
 keeps its existing corrections independently. Undo restores every affected
 map together. The ZIP saves the corrections. The temporary sample clears
-when opening a project. This works on the base maps. It leaves artwork,
-cutout geometry, attached snow and lock values alone.
+when opening a project. Painting a surface leaves artwork, cutout
+geometry and lock values alone.
+
+For a moving branch, choose **cap**, build a snow preview and sample
+a snowy pixel with **S**. Only the attached snow starts checked. Add
+**rain** to carry the shelter value at the same time. Seek to another
+pose and stamp on the branch. The cap follows the branch and its
+reflection through the sway cycle. The rain correction stays where
+the pointer landed. The selection applies in picture coordinates.
+A lock at either the landing point or the corresponding local pixel
+protects attached snow. Sampling outside the branch clears the cap
+sample. Use the ordinary brush for edits on the original silhouette.
 
 ## Follow a curved bank with a gradient
 

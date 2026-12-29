@@ -256,6 +256,7 @@ async function check() {
     assert(await desk.isDisabled('#gains'))
     assert.deepEqual(errors,[])
     await require('./check_gradient.cjs')(page,dir)
+    await require('./check-attached.cjs')(page,dir)
     assert.deepEqual(errors,[])
     console.log('Map room tilt, history, ZIP and Light desk passed')
   } finally {
