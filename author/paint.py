@@ -1,6 +1,8 @@
 """Compile a trusted, pure Blood score against a PNG. Paths are caller-relative."""
 from pathlib import Path
 import argparse, gzip, json, os, re, shutil, subprocess as sp, tempfile, time
+from array import array
+import sys
 from PIL import Image
 import album
 
@@ -19,11 +21,34 @@ def load_png(path,mask=False):
             raise ValueError("plate needs an opaque background")
         return rgba.tobytes()
 
+def load_regions(path):
+    """Load a studio uint16 region-label PNG as a little-endian u32 plane."""
+    with Image.open(path,formats=["PNG"]) as im:
+        if im.size!=GRID:
+            raise ValueError(f"{path} expected {GRID}, got {im.size}")
+        if im.mode not in ("I;16", "I;16B", "I"):
+            raise ValueError("region map must be a 16-bit integer PNG")
+        values=array("i")
+        values.frombytes(im.convert("I").tobytes())
+        if min(values)<0 or max(values)>65535:
+            raise ValueError("region labels must be in 0..65535")
+        values=array("I",values)
+        if values.itemsize!=4:
+            raise ValueError("platform needs 32-bit unsigned integers")
+        if sys.byteorder!="little":
+            values.byteswap()
+        return values.tobytes()
+
 def compile_score(a,d):
     for f in ["io.c","package.blood"]:
         shutil.copyfile(ROOT/f,d/f)
     (d/"src").mkdir()
     host=(ROOT/"host.blood").read_text()
+    if a.regions:
+        call="region_key((i%1720).to_u32(), (i/1720).to_u32(), source[i], source[i+AREA] != 0, source[i+2*AREA])"
+    else:
+        call="key((i%1720).to_u32(), (i/1720).to_u32(), source[i], source[i+AREA] != 0)"
+    host=host.replace("__KEY_CALL__",call)
     host+=f"priv const TRACKS: u32 = {a.tracks or 1}\n"
     if a.tracks is None:
         host+="""priv fn shade(track: u32, bank: u32, phase: u32) -> u32 { ink(bank,phase) }
@@ -55,8 +80,9 @@ priv fn advance(track: u32, tick: u32) -> u32 { step(tick) }
         raise ValueError(f"{a.out} already exists")
     plate=load_png(a.plate)
     mask=load_png(a.mask,True) if a.mask else b"\x01\0\0\0"*(1720*720)
+    regions=load_regions(a.regions) if a.regions else b"\0\0\0\0"*(1720*720)
     sp.run(["blood","build","--release","-o","score"],cwd=d,check=True,timeout=90)
-    result=sp.run([d/"score"],cwd=d,input=plate+mask,stdout=sp.PIPE,timeout=20)
+    result=sp.run([d/"score"],cwd=d,input=plate+mask+regions,stdout=sp.PIPE,timeout=20)
     if result.returncode:
         raise ValueError({3:"invalid track or key (expected 0..4095 or STILL)",4:"at least one track is empty",
                           5:"step or advance must be 0..15"}.get(result.returncode,"score failed"))
@@ -79,6 +105,8 @@ def main():
         q.add_argument("score",type=Path)
         q.add_argument("--tracks",type=int,choices=range(1,65),metavar="1..64",
                        help="use the multi-track shade and advance callbacks")
+        q.add_argument("--regions",type=Path,
+                       help="studio uint16 region_labels.png; score must define region_key(..., region_id)")
         if name=="build":
             q.add_argument("plate",type=Path)
             q.add_argument("--mask",type=Path)

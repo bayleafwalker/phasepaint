@@ -28,6 +28,19 @@ nix run .#review -- --pack "$out/crossing.qfp.gz" --crop 600 480 320 160 --out "
 
 With `--tracks N` choose 1 to 64 nonempty tracks. Return `lane(track, bank*16+phase)` or STILL from key. Track numbers run from zero to N−1. Define `shade(track,bank,phase)` and `advance(track,tick)` with u32 arguments and results. Advance must return 0 through 15 on every tick. Without the flag, existing ink and step scores keep their original interface.
 
+To translate a studio proposal into authoring, pass its 16-bit `region_labels.png` with `--regions`. That switches the score callback from `key` to `region_key(x,y,rgba,selected,region_id)`. Region zero is unlabelled; IDs 1–65535 are passed through unchanged. The callback still owns material choice and lane assignment, so the proposal does not silently decide animation. Combine `--regions` with `--mask` when both region identity and the editable binary selection should constrain a pixel. Example two-region score:
+
+```blood
+priv fn region_key(x: u32, y: u32, rgba: u32, selected: bool, region_id: u32) -> u32 {
+    if !selected || region_id == 0 { return STILL }
+    lane((region_id-1)%2, (rgba & 255)/16*16 + (x+y)%16)
+}
+priv fn shade(track: u32, bank: u32, phase: u32) -> u32 { track*256+phase }
+priv fn advance(track: u32, tick: u32) -> u32 { tick%16 }
+```
+
+Build it with `nix run .#paint -- build score.blood demo.png --regions studio/out/review/region_labels.png --tracks 2 --out "$out/regions.qfp.gz"`. Region IDs can map to the same lane; every configured track still needs at least one animated pixel. The ordinary four-argument `key` path remains available when `--regions` is omitted.
+
 The encoder counts and scatters pixels in two passes independent of the number of tracks. Existing QFP2 readers accept the resulting per-track address deltas and 16-bit keys. Crossing animates 441,039 pixels. The filtered gzip measured 641,749 bytes against 1,377,405 bytes for the same unfiltered QFP1 gzip. The single-track tide pack stayed byte-identical. Both browser paths matched the native frame checksums for all 384 Crossing ticks.
 
 ## Pack a collection

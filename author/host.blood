@@ -16,14 +16,14 @@ priv fn lane(track: u32, k: u32) -> u32 {
 
 // Count first, then scatter in plate order. Every pixel has one owner.
 priv fn encode() -> u8 needs { Pipe } {
-    let source = Vec.filled<u32>(AREA*2, 0)
+    let source = Vec.filled<u32>(AREA*3, 0)
     if Pipe.read(mut source) == 0 { return 2 }
     let tracks = TRACKS.to_u64()
     let count = Vec.filled<u64>(tracks, 0)
     let banks = Vec.filled<u64>(tracks, 0)
     let next = Vec.filled<u64>(tracks, 0)
     for i in 0..AREA {
-        let k = key((i%1720).to_u32(), (i/1720).to_u32(), source[i], source[i+AREA] != 0)
+        let k = __KEY_CALL__
         source[i+AREA] = k
         if k != STILL {
             let j = (k >> 16).to_u64()
