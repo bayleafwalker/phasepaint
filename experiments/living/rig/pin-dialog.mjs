@@ -1,3 +1,4 @@
+import {accepted,learn} from './choices.mjs'
 import {prepare,renderValidated} from '../render.mjs'
 import {frames} from './model.mjs'
 import {revisePins} from './pin-review.mjs'
@@ -24,6 +25,43 @@ function view(doc,report,pose,[x,y]){
 export function reviewPins(doc,report,apply){
   const dialog=$('pinsDialog'),menu=$('suspect'),model=$('proposal')
   const staged=new Map()
+  let rank=null,used=false,ticket=0,applying=false
+  $('pinPreferences').open=false
+  $('exportChoices').checked=false
+  $('choiceStatus').textContent=''
+  $('useChoices').onclick=()=>$('choiceFiles').click()
+  function updateExport(){
+    const available=!used&&report.inspect.some(e=>e.spread>0&&staged.has(e.pose))
+    $('exportChoices').disabled=!available
+    if(!available)$('exportChoices').checked=false
+    $('choiceHint').textContent=used?'Export disabled after using other choices. Reopen this report for independent review.':
+      available?'Includes method scores and project fingerprints. No art or pin locations.':
+      'Keep a pin with differing proposals to enable a choice download.'
+    $('noChoices').disabled=!rank
+  }
+  $('choiceFiles').onchange=async e=>{
+    const token=++ticket,files=Array.from(e.target.files)
+    e.target.value=''
+    if(!files.length)return
+    try{
+      if(files.length>32||files.some(f=>f.size>128*1024))throw Error('Use up to 32 files of 128 KiB each')
+      const next=await learn(doc,report,await Promise.all(files.map(async f=>JSON.parse(await f.text()))))
+      if(!dialog.open||token!==ticket||applying)return
+      rank=next
+      used=true
+      visit()
+    }catch(error){
+      if(token===ticket&&dialog.open)$('choiceStatus').textContent=error.message
+    }
+  }
+  $('noChoices').onclick=()=>{ticket++;rank=null;visit()}
+  dialog.onclose=()=>{
+    ticket++
+    rank=null
+    staged.clear()
+    $('choiceFiles').value=''
+    $('exportChoices').checked=false
+  }
   const current=()=>report.inspect[menu.selectedIndex]
   const pin=()=>frames(layer(doc,report),current().pose-1).get(report.joint).pin
   $('pinsSource').textContent=report.scene+' · '+report.layer+' / '+report.joint+
@@ -35,6 +73,7 @@ export function reviewPins(doc,report,apply){
   function preview(){
     const {pose,proposals}=current(),now=pin(),next=proposals[model.value]
     const keep=staged.get(pose)
+    updateExport()
     $('stagePin').disabled=true
     $('dropPin').disabled=!keep
     $('applyPins').disabled=!staged.size
@@ -54,8 +93,15 @@ export function reviewPins(doc,report,apply){
   }
   function visit(){
     const entry=current()
-    model.replaceChildren(...Object.entries(labels).map(([id,name])=>
-      new Option(name+(report.method===id?' · chosen':'')+' ('+entry.proposals[id].join(', ')+')',id)))
+    const result=rank?.(entry)
+    const order=result?.order??[report.method,...Object.keys(labels).filter(name=>name!==report.method)]
+    $('tryChoice').disabled=!result?.support
+    $('tryChoice').onclick=()=>{model.value=order[0];preview()}
+    $('choiceStatus').textContent=result?.support?
+      'Local ranking · '+labels[order[0]]+' first from '+result.support+' rig(s). Original choice stays selected until you preview.':
+      rank?'No comparable choices for this pin. Using original order.':'Using the predictor’s original choice.'
+    model.replaceChildren(...order.map(id=>
+      new Option(labels[id]+(report.method===id?' · chosen':'')+' ('+entry.proposals[id].join(', ')+')',id)))
     model.value=staged.get(entry.pose)??report.method
     preview()
   }
@@ -71,13 +117,25 @@ export function reviewPins(doc,report,apply){
   }
   $('dropPin').onclick=()=>{staged.delete(current().pose);visit()}
   $('cancelPins').onclick=()=>dialog.close()
-  $('applyPins').onclick=()=>{
-    if(!staged.size)return
+  $('applyPins').onclick=async()=>{
+    if(!staged.size||applying)return
+    const choices=new Map(staged),token=++ticket
+    applying=true
     try{
-      const next=revisePins(doc,report,staged)
-      apply(next,staged.has(current().pose)?current().pose:staged.keys().next().value)
+      const next=revisePins(doc,report,choices)
+      const pending=!used&&$('exportChoices').checked?await accepted(doc,report,choices):null
+      if(!dialog.open||token!==ticket)return
+      apply(next,choices.has(current().pose)?current().pose:choices.keys().next().value)
+      if(pending){
+        const link=document.createElement('a')
+        link.href=URL.createObjectURL(new Blob([JSON.stringify(pending)],{type:'application/json'}))
+        link.download='pin-choices.json'
+        link.click()
+        setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+      }
       dialog.close()
     }catch(error){$('pinStatus').textContent=error.message}
+    finally{applying=false}
   }
   visit()
   dialog.showModal()

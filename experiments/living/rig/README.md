@@ -116,3 +116,26 @@ turn pairs, a one-pixel seam slip, missing socket ink, invalid bounds,
 stale links, occluded landmarks and conversion of Reed Light. The browser
 check uses local request routing, edits and reopens downloads, injects a
 broken mask and verifies recovery. Set SHOT to a PNG path for a screenshot.
+
+## Reuse a local correction
+
+**Local preferences** in Review hidden pins lets you compare the predictor's suggestion with your own previous choices on other paintings. This is optional. The first suggestion from those choices was less accurate than the original method on our [eight synthetic rigs](../../predict/#transfer-of-correction-preferences). The dialog keeps the predictor's original selection until you explicitly preview an alternative.
+
+1. In a review, keep a pin on which methods disagree. Open **Local preferences** and enable **Download my choices when I apply**. Apply the corrections. The editor downloads `pin-choices.json`. Cancelling or simply saving a painting produces no correction file. The checkbox starts off each time. Undo in the editor cannot retract a previous download.
+2. Open another rig and its review. Choose **Use choices** and select 1–32 files, each up to 128 KiB. A valid selection replaces any previous set. The selector lists the new order. **Preview first** displays the top local suggestion without keeping it. Select **Keep pin** to stage a change. Proposals outside the canvas stay unavailable.
+3. **Clear** restores the original order. Staged choices stay put. Closing the review discards its local ranking. Export of new corrections stays disabled for the rest of a review once any preferences loaded. Start an independent review without files to record more decisions.
+
+Each export contains fingerprints of the scene ID and rig structure, an integrity checksum, the chosen method and relative method losses for each informative pin. Positions, pose numbers, masks, imagery, paths and project names are omitted. Fingerprints can link files and are not anonymous. Keep the files local. Equal proposals provide no relative preference. The editor stores nothing across sessions and sends no choices to a service or training process. No neural network weights change.
+
+### Try it with two independent studies
+
+From the repository root with Node 24, Python and CPU PyTorch:
+
+```sh
+export PY=python3
+work=$(mktemp -d)
+node experiments/predict/check_choices.mjs "$work/studies"
+node experiments/living/rig/check-choices.cjs
+```
+
+Open `study-1.rig.json` and review `study-1.review.json`. Try **Hold** at pose 2, keep the pin and explicitly export on apply. Open the corresponding second pair, import the choice file and try **Preview first**. These small synthetic vanes show different styles of movement and hide poses across the loop boundary. The last command exercises the download, reuse, cancellation, self-feedback and damage checks with Playwright.

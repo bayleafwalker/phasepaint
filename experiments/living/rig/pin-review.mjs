@@ -1,6 +1,6 @@
 import {frames,project} from './model.mjs'
 
-const methods=['hold','interpolate','hermite','harmonic','linearGraph','compact','graph']
+export const methods=['hold','interpolate','hermite','harmonic','linearGraph','compact','graph']
 const version='phasepaint.pin-review/1'
 const find=(items,id)=>items.find(item=>item.id===id)
 const pins=entry=>Object.values(entry.proposals)
@@ -8,7 +8,7 @@ const key=(doc,report)=>find(doc.scene.layers,report.layer)
 function distance(points){
   return Math.max(...points.flatMap(([x,y])=>points.map(([u,v])=>Math.hypot(x-u,y-v))))
 }
-async function digest(value){
+export async function digest(value){
   const json=JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)
     ?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v)
   const bytes=new TextEncoder().encode(json)

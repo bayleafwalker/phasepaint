@@ -126,3 +126,21 @@ The transfer set includes the original North Mole signal, its moving beam conver
 | Gauge tip | 4–7 | Harmonic | 0 | 0 | 2 |
 
 All 44 native phase queries reproduced the repaired sources. Two repairs still differed from the original artist keys. Check `review.json` under `inspect` for the hidden pins ordered by disagreement among methods. Each row has a one-based editor pose, every proposed canvas point, and the maximum distance between any pair of proposals. Large spread suggests a place to look. It does not estimate probability or guarantee an error. For example, the last two rows have the same maximum disagreement and different actual errors. Automatic choices reflect cross-validation on the supplied path and may vary with numerical libraries.
+
+## Transfer of correction preferences
+
+The [joint editor](../living/rig/#reuse-a-local-correction) can explicitly import local correction decisions. Each accepted position supplies a score for every method, equal to squared distance from the chosen point divided by squared proposal spread and rounded to thousandths. Equal positions get the same score. A zero-spread decision contributes nothing.
+
+The ranker compares like joint roles (root or child) and circular gap lengths (one, two, three or more). Within a role and length, each imported rig contributes the mean of its scores. Each rig therefore has equal weight regardless of how many choices it contains. The current report's held-out squared error divided by the current squared spread and capped at one adds one local vote where available. Lower total loss ranks first. No evidence leaves the original choice first. Reordering does not change the underlying report, the selected method or the applied project.
+
+To reduce feedback, the importer refuses repeated scene IDs and repeated rig fingerprints within the set or against the target. Structural fingerprints use pivots, parent indices, local part masks and attachments, ignoring IDs, colours and paths. This can exclude genuinely separate paintings with identical rigs. A renamed project with changed geometry can evade the comparison. Neither checksums nor fingerprints authenticate independent authorship. Choose unrelated projects deliberately.
+
+Run `node check_choices.mjs` from this directory. Set `PLAYER` to a Blood player with `--phase-stream` for the native check. The evaluation uses eight original 16-pose synthetic rigs, half with quarter-turn parents. Each loses one pose, two consecutive poses and four poses crossing the seam in separate trials. The estimator receives visible observations only. An idealised reviewer on other rigs chooses the proposal nearest the concealed truth. The target rig contributes no corrections to its ranking, even from its other trials. No artist decisions, private imagery or real trajectories enter this evaluation.
+
+| First suggestion | RMS position error across 56 hidden pins | Improved vs original | Worsened vs original |
+| --- | ---: | ---: | ---: |
+| Predictor's own held-out selection | 0.954 px | — | — |
+| Local correction ranking | 1.217 px | 5 | 20 |
+| Local preference only among equal validation scores | 1.018 px | 0 | 3 |
+
+The tie comparison was added after observing the poorer first result and uses the same data. The local score did not generalise reliably across these rigs. The editor therefore keeps it as an explicit comparison. The native test compiled all 24 revisions using the first local suggestion and matched the reference at all 408 pose inputs including wraps. Exact playback verifies rendering of the chosen edits. It does not establish that the estimates reconstruct the original movement.

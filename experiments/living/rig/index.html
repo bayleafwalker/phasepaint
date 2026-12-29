@@ -91,6 +91,14 @@
     <label><input id="pinCrop" type="checkbox"> Close view</label></div>
   <p id="pinStatus" role="status"></p>
   <div class="row"><button id="stagePin">Keep pin</button><button id="dropPin">Remove choice</button></div>
+  <details id="pinPreferences"><summary>Local preferences</summary>
+    <p>Try suggestions from other paintings. Only the order changes. Files stay in this dialog.</p>
+    <div class="row"><button id="useChoices">Use choices</button><input id="choiceFiles" hidden type="file" accept=".json" multiple>
+    <button id="noChoices">Clear</button><button id="tryChoice">Preview first</button></div>
+    <p id="choiceStatus" role="status"></p>
+    <label><input id="exportChoices" type="checkbox"> Download my choices when I apply</label>
+    <p id="choiceHint">Includes method scores and project fingerprints. No art or pin locations.</p>
+  </details>
   <div class="row"><button id="applyPins" class="primary">Apply choices</button>
     <button id="cancelPins">Cancel</button></div>
 </dialog>
