@@ -1,8 +1,8 @@
 # TreeTuber · The willow at dusk
 
-[Play full scene](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/) · [Direct control](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?demo=0) · [Transparent lower right](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&scale=.55&anchor=right) · [Dry cutout](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&water=0&fx=0)
+[Play full scene](http://127.0.0.1:8764/experiments/living/treetuber/) · [Direct control](http://127.0.0.1:8764/experiments/living/treetuber/?demo=0) · [Transparent lower right](http://127.0.0.1:8764/experiments/living/treetuber/?overlay=1&scale=.55&anchor=right) · [Dry cutout](http://127.0.0.1:8764/experiments/living/treetuber/?overlay=1&water=0&fx=0)
 
-This faceless avatar is a 384 × 288 original pixel painting. To run locally, start `python3 -m http.server 8080 --bind 127.0.0.1` from the repository root and open `http://127.0.0.1:8080/experiments/living/treetuber/`. No build step.
+This faceless avatar is a 384 × 288 original pixel painting. To run locally, start `python3 -m http.server 8764 --bind 127.0.0.1` from the repository root and open `http://127.0.0.1:8764/experiments/living/treetuber/`. No build step.
 
 **Quick demo:** Open the full scene and watch the 72-second choreography. Drag the tree or click a signal slider to take control; focus the portrait and hold Space to speak, S to open blossoms, use arrows to lean, or press L to startle it. Enter a visitor name and choose Call bird. Open **Transparent lower right** to see the isolated avatar; use **Dry cutout** to remove its root water. Choose Demo to return to the choreography.
 
