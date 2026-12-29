@@ -84,3 +84,70 @@ node experiments/giga/bench.cjs --local
 Append `--inject` to either presentation command to discard the trace and
 verify that missing timestamps fail. A nonexistent `CHROME` also fails the
 virtual-output wrapper when the compositor itself exits successfully.
+
+## Whole-board energy during playback
+
+[Paired measurements](energy.json) use the NVIDIA cumulative energy counter
+with one RTX 3090, Weston 16's private 144 Hz virtual GL output and Chromium
+at 3440 × 1440. Each block contains all three conditions. The six blocks
+cover every ordering once. The loaded painting stays in the same browser
+with Stats open throughout. In each window the player is either paused,
+playing the ordinary moving overview, or blending eight neighbouring poses
+per frame with its built-in stress control. Paused windows require zero
+new submissions. The dense workload must keep all eight passes running
+throughout the measurement. The usual 100 ms stall protection stays active.
+
+| Condition | Submissions in six windows | Mean submissions/s | Mean board watts | Paired W above paused, mean ± SD | Paired range (W) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Paused | 0 | 0 | 42.0 | — | — |
+| Moving | 2,958 | 140.8 | 52.6 | 10.6 ± 3.3 | 6.6–15.6 |
+| Eight passes | 2,982 | 141.9 | 115.3 | 73.3 ± 6.1 | 67.6–82.1 |
+
+On this workstation the eight-pass setting used about 62.7 W more than
+ordinary motion (paired SD 3.5 W) at a similar submission rate. Keeping
+that load opt-in matters for a long-running wallpaper. The 2026-12-29
+measurement completed all 18 windows without a retry. The deliberate
+missing-meter run failed before reporting power.
+
+The meter polls NVML's cumulative millijoules about every 10 ms against the
+same monotonic clock as the host. A settling interval of 1.5 seconds precedes
+each 3.5-second observation. Average watts use the counter change between
+the first and last observed increments within the window, divided by elapsed
+milliseconds between those reads. The JSON includes elapsed time, increments,
+poll counts, endpoint offsets and the actual energy difference. Submission
+rates use the full observation window. Read and page-query times introduce
+edge uncertainty. The sensor updates less often than it is polled, and
+its internal timing and calibration are unknown.
+
+An earlier run stopped on a meter gap during window 11. None of those ten
+complete windows enter the results. The harness requires an observed
+increment within 350 ms of either edge, at least ten counter changes spanning
+2.5 seconds and no polling gap above 100 ms. A failed gap check repeats the
+entire affected three-condition block once, retaining the reason in the JSON.
+A stalled or reset meter still fails immediately.
+
+Differences use a baseline in the same block. SD is the sample standard
+deviation over six paired differences. These short intervals share a driver,
+thermal state and background workload. Their variation gives a sense of
+repeatability on this system. It cannot establish process-specific consumption,
+whole-system power, physical display energy, or a portable power budget.
+The paused view retains graphics resources and the compositor. Moving and
+dense samples also include Stats updates. All readings include unrelated
+work on this GPU.
+
+### Reproduce the energy comparison
+
+Use the virtual-display prerequisites above, Python 3 and a single NVIDIA
+adapter whose NVML supports cumulative energy. A mismatch between the browser
+renderer and the metered device stops the run. The test drives the ordinary
+stress control for about 30 seconds in total and can raise power and fan
+speed. Allow about two minutes for the complete run.
+
+```sh
+node --test experiments/limits/energy.test.cjs
+bash experiments/limits/virtual-display.sh --energy > /tmp/night-mail-energy.json
+```
+
+Add `--inject` after `--energy` to discard meter samples and verify that
+the run fails. Synthetic checks also exercise counter reset, missing reads,
+paused draws, early stress cancellation and incorrect pass counts.

@@ -1,0 +1,1088 @@
+{
+  "playerSha256": "d0465f7fc14c1bdd6edea3830c556a63a420fed28e5ece75fc21ebdb007c71c5",
+  "packSha256": "157a0e918a826a13c1d91e9f5523f0ab65ab6244aa1e4c16d07731bda9daca56",
+  "width": 160,
+  "height": 80,
+  "runs": [
+    {
+      "repeat": 1,
+      "mode": "serial",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 1667.771,
+      "windowPresentedPerSecond": 71.95,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0062,
+        "p95": 0.0099,
+        "maximum": 0.0117
+      },
+      "bloodPipeMs": {
+        "p50": 0.0799,
+        "p95": 0.6128,
+        "maximum": 1.7426
+      },
+      "hostMs": {
+        "p50": 0.1363,
+        "p95": 0.58,
+        "maximum": 0.6788
+      },
+      "readyToPresentationMs": {
+        "p50": 13.4428,
+        "p95": 13.5182,
+        "maximum": 13.5754
+      },
+      "compositorMs": {
+        "p50": 13.1506,
+        "p95": 13.3128,
+        "maximum": 13.4008
+      },
+      "phaseToPresentationMs": {
+        "p50": 13.4357,
+        "p95": 13.5132,
+        "maximum": 13.5705
+      },
+      "intervalsMs": {
+        "p50": 13.909,
+        "p95": 13.931,
+        "maximum": 14.08
+      },
+      "feedbackPerSecond": 71.9
+    },
+    {
+      "repeat": 1,
+      "mode": "callback",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 841.423,
+      "windowPresentedPerSecond": 142.62,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0038,
+        "p95": 0.0047,
+        "maximum": 0.0056
+      },
+      "bloodPipeMs": {
+        "p50": 0.0625,
+        "p95": 0.11,
+        "maximum": 0.6908
+      },
+      "hostMs": {
+        "p50": 0.1332,
+        "p95": 0.2351,
+        "maximum": 0.6716
+      },
+      "readyToPresentationMs": {
+        "p50": 13.3372,
+        "p95": 13.606,
+        "maximum": 14.2094
+      },
+      "compositorMs": {
+        "p50": 13.0952,
+        "p95": 13.4089,
+        "maximum": 14.0034
+      },
+      "phaseToPresentationMs": {
+        "p50": 13.3337,
+        "p95": 13.6018,
+        "maximum": 14.2053
+      },
+      "intervalsMs": {
+        "p50": 6.961,
+        "p95": 7.003,
+        "maximum": 8.021
+      },
+      "feedbackPerSecond": 143.79
+    },
+    {
+      "repeat": 1,
+      "mode": "late",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 120,
+      "nonzeroSequences": 0,
+      "windowMs": 841.391,
+      "windowPresentedPerSecond": 142.62,
+      "requestedWaitMs": {
+        "p50": 3.4728,
+        "p95": 3.4728,
+        "maximum": 3.4728
+      },
+      "actualWaitMs": {
+        "p50": 3.5361,
+        "p95": 3.7833,
+        "maximum": 4.1928
+      },
+      "bloodPipeMs": {
+        "p50": 0.0672,
+        "p95": 0.8217,
+        "maximum": 0.9647
+      },
+      "hostMs": {
+        "p50": 0.1358,
+        "p95": 0.3129,
+        "maximum": 1.101
+      },
+      "readyToPresentationMs": {
+        "p50": 13.5097,
+        "p95": 13.5314,
+        "maximum": 13.6179
+      },
+      "compositorMs": {
+        "p50": 9.6544,
+        "p95": 9.797,
+        "maximum": 9.8798
+      },
+      "phaseToPresentationMs": {
+        "p50": 9.972,
+        "p95": 9.9956,
+        "maximum": 10.0823
+      },
+      "intervalsMs": {
+        "p50": 6.955,
+        "p95": 6.979,
+        "maximum": 7.081
+      },
+      "feedbackPerSecond": 143.79
+    },
+    {
+      "repeat": 1,
+      "mode": "serial",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 4003.019,
+      "windowPresentedPerSecond": 29.98,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0072,
+        "p95": 0.0098,
+        "maximum": 0.0827
+      },
+      "bloodPipeMs": {
+        "p50": 0.0808,
+        "p95": 0.5966,
+        "maximum": 2.5028
+      },
+      "hostMs": {
+        "p50": 0.0935,
+        "p95": 0.1686,
+        "maximum": 0.685
+      },
+      "readyToPresentationMs": {
+        "p50": 32.8799,
+        "p95": 33.0074,
+        "maximum": 33.104
+      },
+      "compositorMs": {
+        "p50": 32.6396,
+        "p95": 32.8521,
+        "maximum": 32.9063
+      },
+      "phaseToPresentationMs": {
+        "p50": 32.8715,
+        "p95": 33.0012,
+        "maximum": 33.0959
+      },
+      "intervalsMs": {
+        "p50": 33.361,
+        "p95": 33.417,
+        "maximum": 33.535
+      },
+      "feedbackPerSecond": 29.98
+    },
+    {
+      "repeat": 1,
+      "mode": "callback",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 2018.33,
+      "windowPresentedPerSecond": 59.46,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0044,
+        "p95": 0.0086,
+        "maximum": 0.015
+      },
+      "bloodPipeMs": {
+        "p50": 0.0687,
+        "p95": 0.2559,
+        "maximum": 1.5261
+      },
+      "hostMs": {
+        "p50": 0.0915,
+        "p95": 0.1469,
+        "maximum": 0.361
+      },
+      "readyToPresentationMs": {
+        "p50": 32.9014,
+        "p95": 33.0358,
+        "maximum": 35.4755
+      },
+      "compositorMs": {
+        "p50": 32.7364,
+        "p95": 32.8795,
+        "maximum": 35.3165
+      },
+      "phaseToPresentationMs": {
+        "p50": 32.897,
+        "p95": 33.0323,
+        "maximum": 35.4714
+      },
+      "intervalsMs": {
+        "p50": 16.68,
+        "p95": 16.855,
+        "maximum": 19.157
+      },
+      "feedbackPerSecond": 59.95
+    },
+    {
+      "repeat": 1,
+      "mode": "late",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 120,
+      "nonzeroSequences": 0,
+      "windowMs": 2018.857,
+      "windowPresentedPerSecond": 59.44,
+      "requestedWaitMs": {
+        "p50": 8.3401,
+        "p95": 8.3401,
+        "maximum": 8.3401
+      },
+      "actualWaitMs": {
+        "p50": 8.4064,
+        "p95": 8.9147,
+        "maximum": 11.8869
+      },
+      "bloodPipeMs": {
+        "p50": 0.0718,
+        "p95": 0.1539,
+        "maximum": 1.3185
+      },
+      "hostMs": {
+        "p50": 0.0948,
+        "p95": 0.1611,
+        "maximum": 0.988
+      },
+      "readyToPresentationMs": {
+        "p50": 32.8889,
+        "p95": 33.0088,
+        "maximum": 33.4323
+      },
+      "compositorMs": {
+        "p50": 24.2982,
+        "p95": 24.4564,
+        "maximum": 24.7764
+      },
+      "phaseToPresentationMs": {
+        "p50": 24.4811,
+        "p95": 24.6063,
+        "maximum": 24.9294
+      },
+      "intervalsMs": {
+        "p50": 16.681,
+        "p95": 16.747,
+        "maximum": 17.205
+      },
+      "feedbackPerSecond": 59.94
+    },
+    {
+      "repeat": 2,
+      "mode": "callback",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 841.577,
+      "windowPresentedPerSecond": 142.59,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0034,
+        "p95": 0.0037,
+        "maximum": 0.0821
+      },
+      "bloodPipeMs": {
+        "p50": 0.0574,
+        "p95": 0.1144,
+        "maximum": 0.6855
+      },
+      "hostMs": {
+        "p50": 0.0854,
+        "p95": 0.1337,
+        "maximum": 0.9083
+      },
+      "readyToPresentationMs": {
+        "p50": 13.5099,
+        "p95": 13.5899,
+        "maximum": 14.3333
+      },
+      "compositorMs": {
+        "p50": 13.3594,
+        "p95": 13.4381,
+        "maximum": 14.184
+      },
+      "phaseToPresentationMs": {
+        "p50": 13.5064,
+        "p95": 13.5868,
+        "maximum": 14.3296
+      },
+      "intervalsMs": {
+        "p50": 6.955,
+        "p95": 7.027,
+        "maximum": 7.797
+      },
+      "feedbackPerSecond": 143.78
+    },
+    {
+      "repeat": 2,
+      "mode": "late",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 120,
+      "nonzeroSequences": 0,
+      "windowMs": 841.449,
+      "windowPresentedPerSecond": 142.61,
+      "requestedWaitMs": {
+        "p50": 3.4728,
+        "p95": 3.4728,
+        "maximum": 3.4728
+      },
+      "actualWaitMs": {
+        "p50": 3.5351,
+        "p95": 4.0668,
+        "maximum": 4.8298
+      },
+      "bloodPipeMs": {
+        "p50": 0.056,
+        "p95": 0.0714,
+        "maximum": 0.1198
+      },
+      "hostMs": {
+        "p50": 0.0853,
+        "p95": 0.1304,
+        "maximum": 1.3247
+      },
+      "readyToPresentationMs": {
+        "p50": 13.5228,
+        "p95": 13.5625,
+        "maximum": 14.4101
+      },
+      "compositorMs": {
+        "p50": 9.8347,
+        "p95": 9.8875,
+        "maximum": 10.7169
+      },
+      "phaseToPresentationMs": {
+        "p50": 9.9844,
+        "p95": 10.0291,
+        "maximum": 10.8752
+      },
+      "intervalsMs": {
+        "p50": 6.955,
+        "p95": 6.974,
+        "maximum": 7.852
+      },
+      "feedbackPerSecond": 143.8
+    },
+    {
+      "repeat": 2,
+      "mode": "serial",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 1676.055,
+      "windowPresentedPerSecond": 71.6,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0038,
+        "p95": 0.0069,
+        "maximum": 0.0088
+      },
+      "bloodPipeMs": {
+        "p50": 0.0643,
+        "p95": 0.1074,
+        "maximum": 0.7149
+      },
+      "hostMs": {
+        "p50": 0.0858,
+        "p95": 0.1279,
+        "maximum": 1.0959
+      },
+      "readyToPresentationMs": {
+        "p50": 13.5188,
+        "p95": 13.5916,
+        "maximum": 19.8871
+      },
+      "compositorMs": {
+        "p50": 13.3553,
+        "p95": 13.4478,
+        "maximum": 19.6921
+      },
+      "phaseToPresentationMs": {
+        "p50": 13.5156,
+        "p95": 13.5883,
+        "maximum": 19.8805
+      },
+      "intervalsMs": {
+        "p50": 13.91,
+        "p95": 14.077,
+        "maximum": 20.301
+      },
+      "feedbackPerSecond": 71.59
+    },
+    {
+      "repeat": 2,
+      "mode": "callback",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 2018.238,
+      "windowPresentedPerSecond": 59.46,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0038,
+        "p95": 0.0054,
+        "maximum": 0.0063
+      },
+      "bloodPipeMs": {
+        "p50": 0.0608,
+        "p95": 0.0849,
+        "maximum": 0.6743
+      },
+      "hostMs": {
+        "p50": 0.0889,
+        "p95": 0.1408,
+        "maximum": 0.5173
+      },
+      "readyToPresentationMs": {
+        "p50": 32.9288,
+        "p95": 33.0228,
+        "maximum": 33.4802
+      },
+      "compositorMs": {
+        "p50": 32.7693,
+        "p95": 32.887,
+        "maximum": 33.1975
+      },
+      "phaseToPresentationMs": {
+        "p50": 32.9243,
+        "p95": 33.0194,
+        "maximum": 33.4766
+      },
+      "intervalsMs": {
+        "p50": 16.68,
+        "p95": 16.768,
+        "maximum": 17.208
+      },
+      "feedbackPerSecond": 59.95
+    },
+    {
+      "repeat": 2,
+      "mode": "late",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 120,
+      "nonzeroSequences": 0,
+      "windowMs": 2018.323,
+      "windowPresentedPerSecond": 59.46,
+      "requestedWaitMs": {
+        "p50": 8.3401,
+        "p95": 8.3401,
+        "maximum": 8.3401
+      },
+      "actualWaitMs": {
+        "p50": 8.404,
+        "p95": 8.8447,
+        "maximum": 10.4995
+      },
+      "bloodPipeMs": {
+        "p50": 0.0656,
+        "p95": 0.1097,
+        "maximum": 3.5951
+      },
+      "hostMs": {
+        "p50": 0.0914,
+        "p95": 0.1472,
+        "maximum": 0.6557
+      },
+      "readyToPresentationMs": {
+        "p50": 32.9223,
+        "p95": 33.1265,
+        "maximum": 35.5122
+      },
+      "compositorMs": {
+        "p50": 24.3413,
+        "p95": 24.5093,
+        "maximum": 26.9904
+      },
+      "phaseToPresentationMs": {
+        "p50": 24.5068,
+        "p95": 24.6562,
+        "maximum": 27.1522
+      },
+      "intervalsMs": {
+        "p50": 16.681,
+        "p95": 17.143,
+        "maximum": 19.253
+      },
+      "feedbackPerSecond": 59.95
+    },
+    {
+      "repeat": 2,
+      "mode": "serial",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 4003.107,
+      "windowPresentedPerSecond": 29.98,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0043,
+        "p95": 0.0071,
+        "maximum": 0.0147
+      },
+      "bloodPipeMs": {
+        "p50": 0.0636,
+        "p95": 0.0858,
+        "maximum": 0.1026
+      },
+      "hostMs": {
+        "p50": 0.0846,
+        "p95": 0.0997,
+        "maximum": 0.1233
+      },
+      "readyToPresentationMs": {
+        "p50": 32.9782,
+        "p95": 33.0684,
+        "maximum": 33.1161
+      },
+      "compositorMs": {
+        "p50": 32.8287,
+        "p95": 32.9438,
+        "maximum": 32.9679
+      },
+      "phaseToPresentationMs": {
+        "p50": 32.9738,
+        "p95": 33.064,
+        "maximum": 33.1113
+      },
+      "intervalsMs": {
+        "p50": 33.361,
+        "p95": 33.414,
+        "maximum": 33.497
+      },
+      "feedbackPerSecond": 29.98
+    },
+    {
+      "repeat": 3,
+      "mode": "late",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 120,
+      "nonzeroSequences": 0,
+      "windowMs": 841.516,
+      "windowPresentedPerSecond": 142.6,
+      "requestedWaitMs": {
+        "p50": 3.4728,
+        "p95": 3.4728,
+        "maximum": 3.4728
+      },
+      "actualWaitMs": {
+        "p50": 3.5325,
+        "p95": 3.54,
+        "maximum": 3.55
+      },
+      "bloodPipeMs": {
+        "p50": 0.0463,
+        "p95": 0.0684,
+        "maximum": 0.0753
+      },
+      "hostMs": {
+        "p50": 0.0755,
+        "p95": 0.0937,
+        "maximum": 0.1289
+      },
+      "readyToPresentationMs": {
+        "p50": 13.5828,
+        "p95": 13.6409,
+        "maximum": 13.6644
+      },
+      "compositorMs": {
+        "p50": 9.9241,
+        "p95": 9.998,
+        "maximum": 10.047
+      },
+      "phaseToPresentationMs": {
+        "p50": 10.0504,
+        "p95": 10.111,
+        "maximum": 10.1477
+      },
+      "intervalsMs": {
+        "p50": 6.955,
+        "p95": 6.979,
+        "maximum": 7.042
+      },
+      "feedbackPerSecond": 143.79
+    },
+    {
+      "repeat": 3,
+      "mode": "serial",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 1669.113,
+      "windowPresentedPerSecond": 71.89,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0033,
+        "p95": 0.0062,
+        "maximum": 0.0097
+      },
+      "bloodPipeMs": {
+        "p50": 0.0485,
+        "p95": 0.0728,
+        "maximum": 0.1775
+      },
+      "hostMs": {
+        "p50": 0.0692,
+        "p95": 0.094,
+        "maximum": 0.1193
+      },
+      "readyToPresentationMs": {
+        "p50": 13.581,
+        "p95": 13.6536,
+        "maximum": 13.8284
+      },
+      "compositorMs": {
+        "p50": 13.4551,
+        "p95": 13.5482,
+        "maximum": 13.7187
+      },
+      "phaseToPresentationMs": {
+        "p50": 13.5765,
+        "p95": 13.6509,
+        "maximum": 13.8249
+      },
+      "intervalsMs": {
+        "p50": 13.909,
+        "p95": 13.963,
+        "maximum": 14.104
+      },
+      "feedbackPerSecond": 71.89
+    },
+    {
+      "repeat": 3,
+      "mode": "callback",
+      "output": "DP-3",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        6945650
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 841.925,
+      "windowPresentedPerSecond": 142.53,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0042,
+        "p95": 0.0062,
+        "maximum": 0.0075
+      },
+      "bloodPipeMs": {
+        "p50": 0.0681,
+        "p95": 0.6263,
+        "maximum": 3.3551
+      },
+      "hostMs": {
+        "p50": 0.1034,
+        "p95": 0.1935,
+        "maximum": 0.5494
+      },
+      "readyToPresentationMs": {
+        "p50": 13.4621,
+        "p95": 13.6358,
+        "maximum": 14.3004
+      },
+      "compositorMs": {
+        "p50": 13.2596,
+        "p95": 13.5267,
+        "maximum": 14.1408
+      },
+      "phaseToPresentationMs": {
+        "p50": 13.4571,
+        "p95": 13.6344,
+        "maximum": 14.2966
+      },
+      "intervalsMs": {
+        "p50": 6.955,
+        "p95": 7.016,
+        "maximum": 7.81
+      },
+      "feedbackPerSecond": 143.78
+    },
+    {
+      "repeat": 3,
+      "mode": "late",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 120,
+      "nonzeroSequences": 0,
+      "windowMs": 2018.154,
+      "windowPresentedPerSecond": 59.46,
+      "requestedWaitMs": {
+        "p50": 8.3401,
+        "p95": 8.3401,
+        "maximum": 8.3401
+      },
+      "actualWaitMs": {
+        "p50": 8.4132,
+        "p95": 8.47,
+        "maximum": 10.9047
+      },
+      "bloodPipeMs": {
+        "p50": 0.078,
+        "p95": 0.1693,
+        "maximum": 0.6362
+      },
+      "hostMs": {
+        "p50": 0.1067,
+        "p95": 0.1821,
+        "maximum": 1.3675
+      },
+      "readyToPresentationMs": {
+        "p50": 32.85,
+        "p95": 32.9911,
+        "maximum": 33.1851
+      },
+      "compositorMs": {
+        "p50": 24.2296,
+        "p95": 24.4065,
+        "maximum": 24.5832
+      },
+      "phaseToPresentationMs": {
+        "p50": 24.4286,
+        "p95": 24.5795,
+        "maximum": 24.7715
+      },
+      "intervalsMs": {
+        "p50": 16.68,
+        "p95": 16.742,
+        "maximum": 16.935
+      },
+      "feedbackPerSecond": 59.95
+    },
+    {
+      "repeat": 3,
+      "mode": "serial",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 4003.486,
+      "windowPresentedPerSecond": 29.97,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0075,
+        "p95": 0.0102,
+        "maximum": 0.0149
+      },
+      "bloodPipeMs": {
+        "p50": 0.079,
+        "p95": 0.1105,
+        "maximum": 2.8353
+      },
+      "hostMs": {
+        "p50": 0.0998,
+        "p95": 0.1393,
+        "maximum": 0.4835
+      },
+      "readyToPresentationMs": {
+        "p50": 32.8633,
+        "p95": 33.0244,
+        "maximum": 33.898
+      },
+      "compositorMs": {
+        "p50": 32.6749,
+        "p95": 32.8543,
+        "maximum": 33.6417
+      },
+      "phaseToPresentationMs": {
+        "p50": 32.8554,
+        "p95": 33.0188,
+        "maximum": 33.8908
+      },
+      "intervalsMs": {
+        "p50": 33.361,
+        "p95": 33.423,
+        "maximum": 34.365
+      },
+      "feedbackPerSecond": 29.98
+    },
+    {
+      "repeat": 3,
+      "mode": "callback",
+      "output": "HDMI-A-1",
+      "warmup": 12,
+      "attempts": 120,
+      "presented": 120,
+      "discarded": 0,
+      "flags": [
+        5
+      ],
+      "refreshNs": [
+        16680288
+      ],
+      "deferred": 0,
+      "nonzeroSequences": 0,
+      "windowMs": 2018.205,
+      "windowPresentedPerSecond": 59.46,
+      "requestedWaitMs": {
+        "p50": 0.0,
+        "p95": 0.0,
+        "maximum": 0.0
+      },
+      "actualWaitMs": {
+        "p50": 0.0046,
+        "p95": 0.0077,
+        "maximum": 0.0097
+      },
+      "bloodPipeMs": {
+        "p50": 0.0637,
+        "p95": 0.0837,
+        "maximum": 0.0985
+      },
+      "hostMs": {
+        "p50": 0.0902,
+        "p95": 0.1077,
+        "maximum": 0.1443
+      },
+      "readyToPresentationMs": {
+        "p50": 32.9369,
+        "p95": 33.067,
+        "maximum": 33.1629
+      },
+      "compositorMs": {
+        "p50": 32.7726,
+        "p95": 32.9504,
+        "maximum": 33.0481
+      },
+      "phaseToPresentationMs": {
+        "p50": 32.9329,
+        "p95": 33.0642,
+        "maximum": 33.1599
+      },
+      "intervalsMs": {
+        "p50": 16.68,
+        "p95": 16.733,
+        "maximum": 16.818
+      },
+      "feedbackPerSecond": 59.95
+    }
+  ]
+}

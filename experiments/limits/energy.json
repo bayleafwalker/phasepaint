@@ -1,0 +1,330 @@
+{
+  "device": "NVIDIA GeForce RTX 3090",
+  "driver": "620.85.02",
+  "engine": "blood",
+  "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+  "size": [
+    3440,
+    1440
+  ],
+  "browser": "159.0.8154.107",
+  "virtualHz": 144,
+  "settleMs": 1500,
+  "retries": [],
+  "blocks": [
+    {
+      "order": "pmd",
+      "paused": {
+        "reads": 262,
+        "changes": 35,
+        "maxPollGapMs": 20.049,
+        "startOffsetMs": 22.162,
+        "endOffsetMs": 80.103,
+        "milliseconds": 3398.371,
+        "millijoules": 143077,
+        "watts": 42.102,
+        "windowMs": 3500.637,
+        "submissions": 0,
+        "perSecond": 0
+      },
+      "moving": {
+        "reads": 263,
+        "changes": 34,
+        "maxPollGapMs": 18.239,
+        "startOffsetMs": 107.977,
+        "endOffsetMs": 100.828,
+        "milliseconds": 3292.37,
+        "millijoules": 169238,
+        "watts": 51.403,
+        "windowMs": 3501.175,
+        "submissions": 504,
+        "perSecond": 143.952
+      },
+      "dense": {
+        "reads": 260,
+        "changes": 35,
+        "maxPollGapMs": 25.62,
+        "startOffsetMs": 69.744,
+        "endOffsetMs": 40.038,
+        "milliseconds": 3390.53,
+        "millijoules": 387191,
+        "watts": 114.198,
+        "windowMs": 3500.312,
+        "submissions": 498,
+        "perSecond": 142.273
+      }
+    },
+    {
+      "order": "dmp",
+      "dense": {
+        "reads": 261,
+        "changes": 35,
+        "maxPollGapMs": 24.462,
+        "startOffsetMs": 29.666,
+        "endOffsetMs": 83.996,
+        "milliseconds": 3387.92,
+        "millijoules": 371251,
+        "watts": 109.581,
+        "windowMs": 3501.582,
+        "submissions": 497,
+        "perSecond": 141.936
+      },
+      "moving": {
+        "reads": 259,
+        "changes": 35,
+        "maxPollGapMs": 28.547,
+        "startOffsetMs": 25.758,
+        "endOffsetMs": 81.298,
+        "milliseconds": 3398.737,
+        "millijoules": 178554,
+        "watts": 52.535,
+        "windowMs": 3505.793,
+        "submissions": 501,
+        "perSecond": 142.906
+      },
+      "paused": {
+        "reads": 254,
+        "changes": 35,
+        "maxPollGapMs": 32.862,
+        "startOffsetMs": 88.283,
+        "endOffsetMs": 20.023,
+        "milliseconds": 3392.05,
+        "millijoules": 142270,
+        "watts": 41.942,
+        "windowMs": 3500.357,
+        "submissions": 0,
+        "perSecond": 0
+      }
+    },
+    {
+      "order": "mdp",
+      "moving": {
+        "reads": 259,
+        "changes": 35,
+        "maxPollGapMs": 24.442,
+        "startOffsetMs": 41.996,
+        "endOffsetMs": 55.879,
+        "milliseconds": 3403.146,
+        "millijoules": 169141,
+        "watts": 49.701,
+        "windowMs": 3501.021,
+        "submissions": 496,
+        "perSecond": 141.673
+      },
+      "dense": {
+        "reads": 262,
+        "changes": 34,
+        "maxPollGapMs": 19.419,
+        "startOffsetMs": 102.292,
+        "endOffsetMs": 104.652,
+        "milliseconds": 3294.016,
+        "millijoules": 365422,
+        "watts": 110.935,
+        "windowMs": 3500.961,
+        "submissions": 504,
+        "perSecond": 143.96
+      },
+      "paused": {
+        "reads": 256,
+        "changes": 35,
+        "maxPollGapMs": 36.706,
+        "startOffsetMs": 75.77,
+        "endOffsetMs": 23.65,
+        "milliseconds": 3400.713,
+        "millijoules": 146421,
+        "watts": 43.056,
+        "windowMs": 3500.134,
+        "submissions": 0,
+        "perSecond": 0
+      }
+    },
+    {
+      "order": "pdm",
+      "paused": {
+        "reads": 262,
+        "changes": 35,
+        "maxPollGapMs": 22.182,
+        "startOffsetMs": 70.625,
+        "endOffsetMs": 29.78,
+        "milliseconds": 3400.202,
+        "millijoules": 137120,
+        "watts": 40.327,
+        "windowMs": 3500.607,
+        "submissions": 0,
+        "perSecond": 0
+      },
+      "dense": {
+        "reads": 252,
+        "changes": 35,
+        "maxPollGapMs": 29.057,
+        "startOffsetMs": 48.766,
+        "endOffsetMs": 40.836,
+        "milliseconds": 3411.199,
+        "millijoules": 408558,
+        "watts": 119.77,
+        "windowMs": 3500.8,
+        "submissions": 493,
+        "perSecond": 140.825
+      },
+      "moving": {
+        "reads": 251,
+        "changes": 35,
+        "maxPollGapMs": 34.009,
+        "startOffsetMs": 95.866,
+        "endOffsetMs": 14.679,
+        "milliseconds": 3389.892,
+        "millijoules": 181593,
+        "watts": 53.569,
+        "windowMs": 3500.436,
+        "submissions": 493,
+        "perSecond": 140.84
+      }
+    },
+    {
+      "order": "dpm",
+      "dense": {
+        "reads": 244,
+        "changes": 35,
+        "maxPollGapMs": 43.518,
+        "startOffsetMs": 63.301,
+        "endOffsetMs": 56.227,
+        "milliseconds": 3386.808,
+        "millijoules": 419496,
+        "watts": 123.862,
+        "windowMs": 3506.337,
+        "submissions": 486,
+        "perSecond": 138.606
+      },
+      "paused": {
+        "reads": 252,
+        "changes": 35,
+        "maxPollGapMs": 28.707,
+        "startOffsetMs": 35.431,
+        "endOffsetMs": 69.294,
+        "milliseconds": 3397.633,
+        "millijoules": 141881,
+        "watts": 41.759,
+        "windowMs": 3502.358,
+        "submissions": 0,
+        "perSecond": 0
+      },
+      "moving": {
+        "reads": 229,
+        "changes": 34,
+        "maxPollGapMs": 36.571,
+        "startOffsetMs": 92.302,
+        "endOffsetMs": 103.098,
+        "milliseconds": 3306.369,
+        "millijoules": 189581,
+        "watts": 57.338,
+        "windowMs": 3501.768,
+        "submissions": 464,
+        "perSecond": 132.504
+      }
+    },
+    {
+      "order": "mpd",
+      "moving": {
+        "reads": 258,
+        "changes": 34,
+        "maxPollGapMs": 24.92,
+        "startOffsetMs": 122.386,
+        "endOffsetMs": 82.357,
+        "milliseconds": 3295.581,
+        "millijoules": 169042,
+        "watts": 51.294,
+        "windowMs": 3500.324,
+        "submissions": 500,
+        "perSecond": 142.844
+      },
+      "paused": {
+        "reads": 263,
+        "changes": 35,
+        "maxPollGapMs": 18.166,
+        "startOffsetMs": 91.889,
+        "endOffsetMs": 8.425,
+        "milliseconds": 3399.174,
+        "millijoules": 145413,
+        "watts": 42.779,
+        "windowMs": 3499.488,
+        "submissions": 0,
+        "perSecond": 0
+      },
+      "dense": {
+        "reads": 261,
+        "changes": 35,
+        "maxPollGapMs": 25.897,
+        "startOffsetMs": 79.202,
+        "endOffsetMs": 21.981,
+        "milliseconds": 3398.955,
+        "millijoules": 385946,
+        "watts": 113.548,
+        "windowMs": 3500.138,
+        "submissions": 504,
+        "perSecond": 143.994
+      }
+    }
+  ],
+  "summary": {
+    "paused": {
+      "watts": {
+        "mean": 41.994,
+        "sd": 0.958,
+        "min": 40.327,
+        "max": 43.056
+      },
+      "submissionsPerSecond": {
+        "mean": 0,
+        "sd": 0,
+        "min": 0,
+        "max": 0
+      }
+    },
+    "moving": {
+      "watts": {
+        "mean": 52.64,
+        "sd": 2.643,
+        "min": 49.701,
+        "max": 57.338
+      },
+      "submissionsPerSecond": {
+        "mean": 140.787,
+        "sd": 4.198,
+        "min": 132.504,
+        "max": 143.952
+      },
+      "abovePausedWatts": {
+        "mean": 10.646,
+        "sd": 3.269,
+        "min": 6.645,
+        "max": 15.579
+      }
+    },
+    "dense": {
+      "watts": {
+        "mean": 115.316,
+        "sd": 5.465,
+        "min": 109.581,
+        "max": 123.862
+      },
+      "submissionsPerSecond": {
+        "mean": 141.932,
+        "sd": 2.038,
+        "min": 138.606,
+        "max": 143.994
+      },
+      "abovePausedWatts": {
+        "mean": 73.322,
+        "sd": 6.075,
+        "min": 67.639,
+        "max": 82.103
+      },
+      "aboveMovingWatts": {
+        "mean": 62.676,
+        "sd": 3.499,
+        "min": 57.046,
+        "max": 66.524
+      }
+    }
+  }
+}

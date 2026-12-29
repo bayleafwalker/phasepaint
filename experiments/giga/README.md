@@ -34,7 +34,7 @@ Runs can increase power draw and fan speed. They end after ten seconds, on an as
 
 Stats samples CPU submission time including palette preparation and texture upload calls. The ink and upload figures are portions of that time. GPU draw is the latest asynchronous WebGL elapsed query around the passes or cached copy. Disjoint samples are discarded. The viewer reports an unavailable timer explicitly and never reads pixels for live timing. Input latency runs from the latest camera handler to submission. Merged counts superseded camera requests over the session. Load runs from the latest open attempt to its first submission.
 
-While playing, each half-second sample reports submitted frames per second and median and p95 animation callback intervals. Long intervals accumulate since starting the sample session against a fixed 144 Hz target, even on a 60 Hz host. These are browser callbacks. Presentation timestamps, actual missed display frames and power remain unknown. While paused the figures describe one submission. RGBA storage counts the drawing buffer and optional cache, excluding browser and driver overhead.
+While playing, each half-second sample reports submitted frames per second and median and p95 animation callback intervals. Long intervals accumulate since starting the sample session against a fixed 144 Hz target, even on a 60 Hz host. These are browser callbacks. Live Stats cannot observe presentation timestamps, actual missed display frames or power. The [energy comparison](../limits/README.md#whole-board-energy-during-playback) measures the whole GPU separately. While paused the figures describe one submission. RGBA storage counts the drawing buffer and optional cache, excluding browser and driver overhead.
 
 ### Representation
 
