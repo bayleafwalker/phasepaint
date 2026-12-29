@@ -61,3 +61,15 @@ Single local Node/Wasm runs, milliseconds for drawing into the borrowed RGBA sur
 | 24 distant seeks | 74.53 | 77.01 | 77.18 |
 
 Device power, actual refresh, long-session memory and independent artistic review remain open. The next authoring work is to expose the fracture and reflected-light fields as editable relationships across subjects, and to review the last flame contours where the compressed envelope is shallow.
+
+## Continuous offline playback
+
+The wall-clock check runs in a local headless Chromium context with unmodified animation timing. It serves the compiled site from the output directory, takes the context offline after startup and checks a full canvas digest against a fresh native process at the observed sample once a minute. It also tracks foreground visibility, new requests, sample drift and Canvas submissions. Start with a new output directory or retain the previous log before redirecting.
+
+```sh
+node studio/ember/evening/soak.mjs "$D" "$OUT" > "$OUT/soak.ndjson"
+node studio/ember/evening/audit.mjs "$OUT"
+node --test studio/ember/evening/audit.test.mjs
+```
+
+During a run use `node studio/ember/evening/audit.mjs "$OUT" --partial` for progress. The full audit requires all 181 observations, the final Replay state and the completion record. It rechecks the identities of the loaded files. A process exit or a partial log supplies no completion evidence. The log contains JS heap samples, which omit browser and GPU allocations. The longest gap includes the one-second cadence of the coals and readback overhead. The check cannot measure physical display refresh or energy.
