@@ -84,13 +84,13 @@ export async function hearth(wasm,wire,compressed,readPlate,owners){
   let enabled=false,lastSample=-1,lastSparks=-1,damage=null
   let previous=-1,current=bed,pending=next,rows=0,grade=-1
   let drop=100,ember=100,glow=100
-  function fill(destination,seconds,start,finish,x0=0,x1=960){
+  function fill(destination,seconds,start,finish,x0=0,x1=960,y0=0,y1=540){
     // A single field suffices. It belongs to the staging pass until
     // every band has been consumed or a different request replaces it.
     if(enabled&&start===0&&!e.hearth_light(fuel,map,owner,cells,local.byteOffset,9,
-        field,cells,scratch,cells,seconds,drop,ember,glow))throw Error('Reflection failed')
+        field,cells,scratch,cells,seconds,drop,ember,glow,BigInt(x0),BigInt(x1),BigInt(y0),BigInt(y1)))throw Error('Reflection failed')
     if(!e.hearth_band(base,area,fuel,map,destination,area,seconds,start,finish,drop,ember,glow,
-        ids?owner:0,ids?cells:0,local.byteOffset,enabled?9:0,ids?field:0,ids?cells:0,BigInt(x0),BigInt(x1)))
+        ids?owner:0,ids?cells:0,local.byteOffset,enabled?9:0,ids?field:0,ids?cells:0,BigInt(x0),BigInt(x1),BigInt(y0),BigInt(y1)))
       throw Error('Lighting failed')
   }
   function validate(sample,controls){
@@ -151,10 +151,10 @@ export async function hearth(wasm,wire,compressed,readPlate,owners){
       }
       damage=null
       if(key!==grade||active!==enabled||x1){
-        // Recompute the full height of each affected column. A piece from
+        // Clip destinations only. A piece from
         // above the box can still land in it. Only submit the clipped box.
         if(x1&&key===grade&&enabled&&seconds===previous){
-          fill(current,seconds,0,4320,x0,x1)
+          fill(current,seconds,0,4320,x0,x1,y0,y1)
           if(lastSample===sample&&lastSparks===state.sparks)
             damage=Object.freeze([x0*4,y0*4,(x1-x0)*4,(y1-y0)*4])
         }else previous=-1
@@ -170,14 +170,23 @@ export async function hearth(wasm,wire,compressed,readPlate,owners){
         }else fill(current,seconds,0,4320)
         rows=0
         previous=seconds
-      }else if(state.age===null&&seconds<6600&&rows<4320){
+      }else if(!damage&&state.age===null&&seconds<6600&&rows<4320){
         fill(pending,seconds+1,rows,rows+180)
         rows+=180
       }
       const offset=(current-bed)/4
-      store.copyWithin(area,offset,offset+area)
+      if(damage){
+        for(let y=y0*4;y<y1*4;y++){
+          const left=y*3840+x0*4
+          store.copyWithin(area+left,offset+left,offset+y*3840+x1*4)
+        }
+      }else{
+        x0=0;x1=960;y0=0;y1=540
+        store.copyWithin(area,offset,offset+area)
+      }
       if(seconds<6600)for(const [i,args] of plates.entries()){
-        if(!e.hearth_flame(...args,frame,area,i,BigInt(sample),seconds,state.sparks))throw Error('Flame failed')
+        if(!e.hearth_flame(...args,frame,area,i,BigInt(sample),seconds,state.sparks,
+            BigInt(x0),BigInt(x1),BigInt(y0),BigInt(y1)))throw Error('Flame failed')
       }
       lastSample=sample;lastSparks=state.sparks
       return pixels

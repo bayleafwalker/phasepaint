@@ -51,7 +51,7 @@ int main(int argc,char **argv){
     if(!hearth_request((const uint8_t *)argv[3],strlen(argv[3]),sum,request,local?15:6))return 2;
     unsigned sample=request[0],age=request[1]==10801?sample/60:request[1];
     unsigned drop=request[2],ember=request[3],glow=request[4],sparks=request[5];
-    if(local&&!hearth_light(fuel+132,MAP,owners+8,CELLS,request+6,9,light,CELLS,scratch,CELLS,age,drop,ember,glow))return 2;
+    if(local&&!hearth_light(fuel+132,MAP,owners+8,CELLS,request+6,9,light,CELLS,scratch,CELLS,age,drop,ember,glow,0,960,0,540))return 2;
     if(argc==5)return fwrite(light,sizeof light,1,stdout)!=1||fflush(stdout);
     uint32_t *data[9];
     uint64_t table[9][129]={0};
@@ -67,9 +67,9 @@ int main(int argc,char **argv){
         if(!program_index(data[i],bytes/4,table[i],129)||checksum(data[i],bytes)!=d[5+3*i]||
            !hearth_plate(data[i],bytes/4,table[i],129,base,N,i))return 2;
     }
-    if(!hearth_band(base,N,fuel+132,MAP,frame,N,age,0,4320,drop,ember,glow,owners+8,CELLS,request+6,local?9:0,light,CELLS,0,960))return 2;
+    if(!hearth_band(base,N,fuel+132,MAP,frame,N,age,0,4320,drop,ember,glow,owners+8,CELLS,request+6,local?9:0,light,CELLS,0,960,0,540))return 2;
     for(unsigned i=0;i<9;i++){
-        if(!hearth_flame(data[i],d[4+3*i]/4,table[i],129,frame,N,i,sample,age,sparks))return 2;
+        if(!hearth_flame(data[i],d[4+3*i]/4,table[i],129,frame,N,i,sample,age,sparks,0,960,0,540))return 2;
         free(data[i]);
     }
     return fwrite(frame,sizeof frame,1,stdout)!=1||fflush(stdout);

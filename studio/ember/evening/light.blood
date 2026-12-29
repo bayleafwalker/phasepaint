@@ -1,8 +1,8 @@
 // Quarter-resolution incident light. Blur with zero beyond the picture,
 // keeping integer precision and exactly 32 cells of support in each axis.
-priv fn hearth_blur(src: [u32], mut dst: [u32], count: u64, length: u64, step: u64, pitch: u64) {
+priv fn hearth_blur(src: [u32], mut dst: [u32], count: u64, length: u64, step: u64, pitch: u64, origin: u64) {
     for row in 0..count {
-        let start=row*pitch
+        let start=origin+row*pitch
         let total=0u32
         for k in 0u64..16 { total+=src[start+k*step] }
         for k in 0..length {
@@ -24,15 +24,25 @@ priv fn hearth_fall(fuel: [u8], at: u64, seconds: u32, master: u32, local_drop: 
 // An unlit fragment occludes an emitter. Resolve contacts before spreading
 // any light, using the same back-to-front order as the material pass.
 @export("hearth_light")
-pub fn hearth_light(fuel: [u8], owner: [u8], logs: [u32], mut field: [u32], mut tmp: [u32], seconds: u32, drop: u32, ember: u32, glow: u32) -> u32 {
-    if fuel.len()!=2073600 || owner.len()!=518400 || logs.len()!=9 ||
+pub fn hearth_light(fuel: [u8], owner: [u8], logs: [u32], mut field: [u32], mut tmp: [u32], seconds: u32, drop: u32, ember: u32, glow: u32, x0: u64, x1: u64, y0: u64, y1: u64) -> u32 {
+    if x0>=x1 || x1>960 || y0>=y1 || y1>540 ||
+       fuel.len()!=2073600 || owner.len()!=518400 || logs.len()!=9 ||
        field.len()!=518400 || tmp.len()!=518400 || seconds>10800 ||
        drop>100 || ember>100 || glow>100 { return 0 }
     for i in 0u64..9 { if logs[i]>100 { return 0 } }
-    for i in 0u64..518400 { field[i]=0 }
-    for row in 0u64..540 {
-        let y=539-row
-        for x in 0u64..960 {
+    // Evaluate the source plus two blur radii. Values outside the
+    // requested output are scratch and need not survive this pass.
+    let l=if x0>32 { x0-32 } else { 0u64 }
+    let r=if x1<928 { x1+32 } else { 960u64 }
+    let t=if y0>32 { y0-32 } else { 0u64 }
+    let b=if y1<508 { y1+32 } else { 540u64 }
+    let first=if t>255 { t-255 } else { 0u64 }
+    for y in t..b {
+        for x in l..r { field[y*960+x]=0 }
+    }
+    for row in first..b {
+        let y=b-1-(row-first)
+        for x in l..r {
             let at=y*960+x
             let id=owner[at].to_u64()
             if id>3 || (id!=0)!=(fuel[at+1036800]!=0) { return 0 }
@@ -50,12 +60,13 @@ pub fn hearth_light(fuel: [u8], owner: [u8], logs: [u32], mut field: [u32], mut 
             }
             let offset=hearth_fall(fuel,at,seconds,drop,local_drop)
             let dest=y+(offset+2)/4
-            if dest<540 { field[dest*960+x]=intensity }
+            if dest>=t && dest<b { field[dest*960+x]=intensity }
         }
     }
+    let origin=t*960+l
     for round in 0u64..2 {
-        hearth_blur(field,mut tmp,540,960,1,960)
-        hearth_blur(tmp,mut field,960,540,960,1)
+        hearth_blur(field,mut tmp,b-t,r-l,1,960,origin)
+        hearth_blur(tmp,mut field,r-l,b-t,960,1,origin)
     }
     1
 }

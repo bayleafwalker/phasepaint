@@ -40,9 +40,9 @@ pub fn hearth_plate(data: [u32], table: [u64], mut base: [u32], tile: u32) -> u3
 // then from bottom to top for the falling timber. Each slice must
 // continue the previous one in the same private staging buffer.
 @export("hearth_band")
-pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start: u32, finish: u32, drop_percent: u32, ember_percent: u32, glow_percent: u32, owner: [u8], logs: [u32], field: [u32], x0: u64, x1: u64) -> u32 {
+pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start: u32, finish: u32, drop_percent: u32, ember_percent: u32, glow_percent: u32, owner: [u8], logs: [u32], field: [u32], x0: u64, x1: u64, y0: u64, y1: u64) -> u32 {
     if base.len()!=PIXELS || bed.len()!=PIXELS || fuel.len()!=2073600 || seconds>10800 ||
-        x0>=x1 || x1>960 || start>=finish || finish>4320 || drop_percent>100 || ember_percent>100 || glow_percent>100 { return 0 }
+        x0>=x1 || x1>960 || y0>=y1 || y1>540 || start>=finish || finish>4320 || drop_percent>100 || ember_percent>100 || glow_percent>100 { return 0 }
     let local_light=logs.len()!=0
     if local_light {
         if owner.len()!=518400 || logs.len()!=9 || field.len()!=518400 { return 0 }
@@ -52,11 +52,14 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
     let grey=0xff0f0b0bu32
     let cooling=if seconds<5700 { 256u32 } else { (10800-seconds)*256/5100 }
     let heat=cooling*glow_percent/100
-    let wall_end=if finish<2160 { finish.to_u64() } else { 2160u64 }
+    let top=y0*4
+    let bottom=y1*4
+    let wall_start=if start.to_u64()>top { start.to_u64() } else { top }
+    let wall_end=if finish.to_u64()<bottom { finish.to_u64() } else { bottom }
     // Adjacent source pixels share one bounce sample. Clip both sides
     // of a map row so an interrupted band never writes a future row.
-    for block in (start.to_u64()/4)..((wall_end+3)/4) {
-        let first=if block*4<start.to_u64() { start.to_u64() } else { block*4 }
+    for block in (wall_start/4)..((wall_end+3)/4) {
+        let first=if block*4<wall_start { wall_start } else { block*4 }
         let last=if block*4+4>wall_end { wall_end } else { block*4+4 }
         for col in x0..x1 {
             let at=block*960+col
@@ -77,6 +80,9 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
     for row in low..finish.to_u64() {
         let reverse=row-2160
         let y=2159u64-reverse
+        // A piece above the edit can land inside it. A piece below
+        // cannot rise into it. Never write the source outside the box.
+        if y>=bottom || y+1020<top { continue }
         for col in x0..x1 {
             let at=(y/4)*960+col
             let life=fuel[at].to_u32()*48
@@ -92,9 +98,10 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
                 }
             }
             let offset=hearth_fall(fuel,at,seconds,drop_percent,local_drop)
+            if y+offset<top { continue }
             let level=ember_percent*local_ember*256/10000
             let bounce=0u32
-            if local_light && y+offset<2160 { bounce=field[((y+offset)/4)*960+col]/4 }
+            if local_light && y+offset<bottom { bounce=field[((y+offset)/4)*960+col]/4 }
             let breath=(seconds+life/48)%13
             let pulse=if breath<7 { breath } else { 13-breath }
             let left=y*3840+col*4
@@ -112,10 +119,12 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
                     else { fade_ink(core,ash,(seconds-life)*256/1800) }
                 if bounce>0 { lit=fade_ink(lit,0xff376fc8u32,bounce) }
                 if offset>0 {
-                    let wall_light=fuel[at+1555200].to_u32()*heat/256
-                    if local_light { wall_light+=field[at]/2 }
-                    bed[p]=fade_ink(grey,0xff263773u32,wall_light)
-                    if y+offset<2160 { bed[p+offset*3840]=lit }
+                    if y>=top {
+                        let wall_light=fuel[at+1555200].to_u32()*heat/256
+                        if local_light { wall_light+=field[at]/2 }
+                        bed[p]=fade_ink(grey,0xff263773u32,wall_light)
+                    }
+                    if y+offset<bottom { bed[p+offset*3840]=lit }
                 } else { bed[p]=lit }
             }
         }
@@ -124,11 +133,13 @@ pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start:
 }
 
 @export("hearth_flame")
-pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32, time: u64, seconds: u32, spark_percent: u32) -> u32 {
+pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32, time: u64, seconds: u32, spark_percent: u32, x0: u64, x1: u64, y0: u64, y1: u64) -> u32 {
+    if x0>=x1 || x1>960 || y0>=y1 || y1>540 { return 0 }
     if pixels.len()!=PIXELS || tile>=9 || table.len()!=TABLE || data.len()<23 ||
        data[1]!=1280 || data[2]!=720 || data[4]!=5 || spark_percent>100 || seconds>10800 { return 0 }
     let _=life_choose(data,mut table,time,data[0..0],false)
     let ox=(tile.to_u64()%3)*1280
+    if ox>=x1*4 || ox+1280<=x0*4 { return 1 }
     let oy=(tile.to_u64()/3)*720
     for layer in 0..data[5].to_u64() {
         let at=table[layer]
@@ -151,9 +162,13 @@ pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32,
             let a=data[j].to_u64()
             let row=oy+a/WIDTH
             let y=(row*strength.to_u64()+floor*shrink)/1024
-            if (row+1)*strength.to_u64()+floor*shrink>=(y+1)*1024 {
+            if y>=y0*4 && y<y1*4 && (row+1)*strength.to_u64()+floor*shrink>=(y+1)*1024 {
                 let start=y*3840+ox+a%WIDTH
                 let stop=start+data[j+1].to_u64()-a
+                // Reapplying translucent sparks outside the restored
+                // rectangle would blend the same stroke twice.
+                if start<y*3840+x0*4 { start=y*3840+x0*4 }
+                if stop>y*3840+x1*4 { stop=y*3840+x1*4 }
                 if c==4 && spark_percent<100 {
                     for p in start..stop { pixels[p]=fade_ink(pixels[p],ink,spark_percent*256/100) }
                 } else {

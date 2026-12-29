@@ -56,7 +56,17 @@ The optional owners.gz expands to OW01, the four checksum bytes of its parent FC
 
 For each material cell Blood computes the fall distance at the requested second, rounds the displaced centre to the nearest four-pixel row and resolves overlaps before spreading light. A dark surface blocks an emitter behind it. The field uses two horizontal and vertical box passes with a 16-cell radius and zero outside the painting. Each pass divides by 33 with integer truncation. Light on wood is sampled at its landing position. Exposed masonry uses the light at the original position. This is a bounded artistic approximation. It has no ray tracing, and a landing can change light cells in four-pixel steps.
 
-At a fixed sample and age, editing only a log invalidates its original extent, every possible landing and 32 cells of surrounding light. Blood repaints the affected columns at full height to include pieces falling from above. Canvas receives a clipped rectangle. A fresh native draw matched the entire image reconstructed from the old picture and each of the nine edits, including reversing them. The left rear edit submitted 21.58% of the 4K frame, the right edit 19.90% and the front diagonal edit 20.46%. This measures submitted area only. Field generation and frame copies still cover the whole picture.
+At a fixed sample and age, editing only a log invalidates its original extent, every possible landing and 32 cells of surrounding light. Blood reads falling fragments from above the rectangle and rebuilds the light field with another 32 cells of padding for the two blur passes. It clips the wall, wood, frame copy and flame spans to the destination rectangle. Blending a translucent spark again outside that boundary would brighten an unchanged pixel. A change to time or spark strength requires a full composition. A log edit discards any unfinished work on the next second.
+
+Run `node studio/ember/evening/bench-edits.mjs OLD OUT` with the build from 946acf2 and the current build. Both use the same media. The test alternates draw order and compares every RGBA byte on all 162 requests including warmups. These are local Node/Wasm timings for 48 measured edits per log at sample 327000 with sparks at 45%. Other video work was active. Times exclude Canvas and display.
+
+| Log | Output copied | Padded field | Previous median → current (ms) | Previous p95 → current (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Left rear | 21.58% | 31.02% | 52.39 → 40.38 | 64.13 → 50.66 |
+| Right | 19.90% | 27.05% | 42.49 → 30.39 | 51.86 → 36.67 |
+| Front diagonal | 20.46% | 26.62% | 48.24 → 39.40 | 59.56 → 52.41 |
+
+The field percentage counts cells in the padded rectangle. Source reads may reach farther. The separate edit suite compares retained frames with full draws through seeks, staging, overlapping changes and translucent sparks. Each setting also has a fresh native comparison.
 
 ```sh
 python3 -B studio/ember/evening/light_check.py "$D" "$OUT"
