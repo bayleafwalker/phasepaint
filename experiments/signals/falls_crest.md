@@ -89,3 +89,5 @@ It sweeps clocks separately and checks ownership, source and pack
 identity, allowed pose edits, endpoint previews and side error.
 The small controls cover actual translation, frozen ink, a contrast
 regression, blocked and masked sites, dim detail and missing options.
+
+[Reduce severe joins on both boundaries](falls_join.md) with `--join-guard`.

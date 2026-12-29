@@ -369,6 +369,7 @@ def trial(
     ink_weights=None,
     shared_cuts=None,
     follow=None,
+    join_guard=False,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -422,6 +423,24 @@ def trial(
             layers,
             held,
             follow,
+        )
+    if join_guard:
+        from falls_join import guard as guard_joins
+
+        protected = held
+        if follow is not None:
+            protected = follow.mask == 0
+            if held is not None:
+                protected |= held
+        joins = guard_joins(
+            frames[: min(lengths)],
+            capture,
+            routes,
+            shared_cuts,
+            regions,
+            base,
+            layers,
+            protected,
         )
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
@@ -480,6 +499,8 @@ def trial(
     )
     if shared_cuts is not None:
         stats["sharedEdges"] = shared_stats
+    if join_guard:
+        stats["joinGuard"] = joins
     if local is not None:
         stats["individualEdges"] = local
     if correction is not None:
@@ -576,7 +597,12 @@ def compile_shot(
     follow_detail=None,
     detail_mask=None,
     crest_paths=False,
+    join_guard=False,
 ):
+    check(
+        not join_guard or (fit_shared and edge_dwell),
+        "--join-guard needs --fit-shared and --edge-dwell",
+    )
     check(
         not crest_paths or follow_detail is not None,
         "--crest-paths needs --follow-detail",
@@ -761,6 +787,7 @@ def compile_shot(
             ink_weights=ink_weights,
             shared_cuts=shared_cuts,
             follow=follow,
+            join_guard=join_guard,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -805,6 +832,11 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
+    )
+    parser.add_argument(
+        "--join-guard",
+        action="store_true",
+        help="reduce severe contrast on both shared and independent clock cuts",
     )
     parser.add_argument(
         "--crest-paths",
