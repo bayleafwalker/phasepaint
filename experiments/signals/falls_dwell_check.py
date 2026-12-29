@@ -52,7 +52,7 @@ def delivery(blob):
     }
 
 
-def native(player, folder, limits, borders, seed, strength):
+def native(player, folder, limits, borders, seed, strength, *, observe=None):
     """Stream full RGBAs through Blood. Keep only the measured differences."""
     times = (np.arange(1440, dtype="<u8") * 1000 + 11) // 12
     slots = times * 1024 // 120000
@@ -80,6 +80,8 @@ def native(player, folder, limits, borders, seed, strength):
                 rgb = np.frombuffer(raw, np.uint8).reshape(-1, 4)[:, :3]
                 diff = rgb[p].astype(np.int32) - rgb[q]
                 excess[i] = np.sqrt(np.square(diff).sum(1) / 3) - limits[slot]
+                if observe is not None:
+                    observe(i, rgb, excess[i])
             require(
                 not proc.stdout.read(1) and proc.wait() == 0, "native playback failed"
             )

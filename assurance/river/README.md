@@ -178,3 +178,6 @@ the record at (2,105) and (2,106). Five levels is a diagnostic cut chosen
 for this comparison. Visibility and preference still need viewer review.
 The record covers one driver setting and does not measure presentation
 jitter or prove behaviour on other days.
+
+See the [connected outline audit](OUTLINES.md) for spatial clusters,
+moving seams and a generated crossing control.
