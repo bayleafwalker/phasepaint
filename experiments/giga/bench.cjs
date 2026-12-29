@@ -3,8 +3,8 @@ const assert=require('node:assert/strict')
 ;(async()=>{
  const software=process.argv.includes('--software')
  const artOnly=process.argv.includes('--art-only'),inhabitedOnly=process.argv.includes('--inhabited-only')
- const timerCheck=process.argv.includes('--timer-check')
- if(software&&!artOnly&&!inhabitedOnly&&!timerCheck)throw Error('--software is only valid with focused correctness checks; use hardware for timing checks')
+ const timerCheck=process.argv.includes('--timer-check'),stallCheck=process.argv.includes('--stall-check')
+ if(software&&!artOnly&&!inhabitedOnly&&!timerCheck&&!stallCheck)throw Error('--software is only valid with focused correctness checks; use hardware for timing checks')
  if(artOnly&&inhabitedOnly)throw Error('choose one focused check')
  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:!process.env.HEADED,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl','--ozone-platform=wayland',...(software?['--enable-unsafe-swiftshader']:[]),...(process.argv.includes('--uncapped')?['--disable-frame-rate-limit','--disable-gpu-vsync']:[])]})
  try{
@@ -23,11 +23,20 @@ const assert=require('node:assert/strict')
      const getParameter=proto.getParameter
      proto.getParameter=function(name){return name===extension.GPU_DISJOINT_EXT?false:getParameter.call(this,name)}
      proto.getQueryParameter=function(query,name){return name===this.QUERY_RESULT_AVAILABLE?true:slow?150000000:2000000}
+     if(slow)proto.drawArrays=()=>{}
    },{slow:process.argv.includes('--mock-slow-gpu-timer')})
    if(process.argv.includes('--no-gpu-timer')){
      await page.route('**/viewer.js',async route=>{
        const response=await route.fetch()
        const body=(await response.text()).replace("const gpuTimer=gl.getExtension('EXT_disjoint_timer_query_webgl2')","const gpuTimer=null")
+       await route.fulfill({response,body})
+     })
+   }
+   if(process.argv.includes('--omit-frame-gap-guard')){
+     await page.route('**/viewer.js',async route=>{
+       const response=await route.fetch()
+       const body=(await response.text()).replace(
+         "    if(load && previous!==null && now-previous>100){\n      stop('Stopped after frame gap >100 ms')\n      return\n    }\n",'')
        await route.fulfill({response,body})
      })
    }
@@ -64,6 +73,28 @@ const assert=require('node:assert/strict')
        assert.match(await page.locator('#note').textContent(),/Stopped after GPU draw >100 ms/)
      }
      console.log(JSON.stringify({metrics:metrics.split('\n').slice(0,3),fallback:metrics.includes('timer unavailable')}))
+     return
+   }
+   if(stallCheck){
+     await page.keyboard.press('s')
+     await page.locator('#run').click()
+     await page.waitForFunction(()=>probe.draws>=8)
+     await page.evaluate(()=>{
+       const until=performance.now()+150
+       while(performance.now()<until){}
+     })
+     if(process.argv.includes('--omit-frame-gap-guard')){
+       await page.waitForTimeout(500)
+       assert.notEqual(await page.evaluate(()=>probe.load),0,'guard mutation should leave stress active after a frame gap')
+       await page.locator('#run').click()
+       console.log(JSON.stringify({stallMs:150,guardRemoved:true,unsafeRunContinued:true}))
+       return
+     }
+     await page.waitForFunction(()=>probe.load===0)
+     const note=await page.locator('#note').textContent()
+     assert.match(note,/Stopped after frame gap >100 ms/)
+     assert.match(note,/\d+ draws in /)
+     console.log(JSON.stringify({stallMs:150,stopped:true,reason:note.split(' · ')[0]}))
      return
    }
    if(process.argv.includes('--preview')){

@@ -19,7 +19,7 @@ Link to `?tour=train` or `?tour=town` for direct entry. Append `&engine=rust` or
 
 Open Stats, select a load and press Start. The panorama mode averages eight time samples into each frame using hardware blending. Drifting static computes 32 random samples per pixel on a moving 3440 × 1440 window within a virtual 3,440,000 × 1,440,000 field. It visits only a strip of that 4.95-terapixel space.
 
-Runs can increase power draw and fan speed. They end after ten seconds, on an asynchronous GPU sample exceeding 100 ms, on hiding the page or panel, or when stopped. Stop or Escape cancels early. The viewer restores the previous playback state. Timers can be delayed by a busy browser or driver. After graphics context loss, reload. A draw cannot be preempted; a slow result stops the next frame after the sample becomes available.
+Runs can increase power draw and fan speed. They end after ten seconds, on an asynchronous GPU sample exceeding 100 ms, on a browser animation-frame gap exceeding 100 ms, on hiding the page or panel, or when stopped. Stop or Escape cancels early. The viewer restores the previous playback state. GPU timers can be delayed by a busy browser or driver. After graphics context loss, reload. A draw cannot be preempted; either slow GPU timing or a delayed animation frame stops the run on the next callback.
 
 CPU submit measures the time to issue WebGL commands. When `EXT_disjoint_timer_query_webgl2` is available, GPU draw reports the latest asynchronous GPU elapsed time; disjoint samples are discarded and no readback is used for the live metric. Browsers without the extension report that the GPU timer is unavailable. Submitted fps counts draws of complete frames, independent of display scanout.
 
@@ -52,6 +52,8 @@ several animation times. Add `--freeze` to confirm it rejects frozen room animat
 This also uses SwiftShader and does not measure performance.
 
 Check live CPU and GPU timing with `node bench.cjs --timer-check` (or `--software --timer-check` for UI correctness without performance claims). Add `--mock-gpu-timer` to exercise a deterministic 2.00 ms asynchronous result, `--mock-slow-gpu-timer` to verify the >100 ms stress stop, or `--no-gpu-timer` to force and verify the unsupported-extension message.
+
+Check the browser stall guard with `node bench.cjs --software --stall-check`. It blocks the page for 150 ms during stress and verifies that the next animation callback stops the run for a frame gap. Add `--omit-frame-gap-guard` for the negative control; it verifies that the same stall leaves stress active when the guard is removed. These are safety checks, not GPU timing results.
 
 The benchmark tests navigation, all 5,761 palette states through wrap on Blood, Rust and JS, a 64 × 64 overlap at two origins across wrap, moving silhouettes, water, carriages and sail colour above and below the shoreline. The stress check taps Play and Pause in a 320-pixel reduced-motion viewport, cancels an eight-pass run with Fit and lets drifting static finish. For intentional failures use `--inject` for a bad tile pixel, `--cut-sail` for clipping, `--freeze` for stalled gestures, `--skip` to omit a timed draw or `--stall` to freeze the measured view. Use `--uncapped` to remove Chromium frame throttling for a separate experiment.
 

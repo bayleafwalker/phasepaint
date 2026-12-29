@@ -200,6 +200,10 @@ async function start(){
     schedule()
   }
   function play(now){
+    if(load && previous!==null && now-previous>100){
+      stop('Stopped after frame gap >100 ms')
+      return
+    }
     if(load && (performance.now()>=deadline || gpuMs>100)){
       stop(gpuMs>100?'Stopped after GPU draw >100 ms':'Complete')
       return
