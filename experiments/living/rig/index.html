@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Joint editor · Phasepaint</title>
+<link rel="stylesheet" href="style.css">
+<header>
+  <h1>Phasepaint <em>Joints</em></h1>
+  <button id="open">Open file</button><input id="file" type="file" hidden accept=".json,.living">
+  <button id="save">Save project</button><button id="export" class="primary">Export scene</button>
+</header>
+<div id="error" role="alert"></div>
+<main>
+<section>
+  <div class="row"><strong id="name"></strong><small id="size"></small>
+    <button id="undo">Undo</button><button id="redo">Redo</button>
+  </div>
+  <div id="view"><div id="stage"><canvas aria-label="Living scene"></canvas><svg aria-label="Joint handles and motion path"></svg></div></div>
+  <div class="row">
+    <select aria-label="Canvas tool" id="tool">
+      <option value="move">Move pose</option><option value="pivot">Place pivot</option>
+      <option value="paint">Paint part</option><option value="erase">Erase part</option>
+    </select>
+    <label><input id="show" type="checkbox" checked> Pins</label>
+    <label><input id="solo" type="checkbox"> Solo</label>
+    <label><input id="onion" type="checkbox"> Previous</label>
+    <select aria-label="Zoom" id="zoom"><option value="1">Fit</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+  </div>
+  <p id="hint"></p>
+  <div class="row">
+    <button aria-label="Previous pose" id="back">◀</button><button class="primary" id="play">Play</button>
+    <button aria-label="Next pose" id="next">▶</button>
+    <strong id="position"></strong>
+    <label><select aria-label="Preview poses per second" id="rate"><option>2</option><option selected>6</option><option>12</option><option>24</option></select> poses/s</label>
+  </div>
+  <div id="timeline"></div>
+  <div class="row"><strong id="status"></strong><button id="jump">Next slip</button><button id="snap">Snap here</button><button id="pin">Pin loop</button></div>
+  <p id="support"></p>
+</section>
+<aside>
+  <div class="row"><label>Layer<select id="layer"></select></label><button id="convert">Rig layer</button></div>
+  <div id="inspector">
+    <div class="row"><label>Joint<select id="joint"></select></label><label>Parent<select id="parent"></select></label></div>
+    <div class="row"><label>Offset X<input type="number" id="x"></label><label>Y<input type="number" id="y"></label>
+      <label>Turn<select id="turn"><option>0°</option><option>90°</option><option>180°</option><option>270°</option></select></label></div>
+    <div class="row"><label>Pivot X<input type="number" id="px"></label><label>Y<input type="number" id="py"></label></div>
+    <div class="row"><button id="add">Add child</button><button id="removeJoint" title="Return attached masks to the parent">Remove leaf joint</button></div>
+    <details open><summary>Attachments</summary>
+      <div class="row"><label>Mask<select id="part"></select></label><label>Follows<select id="owner"></select></label></div>
+      <div class="row"><button id="newPart">New part</button><button id="removePart">Delete part</button></div>
+    </details>
+    <details open><summary>Timing &amp; path</summary>
+      <div class="row"><label>Clock<select id="clock"></select></label><button id="hold">Hold pose</button><button id="cut">Cut</button></div>
+      <p>Hold adds a copy after this pose across all joints. Cut removes this pose.</p>
+      <div class="row"><button id="earlier">Shift earlier</button><button id="later">Shift later</button></div>
+      <label>Tracked points in canvas pixels<textarea id="points" rows="2" placeholder="[[12,8], null, …]"></textarea></label>
+      <div class="row"><label>Stiffness %<input type="number" min="0" max="100" value="0" id="stiff"></label><button id="read">Read path</button><button id="compare">Preview</button><button id="apply">Fit track</button></div>
+      <p id="comparison" role="status"></p>
+      <p>100% keeps the current path. Use null to skip an occluded pose.</p>
+    </details>
+    <details open><summary>Linked layers</summary>
+      <div id="links"></div>
+      <div class="row"><select id="mode" aria-label="Link type"><option>reflection</option><option>shadow</option></select>
+        <input aria-label="Linked colour" type="color" id="color" value="#39395a"><button id="link">Link copy</button></div>
+      <div class="row"><label>Shift X<input type="number" id="dx" value="0"></label><label>Y<input type="number" id="dy" value="0"></label></div>
+      <p>Reflection flips within the layer before shifting. Save a project to keep links editable.</p>
+    </details>
+  </div>
+</aside>
+</main>
+<script type="module" src="editor.mjs"></script>
+</html>

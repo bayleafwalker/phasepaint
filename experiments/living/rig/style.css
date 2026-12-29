@@ -1,0 +1,34 @@
+*{box-sizing:border-box}
+body{margin:auto;max-width:1450px;background:#f6f3eb;color:#19202a;font:15px/1.35 system-ui,sans-serif;--line:#c9c7bc;--teal:#00685e;--red:#b93925}
+header,.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:14px 3%;border-bottom:1px solid var(--line)}
+h1{font: bold 28px Georgia,serif;margin:0 auto 0 0;letter-spacing:-1px}
+em{font-weight:normal;color:var(--teal)}
+main{display:grid;grid-template-columns:minmax(0,1fr) 325px;gap:3%;padding:12px 3% 40px}
+section,aside{min-width:0}
+.row{margin:10px 0}
+#size,#position,#status{margin-right:auto}
+aside .row{align-items:flex-end}
+aside label{flex:1;min-width:0;font-size:13px;font-weight:600;display:block}
+aside label>*{display:block;width:100%;margin-top:4px}
+button,input,select,textarea{font:inherit;font-weight:500;accent-color:var(--teal)}
+button,select,input:not([type=checkbox]),textarea{border:1px solid var(--line);background:#fffef9;color:inherit;padding:6px 9px;border-radius:4px;font-size:14px;min-height:34px}
+button,select,summary{cursor:pointer}
+button:hover:enabled,select:hover{border-color:var(--teal);color:var(--teal)}
+button.primary,button.primary:hover{background:var(--teal);color:white;border-color:transparent}
+button:disabled{opacity:.5;cursor:default}
+summary{font:bold 20px Georgia,serif;padding:14px 0 4px}
+details{border-top:1px solid var(--line);margin-top:16px}
+p,small{font-size:13px;color:#565c62;margin:6px 0 14px}
+#view{max-height:62vh;overflow:auto;background:#19202a}
+#stage{position:relative;margin:auto}
+canvas,svg{display:block;width:100%;image-rendering:pixelated}
+svg{position:absolute;height:100%;top:0;cursor:crosshair;touch-action:none}
+#timeline{display:flex;overflow:auto;gap:3px;padding:4px 0}
+#timeline button{flex:1;min-width:36px;border-radius:0;border-bottom:5px solid var(--teal)}
+#timeline .slip{background:#ffdfcd;color:#8f2a19;border-color:var(--red)}
+#timeline [aria-current=true]{outline:2px solid #19202a;outline-offset:-3px}
+#error:not(:empty){position:sticky;z-index:2;top:0;padding:10px 3%;background:#ffe5d6;color:#85251b}
+.warn{color:var(--red)}
+#links span{overflow-wrap:anywhere;flex:1}
+@media(max-width:850px){main{display:block}h1{width:100%}header{gap:4px}header button{font-size:13px}#view{max-height:48vh}}

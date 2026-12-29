@@ -1,0 +1,89 @@
+# Joint editor
+
+Serve the repository as static files and open [the editor](./index.html) at
+`/experiments/living/rig/`. It works locally, requires no model and sends no
+scene or track to a server. File imports and downloads use JSON.
+
+![Evening Bell in the joint editor with the fifth pose flagged](evening-bell.png)
+
+## Catch a loose lantern
+
+1. Play **Evening Bell**. The fifth pose deliberately drops the lantern. Stop
+   and choose **Next slip**. The red line shows the gap between the socket
+   and the moving pin. The yellow pin belongs to the selected joint.
+2. **Snap here** zeros the two offsets just for that key. **Pin loop** does
+   this across the selected child's path. Both preserve turns and pose count.
+   Watch the reflection, undo, then try dragging the pin back yourself.
+3. For finer corrections use the arrow keys outside form fields or change the
+   local offset and turn in the inspector. **Previous** ghosts the preceding
+   pose, including at the seam. **Solo** removes layers hiding the rig.
+   Hide **Pins** for the clean frame.
+4. **Save project** to keep live links. **Export scene** for the scene lab,
+   source renderer or compiler. Reopen either with **Open file**. An exported
+   scene has independent baked layers. Keep the project for later changes.
+
+## Make your own
+
+Open a [living scene](../README.md) with a rig, or select a plate, exact mask
+or moving pose and choose **Rig layer**. Conversion keeps the original crop
+and pose timing. A still starts with 12 identical keys on the first clock,
+creating a clock when needed. Ripple layers can remain in the composition.
+
+- **Add child** starts at the selected joint. Use **Place pivot** on the
+  posed surface or set its rest coordinates relative to the layer origin.
+  The parent list offers earlier joints to keep the tree acyclic. Removing a leaf returns its masks to the parent.
+- Choose a part under **Attachments** and set **Follows** to its joint.
+  **New part** seeds a full-layer crop with one pixel at the selected pivot.
+  Paint or erase within the yellow crop in any pose. Edits are mapped back
+  through parent turns to the same rest mask. All parts share the layer ink.
+- The contact check assumes a welded pin at each child pivot. Each warning
+  counts a child and pose with a nonzero offset in parent space. Intentional
+  sliding can trigger it. A separate warning reports missing ink at the rest
+  socket on either joint. Move the pivot or paint the missing pixel. This
+  test does not infer a handhold from nearby silhouettes or measure visibility
+  after other layers cover it.
+- **Shift earlier/later** rotates one joint's keys by one slot. **Hold pose**
+  duplicates the current slot for every joint, **Cut** removes it. These
+  redistribute slots evenly over the same clock turn. The preview scrubs
+  the chosen clock and parks others at zero. Poses per second affects preview
+  only. Existing event phases stay fixed.
+- **Read path** fills the track box with canvas landmarks in pose order.
+  Alternatively paste a tracked or predicted JSON array, one `[x,y]` per
+  pose. Use `null` for occlusions or keys to preserve. **Preview** overlays
+  the fitted path in orange and measures the largest change and wrap step.
+  **Fit track** applies it. Stiffness blends toward the authored offsets
+  before integer rounding. Turns are preserved. For example, on a four-key
+  path use `[[23,12],null,[24,11],[23,12]]`. No inference runs in the editor.
+- **Link copy** places a shadow or vertical reflection behind the source.
+  Shifts are measured from the source crop. To mirror into the strip directly
+  below, shift Y by the crop height. Changes to masks, turns, timing and
+  parent links propagate. **Detach** keeps the last copy as an editable rig.
+
+The project envelope is `{rig:1,scene,links}`. Each link records source and
+target layer IDs, mode, color, dx and dy. The editor checks the stored target
+against regeneration on open. The plain scene keeps its original v1 or v2
+schema. [Scene validation](../validate.mjs) applies to edits, including linked
+copies. The editor needs at least one layer, a file up to 64 MiB and a full
+preview within 16 million canvas pixels times layer count. Compilation has
+its own [target limits](../../../NEXT.md). Large masks can slow dragging.
+Undo history is in memory. An invalid edit or file leaves the last usable
+scene available.
+
+## Reproduce
+
+From the repository root with Node 24, the repository Playwright dependency
+and Chromium available, run
+
+```sh
+PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint" \
+  node --test --test-isolation=none experiments/living/rig/model.test.mjs
+CHROME="$(command -v chromium)" node experiments/living/rig/check.cjs
+```
+
+Without PLAYER the compiled comparison skips. It compiles the repaired
+painting at 12 Hz and compares every scene pixel with native and Wasm at
+samples 0 through 12 inclusive. Other checks exercise all 16 parent/child
+turn pairs, a one-pixel seam slip, missing socket ink, invalid bounds,
+stale links, occluded landmarks and conversion of Reed Light. The browser
+check uses local request routing, edits and reopens downloads, injects a
+broken mask and verifies recovery. Set SHOT to a PNG path for a screenshot.
