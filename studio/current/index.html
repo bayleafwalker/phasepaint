@@ -29,8 +29,14 @@ button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
 button:disabled{opacity:.55;cursor:default}
 meter{display:block;width:100%;accent-color:#b3dfcf}
 p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
+#contact article{flex:1 1 235px;max-width:500px;min-width:0}
+#contact figure{margin:4px 0;position:relative;background:#081211}
+#contact figure:after{content:'';position:absolute;left:48%;top:47.05882%;width:8%;height:5.88235%;outline:1px solid var(--gold)}
+#contact[data-axis=below] figure:after{width:4%;height:11.76471%}
+#contact div{flex:1 1 255px}
+#contact button{margin:4px 0}
 [hidden]{display:none}
-@media(max-width:600px){body{padding-top:12px}nav,section{gap:7px}button,input{padding:7px 8px}#time{font-size:13px}small{font-size:11px}}
+@media(max-width:600px){#contact article{flex:1 1 43%}#contact div{flex-basis:100%}body{padding-top:12px}nav,section{gap:7px}button,input{padding:7px 8px}#time{font-size:13px}small{font-size:11px}}
 </style>
 <header><h1>River hours</h1><span class="tag">Phasepaint / Current</span><button id="full">Fullscreen</button></header>
 <div id="stage"><canvas id="water" aria-label="Animated painting with independent currents"></canvas></div>
@@ -47,6 +53,12 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 <button id="share" hidden>Copy view link</button><button id="save">Save view</button><button id="restore">Open view</button><input id="file" type="file" accept=".json" hidden>
 </section>
 <section id="split" hidden><span id="left-label">Captured light and timing</span> <input type="range" id="part" min="0" max="100" value="50" aria-label="Comparison split">Current view <button id="diff" hidden aria-pressed="false">Mark changes</button><output id="changed"></output></section>
+<section hidden id="contact">
+<article>Earlier<figure><canvas id="oldCrop" width="25" height="17"></canvas></figure></article>
+<article>Revision<figure><canvas id="newCrop" width="25" height="17"></canvas></figure></article>
+<div><output id="edge"></output><p>Pick a pixel above to pause. Play to watch the same two pixels. Larger changes can indicate spray or an unwanted seam.</p>
+<button id="stronger">Largest increase</button> <button id="softer">Largest decrease</button> <button id="otherAxis">Turn edge</button></div>
+</section>
 <section><button id="release">Release all</button><span id="status" role="status"></span></section>
 <div id="phases"></div>
 <p>Hold fixes a stream at its current pose. Solo lets one stream follow the clock and freezes the others. Tap Solo again to restore your holds. Released streams rejoin the current time. Light always follows the sky.</p>
@@ -55,6 +67,7 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 </main>
 <script type="module">
 /*READER*/
+/*CONTACT*/
 const $=id=>document.getElementById(id)
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 const warn=message=>{$('warning').hidden=!message;$('warning').textContent=message}
@@ -76,6 +89,7 @@ async function open(){
   const {width:w,height:h,hz}=p,canvas=$('water')
   canvas.width=w;canvas.height=h
   const ctx=canvas.getContext('2d',{alpha:false}),out=ctx.createImageData(w,h)
+  const detail=previous?contactLens(canvas,w,h,()=>play(false),()=>draw(true)):null
   const clocks=Array.from({length:p.clockCount},(_,i)=>{
     const at=8+3*i
     const card=document.createElement('div'),label=document.createElement('small'),bar=document.createElement('meter')
@@ -135,6 +149,7 @@ async function open(){
       const other=previous?previous.drawPhases(ratios,light?previous.palette.map(c=>ink(c,slot)>>>0):undefined):p.draw(base)
       const cut=diff?0:Math.round(split*w/100)
       if(previous){
+        detail(other,out.data)
         const left=new Uint32Array(other.buffer),right=new Uint32Array(out.data.buffer)
         let count=0
         for(let i=0;i<right.length;i++)if(left[i]!==right[i]){
@@ -175,6 +190,7 @@ async function open(){
       button.setAttribute('aria-pressed',String(solo===i))
     })
     $('light').value=light;$('amount').value=amount;$('seed').value=seed;$('strength').value=amount+'%'
+    if(!compare)$('contact').hidden=true
     $('split').hidden=!compare;$('part').value=split
     $('compare').setAttribute('aria-pressed',String(compare))
     $('compare').textContent=compare?'Hide comparison':previous?'Compare editions':'Compare clocks'
@@ -199,6 +215,7 @@ async function open(){
   $('full').onclick=async()=>{try{await $('stage').requestFullscreen()}catch{warn('Fullscreen is unavailable in this browser.')}}
   function view(){
     const v={version:1,identity,ms,light,seed,amount,compare,split}
+    if(detail&&w*h>1)v.contact=detail.snapshot()
     return solo===null&&holds.every(n=>n===null)?v:{...v,version:2,holds,solo,frozen}
   }
   function pins(a,nullable){
@@ -207,6 +224,7 @@ async function open(){
   }
   function restore(v){
     if(![1,2].includes(v.version)||![0,120,3600,86400].includes(v.light)||v.identity!==identity||!valid(v.ms,max)||!valid(v.seed,4294967295)||!valid(v.amount,100)||!valid(v.split,100)||typeof v.compare!=='boolean')throw Error()
+    if('contact' in v&&!detail?.valid(v.contact))throw Error()
     if(v.version===2){
       if(!pins(v.holds,true))throw Error()
       if(v.solo===null?v.frozen!==null:(!valid(v.solo,clocks.length-1)||!pins(v.frozen,false)))throw Error()
@@ -215,6 +233,7 @@ async function open(){
       if('holds' in v||'solo' in v||'frozen' in v)throw Error()
       holds.fill(null);solo=null;frozen=null
     }
+    if(v.contact)detail.restore(v.contact)
     diff=false;$('diff').setAttribute('aria-pressed','false')
     ;({ms,light,seed,amount,compare,split}=v);show();warn('')
   }

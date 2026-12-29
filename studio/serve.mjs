@@ -17,6 +17,8 @@ const routes=[
   ['/pin-guide/','Pin guide','PP_PIN_HTML'],
   ['/revisions/','Crossing review','PP_REVISIONS_HTML'],
   ['/return/','Repeat visits','PP_RETURN_HTML'],
+  ['/collar/','Waterfall · contact strip','PP_COLLAR_HTML'],
+  ['/patch/','Waterfall · local contact','PP_PATCH_HTML'],
   ['/delivery/','Delivery costs','PP_COST_HTML'],
   ['/current/','River hours','PP_CURRENT_HTML'],
   ['/compact/','Short currents','PP_COMPACT_HTML'],

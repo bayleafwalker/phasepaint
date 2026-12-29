@@ -77,3 +77,34 @@ ink. Ambiguous shapes remain labelled. A shared name cannot guarantee a
 shared meaning. Review the two stacks before saving. Keep the earlier
 view and use **Save revised pack** followed by **Save revised view**.
 Open the revised pack first in the standalone inspector, then its view.
+
+## Restore a missing crossing
+
+When a revised pair is visible in the posed painting but absent from
+the schedule, choose a clock in **Bring the revised pair into playback**.
+The closest offset for each eligible clock is shown in turns. Select
+**Match or exceed the earlier fraction of samples** to give the pair
+at least its earlier share of the loop. The editor previews the first
+recovered sample and lists every changed front pair count at this pixel.
+Save the adjusted pack separately. This changes a clock for the whole
+painting, including events. The source drivers and both input files
+stay unchanged. The new pack needs a new view identity.
+
+For the included gate, moving flight by 253/1296 of a turn restores
+four samples. Moving it by 276/1296 restores 96, starting at sample
+984. The new flight offset is 600/1296. The second choice also puts
+the bird over the punt for 144 samples. Matching the earlier frequency
+does not recover the earlier timing or guarantee a continuous hold.
+
+The [solver](retime.mjs) fixes all periods and changes one integer
+offset on the existing clock grid. At each residue it asks Blood
+which layers would cover the pixel. Only layers through the second
+visible owner matter. A sample where two clocks disagree cannot be
+repaired by changing one. For each remaining clock, rotate the valid
+intervals by each failing residue and sum their contributions. This
+counts every offset without rerendering the entire sequence per edit.
+Ties prefer the higher count. A budget message means the search could
+not finish within its work allowance. The browser check enumerates all
+5,184 repaired samples and compares the native and Wasm witness frame.
+The independent small schedule checks run with
+`node --test --test-isolation=none studio/reveal/retime.test.mjs`.

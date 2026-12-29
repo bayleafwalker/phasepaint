@@ -81,3 +81,29 @@ both expanded programs in order.
 Run `node studio/current/compare-check.mjs "$new" "$old" "$incompatible"`
 with CHROME set. The test uses two Islands revisions with changes in its
 selected frame, and the five-clock Sunlight pack as a negative control.
+
+### Follow an edge through an edit
+
+In an edition with an earlier pack, click the painting to pause on a pixel.
+The two detail windows show the same 25 × 17 crop before and after the
+edit. The outline marks the adjacent pixels being compared. **Turn edge**
+switches between horizontal and vertical neighbours. Play to watch the
+same contact at every displayed pose. Save view retains the contact and
+axis. Views from another pair of programs are rejected.
+
+**Largest increase** and **Largest decrease** stop at the current frame
+and examine all horizontal and vertical pairs. Contrast is the root mean
+square of the three channel differences in displayed RGB. The selector
+compares that value between the two editions, independently of the split
+and gold overlay. It cannot say which edition better matches the source.
+Use the [contact audit](../../experiments/signals/falls_contact.md) to
+compare against the captured reference over time.
+
+```sh
+node studio/current/edition.mjs "$runs/islands-collar/demo.qfp.gz" collar.html "$runs/islands-drift/demo.qfp.gz"
+node studio/current/edition.mjs "$runs/islands-patch/demo.qfp.gz" patch.html "$runs/islands-drift/demo.qfp.gz"
+PP_COLLAR_HTML="$PWD/collar.html" PP_PATCH_HTML="$PWD/patch.html" node studio/serve.mjs
+```
+
+Open `/collar/` or `/patch/` locally. These comparisons preserve
+the same driver schedule. Bridge has a different clock count.

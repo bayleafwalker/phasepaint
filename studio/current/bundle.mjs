@@ -36,6 +36,7 @@ export async function bundle(input, baseline) {
       identity.digest('hex'),
     )
     .replace('/*READER*/', () => read)
+    .replace('/*CONTACT*/', () => baseline ? file('contact.mjs').toString() : '')
   return {
     template,
     assets: [compressed, life, flow, ...previous],

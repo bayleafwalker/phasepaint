@@ -54,7 +54,7 @@ try{
   for(const [i,input] of inputs.entries())editions.push(await compile(input,groups[i]))
   const data=JSON.stringify({editions,example:!old,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
   const html=local('editions.html').toString()
-    .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs')].join('\n'))
+    .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs'),local('retime.mjs')].join('\n'))
     .replace('/*DATA*/',()=>data)
   writeFileSync(dest,html,{flag:'wx'})
   console.log(dest,Buffer.byteLength(html),'bytes')

@@ -6,6 +6,7 @@
 body{margin:auto;max-width:1260px;padding:clamp(16px,4vw,48px);background:#121c24;color:#f8efdf;font:16px/1.5 system-ui}
 h1,h2{font:normal clamp(30px,5vw,58px)/1.1 Georgia,serif;margin:.3em 0}
 h2{font-size:26px}p{color:#c3d0d6}section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+[hidden]{display:none!important}
 canvas{image-rendering:pixelated;width:100%;display:block}
 article{min-width:0}
 #detail{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
@@ -35,6 +36,12 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 <label>Sample at 144 Hz <input id="seek" value="0" inputmode="numeric"></label>
 <nav><button id="minus">−1</button><button id="go">Compare sample</button><button id="plus">+1</button></nav>
 <p>The lens compares a 17 × 17 area at the same sample in each export. Seeking leaves your view and pins unchanged.</p></div></div></aside>
+<aside id="adjust" hidden><h2>Bring the revised pair into playback</h2>
+<p>This changes one clock across the whole painting, including events. The counts below cover only the selected pixel. The earlier and revised packs stay untouched.</p>
+<label><input id="duration" type="checkbox"> Match or exceed the earlier fraction of samples</label>
+<nav id="repairs"></nav><output id="adjustment"></output>
+<section><article><canvas id="adjusted" hidden></canvas></article>
+<article><ul id="impacts"></ul><button id="adjustPack" hidden>Save adjusted pack</button></article></section></aside>
 <aside><h2>Clock assignments</h2><p>Each revised clock takes a turn and pin from one earlier clock. Zero starts a new clock unpinned.</p>
 <div id="assignments"></div><output id="dropped"></output></aside>
 <aside><h2>Layer changes</h2><p>Names and shapes suggest correspondence. A possible rename means the same geometry was found under a different name. Check its meaning before carrying it forward.</p><ul id="changes"></ul></aside>
@@ -66,11 +73,11 @@ function display(meta,view,side,stackId,timeId){
   try{
     const schedule=scheduledReveals(p,x,y)
     const pair=schedule.pairs.find(r=>r.visible===(stack[0]??-1)&&r.under===(stack[1]??-1))
-    if(side==='before')meta.visit=pair?.sample
+    if(side==='before'){meta.visit=pair?.sample;meta.share=pair?[pair.samples,schedule.period]:null}
     ui(timeId).textContent=pair?'Front pair appears at '+pair.samples+' of '+schedule.period+' samples.':'Front pair never appears on this schedule.'
   }catch(error){
     if(!error.message.includes('budget'))throw error
-    if(side==='before')meta.visit=undefined
+    if(side==='before'){meta.visit=undefined;meta.share=null}
     ui(timeId).textContent='Schedule exceeds the inspection budget.'
   }
   return mask
@@ -124,6 +131,65 @@ function download(name,contents,type='application/json'){
   link.href=URL.createObjectURL(new Blob([contents],{type}))
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
+let revisionNumber=0
+function repairControls(to,x,y,mask,share){
+  const turn=++revisionNumber
+  const p=to.program
+  const text=ui('adjustment')
+  const actions=ui('repairs')
+  const preview=ui('adjusted')
+  const save=ui('adjustPack')
+  const list=ui('impacts')
+  actions.replaceChildren()
+  list.replaceChildren()
+  preview.hidden=save.hidden=true
+  ui('adjust').hidden=!ui('newTime').textContent.includes('never')
+  if(ui('adjust').hidden)return
+  let choices
+  ui('duration').disabled=!share
+  if(!share)ui('duration').checked=false
+  ui('duration').onchange=()=>repairControls(to,x,y,mask,share)
+  try{choices=restorePair(p,x,y,mask,ui('duration').checked?share:undefined)}
+  catch(e){text.textContent=e.message;return}
+  text.textContent=choices.length?'Choose a clock to preview the closest offset on its existing grid.':
+    'No single clock offset on these grids meets this request.'
+  let selection=0
+  for(const repair of choices){
+    const button=document.createElement('button')
+    const {id,change,offset,modulus,sample}=repair
+    button.textContent=to.drivers[id].id+' '+(change>0?'+':'')+change+'/'+modulus+' turn'
+    actions.append(button)
+    button.onclick=async()=>{
+      const active=++selection
+      list.replaceChildren()
+      preview.hidden=save.hidden=true
+      try{
+        const bytes=retimeProgram(p,repair)
+        const candidate=await openProgram(wasm,bytes)
+        if(turn!==revisionNumber||active!==selection)return
+        const base=scheduledReveals(p,x,y),updated=scheduledReveals(candidate,x,y)
+        const counts=s=>new Map(s.pairs.map(row=>[row.visible+','+row.under,row.samples]))
+        const a=counts(base),b=counts(updated)
+        for(const pair of new Set([...a.keys(),...b.keys()])){
+          const old=a.get(pair)||'0',next=b.get(pair)||'0'
+          if(old===next)continue
+          const item=document.createElement('li')
+          item.textContent=pair.split(',').map(i=>to.names[i]??'base').join(' over ')+' · '+old+' → '+next
+          list.append(item)
+        }
+        preview.width=p.width;preview.height=p.height
+        preview.getContext('2d').putImageData(new ImageData(candidate.draw(sample),p.width,p.height),0,0)
+        text.textContent='Sample '+sample+' · '+to.drivers[id].id+' starts at '+offset+'/'+modulus+
+          ' · changed pair counts at this pixel over '+base.period+' samples'
+        preview.hidden=save.hidden=false
+        save.onclick=async()=>{
+          const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))
+          download('adjusted.qfp.gz',await new Response(stream).arrayBuffer(),'application/gzip')
+        }
+      }catch(e){if(turn===revisionNumber&&active===selection)text.textContent=e.message}
+    }
+  }
+}
 function review(from,to,view){
   const {x,y,turns}=view
   const valid=(n,d)=>Number.isInteger(n)&&n>=0&&n<d
@@ -147,6 +213,7 @@ function review(from,to,view){
       item.textContent=[row.name,row.status,...row.options].join(' · ')
       ui('changes').append(item)
     }
+    repairControls(to,x,y,after,from.share)
     lens(from,to,view,next)
     const pins=projected.filter(t=>t[2]).length
     ui('message').textContent='Pixel '+x+', '+y+' · '+pins+' pinned clock'+(pins===1?'':'s')+' in the revision'
