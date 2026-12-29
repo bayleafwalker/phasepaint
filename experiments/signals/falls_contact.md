@@ -103,3 +103,5 @@ are unvaried clock periods. Visible repetition is a separate question.
   Drift's 115,629. Verified revision patches from Drift required
   619,904 and 616,059 bytes. An ownership edit can change enough
   fitted spans that an incremental update remains costly.
+
+[Follow moving details](falls_follow.md) with an optional grayscale brush and per-pose contact tracking.

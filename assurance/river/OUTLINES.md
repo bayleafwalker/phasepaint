@@ -110,3 +110,5 @@ are at 320 × 180 before display scaling.
 [Shared path results](../../experiments/signals/falls_share.md) cover the same original boundaries after multiple regions move to one physical clock.
 
 [Localized contact audit](../../experiments/signals/falls_contact.md) compares the original sides and the union of newly introduced cuts across four editions.
+
+The [detail tracking audit](../../experiments/signals/falls_follow.md) compares matched and fixed-position changes on native contact poses, with independent RGB matching and mask checks.

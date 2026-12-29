@@ -67,7 +67,7 @@ def merge(path, regions, lengths, routes, report, margins):
     )
 
 
-def fit(source, capture, paths, authored, regions, base, layers, held):
+def fit(source, capture, paths, authored, regions, base, layers, held, follow=None):
     """Solve synchronous cut colours pose by pose with cyclic motion guards."""
     from falls_review import interfaces
 
@@ -93,12 +93,16 @@ def fit(source, capture, paths, authored, regions, base, layers, held):
             layers[clock],
             held,
             fixed,
+            regions,
+            follow,
         )
         for clock, edges in by_clock.items()
     ]
 
 
-def _fit_clock(source, capture, route, clock, edges, base, layer, held, fixed):
+def _fit_clock(
+    source, capture, route, clock, edges, base, layer, held, fixed, regions, follow
+):
     from falls_edges import forest, grades
 
     colors, labels = layer
@@ -125,7 +129,6 @@ def _fit_clock(source, capture, route, clock, edges, base, layer, held, fixed):
     original = options[np.arange(len(cells)), start].astype(float)
     delta = original - np.roll(original, 1, axis=0)
     old_energy = np.square(delta).sum((0, 2))
-    old_count = (delta != 0).any(2).sum(0)
     for k, x in enumerate(order):
         if old_energy[k] == 0 or (held is not None and held.ravel()[x]):
             locked.add(x)
@@ -152,7 +155,7 @@ def _fit_clock(source, capture, route, clock, edges, base, layer, held, fixed):
             cap = np.sqrt(np.square(d).sum(-1).max(0) / 3).astype(np.float32)
             risks[x] = (distance[index[i, :, None], index[j]] - cap).max(-1)
 
-    def solve():
+    def solve(guidance=None):
         costs = {}
         choice = {}
         answer = start.copy()
@@ -160,6 +163,15 @@ def _fit_clock(source, capture, route, clock, edges, base, layer, held, fixed):
             i = ix[x]
             cost = np.square(options[i][None] - targets[:, i, None]).mean(-1)
             cost += 0.25 * np.square(options[i][None] - original[:, i, None]).mean(-1)
+            if guidance is not None:
+                desired, weights = guidance
+                cost += weights[:, i, None] * np.square(
+                    options[i][None] - desired[:, i, None]
+                ).mean(-1)
+                cost[
+                    (weights[:, i, None] == 0)
+                    & (start[:, i, None] != np.arange(cost.shape[1]))
+                ] = np.inf
             for child in graph[x]:
                 if parent[child] == x:
                     cost += costs.pop(child)
@@ -190,29 +202,70 @@ def _fit_clock(source, capture, route, clock, edges, base, layer, held, fixed):
                 answer[:, ix[x]] = choice[x][np.arange(n), answer[:, ix[y]]]
         return answer
 
-    for attempt in range(10):
-        result = solve()
-        out = options[np.arange(len(cells)), result].astype(float)
-        change = out - np.roll(out, 1, axis=0)
-        energy = np.square(change).sum((0, 2))
-        count = (change != 0).any(2).sum(0)
-        bad = (
-            (energy < 0.55**2 * old_energy)
-            | (energy > 1.2**2 * old_energy)
-            | (count < 0.8 * old_count)
-            | ((change * delta).sum((0, 2)) < 0.55 * np.sqrt(energy * old_energy))
+    def guarded(guidance=None, extra=None):
+        for attempt in range(10):
+            result = solve(guidance)
+            out = options[np.arange(len(cells)), result].astype(float)
+            change = out - np.roll(out, 1, axis=0)
+            energy = np.square(change).sum((0, 2))
+            count = (change != 0).any(2).sum(0)
+
+            def violates(previous, energy=energy, count=count, change=change):
+                power = np.square(previous).sum((0, 2))
+                events = (previous != 0).any(2).sum(0)
+                return (
+                    (energy < 0.55**2 * power)
+                    | (energy > 1.2**2 * power)
+                    | (count < 0.8 * events)
+                    | ((change * previous).sum((0, 2)) < 0.55 * np.sqrt(energy * power))
+                )
+
+            bad = violates(delta)
+            if extra is not None:
+                bad |= violates(extra)
+            if not bad.any():
+                return result, attempt + 1
+            locked.update(cells[bad].tolist())
+            if attempt == 8:
+                locked.update(order)
+        raise ValueError("shared path movement changed")
+
+    initial = start
+    result, passes = guarded()
+    metrics = {}
+    if follow is not None:
+        from falls_follow import guide
+
+        grid[:, cells] = result
+        start = result
+        original = options[np.arange(len(cells)), start].astype(float)
+        eligible = regions == clock
+        if held is not None:
+            eligible &= ~held
+        desired, weights, detail = guide(
+            capture,
+            route,
+            cells,
+            eligible,
+            base,
+            layer,
+            targets,
+            follow.strength,
+            follow.mask,
         )
-        if not bad.any():
-            break
-        locked.update(cells[bad].tolist())
-        if attempt == 8:
-            locked.update(order)
-    check(not bad.any(), "shared path movement changed")
+        result, detail["passes"] = guarded(
+            (desired, weights), original - np.roll(original, 1, axis=0)
+        )
+        changed = (options[np.arange(len(cells)), result] != original).any(2)
+        follow.record(cells, weights > 0, changed)
+        detail["changed"] = int(changed.sum())
+        metrics["follow"] = detail
     grid[:, cells] = result
     return {
+        **metrics,
         "clock": clock + 1,
         "edges": len(edges),
-        "changed": int((result != start).sum()),
-        "passes": attempt + 1,
+        "changed": int((result != initial).sum()),
+        "passes": passes,
         "locked": len(locked.intersection(order)),
     }

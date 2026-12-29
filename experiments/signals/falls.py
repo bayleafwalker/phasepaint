@@ -368,6 +368,7 @@ def trial(
     edge_dwell=False,
     ink_weights=None,
     shared_cuts=None,
+    follow=None,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -420,6 +421,7 @@ def trial(
             base,
             layers,
             held,
+            follow,
         )
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
@@ -571,9 +573,20 @@ def compile_shot(
     share_paths=None,
     contact_paths=None,
     fit_shared=False,
+    follow_detail=None,
+    detail_mask=None,
 ):
     check(not output.exists(), "output directory already exists")
     check(share_paths is None or contact_paths is None, "choose one path assignment")
+    check(
+        follow_detail is None
+        or (type(follow_detail) is int and 1 <= follow_detail <= 100 and fit_shared),
+        "--follow-detail needs --fit-shared and strength 1..100",
+    )
+    check(
+        detail_mask is None or follow_detail is not None,
+        "--detail-mask requires --follow-detail",
+    )
     linking = share_paths is not None or contact_paths is not None
     check(
         not fit_shared or linking,
@@ -706,6 +719,15 @@ def compile_shot(
             )
             + "\n"
         ).encode()
+    follow = None
+    if follow_detail is not None:
+        from falls_follow import Follow
+
+        follow = Follow(follow_detail, detail_mask, regions.shape, files)
+        report["followDetail"] = {
+            "strength": follow_detail,
+            "maskSHA256": hashlib.sha256(files["detail-mask.png"]).hexdigest(),
+        }
     reference = samples[: min(periods)]
     inks256 = palette(reference, 256)
     indexed256 = palette_reference(reference, inks256)
@@ -731,6 +753,7 @@ def compile_shot(
             edge_dwell=edge_dwell,
             ink_weights=ink_weights,
             shared_cuts=shared_cuts,
+            follow=follow,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -740,6 +763,8 @@ def compile_shot(
         stats["nativeChecks"] = verify(player, blob, base, layers)
         report["trials"][name] = stats
         if name == selected:
+            if follow is not None:
+                follow.save(files)
             chosen = blob
     report["packSHA256"] = hashlib.sha256(chosen).hexdigest()
     output.mkdir()
@@ -773,6 +798,16 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
+    )
+    parser.add_argument(
+        "--follow-detail",
+        type=int,
+        help="follow moving detail across shared contacts, strength 1..100",
+    )
+    parser.add_argument(
+        "--detail-mask",
+        type=Path,
+        help="8-bit grayscale PNG controlling local tracking strength",
     )
     parser.add_argument(
         "--fit-shared",

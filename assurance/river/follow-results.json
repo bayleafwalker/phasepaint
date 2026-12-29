@@ -1,0 +1,186 @@
+{
+  "cells": 244,
+  "pairs": {
+    "tracked": 8604,
+    "rgb": 13247,
+    "rgbOnly": 12381
+  },
+  "editions": [
+    {
+      "pack": "8938f6843e821f090eb5a64ff4bb488ddd6836ed537a35175bd6d3f7dfb76401",
+      "delivery": {
+        "gzip": 905491,
+        "inflated": 5324352,
+        "first": 115279,
+        "all": 910743,
+        "groups": 12
+      },
+      "error": {
+        "tracked": 15.41676,
+        "rgb": 16.34682,
+        "rgbOnly": 16.39732
+      },
+      "localRGB": 14.56357,
+      "localChange": 19.31377,
+      "edition": "collar",
+      "all": {
+        "edgeTicks": 7420,
+        "joinedTicks": 596,
+        "joinedFrames": 247
+      },
+      "severe": {
+        "edgeTicks": 1212,
+        "joinedTicks": 126,
+        "joinedFrames": 60
+      },
+      "aggregate": {
+        "count": 78256128,
+        "above": 0,
+        "worst": -1.6530869810020619
+      },
+      "individual": {
+        "edges": 800,
+        "above": 199
+      }
+    },
+    {
+      "pack": "e3b3ff6d48a4daed5eda27bece5c0662ef5355d900efe77f145084a1cb555b14",
+      "delivery": {
+        "gzip": 905533,
+        "inflated": 5324800,
+        "first": 115281,
+        "all": 910752,
+        "groups": 12
+      },
+      "error": {
+        "tracked": 14.1719,
+        "rgb": 16.19952,
+        "rgbOnly": 16.33702
+      },
+      "localRGB": 14.60635,
+      "localChange": 19.35646,
+      "changed": 630,
+      "moving": 17325,
+      "patchBytes": 29210,
+      "edition": "detail35",
+      "follow": {
+        "links": 10227,
+        "guided": 9171,
+        "passes": 2,
+        "changed": 630
+      },
+      "all": {
+        "edgeTicks": 7414,
+        "joinedTicks": 596,
+        "joinedFrames": 247
+      },
+      "severe": {
+        "edgeTicks": 1212,
+        "joinedTicks": 126,
+        "joinedFrames": 60
+      },
+      "aggregate": {
+        "count": 78256128,
+        "above": 0,
+        "worst": -1.6530869810020619
+      },
+      "individual": {
+        "edges": 800,
+        "above": 198
+      }
+    },
+    {
+      "pack": "2918d61e016cd2549cf4f0159139f935d6fcb898f394fb035237862e8211d13d",
+      "delivery": {
+        "gzip": 905701,
+        "inflated": 5325608,
+        "first": 115280,
+        "all": 910873,
+        "groups": 12
+      },
+      "error": {
+        "tracked": 13.11163,
+        "rgb": 16.07704,
+        "rgbOnly": 16.27879
+      },
+      "localRGB": 14.66619,
+      "localChange": 19.45562,
+      "changed": 1287,
+      "moving": 17325,
+      "patchBytes": 50253,
+      "edition": "detail100",
+      "follow": {
+        "links": 10227,
+        "guided": 9171,
+        "passes": 2,
+        "changed": 1287
+      },
+      "all": {
+        "edgeTicks": 7400,
+        "joinedTicks": 596,
+        "joinedFrames": 247
+      },
+      "severe": {
+        "edgeTicks": 1212,
+        "joinedTicks": 126,
+        "joinedFrames": 60
+      },
+      "aggregate": {
+        "count": 78256128,
+        "above": 0,
+        "worst": -1.6530869810020619
+      },
+      "individual": {
+        "edges": 800,
+        "above": 198
+      }
+    },
+    {
+      "pack": "9de67637e3a6bd3f9190f388f98d18b4d8e7605bcd252cc14be2b8a2473c6a3d",
+      "delivery": {
+        "gzip": 905552,
+        "inflated": 5324664,
+        "first": 115286,
+        "all": 910743,
+        "groups": 12
+      },
+      "error": {
+        "tracked": 14.46506,
+        "rgb": 16.22576,
+        "rgbOnly": 16.34825
+      },
+      "localRGB": 14.585,
+      "localChange": 19.3396,
+      "changed": 455,
+      "moving": 17325,
+      "patchBytes": 21744,
+      "edition": "detail-mask",
+      "follow": {
+        "links": 10227,
+        "guided": 6762,
+        "passes": 1,
+        "changed": 455
+      },
+      "all": {
+        "edgeTicks": 7414,
+        "joinedTicks": 596,
+        "joinedFrames": 247
+      },
+      "severe": {
+        "edgeTicks": 1212,
+        "joinedTicks": 126,
+        "joinedFrames": 60
+      },
+      "aggregate": {
+        "count": 78256128,
+        "above": 0,
+        "worst": -1.6530869810020619
+      },
+      "individual": {
+        "edges": 800,
+        "above": 198
+      }
+    }
+  ],
+  "sideCount": 804
+}
