@@ -3,7 +3,8 @@ priv fn viewport_run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let w = std.num.parse_u64(args[1]) ?? 0
     let h = std.num.parse_u64(args[2]) ?? 0
     let n = std.num.parse_u64(args[3]) ?? 0
-    let ring = args[4] == "ring"
+    let delta = args[4] == "delta" || args[4] == "short"
+    let ring = args[4] == "ring" || delta
     let bench = args[4] == "bench"
     if n < 1 || n > 65536 || w < 1 || w > WIDTH || h < 1 || h > HEIGHT ||
         (!ring && !bench && args[4] != "check" && args[4] != "inject" && args[4] != "stale") { return 2 }
@@ -25,7 +26,9 @@ priv fn viewport_run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let view = Vec.filled<u32>(w*h,0)
     let full = Vec.filled<u32>(if ring { 0u64 } else { w*h },0)
     let packet = Vec.filled<u32>(3,0)
-    let state = Vec.filled<u64>(7,0)
+    let capacity = if args[4] == "short" { 1u64 } else { 512u64 }
+    let state = Vec.filled<u64>(if delta { 8+capacity*4 } else { 7u64 },0)
+    let stream = Vec.filled<u32>(if delta { w*h+capacity*4+4 } else { 0u64 },0)
     let prior: u64 = 0
     let times = Vec.filled<u64>(n*4,0)
     for i in 0..n {
@@ -56,6 +59,25 @@ priv fn viewport_run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         }
         let start = (x+w-state[2])%w
         let row = (y+h-state[3])%h
+        if delta {
+            stream[0] = i.to_u32()
+            stream[1] = start.to_u32()
+            stream[2] = row.to_u32()
+            stream[3] = state[7].to_u32()
+            let pos: u64 = 4
+            for j in 0..state[7] {
+                let base = 8+4*j
+                for k in 0..4 { stream[pos+k] = state[base+k].to_u32() }
+                pos += 4
+                for r in state[base+1]..(state[base+1]+state[base+3]) {
+                    let left = r*w+state[base]
+                    for k in 0..state[base+2] { stream[pos+k] = view[left+k] }
+                    pos += state[base+2]
+                }
+            }
+            if Platform.write(stream[0..pos]) == 0 { return 1 }
+            continue
+        }
         if ring {
             packet[0] = start.to_u32()
             packet[1] = row.to_u32()

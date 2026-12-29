@@ -9,9 +9,38 @@ priv fn view_full(mut dst: [u32], pixels: [u32], x: u64, y: u64, w: u64, h: u64)
     }
 }
 
+// Optional extension after the seven state words. Count then four
+// coordinates per non-wrapping physical rectangle. A short log requests
+// a full refresh, never a partial list.
+priv fn view_damage(mut state: [u64], x: u64, y: u64, w: u64, h: u64) {
+    if w == 0 || h == 0 || state.len() < 12 { return }
+    if state[7] == SIZE { return }
+    // Merge consecutive tile bands and adjacent spans without uploading
+    // extra pixels. Bound search cost even for scattered singletons.
+    let count = std.num.min(32u64,state[7])
+    for step in 0..count {
+        let i = 8+(state[7]-step-1)*4
+        if state[i] == x && state[i+2] == w && state[i+1]+state[i+3] == y {
+            state[i+3] += h
+            return
+        }
+        if state[i+1] == y && state[i+3] == h && state[i]+state[i+2] == x {
+            state[i+2] += w
+            return
+        }
+    }
+    let at = 8+state[7]*4
+    if at+4 > state.len() { state[7] = SIZE; return }
+    state[at] = x
+    state[at+1] = y
+    state[at+2] = w
+    state[at+3] = h
+    state[7] += 1
+}
+
 // One world rectangle may cross both circular seams. Physical rows are
 // contiguous except at the horizontal seam, independent of camera delta.
-priv fn view_rect(mut dst: [u32], pixels: [u32], state: [u64], x: u64, y: u64, right: u64, bottom: u64) -> u64 {
+priv fn view_rect(mut dst: [u32], pixels: [u32], mut state: [u64], x: u64, y: u64, right: u64, bottom: u64) -> u64 {
     if right <= x || bottom <= y { return 0 }
     let w = state[4]
     let h = state[5]
@@ -19,6 +48,13 @@ priv fn view_rect(mut dst: [u32], pixels: [u32], state: [u64], x: u64, y: u64, r
     let row = (y+h-state[3])%h
     let size = right-x
     let first = std.num.min(size,w-col)
+    if state.len() >= 12 {
+        let rows = std.num.min(bottom-y,h-row)
+        view_damage(mut state,col,row,first,rows)
+        view_damage(mut state,0,row,size-first,rows)
+        view_damage(mut state,col,0,first,bottom-y-rows)
+        view_damage(mut state,0,0,size-first,bottom-y-rows)
+    }
     for line in y..bottom {
         let start = line*WIDTH+x
         let out = row*w
@@ -36,6 +72,7 @@ priv fn view_rect(mut dst: [u32], pixels: [u32], state: [u64], x: u64, y: u64, r
 priv fn view_update(mut dst: [u32], pixels: [u32], damage: [u64], mut state: [u64], x: u64, y: u64, w: u64, h: u64) -> u64 {
     if w == 0 || w > WIDTH || h == 0 || h > HEIGHT || x > WIDTH-w || y > HEIGHT-h ||
         dst.len() < w*h || pixels.len() < SIZE || damage.len() < BANDS || state.len() < 7 { return SIZE+1 }
+    if state.len() >= 12 { state[7] = 0 }
     let dense = state[6] == 0 || state[4] != w || state[5] != h
     let left = std.num.max(x,state[0])
     let top = std.num.max(y,state[1])
@@ -68,14 +105,15 @@ priv fn view_update(mut dst: [u32], pixels: [u32], damage: [u64], mut state: [u6
         state[4] = w
         state[5] = h
         state[6] = 1
+        view_damage(mut state,0,0,w,h)
         return w*h
     }
     // Newly exposed sides exclude the top and bottom strips. Only the
     // intersection can need tile repairs. No pixel is written twice.
-    let copied = view_rect(mut dst,pixels,state,x,y,x+w,top)
-    copied += view_rect(mut dst,pixels,state,x,bottom,x+w,y+h)
-    copied += view_rect(mut dst,pixels,state,x,top,left,bottom)
-    copied += view_rect(mut dst,pixels,state,right,top,x+w,bottom)
+    let copied = view_rect(mut dst,pixels,mut state,x,y,x+w,top)
+    copied += view_rect(mut dst,pixels,mut state,x,bottom,x+w,y+h)
+    copied += view_rect(mut dst,pixels,mut state,x,top,left,bottom)
+    copied += view_rect(mut dst,pixels,mut state,right,top,x+w,bottom)
     for band in (top/24)..((bottom+23)/24) {
         let mask = damage[band] & bits
         if mask == 0 { continue }
@@ -86,8 +124,12 @@ priv fn view_update(mut dst: [u32], pixels: [u32], damage: [u64], mut state: [u6
             if ((mask >> col) & 1) == 0 { col += 1; continue }
             let begin = std.num.max(left,col*32)
             while ((mask >> col) & 1) != 0 { col += 1 }
-            copied += view_rect(mut dst,pixels,state,begin,start,std.num.min(right,col*32),end)
+            copied += view_rect(mut dst,pixels,mut state,begin,start,std.num.min(right,col*32),end)
         }
+    }
+    if state.len() >= 12 && state[7] == SIZE {
+        state[7] = 0
+        view_damage(mut state,0,0,w,h)
     }
     copied
 }

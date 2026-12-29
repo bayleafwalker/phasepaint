@@ -85,3 +85,33 @@ least half the viewport needing updates takes the ordinary linear path.
 The estimate can overcount partially clipped tiles. This affects the path
 choice only. Full-scene drawing, paging of larger source art and hardware
 presentation remain separate costs.
+
+## Stream physical texture updates
+
+The runner also accepts `delta` in place of `ring`. Pass the same
+plan on stdin. The little-endian stream contains four u32 values per
+frame (zero-based sequence, origin column, origin row, rectangle count)
+then that many rectangles. Each is four u32 values (physical left, top,
+width, height) followed by its tightly packed RGBA8 rows. The first
+packet populates the entire surface. A held frame takes 16 bytes.
+This stream describes one local surface at the agreed dimensions.
+Restart with a full packet after losing the device or a frame.
+
+A Blood caller can allocate 8 + 4 × capacity state words to request the
+rectangle list. Capacity must be positive. Word 7 holds the count.
+Splitting at both seams keeps each transfer contiguous within a row.
+The last 32 rectangles are candidates for exact horizontal or vertical
+joins. A full ring refresh replaces an overflowing list. The original
+seven-word state avoids this bookkeeping. The CLI allows 512 rectangles.
+Use `short` to force a one-rectangle budget during testing.
+
+[texture.mjs](texture.mjs) accepts a complete Uint8Array packet at a
+time. Supply a dedicated WebGL2 context at the viewport dimensions with
+premultipliedAlpha disabled. Keep texture unit zero active. The reader
+checks the entire layout before upload and rejects gaps, overlap, trailing
+data, impossible dimensions and partial initialization. Call close on
+disposal. After an error recreate the viewport and start a fresh stream.
+The local stream assumes trusted pixel data and reliable byte delivery.
+For persistent files use a painting pack with its revision and checksums.
+
+[Hardware measurements and reproduction](../../assurance/viewport/UPLOAD.md)
