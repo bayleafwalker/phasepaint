@@ -38,7 +38,7 @@ async function run(){
     page.on('pageerror',err=>errors.push(err.message))
     const open=async()=>{await page.goto(pathToFileURL(html).href);await page.waitForSelector('main')}
     const click=id=>page.click('#'+id)
-    const image=()=>page.locator('canvas').evaluate(canvas=>canvas.toDataURL())
+    const image=()=>page.locator('#canvas').evaluate(canvas=>canvas.toDataURL())
     const slider=async(id,value)=>page.locator('#'+id).evaluate((el,n)=>{
       el.value=n;el.dispatchEvent(new Event('input'))},value)
     const download=async(id,path)=>{
@@ -46,7 +46,7 @@ async function run(){
       await click(id);await (await result).saveAs(path)
     }
     const stroke=async(x,y,x2=x,y2=y)=>{
-      const rect=await page.locator('canvas').boundingBox()
+      const rect=await page.locator('#canvas').boundingBox()
       const move=(u,v)=>page.mouse.move(rect.x+(u+.5)*rect.width/w,rect.y+(v+.5)*rect.height/h)
       await move(x,y);await page.mouse.down();await move(x2,y2);await page.mouse.up()
     }
@@ -68,8 +68,12 @@ async function run(){
     await click('hold')
     await stroke(192,111,200,112)
     const edited=await image()
+    await click('review');await page.waitForSelector('#witness:not([hidden])',{timeout:10000})
+    console.log(await page.locator('#seams').textContent())
+    await click('locate');assert.equal(await page.evaluate(()=>document.activeElement.id),'canvas')
     assert.notEqual(edited,original)
     await click('undo');assert.notEqual(await image(),edited)
+    assert.ok(await page.locator('#witness').isHidden())
     await click('redo');assert.equal(await image(),edited)
     await click('original');assert.equal(await image(),original)
     await click('original');assert.equal(await image(),edited)

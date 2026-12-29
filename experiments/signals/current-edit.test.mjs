@@ -61,3 +61,31 @@ test('Painting and map identity, ordering, active coverage and damaged bytes',as
   raw[raw.length-1]=0
   await assert.rejects(openProgram(life,raw),/Invalid/)
 })
+
+import {checkSeams} from './seam.mjs'
+const {ink}=(await WebAssembly.instantiate(readFileSync(new URL('../../studio/current/current.wasm',import.meta.url)))).instance.exports
+test('local contrast envelope equals all 12 joint poses under all 1024 grades',async()=>{
+  const base=await openProgram(life,signal()),edit=currentEdit(base,owners,'fixture')
+  for(const code of [128,129,0]){
+    const map=edit.blank()
+    for(const i of [1,2,7,10])map[i]=code
+    const next=await openProgram(life,edit.rewrite(map))
+    const result=checkSeams(base,next,edit,map,ink)
+    const samples=[base,next].map(p=>Array.from({length:12},(_,i)=>new Uint32Array(p.draw(i).buffer).slice()))
+    let increased=0,worst=0
+    for(let i=0;i<16;i++)for(const j of [i+1,i+8]){
+      if(j>=16||j===8&&i===7)continue
+      let any=false
+      for(let slot=0;slot<1024;slot++){
+        const [l,r]=samples.map(frames=>Math.max(...frames.map(frame=>{
+          const a=ink(frame[i],slot),b=ink(frame[j],slot)
+          return Math.sqrt([0,8,16].reduce((sum,n)=>sum+(((a>>n)&255)-((b>>n)&255))**2,0)/3)
+        })))
+        if(r>l){any=true;worst=Math.max(worst,r-l)}
+      }
+      if(any)increased++
+    }
+    assert.equal(result.increased,increased)
+    assert.equal(result.worst?.increase??0,worst)
+  }
+})

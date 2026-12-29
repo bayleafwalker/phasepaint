@@ -163,7 +163,7 @@ def load(folder):
     config = json.loads((folder / "maps.json").read_text())
     check(
         isinstance(config, dict)
-        and set(config)
+        and set(config) - {"mirror"}
         == {"version", "base", "size", "original", "sway", "periods", "seed", "inks"}
         and config["version"] in (1, 2),
         "unknown map project schema",
@@ -200,7 +200,16 @@ def load(folder):
             "invalid ink",
         )
     maps = {}
-    for key in MAPS + (LIGHT_MAPS if config["version"] == 2 else ()):
+    names = MAPS + (LIGHT_MAPS if config["version"] == 2 else ())
+    if "mirror" in config:
+        check(
+            config["sway"] is not None
+            and type(config["mirror"]) is int
+            and 0 <= config["mirror"] < h,
+            "invalid waterline",
+        )
+        names += ("pool",)
+    for key in names:
         with Image.open(folder / (key + ".png")) as im:
             check(
                 im.format == "PNG"
@@ -345,6 +354,11 @@ def moving_front(maps, config, weather, inks, threshold):
     colors = np.unique(packed[solid])
     check(len(colors) <= 64, "foreground exceeds the LFB1 layer budget")
     path = config["sway"]
+    if config.get("mirror"):
+        yield from receiver(
+            maps, config, weather, inks, threshold, solid, packed, colors
+        )
+        return
     for i, ink in enumerate(colors):
         mask = solid & (packed == ink)
         yield (
@@ -356,6 +370,59 @@ def moving_front(maps, config, weather, inks, threshold):
     if weather == "snow":
         cap = maps["cap"] > threshold
         yield "cap", inks["settle"], "sway", (np.roll(cap, dx, axis=1) for dx in path)
+
+
+def receiver(maps, config, weather, inks, threshold, solid, packed, colors):
+    """The cutout samples world shelter before projecting its own reflection."""
+    line = config["mirror"]
+    extent = min(line, len(solid) - line)
+    path = config["sway"]
+    pool = (maps["pool"] > threshold) & (maps["lock"] == 0)
+    rain = maps["rain"] > threshold
+
+    def glaze(ink, tint, a, b):
+        return sum(
+            ((a * (int(ink) >> shift & 255) + b * (tint >> shift & 255) + 50) // 100)
+            << shift
+            for shift in (0, 8, 16)
+        )
+
+    def poses(local, wet, mirrored):
+        for dx in path:
+            world = np.roll(local, dx, axis=1)
+            if wet is not None:
+                world &= rain if wet else ~rain
+            if mirrored:
+                image = np.zeros_like(world)
+                image[line : line + extent] = world[line - extent : line][::-1]
+                world = image & pool
+            yield world
+
+    def parts():
+        for i, ink in enumerate(colors):
+            local = solid & (packed == ink)
+            if weather == "rain":
+                yield f"front-{i}", int(ink), local, False
+                yield f"wet-{i}", glaze(ink, inks["rain"], 69, 16), local, True
+            else:
+                yield f"front-{i}", int(ink), local, None
+        if weather == "snow":
+            # Average dwell in the open in cutout coordinates. Deposits follow
+            # their surface under shelter instead of blinking at the boundary.
+            exposure = sum(
+                np.roll(maps["snow"].astype(np.uint16), -dx, axis=1) for dx in path
+            )
+            cap = maps["cap"].astype(np.uint32) * exposure > threshold.astype(
+                np.uint32
+            ) * (255 * len(path))
+            yield "cap", inks["settle"], cap, None
+
+    for mirror in (True, False):
+        for name, ink, local, wet in parts():
+            if mirror:
+                name = "mirror-" + name
+                ink = glaze(ink, inks["motion"], 55, 15)
+            yield name, ink, "sway", poses(local, wet, mirror)
 
 
 def cloud_masks(field, region, wind):

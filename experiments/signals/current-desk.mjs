@@ -41,7 +41,7 @@ export async function makeDesk(folder) {
   }
   const identity=digest(Buffer.concat([pack,...maps]))
   const edit=currentEdit(program,owners,identity)
-  const assets={identity,swatches,bytes:[pack,life,owners].map(b=>b.toString('base64'))}
+  const assets={identity,swatches,bytes:[pack,life,owners,file('../../studio/current/current.wasm')].map(b=>b.toString('base64'))}
   return {program,edit,assets,life}
 }
 
@@ -52,6 +52,7 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const html=file('current-desk.html').toString()
     .replace('/*READER*/',()=>file('../living/lifeblood/program.mjs').toString())
     .replace('/*EDIT*/',()=>file('current-edit.mjs').toString())
+    .replace('/*SEAMS*/',()=>file('seam.mjs').toString())
     .replace('/*ASSETS*/',()=>JSON.stringify(assets))
   writeFileSync(output,html,{flag:'wx'})
   console.log(output,Buffer.byteLength(html),'bytes')

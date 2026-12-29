@@ -154,6 +154,8 @@ export function validate(pack,p) {
   const axes = bindings(pack)
   p.inks.forEach((m,i)=>{
     const at = 'ink '+i+' '
+    check(m?.follow===undefined || (int(m.follow,0,p.inks.length-1) &&
+      m.follow!==i && p.inks[m.follow]?.follow===undefined),at+'reflection source')
     check(m?.id===i && name(m.name) && colour(m.base),at+'binding or pigment')
     check(int(m.curve,0,p.curves.length-1) && int(m.delay,-1439,1439) &&
       axes.includes(m.day) && axes.includes(m.cycle),at+'curve or clock')
@@ -179,12 +181,21 @@ export function lightAt(keys,[n,d],delay=0) {
   return left.map((v,i)=>v+(right[i]-v)*fraction)
 }
 
+// Linked light is resolved per ink, never per pixel. The water keeps its own
+// pigment and output trim. Detaching copies the current source settings.
+export function material(p,i) {
+  const m=p.inks[i]
+  return m.follow===undefined ? m : {...p.inks[m.follow],id:i,name:m.name,
+    base:m.base,sdr:m.sdr,follow:m.follow}
+}
+
 export function resolve(pack,p) {
   validate(pack,p)
   const axes = {day:[p.minute,1440],shimmer:[p.shimmer,4096]}
   pack.clocks.forEach(([d,step,start],i) =>
     axes['clock-'+i]=[Number((BigInt(p.sample)*step+start)%d),Number(d)])
-  return p.inks.map(m=>{
+  return p.inks.map((_,i)=>{
+    const m=material(p,i)
     const curve = p.curves[m.curve]
     const weather = m.weather==='live' ? p.weather : m.weather
     const weight = m.weather==='live' ? p.strength : 1
@@ -268,6 +279,12 @@ export async function openPainting(wasm,blob) {
   source.inks.forEach((m,i)=>{
     check(name(m?.name) && !seen.has(m.name) && typeof m.pinned==='boolean' &&
       [m.depth,m.wet,m.light].every(x=>int(x,0,255)),'Map room ink '+i)
+    if (m.name.startsWith('mirror-') || m.follow!==undefined) {
+      check(int(m.follow,i+1,p.inks.length-1) &&
+        /^mirror-(cap|(?:wet|front)-[0-9]+)$/.test(m.name) &&
+        m.name==='mirror-'+source.inks[m.follow]?.name,'Map room reflection source')
+      p.inks[i].follow=m.follow
+    }
     seen.add(m.name)
     const base=i===0||m.name.startsWith('ink-')
     Object.assign(p.inks[i],{name:m.name,pin:m.pinned,

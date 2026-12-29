@@ -162,3 +162,42 @@ The River hours edition rebuilt byte for byte with map export enabled. Its owner
 ## Check joins under changing light
 
 Use [the full daylight sweep](../../assurance/river/) to compare every neighbouring pose pair under each Blood grade. With `--balance-edges`, pass `--margins` followed by one integer from 0 to 25 per boundary to reserve a percentage of the measured contrast. The order follows the numbered currents. A fitted margin can help bright foam next to a darker stream at night. Keep the aligned colour error beside the grade report. Use `--only-selected` when revising an already chosen profile. It skips compiling the two alternatives and still checks native replay.
+
+## Paint enclosed regions and disconnected currents
+
+Use `--anchors` when left-to-right cuts miss the shape of the motion. Mark a few points or strokes in each subject. The compiler grows each mark across the working grid, following nearby pixels with similar colour histories. An enclosed patch can turn independently of the surrounding water. Two detached ripples can share one clock. A current owns a fixed area throughout the shot. Use this for motion inside a silhouette. A foreground subject that travels outside it still needs tracking and a backing layer.
+
+With the original waterfall control, run from the repository root with Pillow installed.
+
+```sh
+out="$(mktemp -d)/islands"
+python3 experiments/signals/falls.py "$source" "$out" --player "$player" \
+    --streams 4 --frames 49 --braid-samples 152 --only-selected \
+    --anchors experiments/signals/waterfall-anchors.json \
+    --marks experiments/signals/waterfall.json --balance-edges --transport small
+node studio/current/edition.mjs "$out/demo.qfp.gz" "$out/river.html"
+node experiments/signals/current-desk.mjs "$out" "$out/brush.html"
+```
+
+Open River hours and solo current 4 to watch the narrow central fall. Solo current 2 to see both outer streams together. In Current brush, **Show currents** exposes the ownership map and lets you restrict a timing stroke to one region.
+
+Use the [four-current description](waterfall-anchors.json) as a template. Set the working width and height and supply one entry in `regions` per clock. Record order is clock order. Give each a unique name and one or more strokes. A stroke is a list of zero-based integer `[x,y]` points. A single point is a pin. Successive points are joined with a one-pixel pencil. Different currents cannot share a pin.
+
+The compiler saves a sparse `anchors.png` and the normal maps. Paint that PNG with a hard pencil and pass the revised file to `--anchors` to grow again. Leave unused pixels black. Use opaque RGB with the current swatches in order, `#31abd1`, `#feb846`, `#9d5ac6`, `#64ce7e` and `#f46266`. PNG input receives numbered names. Anchors are reusable at matching dimensions. Check that they still point to the intended subjects after changing the footage. For exact boundaries, edit the completed `owners.png` and use the source-bound `--maps` workflow instead.
+
+### What gets measured
+
+Each horizontal and vertical neighbour incurs a path cost of 16 plus the rounded RMS difference in the two RGB histories over the scan. A shortest-path search runs from each current’s pins. The lowest total cost wins, with earlier clock order breaking ties. Every pin must survive. Growth is deterministic and uses no model. Full ownership can also be reopened where no viable vertical subdivision exists. Highly fragmented maps fail before palette fitting. Each current still needs enough real motion for the chosen profile.
+
+On the same 320 × 180 waterfall, six strokes pinned 576 pixels. The 113-sample scan produced the following regions. The animation uses 152 captured samples at 12 Hz to select three passages per current.
+
+| Current | Working pixels | Pixels that changed when scrubbed | Poses |
+| --- | ---: | ---: | ---: |
+| Stone lip | 31,158 | 2,207 | 132 |
+| Outer trickles | 16,256 | 3,939 and 1,350 | 143 |
+| Main sheet | 9,008 | 8,651 | 139 |
+| Silver thread | 1,178 | 1,178 | 138 |
+
+The LFD1 pack took 900,893 bytes, compared with 1,909,258 bytes for its LFB1 gzip. There were 148 ordinary native checks. An additional 552 native phase queries swept each clock while the others stayed at zero. Every exterior pixel held. Every interior pixel matched its corresponding pose in simultaneous playback. On the aligned first 47 samples, camera RGB RMSE was 7.179 and change RMSE was 6.940. Inside the enclosed current the corresponding errors rose to 13.606 and 18.125. Motion RMS there was 50.683 against 55.736 in the camera samples. None of the 76,283 neighbouring pose pairs exceeded its measured aggregate border target under the original palette. The older daylight audit assumes the five-stream ownership and does not cover this layout.
+
+Run `python3 experiments/signals/check_anchors.py "$player"` for the one-column motion control, saved-map and PNG replay, a deliberately wrong ownership oracle and damaged-input tests. Append `--source "$source" --existing "$out"` to check the native camera sweeps against a saved build. Omit `--existing` for a fresh temporary build. The River hours timing suite also passed on this pack in offline Chromium, including mobile save and reopen, hold, solo and native parity.

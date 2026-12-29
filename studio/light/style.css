@@ -41,3 +41,4 @@ hr { border:0; border-top:1px solid #536274; margin:1.1em 0 }
 @media(max-width:940px) { main:not([hidden]) { display:block } aside { margin-top:1.8em } }
 @media(max-width:410px) { .grid { grid-template-columns:1fr } }
 textarea { resize:vertical; overflow-wrap:anywhere; line-height:1.3 }
+[hidden] {display: none !important;}

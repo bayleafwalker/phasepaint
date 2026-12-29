@@ -21,6 +21,10 @@
 
 For unlocked pixels sharing each base colour, mean depth suggests fog response, mean rain exposure sets wet gain, and mean light response offsets dawn by up to an hour. Refine these shared values per ink. Locked colours start pinned. Clear, cloud, rain, snow and fog have independent daylight banks. Legacy three-bank lighting files copy their clear curve into the new banks on load.
 
+For a moving foreground over water, select a `mirror-` ink. **Edit light of …** jumps to its source. The reflection inherits curve, delay, weather, sky, wetness, haze, emission, cycle, gain and pin while retaining its own pigment and SDR trim. **Detach light** copies the effective settings. The curve remains shared until you choose **Split ink**. Undo restores the link. Geometry keeps following the branch even after detaching light.
+
+The optional `follow` field is a zero-based ink index including the fill. Map room orders each reflection before its named source. Import checks those pairs and rejects damaged links. Sidecars preserve the association by index across renames and reject chaining, self-links and missing targets. The link is evaluated once per ink at grading time. A baked pack freezes the chosen grade. Set `PY` to a Python with the Map room dependencies to include the 60-sample moving-ink check.
+
 The container is `MPL1`, little-endian u32 JSON length (up to 16 KiB), UTF-8 header, 32 raw SHA-256 bytes of that header and a gzip LFB1. The header records the original pixel digest, geometry weather, ordered clocks and ink metadata, and the digest of the decoded LFB1. Both checks detect accidental damage. Blood validates the program before any painting is replaced.
 
 ## Precision and binding contract

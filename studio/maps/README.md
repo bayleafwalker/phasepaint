@@ -47,6 +47,7 @@ New Map room projects use manifest version 2. Three extra grayscale maps drive a
 
 ```sh
 python3 studio/maps/test_editor.py -v
+python3 studio/maps/test_receiver.py -v
 PY=python3 node studio/maps/check_editor.cjs
 ```
 
@@ -93,6 +94,16 @@ Supply `--front branch.png` during initialisation to add one separate, aligned R
 The compositor draws the base, cloud inks, highlights, settled snow, far and middle precipitation, the moving cutout, its cap and finally near precipitation. Both cutout and cap use the same pose. A gap exposes the current underlying weather. The base depth field describes only the underlying painting. It also clips the nearest precipitation, so reserve values of 248 and above for locations where that band must always be absent.
 
 The current path supports a rigid horizontal translation of the cutout. Jointed movement, camera parallax, dynamic palette bindings and explicit geometry are covered in the linked design notes. The authoring tool uses the existing 64-layer, 32 MiB decoded and 64 million painted-pixel limits. Each visible cutout colour uses a layer. Reduce the palette if the report indicates an exceeded budget.
+
+### A branch over water
+
+Open a project with a foreground and set **Waterline** to the first reflected row, counted from zero. A line at 16 reflects row 15 onto 16 and row 8 onto 23. Select **pool** and paint the bank black. Use intermediate values to break the reflection into patches. The mask stays fixed as the branch moves. Locks always win. **Regenerate** fills uncorrected pool pixels with white and preserves corrections. Save the ZIP to keep those corrections and the waterline.
+
+With the waterline enabled, **rain** splits each moving ink into dry and wet portions at the current position. **Snow** averages exposure along all twelve poses before applying **cap** in cutout coordinates. A sheltered twig stays bare and a deposit moves with the wood. Set **pool** to black everywhere to keep these responses without a reflection. Setting Waterline to 0 restores the previous cutout behaviour, including its original unsheltered cap.
+
+The compiler reflects the visible side of the waterline after sampling shelter. It draws that image behind the actual branch. The reflection starts with 55% of the surface ink plus 15% of the motion ink. Wet wood starts with 69% of the dry ink plus 16% of the rain ink. **Export for Light desk** keeps each reflection linked to its source. Ordinary Blood playback uses the same sway clock and span reader as the branch. This flat horizontal projection clips at the frame and has no perspective or refraction. Rain can cost up to four layers per cutout colour including the two reflected parts. Empty parts are omitted.
+
+The optional manifest pair is an integer `mirror` in 0 through height minus one and an aligned grayscale `pool.png`. Both require a foreground. Older foreground projects gain the controls on opening in Map room. Existing unbound packs keep their bytes. With `PLAYER` set, the receiver test compares complete native rasters across twelve poses in each weather, including a protected pixel, a masked bank and snow carried through partial shelter.
 
 ## Review a change
 

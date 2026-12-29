@@ -2,21 +2,20 @@
 
 import argparse
 import base64
-import io
 import gzip
-import struct
+import io
 import json
 import re
+import struct
 import tempfile
 import zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
-
 import paint
 from paint import check, digest
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 LIFE = HERE.parents[1] / "experiments/living/lifeblood"
@@ -112,6 +111,9 @@ def start(paths, horizon, colors, front):
         c["version"] = 2
         c["inks"]["shadow"] = "#394965"
         m.update(auto)
+        if "front" in m:
+            c["mirror"] = 0
+            m["pool"] = np.full(base.shape[:2], 255, np.uint8)
     track, hashes, seam = {}, [], None
     if len(paths) > 1:
         track, hashes, seam = harmonic(paths, rgb)
@@ -152,6 +154,8 @@ def arrays(state):
         names.update(paint.LIGHT_MAPS)
     if state["config"]["sway"] is not None:
         names.add("cap")
+    if "mirror" in state["config"]:
+        names.add("pool")
     check(
         names == state["maps"].keys() == state["edits"].keys(),
         "missing or unknown maps",
@@ -171,6 +175,8 @@ def suggest(state):
     auto = proposals(rgb, state["horizon"], m["depth"])
     result = {k: encode(v) for k, v in auto.items() if k in m}
     result.update(state["recipe"]["track"])
+    if "pool" in m:
+        result["pool"] = encode(np.full_like(m["pool"], 255))
     if "cap" in m:
         solid = decode(state["front"]).reshape(*m["cap"].shape, 4)[:, :, 3] > 0
         cap = (solid & ~np.roll(solid, 1, axis=0)).astype("B") * 255
@@ -244,10 +250,15 @@ def lighting(state):
     pixels = rgb.astype(np.uint32) @ [1, 256, 65536]
     materials = []
     at = 28
-    for i, name in enumerate(["base"] + [row["id"] for row in index]):
-        row = dict(
-            name=name, pinned=name.startswith("locked-"), depth=128, wet=0, light=255
-        )
+    names = ["base"] + [row["id"] for row in index]
+    for i, name in enumerate(names):
+        row = {
+            "name": name,
+            "pinned": name.startswith("locked-"),
+            "depth": 128,
+            "wet": 0,
+            "light": 255,
+        }
         if name == "base" or name.startswith("ink-"):
             # Read the actual ordered layer colour, including the fill.
             rgb24 = int.from_bytes(raw[at : at + 3], "little")
@@ -259,6 +270,10 @@ def lighting(state):
                 row["wet"] = round(float(maps["rain"][region].mean()))
                 if "light" in maps:
                     row["light"] = round(float(maps["light"][region].mean()))
+        if name.startswith("wet-"):
+            row["wet"] = 255
+        if name.startswith("mirror-"):
+            row["follow"] = names.index(name.removeprefix("mirror-"))
         materials.append(row)
         if i:
             at += index[i - 1]["bytes"]

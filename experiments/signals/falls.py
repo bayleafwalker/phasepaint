@@ -82,6 +82,10 @@ def read(path, width, count, hz, start):
     return np.frombuffer(raw, np.uint8).reshape(count, height, width, 3)
 
 
+class NoCorridor(ValueError):
+    """A vertical cut cannot separate all requested currents."""
+
+
 def divide(energy, tracks):
     """Minimum-cost connected seams between streams with similar motion energy."""
     h, w = energy.shape
@@ -93,7 +97,8 @@ def divide(energy, tracks):
     regions = np.zeros((h, w), np.uint8)
     for i in range(tracks - 1):
         left, right = limits[2 * i], limits[2 * i + 2]
-        check(left < right, "motion too concentrated, choose one stream")
+        if left >= right:
+            raise NoCorridor("motion too concentrated, choose one stream")
         cost = weights[:, left:right].copy()
         step = np.zeros_like(cost, dtype=np.int8)
         for y in range(1, h):
@@ -518,10 +523,12 @@ def compile_shot(
     transport="lfb1",
     maps=None,
     save_maps=False,
+    anchors=None,
     only_selected=False,
     margins=None,
 ):
     check(not output.exists(), "output directory already exists")
+    check(not (maps and anchors), "choose anchors or finished maps")
     check(transport in ("lfb1", "lfd1", "small"), "unsupported transport")
     if transport != "lfb1":
         codec = (
@@ -558,11 +565,30 @@ def compile_shot(
         marks = validate_marks(json.loads(marks.read_text()), width, height)
     regions = held = None
     files = {}
-    if maps is not None or save_maps:
+    if maps is not None or save_maps or anchors is not None:
         from falls_maps import prepare
 
-        initial = divide(clip[:count].mean(-1, dtype=np.float32).var(0), streams)
-        regions, held, files, edits = prepare(clip, count, hz, initial, streams, maps)
+        try:
+            initial = divide(clip[:count].mean(-1, dtype=np.float32).var(0), streams)
+        except NoCorridor:
+            # Painted ownership can remain viable when no vertical split exists.
+            if anchors is None and maps is None:
+                raise
+            initial = None
+        if anchors is not None:
+            from falls_anchors import segment
+
+            regions, strokes, anchor_report = segment(clip[:count], anchors, streams)
+            regions, held, files, edits = prepare(
+                clip, count, hz, initial, streams, None, proposal=regions
+            )
+            files["anchors.png"] = strokes
+            edits["digests"]["anchors.png"] = hashlib.sha256(strokes).hexdigest()
+            edits["anchors"] = anchor_report
+        else:
+            regions, held, files, edits = prepare(
+                clip, count, hz, initial, streams, maps
+            )
     at, regions, seam = window(clip[:count], periods, braid_samples, regions)
     samples = clip[at : at + max(periods)]
     report = {
@@ -644,6 +670,9 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--player", type=Path, required=True)
     parser.add_argument("--marks", type=Path)
+    parser.add_argument(
+        "--anchors", type=Path, help="sparse current strokes as JSON or PNG"
+    )
     parser.add_argument(
         "--maps", type=Path, help="directory with edited ownership and hold PNGs"
     )

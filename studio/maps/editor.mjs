@@ -10,6 +10,7 @@ const help = {
   rain: 'Set to zero for shelter from all three rain bands.',
   snow: 'Falling snow stays in world coordinates. Set to zero under cover.',
   settle: 'Static snow on the base. Regenerate after correcting depth to find new ledges.',
+  pool: 'Set Waterline to the first reflected row to enable shelter and reflections. Paint black to mask out the bank. Rain and snow sample the cutout before reflection.',
   cap: 'Attached snow follows the moving cutout. Paint within its silhouette.',
   motion: 'Glint coverage. Set to zero to hold a region still.',
   phase: 'Starting position along a twelve-pose glint cycle. Ramp across a current.',
@@ -81,6 +82,11 @@ function load(data) {
   original = decode(data.source)
   base = decode(data.base)
   front = data.front && decode(data.front)
+  if (front && !maps.pool) {
+    maps.pool = new Uint8Array(w*h).fill(255)
+    edits.pool = new Uint8Array(w*h)
+    state.config.mirror = 0
+  }
   canvas.width = w
   canvas.height = h
   frame = ctx.createImageData(w, h)
@@ -122,6 +128,9 @@ function load(data) {
 function sync() {
   $('undo').disabled = !past.length
   $('redo').disabled = !future.length
+  $('mirrorRow').hidden = !front
+  $('mirror').max = h - 1
+  $('mirror').value = state.config.mirror ?? 0
   $('weather').value = state.weather
   $('seed').value = state.config.seed
   $('horizon').value = state.horizon
@@ -200,11 +209,11 @@ document.addEventListener('keydown', (e) => {
     else $('undo').click()
   }
 })
-for (const id of ['weather', 'horizon', 'seed'])
+for (const id of ['weather', 'horizon', 'seed', 'mirror'])
   $(id).onchange = () => {
     if (!$(id).value || !$(id).checkValidity()) return sync()
     record()
-    if (id === 'seed') state.config.seed = Number($(id).value)
+    if (id === 'seed' || id === 'mirror') state.config[id] = Number($(id).value)
     else state[id] = id === 'weather' ? $(id).value : Number($(id).value)
     changed()
   }

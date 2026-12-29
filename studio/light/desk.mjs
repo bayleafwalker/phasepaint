@@ -1,4 +1,4 @@
-import {openPainting,demo,project,validate,restore,resolve,swatch,pigment,bindings,weathers,lightAt} from './light.mjs'
+import {material,openPainting,demo,project,validate,restore,resolve,swatch,pigment,bindings,weathers,lightAt} from './light.mjs'
 import {surface,png,compress,rec2020} from './output.mjs'
 
 const $ = id => document.getElementById(id)
@@ -14,7 +14,7 @@ const time = t => [Math.floor(t/60),t%60].map(n=>String(n).padStart(2,'0')).join
 const list = text => text.trim().split(/[,\s]+/).map(x=>x ? Number(x) : NaN)
 const warning = text => $('message').textContent=text
 const options = (id,values) => $(id).replaceChildren(...values.map(x=>new Option(x,x)))
-const ink = () => p.inks[selected]
+const ink = () => material(p,selected)
 const curve = () => p.curves[ink().curve]
 const keys = () => curve()[$('bank').value]
 const undo=[], redo=[]
@@ -99,6 +99,11 @@ function preview() {
 const numeric=['sky','emission','wet','haze','delay','offset','sdr']
 function sync() {
   const m=ink()
+  const linked=m.follow!==undefined
+  $('origin').hidden=$('detach').hidden=!linked
+  $('origin').textContent=linked?'Edit light of '+p.inks[m.follow].name:''
+  for (const id of ['local','curve','delay','offset','day','cycle','wet','sky','haze','emission','pin','gains','set','remove','key'])
+    $(id).disabled=linked
   options('ink',p.inks.map(x=>x.id+' · '+x.name))
   $('ink').selectedIndex=selected
   $('chips').replaceChildren(...p.inks.map(x=>chip(x.id+' · '+x.name,x.id===selected,()=>select(x.id))))
@@ -111,9 +116,9 @@ function sync() {
   for (const id of ['strength','exposure','shoulder','weather']) $(id).value=p[id]
   options('curve',p.curves.map((c,i)=>i+' · '+c.name))
   $('curve').selectedIndex=m.curve
-  const count=p.inks.filter(x=>x.curve===m.curve).length
+  const count=p.inks.filter(x=>material(p,x.id).curve===m.curve).length
   $('sharing').textContent=count+' bound ink'+(count===1?'':'s')+' · '+m.day+' clock · '+m.weather+' weather'
-  $('split').disabled=count===1
+  $('split').disabled=linked || count===1
   syncKeys()
 }
 function syncKeys() {
@@ -150,7 +155,7 @@ function draw() {
   for (const id of ['sample','minute','shimmer']) if (id!=='sample' || document.activeElement!==$(id)) $(id).value=p[id]
   $('time').value=$('keytime').value=time(p.minute)
   if (document.activeElement!==$('key')) $('key').value=lightAt(keys(),[p.minute,1440])
-  $('remove').disabled=keys().length===1 || !keys().some(k=>k[0]===p.minute)
+  $('remove').disabled=ink().follow!==undefined || keys().length===1 || !keys().some(k=>k[0]===p.minute)
   keys().forEach(([t],i)=>$('keys').children[i].setAttribute('aria-pressed',t===p.minute))
 }
 
@@ -158,6 +163,12 @@ for (const id of ['weather','bank']) options(id,weathers)
 options('local',['live',...weathers])
 $('bank').onchange=()=>{syncKeys();draw()}
 $('ink').onchange=()=>select($('ink').selectedIndex)
+$('origin').onclick=()=>select(ink().follow)
+$('detach').onclick=()=>edit(()=>{
+  const m=structuredClone(ink())
+  delete m.follow
+  p.inks[selected]=m
+})
 $('curve').onchange=()=>edit(()=>ink().curve=$('curve').selectedIndex)
 $('split').onclick=()=>edit(()=>{
   const c=structuredClone(curve())
@@ -174,19 +185,19 @@ $('set').onclick=()=>edit(()=>{
 $('remove').onclick=()=>edit(()=>curve()[$('bank').value]=keys().filter(k=>k[0]!==p.minute))
 $('key').onfocus=pause
 $('key').onkeydown=e=>{ if (e.key==='Enter') {e.preventDefault(); $('key').blur(); $('set').click()} }
-$('color').onchange=()=>edit(()=>ink().base=pigment($('color').value))
+$('color').onchange=()=>edit(()=>p.inks[selected].base=pigment($('color').value))
 $('pin').onchange=()=>edit(()=>ink().pin=$('pin').checked)
 $('local').onchange=()=>edit(()=>{
   ink().weather=$('local').value
   $('bank').value=ink().weather==='live'?p.weather:ink().weather
 })
-for (const id of numeric) $(id).onchange=()=>edit(()=>ink()[id]=$(id).valueAsNumber)
+for (const id of numeric) $(id).onchange=()=>edit(()=>p.inks[selected][id]=$(id).valueAsNumber)
 for (const id of ['base','gains']) $(id).onchange=()=>edit(()=>{
-  ink()[id]=id==='base'?list($(id).value):$('gains').value.split(',').map(token=>
+  p.inks[selected][id]=id==='base'?list($(id).value):$('gains').value.split(',').map(token=>
     token.includes('/') ? token.split('/').map(x=>x.trim()?Number(x):NaN) : token.trim()?Number(token):NaN)
   if (id==='gains') ink().offset%=ink().gains.length
 })
-for (const id of ['name','day','cycle']) $(id).onchange=()=>edit(()=>ink()[id]=$(id).value)
+for (const id of ['name','day','cycle']) $(id).onchange=()=>edit(()=>p.inks[selected][id]=$(id).value)
 for (const id of ['exposure','shoulder']) $(id).onchange=()=>edit(()=>p[id]=$(id).valueAsNumber)
 $('weather').onchange=()=>edit(()=>{p.weather=$('bank').value=$('weather').value})
 $('strength').oninput=()=>{p.strength=$('strength').valueAsNumber; draw()}

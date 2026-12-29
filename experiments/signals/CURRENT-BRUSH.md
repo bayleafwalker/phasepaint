@@ -51,3 +51,23 @@ The synthetic checks need no footage. They cover all twelve combinations of two 
 In one run the editor was 1,301,078 bytes. The browser applied +3 to 353 pixels of the third current, −4 to 213 pixels and a hold to 169 pixels. The saved edit file took 796 bytes. The native export took 918,283 bytes with browser gzip. An unfiltered LFB1 browser export of the same edits took 1,796,174 bytes. The independent Python span codec reproduced the expanded bytes.
 
 Across 148 native poses the edit changed 79,926 pixel samples. All 8,416,020 samples outside the strokes matched. Three independent phase vectors also matched. Offline Chromium exercised save, reopen, undo, redo, current clipping, invalid revision recovery and a 390-pixel viewport width check. The measurements cover direct playback with the original lighting.
+
+## Find edges made stronger by a stroke
+
+Choose **Check stroke edges** before export. The desk compares the maximum
+RGB root mean square distance across each touched horizontal or vertical
+edge before and after the edit, separately at all 1,024 light settings.
+Use the reported pose to inspect the strongest increase. Its earlier maximum
+can occur at a different pose. A sharper edge can be intentional.
+
+Equal shifts on a common clock preserve its possible pairs. Two independent
+clocks retain every relative offset under a shift. Holds require a fresh
+comparison because they reveal the base. The check stops above 16,384
+candidate edges or 500,000 distinct comparisons across edges. Divide a large
+edit into smaller groups when this happens. It measures spatial contrast,
+leaving temporal continuity and art direction for separate review.
+
+On the sunlight control a mixed edit touched 1,581 edges. Of 499 requiring
+comparison, 167 exceeded a previous maximum. The largest increase was
+43.24 to 202.78 levels below (118,150) at light 16/1024. The resulting
+918,463-byte export preserved all 8,416,168 exterior samples over 148 poses.
