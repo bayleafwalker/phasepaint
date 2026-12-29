@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gate Watch · Glasswater</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#f8eaca;background:#111426;font:16px/1.5 system-ui;--gold:#ffbe72;--line:#41445f}
+main{width:min(920px,94%);margin:2.5vh auto 4rem}
+header,section,nav,footer{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+header{margin-bottom:1rem}
+h1{margin:0 auto 0 0;font:normal clamp(2.1rem,5vw,3rem) Georgia,serif;letter-spacing:-.03em}
+small{display:block;color:#9ebccb;text-transform:uppercase;letter-spacing:.14em;font:12px monospace}
+canvas{display:block;width:100%;image-rendering:pixelated;background:#17192e;outline:1px solid var(--line);cursor:pointer}
+button{color:inherit;background:#1f233d;border:1px solid var(--line);border-radius:.4rem;font:inherit;padding:.45rem .8rem;cursor:pointer}
+button[aria-pressed=true]{color:#2c1822;background:var(--gold);border-color:var(--gold)}
+button:disabled{opacity:.55;cursor:default}
+button:hover:enabled,button:focus-visible{border-color:var(--gold)}
+nav{padding:.8rem 0}nav button{flex:1}
+section,footer{padding:.7rem 0;border-top:1px solid var(--line)}
+input[type=range]{accent-color:var(--gold);width:100%;min-width:80px;flex:1}
+output{font-variant-numeric:tabular-nums}
+p{margin:.35rem 0;color:#c3c4d9}
+#story{color:#ffe0aa;font:italic 1.17rem/1.5 Georgia,serif}
+#notice{color:var(--gold)}
+#status{margin-right:auto;font-size:.88rem;color:#c0ccdb}
+#cancel{margin-left:auto}
+dialog{background:#1b2038;color:inherit;border:1px solid var(--line);border-radius:.6rem;max-width:min(390px,92%)}
+dialog::backdrop{background:#060715bf}
+@media(max-width:540px){button{padding:.5rem .6rem}body{font-size:14px}small{font-size:10px}#status{width:100%}}
+</style>
+<main>
+<header><h1>Gate Watch</h1><small>Glasswater · At dusk</small></header>
+<canvas id="bay" width="160" height="96" aria-label="Two stone piers and a ferry at sunset. Use the lamp switches below."></canvas>
+<p id="notice" role="alert">Opening the gate…</p>
+<div id="controls" hidden>
+<nav><button id="west">West lamp</button><button id="east">East lamp</button></nav>
+<p id="story" aria-live="polite"></p>
+<p>Touch a lamp or use its switch. Come back here and the lights you leave burning will still be on.</p>
+<section><button id="play">Play</button><input id="time" type="range" min="0" max="35999" step="1" value="0" aria-label="Time in the crossing"><output id="seconds"></output><button id="preview">Preview</button></section>
+<footer><span id="status" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button>
+<button id="save">Save lights</button><button id="open">Open lights</button><button id="reset">Forget</button>
+<input id="file" type="file" accept=".json" hidden></footer>
+<p>Preview changes disappear on exit. Scrubbing only moves the painting. Save a copy before clearing browser data or changing devices.</p>
+</div>
+<dialog id="confirm"><p>Clear both lamps and their saved history on this browser? This cannot be undone.</p>
+<section><button id="cancel">Cancel</button><button id="erase">Clear lights</button></section></dialog>
+</main>
+<script type="module" src="watch.mjs"></script>
+</html>

@@ -1,4 +1,11 @@
-# A Godot background for long scenes
+# Backgrounds and persistent choices
+
+[Play Gate Watch](gate/) to light two lamps, come back later or test a
+choice without changing your save. This [browser scene](gate/README.md)
+uses the Blood player and a local history. The Godot project below
+remains independently runnable.
+
+## A Godot background for long scenes
 
 Open this directory as a Godot 4 project or run `godot --path .`.
 North Mole fills the window. Its beam and signal share a clock, the water

@@ -90,7 +90,7 @@ def propose(paths, root, networks):
     return results
 
 
-def repair(path, root, networks):
+def repair(path, root, networks, *, explain=False):
     """Rank methods on other visible pins. Never withhold the last observation."""
     if any(r-l>13 for l,r in gaps(path)):
         raise ValueError('add an observed pin at least every 13 poses')
@@ -122,8 +122,15 @@ def repair(path, root, networks):
         scores[method] = (sum(errors)/len(errors))**.5 if errors else None
     # Prefer interpolating between measured pins in a tie.
     best = min(['interpolate',*scores],key=lambda name:scores[name] or 0)
-    return dict(candidates=forecasts[0], heldOutRMS=scores, recommended=best,
-                heldWidth=width, heldWindows=len(held))
+    result = dict(candidates=forecasts[0], heldOutRMS=scores, recommended=best,
+                  heldWidth=width, heldWindows=len(held))
+    if explain:
+        # Keep test-only held windows separate from ordinary review files.
+        result['windows'] = [
+            dict(indices=indices, pins={m: [points[i] for i in indices]
+                                       for m, points in prediction.items()})
+            for indices, prediction in zip(held, forecasts[1:])]
+    return result
 
 
 if __name__ == '__main__':

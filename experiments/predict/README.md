@@ -144,3 +144,47 @@ Run `node check_choices.mjs` from this directory. Set `PLAYER` to a Blood player
 | Local preference only among equal validation scores | 1.018 px | 0 | 3 |
 
 The tie comparison was added after observing the poorer first result and uses the same data. The local score did not generalise reliably across these rigs. The editor therefore keeps it as an explicit comparison. The native test compiled all 24 revisions using the first local suggestion and matched the reference at all 408 pose inputs including wraps. Exact playback verifies rendering of the chosen edits. It does not establish that the estimates reconstruct the original movement.
+
+## Selective transfer on unseen rigs
+
+**Keep the predictor’s own selection.** On two further sets of unseen rigs, neither smoother motion nor better agreement reliably identified the corrections worth transferring. The closest comparison improved four positions but lost more squared distance on two others. The editor and ordinary repair command retain their original selection.
+
+To examine the difference on a local project, use a repaired project with its matching review and one to 32 correction files from other rigs. Run from this directory. Choose fresh output folders. Both commands keep the input project untouched.
+
+```sh
+node selective.mjs repaired.rig.json review.json compare other-pin-choices.json
+PY=python3 node selective.mjs --matched repaired.rig.json review.json nearby other-pin-choices.json
+```
+
+Open `suggestion.rig.json` in Joint review and inspect `comparison.json` beside it. Each row describes a complete gap in playback order, wrapping through pose one if needed. The selected methods use the order in `poses`. The output is an editable alternative. Review it against the original repaired project before keeping the change. The normal command uses only Node. The matched command runs CPU PyTorch locally and checks that every recomputed proposal agrees with the supplied review. It masks the filled offsets again before invoking the predictor. The same source and donor checks as Joint review apply, with the extra requirement that the target be the repaired revision containing the observed pins.
+
+### Decision rules
+
+- **Unrestricted** uses the first imported suggestion at each position, following the original rig-balanced voting rule above.
+- **Motion** measures RMS second differences in the parent frame through a whole gap and its two joins, using the adjacent visible keys where available. **Disagreement** measures RMS distance to all seven proposals. The three graph models together have one analytic method's weight. The combined comparison requires neither feature to worsen and their mean reduction to exceed any increase in held-out RMS. The single-feature comparisons apply this rule to just one measure. These are heuristic comparisons across different physical quantities.
+- **Matched** is a separate rule developed after the 24-key results. It finds three equally long validation gaps on the visible part of the target rig nearest in endpoint displacement per step and RMS proposal spread. Transfer requires improvement on at least two of those windows and no regression on any. Fewer than three windows keeps the incumbent. No true hidden positions enter prediction or scoring of the alternatives until the evaluation step.
+
+### Independent synthetic evaluation
+
+Each cohort contains 64 fresh rigs with distinct part masks. There are 16 each for an ellipse, a twice-per-turn pendulum, a stepped latch and a multi-frequency drift. Half have a quarter-turn parent. Each rig loses one, two and four consecutive keys in separate repairs. Some gaps cross the loop boundary. The eight earlier 16-pose rigs supplied the only synthetic correction decisions, grouped by role and gap length. Neither cohort supplied corrections. The second cohort used a fresh seed and a different pose count but the same four motion families. Within each cohort, 448 pins come from 64 rigs and are correlated.
+
+| Selection | 24 keys · RMS px | Better / worse pins | 20 keys · RMS px | Better / worse pins |
+| --- | ---: | ---: | ---: | ---: |
+| Predictor | 1.0554 | — | 1.2055 | — |
+| Unrestricted | 1.4985 | 51 / 176 | 1.7048 | 44 / 193 |
+| Motion | 1.1990 | 17 / 36 | 1.3338 | 15 / 43 |
+| Disagreement | 1.2419 | 23 / 51 | 1.3847 | 13 / 58 |
+| Both | 1.1952 | 15 / 35 | 1.3321 | 13 / 47 |
+| Matched | — | — | 1.2073 | 4 / 2 |
+
+On the 24-key cohort the combined rule accepted gaps covering 64 positions. The latch accounted for 89 of its 141 extra squared pixels of error. A smoother join can erase an intended hold. On the 20-key cohort the matched rule accepted gaps covering 14 positions. Its two regressions were both in the drift family. The baseline had 651 squared pixels of error and matched transfer had 653. These are synthetic reconstructions with idealised donor choices. The measurements do not establish a perceptual preference or generalisation to artists.
+
+```sh
+export PY=python3
+node --test selective.test.mjs
+node check_choices.mjs
+node check_selective.mjs
+node check_selective.mjs --matched
+```
+
+Set `PLAYER` to a native Blood executable for full-frame comparison. Each held-out study runs 192 repairs and prints JSON with splits by role, family, seam and gap length. Tests replace hidden offsets with placeholders to catch accidental reliance on the filled positions. The native player matched the reference for all 4,800 inputs of the combined rule on 24 keys and 4,032 inputs of the matched rule on 20 keys, including one wrap per repair. These checks cover playback of selected positions, independently of estimation accuracy. Numerical libraries can affect tied proposals.

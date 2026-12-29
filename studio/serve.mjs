@@ -10,7 +10,7 @@ const types={'.html':'text/html; charset=utf-8','.css':'text/css','.mjs':'text/j
   '.json':'application/json','.wasm':'application/wasm','.gz':'application/gzip',
   '.living':'application/octet-stream','.png':'image/png'}
 export function studio(exports=new Map()){
-  const files=new Set(execFileSync('git',['ls-files','-z','--','experiments/living/','studio/light/','experiments/applications/hosts/','experiments/applications/tasks/','experiments/applications/change/results.json','blood.wasm'],
+  const files=new Set(execFileSync('git',['ls-files','-z','--','experiments/living/','studio/light/','experiments/applications/hosts/','experiments/applications/tasks/','experiments/applications/game/gate/','experiments/applications/change/results.json','blood.wasm'],
     {cwd:root,encoding:'utf8'}).split('\0').filter(f=>Object.hasOwn(types,extname(f))&&!f.endsWith('.test.mjs')))
   return createServer(async (req,res)=>{
     const end=status=>{res.writeHead(status);res.end()}
@@ -37,11 +37,12 @@ export function studio(exports=new Map()){
       const path=join(root,file)
       if(await realpath(path)!==path)return end(404)
       let bytes=await readFile(path)
-      if(file==='experiments/living/index.html'&&exports.size){
+      if(file==='experiments/living/index.html'){
         const links=[['/camera/','Camera'],['/gallery/','Gallery'],['/loops/','Loop desk'],['/current/','River hours'],['/compact/','Short currents'],['/reveal/','Glasswater'],['/brush/','Current brush'],['/islands/','Islands']]
           .filter(([route])=>exports.has(route))
           .map(([route,name])=>'<a href="'+route+'">'+name+'</a> · ').join('')
-        bytes=Buffer.from(bytes.toString().replace('<!--local-exports-->',links))
+        bytes=Buffer.from(bytes.toString().replace('<!--local-exports-->',links+
+          (files.has('experiments/applications/game/gate/index.html')?'<a href="/experiments/applications/game/gate/">Gate Watch</a> · ':'')))
       }
       res.writeHead(200,{'Content-Type':types[extname(file)],'Content-Length':bytes.length})
       res.end(bytes)

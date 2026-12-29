@@ -21,6 +21,7 @@ if(existsSync(dest))throw Error('Choose a new workshop directory')
 const stage=mkdtempSync(dest+'.building-')
 const path=(...names)=>join(stage,...names)
 try{
+  node('studio/reveal/build.mjs',path('glasswater.html'))
   node('experiments/predict/repair.mjs','--dusk','willow','lamp','--slip',path('bell'))
   node(build,'build',path('edition'),'144','experiments/living/paintings.living',path('bell','scene.json'))
   const id='last-ferry'

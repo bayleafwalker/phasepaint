@@ -15,7 +15,7 @@ export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
 export PY=python3
 out="$(mktemp -d)/workshop"
 node studio/workshop.mjs "$out"
-PP_LOOP_HTML="$out/loop.html" PP_CAMERA_HTML="$out/camera/index.html" PP_GALLERY_HTML="$out/edition/index.html" node studio/serve.mjs
+PP_REVEAL_HTML="$out/glasswater.html" PP_LOOP_HTML="$out/loop.html" PP_CAMERA_HTML="$out/camera/index.html" PP_GALLERY_HTML="$out/edition/index.html" node studio/serve.mjs
 ```
 
 Open [the scene editor](http://127.0.0.1:8765/). The server binds to loopback
@@ -70,3 +70,13 @@ The scene editor plays the supplied performance.
 The [camera director](spatial/) saves timed views, zoom and easing in the offline camera edition. The workshop exercises the director when running browser checks. Set PP_CAMERA_HTML to a local camera edition for the /camera/ route.
 
 Build [River hours](current/) from a local clip. Set PP_CURRENT_HTML and PP_COMPACT_HTML to the two generated HTML paths before starting the studio server. The optional /current/ and /compact/ routes serve only the selected files. Keep private captures out of the repository.
+
+
+## Inspect scheduled crossings
+
+Open [Glasswater](http://127.0.0.1:8765/reveal/) and compare the ten
+possible crossings with eight reached by the export at (80,43).
+[Inspect the reflection](reveal/) next. In the
+[scene editor](http://127.0.0.1:8765/experiments/living/?scene=glasswater)
+save a checkpoint before editing. A checkpoint belongs to a particular
+source revision. Keep automated local saves in one editing tab.
