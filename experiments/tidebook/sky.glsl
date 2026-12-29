@@ -93,5 +93,20 @@ vec3 sky(vec2 p){
     c=mix(c,c*vec3(.37,.52,.79),shade*night);
 #endif
     c=forest(p,c);
+    // Sample the same moving cloud bank a little above each land pixel.
+    // Its gaps admit warm low sunlight; rain and snow soften the broad shade.
+    if(y>.158 && y<.68){
+        vec2 overhead=p-vec2(0.,WORLD.y*.115);
+        vec2 cloudQ=vec2((overhead.x-seconds*(34.+99.*wind))/9200.,overhead.y/1720.);
+        float broad=fb(cloudQ+vec2(0.,seconds*.0008));
+        float detail=fb(cloudQ*vec2(2.15,3.8)+vec2(-seconds*.002,4.7));
+        float fine=fb(cloudQ*vec2(5.2,8.4)+vec2(-seconds*.003,12.));
+        float cover=cloudCover(overhead,broad,detail,fine);
+        float daylight=(1.-night)*(.42+.58*(1.-dusk));
+        float shade=smoothstep(.18,.76,cover)*daylight*cloud*(1.-.45*rain-.30*snow);
+        float opening=(1.-smoothstep(.22,.78,cover))*daylight*cloud*(1.-.62*rain-.48*snow);
+        c=mix(c,c*ink(0x7584a4),shade*.20);
+        c+=ink(0xffc28e)*opening*(.035+.045*dusk);
+    }
     return mix(c,mix(ink(0xd0d5c6),ink(0x526387),night),fog*.74*smoothstep(.18,.57,y));
 }
