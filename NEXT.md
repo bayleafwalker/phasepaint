@@ -64,9 +64,17 @@ The [integrated workshop](studio/WORKSHOP.md) exercises the path from an edit to
 - **Editable surface relationships.** Keep coverage, depth and colour-pattern anchors attached to their owners. Show the effect of a change at the seam, during a crossing and in the full picture. Use [independent dimensions](studio/maps/DIMENSIONS.md) to share only the relationships that actually matter.
 - **An independently authored painting.** Work with an artist adding a new painting to the existing collection. Follow creation, correction, export, playback and later revision. Fix the points where they have to understand player internals or ask for an undocumented workaround.
 
+## Directions opened by the December builds
+
+Use the [evolution record](EVOLUTION.md) to follow the twelve working paths, see where the evidence ends and choose the next revision of each. Three connections now look particularly useful.
+
+1. Make a saved pixel inspection travel with an edit. Show whether an observed crossing can play under the chosen clock schedule, then use its first affected region to limit rebuilding, review and transfer.
+2. Make camera and motion loading one decision. Predict the next view from the controls, fetch the surface and pose groups together, and let the last complete frame survive a change of direction. Carry the retained Blood viewport into a desktop surface with a bounded texture budget.
+3. Keep the scene separate from a visitor's choices. Let a performer carry a take and a viewer carry a small journal across compatible editions. Show the artist which clock, surface or lamp a revision would disconnect and give them a chance to repair it.
+
 ## Current baseline
 
-The [Blood compiler](blood-native/life/) accepts v2 scenes and verified collections. Native and Wasm readers accept sample numbers or exact phase vectors. The [scene editor](experiments/living/) binds named clocks to these positional inputs, records takes and traces pixel ownership. The [change report](experiments/applications/change/) covers 209,892 matching samples and 7,036 independent phase cells from three paintings.
+The [Blood compiler](blood-native/life/) accepts v2 scenes and verified collections. Native and Wasm readers accept sample numbers or exact phase vectors. The [scene editor](experiments/living/) binds named clocks to these positional inputs, records takes and traces pixel ownership. The [change report](experiments/applications/change/) covers 215,076 matching samples and 12,220 independent phase cells from four paintings.
 
 Artists can [rig a figure](experiments/living/rig/), [direct a layered camera](studio/spatial/), [grade material lighting](studio/light/), [retime a recurring shot](experiments/signals/) and [ship an offline collection](experiments/applications/collection/). The [artist archive](experiments/applications/collection/) preserves scenes, bindings, rigs and takes across recovery. Preserve the editable [surface maps](studio/maps/) and camera backing when a layer changes, bind lighting to its moving parts, and explain which output choices bake those controls into SDR. The portable LFB1 program still delivers opaque SDR pixels. Wide-gamut and high-precision exports need review on calibrated displays.
 

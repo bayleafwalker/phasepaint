@@ -1,0 +1,279 @@
+{
+  "player": "936db5608e9b61f4abb64a82d7e33008d58156e3905cbdf65bf6ebc27dfcd814",
+  "wasm": "32abdaeb5049468b9ec4a8d9f99253e2684672ffc3a84c37e68e1c49c4a21309",
+  "river": [
+    "c25d07cccedabe071a0c0500850f42c1c53a427cf66b45e1142cca65d420e5db",
+    "fde5c97f22075b3c1bfe958fb7242655b2a6959b7382ad237a4aeda6e36b483e",
+    "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4"
+  ],
+  "compare": [
+    "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
+    "fde5c97f22075b3c1bfe958fb7242655b2a6959b7382ad237a4aeda6e36b483e",
+    "c25d07cccedabe071a0c0500850f42c1c53a427cf66b45e1142cca65d420e5db"
+  ],
+  "witness": [
+    "c00777b907471836c3670c776199879b74803dcf99979218d2be1fe934bf66d3",
+    "79710b28b7434abc09222193be509eb7ca2dd31ae4d12dee0cc8d17a93767b75",
+    "186f3e1a71c977d08d4eaa7bd6f54de58988cd17615973121f7889514e668912"
+  ],
+  "results": [
+    {
+      "name": "Editor, clocks, light, applications and motion",
+      "tests": 276,
+      "seconds": 145.301,
+      "evidence": 276
+    },
+    {
+      "name": "studio/maps",
+      "tests": 16,
+      "seconds": 1.726,
+      "evidence": 16
+    },
+    {
+      "name": "studio/spatial",
+      "tests": 13,
+      "seconds": 3.47,
+      "evidence": 13
+    },
+    {
+      "name": "blood-native/transport",
+      "tests": 11,
+      "seconds": 0.899,
+      "evidence": 11
+    },
+    {
+      "name": "assurance/display",
+      "tests": 5,
+      "seconds": 0.062,
+      "evidence": 5
+    },
+    {
+      "name": "Daylight oracle",
+      "tests": 6,
+      "seconds": 0.965,
+      "evidence": 6
+    },
+    {
+      "name": "Native rejection controls",
+      "tests": null,
+      "seconds": 1.99,
+      "evidence": "74 native loader and CLI checks passed"
+    },
+    {
+      "name": "experiments/living/check.cjs",
+      "tests": null,
+      "seconds": 4.624,
+      "evidence": "Scene lab Blood, 144 Hz events, native parity, edits and BigInt fallback passed"
+    },
+    {
+      "name": "experiments/living/direct-check.cjs",
+      "tests": null,
+      "seconds": 4.376,
+      "evidence": "Compiled scene, independent hold/resume, take import and replay, lockstep journal isolation, pixel stack and mobile layout passed"
+    },
+    {
+      "name": "experiments/living/journal-check.mjs",
+      "tests": null,
+      "seconds": 1.569,
+      "evidence": "32 paired writes, duplicate, remote reset, migration, transaction denial passed"
+    },
+    {
+      "name": "experiments/living/recovery-check.cjs",
+      "tests": null,
+      "seconds": 3.157,
+      "evidence": "Glasswater local checkpoint, auto-save, hidden redo, corruption, discard and quota recovery passed"
+    },
+    {
+      "name": "experiments/applications/game/gate/check.mjs",
+      "tests": null,
+      "seconds": 31.998,
+      "evidence": "Both visitors ready\nConcurrent lamp states agree\nUndo and redo across tabs passed\nBackup, reset and import passed\nOffline lamps, native RGB, concurrent tabs, preview, reload, history, reset, import, bad storage and damaged art passed"
+    },
+    {
+      "name": "studio/reveal/check.mjs",
+      "tests": null,
+      "seconds": 4.118,
+      "evidence": "{\n  checks: [\n    { x: 80, y: 43, cells: '5184', queries: 74, pairs: 10 },\n    { x: 80, y: 71, cells: '5184', queries: 74, pairs: 6 },\n    { x: 0, y: 0, cells: '5184', queries: 74, pairs: 1 },\n    { x: 159, y: 95, cells: '5184', queries: 74, pairs: 1 }\n  ],\n  bytes: 89039\n}\nOffline crossing, mirror, repeated hold/resume, file recovery and mobile passed"
+    },
+    {
+      "name": "Native viewport",
+      "tests": null,
+      "seconds": 3.857,
+      "evidence": {
+        "sha256": "7ffb5fee67bd19e63074b6e6275fea27ab16ac7a23269fd8ad467fc793f06918",
+        "checks": {
+          "freshSeeks": 79,
+          "randomFrames": 504,
+          "malformed": 11,
+          "injected": 2
+        }
+      }
+    },
+    {
+      "name": "Software texture",
+      "tests": null,
+      "seconds": 3.112,
+      "evidence": "{\n  mode: 'delta',\n  backend: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',\n  frames: 64,\n  hold: 16,\n  max: 9,\n  failures: 5,\n  full: 2243328,\n  delta: 627112\n}\n{\n  mode: 'short',\n  backend: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',\n  frames: 64,\n  hold: 16,\n  max: 1,\n  failures: 5,\n  full: 2243328,\n  delta: 2001652\n}"
+    },
+    {
+      "name": "Hardware texture",
+      "tests": null,
+      "seconds": 3.203,
+      "evidence": "{\n  mode: 'delta',\n  backend: 'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)',\n  frames: 64,\n  hold: 16,\n  max: 9,\n  failures: 5,\n  full: 2243328,\n  delta: 627112\n}\n{\n  mode: 'short',\n  backend: 'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)',\n  frames: 64,\n  hold: 16,\n  max: 1,\n  failures: 5,\n  full: 2243328,\n  delta: 2001652\n}"
+    },
+    {
+      "name": "River timing 1",
+      "tests": null,
+      "seconds": 5.741,
+      "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
+    },
+    {
+      "name": "Local river 1",
+      "tests": null,
+      "seconds": 5.849,
+      "evidence": {
+        "version": "159.0.8154.107",
+        "width": 320,
+        "height": 180,
+        "paintingBytes": 111020,
+        "initialBodyBytes": 162424,
+        "firstFrame": "712fc0de105e4cbb17dc2a11e612e47f731c4351e86b42421f71eef501726e59",
+        "firstRequests": [
+          "",
+          "viewer.css",
+          "viewer.mjs",
+          "pages.mjs",
+          "program.mjs",
+          "delivery.mjs",
+          "revision.mjs",
+          "life.wasm",
+          "current.wasm",
+          "pages.json",
+          "0.gz"
+        ],
+        "checks": [
+          "native crop",
+          "mobile",
+          "cancel",
+          "hold",
+          "solo",
+          "retry",
+          "light",
+          "45 days",
+          "playback"
+        ]
+      }
+    },
+    {
+      "name": "River timing 2",
+      "tests": null,
+      "seconds": 6.3,
+      "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
+    },
+    {
+      "name": "Local river 2",
+      "tests": null,
+      "seconds": 5.865,
+      "evidence": {
+        "version": "159.0.8154.107",
+        "width": 320,
+        "height": 180,
+        "paintingBytes": 114578,
+        "initialBodyBytes": 165982,
+        "firstFrame": "7a43167533582fea782c3915e894bb93a65b9996ab3f42090e02762a9186b93c",
+        "firstRequests": [
+          "",
+          "viewer.css",
+          "viewer.mjs",
+          "pages.mjs",
+          "program.mjs",
+          "delivery.mjs",
+          "revision.mjs",
+          "life.wasm",
+          "current.wasm",
+          "pages.json",
+          "0.gz"
+        ],
+        "checks": [
+          "native crop",
+          "mobile",
+          "cancel",
+          "hold",
+          "solo",
+          "retry",
+          "light",
+          "45 days",
+          "playback"
+        ]
+      }
+    },
+    {
+      "name": "River timing 3",
+      "tests": null,
+      "seconds": 5.738,
+      "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
+    },
+    {
+      "name": "Local river 3",
+      "tests": null,
+      "seconds": 5.329,
+      "evidence": {
+        "version": "159.0.8154.107",
+        "width": 320,
+        "height": 180,
+        "paintingBytes": 115525,
+        "initialBodyBytes": 166929,
+        "firstFrame": "f6818e3dfab3824e415cd50a0cb8efa8373a017d722239d8d25d1c730d1d61d3",
+        "firstRequests": [
+          "",
+          "viewer.css",
+          "viewer.mjs",
+          "pages.mjs",
+          "program.mjs",
+          "delivery.mjs",
+          "revision.mjs",
+          "life.wasm",
+          "current.wasm",
+          "pages.json",
+          "0.gz"
+        ],
+        "checks": [
+          "native crop",
+          "mobile",
+          "cancel",
+          "hold",
+          "solo",
+          "retry",
+          "light",
+          "45 days",
+          "playback"
+        ]
+      }
+    },
+    {
+      "name": "Edge witnesses 1",
+      "tests": null,
+      "seconds": 3.415,
+      "evidence": "4 interfaces, damaged evidence, offline mobile review, stamp and revisit passed"
+    },
+    {
+      "name": "Edge witnesses 2",
+      "tests": null,
+      "seconds": 3.08,
+      "evidence": "4 interfaces, damaged evidence, offline mobile review, stamp and revisit passed"
+    },
+    {
+      "name": "Edge witnesses 3",
+      "tests": null,
+      "seconds": 3.564,
+      "evidence": "4 interfaces, damaged evidence, offline mobile review, stamp and revisit passed"
+    },
+    {
+      "name": "Two editions",
+      "tests": null,
+      "seconds": 4.137,
+      "evidence": "98 changed pixels, both sides, highlight and mismatch rejection passed"
+    }
+  ],
+  "viewport": "7ffb5fee67bd19e63074b6e6275fea27ab16ac7a23269fd8ad467fc793f06918"
+}
