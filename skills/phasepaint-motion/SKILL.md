@@ -42,6 +42,33 @@ Prove the check is sensitive with a temporary negative control: reverse the expe
 node --test --test-isolation=none experiments/living/lifeblood.test.mjs
 ```
 
+### Keep joints and phase seams continuous
+
+For a rigid gesture, name the pivot and the parts that must stay attached before
+adding secondary motion. Author the root pull, hold, recoil and rest first; then
+add child-joint motion and stagger nearby loose clusters. At each pose boundary,
+including the last-to-first transition, inspect the joint landmarks and protected
+contacts together. A smooth root path does not prove that a child joint or its
+mask stays attached. The parented quarter-turn example in
+`experiments/living/render.test.mjs` is a compact raster reference; the native
+overlap cases in `experiments/living/native.test.mjs` cover draw order across
+independent clocks. Check those instead of adding another transform or compiler
+path.
+
+For a palette cycle, review two different seams: the colour distance from the
+last entry to the first, and the change in step size across that boundary. The
+`seam` helper in `experiments/directions/bank.mjs` flags a large wrap jump
+against the mean of the other entries; it does not certify even cadence. Inspect
+the ordered strip through entries 14, 15, 0 and 1 (and the rendered frames on
+both sides of the clock wrap). Compare each adjacent RGB delta with the local
+steps, then inspect the same crop in motion. Keep a gentle local speed change if
+it matches the material; otherwise repaint the return ramp or adjust the phase
+spacing. For joint motion, a useful negative control is to shift one child
+joint by a pose and confirm the protected landmark comparison fails. For the
+colour seam, exaggerate the 15-to-0 step and confirm the seam review flags it,
+then restore the authored bank and recheck cadence. Do not treat either check as a
+substitute for the other.
+
 ## Apply the right contract
 
 In the [Phasepaint checkout](https://github.com/bayleafwalker/phasepaint), inspect `palette.js`, `scene.js` and the selected host before editing. The stock player uses non-overlapping half-open patch rectangles. Put multiple materials in one selector where they share bounds. A hit returns `[phase,material]`, a miss returns null. Budget at most 256 sixteen-entry banks per patch. Track unique source-colour and material pairs. Integer periods divide 384. Substeps run from 1 to 24.
