@@ -98,6 +98,64 @@ test('supplied voice steps reach 95 percent inside 100 ms of simulated updates',
   }
 })
 
+test('voice denial, recovery and numeric feedback keep phase state bounded', () => {
+  let p=initial()
+  const trace=[
+    ...Array(24).fill({voice:.18}), ...Array(20).fill({voice:.82}),
+    ...Array(90).fill({}), ...Array(18).fill({voice:.66}),
+    ...Array(24).fill({voice:0})
+  ]
+  const states=[]
+  for(let i=0;i<trace.length;i++){
+    p=advance(p,trace[i],i%3===0?1/30:1/60)
+    states.push(p)
+    assert.ok(validate(p))
+    assert.ok(p.voice>=0&&p.voice<=1&&p.glow>=0&&p.glow<=1&&p.shimmer>=0&&p.shimmer<1)
+  }
+  const denied=states[24+20+90-1]
+  const resumed=states[24+20+90]
+  assert.equal(denied.shimmer,states[43].shimmer,'silence pauses integrated loudness')
+  assert.ok(denied.glow<states[43].glow,'denial decays the visible voice tail')
+  assert.ok(resumed.shimmer>denied.shimmer&&resumed.shimmer-denied.shimmer<.02,
+    'recovery resumes phase without a jump')
+  assert.ok(states.at(-1).voice<.08)
+  const input={voice:NaN,smile:Infinity,yaw:-9,tilt:9,mood:2}
+  const copy={...input}
+  assert.ok(validate(advance(initial(),input,.1)))
+  assert.deepEqual(input,copy,'the driver never mutates supplied signals')
+  const saved=encode([states[5],advance(states[5],{voice:.4,bird:visitor('private visitor')},1/60)])
+  assert.doesNotMatch(saved,/private visitor|audio|video|raw/i)
+  assert.ok(decode(saved).every(frame=>validate(frame)))
+})
+
+test('smile bloom has a hold threshold, ordered accumulation and prompt release',()=>{
+  let p=initial()
+  p=run(p,{smile:.54},30)
+  assert.equal(p.held,0)
+  assert.equal(p.bloom,0)
+  p=run(p,{smile:.8},24)
+  assert.equal(p.held,.25)
+  assert.ok(p.bloom>0&&p.bloom<.5)
+  const open=run(p,{smile:1},50)
+  assert.equal(open.bloom,1)
+  const closing=advance(open,{smile:.54},1/60)
+  assert.ok(closing.bloom<open.bloom)
+  assert.equal(closing.held,0)
+  assert.ok(validate(closing))
+})
+
+test('tracking accepts missing samples as neutral targets and bounds fast reversals',()=>{
+  let p=run(initial(),{yaw:.85,tilt:-.7},30)
+  assert.ok(p.yaw>.75&&p.tilt<-.6)
+  const lost=advance(p,{},1/30)
+  assert.ok(lost.yaw<p.yaw&&lost.tilt>p.tilt,'lost tracking eases toward center')
+  const reversed=advance(lost,{yaw:-1,tilt:1},.1)
+  assert.ok(reversed.yaw>=lost.yaw-.5&&reversed.tilt<=lost.tilt+.4,
+    'a fast tracking reversal is slew limited')
+  assert.ok(reversed.sway!==p.sway,'secondary motion follows smoothed head turn')
+  assert.ok(validate(reversed))
+})
+
 test('reject damaged numeric rows, oversized or non-array payloads', () => {
   const blob = JSON.parse(encode([initial()]))
   const row = blob.rows[0]

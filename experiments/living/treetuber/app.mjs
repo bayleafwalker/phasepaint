@@ -135,7 +135,12 @@ $('demo').onclick=()=>{
   run(true);configure();notice('Demo playing · Adjust any signal to take over.')
 }
 $('pause').onclick=()=>run(paused)
-for(const key of ['voice','smile','mood'])$(key).oninput=e=>{takeOver();manual[key]=+e.target.value;link()}
+for(const key of ['voice','smile','mood','yaw','tilt'])$(key).oninput=e=>{takeOver();manual[key]=+e.target.value;link()}
+$('center').onclick=()=>{
+  takeOver();manual.yaw=manual.tilt=0
+  $('yaw').value=$('tilt').value=0
+  notice('Tracking centered · drag, arrows or sliders remain available.')
+}
 $('shock').onclick=()=>{takeOver();manual.shock=true}
 $('call').onclick=()=>{takeOver();manual.bird=visitor($('name').value.trim()||'Reed')}
 $('name').onkeydown=e=>{if(e.key==='Enter')$('call').click()}
@@ -170,7 +175,8 @@ window.addEventListener('blur',()=>held.clear())
 window.treeSignal=input=>{
   if(follower||!input||typeof input!=='object')return
   takeOver()
-  for(const key of ['voice','smile','yaw','tilt','mood'])if(Number.isFinite(input[key]))manual[key]=input[key]
+  for(const key of ['voice','smile','mood'])if(Number.isFinite(input[key]))manual[key]=Math.max(0,Math.min(1,input[key]))
+  for(const key of ['yaw','tilt'])if(Number.isFinite(input[key]))manual[key]=Math.max(-1,Math.min(1,input[key]))
   if(input.shock===true)manual.shock=true
   if(typeof input.visitor==='string')manual.bird=visitor(input.visitor.slice(0,60))
 }
@@ -196,7 +202,11 @@ $('mic').onclick=async()=>{
     analyser.fftSize=512
     context.createMediaStreamSource(stream).connect(analyser)
     mic={context,stream,analyser,data:new Float32Array(analyser.fftSize)}
-    stream.getAudioTracks()[0].onended=()=>{if(ticket===request){stopMic();notice('Mic disconnected.')}}
+    stream.getAudioTracks()[0].onended=()=>{if(ticket===request){stopMic();notice('Mic disconnected · voice slider and Space remain available.')}}
+    context.onstatechange=()=>{
+      if(ticket===request&&context.state==='suspended'&&mic?.context===context)
+        notice('Mic paused by the browser · voice slider and Space remain available.')
+    }
     await context.resume()
     if(ticket!==request)return
     takeOver();$('mic').textContent='Stop mic';notice('Mic live · Levels stay on this page.')
@@ -213,7 +223,9 @@ function input(){
   const signals={...manual}
   if(mic){
     mic.analyser.getFloatTimeDomainData(mic.data)
-    signals.voice=Math.sqrt(mic.data.reduce((x,y)=>x+y*y,0)/mic.data.length)*7
+    let energy=0
+    for(let i=0;i<mic.data.length;i++)energy+=mic.data[i]*mic.data[i]
+    signals.voice=Math.sqrt(energy/mic.data.length)*7
   }
   if(held.has('Space'))signals.voice=1
   if(held.has('KeyS'))signals.smile=1
@@ -270,6 +282,9 @@ function tick(now){
     for(const key of ['voice','smile','mood']){
       if(document.activeElement!==$(key)||automatic||replaying||mic&&key==='voice')$(key).value=automatic||replaying?
         (key==='smile'?p.bloom:p[key]):mic&&key==='voice'?p.voice:manual[key]??0
+    }
+    for(const key of ['yaw','tilt']){
+      if(document.activeElement!==$(key))$(key).value=automatic||replaying?p[key]:manual[key]??p[key]
     }
     draw()
   }

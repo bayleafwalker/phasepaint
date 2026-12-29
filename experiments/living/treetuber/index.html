@@ -18,7 +18,10 @@
 <label>Voice <input id="voice" type="range" min="0" max="1" step=".01" value="0"></label>
 <label>Smile <input id="smile" type="range" min="0" max="1" step=".01" value="0"></label>
 <label>Season <input id="mood" type="range" min="0" max="1" step=".01" value="0"></label>
+<label>Head turn <input id="yaw" type="range" min="-1" max="1" step=".01" value="0"></label>
+<label>Head tilt <input id="tilt" type="range" min="-1" max="1" step=".01" value="0"></label>
 </div>
+<div class="row"><button id="center">Center tracking</button><span>Drag or use arrows as fallback</span></div>
 <div class="row"><button id="shock">Shed leaves</button><input id="name" maxlength="60" placeholder="Visitor name" aria-label="Visitor name"><button id="call">Call bird</button></div>
 <p role="status" id="status">Demo playing · Adjust any signal to take over.</p>
 <details open><summary>Stage &amp; overlay</summary>
@@ -33,7 +36,7 @@
 <details><summary>Signal log &amp; privacy</summary>
 <div class="row"><button id="record">Record phases</button><button id="replay">Replay</button><button id="save">Save</button></div>
 <label>Load log <input type="file" id="load" accept=".json"></label>
-<p>Hold S to smile. Press L to shed leaves. Arrow keys lean the focused portrait. Mic is optional and local. No camera. Logs contain numeric phases including voice levels and a visitor hash. No audio or video is saved or sent.</p>
+<p>Hold S to smile. Press L to shed leaves. Arrow keys or the head sliders provide tracking fallback. Mic is optional and local; denial leaves sliders and keyboard active. No camera. Logs contain numeric phases including voice levels and a visitor hash. No audio or video is saved or sent.</p>
 </details>
 </aside>
 </main>

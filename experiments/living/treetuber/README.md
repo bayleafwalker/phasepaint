@@ -11,7 +11,7 @@ Choose a light or dark backing or preview a local video. The video loops silentl
 - `?overlay=1` hides all controls, landscape and backing video.
 - `scale` runs from 0.25 to 1. Set `anchor` to center, left, right or bottom. Left and right align to the bottom corners.
 - `water=0` removes the reflected roots and rings from the cutout. A luminous root seam responds to voice instead. `fx=0` disables the passing light, fireflies and falling leaves.
-- Use `demo=0` for direct control. Optional starting values are `voice`, `smile` and `mood` in [0,1].
+- Use `demo=0` for direct control. Optional starting values are `voice`, `smile` and `mood` in [0,1]. Head turn and tilt sliders, drag, and arrow keys drive tracking; Center tracking eases back to neutral. If mic access is denied or stops, the voice slider and Space remain available.
 
 Use mic requests audio only after a click in a secure context. Stop mic releases the stream. Returning to Demo, starting a replay or leaving the page also releases it. No camera, remote audience connection or telemetry. A same-page adapter can call this function with any subset of signals. Values persist until changed, except shock which pulses. Yaw and tilt range from −1 to 1.
 

@@ -31,3 +31,9 @@ Reviewed the untrusted willow-02 suggestions against the renderer and frame stri
 Inspected the full transparent portrait through an eight-frame sway strip and a leaf-shed strip, then checked an extreme tilt over cream, ink and colored video bars. A 30-step shed strip repainted byte-for-byte; neighboring steps changed 0–215 pixels with 27 distinct step sizes. The 30-frame gust strip changed 3,762–13,916 pixels between adjacent poses. Checked three voice backdrops, eight extreme yaw/tilt and season combinations, pinned roots and alpha edges in the local JS renderer. No camera or microphone was opened. The local text inference endpoint was not listening; review was direct and visual. Browser automation was unavailable in this pass.
 
 Next: inspect the tuned response in a browser with live frame capture under slow and gusty wind, and revisit the branch junctions at native overlay scale.
+
+## Voice, expression and tracking controls
+
+Added direct yaw and tilt sliders plus a center action so tracking has a visible fallback beside drag and arrow input. Adapter signals are clamped at the page boundary. Microphone stop, browser suspension and track end leave the voice slider and Space active; RMS accumulation now uses a bounded typed-array loop. Tests cover voice ramps, simulated denial and recovery, held-smile bloom and release, tracking loss and reversals, immutable input, and numeric-only replay.
+
+The local Node REPL exercised the driver transitions without device access. Across 60 synthetic paint frames, pure JS paint time was overlay 40.3 / 59.3 / 85.5 ms and scene 41.0 / 50.5 / 66.4 ms median / p95 / max. These measurements omit browser scheduling and canvas writes. The shell has no Node executable, so the repository Playwright check and end-to-end canvas latency could not run. The local inference endpoint at `127.0.0.1:8020` was not listening.
