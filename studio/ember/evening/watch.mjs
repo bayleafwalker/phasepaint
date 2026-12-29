@@ -19,6 +19,33 @@ async function load(path,limit){
 let player,image,sample=-1,playing=false,visible=false,raf,timer,origin
 const hold=$('#hold'),age=$('#age')
 const grades=['drop','ember','glow','sparks']
+const local=$('#local'),logs=$('#logs'),billets=$('#billets')
+const logNames=['Left rear','Right','Front diagonal']
+const defaults=()=>logNames.map(()=>({drop:100,ember:100,glow:100}))
+let logValues=defaults()
+function buildLogs(){
+  for(const [index,name] of logNames.entries()){
+    const group=document.createElement('fieldset')
+    const legend=document.createElement('legend')
+    legend.textContent=name
+    group.append(legend)
+    for(const [key,title] of [['drop','Fall'],['ember','Embers'],['glow','Reflected light']]){
+      const label=document.createElement('label')
+      const slider=document.createElement('input')
+      slider.type='range'
+      slider.id='log-'+(index+1)+'-'+key
+      slider.setAttribute('aria-label',name+' · '+title)
+      slider.oninput=()=>{
+        const changed=logValues.map((entry,i)=>i===index?{...entry,[key]:slider.valueAsNumber}:entry)
+        edit({...controls,logs:changed})
+      }
+      label.append(title,slider,document.createElement('span'))
+      group.append(label)
+    }
+    logs.append(group)
+  }
+  billets.hidden=false
+}
 let controls={},lastAge=-1
 function stamp(t){
   return [Math.floor(t/3600),String(Math.floor(t/60)%60).padStart(2,'0'),String(t%60).padStart(2,'0')].join(':')
@@ -46,6 +73,19 @@ function paint(n,force=false){
 function settings(next){
   controls=next
   hold.checked=controls.age!=null
+  local.checked=!!next.logs
+  logs.hidden=!local.checked
+  if(next.logs){
+    logValues=next.logs
+    for(const [i,entry] of logValues.entries()){
+      for(const [key,value] of Object.entries(entry)){
+        const slider=$('#log-'+(i+1)+'-'+key)
+        slider.value=value
+        slider.nextElementSibling.textContent=value+'%'
+        slider.setAttribute('aria-valuetext',value+'%')
+      }
+    }
+  }
   for(const key of grades){
     const el=$('#'+key)
     el.value=controls[key]??100
@@ -60,7 +100,16 @@ function edit(next){
 hold.onchange=()=>edit({...controls,age:hold.checked?lastAge:null})
 age.oninput=()=>edit({...controls,age:+age.value})
 for(const key of grades)$('#'+key).oninput=e=>edit({...controls,[key]:+e.target.value})
-$('#reset').onclick=()=>edit({})
+local.onchange=()=>{
+  const next={...controls}
+  if(local.checked)next.logs=logValues
+  else delete next.logs
+  edit(next)
+}
+$('#reset').onclick=()=>{
+  logValues=defaults()
+  edit({})
+}
 $('#save').onclick=()=>{
   playing=false
   sync()
@@ -71,6 +120,8 @@ function restore(){
   playing=false
   try{
     const saved=player.restore(location.hash)
+    if(saved.controls.logs&&!player.hasLogs)throw Error('Missing timber map')
+    logValues=defaults()
     settings(saved.controls)
     paint(saved.sample,true)
     $('details').open=true
@@ -122,15 +173,26 @@ window.addEventListener('pagehide',e=>{
   if(!e.persisted){lifetime.abort();playing=false;sync()}
 })
 try{
-  const args=await Promise.all([load('coal.wasm',1048576),load('edition.pt',128),load('fuel.fc.gz',3145728)])
-  player=await hearth(...args,i=>load(i+'.pp',36*1048576))
+  const [wasm,edition,fuel,owners]=await Promise.all([
+    load('coal.wasm',1048576),load('edition.pt',128),load('fuel.fc.gz',3145728),
+    load('owners.gz',1048576).catch(()=>undefined)
+  ])
+  const readPlate=i=>load(i+'.pp',36*1048576)
+  try{
+    player=await hearth(wasm,edition,fuel,readPlate,owners)
+  }catch(error){
+    if(!owners||lifetime.signal.aborted||!error.message?.startsWith('Owner'))throw error
+    player=await hearth(wasm,edition,fuel,readPlate)
+  }
+  if(player.hasLogs)buildLogs()
   const requested=new URLSearchParams(location.search).get('sample')
   const start=requested&&/^\d+$/.test(requested)&&+requested<=end?+requested:0
   if(location.hash)restore()
   else paint(start)
   addEventListener('hashchange',restore)
   for(const control of document.querySelectorAll('[disabled]'))control.disabled=false
-  if(!location.hash)status.textContent='Three hours in real time. Choose any moment to pause there.'
+  if(!location.hash)status.textContent=player.hasLogs?'Three hours in real time. Choose any moment to pause there.':
+    'Original edition. Individual log controls are unavailable.'
   playing=!location.hash&&!reduced.matches&&requested===null
   sync()
 }catch(e){
