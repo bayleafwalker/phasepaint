@@ -141,3 +141,14 @@ One local native run compared every pixel after copying only adjacent marked cel
 | The Cobalt Hour | 31.26% | 11.69% | 861 | 5.356 | 5.399 |
 
 CPU time sums nine independent tiles including output copies and the initial draw. Comparisons are outside the timer. The fire shows no timing win. Thousands of separate Canvas uploads may overwhelm the copy savings. Measure a bounded batch or a single shared texture before choosing a browser strategy. Neither these timings nor the marked area measure display bandwidth or battery use.
+
+### Canvas submission
+
+Run `node sdk/tiles/check-present.mjs "$D"` with CHROME set. One headless Chromium run used CPU-friendly OffscreenCanvas with readback requested, nine plates, a warm-up at 3599 and samples 0–47. Order rotates. Times include planning and putImageData, exclude Blood evaluation and readback. Full pixel comparisons run on warm-up, the first three frames and every eighth frame. See `node --test sdk/tiles/present.test.mjs` for exhaustive clipped 3 × 3 masks.
+
+| Mean submission ms per UHD frame | Whole tiles | Cell bounds | Up to eight bands | Cost-aware bands | Individual strips |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rain | 0.650 | 0.715 | 0.708 | 0.654 | 2.465 |
+| Fire | 0.638 | 0.385 | 0.281 | 0.329 | 0.644 |
+
+Rain strips cover just 9.73% but average 8,223 calls. Prefer whole submissions for scattered rain on this path. Fire bands cover 21.86% with 45 calls. The cost-aware column charges 32,768 pixels per extra call as an illustrative setting. Compare repeated runs on the target display before choosing a default. These short software measurements do not establish end-to-end throughput or the cost on an accelerated onscreen canvas.
