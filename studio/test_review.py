@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from review import ROOT, BOX, W, H, POINTS, audit, connected, edited, export, frames, track_regions
+from review import ROOT, BOX, W, H, POINTS, audit, connected, cycle_audit, edited, export, frames, track_regions
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--player', type=Path)
@@ -84,6 +84,10 @@ class Review(unittest.TestCase):
     @unittest.skipUnless(args.player, 'requires --player')
     def test_native(self):
         video = np.stack(list(frames(args.player)))
+        observed, cycle_findings, cycle_samples = cycle_audit(self.rgb, args.player, self.mask)
+        self.assertEqual(cycle_samples.shape, video.shape)
+        self.assertFalse(cycle_findings)
+        self.assertEqual(int(observed.sum()), int(self.mask.sum()))
         def findings(data, mask=self.mask):
             return ' '.join(x['action'] for x in audit(self.rgb,data,mask)[1])
         self.assertEqual(findings(video), '')
@@ -94,6 +98,8 @@ class Review(unittest.TestCase):
         broken = findings(video)
         self.assertIn('frozen surf',broken)
         self.assertIn('mullion',broken)
+        _, shifted, _ = cycle_audit(self.rgb, args.player, self.mask, inject_fault=True)
+        self.assertTrue(any(f.get('tick') == 200 and 'unmasked' in f['action'] for f in shifted), shifted)
 
     @unittest.skipUnless(args.report, 'requires --report')
     def test_model_controls(self):
@@ -114,6 +120,7 @@ class Review(unittest.TestCase):
             self.assertEqual(len([s for s in scores if s['tick']==0 and abs(s['lpips'])<1e-6]),3)
             self.assertGreater(scores[0]['lpips'],0)
             self.assertEqual(report['iou_to_sampled_glass']['snapped'],1)
+            self.assertEqual(report['iou_to_full_cycle_glass']['snapped'],1)
         calibration()
         report['raft']['regions']['right_4px']['median_dx'] = -4
         with self.assertRaises(AssertionError):

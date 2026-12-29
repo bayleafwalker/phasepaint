@@ -91,6 +91,95 @@ def frames(player):
         yield data[:, :, :3].copy()
 
 
+def cycle_audit(rgb, player, mask, inject_fault=False):
+    """Audit all native ticks while retaining only the union and sample frames."""
+    frame_bytes = W * H * 4
+    process = subprocess.Popen([str(player.resolve()), '--stream', 'demo'],
+                               stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    first = None
+    observed = np.zeros((H, W), bool)
+    unexpected = np.zeros_like(observed)
+    missing = np.zeros_like(observed)
+    pinned = np.zeros_like(observed)
+    repeat_lantern = np.zeros_like(observed)
+    repeat_sea = np.zeros_like(observed)
+    sampled = {}
+    schedule_error = None
+    unexpected_tick = None
+    surf_moves = False
+    count = 0
+    try:
+        while True:
+            raw = process.stdout.read(frame_bytes)
+            if not raw:
+                break
+            if len(raw) != frame_bytes or count >= 384:
+                raise ValueError(f'incomplete or excessive native cycle at tick {count}')
+            rgba = np.frombuffer(raw, np.uint8).reshape(H, W, 4)
+            if np.any(rgba[:, :, 3] != 255):
+                raise ValueError(f'nonopaque native frame {count}')
+            frame = rgba[:, :, :3]
+            if inject_fault and count == 200:
+                frame = frame.copy()
+                frame[:210, 1390:] = np.roll(frame[:210, 1390:], -1, axis=1)
+            if first is None:
+                first = frame.copy()
+            changed = np.any(frame != rgb, axis=2)
+            eligible = np.zeros((H, W), bool)
+            eligible[:210, 1390:] = True
+            glass = changed & eligible
+            if unexpected_tick is None and np.any(glass & ~mask):
+                unexpected_tick = count
+            observed |= glass
+            unexpected |= glass & ~mask
+            pinned[82:107, 1469:1472] |= changed[82:107, 1469:1472]
+            if count % 96 == 0:
+                repeat_lantern[:210, 1390:] |= np.any(
+                    frame[:210, 1390:] != first[:210, 1390:], axis=2)
+                repeat_sea[358:] |= np.any(frame[358:] != first[358:], axis=2)
+            if np.any(changed[528:, 500:692]):
+                surf_moves = True
+            for x, y in POINTS:
+                phase = np.floor((1499-x)/11)/16 + (count % 96)/96
+                gain = ((1+np.cos(2*np.pi*phase))/2)**4
+                expected = int(np.clip(np.rint(124+168*gain), 0, 255))
+                if frame[y, x, 0] != expected and schedule_error is None:
+                    schedule_error = (x, y, count)
+            if count in TICKS:
+                sampled[count] = frame.copy()
+            count += 1
+    finally:
+        process.stdout.close()
+    stderr = process.stderr.read()
+    process.stderr.close()
+    code = process.wait()
+    if code != 0:
+        raise ValueError(f'native full-cycle stream failed ({code}): {stderr.decode(errors="replace")[-500:]}')
+    if count != 384:
+        raise ValueError(f'incomplete native cycle: got {count} of 384 frames')
+    missing = mask & ~observed
+    findings = []
+    def report(bad, instruction, tick=None):
+        if bad.any():
+            y, x = np.argwhere(bad)[0]
+            finding = dict(pixels=int(bad.sum()), first_xy=[int(x), int(y)], action=instruction)
+            if tick is not None:
+                finding['tick'] = tick
+            findings.append(finding)
+    report(unexpected, 'Inspect unmasked animation in the lighthouse crop.', unexpected_tick)
+    report(missing, 'Remove still pixels from the motion mask or restore their clock.')
+    report(pinned, 'Restore the central mullion to source paint.')
+    report(repeat_lantern, 'Check the 96-tick lantern repeat across the full cycle.')
+    report(repeat_sea, 'Check the 96-tick sea repeat across the full cycle.')
+    if schedule_error:
+        x, y, tick = schedule_error
+        findings.append(dict(first_xy=[x, y], tick=tick,
+                             action='Check glass phase and direction at this pane.'))
+    if not surf_moves:
+        findings.append(dict(action='Restore the frozen surf clock.', first_xy=[500, 528]))
+    return observed, findings, np.stack([sampled[t] for t in TICKS])
+
+
 def audit(rgb, video, mask):
     changed = np.any(video != video[0], axis=(0, 3))
     # No clouds east of x=1390. Only the four glass panes may change here.
@@ -186,18 +275,21 @@ def main():
             without_proposal=int(single.sum()), with_proposal=int(guided.sum()))
     report['areas'] = {k:int(v.sum()) for k,v in variants.items()}
     if not args.mask_only:
-        video = np.stack(list(frames(args.player)))
+        cycle_glass, cycle_findings, video = cycle_audit(rgb, args.player, mask, args.inject_fault)
         if args.inject_fault:
             video[2, 90, 1470] ^= 255
             video[:, 528:, 500:692] = video[0, 528:, 500:692]
-        glass, findings = audit(rgb, video, mask)
-        _, report['regions'] = track_regions(mask, glass)
-        export(glass, out/'observed.png')
-        report.update(ticks=TICKS, findings=findings, injected=args.inject_fault,
+        sampled_glass, findings = audit(rgb, video, mask)
+        findings.extend(cycle_findings)
+        _, report['regions'] = track_regions(mask, cycle_glass)
+        export(cycle_glass, out/'observed.png')
+        report.update(ticks=TICKS, full_cycle_ticks=384, findings=findings, injected=args.inject_fault,
                       sampled_rgb_sha256=hashlib.sha256(video).hexdigest(),
                       crops_xy=CROPS, side=SIDE)
         report['iou_to_sampled_glass'] = {
-            k:float((v & glass).sum() / max(1,(v | glass).sum())) for k,v in variants.items()}
+            k:float((v & sampled_glass).sum() / max(1,(v | sampled_glass).sum())) for k,v in variants.items()}
+        report['iou_to_full_cycle_glass'] = {
+            k:float((v & cycle_glass).sum() / max(1,(v | cycle_glass).sum())) for k,v in variants.items()}
         clips = crops(video, out)
         if args.models:
             report.update(diagnostics(args.models, clips, TICKS, out))
