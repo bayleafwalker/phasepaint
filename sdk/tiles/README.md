@@ -108,3 +108,9 @@ Python parent and `resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss`
 after rendering sample zero to /dev/null. The [gallery measurements](GALLERY.md) cover browser processes,
 including repeated opens and cancellation. Physical display memory remains
 unmeasured.
+
+### Reading editions for inline playback
+
+`python3 sdk/tiles/reading.py "$print" "$out"` converts a trusted local UHD print into nine gzip-compressed LFD1 files and, when needed, a sampled RGB PNG. The reader uses a 960 × 540 canvas and nine 320 × 180 programs. It can evaluate all 3,600 poses. At 30 draws per second the note requests even samples, stops when out of view and requires an explicit play action with reduced motion or data saving. The full print remains accessible through the linked image.
+
+The compiler samples the source pixel at (4x+2, 4y+2) in both the retained ground and every layer. It preserves empty poses, event records and original clock order. Sampling can omit details narrower than four pixels. The two inline editions take 2,439,350 and 2,384,259 bytes respectively for rain and fire, excluding posters and the shared runtime. The site checks full-frame pixel digests against native UHD samples 3598 and 0, on either side of the loop. Each edition keeps the source credit and licence of its corresponding painting.

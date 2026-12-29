@@ -159,6 +159,7 @@ def main():
         "studio/light/*.test.mjs",
         "studio/maps/*.test.mjs",
         "studio/reveal/*.test.mjs",
+        "studio/current/*.test.mjs",
         "studio/spatial/*.test.mjs",
         "studio/serve.test.mjs",
         "sdk/limits/*.test.mjs",
@@ -195,6 +196,8 @@ def main():
     run("Duration solver", [python, "experiments/signals/falls_dwell_test.py"], "python")
     run("Tracked crest", [python, "experiments/signals/falls_crest_test.py"], "python")
     run("Moving joins", [python, "experiments/signals/falls_join_test.py"], "python")
+    run("Reading edition", [python, "sdk/tiles/reading_test.py"], "python")
+    run("Bank light", [python, "experiments/signals/falls_bank_test.py"], "python")
     run(
         "Native rejection controls", [python, "blood-native/negative.py", env["PLAYER"]]
     )
