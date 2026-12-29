@@ -1,4 +1,5 @@
 import {chanceHash as mix} from './chance.mjs'
+import {LONGFORM_EVENT_CLOCKS,nextClockBoundary,previousClockBoundary} from './event-seek.mjs'
 const $=id=>document.getElementById(id)
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
 let active,run=!reduced,tick=0,request=0,prior=0
@@ -49,17 +50,30 @@ $('scene').onchange=()=>{
   tick=tick%384
   $('seek').min=0
   $('seek').max=$('scene').value==='longform'?1036800:383
+  $('previous-event').hidden=$('next-event').hidden=$('scene').value!=='longform'
   loadStudy()
 }
 $('peak').onclick=()=>{
   toggle(false)
   $('scene').value='longform'
+  $('previous-event').hidden=$('next-event').hidden=false
   tick=22651945407000
   $('seek').min=tick-192
   $('seek').max=tick+191
   loadStudy()
 }
 $('play').onclick=()=>toggle(!run)
+function moveToBoundary(direction){
+  toggle(false)
+  const target=direction<0?previousClockBoundary(tick,LONGFORM_EVENT_CLOCKS):nextClockBoundary(tick,LONGFORM_EVENT_CLOCKS)
+  if(target===null){$('status').textContent=direction<0?'No earlier clock boundary.':'No later clock boundary within the safe tick range.';return}
+  tick=target
+  $('seek').min=Math.max(0,tick-192)
+  $('seek').max=Math.min(Number.MAX_SAFE_INTEGER,tick+191)
+  draw()
+}
+$('previous-event').onclick=()=>moveToBoundary(-1)
+$('next-event').onclick=()=>moveToBoundary(1)
 $('seek').oninput=e=>{toggle(false);tick=Number(e.target.value);draw()}
 toggle(run);loadStudy();requestAnimationFrame(frame)
 // Section 5. Windows lit by a hash of (window, night).
