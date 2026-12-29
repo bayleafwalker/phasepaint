@@ -58,3 +58,23 @@ The heavy shower still submitted 93% of the image. Compare the paired paths with
 For grounded layered scenes, `draw({sample, hidden:['shower','drops'], phases:{walk:[617,3600]}})` suppresses every stroke on the named clocks for that draw. The native equivalent is `pp_render_filtered` with clock bits in directory order. Static layers remain visible and events keep their original meaning. Call `setGround(rgba)` on a renderer opened with a ground to replace its private opaque copy, or `pp_set_ground` in C. The next retained draw must rebuild its surface. Each view is independent. A host should redraw after changes to the ground, phase overrides or visibility even if the default sample is unchanged.
 
 For incremental drawing pass `patches:true` to `open` or `openTiles`. Use `renderer.updateGround({x,y,width,height},rgba)` to change tightly packed, opaque pixels. Then use `renderer.patch(request)` for a source-sized view with no bound canvas. Native equivalents are `pp_update_ground` and `pp_patch_filtered`. Multiple edits before a draw share a bounding box in each tile. A stale presentation surface can be restored by copying all returned pixels even when no cells have changed.
+
+## Accelerated rain
+
+Use `?gpu=1` before the bookmark fragment for the [packed WebGL2 path](../../../sdk/tiles/#packed-webgl2-updates).
+The status line identifies WebGL2 or Canvas. The editor keeps a readable
+Canvas for ground extraction and fallback. Context loss hides the overlay and
+redraws the entire request in Canvas. Restoring the context repaints from
+the current settings, including any edits made during the interruption.
+
+~~~sh
+node studio/trail/controls/check-gpu.mjs http://127.0.0.1:4883/
+WAYMARKS_URL=http://127.0.0.1:4883/ node studio/trail/controls/benchmark.mjs
+~~~
+
+A fresh CPU-readable Canvas run at heavy rain measured 12.7 ms median for
+full draws and 11.4 ms for retained uploads (96 requests each). Retained
+submissions averaged 7,715,069 pixels and 19.59 calls. With rain disabled
+and the travellers held, the retained median was 3.2 ms. The Canvas timer
+stops after submission. The WebGL study reports separate block averages
+and synchronization. These checks do not compare power or presentation.

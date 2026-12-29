@@ -5,7 +5,7 @@ import {strict as assert} from 'node:assert'
 const browser=await chromium.launch({executablePath:process.env.CHROME})
 try{
   const page=await browser.newPage()
-  await page.goto('http://127.0.0.1:4878/CREDIT.txt')
+  await page.goto(new URL('CREDIT.txt',process.env.WAYMARKS_URL??'http://127.0.0.1:4878/').href)
   const rows=await page.evaluate(async()=>{
     const {openTiles}=await import('/edition.mjs')
     const {open}=await import('/core.mjs')
@@ -14,6 +14,7 @@ try{
     const canvas=document.createElement('canvas')
     canvas.width=3840;canvas.height=2160
     canvas.dataset.ground=''
+    canvas.getContext('2d',{alpha:false,willReadFrequently:true})
     document.body.replaceChildren(canvas)
     const {ctx,tiles,w,h,close}=await openTiles(await get('edition.pt'),{canvas,get,open,patches:true})
     const digest=async()=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',ctx.getImageData(0,0,3840,2160).data)))

@@ -190,6 +190,11 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
           if(!layers)throw Error('Ground requires layers')
           p.updateGround(rect,value)
         },
+        invalidate(){
+          live()
+          if(!patches||!layers)throw Error('Expected retained layers')
+          p.invalidate()
+        },
         patch(r={}){
           live()
           if(!patches||!layers||canvas||[r.viewport,r.outputWidth,r.outputHeight,r.palette,r.dusk].some(v=>v!==undefined))

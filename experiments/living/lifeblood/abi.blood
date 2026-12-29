@@ -264,3 +264,35 @@ pub fn program_patch_filtered(data: [u32], mut table: [u64], mut pixels: [u32], 
     life_visible(mut pixels,data,table,data[1].to_u64(),hidden)
     1
 }
+
+// A record is one little-endian (x,y) pair followed by an 8x8 RGBA cell.
+// Return count + 1, or zero to request the dense path. Unused edge pixels
+// are transparent. No live Wasm storage crosses the public binding.
+@export("program_gather")
+pub fn program_gather(pixels: [u32], blocks: [u32], width: u32, height: u32, mut out: [u32]) -> u32 {
+    if width==0 || width>1720 || height==0 || height>720 { return 0 }
+    let w=width.to_u64()
+    let h=height.to_u64()
+    let cols=(w+7)/8
+    if pixels.len()!=w*h || blocks.len()!=cols*((h+7)/8) { return 0 }
+    let count=0u64
+    for i in 0..blocks.len() {
+        if blocks[i]!=0 { count+=1 }
+    }
+    if count*65>out.len() { return 0 }
+    let at=0u64
+    for i in 0..blocks.len() {
+        if blocks[i]==0 { continue }
+        let x=(i%cols)*8
+        let y=(i/cols)*8
+        out[at]=(x+y*65536).to_u32()
+        at+=1
+        for v in 0u64..8 {
+            for u in 0u64..8 {
+                out[at]=if x+u<w && y+v<h { pixels[(y+v)*w+x+u] } else { 0u32 }
+                at+=1
+            }
+        }
+    }
+    count.to_u32()+1
+}

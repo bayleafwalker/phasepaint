@@ -69,10 +69,16 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   const scratchWords=Math.max(area,4*traceBlock)
   const columns=Math.ceil(width/8),rows=Math.ceil(height/8)
   const cells=patches?columns*rows:0
-  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells)/16384))*65536
+  const batch=patches==='batch'
+  if(batch&&!e.program_gather)throw Error('Missing cell gather support')
+  // 16 records per texture row. Cap staging at one quarter of a frame.
+  const capacity=batch?Math.floor(area/4160)*1040:0
+  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity)/16384))*65536
   const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
   const dirty=under+(ground?area*4:0)
+  const staging=dirty+cells*4
+  const records=new Uint32Array(e.memory.buffer,staging,capacity)
   const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
   const frame=new Uint32Array(e.memory.buffer,pixels,area)
   const rgba=new Uint8ClampedArray(area*4)
@@ -118,6 +124,17 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
           inputs,length,dirty,cells,reset))throw Error('Patch failed')
       previous=hidden
       pending=null
+      if(batch){
+        const result=reset?0:e.program_gather(pixels,area,dirty,cells,width,height,staging,capacity)
+        const count=result?result-1:0
+        if(!result)rgba.set(bytes)
+        else{
+          output.set(records.subarray(0,count*65))
+          output.fill(0,count*65,Math.ceil(count/16)*1040)
+        }
+        retained=true
+        return {rgba,dense:!result,count}
+      }
       const blocks=maskView.slice()
       if(reset)rgba.set(bytes)
       else for(let j=0;j<cells;j++){

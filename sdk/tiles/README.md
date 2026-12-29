@@ -154,3 +154,49 @@ Run `node sdk/tiles/check-present.mjs "$D"` with CHROME set. One headless Chromi
 | Fire | 0.638 | 0.385 | 0.281 | 0.329 | 0.644 |
 
 Rain strips cover just 9.73% but average 8,223 calls. Prefer whole submissions for scattered rain on this path. Fire bands cover 21.86% with 45 calls. The cost-aware column charges 32,768 pixels per extra call as an illustrative setting. Compare repeated runs on the target display before choosing a default. These short software measurements do not establish end-to-end throughput or the cost on an accelerated onscreen canvas.
+
+### Packed WebGL2 updates
+
+Open the layered player with `patches:'batch'` and pass each
+`renderer.patch(request)` to `scatter(canvas,w,h).upload(x,y,batch)`.
+Create the destination once per grid. It owns the opaque, preserved WebGL2
+canvas and expects tiles aligned to their original width and height. Consume
+each borrowed result before the next request. If the destination is lost,
+recreate it and call `invalidate()` on every renderer before the next frame.
+The Waymarks editor demonstrates a Canvas fallback with the same live controls.
+
+Blood still resolves layers and opacity. For sparse updates it copies changed
+8 × 8 cells in row order. Each record contains two little-endian 16-bit
+coordinates followed by 64 RGBA pixels. Sixteen records form one 1,040-word
+texture row. Only the leading rounded rows of the borrowed output are valid.
+An empty packet skips the upload. A reset or overflow uses the full tile.
+The 1,280 × 720 plate allows 221 rows or 3,536 cells. The batch memory plan
+charges staging before opening the edition. GPU driver allocations and the
+extra visible canvas are outside that CPU reservation. The packets are transient
+and do not change the stored painting.
+
+~~~sh
+node sdk/tiles/check-scatter.mjs "$D" --hardware
+node sdk/tiles/check-scatter.mjs "$D"
+node --test experiments/living/lifeblood/patch.test.mjs sdk/tiles/edition.test.mjs
+~~~
+
+One local run of Chromium 159 on an RTX 3090 via ANGLE Vulkan, with concurrent
+video research. The table gives means per 4K frame over four alternating
+24-frame runs per path. Blood evaluation, staging, upload and drawing are
+included. Each block ends with a one-pixel synchronous read. Full CPU pixel
+comparisons run outside the timer at block ends and on additional seeks.
+These are API payloads and wall times. They do not measure actual bus traffic,
+display cadence or energy.
+
+| Painting | WebGL2 submission | MB | Calls | Submit ms | Including sync ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Rain | Full | 33.18 | 9 | 23.00 | 24.51 |
+| Rain | Packed | 3.27 | 9 | 4.36 | 4.59 |
+| Fire | Full | 33.18 | 9 | 30.83 | 32.30 |
+| Fire | Packed | 8.03 | 8.35 | 15.97 | 16.22 |
+
+The software control reversed the outcome. SwiftShader took 53.62 ms full
+and 83.60 ms packed for rain, 61.57 and 73.58 ms for fire, including sync
+over four six-frame runs. Keep Canvas available. Compare the same edits on
+integrated graphics and measure power before automatic backend selection.

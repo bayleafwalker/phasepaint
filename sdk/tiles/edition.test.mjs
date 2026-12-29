@@ -118,3 +118,12 @@ test('retained plans reserve all Wasm mask pages plus nine host masks',()=>{
   assert.equal(cost.resident-web.resident,growth+9*cells)
   assert.throws(()=>memoryPool(cost.peak-1).reserve(valid,'retained'),/budget/)
 })
+
+test('packed tile buffers are charged before asset I/O',()=>{
+  const cost=memoryPlan(valid,'batch'),retained=memoryPlan(valid,'retained')
+  const baseline=1280*720*4+160*90*4
+  const extra=9*65536*(Math.ceil((baseline+221*4160)/65536)-Math.ceil(baseline/65536))
+  assert.equal(cost.linear-retained.linear,extra)
+  assert.equal(cost.peak-retained.peak,extra)
+  assert.throws(()=>memoryPool(cost.peak-1).reserve(valid,'batch'),/budget/)
+})

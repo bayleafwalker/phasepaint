@@ -55,13 +55,14 @@ function plan(print,backend){
     decoder=9*4096
     frames=2*frame // native renderer frames plus strided host output
     temporary=largest // load() frees the input after the scene copies it
-  }else if(backend==='web'||backend==='gallery'||backend==='retained'){
+  }else if(backend==='web'||backend==='gallery'||backend==='retained'||backend==='batch'){
     // The pinned Wasm starts at 17 pages, then grows for program + tables
     // and separately for the frame + optional retained ground. Count raw
     // media and inspect()'s snapshot in addition to the linear memory.
-    const cells=backend==='retained'?160*90*4:0
+    const cells=backend==='retained'||backend==='batch'?160*90*4:0
+    const staging=backend==='batch'?Math.floor(plate/4/4160)*4160:0
     linear=sizes.reduce((n,size)=>n+17*65536+
-      pages(Math.ceil(size/8)*8+129*8+8+64*8)+pages(plate+(ground?plate:0)+cells),0)
+      pages(Math.ceil(size/8)*8+129*8+8+64*8)+pages(plate+(ground?plate:0)+cells+staging),0)
     const boxes=sizes.reduce((n,size)=>n+Math.min(64*4096*8,2*size),0)
     decoder=linear+programs+boxes+9*MiB+9*cells
     frames=(backend==='gallery'?3:2)*frame // output arrays, presentation and optional worker frame
@@ -133,7 +134,7 @@ export async function openTiles(wire,{canvas,get,open,pool=sharedMemory,signal,s
   if(![1,4,8,16].includes(scale))throw Error('Incorrect plate scale')
   const w=1280/scale,h=720/scale
   signal?.throwIfAborted()
-  const lease=pool.reserve(wire,patches?'retained':'web'),{print,cost}=lease
+  const lease=pool.reserve(wire,patches==='batch'?'batch':patches?'retained':'web'),{print,cost}=lease
   const tiles=[]
   function close(){
     try{
