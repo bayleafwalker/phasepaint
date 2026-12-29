@@ -123,6 +123,24 @@ try{
     await get('file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({...state,identity:'other'}))})
     await get('warning').waitFor()
     assert((await pixels()).equals(saved))
+    const folder=join(tmp,'web')
+    execFileSync(process.execPath,[fileURLToPath(new URL('web.mjs',import.meta.url)),pack,folder])
+    const site='https://painting.invalid/'
+    let damaged=false
+    await tab.route(site+'**',route=>{
+      const name=new URL(route.request().url()).pathname.slice(1)||'index.html'
+      if(!/^[a-z0-9.-]+$/.test(name)||name.includes('..')||name==='favicon.ico')return route.abort()
+      if(damaged&&/\.lf[bd]$/.test(name))return route.fulfill({body:'broken'})
+      return route.fulfill({path:join(folder,name)})
+    })
+    await tab.goto(site+'#'+encodeURIComponent(JSON.stringify(state)))
+    await tab.waitForSelector('main')
+    assert((await pixels()).equals(saved))
+    damaged=true
+    await tab.reload()
+    await tab.waitForFunction(()=>document.querySelector('#warning').textContent.includes('Damaged file'))
+    assert(await get('water').isVisible())
+    assert(await tab.locator('main').isHidden())
     assert.deepEqual(errors,[])
     assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   }finally{await browser.close()}

@@ -35,3 +35,17 @@ One local 320 × 180 waterfall at 12 Hz, five currents, balanced profile. Omit `
 | Three | 11.50–12.33 s | 1,790,884 | 941,236 | 1,288,873 |
 
 The first 47 aligned frames matched across editions. In 320 native frames, all 1,355 comparisons at the old period repeated the same measured crest in the smaller edition. None repeated exactly in the longer edition. Both observations use original timing. The driver changes combinations and lighting over time. Individual details remain finite and a viewer can recognise them. See the [compiler measurements](../../experiments/signals/FALLS.md) for joins and colour error.
+
+## Serve a painting and share a moment
+
+For the version used in the Kotona study, add `--balance-edges --transport small --save-maps` to the waterfall compiler command and use its pack directly. Read [how to edit ownership and protect pixels](../../experiments/signals/FALLS.md#correct-the-current-map) before revising the source.
+
+```sh
+node studio/current/web.mjs "$out/plain/demo.qfp.gz" "$out/web"
+```
+
+Serve the directory over HTTPS or loopback. Keep the licence and add credits for the input art before publishing. The HTML, CSS and module can be revalidated normally. Cache the three digest-named binaries as immutable. Serve the .lfd or .lfb as unchanged binary data with no gzip Content-Encoding header. The reader verifies each file before explicitly expanding the pack. The two Wasm modules are shared across revisions with the same renderer. No server rendering or state store is required.
+
+**Copy view link** pauses playback and stores the view in the URL fragment. Opening the link restores the same view paused. JSON saves also work in the offline edition. A view is tied to the expanded program digest, so changing only the transport leaves views valid. Replacing the art requires keeping the previous edition URL available for old links. The link does not include the picture, and playback equivalence depends on retaining the driver semantics too.
+
+The corrected three-passage pack is 888,263 bytes. The two Wasm files add 15,093 bytes before HTTP compression. Read the [delivery measurements](../../blood-native/transport/SERVING.md) and [fixed video comparison](../../experiments/river-cost/) for the earlier cut. The practical fixed video was smaller. Choose independent clocks when the viewer or host will actually vary them.

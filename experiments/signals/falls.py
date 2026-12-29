@@ -114,13 +114,14 @@ def divide(energy, tracks):
     return regions
 
 
-def window(frames, lengths, available=None):
+def window(frames, lengths, available=None, regions=None):
     """Compare wrap transitions to real water motion, with recorded handles at both ends."""
     n = len(frames)
     gray = frames.mean(-1, dtype=np.float32)
     energy = gray.var(0)
     check(energy.mean() > 0, "no moving signal")
-    regions = divide(energy, len(lengths))
+    if regions is None:
+        regions = divide(energy, len(lengths))
     costs = []
     for i, size in enumerate(lengths):
         v = gray[:, regions == i]
@@ -357,6 +358,7 @@ def trial(
     routes=None,
     capture=None,
     balance_edges=False,
+    held=None,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -366,6 +368,8 @@ def trial(
         extension = contrast_guard(capture, regions) if guard else capture
     variance = frames.var(0).mean(-1)
     moving = variance > threshold**2
+    if held is not None:
+        moving &= ~held
     layers = []
     seams = []
     for i, size in enumerate(lengths):
@@ -511,6 +515,8 @@ def compile_shot(
     braid_samples=None,
     balance_edges=False,
     transport="lfb1",
+    maps=None,
+    save_maps=False,
 ):
     check(not output.exists(), "output directory already exists")
     check(transport in ("lfb1", "lfd1", "small"), "unsupported transport")
@@ -539,7 +545,14 @@ def compile_shot(
     if marks:
         check(marks.stat().st_size <= 65536, "landmarks too large")
         marks = validate_marks(json.loads(marks.read_text()), width, height)
-    at, regions, seam = window(clip[:count], periods, braid_samples)
+    regions = held = None
+    files = {}
+    if maps is not None or save_maps:
+        from falls_maps import prepare
+
+        initial = divide(clip[:count].mean(-1, dtype=np.float32).var(0), streams)
+        regions, held, files, edits = prepare(clip, count, hz, initial, streams, maps)
+    at, regions, seam = window(clip[:count], periods, braid_samples, regions)
     samples = clip[at : at + max(periods)]
     report = {
         "width": width,
@@ -585,6 +598,7 @@ def compile_shot(
             routes=paths,
             capture=clip,
             balance_edges=balance_edges,
+            held=held,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -597,6 +611,10 @@ def compile_shot(
             chosen = blob
     report["packSHA256"] = hashlib.sha256(chosen).hexdigest()
     output.mkdir()
+    if files:
+        report["maps"] = edits
+        for name, data in files.items():
+            (output / name).write_bytes(data)
     (output / "demo.qfp.gz").write_bytes(chosen)
     (output / "report.json").write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n"
@@ -610,6 +628,8 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--player", type=Path, required=True)
     parser.add_argument("--marks", type=Path)
+    parser.add_argument("--maps", type=Path, help="directory with edited ownership and hold PNGs")
+    parser.add_argument("--save-maps", action="store_true", help="write editable maps beside the pack")
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
     )

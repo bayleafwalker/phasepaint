@@ -138,3 +138,21 @@ The 260 corrected pixel poses cost 151 bytes in the smallest delivery. Aligned R
 | Rill | 1,791,010 | 941,339 | 888,263 |
 
 The camera control in `check_falls.py --source` checks the four independent maxima via native phase queries and compares the full unedited area across 148 native poses. Synthetic controls include an edge with zero contrast at every shared-clock sample and maximum contrast under independent phases. A deliberately frozen border remains over target and must be reported.
+
+## Correct the current map
+
+Install Pillow for the map workflow and synthetic checks. Add `--save-maps` to the compile command. The new directory includes an RGB ownership image, a black hold mask and a binding to the sampled source. The maps are authoring inputs and add no bytes to the delivered program.
+
+Copy the three files to a working directory. Paint `owners.png` with its existing colours, using a one-pixel pencil with smoothing off. Each colour names one independent current. Paint white on `hold.png` wherever the quantised static plate should remain visible through every pose. Keep other pixels black. A hold fixes motion, so a later daylight grade still reaches that pixel.
+
+```sh
+edited="$(mktemp -d)"
+cp "$braid"/{binding.json,owners.png,hold.png} "$edited/"
+# Edit the copies and compile to a fresh directory.
+python3 experiments/signals/falls.py "$source" "$edited/result" --player "$player" \
+  --streams 5 --frames 49 --braid-samples 152 --balance-edges --transport small --maps "$edited"
+```
+
+Recompile with the same scan length, dimensions, clock rate and shot. A different shot, partial transparency, foreign swatches or a highly fragmented boundary fails before export. The source binding checks sampled RGB. Moving an edge can change the best starting pose, colours and timing for other currents because the compiler refits the shot. Compare report.json and keep the last good revision. The map is a proposal for where to look for motion. Variance and the fitting profile still decide which pixels move.
+
+The River hours edition rebuilt byte for byte with map export enabled. Its ownership image took 1,037 bytes, the blank hold mask 135 and the binding 205. In the synthetic check an edited boundary moved one pixel to a neighbouring stream and a hold kept eight formerly active cells fixed for 64 native frames. Reopening unchanged maps preserved the pack. Mismatched sampling, nonbinary holds and an unknown colour failed.

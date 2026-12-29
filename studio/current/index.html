@@ -29,7 +29,7 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 @media(max-width:600px){body{padding-top:12px}nav,section{gap:7px}button,input{padding:7px 8px}#time{font-size:13px}small{font-size:11px}}
 </style>
 <header><h1>River hours</h1><span class="tag">Phasepaint / Current</span><button id="full">Fullscreen</button></header>
-<div id="stage"><canvas id="water" aria-label="Animated painting"></canvas></div>
+<div id="stage"><canvas id="water" aria-label="Animated painting with independent currents"></canvas></div>
 <p role="alert" id="warning">Opening the painting…</p>
 <main hidden>
 <nav><button id="pause">Pause</button><output id="time"></output>
@@ -40,7 +40,7 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 <label>Seed <input id="seed" type="number" min="0" max="4294967295" step="1" value="71"></label>
 <label>Light <select id="light"><option value="0">Captured</option><option value="120">2 min day</option><option value="3600">1 hour day</option><option value="86400">24 hour day</option></select></label>
 <button id="compare" aria-pressed="false">Compare clocks</button>
-<button id="save">Save view</button><button id="restore">Open view</button><input id="file" type="file" accept=".json" hidden>
+<button id="share" hidden>Copy view link</button><button id="save">Save view</button><button id="restore">Open view</button><input id="file" type="file" accept=".json" hidden>
 </section>
 <section id="split" hidden>Captured light and timing <input type="range" id="part" min="0" max="100" value="50" aria-label="Comparison split">Current view</section>
 <div id="phases"></div>
@@ -128,9 +128,24 @@ async function open(){
   $('part').oninput=()=>{split=Number($('part').value);draw(true)}
   $('compare').onclick=()=>{compare=!compare;show()}
   $('full').onclick=async()=>{try{await $('stage').requestFullscreen()}catch{warn('Fullscreen is unavailable in this browser.')}}
+  function view(){return {version:1,identity,ms,light,seed,amount,compare,split}}
+  function restore(v){
+    if(v.version!==1||![0,120,3600,86400].includes(v.light)||v.identity!==identity||!valid(v.ms,max)||!valid(v.seed,4294967295)||!valid(v.amount,100)||!valid(v.split,100)||typeof v.compare!=='boolean')throw Error()
+    ;({ms,light,seed,amount,compare,split}=v);show();warn('')
+  }
+  if(location.protocol!=='file:'&&navigator.clipboard){
+    $('share').hidden=false
+    $('share').onclick=async()=>{
+      play(false)
+      const link=new URL(location.href)
+      link.hash=encodeURIComponent(JSON.stringify(view()))
+      try{await navigator.clipboard.writeText(link.href);warn('View link copied.')}
+      catch{warn('Copy unavailable. Use Save view instead.')}
+    }
+  }
   $('save').onclick=()=>{
     play(false)
-    const file=new Blob([JSON.stringify({version:1,identity,ms,light,seed,amount,compare,split})],{type:'application/json'})
+    const file=new Blob([JSON.stringify(view())],{type:'application/json'})
     const link=document.createElement('a');link.href=URL.createObjectURL(file);link.download='current.json';link.click()
     setTimeout(()=>URL.revokeObjectURL(link.href),30000)
   }
@@ -140,16 +155,24 @@ async function open(){
     play(false)
     try{
       if(f.size>2048)throw Error()
-      const v=JSON.parse(await f.text())
-      if(v.version!==1||![0,120,3600,86400].includes(v.light)||v.identity!==identity||!valid(v.ms,max)||!valid(v.seed,4294967295)||!valid(v.amount,100)||!valid(v.split,100)||typeof v.compare!=='boolean')throw Error()
-      ;({ms,light,seed,amount,compare,split}=v);show();warn('')
+      restore(JSON.parse(await f.text()))
     }catch{warn('This view is invalid or belongs to a different painting.')}
   }
   const durations=clocks.filter(c=>c.s===1n).map(c=>Number(c.d)/hz)
   const span=durations.length===clocks.length?' · Local loops '+Math.min(...durations).toFixed(2)+'–'+Math.max(...durations).toFixed(2)+' s':''
   $('facts').textContent=w+' × '+h+' · '+hz+' Hz · '+pack.length.toLocaleString('en')+' bytes'+span+' · Blood / WebAssembly'
   warn('');document.querySelector('main').hidden=false
-  show();play(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  function follow(){
+    play(false)
+    try{
+      if(location.hash.length>2048)throw Error()
+      restore(JSON.parse(decodeURIComponent(location.hash.slice(1))))
+    }catch{warn('Invalid view link for this painting.')}
+  }
+  window.addEventListener('hashchange',follow)
+  show()
+  if(location.hash)return follow()
+  play(!matchMedia('(prefers-reduced-motion: reduce)').matches)
 }
 open().catch(error=>warn(error.message))
 </script></html>

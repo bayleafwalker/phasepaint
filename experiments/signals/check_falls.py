@@ -216,9 +216,49 @@ def controls(player):
             assert result["trials"]["balanced"]["encoding"] == magic
             assert transport == "small" or magic == "LFD1"
         rejects(lambda: compile_shot(source, output, player), "already exists")
+        edit_maps(source, player, Path(work), report)
     print(
         "Synthetic film, span optimum, palette, timing, crossings, seam guard, Blood and failure controls passed."
     )
+
+
+def edit_maps(source, player, work, reference):
+    from PIL import Image
+
+    def build(name, **kwargs):
+        return compile_shot(source, work / name, player, width=16, frames=12, search=8, **kwargs)
+
+    maps = work / "maps"
+    assert build("maps", save_maps=True)["packSHA256"] == reference["packSHA256"]
+    assert build("again", maps=maps)["packSHA256"] == reference["packSHA256"]
+    png = maps / "owners.png"
+    owners = np.array(Image.open(png))
+    y, x = np.argwhere((owners[:, :-1] != owners[:, 1:]).any(-1))[0]
+    owners[y, x] = owners[y, x+1]
+    Image.fromarray(owners).save(png)
+    mask = np.zeros((8, 16), dtype=np.uint8)
+    mask[3:5, 6:10] = 255
+    Image.fromarray(mask).save(maps / "hold.png")
+    result = build("edited", maps=maps, balance_edges=True, transport="small")
+    assert result["maps"]["changedOwners"] == 1 and result["maps"]["held"] == 8
+
+    def held(folder):
+        data = subprocess.check_output(
+            [player, "--crop-stream", "demo", "64"],
+            env=dict(os.environ, PP_PACK_DIR=str(work / folder), PP_EVENT_LOG=""),
+        )
+        return np.frombuffer(data, np.uint8).reshape(64, 8, 16, 4)[:, mask > 0]
+
+    assert np.diff(held("maps"), axis=0).any()
+    assert not np.diff(held("edited"), axis=0).any()
+    rejects(lambda: build("bad", maps=maps, hz=11), "another shot")
+    mask[0, 0] = 128
+    Image.fromarray(mask).save(maps / "hold.png")
+    rejects(lambda: build("bad", maps=maps), "black or white")
+    owners[0, 0] = 0
+    Image.fromarray(owners).save(png)
+    rejects(lambda: build("bad", maps=maps), "ownership colour")
+    assert not (work / "bad").exists()
 
 
 def camera(source, player):
