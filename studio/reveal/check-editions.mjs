@@ -1,3 +1,5 @@
+import {archive,replay,capture} from './gestures.mjs'
+import {createHistory} from '../../experiments/living/edit.mjs'
 import {stroke,isolateMark} from './mark.mjs'
 import {glasswater,drivers} from '../../experiments/living/crossing/glasswater.mjs'
 import {chromium} from 'playwright'
@@ -213,6 +215,75 @@ try{
   assert.match(await el('visibility').innerText(),/1 changed colour · 0 same colour · 0 covered/)
   assert.match(await el('difference').innerText(),/1 of 32 pixels differ/)
   assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  // The third touch survives two cancelling toggles. A separate layer
+  // removes the old occluder and paints over the retimed position.
+  const strokes=[['leaf',[1,0,1,0]],['leaf',[1,0]],['leaf',[1,0]],['screen',[0,0,2,0]]]
+  Object.assign(markSource.scene.layers.at(-1),{kind:'mask',rect:[1,1,3,1],coverage:btoa('\xff\x00\x00')})
+  assert.throws(()=>replay(markSource,[]),/gestures/)
+  assert.throws(()=>replay(markSource,[['leaf',[3,0]]]),/outside/)
+  assert.throws(()=>replay(markSource,Array(129).fill(strokes[0])),/128/)
+  const list=join(temp,'list.json'),batch=join(temp,'batch'),timed=join(temp,'timed')
+  const recovered=join(temp,'recovered')
+  writeFileSync(list,JSON.stringify(strokes))
+  writeFileSync(earlier,JSON.stringify(markSource))
+  run('gestures.mjs',batch,'start',earlier,list)
+  const captured=join(temp,'captured')
+  run('gestures.mjs',captured,'capture',earlier,join(batch,'current.edits'))
+  assert.deepEqual(readFileSync(join(batch,'current.json')),readFileSync(join(captured,'current.json')))
+  assert.equal(archive(join(captured,'gestures.json')).gestures.length,4)
+  const other=createHistory(markSource.scene)
+  other.apply('leaf',{color:'#123456'})
+  await assert.rejects(capture(markSource,await other.checkpoint()),/outside mask/)
+  const saved=join(batch,'gestures.json')
+  const damaged=JSON.parse(readFileSync(saved))
+  damaged.payload.gestures.pop()
+  writeFileSync(list,JSON.stringify(damaged))
+  assert.throws(()=>archive(list),/Damaged/)
+  const final=JSON.parse(readFileSync(join(batch,'current.json')))
+  final.drivers[0].offset=[2,3]
+  writeFileSync(painted,JSON.stringify(final))
+  run('gestures.mjs',timed,'resume',saved,'--retime',painted)
+  run('gestures.mjs',recovered,'resume',join(timed,'gestures.json'))
+  assert.deepEqual(readFileSync(join(timed,'current.edits')),readFileSync(join(recovered,'current.edits')))
+  assert.deepEqual(JSON.parse(readFileSync(join(recovered,'current.json'))),final)
+  const history=createHistory(markSource.scene)
+  await history.recover(readFileSync(join(recovered,'current.edits'),'utf8'))
+  assert.equal(history.stats.undo,4)
+  for(let i=0;i<4;i++)history.undo()
+  assert.deepEqual(history.scene,markSource.scene)
+  await tab.goto(pathToFileURL(join(recovered,'compare.html')).href)
+  await el('inspect').click()
+  const rows=tab.locator('#strokes li')
+  assert.equal(await rows.count(),4)
+  assert.match(await rows.nth(0).innerText(),/1 cancelled/)
+  assert.match(await rows.nth(1).innerText(),/1 cancelled/)
+  assert.match(await rows.nth(2).innerText(),/Visible when applied 0 → 1 · visible at end 1 → 0 · 0 cancelled · 1 covered/)
+  assert.match(await rows.nth(3).innerText(),/visible at end 2 → 2/)
+  await el('seek').fill('48')
+  await el('go').click()
+  assert.match(await rows.nth(2).innerText(),/visible at end 0 → 1/)
+  await el('seek').fill('18446744073709551615')
+  await el('go').click()
+  assert.match(await el('sequenceTime').innerText(),/18446744073709551615/)
+  const bytes=await download('pack')
+  const nativeFolder=join(temp,'gestures-native')
+  mkdirSync(nativeFolder)
+  writeFileSync(join(nativeFolder,'demo.qfp.gz'),bytes)
+  const engine=await openProgram(readFileSync('experiments/living/lifeblood/life.wasm'),gunzipSync(bytes))
+  for(const sample of [0n,48n,96n,0x1fffffffffffffn]){
+    const query=Buffer.alloc(8)
+    query.writeBigUInt64LE(sample)
+    const actual=execFileSync(process.env.PLAYER,['--sample-stream','demo','1','0','0','8','4'],
+      {input:query,env:{...process.env,PP_PACK_DIR:nativeFolder,PP_EVENT_LOG:''}})
+    assert.deepEqual(actual,Buffer.from(engine.draw(sample)))
+  }
+  // The native sample stream accepts 53-bit positions. Evaluate the full
+  // u64 witness using the exact phase CLI and the authored 2/3 offset.
+  const end=0xffffffffffffffffn
+  const byPhase=execFileSync(process.env.PLAYER,['--draw-phases','demo',String((end+96n)%144n),'144'],
+    {env:{...process.env,PP_PACK_DIR:nativeFolder,PP_EVENT_LOG:''}})
+  assert.deepEqual(byPhase,Buffer.from(engine.draw(end)))
+  assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(errors,[])
-  console.log('Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, adjusted source recompilation, changed events, offline save and reload, covered and exposed brush cost passed')
+  console.log('Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, adjusted source recompilation, changed events, offline save and reload, covered and exposed brush cost, multi-stroke retiming and recovery passed')
 }finally{await browser.close();rmSync(temp,{recursive:true,force:true})}

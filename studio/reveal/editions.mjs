@@ -1,3 +1,4 @@
+import {archive,replay} from './gestures.mjs'
 import {isolateMark,markSpans,countSpans} from './mark.mjs'
 import {anchors} from './anchors.mjs'
 import {createHash} from 'node:crypto'
@@ -12,7 +13,7 @@ import {correspondences} from './revision.mjs'
 import {glasswater,drivers} from '../../experiments/living/crossing/glasswater.mjs'
 import assert from 'node:assert/strict'
 
-const [dest,old,next]=process.argv.slice(2)
+const [dest,old,next,journal]=process.argv.slice(2)
 const player=process.env.PLAYER
 if(!dest||!player||!!old!==!!next)throw Error('Set PLAYER, then node studio/reveal/editions.mjs NEW.html [OLD.json NEW.json]')
 const local=p=>readFileSync(new URL(p,import.meta.url))
@@ -50,14 +51,35 @@ async function compile(input,groups,measure){
   assert.equal(program.layers.length,scene.layers.length)
   const ratios=drivers.map(()=>[0,1])
   assert.deepEqual(program.drawPhases(ratios),renderValidated(scene,Object.fromEntries(drivers.map(({id},i)=>[id,ratios[i]]))))
+  if(!groups)return {program,raw:expanded.length,gzip:pack.length}
   measure(program,pack.length,expanded.length)
   return {anchors:anchors(program,shapes),pack:pack.toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
+}
+async function measureSequence(inputs){
+  const {source,gestures,drivers}=archive(journal)
+  const {steps,current}=replay(source,gestures)
+  assert.deepEqual(inputs[0],{scene:source.scene,drivers:source.drivers},'Wrong starting edition')
+  assert.deepEqual(inputs[1],{scene:current.scene,drivers:drivers??source.drivers},'Wrong painted edition')
+  let previous=await compile(source)
+  let work=previous.raw
+  const rows=[],paths={}
+  for(const {layer,id,next,cells} of steps){
+    const changed=await compile(next)
+    work+=changed.raw
+    if(work>256*1024**2)throw Error('Gesture review exceeds 256 MiB of compiled versions')
+    const spans=countSpans(markSpans(previous.program,layer),markSpans(changed.program,layer))
+    paths[layer]??=next.scene.layers[layer].path??[[0,0]]
+    rows.push({layer,id,cells,...spans,raw:changed.raw-previous.raw,gzip:changed.gzip-previous.gzip})
+    previous=changed
+  }
+  return {rows,paths,originalGzip:previous.gzip}
 }
 try{
   const inputs=old?[read(old),read(next)]:example()
   const groups=correspondences(...inputs.map(i=>i.scene))
   const editions=[]
-  const mark=isolateMark(...inputs)
+  const sequence=journal?await measureSequence(inputs):null
+  const mark=sequence?null:isolateMark(...inputs)
   const spans=[],raw=[],gzip=[]
   for(const [i,input] of inputs.entries())editions.push(await compile(input,groups[i],(program,length,bytes)=>{
     if(!mark)return
@@ -70,9 +92,9 @@ try{
   const {scene,drivers:revised}=inputs[1]
   const source={scene,drivers:revised}
   const sourceHash=createHash('sha256').update(JSON.stringify(source)).digest('hex')
-  const data=JSON.stringify({editions,mark,example:!old,sourceHash,source:old?null:source,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
+  const data=JSON.stringify({editions,mark,sequence,example:!old,sourceHash,source:old?null:source,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
   const html=local('editions.html').toString()
-    .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs'),local('retime.mjs')].join('\n'))
+    .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs'),local('retime.mjs'),local('impact.mjs')].join('\n'))
     .replace('/*DATA*/',()=>data)
   writeFileSync(dest,html,{flag:'wx'})
   console.log(dest,Buffer.byteLength(html),'bytes')

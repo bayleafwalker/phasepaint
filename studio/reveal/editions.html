@@ -30,6 +30,12 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 <article><h2>Earlier painting</h2><canvas id="before"></canvas><output id="oldStack"></output><p id="oldTime"></p><button id="old">Save original view</button></article>
 <article><h2>Revision</h2><canvas id="after"></canvas><output id="newStack"></output><p id="newTime"></p><nav><button id="save">Save revised view</button><button id="pack">Save revised pack</button></nav></article>
 </section>
+<aside id="gestures" hidden>
+<h2>Which strokes survive?</h2>
+<p>Choose a sample below to compare the original timing with the revision. Byte changes measure each stroke against the preceding save on the original schedule. A repeated toggle of the same mask pixel cancels the earlier touch.</p>
+<output id="sequenceTime"></output>
+<ol id="strokes"></ol>
+</aside>
 <aside id="brush" hidden>
 <h2>What this brush mark costs</h2>
 <p id="ink"></p><output id="visibility"></output><p id="cost"></p>
@@ -96,7 +102,34 @@ function display(meta,view,side,stackId,timeId){
   }
   return mask
 }
+function compareSequence(from,to,sample){
+  const seq=data.sequence
+  if(!seq)return
+  const p=from.program,q=to.program
+  const time=sample??0n
+  const measure=program=>strokeImpact(p,seq,program.schedule.map(clock=>{
+    const [period,step,offset]=clock.map(BigInt)
+    return [(time*step+offset)%period,period]
+  }),q)
+  const before=measure(p),after=measure(q)
+  const delta=n=>(n>0?'+':'')+n
+  ui('sequenceTime').textContent='Sample '+time+' · original → revised timing · retime alone '+
+    delta(to.packed.length-seq.originalGzip)+' gzip bytes'
+  ui('strokes').replaceChildren(...seq.rows.map((row,i)=>{
+    const li=document.createElement('li'),a=before[i],b=after[i]
+    li.textContent=row.id+' · '+row.cells.length+' touches · '+row.retired+' spans removed, '+
+      row.introduced+' introduced · '+delta(row.raw)+' expanded bytes · '+delta(row.gzip)+' gzip bytes'
+    const result=document.createElement('output')
+    result.textContent='Visible when applied '+a.immediate+' → '+b.immediate+
+      ' · visible at end '+a.visible+' → '+b.visible+' · '+b.cancelled+' cancelled · '+
+      b.covered+' covered · '+b.same+' same colour after retiming'
+    li.append(result)
+    return li
+  }))
+  ui('gestures').hidden=false
+}
 function compareInk(from,to,turns,sample){
+  compareSequence(from,to,sample)
   const m=data.mark
   if(!m)return
   const p=from.program,q=to.program

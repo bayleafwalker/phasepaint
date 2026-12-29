@@ -186,3 +186,65 @@ two saves count as one mark. Save after each stroke for individual costs.
   produced by the native Blood compiler. These sizes exclude the viewer.
   Compression can change elsewhere in the file. Neither count measures
   frame time or energy.
+
+## Keep stroke order through a retime
+
+In the living editor, save the original bundle before painting. After a
+series of mask strokes, choose **Save branch** once. With PLAYER set, run
+
+```sh
+node studio/reveal/gestures.mjs brush capture original.json painting.edits
+node studio/reveal/gestures.mjs recovered resume brush/gestures.json
+```
+
+Each applied undo step becomes one gesture. Capture requires a complete
+history of mask edits. Pending reviews, lost undo steps and mixed edits
+cannot reliably identify the strokes. The original branch keeps any redo
+tail. A bundle uses the editor's default drivers. Supply the original
+scene and drivers envelope in place of the bundle for custom timing.
+
+You can also author a sequence as JSON. Each row gives the mask name
+and a flat list of local x, y pairs. Duplicate points within one row
+toggle once. For example, with the Glasswater source, save this as
+`strokes.json`.
+
+```json
+[
+  ["gate-0", [0, 0, 1, 0]],
+  ["gate-0", [0, 0]],
+  ["gate-0", [0, 0]]
+]
+```
+
+```sh
+node studio/reveal/gestures.mjs brush start earlier.json strokes.json
+node studio/reveal/gestures.mjs further resume brush/gestures.json more.json
+node studio/reveal/gestures.mjs timed resume brush/gestures.json --retime adjusted.json
+```
+
+Use a new directory for each pass. For the last command, change only
+the drivers in `brush/current.json`, or supply the adjusted source exported
+by the crossing repair controls. The inspector checks that the painted
+scene is identical. A later retime replaces the revised schedule and keeps
+the original for comparison. The private `gestures.json` contains the
+source, ordered points and timing needed to rebuild the review. To undo
+strokes in the editor, open the generated `original.json` and restore
+`current.edits`. Large edits can exceed the editor's undo budget. The
+archive preserves the full sequence independently of that budget.
+
+Open `compare.html`, choose **Compare at zero phase** and seek in the lens.
+**Which strokes survive?** starts at scheduled sample zero, including any
+authored offsets. It compares both schedules at the same sample. For
+each touch the inspector checks the colour when applied, then tests
+visibility against the final stack. Two toggles of one mask pixel cancel
+as a pair. A third receives the surviving edit. Marks on separate layers
+can cover one another without cancellation. Same-colour results count
+separately. Per-layer counts describe each contribution and can overlap
+at a single displayed pixel. The inspector checks the reconstructed
+stack at each touched world pixel against the final Blood program.
+
+The compiler measures each successive save at the original timing and
+reports the final gzip difference from retiming separately. The review
+allows up to 128 gestures and 16,384 coordinate pairs, with a 256 MiB
+cumulative expanded budget for the original and gesture versions. These
+are authoring work limits. Playback uses the ordinary final pack.
