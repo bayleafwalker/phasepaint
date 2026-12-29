@@ -61,6 +61,7 @@ test('independent wallpaper and dashboard surfaces match native crop-stream at f
   const base = 'https://phasepaint.test';
   const fixtures = [
     { path: '/experiments/applications/hosts/wallpaper.html', now: 0, expectedSample: 0n, surface: 'wallpaper' },
+    { path: '/experiments/applications/hosts/dashboard.html', now: 0, expectedSample: 0n, nodeOffsetMs: 50, expectedNodeSample: 7n, surface: 'dashboard-subsecond-skew' },
     { path: '/experiments/applications/hosts/dashboard.html', now: 0, expectedSample: 0n, nodeOffsetMs: 1000, expectedNodeSample: BigInt(painter.hz), surface: 'dashboard' },
     { path: '/experiments/applications/hosts/dashboard.html', now: 0, expectedSample: 0n, nodeOffsetMs: 1000, expectedNodeSample: BigInt(painter.hz), surface: 'dashboard-cold-relaunch' },
     { path: '/experiments/applications/hosts/dashboard.html', now: 1000, expectedSample: BigInt(painter.hz), expectedNodeSample: BigInt(painter.hz), surface: 'dashboard-skewed' },

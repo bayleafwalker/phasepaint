@@ -24,6 +24,33 @@ Treat a mathematical loop length as a property of the sampled clocks.
 A viewer can notice similar frames much sooner. The change report describes
 pixels on a specific grid. It cannot certify flash safety.
 
+## Iteration 07 close · 2026-12-29
+
+**Morning summary:** all seven application pilots and the native compiler
+passed their existing software fixtures. The 34-test application and Lifeblood
+suite passed; the teaching page, Godot comparison, full change report and SVG
+frame check also passed as standalone reproductions. The report now records the
+current Lifeblood Wasm hash. A new dashboard fixture checks a 50 ms node offset
+at 144 Hz: it selects tick 7 and matches the native LED pixels.
+
+| Pilot | Verified in this pass | Remaining evidence gap |
+| --- | --- | --- |
+| Wallpaper and dashboard | Frozen UTC, direct jumps, cold relaunch, native/JS/Wasm pixel parity and the 50 ms offset fixture. | Real host clock discipline and continued use. |
+| Disconnected lights | Simulated 32 × 32 node matches the native frame at selected offsets. | Physical displays, network skew and colour calibration. |
+| Agent authoring | Eleven reference tasks pass; native replay checks cover the compound cutout and watch cases at 64 samples each. Wrong-clock, mask and event controls fail as expected; all 121 bell-pair predictions pass. | No current eleven-task model cohort or human motion ranking; saved model results cover ten tasks. |
+| Teaching | Wave, slope, wrap and clock-puzzle checks pass; browser play, pause, scrub, download and narrow layouts pass. | No reader trial or transfer measurement. |
+| Change report | 189,732 Reed Light and 2,880 North Mole samples match native and Wasm; stored results match the current build. | The analyser is not an independent safety certification and says nothing about display conditions. |
+| SVG | All 22 selected frames match native output for North Mole, Reed Light and Orchard. | Browser-specific animation cost; CPU was not remeasured in this close. |
+| Godot | Fifteen RGBA crop hashes and marker sets match Blood, including wrap, late seek and malformed input. | No integration in a shipped game or developer trial. |
+
+The focused command passed **34/34 tests** with Node 24 and the freshly built
+Blood player. Godot 4.7.2 passed its headless fixture check. The change report
+reproduced `results.json`; SVG exact-frame checks ran without the optional CPU
+measurement. The first sandboxed attempt could not launch Nix-store children
+and FFmpeg timed out; the same checks passed outside the sandbox. These results
+are local software evidence only. They do not establish demand, power savings,
+platform support, safety or external use.
+
 ## Reproduce
 
 Use the [native Blood compiler](../../blood-native/life/) from the repository root.
