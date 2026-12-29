@@ -52,7 +52,7 @@ divide 3,600. Independent retiming remains possible from the SDK.
 
 The compiler calculates all contours at original resolution and clips
 their spans into 1,280 × 720 tiles only on export. Together the nine
-packaged LFD1 files occupy 11,867,246 bytes before adding the site and
+packaged LFD1 files occupy 11,865,783 bytes before adding the site and
 runtime. Individual frames use the standard Lifeblood program decoder.
 
 ## Checks and limits
@@ -61,8 +61,8 @@ runtime. Individual frames use the standard Lifeblood program decoder.
   177, 204 and 3599. That includes each flame's first wrap.
 - Each tile matches the native ABI in Wasm at 0, 3599, 3600 and the
   maximum unsigned 64-bit sample. Frame 3600 exactly equals frame 0.
-- The final transition changes 247,523 pixels. Its neighbours change
-  269,176 and 256,505. These counts describe the unencoded print.
+- The final transition changes 247,626 pixels. Its neighbours change
+  269,176 and 256,609. These counts describe the unencoded print.
 - The poster and selected frames were inspected. The treatment deliberately
   flattens the mesh and fine textures. Individual fire loops can become
   familiar well before the minute ends, and a matched splice can still

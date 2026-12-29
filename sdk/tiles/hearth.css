@@ -2,7 +2,14 @@
 body{margin:0;display:grid;place-items:center;min-height:100svh}
 main{width:min(94vw,142vh);margin:2vh 0}
 canvas{display:block;width:100%;height:auto;background:center/cover url(poster.webp)}
-canvas:fullscreen{object-fit:contain;background-color:black}
+canvas:fullscreen{object-fit:contain;background:#000;cursor:zoom-in}
+@media(min-aspect-ratio:16/9){
+  canvas:fullscreen:not(.alternate){object-fit:cover;cursor:zoom-out;object-position:50% 72%}
+  canvas[data-ground]:fullscreen:not(.alternate){object-position:50% 52%}
+}
+@media(max-aspect-ratio:16/9){
+  canvas:fullscreen.alternate{object-fit:cover;cursor:zoom-out}
+}
 header,section{display:flex;align-items:center;justify-content:space-between;gap:1em;margin:1em 0}
 h1{font:normal clamp(1.6em,4vw,3em) Georgia,serif;margin:0}
 header span,output{font:13px monospace;color:#ebb88f}

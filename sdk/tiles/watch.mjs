@@ -44,6 +44,15 @@ motion.onchange=()=>{if(motion.matches){playing=false;sync()}}
 play.onclick=()=>{playing=!playing;sync()}
 scrub.oninput=()=>{playing=false;sync();paint(+scrub.value)}
 full.hidden=!document.fullscreenEnabled
+full.title='In fullscreen, click the painting or press F to switch between fill and fit'
+function framing(){
+  if(document.fullscreenElement===canvas)canvas.classList.toggle('alternate')
+}
+canvas.addEventListener('click',framing)
+document.addEventListener('keydown',e=>{
+  if(!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='f')framing()
+})
+document.addEventListener('fullscreenchange',()=>canvas.classList.remove('alternate'))
 full.onclick=()=>canvas.requestFullscreen().catch(()=>{status.textContent='Fullscreen unavailable.'})
 try{
   const print=edition(await get('edition.pt',undefined,bytes))
