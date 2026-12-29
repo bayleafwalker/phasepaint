@@ -62,6 +62,31 @@ class Camera(unittest.TestCase):
         self.assertFalse(s.missing().any())
         self.assertFalse(s.provenance[4, 24+s.pad:36+s.pad].any())
 
+    def test_rear_cache(self):
+        if __package__:
+            from .prefetch import Backing, rehearse, signature
+        else:
+            from prefetch import Backing, rehearse, signature
+        scene = self.branch()
+        with self.assertRaisesRegex(ValueError, 'missing paint'):
+            rehearse(scene, [-8])
+        scene.fill()
+        cache = Backing(scene)
+        addresses = cache.addresses(-8)
+        payload = scene.back.reshape(-1, 3)[addresses].tobytes()
+        pin = signature(addresses, payload)
+        self.assertEqual(len(cache.addresses(8)), len(addresses))
+        for camera, data in [(-8, payload[:-1]), (8, payload), (-8, bytes(len(payload)))]:
+            with self.assertRaises(ValueError):
+                cache.receive(camera, data, pin)
+            np.testing.assert_array_equal(cache.stage.provenance, scene.source)
+        cache.receive(-8, payload, pin)
+        self.assertEqual(cache.stage.missing(-8), 0)
+        self.assertGreater(cache.stage.missing(8), 0)
+        result = rehearse(scene, [-8, 8, 0, -8])
+        self.assertEqual(result['views'][-1]['rgbBytes'], 0)
+        self.assertEqual(result['rgbBytes'], 3*scene.required.sum())
+
     def test_middle_pose_only_and_locked_crossing(self):
         s = self.branch()
         # Two separated teeth hide x=25 at both extreme offsets and miss in between.

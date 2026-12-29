@@ -55,6 +55,7 @@ try{
   python('studio/spatial/example.py',path('dusk'))
   python(camera,'fill',geometry,'--plate',path('dusk','rear.png'))
   python(camera,'check',geometry)
+  python('studio/spatial/prefetch.py',geometry,path('prefetch.json'))
   python(camera,'live',geometry,path('camera'),'--weather','snow','--frames','12','--stride','4')
   const spec=JSON.parse(readFileSync(path('camera','camera.json')))
   const tour=timeline([

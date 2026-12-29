@@ -143,3 +143,27 @@ python3 studio/spatial/test_camera.py -v
 ```
 
 Set `PLAYER` for direct native comparisons and `DISPLAY` for the Tk brush test. Tests include two missing columns in the 119-state branch example, an interior-only exposure, crossing a lock, tied weather depth, shadow displacement, reflected face timing, deep seeks, sparse reopen and input corruption. On the supplied study, the initial scan found 1,841 missing pixels over 2,100 transform combinations. Baking the pan failed at rear (−3, 0). Restoring the plate and filling margins left zero holes. The 48-sample take occupied 142,537 compressed bytes in the tested environment. Native and Wasm agreed for 49 frames including wrap. A three-frame snowy export of the repository lighthouse at 1720 × 720 also agreed through wrap. These are software checks. The desk repaints full frames and makes no real-time display guarantee.
+
+## Rehearse a turn
+
+After filling the plate, run the round trip or specify camera stops
+with `--route -12 0 12 0`.
+
+```sh
+python3 studio/spatial/prefetch.py "$stage" "$work/prefetch.json"
+```
+
+Both sides have the original picture and identical geometry. Before each
+stop the sender enumerates the union of exposed rear pixels over every sway
+and turn, drops addresses retained at earlier stops and sends the remaining
+RGB in row order. The receiver independently derives the addresses and
+checks the length and digest before painting. A missing patch stops the
+rehearsal. This is a full-view guarantee even while zoomed in.
+
+In the dusk example the opening took 1,322 extra pixels. The rest of the
+outward sweep used 519 more. All 24 return stops used cached paint.
+The 5,523 RGB bytes exclude geometry, checksums and packaging. Twelve
+snowy comparisons per stop matched the full stage across 49 stops.
+The coverage calculation includes independent poses beyond these samples.
+This authoring cache assumes unchanged paint, unlimited retention within
+one stage and an ordered route. Live Blood camera editions still bake views.
