@@ -12,12 +12,41 @@ pub fn slot(n: u32, d: u32, slots: u32) -> u32 {
     life_slot(n.to_u64(), d.to_u64(), slots.to_u64()).to_u32()
 }
 
+priv fn paint_layer_valid(pixels: [u32], layers: [u32], offsets: [u32], runs: [u32], inputs: [u32], layer: u64) -> bool {
+    let header = layer*4
+    let first = layers[header+1].to_u64()
+    let count = layers[header+2].to_u64()
+    let clock = layers[header+3].to_u64()*2
+    if clock+1 >= inputs.len() || count == 0 || count > 384 || first+count >= offsets.len() { return false }
+    let n = inputs[clock].to_u64()
+    let d = inputs[clock+1].to_u64()
+    if n >= d { return false }
+    let pose = first+life_slot(n,d,count)
+    let begin = offsets[pose].to_u64()
+    let end = offsets[pose+1].to_u64()
+    if begin > end || end*2 > runs.len() { return false }
+    let last: u64 = 0
+    for j in begin..end {
+        let left = runs[j*2].to_u64()
+        let right = runs[j*2+1].to_u64()
+        if left < last || left >= right || right > pixels.len() { return false }
+        last = right
+    }
+    true
+}
+
 // Layer headers are (ink, first pose, pose count, input index).
 // Each pair of adjacent offsets delimits a pose's [begin,end) runs.
 @export("paint")
 pub fn paint(mut pixels: [u32], layers: [u32], offsets: [u32], runs: [u32], inputs: [u32], solo: u32) -> u32 {
     if pixels.len() > 4194304 || layers.len() > 256 || layers.len()%4 != 0 ||
         solo.to_u64() > layers.len()/4 || inputs.len()%2 != 0 || inputs.len() > 130 { return 0 }
+    // Validate every selected layer before touching the destination. A bad
+    // later layer must not leave a partial image behind a failure result.
+    for layer in 0..(layers.len()/4) {
+        if solo != 0 && layer+1 != solo.to_u64() { continue }
+        if !paint_layer_valid(pixels,layers,offsets,runs,inputs,layer) { return 0 }
+    }
     for i in 0..pixels.len() { pixels[i] = 0 }
     for layer in 0..(layers.len()/4) {
         if solo != 0 && layer+1 != solo.to_u64() { continue }

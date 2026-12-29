@@ -62,6 +62,8 @@ sample numbers from different grids separate.
 
 The browser falls back to scalar drawing above four million layer-pose pixels
 or 500,000 runs. It can also use BigInt clocks when Wasm is unavailable.
+The raw `paint` export validates every selected layer before clearing or
+painting its output; malformed input returns failure with the destination intact.
 The shared kernel is extracted from the native source by `build.sh`. Its
 markers are checked before compilation. The editor also has a browser-specific mask interpreter.
 Native LF01 playback uses the existing Blood palette and damage paths.

@@ -44,3 +44,25 @@ test('raw span interpreter rejects malformed runs, clock indices, and pose table
     assert.equal(draw(),0)
   }
 })
+test('raw span interpreter validates all selected layers before changing pixels',()=>{
+  const e=new WebAssembly.Instance(module).exports
+  const p=e.memory.grow(1)*65536
+  const pixels=new Uint32Array(e.memory.buffer,p,8)
+  const layers=new Uint32Array(e.memory.buffer,p+32,8)
+  const offsets=new Uint32Array(e.memory.buffer,p+64,4)
+  const runs=new Uint32Array(e.memory.buffer,p+96,4)
+  const inputs=new Uint32Array(e.memory.buffer,p+128,2)
+  layers.set([42,0,1,0,99,2,1,0])
+  offsets.set([0,1,1,2])
+  runs.set([0,1,6,9])
+  inputs.set([0,1])
+  pixels.fill(77)
+  assert.equal(e.paint(p,8,p+32,8,p+64,4,p+96,4,p+128,2,0),0)
+  assert.deepEqual([...pixels],[77,77,77,77,77,77,77,77])
+
+  runs[3]=7
+  assert.equal(e.paint(p,8,p+32,8,p+64,4,p+96,4,p+128,2,0),1)
+  assert.deepEqual([...pixels],[42,0,0,0,0,0,99,0])
+  assert.equal(e.paint(p,8,p+32,8,p+64,4,p+96,4,p+128,2,2),1)
+  assert.deepEqual([...pixels],[0,0,0,0,0,0,99,0])
+})
