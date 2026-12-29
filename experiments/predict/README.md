@@ -280,3 +280,42 @@ There are ten strict turns in the original missing segments. A missed turn loses
 Two of the five missing poses pass behind a pier. Three observations can therefore cover every exposed pose. The visible policy abstained six times at round three. Continuing in those six cases with the independent control recovered five more joint keys overall and added two false turns. Fixed initial priority also reached exact visible frames. Re-ranking did not consistently save more corrections than holding that priority fixed. For hidden movement, the widest spread produced fewer wrong joints and fewer missed reversals. These repeated measurements are on the same synthetic population. No artist time, independent human observations or unseen-scene generality was measured.
 
 Native Blood matched 5,472 sampled frames across all three rounds of the visible and continued strategies. The offline Chromium test adds all four hidden Evening Bell observations through successive guides, checks that earlier pins survive, and verifies the completed track. Negative tests cover altered reviews, replaced projects, edits to old observations, missing observations and multiple newly filled positions.
+
+### Check the joint behind the paint
+
+Use **Visible change** for the finished image. A visually perfect frame can still leave an arm in the wrong place. Two extra review orders are available in the offline guide. They change which observation the guide asks for. They leave the prediction method and every existing measurement alone.
+
+1. Choose **Joint accuracy** to inspect pins that could constrain several positions across the same gap. The open poses menu lists the whole ranking. For a simpler baseline, compare **Largest pin spread**.
+2. Choose **Reversals** to look for competing peaks and dips. Open **Motion through this pose** to compare each path's previous, current and next X and Y offsets. These use the moving parent frame. A parent turning a quarter turn does not create a reversal by itself. A high Y value points down in canvas coordinates before the parent turn.
+3. If foreground paint masks the alternatives, turn on **Isolate source layer** when available. It displays the two most separated valid positions without the background, foreground or linked effects. Turn it off to return to the actual composition. The additional images share the existing preview budget.
+4. Record a pin only from an independent observation. The form still needs **canvas coordinates**, even though the path table explains local motion. Save one observation and use `--continue` to recalculate the rankings. Avoid treating a generated proposal as a measured pin.
+
+#### How the two orders work
+
+[Pin priority](pin-priority.mjs) works on each circular gap bounded by observations. It uses complete paths in the moving socket frame and the same method weights as the visual comparison. A method with an invalid candidate anywhere in the gap drops out of that gap's path table. The `priority` object in `pin-guide.json` includes both pose orders, their scores and the local triples.
+
+For **Joint accuracy**, let `C(i,j)` be the weighted mean dot product of the centred offsets at keys i and j, plus a bridge term `min(i,j) × (L+1−max(i,j)) / (L+1)` for a gap of L keys numbered 1 through L. The bridge adds one unit of variance per step before conditioning on the boundaries. It allows for uncertainty even when the methods agree. Rank key i by `sum_j C(i,j)² / C(i,i)`. This estimates the reduction in position variance across the gap under a shared scalar covariance model. Its scale is heuristic.
+
+For **Reversals**, compare each ordered pair of paths at the proposed key. Multiply the distance between their pins by both method weights and by the number of axes on which their strict extrema disagree. Count the central key fully and each adjacent missing key in the same gap at half weight. Sum over pairs. A held key has no strict turn. The score focuses on disagreement the requested observation can distinguish. If every path misses a reversal, it cannot identify that turn. Both orders break ties by raw spread and then by pose number.
+
+#### Gains and counterexamples
+
+Run both commands with the same optional native `PLAYER` as above. The first uses the earlier 48 rigs. The second uses a different seed, 48 new part masks and 22-key tracks from the same motion families. The ranking rules were unchanged. Each row below uses three successive observations per rig and scores all 240 originally missing pins.
+
+```sh
+PY=python3 node check_guide.mjs --ranked
+PY=python3 node check_guide.mjs --fresh
+```
+
+| Keys | Priority | Wrong joints | RMS px | Missed turns | Extra turns | Differing pixels |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 18 | Largest spread | 46 | 0.616 | 2 / 10 | 4 | 357 |
+| 18 | Joint accuracy | 38 | 0.433 | 4 / 10 | 4 | 287 |
+| 18 | Reversals | 50 | 0.671 | 1 / 10 | 5 | 429 |
+| 22 | Largest spread | 43 | 0.602 | 2 / 6 | 0 | 346 |
+| 22 | Joint accuracy | 46 | 0.606 | 4 / 6 | 3 | 327 |
+| 22 | Reversals | 50 | 0.701 | 3 / 6 | 1 | 413 |
+
+On the 18-key controls, joint priority lowered squared error on 15 rigs and raised it on seven. Rig 178 alone accounted for 30 of the 46 squared pixels saved. On rig 166 it raised squared error from two to six even while reducing visible differences from 24 to 12 pixels. Reversal priority recovered a missed turn on rig 167 but introduced a miss on rig 165. The fresh set weakened the case for changing defaults. On rig 210, joint priority raised squared error from two to eleven. On rig 235, reversal priority missed a turn where raw spread recovered all five pins.
+
+The JSON output includes those individual examples, selected pose numbers and all intermediate rounds. Native playback matched 8,208 inputs on the 18-key controls and 9,936 on the 22-key controls across the visual, joint and reversal strategies. These comparisons support offering different ways to inspect a gap. They do not establish that one strategy generalises or that artists recover turns faster.

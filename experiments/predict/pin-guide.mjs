@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {revisePins,methods} from '../living/rig/pin-review.mjs'
 import {prepare,renderValidated} from '../living/render.mjs'
 
-const graph=new Set(['linearGraph','compact','graph'])
+import {weight as methodWeight,priorities} from './pin-priority.mjs'
 const limit=128_000_000
 
 function difference(a,b) {
@@ -18,8 +18,7 @@ function alternatives(report,row){
   const distinct=new Map()
   for(const name of methods){
     const pin=row.proposals[name],key=pin.join(',')
-    const rms=report.heldOutRMS?.[name]
-    const weight=(graph.has(name)?1/3:1)/(1+(Number.isFinite(rms)?rms*rms:0))
+    const weight=methodWeight(report,name)
     if(!distinct.has(key))distinct.set(key,{name,pin,weight:0})
     const point=distinct.get(key)
     point.weight+=weight
@@ -69,7 +68,7 @@ export function recommendPin(doc,report,{preview=false}={}){
         }
       }
     }
-    rows.push({pose:row.pose,score,spread:row.spread,distinct:valid.length,rejected,pair})
+    rows.push({pose:row.pose,score,spread:row.spread,distinct:valid.length,valid:valid.map(p=>p.pin),rejected,pair})
     if(score>best||(score===best&&score>0&&row.pose<images?.pose)){
       best=score
       if(preview)images={pose:row.pose,example}
@@ -77,7 +76,7 @@ export function recommendPin(doc,report,{preview=false}={}){
   }
   rows.sort((a,b)=>b.score-a.score||a.pose-b.pose)
   return {pose:best?rows[0].pose:null,reason:best?'visible disagreement':'no visible disagreement',
-    samples,rows,...(images?{preview:images.example.map(p=>Buffer.from(p).toString('base64'))}:{})}
+    samples,rows,priority:priorities(doc,report,rows),...(images?{preview:images.example.map(p=>Buffer.from(p).toString('base64'))}:{})}
 }
 
 // Only for an independently observable joint. A hidden disagreement may
@@ -105,7 +104,8 @@ export function guidePage(doc,report,observed,guide){
   let budget=8*1024*1024
   // Bound supplementary raw frames separately from the top comparison.
   const cards=guide.rows.map((row,index)=>{
-    const card={pose:row.pose,pair:row.pair,spread:row.spread}
+    const ranking=guide.priority.scores.find(r=>r.pose===row.pose)
+    const card={pose:row.pose,pair:row.pair,spread:row.spread,ranking}
     if(index===0&&guide.preview)return {...card,frames:guide.preview}
     const bytes=width*height*4*(row.pair?2:1)
     if(bytes>budget)return card
@@ -117,10 +117,25 @@ export function guidePage(doc,report,observed,guide){
       const candidate=name===report.method?doc:revisePins(doc,report,[[row.pose,name]])
       return Buffer.from(renderValidated(prepare(candidate.scene),phases)).toString('base64')
     })
+    // If the final image masks the distinction, reveal the source layer
+    // separately. Do not count this image in the visible disagreement.
+    if(!row.pair&&row.distinct>1&&budget>=width*height*8){
+      const proposals=report.inspect.find(entry=>entry.pose===row.pose).proposals
+      const names=methods.filter(m=>row.valid.some(p=>String(p)===String(proposals[m])))
+      const distance=(a,b)=>Math.hypot(...proposals[a].map((x,i)=>x-proposals[b][i]))
+      const [a,b]=names.flatMap(a=>names.map(b=>[a,b])).sort((x,y)=>distance(...y)-distance(...x))[0]
+      const describe=name=>({name,pin:proposals[name]})
+      card.isolated={a:describe(a),b:describe(b),frames:[a,b].map(name=>{
+        const candidate=revisePins(doc,report,[[row.pose,name]])
+        return Buffer.from(renderValidated(prepare(candidate.scene),phases,layer.id)).toString('base64')
+      })}
+      budget-=width*height*8
+    }
     return card
   })
   if(!cards.length)throw Error('No pin to inspect')
   const data={width,height,id,layer:report.layer,joint:report.joint,observed,
+    jointOrder:guide.priority.joint,turnOrder:guide.priority.turn,
     recommended:guide.pose,independent:independentPose(observed,cards),cards,added:report.added??[],remaining:report.filled.length-1}
   return readFileSync(new URL('./pin-guide.html',import.meta.url),'utf8')
     .replace('/*PIN_DATA*/null',()=>JSON.stringify(data).replaceAll('<','\\u003c'))

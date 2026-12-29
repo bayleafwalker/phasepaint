@@ -7,10 +7,13 @@ import {project} from '../living/rig/model.mjs'
 import {prepare,renderValidated} from '../living/render.mjs'
 import {independentPose,recommendPin} from './pin-guide.mjs'
 
-const rounds=process.argv.includes('--three')?3:1
-const n=18,cohort=[],strategies=['middle','spread','uncovered','visible']
+const fresh=process.argv.includes('--fresh')
+const ranked=fresh||process.argv.includes('--ranked')
+const rounds=ranked||process.argv.includes('--three')?3:1
+const n=fresh?22:18,cohort=[],strategies=['middle','spread','uncovered','visible']
 if(rounds>1)strategies.push('continued','static')
-let seed=1234567
+if(ranked)strategies.splice(0,strategies.length,'middle','spread','visible','joint','turn')
+let seed=fresh?842095:1234567
 const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296)
 for(let k=0;k<48;k++){
   const start=k%3===0?n-2:Math.floor(n*rand())
@@ -29,7 +32,7 @@ for(let k=0;k<48;k++){
   const block=Math.floor(rand()*4)
   // Two neighbouring keys pass behind a moving opaque foreground.
   const path=truth.map((_,i)=>[(i-start-block+n)%n<2?17:0,0])
-  cohort.push({id:k+140,root:Math.floor(k/4)%2===0,start,truth,observed,path})
+  cohort.push({id:k+(fresh?188:140),root:Math.floor(k/4)%2===0,start,truth,observed,path})
 }
 const render=(doc,i)=>renderValidated(doc.scene,{wind:[i,n]})
 function edited(doc,path){
@@ -59,6 +62,7 @@ function ask({observed,report,doc,strategy,firstOrder}){
   const scene=structuredClone(doc)
   if(strategy==='uncovered')scene.scene.layers.pop()
   const guide=recommendPin(scene,report)
+  if(strategy==='joint'||strategy==='turn')return guide.priority[strategy][0]-1
   if(guide.pose)return guide.pose-1
   return strategy==='continued'?independentPose(observed,report.inspect).pose-1:null
 }
@@ -67,11 +71,12 @@ let native=0
 function measure(states){
   const sum={asks:0,underPier:0,wrong:0,wrongVisible:0,pixels:0,missed:0,reversals:0,squared:0,falseTurns:0}
   for(const [k,{doc,observed,asks,strategy}] of states.entries()){
+    const before={...sum}
     const t=cohort[k],path=doc.scene.layers[1].joints.at(-1).path.map(p=>p.slice(0,2))
     sum.asks+=asks.length
     sum.underPier+=asks.filter(i=>t.path[i][0]).length
     const fixed=edited(doc,path),reference=edited(doc,t.truth)
-    if(strategy==='visible'||strategy==='continued')native+=verify(fixed)
+    if(['visible','continued','joint','turn'].includes(strategy))native+=verify(fixed)
     for(const [i,p] of observed.entries())if(p)assert.ok(path[i].every((v,k)=>v===p[k]))
     for(let i=0;i<n;i++){
       if(t.observed[i])continue
@@ -96,6 +101,8 @@ function measure(states){
         if(turn(path)&&turn(path)!==turn(t.truth))sum.falseTurns++
       }
     }
+    const delta=Object.fromEntries(['wrong','squared','pixels','missed','falseTurns'].map(key=>[key,sum[key]-before[key]]))
+    states[k].metrics={...delta,poses:asks.map(i=>i+1)}
   }
   return {...sum,rms:Math.sqrt(sum.squared/(5*cohort.length))}
 }
@@ -144,7 +151,16 @@ for(let step=1;step<=rounds;step++){
 }
 assert.ok(results.visible.asks>0)
 assert.equal(results.visible.underPier,0)
-assert.ok(results.uncovered.underPier>0)
+if(!ranked)assert.ok(results.uncovered.underPier>0)
 assert.ok(results.visible.pixels<results.none.pixels)
-if(process.env.PLAYER)assert.equal(native,(n+1)*cohort.length*rounds*(rounds===1?1:2))
-console.log(JSON.stringify({native,results},null,2))
+if(process.env.PLAYER)assert.equal(native,(n+1)*cohort.length*rounds*(ranked?3:rounds===1?1:2))
+const contrasts=[]
+if(ranked)for(const [strategy,field] of [['joint','squared'],['turn','missed'],['turn','falseTurns']]){
+  const pairs=groups[strategy].map(({metrics},i)=>{
+    const spread=groups.spread[i].metrics
+    return {rig:cohort[i].id,delta:metrics[field]-spread[field],spread,selected:metrics}
+  }).sort((a,b)=>a.delta-b.delta)
+  contrasts.push({strategy,field,better:pairs.filter(p=>p.delta<0).length,
+    worse:pairs.filter(p=>p.delta>0).length,best:pairs[0],worst:pairs.at(-1)})
+}
+console.log(JSON.stringify({native,results,...(ranked?{contrasts}:{})},null,2))

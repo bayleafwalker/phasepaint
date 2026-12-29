@@ -16,12 +16,24 @@ input[type=number]{width:6em}button:disabled{opacity:.5;cursor:default}
 canvas{display:block;width:100%;image-rendering:pixelated;max-height:65vh;object-fit:fill;cursor:crosshair}
 figure{margin:16px auto;width:100%;max-width:100%}form{border-top:1px solid #34525b;padding:18px 0}
 output{display:block;margin:10px 0;font-size:14px}
+details{margin:12px 0}
+summary{cursor:pointer;color:#a6e3d6}
+table{width:100%;font-size:clamp(12px,2vw,15px);border-collapse:collapse;font-variant-numeric:tabular-nums}
+td,th{text-align:left;padding:5px 3px;border-bottom:1px solid #34525b}
+td[data-turn]{color:#ffd69c}
 </style>
 <header><strong>Phasepaint · Pin review</strong><span id="scene"></span></header>
 <output id="progress"></output>
 <nav><label>Open poses <select id="pose"></select></label>
-<button id="visible">Visible change</button><button id="independent"></button></nav>
+<button id="visible">Visible change</button><button id="independent"></button>
+<button id="jointOrder">Joint accuracy</button><button id="turnOrder">Reversals</button></nav>
+<output id="criterion"></output>
 <h1 id="title"></h1><p id="reason"></p>
+<details id="paths"><summary>Motion through this pose</summary>
+<p>Offsets in the parent frame, from previous to current to next. ▲ marks a high value and ▼ a low value. Y increases down the canvas.</p>
+<table><thead><tr><th>Path</th><th>X</th><th>Y</th></tr></thead><tbody id="moves"></tbody></table>
+</details>
+<label id="uncover" hidden><input type="checkbox" id="solo"> Isolate source layer to compare hidden proposals</label>
 <nav id="compare"><button id="a"></button><button id="b"></button><label><input id="diff" type="checkbox" checked> Mark changes</label></nav>
 <figure><canvas id="canvas" aria-label="Composited proposal. Pick a pin with the pointer or enter coordinates below."></canvas></figure>
 <output id="pointer"></output>
@@ -30,24 +42,58 @@ output{display:block;margin:10px 0;font-size:14px}
 <output id="after"></output>
 <script>
 const data=/*PIN_DATA*/null
-const {id,width,height,cards,layer,joint,observed,remaining,recommended,independent,added}=data
+const {id,width,height,cards,layer,joint,observed,remaining,recommended,independent,added,jointOrder,turnOrder}=data
 const $=id=>document.getElementById(id)
 $('scene').textContent=id+' / '+layer+' / '+joint
 $('progress').textContent=(observed.length-cards.length)+' of '+observed.length+' observed · '+cards.length+' open'+
   (added.length?' · Added poses '+added.join(' → '):'')
-for(const card of cards)$('pose').add(new Option('Pose '+card.pose+
-  (card.pose===recommended?' · Recommended':card.pair?' · Visible change':' · Independent check'),card.pose))
+function order(ids,mode){
+  $('pose').replaceChildren()
+  for(const id of ids){
+    const c=cards.find(card=>card.pose===id)
+    const label=mode==='jointOrder'?' · Joint '+c.ranking.joint.toFixed(2):
+      mode==='turnOrder'?' · Turn '+c.ranking.reversal.toFixed(2):
+      mode==='independent'?' · Spread '+c.spread.toFixed(1):
+      id===recommended?' · Recommended':c.pair?' · Visible change':' · Independent check'
+    $('pose').add(new Option('Pose '+id+label,id))
+  }
+  for(const key of ['visible','independent','jointOrder','turnOrder'])
+    $(key).setAttribute('aria-pressed',String(mode===key))
+  $('criterion').textContent={
+    visible:'Ranks changes to the complete picture, including reflections and cover.',
+    independent:'Checks raw distance between estimates. Use a separate observation for hidden poses.',
+    jointOrder:'Estimates which observation could reduce position uncertainty across the whole gap.',
+    turnOrder:'Ranks disagreement on local peaks and dips around each pose. Ties use pin spread.'
+  }[mode]
+  $('paths').open=['turnOrder','jointOrder'].includes(mode)
+  select()
+}
 const canvas=$('canvas'),ctx=canvas.getContext('2d')
 canvas.width=width;canvas.height=height
 canvas.parentElement.style.maxWidth=(65*width/height)+'vh'
 let row,frames,view
 const drafts=new Map()
 function select(){
-  row=cards[$('pose').selectedIndex]
-  frames=(row.frames??[]).map(s=>Uint8ClampedArray.from(atob(s),x=>x.charCodeAt(0)))
+  row=cards.find(c=>c.pose===Number($('pose').value))
+  $('solo').checked=false
+  $('uncover').hidden=!row.isolated
+  $('moves').replaceChildren()
+  for(const p of row.ranking.alternatives){
+    const tr=$('moves').insertRow()
+    tr.insertCell().textContent=p.name
+    for(const axis of [0,1]){
+      const cell=tr.insertCell()
+      const direction=p.turn[axis]
+      if(direction)cell.dataset.turn=direction
+      cell.textContent=[p.before[axis],p.offset[axis],p.after[axis]].join(' → ')+(direction>0?' ▲':direction<0?' ▼':'')
+    }
+  }
+  show()
+}
+function show(){
+  const pair=$('solo').checked?row.isolated:row.pair
+  frames=($('solo').checked?pair.frames:row.frames??[]).map(s=>Uint8ClampedArray.from(atob(s),x=>x.charCodeAt(0)))
   view=0
-  $('independent').setAttribute('aria-pressed',String(row.pose===independent.pose))
-  $('visible').setAttribute('aria-pressed',String(row.pose===recommended))
   $('title').textContent='Check pose '+row.pose
   $('reason').textContent=row.pair?row.pair.changed+' pixels differ between these proposals after layering. '+
     'Clock phases · '+Object.entries(row.pair.phases).map(([id,f])=>id+' '+f.join('/')).join(' · '):
@@ -57,8 +103,8 @@ function select(){
   $('compare').hidden=frames.length!==2
   canvas.hidden=frames.length===0
   $('diff').checked=frames.length===2
-  if(row.pair)for(const key of ['a','b']){
-    const p=row.pair[key]
+  if(pair)for(const key of ['a','b']){
+    const p=pair[key]
     $(key).textContent=p.name+' · '+p.pin.join(', ')
   }
   const [x,y]=drafts.get(row.pose)??['','']
@@ -69,8 +115,12 @@ function select(){
 $('pose').onchange=select
 $('visible').disabled=!recommended
 $('independent').textContent=independent.label
-for(const [id,pose] of [['visible',recommended],['independent',independent.pose]])
-  $(id).onclick=()=>{$('pose').value=pose;select()}
+$('solo').onchange=show
+const visible=cards.map(c=>c.pose)
+const raw=[...cards].sort((a,b)=>b.spread-a.spread||a.pose-b.pose).map(c=>c.pose)
+const bySpread=[independent.pose,...raw.filter(id=>id!==independent.pose)]
+for(const [mode,ids] of Object.entries({visible,independent:bySpread,jointOrder,turnOrder}))
+  $(mode).onclick=()=>order(ids,mode)
 function draw(){
   drafts.set(row.pose,[$('x').value,$('y').value])
   $('save').disabled=!$('x').checkValidity()||!$('y').checkValidity()
@@ -118,5 +168,5 @@ document.querySelector('form').onsubmit=e=>{
   link.href=URL.createObjectURL(new Blob([JSON.stringify(track)],{type:'application/json'}))
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
-select()
+order(visible,'visible')
 </script></html>

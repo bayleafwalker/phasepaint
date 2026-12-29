@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
@@ -8,7 +8,8 @@ import {continueRepair} from './continue.mjs'
 import {dusk} from '../living/rig/dusk.mjs'
 import {bindPins,methods,readPins} from '../living/rig/pin-review.mjs'
 import {frames,project} from '../living/rig/model.mjs'
-import {independentPose,recommendPin} from './pin-guide.mjs'
+import {trial} from './choice-fixtures.mjs'
+import {guidePage,independentPose,recommendPin} from './pin-guide.mjs'
 import {invoke} from './local-predict.mjs'
 
 const pin=(doc,i)=>frames(doc.scene.layers.find(l=>l.id==='willow'),i).get('lamp').pin
@@ -102,6 +103,13 @@ test('local guide exports exactly one canvas pin and keeps unobserved values nul
     assert.ok(await page.isDisabled('#save'))
     await page.fill('#x','12')
     const originalPose=String(guide.pose)
+    for(const mode of ['joint','turn']){
+      await page.click('#'+mode+'Order')
+      assert.equal(await page.inputValue('#pose'),String(guide.priority[mode][0]))
+      assert.deepEqual(await page.locator('#pose option').evaluateAll(nodes=>nodes.map(n=>Number(n.value))),guide.priority[mode])
+      assert.ok(await page.locator('#moves tr').count())
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390)
+    }
     await page.click('#independent')
     const widest=[...guide.rows].sort((a,b)=>b.spread-a.spread||a.pose-b.pose)[0]
     assert.equal(await page.inputValue('#pose'),String(widest.pose))
@@ -153,6 +161,24 @@ test('local guide exports exactly one canvas pin and keeps unobserved values nul
     }
     assert.deepEqual(JSON.parse(readFileSync(join(previous,'points.json'))),track)
     assert.deepEqual(JSON.parse(readFileSync(join(previous,'completed.json'))).added,added)
+    const covered=dusk(),r=report(covered)
+    covered.scene.layers.push({id:'veil',kind:'plate',rect:[0,0,128,80],color:'#053432'})
+    const obs=Array.from({length:12},(_,i)=>i<2?null:pin(covered,i))
+    const path=join(dir,'covered.html')
+    const hidden=recommendPin(project(covered),r,{preview:true})
+    writeFileSync(path,guidePage(covered,r,obs,hidden))
+    await page.goto(pathToFileURL(path).href)
+    assert.ok(await page.isDisabled('#visible'))
+    assert.ok(await page.isHidden('#compare'))
+    const coveredImage=await pixels()
+    await page.check('#solo')
+    assert.ok(await page.isVisible('#compare'))
+    await page.click('#a')
+    const isolated=await pixels()
+    await page.click('#b')
+    assert.notEqual(await pixels(),isolated)
+    await page.uncheck('#solo')
+    assert.equal(await pixels(),coveredImage)
     assert.deepEqual(errors,[])
   })
 
@@ -183,4 +209,27 @@ test('independent pin priority falls back to the middle of a wrap when methods a
   const observed=[null,null,[0,0],null,[0,0],null]
   assert.equal(independentPose(observed,[{pose:4,spread:0}]).pose,1)
   assert.equal(independentPose(observed,[{pose:4,spread:2}]).pose,4)
+})
+
+test('ranking is invariant to parent quarter turns and to masked placeholders at a wrap',async()=>{
+  const observed=Array.from({length:8},(_,i)=>[7,0,1].includes(i)?null:[0,0])
+  const candidates=Object.fromEntries(methods.map(m=>[m,observed.map((p,i)=>p??[m==='harmonic'&&i===0?2:0,0])]))
+  let first
+  for(const root of [true,false]){
+    const {doc,report:r}=await trial({id:9,observed,root},{recommended:'hold',candidates},false)
+    const ranking=recommendPin(doc,r).priority
+    assert.equal(ranking.joint[0],1)
+    assert.equal(ranking.turn[0],1)
+    const middle=ranking.scores.find(s=>s.pose===1)
+    assert.ok(middle.reversal>0)
+    assert.deepEqual(middle.alternatives.find(a=>a.name==='harmonic').turn,[1,0])
+    if(first){
+      assert.deepEqual(first.joint,ranking.joint)
+      assert.deepEqual(first.turn,ranking.turn)
+      assert.deepEqual(first.scores.map(s=>s.reversal),ranking.scores.map(s=>s.reversal))
+    }
+    first=ranking
+    for(const i of [7,0,1])doc.scene.layers[1].joints.at(-1).path[i][0]=-3
+    assert.deepEqual(recommendPin(doc,r).priority,ranking)
+  }
 })
