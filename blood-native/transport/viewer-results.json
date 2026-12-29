@@ -62,5 +62,37 @@
       "45 days",
       "playback"
     ]
+  },
+  "islands-shoulder": {
+    "version": "159.0.8154.107",
+    "width": 320,
+    "height": 180,
+    "paintingBytes": 115525,
+    "initialBodyBytes": 166929,
+    "firstFrame": "f6818e3dfab3824e415cd50a0cb8efa8373a017d722239d8d25d1c730d1d61d3",
+    "firstRequests": [
+      "",
+      "viewer.css",
+      "viewer.mjs",
+      "pages.mjs",
+      "program.mjs",
+      "delivery.mjs",
+      "revision.mjs",
+      "life.wasm",
+      "current.wasm",
+      "pages.json",
+      "0.gz"
+    ],
+    "checks": [
+      "native crop",
+      "mobile",
+      "cancel",
+      "hold",
+      "solo",
+      "retry",
+      "light",
+      "45 days",
+      "playback"
+    ]
   }
 }

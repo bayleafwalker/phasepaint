@@ -125,6 +125,7 @@ The synthetic check compares the implementation with direct enumeration.
 | --- | ---: | ---: | ---: |
 | Islands | 444 / 640 | 398,393 | 54.043 |
 | Islands with daylight margins | 441 / 640 | 395,095 | 54.043 |
+| Islands with individual edge repair | 144 / 640 | 98,689 | 23.135 |
 | Sunlight | 320 / 430 | 291,754 | 58.458 |
 
 The whole-border measure passed for both tuned layouts. At (128,91)
@@ -146,3 +147,11 @@ Append `--strict` to exit unsuccessfully if any edge exceeds its own
 peak. Without `--individual`, strict mode retains its whole-interface
 meaning. The report contains positions and contrast values. The generated
 desk embeds the painting. Keep both local for restricted inputs.
+
+[Per-interface witnesses](individual-results.json) include a subsequent
+repair using `--individual-edges` on top of the daylight margins. It
+kept all 889 previously moving boundary pixels in motion. Boundary
+motion RMS fell from 16.8635 to 15.6564. The largest remaining increase
+is at (169,89) and (169,90), light 656. Inspect poses 2 and 1 of
+currents one and three. The [comparison player](../../studio/current/#compare-two-revisions-at-the-same-instant)
+can also show the old and new paintings together.

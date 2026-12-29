@@ -367,5 +367,128 @@
         ]
       }
     ]
+  },
+  "islands-shoulder": {
+    "pack": "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
+    "driver": "276a4250e022cd8fee40f963f5b33ff59546f802059a6832f9022af3a91d4792",
+    "capture": "821dbbab97710e308192300e7262ddb6fed1aff93b2e123ed9c9e9832cfdd8b8",
+    "interfaces": [
+      {
+        "edges": 97,
+        "edgesAbove": 21,
+        "gradesAbove": 11553,
+        "worst": {
+          "edge": 15,
+          "margin": 9.528436507609214,
+          "slot": 77,
+          "a": 16,
+          "b": 0,
+          "camera": 16,
+          "output": 35.199431813596085,
+          "source": 25.67099530598687,
+          "pixels": [
+            [
+              240,
+              91
+            ],
+            [
+              240,
+              92
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          2
+        ]
+      },
+      {
+        "edges": 163,
+        "edgesAbove": 47,
+        "gradesAbove": 31036,
+        "worst": {
+          "edge": 17,
+          "margin": 23.1350077607621,
+          "slot": 656,
+          "a": 2,
+          "b": 1,
+          "camera": 15,
+          "output": 71.64961037344632,
+          "source": 48.51460261268422,
+          "pixels": [
+            [
+              169,
+              89
+            ],
+            [
+              169,
+              90
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          3
+        ]
+      },
+      {
+        "edges": 196,
+        "edgesAbove": 35,
+        "gradesAbove": 24199,
+        "worst": {
+          "edge": 6,
+          "margin": 16.38025845773069,
+          "slot": 660,
+          "a": 5,
+          "b": 3,
+          "camera": 36,
+          "output": 44.46346815083142,
+          "source": 28.083209693100727,
+          "pixels": [
+            [
+              212,
+              106
+            ],
+            [
+              212,
+              107
+            ]
+          ]
+        },
+        "streams": [
+          2,
+          3
+        ]
+      },
+      {
+        "edges": 184,
+        "edgesAbove": 41,
+        "gradesAbove": 31901,
+        "worst": {
+          "edge": 65,
+          "margin": 20.66978179542641,
+          "slot": 956,
+          "a": 7,
+          "b": 6,
+          "camera": 44,
+          "output": 35.66978179542641,
+          "source": 15.0,
+          "pixels": [
+            [
+              170,
+              154
+            ],
+            [
+              170,
+              153
+            ]
+          ]
+        },
+        "streams": [
+          3,
+          4
+        ]
+      }
+    ]
   }
 }

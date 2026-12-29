@@ -265,8 +265,16 @@ def main(args):
     if args.witness:
         require(args.individual, "witness requires --individual")
         with args.witness.open("x") as output:
-            json.dump({"pack": info["packSHA256"],"driver": digest(args.module.read_bytes()),
-                       "capture": info["captureSHA256"], "interfaces": results},output,indent=2)
+            json.dump(
+                {
+                    "pack": info["packSHA256"],
+                    "driver": digest(args.module.read_bytes()),
+                    "capture": info["captureSHA256"],
+                    "interfaces": results,
+                },
+                output,
+                indent=2,
+            )
     print(json.dumps(results))
     if args.strict and any(
         r["edgesAbove" if args.individual else "above"] for r in results
@@ -279,7 +287,7 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--player", required=True)
-    parser.add_argument("--witness",type=Path)
+    parser.add_argument("--witness", type=Path)
     parser.add_argument("--individual", action="store_true")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument(

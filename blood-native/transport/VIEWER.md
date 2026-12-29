@@ -76,6 +76,7 @@ HTTP headers and give no physical presentation timing.
 | --- | ---: | ---: | ---: |
 | Sunlight, five currents | 888,313 | 111,020 | 162,424 |
 | Islands, four currents | 900,893 | 114,560 | 165,964 |
+| Islands with individual edge repair | 908,858 | 115,525 | 166,929 |
 
 The verifier reads every pixel back from the 320 × 180 canvas and
 compares its digest with native Blood crops, supplied poses and light

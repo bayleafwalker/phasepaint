@@ -55,13 +55,15 @@ class Checks(unittest.TestCase):
             np.unravel_index(score.argmax(), score.shape),
         )
         self.assertAlmostEqual(worst["margin"], float(score.max()))
-        detail = individual(x,y,u,v,MODULE)
-        direct = ((c.reshape(1024,4,1,7,3)-d.reshape(1024,1,5,7,3))**2).sum(-1)
-        original = ((a-b).reshape(1024,3,7,3)**2).sum(-1).max(1)
-        delta = np.sqrt(direct.max((1,2))/3)-np.sqrt(original/3)
-        self.assertEqual(detail["edgesAbove"],int((delta>0).any(0).sum()))
-        self.assertEqual(detail["gradesAbove"],int((delta>0).sum()))
-        self.assertAlmostEqual(detail["worst"]["margin"],float(delta.max()))
+        detail = individual(x, y, u, v, MODULE)
+        direct = ((c.reshape(1024, 4, 1, 7, 3) - d.reshape(1024, 1, 5, 7, 3)) ** 2).sum(
+            -1
+        )
+        original = ((a - b).reshape(1024, 3, 7, 3) ** 2).sum(-1).max(1)
+        delta = np.sqrt(direct.max((1, 2)) / 3) - np.sqrt(original / 3)
+        self.assertEqual(detail["edgesAbove"], int((delta > 0).any(0).sum()))
+        self.assertEqual(detail["gradesAbove"], int((delta > 0).sum()))
+        self.assertAlmostEqual(detail["worst"]["margin"], float(delta.max()))
         self.assertEqual(scan(x, y, x[:1], y[:1], MODULE)["above"], 0)
 
     def test_individual(self):
