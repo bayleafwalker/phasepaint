@@ -2,6 +2,8 @@
 
 Build [the fire](../../studio/ember/) or [the forest](../../studio/trail/) to obtain the nine uncompressed programs and the static site. The host uses a fixed 3 × 3 grid, row major from top left. All plates must be 1280 × 720, 60 samples per second. No changes to the underlying format or the 1720-pixel span stride are needed.
 
+For a moving version that opens before UHD finishes downloading, build the [progressive static player](PROGRESSIVE.md). It supports automatic promotion, manual detail and retry.
+
 Run from the repository root with the print directory in D.
 
 ```sh

@@ -17,7 +17,7 @@ class Reading(unittest.TestCase):
                 for a,b in spans:
                     w.extend([1720*y+a,1720*y+b])
         w[table+len(poses)]=len(w)
-        for scale in [2,4,8]:
+        for scale in [2,4,8,16]:
             small=memoryview(reduce_plate(w.tobytes(),scale)).cast("I")
             self.assertEqual(list(small[3:table]), list(w[3:table]))
             for i,spans in enumerate(poses):

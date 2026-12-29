@@ -14,7 +14,7 @@ from lfd import transform, require
 def reduce_plate(raw, scale=4):
     words = memoryview(raw).cast("I")
     require(raw[:4] == b"LFB1" and tuple(words[1:4]) == (1280, 720, 60), "Expected UHD tile")
-    require(scale in (2, 4, 8), "Unsupported scale")
+    require(scale in (2, 4, 8, 16), "Unsupported scale")
     start = 8 + 3 * words[4] + 54 * words[6]
     out = array("I", words[:start])
     out[1] //= scale

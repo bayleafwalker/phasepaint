@@ -116,18 +116,21 @@ export function memoryPool(limit=1024*MiB){
 export const sharedMemory=memoryPool()
 
 async function readGround(ctx,print,get,signal){
+  const {width,height}=ctx.canvas
   const png=await get('ground.png',signal,32*1024*1024)
   const head=new DataView(png.buffer,png.byteOffset,png.byteLength)
   if(crc(png)!==print.png||head.getUint32(0)!==0x89504e47||head.getUint32(12)!==0x49484452||
-     head.getUint32(16)!==3840||head.getUint32(20)!==2160)throw Error('Incorrect ground')
+     head.getUint32(16)!==width||head.getUint32(20)!==height)throw Error('Incorrect ground')
   const bitmap=await createImageBitmap(new Blob([png],{type:'image/png'}),{colorSpaceConversion:'none'})
   try{ctx.drawImage(bitmap,0,0)}finally{bitmap.close()}
-  if(crc(ctx.getImageData(0,0,3840,2160).data)!==print.rgba)throw Error('Ground pixel mismatch')
+  if(crc(ctx.getImageData(0,0,width,height).data)!==print.rgba)throw Error('Ground pixel mismatch')
 }
 
 // The host supplies the asset loader and SDK. Neither the print nor the
 // budget manager selects executable code. Close also drops borrowed frames.
-export async function openTiles(wire,{canvas,get,open,pool=sharedMemory,signal}){
+export async function openTiles(wire,{canvas,get,open,pool=sharedMemory,signal,scale=1}){
+  if(![1,4,8,16].includes(scale))throw Error('Incorrect plate scale')
+  const w=1280/scale,h=720/scale
   signal?.throwIfAborted()
   const lease=pool.reserve(wire),{print,cost}=lease
   const tiles=[]
@@ -140,7 +143,7 @@ export async function openTiles(wire,{canvas,get,open,pool=sharedMemory,signal})
     }
   }
   try{
-    if(canvas.width!==3840||canvas.height!==2160)throw Error('Incorrect tile canvas')
+    if(canvas.width!==3*w||canvas.height!==3*h)throw Error('Incorrect tile canvas')
     if(canvas.hasAttribute&&print.ground!==canvas.hasAttribute('data-ground'))throw Error('Different print edition')
     const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:!canvas.hasAttribute})
     if(!ctx)throw Error('Canvas unavailable')
@@ -153,19 +156,19 @@ export async function openTiles(wire,{canvas,get,open,pool=sharedMemory,signal})
       const data=await get(i+'.pp',signal,36*MiB)
       signal?.throwIfAborted()
       if(crc(data)!==entry.packed)throw Error('Mixed print at plate '+i)
-      const ground=print.ground?ctx.getImageData(i%3*1280,Math.floor(i/3)*720,1280,720).data:undefined
-      const scene=await open(data,{life,ground,limits:{maxDecodedBytes:entry.size,maxWidth:1280,maxHeight:720}})
+      const ground=print.ground?ctx.getImageData(i%3*w,Math.floor(i/3)*h,w,h).data:undefined
+      const scene=await open(data,{life,ground,limits:{maxDecodedBytes:entry.size,maxWidth:w,maxHeight:h}})
       try{
         signal?.throwIfAborted()
         const {profile,width,height,hz,cost}=scene.info
-        if(profile!=='layers'||width!==1280||height!==720||hz!==60||cost.programBytes!==entry.size)
+        if(profile!=='layers'||width!==w||height!==h||hz!==60||cost.programBytes!==entry.size)
           throw Error('Incorrect plate '+i)
         tiles.push({renderer:await scene.createRenderer()})
       }finally{scene.close()}
     }
     signal?.throwIfAborted()
     lease.ready()
-    return {ctx,tiles,cost,close}
+    return {ctx,tiles,cost,close,w,h}
   }catch(error){
     close()
     throw error
