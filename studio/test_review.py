@@ -81,6 +81,16 @@ class Review(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     edited(file)
 
+    def test_typed_repair_example(self):
+        from review import finding
+        item = finding('motion_outside_mask', 'lighthouse',
+                       'Inspect the mask and animation in the lighthouse crop.',
+                       'compare_mask_with_animation', pixels=3, first_xy=(1470, 90), tick=200)
+        self.assertEqual(item['kind'], 'motion_outside_mask')
+        self.assertEqual(item['repair'], dict(kind='compare_mask_with_animation',
+                                               target='lighthouse', at_xy=[1470, 90], at_tick=200))
+        self.assertEqual(item['pixels'], 3)
+
     @unittest.skipUnless(args.player, 'requires --player')
     def test_native(self):
         video = np.stack(list(frames(args.player)))
@@ -91,7 +101,9 @@ class Review(unittest.TestCase):
         def findings(data, mask=self.mask):
             return ' '.join(x['action'] for x in audit(self.rgb,data,mask)[1])
         self.assertEqual(findings(video), '')
-        self.assertIn('unmasked', findings(video, np.roll(self.mask,1,axis=1)))
+        _, bad_mask_findings = audit(self.rgb, video, np.roll(self.mask,1,axis=1))
+        self.assertIn('motion_outside_mask', [x['kind'] for x in bad_mask_findings])
+        self.assertTrue(all(isinstance(x['repair'].get('kind'), str) for x in bad_mask_findings))
         self.assertIn('direction', findings(video[[0,7,6,5,4,3,2,1,8,9]]))
         video[2,90,1470] ^= 255
         video[:,528:,500:692] = video[0,528:,500:692]
@@ -99,7 +111,8 @@ class Review(unittest.TestCase):
         self.assertIn('frozen surf',broken)
         self.assertIn('mullion',broken)
         _, shifted, _ = cycle_audit(self.rgb, args.player, self.mask, inject_fault=True)
-        self.assertTrue(any(f.get('tick') == 200 and 'unmasked' in f['action'] for f in shifted), shifted)
+        self.assertTrue(any(f.get('kind') == 'motion_outside_mask' and f.get('tick') == 200
+                            for f in shifted), shifted)
 
     @unittest.skipUnless(args.report, 'requires --report')
     def test_model_controls(self):

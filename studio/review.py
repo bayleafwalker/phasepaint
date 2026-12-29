@@ -18,6 +18,21 @@ CROPS = {'lantern': (1392, 0), 'foam': (500, 528), 'arch': (164, 232)}
 SIDE = 192
 
 
+def finding(kind, target, action, repair, pixels=None, first_xy=None, tick=None):
+    """Build a stable diagnostic plus an actionable, typed repair hint."""
+    result = dict(kind=kind, target=target, action=action,
+                  repair=dict(kind=repair, target=target))
+    if pixels is not None:
+        result['pixels'] = int(pixels)
+    if first_xy is not None:
+        result['first_xy'] = [int(first_xy[0]), int(first_xy[1])]
+        result['repair']['at_xy'] = list(result['first_xy'])
+    if tick is not None:
+        result['tick'] = int(tick)
+        result['repair']['at_tick'] = int(tick)
+    return result
+
+
 def connected(rgb, box, points, tolerance, proposal=None):
     """Four-connected seed fills with size-bounded proposal snapping."""
     l, t, r, b = box
@@ -159,24 +174,31 @@ def cycle_audit(rgb, player, mask, inject_fault=False):
         raise ValueError(f'incomplete native cycle: got {count} of 384 frames')
     missing = mask & ~observed
     findings = []
-    def report(bad, instruction, tick=None):
+    def report(bad, kind, target, instruction, repair, tick=None):
         if bad.any():
             y, x = np.argwhere(bad)[0]
-            finding = dict(pixels=int(bad.sum()), first_xy=[int(x), int(y)], action=instruction)
-            if tick is not None:
-                finding['tick'] = tick
-            findings.append(finding)
-    report(unexpected, 'Inspect unmasked animation in the lighthouse crop.', unexpected_tick)
-    report(missing, 'Remove still pixels from the motion mask or restore their clock.')
-    report(pinned, 'Restore the central mullion to source paint.')
-    report(repeat_lantern, 'Check the 96-tick lantern repeat across the full cycle.')
-    report(repeat_sea, 'Check the 96-tick sea repeat across the full cycle.')
+            findings.append(finding(kind, target, instruction, repair,
+                                    pixels=bad.sum(), first_xy=(x, y), tick=tick))
+    report(unexpected, 'motion_outside_mask', 'lighthouse',
+           'Inspect the mask and animation in the lighthouse crop.',
+           'compare_mask_with_animation', unexpected_tick)
+    report(missing, 'mask_without_motion', 'lighthouse',
+           'Remove still pixels from the motion mask or restore their clock.',
+           'remove_still_mask_pixels')
+    report(pinned, 'pinned_material_changed', 'central_mullion',
+           'Restore the central mullion to source paint.', 'restore_source_pixels')
+    report(repeat_lantern, 'cycle_mismatch', 'lighthouse',
+           'Check the 96-tick lantern repeat across the full cycle.', 'check_cycle_period')
+    report(repeat_sea, 'cycle_mismatch', 'sea',
+           'Check the 96-tick sea repeat across the full cycle.', 'check_cycle_period')
     if schedule_error:
         x, y, tick = schedule_error
-        findings.append(dict(first_xy=[x, y], tick=tick,
-                             action='Check glass phase and direction at this pane.'))
+        findings.append(finding('pane_schedule_mismatch', 'lantern_pane',
+                                'Check glass phase and direction at this pane.',
+                                'check_pane_phase', first_xy=(x, y), tick=tick))
     if not surf_moves:
-        findings.append(dict(action='Restore the frozen surf clock.', first_xy=[500, 528]))
+        findings.append(finding('missing_motion', 'surf', 'Restore the frozen surf clock.',
+                                'restore_region_clock', first_xy=(500, 528)))
     return observed, findings, np.stack([sampled[t] for t in TICKS])
 
 
@@ -187,15 +209,19 @@ def audit(rgb, video, mask):
     eligible[:210, 1390:] = True
     glass = changed & eligible
     findings = []
-    def report(bad, instruction):
+    def report(bad, kind, target, instruction, repair):
         if bad.any():
             y, x = np.argwhere(bad)[0]
-            findings.append(dict(pixels=int(bad.sum()), first_xy=[int(x), int(y)], action=instruction))
-    report(glass & ~mask, 'Inspect unmasked animation in the lighthouse crop.')
-    report(mask & ~changed, 'Remove still pixels from the motion mask or restore their clock.')
+            findings.append(finding(kind, target, instruction, repair,
+                                    pixels=bad.sum(), first_xy=(x, y)))
+    report(glass & ~mask, 'motion_outside_mask', 'lighthouse',
+           'Inspect the mask and animation in the lighthouse crop.', 'compare_mask_with_animation')
+    report(mask & ~changed, 'mask_without_motion', 'lighthouse',
+           'Remove still pixels from the motion mask or restore their clock.', 'remove_still_mask_pixels')
     pinned = np.zeros_like(mask)
     pinned[82:107, 1469:1472] = True
-    report(pinned & np.any(video != rgb, axis=(0, 3)), 'Restore the central mullion to source paint.')
+    report(pinned & np.any(video != rgb, axis=(0, 3)), 'pinned_material_changed', 'central_mullion',
+           'Restore the central mullion to source paint.', 'restore_source_pixels')
     # A clock can repeat perfectly and still run backwards. The four
     # centre pixels have an independently computable palette schedule.
     for x, y in POINTS:
@@ -204,13 +230,17 @@ def audit(rgb, video, mask):
         expected = np.clip(np.rint(124+168*gain), 0, 255)
         wrong = np.nonzero(video[:, y, x, 0] != expected)[0]
         if len(wrong):
-            findings.append(dict(first_xy=[x,y], tick=TICKS[wrong[0]],
-                                 action='Check glass phase and direction at this pane.'))
+            findings.append(finding('pane_schedule_mismatch', 'lantern_pane',
+                                    'Check glass phase and direction at this pane.',
+                                    'check_pane_phase', first_xy=(x, y), tick=TICKS[wrong[0]]))
     repeat = np.any(video[0] != video[TICKS.index(96)], axis=2)
-    report(repeat & eligible, 'Check the 96-tick lantern repeat.')
-    report(repeat & (np.arange(H)[:, None] >= 358), 'Check the 96-tick sea repeat.')
+    report(repeat & eligible, 'cycle_mismatch', 'lighthouse',
+           'Check the 96-tick lantern repeat.', 'check_cycle_period')
+    report(repeat & (np.arange(H)[:, None] >= 358), 'cycle_mismatch', 'sea',
+           'Check the 96-tick sea repeat.', 'check_cycle_period')
     if not changed[528:, 500:692].any():
-        findings.append(dict(action='Restore the frozen surf clock.', first_xy=[500, 528]))
+        findings.append(finding('missing_motion', 'surf', 'Restore the frozen surf clock.',
+                                'restore_region_clock', first_xy=(500, 528)))
     return glass, findings
 
 
@@ -283,7 +313,8 @@ def main():
         findings.extend(cycle_findings)
         _, report['regions'] = track_regions(mask, cycle_glass)
         export(cycle_glass, out/'observed.png')
-        report.update(ticks=TICKS, full_cycle_ticks=384, findings=findings, injected=args.inject_fault,
+        report.update(diagnostic_schema='studio-diagnostics/v1', ticks=TICKS, full_cycle_ticks=384,
+                      findings=findings, injected=args.inject_fault,
                       sampled_rgb_sha256=hashlib.sha256(video).hexdigest(),
                       crops_xy=CROPS, side=SIDE)
         report['iou_to_sampled_glass'] = {
