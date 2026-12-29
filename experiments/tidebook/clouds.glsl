@@ -3,7 +3,6 @@ vec3 clouds(vec2 p,vec3 c){
     float x=p.x/WORLD.x, y=p.y/WORLD.y;
     if(y>.555)return c;
     float drift=seconds*(34.+99.*wind);
-    p=floor(p/vec2(7.,4.))*vec2(7.,4.);
     vec2 q=vec2((p.x-drift)/9200.,p.y/1720.);
     float broad=fb(q+vec2(0.,seconds*.0008));
     float detail=fb(q*vec2(2.15,3.8)+vec2(-seconds*.002,4.7));
@@ -49,6 +48,13 @@ vec3 clouds(vec2 p,vec3 c){
     bank+=.08*(ridge-.5)+.055*(filament-.5);
     face=mix(face,bank,deck);
     face*=mix(vec3(1.),vec3(.17,.24,.46),night);
+    // Let the moon graze nearby cloud edges without cutting a hole through them.
+    float moonDistance=length(p-moonPoint());
+    float moonPhase=.14+.86*(.5-.5*cos(TAU*lunar));
+    float moonGlow=(1.-smoothstep(1800.,11000.,moonDistance))*night*moonPhase
+                  *(1.-.88*deck);
+    vec3 moonTint=mix(ink(0xe6c79c),ink(0xa9c8e5),deck);
+    face=mix(face,moonTint,moonGlow*(.08+.3*rim));
     float opacity=cover*mix(min(1.,cloud*2.7),1.,deck);
     return mix(c,floor(face*43.+.5)/43.,opacity);
 }
