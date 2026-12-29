@@ -136,7 +136,11 @@ def cycle_audit(rgb, player, mask, inject_fault=False):
             frame = rgba[:, :, :3]
             if inject_fault and count == 200:
                 frame = frame.copy()
-                frame[:210, 1390:] = np.roll(frame[:210, 1390:], -1, axis=1)
+                # Keep the fault inside the authored lantern bounds. Rolling
+                # the whole upper-right quadrant also moved unrelated sky and
+                # plate pixels, making the resulting finding noisy.
+                l, t, r, b = BOX
+                frame[t:b, l:r] = np.roll(frame[t:b, l:r], -1, axis=1)
             if first is None:
                 first = frame.copy()
             changed = np.any(frame != rgb, axis=2)

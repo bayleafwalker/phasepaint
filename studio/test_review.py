@@ -111,8 +111,11 @@ class Review(unittest.TestCase):
         self.assertIn('frozen surf',broken)
         self.assertIn('mullion',broken)
         _, shifted, _ = cycle_audit(self.rgb, args.player, self.mask, inject_fault=True)
-        self.assertTrue(any(f.get('kind') == 'motion_outside_mask' and f.get('tick') == 200
+        self.assertTrue(any(f.get('kind') == 'motion_outside_mask' and
+                            f.get('target') == 'lighthouse' and f.get('tick') == 200
                             for f in shifted), shifted)
+        self.assertTrue(any(f.get('kind') == 'pinned_material_changed' and
+                            f.get('target') == 'central_mullion' for f in shifted), shifted)
 
     @unittest.skipUnless(args.report, 'requires --report')
     def test_model_controls(self):
