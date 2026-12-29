@@ -64,10 +64,26 @@ For a custom pack run `nix run .#review -- --pack painting.qfp.gz`. Check the wr
 
 For foliage, grass and broken reflections, try paired edge stencils from [Mark Ferrari’s Q&A](https://www.effectgames.com/effect/article-Q_A_with_Mark_J_Ferrari.html). Use two temporary marker colours or two masks to distinguish sides. Keep the markers out of the shipped palette.
 
-1. Trace the visible silhouette on the final grid. Reserve the core, contact points, foreground occluders and gaps between neighbouring shapes. At a crossing, take the background from the layer actually visible behind the subject. Reject ambiguous spans.
-2. On each eligible row mark the first and last inside pixel and their immediate outside neighbours. For a rightward beat fill the left inside pixel from the local background and the right outside pixel from the local leaf. Reverse both roles for the left beat. Both writes share a clock and a phase. Use the clean plate for rest. This keeps row width constant. Pin narrow tips where a full exchange would detach a cluster.
-3. Offset groups by branch or reflection fragment. Carry the delay along the stem in small increments. Keep the two sides together and leave a brief neutral pose between directions. Lock reflected light to the source before applying this local motion. Restore or sample the current underlying layer when a moving background is visible through a gap.
-4. Inspect both extremes, the neutral pose and the wrap at 1×. Check every pair changes together, no pixel is owned twice, the protected core stays intact and both directions occur. Freeze one side to prove the test catches a broken pair. Compare with the untouched still at viewing distance.
+1. Trace the visible silhouette on the final grid. Reserve the core, contact points, foreground occluders and gaps between neighbouring shapes. At a crossing, sample the material actually visible behind the subject. Reject ambiguous spans instead of borrowing a colour across a boundary.
+2. On each eligible row mark the first and last inside pixel and their immediate outside neighbours. For a rightward beat fill the left inside pixel from the local background and the right outside pixel from the local subject. Reverse both roles for the left beat. Give each side of the exchange the same phase and use the clean plate at rest. The two sides move together, so the row shifts one pixel while keeping its width. Pin short tips and narrow runs; the reference compiler only animates runs at least four pixels wide.
+3. Offset groups by branch or reflection fragment. Carry the delay along the stem in small increments, and leave a brief neutral pose between directions. Lock reflected light to the source before applying this local motion. The reference compiler samples neighbour colours from the still plate: use it only over a static background. If the background moves or another subject can pass behind the edge, split or mask that span and author its visible background explicitly; this compiler has no layer-ID lookup at playback.
+4. Inspect both extremes, the neutral pose and the wrap at 1×. Check every pair changes together, no pixel is owned twice, the protected core stays intact and both directions occur. Compare with the untouched still at viewing distance. A useful negative control is to freeze one member of a pair and verify that the pair check fails.
+
+### Worked example: cove grass
+
+Start with the opaque `demo.png` plate and a binary mask on the final pixel grid. White marks the moving subject; black leaves the background. The built-in cove mask is a reproducible example of grass and a broken reflection:
+
+```sh
+work=$(mktemp -d)
+python3 experiments/longform/paint.py demo.png "$work/demo.qfp.gz" --cove \
+  --ticks 96 156 372 913 43200 1036800
+PP_PACK_DIR="$work" "$PLAYER" --check
+PP_PACK_DIR="$work" "$PLAYER" --seek demo 0 > /dev/null
+```
+
+For a single clump or a different still, replace `--cove` with `--mask silhouette.png`; the still and opaque grayscale mask must both be 1720 × 720. Keep the mask off contacts and neighbouring shapes. The compiler skips narrow or crowded row runs, delays connected fragments by row groups, and samples each outside colour from the adjacent pixel in the still. Review the saved plate beside the neutral frame, then compare the left and right beats, the neutral interval and ticks around the 97-tick edge wrap. If the visible background changes, author an occlusion mask or choose another motion method rather than reusing a stale still colour.
+
+To replay the shipped cove fixture and its independent native edge oracle, run `python3 experiments/longform/check.py "$PLAYER"` from the checkout root. It checks paired writes, duplicate ownership, protected interior pixels, the still plate and seeks across the edge period. Its `--inject` mode is a deliberate clock-control failure, not a stencil-specific negative check.
 
 See `experiments/longform/paint.py` for the static-background example and `check.py` for native controls. The 384-pose stock score and a QFP pack with CLKS differ. For CLKS, sample each track around its own period boundary and jump ahead by hours. The entire painting can legitimately differ after tick 384.
 
