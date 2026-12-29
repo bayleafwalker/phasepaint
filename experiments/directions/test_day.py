@@ -31,6 +31,14 @@ class Day(unittest.TestCase):
         self.assertEqual((grid==15).sum(),4)
         np.testing.assert_array_equal(grid,quantize(phase+16,16,True))
         self.assertEqual(quantize(phase,16).sum(),0)
+        # A constant quarter-bin phase lands between two positions. Ordered
+        # dithering balances the choices across one Bayer tile and removes the
+        # average phase bias that nearest rounding leaves behind.
+        error=lambda q: np.angle(np.exp(2j*np.pi*(q-phase)/16))
+        rounded_bias=abs(float(np.mean(error(quantize(phase,16)))))
+        dithered_bias=abs(float(np.mean(error(grid))))
+        self.assertGreater(rounded_bias,.09)
+        self.assertLess(dithered_bias,1e-12)
         n=np.broadcast_to(np.array([1.,.08,.04]),(4,4,3))
         self.assertGreater(np.unique(project(n,16,1,True)[0]).size,1)
         self.assertRaises(ValueError,quantize,phase.ravel(),16,True)

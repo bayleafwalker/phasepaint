@@ -32,18 +32,20 @@ class TextureTests(unittest.TestCase):
         lum = 100 + 42*np.cos(2*np.pi*(x + 0.23*y)/28) + 12*np.cos(2*np.pi*(x+y)/9)
         rgb = np.stack((lum*.72, lum*.9, np.minimum(255,lum*1.12)), axis=-1).clip(0,255).astype(np.uint8)
         mask = (y >= 358) & (y < 650)
-        track, report, _ = compile_track(rgb, mask, [7,14,28], (-.125,1.))
-        self.assertGreater(report["animated_pixels"], 0)
-        self.assertEqual(len(report["highpass_variance_share_per_band"]), 3)
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "demo.qfp.gz"
-            path.write_bytes(pack(rgb, [track]))
             env = dict(os.environ, PP_PACK_DIR=d)
-            for tick in (0, 1, 17, 96, 191, 383, 384, 777):
-                got = subprocess.run([player, "--seek", "demo", str(tick)], env=env,
-                                     capture_output=True, check=True, timeout=30).stdout
-                frame = np.frombuffer(got, np.uint8).reshape(H, W, 4)[:,:,:3]
-                np.testing.assert_array_equal(frame, reference(rgb, track, tick), err_msg=f"seek {tick}")
+            for dither in (False, True):
+                track, report, _ = compile_track(rgb, mask, [7,14,28], (-.125,1.), dither=dither)
+                self.assertGreater(report["animated_pixels"], 0)
+                self.assertEqual(len(report["highpass_variance_share_per_band"]), 3)
+                path.write_bytes(pack(rgb, [track]))
+                for tick in (0, 1, 17, 96, 191, 383, 384, 777):
+                    got = subprocess.run([player, "--seek", "demo", str(tick)], env=env,
+                                         capture_output=True, check=True, timeout=30).stdout
+                    frame = np.frombuffer(got, np.uint8).reshape(H, W, 4)[:,:,:3]
+                    np.testing.assert_array_equal(frame, reference(rgb, track, tick),
+                                                  err_msg=f"dither={dither}, seek {tick}")
 
     def test_pack_is_gzip_qfp2(self):
         y, x = np.mgrid[:H, :W]

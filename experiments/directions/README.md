@@ -21,8 +21,11 @@ These are new runs with the existing sampled fitter, including the static fallba
 | Mixed | 16 | 96 | 35.345 | 86,121 | 110,296 |
 | Mixed | 16 | 384 | 35.345 | 86,121 | 110,296 |
 | Mixed | 48 | 16 | 34.530 | 90,531 | 90,531 |
+| Mixed | 48 | 96 | 30.057 | 95,244 | 118,985 |
 
-**Use ordinary packs first.** More phase positions resolved the moving edge. The mixed scene benefited from a larger vocabulary of curves. Splitting into clock-offset groups disturbed address compression enough to outweigh ramp sharing here. The optional QFP2 kind 6 implements sharing in transport. Decoding expands each reference before Blood validates the resulting tables. It saves no runtime RAM. Older readers reject this block.
+**Use ordinary packs first.** More phase positions resolved the mixed moving edge when paired with 48 learned curves: RMSE fell from 34.530 at 16 phases to 30.057 at 96. The 48-curve, 384-phase candidate is outside this fitter's 16,384-start limit (18,432 candidates), so it was not measured. At 42 curves, 96 and 384 phases both scored 30.909; added phase resolution did not help that budget on this source. The mixed scene also benefited from a larger vocabulary of curves. Splitting into clock-offset groups disturbed address compression enough to outweigh ramp sharing here. The optional QFP2 kind 6 implements sharing in transport. Decoding expands each reference before Blood validates the resulting tables. It saves no runtime RAM. Older readers reject this block.
+
+Ordered phase dithering is checked on a synthetic 4 × 4 tile at a constant quarter-bin offset. It balances the two neighbouring phase choices and reduces mean signed phase error from 0.0982 radians with nearest rounding to below 10⁻¹² radians. That isolates the quantizer's spatial bias; image-level RMSE and perceptual improvement have not been measured here.
 
 ### 2. A frame beyond the opening loop
 
