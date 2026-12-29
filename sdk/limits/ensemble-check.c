@@ -49,6 +49,21 @@ int main(void){
         for(int i=42;i>=0;i--){
             q.sample=i==42?UINT64_MAX:(uint64_t)i*13%42;
             assert(spt_set_draw(s,&q,&dst,&o)==PP_OK && !pixels[3]);
+            uint32_t ref[4]={0};
+            pp_target other={(uint8_t*)ref,sizeof ref,16};
+            spt_observation old={0};
+            assert(spt_set_draw_paged(s,&q,&other,&old)==PP_OK);
+            assert(!memcmp(ref,pixels,sizeof ref) && o.events==old.events && o.next==old.next &&
+                   o.layers==old.layers && o.edges==old.edges && o.resident_bytes==old.resident_bytes);
+            pp_request crop=q;
+            crop.world=(pp_rect64){1,0,1,1};
+            crop.output_height=2;
+            uint32_t rows[8]={0};
+            pp_target padded={(uint8_t*)rows,27,16};
+            assert(spt_set_draw(s,&crop,&padded,&old)==PP_LIMIT && !rows[0]);
+            padded.capacity=28;
+            assert(spt_set_draw(s,&crop,&padded,&old)==PP_OK && !rows[3] && !rows[7]);
+            for(int k=0;k<3;k++)assert(rows[k]==pixels[1] && rows[k+4]==pixels[1]);
             printf("%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %zu %u %u %u\n",
                    o.events,o.next,o.layers,o.edges,o.resident_bytes,pixels[0]&255,pixels[1]&255,pixels[2]&255);
         }

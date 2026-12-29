@@ -1,4 +1,5 @@
 #include "schedule.h"
+#include "surface.h"
 #include "abi.h"
 #include <stdlib.h>
 #include <string.h>
@@ -126,12 +127,14 @@ struct spt_set {
     uint32_t id[64],period[64],pages[64];
     spt_track *tracks[64];
     spt_event windows[64];
+    uint32_t *frame;
     pp_scene *scene;
     pp_renderer *renderer;
 };
 
 void spt_set_close(spt_set *s) {
     if (!s) return;
+    free(s->frame);
     pp_destroy_renderer(s->renderer);
     pp_close(s->scene);
     for(uint32_t i=0;i<s->count;i++) spt_close(s->tracks[i]);
@@ -231,8 +234,11 @@ static pp_result compose(spt_set *s,const uint32_t *page,size_t bytes) {
     return rc;
 }
 
-pp_result spt_set_draw(spt_set *s,const pp_request *q,const pp_target *target,spt_observation *result) {
+static pp_result evaluate(spt_set *s,const pp_request *q,const pp_target *target,spt_observation *result,int direct) {
     if(!s || !q || !target || !result || q->phase_count>s->groups || (q->phase_count&&!q->phases)) return PP_INVALID;
+    const size_t width=s->tracks[0]->info.width,height=s->tracks[0]->info.height;
+    if(!target->rgba || !pp_view_fits(q,width,height))return PP_INVALID;
+    if(!pp_target_fits(target,q->output_width,q->output_height))return PP_LIMIT;
     spt_observation obs={.resident_bytes=32};
     uint64_t time[64];
     uint32_t page[64],held[64];
@@ -263,6 +269,22 @@ pp_result spt_set_draw(spt_set *s,const pp_request *q,const pp_target *target,sp
         if(next && !held[g] && t->info.count>1)wake(&obs,q->sample,next-time[g],UINT64_C(1)<<i,0);
     }
     if(obs.resident_bytes>s->limit)return PP_LIMIT;
+    if(direct){
+        if(!s->frame){
+            s->frame=malloc(width*height*4);
+            if(!s->frame)return PP_NOMEM;
+        }
+        for(uint32_t i=0;i<s->count;i++){
+            const spt_track *t=s->tracks[i];
+            uint32_t key=t->offsets[page[i]]+slots[i].numerator;
+            uint32_t a=start(t,key),b=start(t,key+1);
+            if(pp_ink(s->frame,width*height,width,i?0:t->data[4],t->data[5],t->data+a,b-a)!=PP_OK)
+                return PP_INTERNAL;
+        }
+        pp_transfer(s->frame,width,q,target);
+        *result=obs;
+        return PP_OK;
+    }
     if(!s->renderer || memcmp(s->pages,page,s->count*sizeof *page)){
         pp_result rc=compose(s,page,obs.resident_bytes);
         if(rc!=PP_OK)return rc;
@@ -272,6 +294,14 @@ pp_result spt_set_draw(spt_set *s,const pp_request *q,const pp_target *target,sp
     pp_result rc=pp_render(s->renderer,&request,target,NULL);
     if(rc==PP_OK)*result=obs;
     return rc;
+}
+
+pp_result spt_set_draw(spt_set *s,const pp_request *q,const pp_target *target,spt_observation *result){
+    return evaluate(s,q,target,result,1);
+}
+
+pp_result spt_set_draw_paged(spt_set *s,const pp_request *q,const pp_target *target,spt_observation *result){
+    return evaluate(s,q,target,result,0);
 }
 
 // SPG1 directories may be unaligned, including the two u64 timestamps.

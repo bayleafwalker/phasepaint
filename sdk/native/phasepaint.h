@@ -23,6 +23,10 @@ typedef struct {
 } pp_request;
 typedef struct { uint8_t *rgba; size_t capacity, stride; } pp_target;
 
+/* Draw one opaque layer over a packed frame. Nonzero clear replaces the
+   background first. Supply disjoint frame and span arrays, even when empty. */
+pp_result pp_ink(uint32_t *frame,size_t area,uint32_t width,uint32_t clear,
+                 uint32_t ink,const uint32_t *runs,size_t words);
 uint32_t pp_abi_version(void);
 /* Input is uncompressed LFB1 or LFD1. NULL limits select the profile maxima.
    The immutable scene owns a copy. Close after destroying all renderers. */

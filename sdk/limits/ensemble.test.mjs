@@ -136,3 +136,55 @@ test('a dense layer can borrow unused work from an empty neighbour',async()=>{
   assert.throws(()=>ensemble([base,top],{maxWrites:4}))
   r.close()
 })
+
+test('all rendering strategies agree on changing spans, supplied buffers and empty layers',async()=>{
+  const scene=ensemble(trio,options)
+  for(const strategy of ['cached','selected','paged']){
+    const r=scene.renderer(life,{strategy})
+    const dst=new Uint8Array(16).fill(192)
+    for(const [t,colours] of [[5,[3,0,1]],[0,[1,3,1]],[0,[1,3,1]],[2,[1,3,2]],[3,[1,2,2]]]){
+      assert.equal(await r.draw(t,dst),dst)
+      assert.deepEqual([dst[0],dst[4],dst[8],dst[12]],[...colours,192])
+    }
+    const borrowed=await r.draw(0)
+    await assert.rejects(r.draw(0,borrowed),/caller-owned/)
+    await assert.rejects(r.draw(3,new Uint8Array(11)),/caller-owned/)
+    assert.equal(r.stats.opens,strategy==='paged'?2:1)
+    if(strategy==='cached')assert(r.stats.hits>=3)
+    r.close()
+  }
+  assert.throws(()=>scene.renderer(life,{strategy:'unchecked'}))
+  const empty=ensemble([run(4,[[0,[]]])]).renderer(life)
+  assert.deepEqual([...await empty.draw(0)],[0,0,0,255,0,0,0,255,0,0,0,255])
+  empty.close()
+})
+
+test('Blood rejects invalid runs before clearing even the first pixel',async()=>{
+  const {instance:{exports:e}}=await WebAssembly.instantiate(life)
+  e.__wasm_call_ctors?.()
+  const p=e.memory.grow(1)*65536
+  const pixels=new Uint32Array(e.memory.buffer,p,6)
+  const runs=new Uint32Array(e.memory.buffer,p+24,4)
+  pixels.fill(17)
+  for(const bad of [[0,2,3,4],[0,2,1,2],[0,1,1720,1724],[0,1,1722,1722],[0,1,3440,3441]]){
+    runs.set(bad)
+    assert.equal(e.program_ink(p,6,3,0xff000000,0xffffffff,p+24,4),0)
+    assert(pixels.every(n=>n===17))
+  }
+  runs.set([0,2,1722,1723])
+  assert.equal(e.program_ink(p,6,3,0xff000000,0xffffffff,p+24,4),1)
+  assert.deepEqual([...pixels],[0xffffffff,0xffffffff,0xff000000,0xff000000,0xff000000,0xffffffff])
+})
+
+test('auto downgrades the pose cache when the host lowers its scratch limit',async()=>{
+  const s=ensemble(trio,options)
+  assert.equal(s.cachedBytes,24)
+  assert.equal(s.selectedBytes,8)
+  const a=s.renderer(life,{maxScratchBytes:8})
+  assert.equal(a.stats.strategy,'selected')
+  assert.equal((await a.draw(5))[0],3)
+  assert.equal(a.stats.scratchBytes,8)
+  a.close()
+  assert.throws(()=>s.renderer(life,{maxScratchBytes:7}),/scratch/)
+  assert.throws(()=>s.renderer(life,{strategy:'cached',maxScratchBytes:23}),/scratch/)
+})

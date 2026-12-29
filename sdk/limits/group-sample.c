@@ -1,5 +1,6 @@
 #include "schedule.h"
 #include <errno.h>
+#include <time.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,10 +40,14 @@ int main(int argc,char **argv) {
     uint32_t w=dims[0],h=dims[1];
     pp_target dst={malloc(w*h*4),w*h*4,w*4};
     if(!dst.rgba)return 2;
+    const int paged=getenv("SPT_REFERENCE")!=NULL;
+    const int measure=getenv("SPT_MEASURE")!=NULL;
     for(int i=5;i<argc;i++){
         pp_request q={number(argv[i],UINT64_MAX),{0,0,w,h},w,h,NULL,0};
         spt_observation o;
-        if(spt_set_draw(s,&q,&dst,&o))return 2;
+        clock_t begin=measure?clock():0;
+        if((paged?spt_set_draw_paged:spt_set_draw)(s,&q,&dst,&o))return 2;
+        if(measure)fprintf(stderr,"%.3f ",(double)(clock()-begin)*1000000/CLOCKS_PER_SEC);
         fprintf(stderr,"%" PRIu64 " %" PRIu64 " %" PRIu64 " %" PRIu64 " %zu\n",
             o.events,o.next,o.layers,o.edges,o.resident_bytes);
         if(fwrite(dst.rgba,1,dst.capacity,stdout)!=dst.capacity)return 2;

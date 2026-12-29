@@ -1,4 +1,5 @@
 #include "phasepaint.h"
+#include "surface.h"
 #include "abi.h"
 #include <stdlib.h>
 #include <string.h>
@@ -115,10 +116,7 @@ pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
 
 static int valid(const pp_scene *s, const pp_request *q) {
     if (!s || !q) return 0;
-    pp_rect64 v = q->world;
-    if (!v.width || !v.height || v.width>s->data[1] || v.height>s->data[2] ||
-        v.x>s->data[1]-v.width || v.y>s->data[2]-v.height ||
-        !q->output_width || !q->output_height || q->output_width>3440 || q->output_height>1440) return 0;
+    if(!pp_view_fits(q,s->data[1],s->data[2])) return 0;
     if (q->phase_count && (!q->phases || q->phase_count!=s->data[4])) return 0;
     for (uint32_t i=0; i<q->phase_count; ++i)
         if (q->phases[i].numerator>=q->phases[i].denominator) return 0;
@@ -130,8 +128,7 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
     const pp_scene *s = r->scene;
     const uint32_t *d = s->data;
     size_t n = d[1]*d[2], w = q->output_width, h = q->output_height;
-    if (target->stride < 4*w || target->capacity < 4*w ||
-        h-1 > (target->capacity-4*w)/target->stride) return PP_LIMIT;
+    if(!pp_target_fits(target,w,h))return PP_LIMIT;
     uint64_t events;
     if (q->phase_count) {
         uint32_t pairs[128];
@@ -149,13 +146,7 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
         events = program_events(d,s->words,q->sample);
         if (blood_last_trap_code()) return PP_INTERNAL;
     }
-    pp_rect64 v = q->world;
-    for (size_t y=0; y<h; ++y) {
-        uint8_t *row = target->rgba+y*target->stride;
-        const uint32_t *src = r->frame+(v.y+(2*y+1)*v.height/(2*h))*d[1]+v.x;
-        if (w==v.width) memcpy(row,src,w*4);
-        else for (size_t x=0; x<w; ++x) memcpy(row+4*x,src+(2*x+1)*v.width/(2*w),4);
-    }
+    pp_transfer(r->frame,d[1],q,target);
     if (bits) *bits = events;
     return PP_OK;
 }
@@ -239,4 +230,10 @@ pp_result pp_next_change(const pp_scene *s, const pp_request *q, uint64_t *delta
 
 pp_result pp_next_visual_change(const pp_scene *s, const pp_request *q, uint64_t *delta) {
     return next_change(s,q,delta,0);
+}
+
+pp_result pp_ink(uint32_t *frame,size_t area,uint32_t width,uint32_t clear,
+                 uint32_t ink,const uint32_t *runs,size_t words) {
+    if(!frame || !runs || area>MAX_PIXELS || words>2*area)return PP_INVALID;
+    return program_ink(frame,area,width,clear,ink,runs,words)?PP_OK:PP_INVALID;
 }

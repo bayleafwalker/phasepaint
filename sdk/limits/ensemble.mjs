@@ -1,5 +1,6 @@
 // Merge the active SPT1 pages into a single ordered Blood program. The
 // selected address on each track is a phase, so seek order is immaterial.
+import {selected} from './selected.mjs'
 import {timeline} from './timeline.mjs'
 import {openTrack,PoseLimit} from './schedule.mjs'
 import {open} from '../core.mjs'
@@ -64,28 +65,55 @@ export function ensemble(inputs,options={}){
     }
     return out
   }
-  function renderer(life){
+  const cachedBytes=tracks.reduce((sum,t)=>sum+t.maxRuns,0)
+  const selectedBytes=Math.max(...tracks.map(t=>t.maxRuns))
+  function renderer(life,{strategy='auto',maxScratchBytes=32*MiB}={}){
+    check(Number.isSafeInteger(maxScratchBytes)&&maxScratchBytes>=0&&maxScratchBytes<=32*MiB,'scratch limit')
+    if(strategy==='auto')strategy=cachedBytes<=maxScratchBytes?'cached':'selected'
+    if(strategy==='cached')check(cachedBytes<=maxScratchBytes,'cache exceeds scratch limit')
+    if(strategy==='selected')check(selectedBytes<=maxScratchBytes,'pose exceeds scratch limit')
+    if(strategy==='paged')check(maxScratchBytes===32*MiB,'paged scratch limit unavailable')
+    check(['cached','selected','paged'].includes(strategy),'strategy')
+    const stats={strategy,opens:0,copiedBytes:0,hits:0,scratchBytes:0}
+
     let current=[],lengths=[],active=null,closed=false,busy=false
-    let held=0
+    let held=0,borrowed=null
     function release(){
       active?.close();active=null;current=[]
       resident-=held;held=0
     }
     return {
+      get stats(){return {...stats}},
       async draw(sample,target,phases=[]){
         if(closed||busy)throw Error(closed?'closed':'busy')
         busy=true
         try{
+          if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
+            target.byteLength<width*height*4||target.buffer===borrowed))throw RangeError('Expected caller-owned RGBA8 output')
           const {slots}=resolve(sample,phases)
           if(slots.some((s,i)=>s.page!==current[i])){
             const pages=slots.map(s=>s.page)
             const bytes=pages.reduce((v,p,i)=>v+tracks[i].pageSize(p)-32,32)
             check(resident-held+bytes<=maxResidentBytes,'resident page budget')
+            if(strategy!=='paged'){
+              resident+=bytes-held;held=bytes
+              if(!active){
+                try{
+                  active=await selected(life,tracks,background,strategy==='cached')
+                  if(closed)throw Error('closed')
+                  stats.opens++
+                  stats.scratchBytes=active.scratchBytes
+                }catch(e){release();throw e}
+              }
+              current=pages
+              return active.draw(slots,target,stats)
+            }
             release()
             held=bytes;resident+=bytes
             let program
             try{
               program=compile(pages)
+              stats.opens++;stats.copiedBytes+=program.length
               const scene=await open(program,{life})
               try{active=await scene.createRenderer()}finally{scene.close()}
               if(closed)throw Error('closed')
@@ -93,19 +121,22 @@ export function ensemble(inputs,options={}){
             lengths=pages.map((_,i)=>new DataView(program.buffer).getUint32(32+12*i,true))
             current=pages
           }
+          if(strategy!=='paged')return active.draw(slots,target,stats)
           // Page clocks map a slot to its exact held pose.
           const local={}
           for(const [i,s] of slots.entries()){
             const n=lengths[i]
             local['clock-'+i]=[s.slot,n]
           }
-          return active.draw({phases:local},target)
+          const result=active.draw({phases:local},target)
+          if(!target)borrowed=result.buffer
+          return result
         }finally{busy=false}
       },
       close(){closed=true;if(!busy)release()}
     }
   }
-  return Object.freeze({renderer,inspect:resolve,get residentBytes(){return resident},
+  return Object.freeze({renderer,cachedBytes,selectedBytes,inspect:resolve,get residentBytes(){return resident},
     nextChange(t,phases){return resolve(t,phases).next}
   })
 }

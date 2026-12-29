@@ -35,6 +35,7 @@ typedef struct {
 pp_result spt_set_open(const spt_input *,uint32_t,const uint32_t *periods,uint32_t groups,
                        const spt_event *,uint32_t events,const spt_limits *,spt_set **);
 pp_result spt_set_draw(spt_set *,const pp_request *,const pp_target *,spt_observation *);
+pp_result spt_set_draw_paged(spt_set *,const pp_request *,const pp_target *,spt_observation *);
 pp_result spt_group_open(const uint8_t *,size_t,const spt_limits *,spt_set **);
 void spt_set_close(spt_set *);
 #endif

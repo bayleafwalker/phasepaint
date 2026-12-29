@@ -74,12 +74,13 @@ function index(bytes,limits){
     }
     pages[page]=offset
   }
-  let pageCount=1,used=60,work=0,largest=0,busiest=0
+  let pageCount=1,used=60,work=0,largest=0,busiest=0,maxRuns=0
   for(let i=0;i<count;i++){
     require(i?stamp(i)>stamp(i-1):stamp(i)===0n,'key order')
     const lo=end(i-1),hi=end(i)
     require(lo<=hi&&hi<=bytes.length/4&&(hi-lo)%2===0,'pose extent')
     const size=4+4*(hi-lo)
+    maxRuns=Math.max(maxRuns,size-4)
     if(60+size>limits.pageBytes)throw new PoseLimit('Invalid single pose bytes')
     let previous=0,writes=0
     for(let j=lo;j<hi;j+=2){
@@ -110,6 +111,14 @@ function index(bytes,limits){
     const index=floorIndex(count,stamp,time(t))
     const page=floorIndex(pageCount,i=>pages[i],index)
     return {index,page,slot:index-pages[page]}
+  }
+  function copyPose(key,dst){
+    integer(key,0,count-1,'key')
+    const start=4*end(key-1),stop=4*end(key)
+    if(!(dst instanceof Uint8Array)||dst.length<stop-start)throw RangeError('pose destination')
+    // Never hand the caller a mutable view of the validated track.
+    Uint8Array.prototype.set.call(dst,bytes.subarray(start,stop))
+    return stop-start
   }
   function pageSize(page){
     integer(page,0,pageCount-1,'page')
@@ -150,7 +159,7 @@ function index(bytes,limits){
   }
   const info=Object.freeze({width,height,hz,count,pages:pageCount,largestPageBytes:largest,
     busiestPageWrites:busiest,storageBytes:bytes.length,indexBytes:pages.byteLength})
-  return Object.freeze({info,locate,pageSize,program,renderer,nextChange(t){
+  return Object.freeze({info,ink,maxRuns,copyPose,locate,pageSize,program,renderer,nextChange(t){
     const i=locate(t).index+1
     return i<count?stamp(i):null
   }})

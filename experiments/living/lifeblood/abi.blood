@@ -139,3 +139,30 @@ pub fn program_over(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u
     life_strokes(mut pixels,data,table,data[1].to_u64())
     1
 }
+
+// One selected opaque layer, using the same fixed-pitch spans as LFB1.
+// Zero clear colour retains the previous layers. Validate before writing.
+@export("program_ink")
+pub fn program_ink(mut pixels: [u32], width: u32, clear: u32, ink: u32, runs: [u32]) -> u32 {
+    let w=width.to_u64()
+    if w==0 || w>WIDTH || pixels.len()==0 || pixels.len()%w!=0 ||
+        pixels.len()/w>HEIGHT || runs.len()%2!=0 || runs.len()>2*pixels.len() ||
+        ink>>24!=255 || (clear!=0 && clear>>24!=255) { return 0 }
+    let previous: u64 = 0
+    for i in 0..(runs.len()/2) {
+        let a=runs[i*2].to_u64()
+        let b=runs[i*2+1].to_u64()
+        if a<previous || b<=a || a/WIDTH>=pixels.len()/w || b>(a/WIDTH)*WIDTH+w { return 0 }
+        previous=b
+    }
+    if clear!=0 {
+        for j in 0..pixels.len() { pixels[j]=clear }
+    }
+    for i in 0..(runs.len()/2) {
+        let a=runs[i*2].to_u64()
+        let b=runs[i*2+1].to_u64()
+        let start=(a/WIDTH)*w+a%WIDTH
+        for j in start..(start+b-a) { pixels[j]=ink }
+    }
+    1
+}

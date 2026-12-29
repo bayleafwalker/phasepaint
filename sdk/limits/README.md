@@ -80,11 +80,11 @@ The build checks ownership after the caller overwrites the input, reduced budget
 
 ## Ordered inks
 
-`ensemble(inputs, options)` in [ensemble.mjs](ensemble.mjs) accepts 1–64 SPT1 byte arrays in paint order. They share dimensions, background and sample rate. Each layer retains its own key times and page boundaries. The host resolves all current pages into one ordered LFB1 program, rebuilt when any page changes. Each pose is addressed by its slot divided by the actual count on its page. Using the configured maximum here skipped the final key of a partial page. The regression uses five keys and a page size of three.
+`ensemble(inputs, options)` in [ensemble.mjs](ensemble.mjs) accepts 1–64 SPT1 byte arrays in paint order. They share dimensions, background and sample rate. Each layer retains its own key times and page boundaries. The default renderer evaluates only the selected spans in paint order. The paged reference rebuilds one ordered LFB1 program when any page changes. Each pose is addressed by its slot divided by the actual count on its page. Using the configured maximum here skipped the final key of a partial page. The regression uses five keys and a page size of three.
 
-The native host accepts a set through `spt_set_open` or a contiguous SPG1 file through `spt_group_open`. Blood evaluates group phases and events, finds pages and writes their layers directly into one LFB1 program. The native C adapter owns the page cache and combines simultaneous deadlines. Both hosts budget 64 MiB total input, divide 32 MiB page capacity and 64 million writes equally across the layers, and check the actual merged page length before replacement. When a single pose exceeds its share, both readers retry with one pose per page and charge the sum of peak layer costs. A dense ink can borrow spare capacity from a quiet neighbour. If the combined worst case exceeds either hard limit, opening fails. Single-pose pages trade more frequent program rebuilds for coverage.
+The native host accepts a set through `spt_set_open` or a contiguous SPG1 file through `spt_group_open`. Blood evaluates group phases and events, finds pages and draws each selected ink into one reusable framebuffer. The C adapter combines simultaneous deadlines. Use `spt_set_draw_paged` to compare with the merged reference. Both hosts budget 64 MiB total input, divide 32 MiB page capacity and 64 million writes equally across the layers, and check the actual merged page length before replacement. When a single pose exceeds its share, both readers retry with one pose per page and charge the sum of peak layer costs. A dense ink can borrow spare capacity from a quiet neighbour. If the combined worst case exceeds either hard limit, opening fails. Single-pose pages increase rebuild frequency on the reference path.
 
-In JS, `maxResidentBytes` bounds merged program bytes across all views of one set, including pending opens. Closing a renderer releases its reservation. The native set holds one view, with `page_bytes` bounding its merged program (32 MiB for NULL policy). Source tracks, temporary buffers, allocator overhead, indexes and renderer copies are additional. This measures a defined representation cost, not process RSS.
+In JS, `maxResidentBytes` bounds the equivalent merged program bytes across all views of one set, including pending opens. Closing a renderer releases its reservation. The native set holds one view, with `page_bytes` bounding its merged program (32 MiB for NULL policy). Source tracks, temporary buffers, allocator overhead, indexes and renderer copies are additional. This measures a defined representation cost, not process RSS.
 
 ### SPG1 stored ensemble
 
@@ -104,3 +104,26 @@ Little endian throughout. No trailing data, padding, scripts or external reads. 
 Run `node sdk/limits/plate-check.mjs "$FOREST"/?.lfb "$FIRE"/?.lfb` against the local UHD builds. The importer accepts validated LFB1 plates with unit-step or held clocks and no events. It shifts boundaries by each original offset and exports the poses reachable on the sample grid. External phases then address that grid. Retained grounds are supplied separately by the host. This check compares the spans on the plate's solid background.
 
 The 18 plates contain 551 scheduled inks across 1,366 pages. Testing each first and last key, plus nine common seeks per plate, gave 557 distinct plate and sample pairs. Every pair matched the original program in both a fresh Wasm renderer and a fresh native process. The largest merged program observed across the set was 8,560,896 bytes. The 58-track forest centre had 24 groups and 28,990,464 bytes of SPT1 inputs. The largest sampled merged program there occupied 7,360,256 bytes with a ceiling of 128 keys per page. This is a working-set result. The input tracks themselves exceed the 28,391,296-byte LFB1 plate. A separate three-track oracle checks all 42 joint sample positions and the u64 maximum with three combinations of held and advancing groups.
+
+### Cost of crossing a page boundary
+
+The direct paths retain the same page admission limits for compatibility. Their reservation is a logical charge even when no merged program exists. Native draws read the validated tracks in place. Wasm uses one instance per renderer with the Blood `program_ink` export. Pass options to `scene.renderer(life, options)` to control how selected runs reach it.
+
+* `strategy: 'cached'` reserves the largest pose of each ink and skips copying unchanged poses. It still paints every ink in order to preserve overlaps.
+* `'selected'` reuses a single slot sized to the largest pose across all inks.
+* `'auto'` prefers cached, falls back to selected, then refuses if neither fits `maxScratchBytes` (default 32 MiB). Compare `scene.cachedBytes` and `scene.selectedBytes` before opening.
+* `'paged'` is the reference path for older Wasm builds. Its temporary allocations have no scratch setting.
+
+`renderer.stats` reports opens, cache hits, run scratch and copied bytes. Copies count run pairs for the direct paths and merged payloads for paged. Framebuffers, track storage, Wasm page rounding, output copies and transient allocations are additional. Supply an RGBA target to keep the result across draws.
+
+Run `sh sdk/limits/build.sh`, then `node sdk/limits/compare.mjs "$forest/4.lfb" "$fire/4.lfb"` with the uncompressed centre plates. Each of three local runs compared every output against the source LFB1 over 24 seeks, including repeats, page crossings and the largest u64 sample. Values are the median across runs of each run's upper median and nearest-rank p95, in microseconds per 1280 × 720 draw.
+
+| Path | Forest median | Forest p95 | Fireplace median | Fireplace p95 |
+|---|---:|---:|---:|---:|
+| Native paged | 188 | 3594 | 930 | 4012 |
+| Native direct | 161 | 219 | 973 | 1061 |
+| Wasm paged | 1128 | 23002 | 2071 | 20946 |
+| Wasm selected | 488 | 1280 | 1414 | 2537 |
+| Wasm cached | 558 | 927 | 1540 | 1712 |
+
+Native measures process CPU time and Node measures elapsed draw time, including lazy opens and writing the supplied target. Both exclude initial group parsing and pixel comparison. These short routes show lower tail costs. Native fireplace median increased slightly. Caching reduced fireplace transfers from 11,640,752 to 2,653,432 bytes at the cost of 531,064 bytes of scratch instead of 65,304. The reference loaded 45,943,136 bytes across nine opens. Shared scratch had a lower median on both paintings. The Wasm module grew from 16,208 to 17,142 bytes. These are isolated ink tiles over a solid ground. Whole-scene compositing, presentation and device energy require separate measurements.
