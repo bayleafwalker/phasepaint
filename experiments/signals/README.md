@@ -39,7 +39,7 @@ python3 experiments/signals/check.py --player "$player"
 python3 experiments/signals/check.py --player "$player" --inject  # expected failure at tick 383
 ```
 
-The check compares fixed and rotating assignments with the same two-curve budget and static fallback. It also round-trips the stripes through FFV1, rejects a request longer than the clip, compares seven independent native seeks byte for byte with the original pattern, and dumps a still pack. Injection changes the first cell's phase. Omit `--player` for the NumPy controls alone.
+The check compares fixed and rotating assignments with the same two-curve budget and static fallback. On each identical generated input it reports retained RGB and change error, actual QFP pack bytes, fit time and pack time for both modes. These timings are observational and have no pass/fail threshold. The striped positive control requires rotation to recover the source exactly; independent RGB noise is the negative control and must remain poorly reconstructed. It also round-trips the stripes through FFV1, rejects a request longer than the clip, compares seven independent native seeks byte for byte with the original pattern, and dumps a still pack. Injection changes the first cell's phase. Omit `--player` for the NumPy controls alone.
 
 | Input | Fixed RMSE | Rotating RMSE | Reduction vs still | Change RMSE | Rotating pack bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |

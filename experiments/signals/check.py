@@ -1,9 +1,11 @@
 """Measure four controls and compare independently sampled native frames."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
+from time import perf_counter
 
 import numpy as np
 
@@ -80,6 +82,41 @@ def fallback_check():
     return {'low_amplitude': stats, 'static_tracked': int((static_model[1] >= 0).sum())}
 
 
+def timed_representation(traces, rotate):
+    start = perf_counter()
+    model = fit(traces, 2, rotate)
+    fitted = perf_counter()
+    blob = pack(*model)
+    packed = perf_counter()
+    stats = measure(traces, model)
+    return dict(rmse=stats['rmse'], delta_rmse=stats['delta_rmse'],
+                pack_bytes=len(blob), fit_seconds=round(fitted-start, 6),
+                pack_seconds=round(packed-fitted, 6),
+                total_seconds=round(packed-start, 6))
+
+
+def compare_identical_inputs():
+    """Report quality, real pack size and encode time for both fits per fixture."""
+    reports = {}
+    for name, traces in examples():
+        fixed_stats = timed_representation(traces, False)
+        rotating_stats = timed_representation(traces, True)
+        if fixed_stats['pack_bytes'] <= 0 or rotating_stats['pack_bytes'] <= 0:
+            raise AssertionError(f'{name}: empty representation')
+        reports[name] = {'fixed': fixed_stats, 'rotating': rotating_stats}
+        if name == 'stripes':
+            if rotating_stats['rmse'] != 0 or fixed_stats['rmse'] == 0:
+                raise AssertionError('rotating positive control changed')
+        elif name == 'noise':
+            # Deliberately negative control: a cyclic model should not invent
+            # a large quality gain on independent random RGB values.
+            if rotating_stats['rmse'] > fixed_stats['rmse'] + 1:
+                raise AssertionError('rotation materially harmed noise control')
+            if rotating_stats['rmse'] < 70:
+                raise AssertionError('noise unexpectedly reconstructed well')
+    print('identical_input_quality_size_speed', json.dumps(reports, sort_keys=True), flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--player", type=Path)
@@ -90,6 +127,7 @@ if __name__ == "__main__":
     if args.player:
         integration(args.player, next(examples())[1], args.inject)
     print('fallback controls', fallback_check(), flush=True)
+    compare_identical_inputs()
     for name, traces in examples():
         for rotate in [False, True]:
             model = fit(traces, 2, rotate)
