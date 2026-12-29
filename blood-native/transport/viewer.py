@@ -36,6 +36,9 @@ class Viewer(BaseHTTPRequestHandler):
     def log_message(self,*args):
         pass
 
+    def write_body(self,body):
+        self.wfile.write(body)
+
     def do_GET(self):
         host=f'127.0.0.1:{self.server.server_port}'
         if (self.headers.get('Host')!=host or
@@ -59,7 +62,7 @@ class Viewer(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options','nosniff')
         self.end_headers()
         try:
-            self.wfile.write(body)
+            self.write_body(body)
         except (BrokenPipeError,ConnectionResetError):
             pass  # Superseded seeks may cancel in-progress group requests.
 

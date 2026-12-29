@@ -26,9 +26,29 @@ def routes():
     }
 
 
-def choose(paths,cache,policy='free',extra=0):
+def download_rounds(stops):
+    """Cold manifest, then group zero, then batches of up to four groups."""
+    rounds=0
+    for stop in stops:
+        n=stop['requests']
+        require(type(n) is int and n>=0,'Invalid request count')
+        if not n:
+            continue
+        if not rounds:
+            require(n>=2,'Missing cold requests')
+            n-=2
+            rounds=2
+        rounds+=(n+3)//4
+    return rounds
+
+
+def choose(paths,cache,policy='free',extra=0,link=None):
     """Choose one layout offline, charging each complete cold visit once."""
     require(policy in ('free','guided') and type(extra) is int and extra>=0,'Invalid pricing')
+    if link is not None:
+        require(isinstance(link,(list,tuple)) and len(link)==2 and
+                all(type(n) is int for n in link) and link[0]>0 and link[1]>=0,
+                'Expected positive Mbps and nonnegative delay in milliseconds')
     scores={}
     for path in paths.values():
         for pair in path['pairs']:
@@ -38,14 +58,22 @@ def choose(paths,cache,policy='free',extra=0):
             row['visits']+=1
             row['bytes']+=pair[policy]['bytes']
             row['requests']+=pair[policy]['requests']
+            if link is not None:
+                row['rounds']=row.get('rounds',0)+pair[policy]['rounds']
     eligible=[dict(**row,step=step,estimatedBytes=row['bytes']+extra*row['requests'],
                    policy=policy,extra=extra,cacheBytes=cache)
               for step,row in scores.items() if row['visits']==len(paths)]
     require(eligible,'No layout completes every route')
-    return min(eligible,key=lambda r:(r['estimatedBytes'],r['requests'],r['step']))
+    if link is not None:
+        mbps,delay=link
+        for row in eligible:
+            row.update(mbps=mbps,delayMs=delay,
+                       estimatedMs=row['estimatedBytes']/(125*mbps)+row['rounds']*delay)
+    cost='estimatedMs' if link is not None else 'estimatedBytes'
+    return min(eligible,key=lambda r:(r[cost],r['requests'],r['step']))
 
 
-def compare(pack,steps,budgets,flow,output=None,export=None,cache=1400000,policy='free',extra=0):
+def compare(pack,steps,budgets,flow,output=None,export=None,cache=1400000,policy='free',extra=0,link=None):
     target=read(pack)
     raw=inflate(target)
     transform(raw,decode=raw[:4]==b'LFD1')
@@ -83,10 +111,11 @@ def compare(pack,steps,budgets,flow,output=None,export=None,cache=1400000,policy
                     else:
                         require(len(a['stops'])==len(route),'Incomplete playback')
                         for row,label in [(a,'free'),(b,'guided')]:
-                            entry[label]=dict(**row['totals'],peak=row['peak'])
+                            entry[label]=dict(**row['totals'],peak=row['peak'],
+                                              rounds=download_rounds(row['stops']))
                     pairs.append(entry)
             result['paths'][name]=dict(stops=len(stops),visible=sum(s['visible'] for s in route),pairs=pairs)
-        selection=choose(result['paths'],cache,policy,extra)
+        selection=choose(result['paths'],cache,policy,extra,link)
         result['selection']=selection
         if export:
             # Export the measured bytes directly. Keep the caller's pack immutable.
@@ -104,8 +133,10 @@ if __name__=='__main__':
     parser.add_argument('--cache',type=int,choices=[1400000,3200000],default=1400000)
     parser.add_argument('--policy',choices=['free','guided'],default='free')
     parser.add_argument('--extra',type=int,default=0,help='Estimated overhead in bytes per request')
+    parser.add_argument('--link',nargs=2,type=int,metavar=('MBPS','DELAY_MS'),
+                        help='Price body transfer plus a fixed delay per sequential download round')
     args=parser.parse_args()
     if args.reports:
         args.reports.mkdir()
     print(json.dumps(compare(args.pack,[1,4,12],[1400000,3200000],[929,84],args.reports,
-                             args.export_pages,args.cache,args.policy,args.extra),indent=2))
+                             args.export_pages,args.cache,args.policy,args.extra,args.link),indent=2))

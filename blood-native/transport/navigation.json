@@ -24,7 +24,8 @@
             "decoded": 3820392,
             "repeatDecoded": 1060672,
             "evictions": 67,
-            "peak": 1399872
+            "peak": 1399872,
+            "rounds": 34
           },
           "guided": {
             "assembled": 38956208,
@@ -37,7 +38,8 @@
             "decoded": 2759720,
             "repeatDecoded": 0,
             "evictions": 38,
-            "peak": 1399600
+            "peak": 1399600,
+            "rounds": 33
           }
         },
         {
@@ -54,7 +56,8 @@
             "decoded": 2759720,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 2759720
+            "peak": 2759720,
+            "rounds": 33
           },
           "guided": {
             "assembled": 58041704,
@@ -67,7 +70,8 @@
             "decoded": 2759720,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 2759720
+            "peak": 2759720,
+            "rounds": 33
           }
         },
         {
@@ -84,7 +88,8 @@
             "decoded": 4464112,
             "repeatDecoded": 1455040,
             "evictions": 22,
-            "peak": 1399672
+            "peak": 1399672,
+            "rounds": 24
           },
           "guided": {
             "assembled": 20859904,
@@ -97,7 +102,8 @@
             "decoded": 3305360,
             "repeatDecoded": 296288,
             "evictions": 14,
-            "peak": 1397256
+            "peak": 1397256,
+            "rounds": 18
           }
         },
         {
@@ -114,7 +120,8 @@
             "decoded": 3009072,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 3009072
+            "peak": 3009072,
+            "rounds": 16
           },
           "guided": {
             "assembled": 28279136,
@@ -127,7 +134,8 @@
             "decoded": 3009072,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 3009072
+            "peak": 3009072,
+            "rounds": 16
           }
         },
         {
@@ -150,7 +158,8 @@
             "decoded": 3740800,
             "repeatDecoded": 0,
             "evictions": 2,
-            "peak": 2872096
+            "peak": 2872096,
+            "rounds": 7
           },
           "guided": {
             "assembled": 12942320,
@@ -163,7 +172,8 @@
             "decoded": 3740800,
             "repeatDecoded": 0,
             "evictions": 2,
-            "peak": 2872096
+            "peak": 2872096,
+            "rounds": 7
           }
         }
       ]
@@ -186,7 +196,8 @@
             "decoded": 1828712,
             "repeatDecoded": 217464,
             "evictions": 13,
-            "peak": 1397536
+            "peak": 1397536,
+            "rounds": 15
           },
           "guided": {
             "assembled": 13975456,
@@ -199,7 +210,8 @@
             "decoded": 1828712,
             "repeatDecoded": 217464,
             "evictions": 13,
-            "peak": 1397536
+            "peak": 1397536,
+            "rounds": 15
           }
         },
         {
@@ -216,7 +228,8 @@
             "decoded": 1611248,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 1611248
+            "peak": 1611248,
+            "rounds": 13
           },
           "guided": {
             "assembled": 11519128,
@@ -229,7 +242,8 @@
             "decoded": 1611248,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 1611248
+            "peak": 1611248,
+            "rounds": 13
           }
         },
         {
@@ -246,7 +260,8 @@
             "decoded": 9454648,
             "repeatDecoded": 5335704,
             "evictions": 57,
-            "peak": 1391800
+            "peak": 1391800,
+            "rounds": 22
           },
           "guided": {
             "assembled": 26353728,
@@ -259,7 +274,8 @@
             "decoded": 8062256,
             "repeatDecoded": 3943312,
             "evictions": 47,
-            "peak": 1396152
+            "peak": 1396152,
+            "rounds": 22
           }
         },
         {
@@ -276,7 +292,8 @@
             "decoded": 6016464,
             "repeatDecoded": 1897520,
             "evictions": 20,
-            "peak": 3112656
+            "peak": 3112656,
+            "rounds": 18
           },
           "guided": {
             "assembled": 43490632,
@@ -289,7 +306,8 @@
             "decoded": 5145296,
             "repeatDecoded": 1026352,
             "evictions": 14,
-            "peak": 3112656
+            "peak": 3112656,
+            "rounds": 18
           }
         },
         {
@@ -312,7 +330,8 @@
             "decoded": 7504272,
             "repeatDecoded": 3064728,
             "evictions": 10,
-            "peak": 3139376
+            "peak": 3139376,
+            "rounds": 13
           },
           "guided": {
             "assembled": 27083152,
@@ -325,7 +344,8 @@
             "decoded": 5780736,
             "repeatDecoded": 1341192,
             "evictions": 6,
-            "peak": 3132440
+            "peak": 3132440,
+            "rounds": 11
           }
         }
       ]
@@ -348,7 +368,8 @@
             "decoded": 1670416,
             "repeatDecoded": 73224,
             "evictions": 8,
-            "peak": 1373296
+            "peak": 1373296,
+            "rounds": 13
           },
           "guided": {
             "assembled": 9891088,
@@ -361,7 +382,8 @@
             "decoded": 1597192,
             "repeatDecoded": 0,
             "evictions": 6,
-            "peak": 1372584
+            "peak": 1372584,
+            "rounds": 12
           }
         },
         {
@@ -378,7 +400,8 @@
             "decoded": 1597192,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 1597192
+            "peak": 1597192,
+            "rounds": 12
           },
           "guided": {
             "assembled": 10266272,
@@ -391,7 +414,8 @@
             "decoded": 1597192,
             "repeatDecoded": 0,
             "evictions": 0,
-            "peak": 1597192
+            "peak": 1597192,
+            "rounds": 12
           }
         },
         {
@@ -408,7 +432,8 @@
             "decoded": 10012520,
             "repeatDecoded": 6258536,
             "evictions": 60,
-            "peak": 1398944
+            "peak": 1398944,
+            "rounds": 26
           },
           "guided": {
             "assembled": 32043768,
@@ -421,7 +446,8 @@
             "decoded": 7828520,
             "repeatDecoded": 4074536,
             "evictions": 45,
-            "peak": 1398944
+            "peak": 1398944,
+            "rounds": 26
           }
         },
         {
@@ -438,7 +464,8 @@
             "decoded": 4053016,
             "repeatDecoded": 299032,
             "evictions": 6,
-            "peak": 3168856
+            "peak": 3168856,
+            "rounds": 13
           },
           "guided": {
             "assembled": 23902496,
@@ -451,7 +478,8 @@
             "decoded": 3753984,
             "repeatDecoded": 0,
             "evictions": 4,
-            "peak": 3168856
+            "peak": 3168856,
+            "rounds": 12
           }
         },
         {
@@ -474,7 +502,8 @@
             "decoded": 16557584,
             "repeatDecoded": 11228528,
             "evictions": 32,
-            "peak": 3152280
+            "peak": 3152280,
+            "rounds": 26
           },
           "guided": {
             "assembled": 53303288,
@@ -487,7 +516,8 @@
             "decoded": 10907856,
             "repeatDecoded": 5578800,
             "evictions": 18,
-            "peak": 3152280
+            "peak": 3152280,
+            "rounds": 20
           }
         }
       ]

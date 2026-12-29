@@ -50,3 +50,41 @@ class Pricing(unittest.TestCase):
                 choose(self.paths,128,**kwargs)
         with self.assertRaisesRegex(ValueError,'No layout'):
             choose(self.paths,129)
+
+class LinkPricing(unittest.TestCase):
+    def test_rounds(self):
+        from navigation import download_rounds
+        # Hidden, two serial startup dependencies, four parallel groups,
+        # followed by a hit and a five-group seek in two batches.
+        stops=[dict(requests=n) for n in (0,6,0,5)]
+        self.assertEqual(download_rounds(stops),5)
+        self.assertEqual(download_rounds([dict(requests=0)]),0)
+        with self.assertRaises(ValueError):
+            download_rounds([dict(requests=1)])
+
+    def test_parallel_delay_changes_choice(self):
+        a,b=pair(1,100,6),pair(4,2000,3)
+        for option in (a,b):
+            option['free']['rounds']=3
+        paths=dict(walk=dict(pairs=[a,b]))
+        self.assertEqual(choose(paths,128,extra=1000)['step'],4)
+        result=choose(paths,128,link=(8,1))
+        self.assertEqual(result['step'],1)
+        self.assertEqual(result['estimatedMs'],3.1)
+        for link in [(0,1),(1,-1),(True,2),(4,)]:
+            with self.assertRaises(ValueError):
+                choose(paths,128,link=link)
+
+    def test_compare_receipts(self):
+        from latency import score
+        option=pair(1,100,2)
+        option['free']['rounds']=2
+        report=dict(sha256='a',flow=[1,2],paths=dict(walk=dict(pairs=[option],visible=1)))
+        row=dict(name='walk',step=1,policy='free',mbps=8,delay=5,round=0,bytes=100,
+                 requests=2,waves=2,ready=[12],medianFirstByte=5.1)
+        run=dict(measurements=[row],sha256='a',flow=[1,2],cacheBytes=128,rounds=1)
+        self.assertEqual(score(run,report)[0]['parallelMs'],10.1)
+        for changes in [dict(sha256='b'),dict(rounds=2),dict(measurements=[]),dict(measurements=[row,row]),
+                        dict(measurements=[dict(row,waves=1)])]:
+            with self.assertRaises(ValueError):
+                score({**run,**changes},report)

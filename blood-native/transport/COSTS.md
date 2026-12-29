@@ -301,3 +301,65 @@ four poses win for free navigation, reducing requests from 149 to 89
 but raising actual body bytes from 1,101,491 to 2,272,757. The allowance
 is illustrative. The offline selection fits these paths and its accuracy
 on future reader behaviour remains open.
+
+## What does one request cost on a constrained link?
+
+[Chromium timings](latency.json) cover the same three routes on Feather
+with a 3,200,000-byte decoded group budget. Each timed stop starts at
+the page reader, including cold open where applicable, and ends when the
+Canvas presenter returns. The harness compares the full RGBA result with
+an independent instance of the complete Blood Wasm painting after the
+timer stops. All 1,848 frames matched. Free visits received only the
+current stop. The guide could see the remaining visible stops.
+
+The table reports the median of two sums in milliseconds. Each sum
+covers all 77 visible stops from three cold opens. The second pass
+reversed grouping and policy order. The model picks the layout with
+the lowest predicted sum. Its objective can differ from reducing delays
+on the slowest individual stops.
+
+| Shared body rate and delay | Navigation | 1 pose | 4 poses | 12 poses | Pick charging every request | Pick charging batches |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 6 Mbps, 12 ms | Free | 2,724 | 4,164 | 7,607 | 1 | 1 |
+| 6 Mbps, 12 ms | Guided | 2,741 | 3,840 | 5,677 | 1 | 1 |
+| 36 Mbps, 60 ms | Free | 4,319 | 4,018 | 4,778 | 12 | 4 |
+| 36 Mbps, 60 ms | Guided | 4,484 | 3,992 | 3,780 | 12 | 12 |
+
+On the 36 Mbps free visit, charging full delay on every request picked
+12 poses. Four saved about 760 ms in aggregate. The single-pose layout
+still had a lower 95th percentile per stop, 82.8 ms versus 99.9 ms for
+four. Both runs ranked the same winner in each of these four conditions.
+The small sample and shared workstation limit timing precision.
+
+### Price the download rounds
+
+Use `--link MBPS DELAY_MS` to include a fixed delay per sequential
+download round. Manifest and group zero each cost a round. A miss then
+costs one round per batch of up to four concurrent fetches. Cache hits
+cost none. The free one-pose visits needed 149 requests in 58 rounds.
+The model adds total body bytes divided by the shared byte rate, plus
+optional per-request bytes from `--extra`. It predicts network time
+only. Decoder work, scheduling and Canvas copies explain part of the gap
+between estimates and observed time. It matched the fastest grouping
+in these runs. Use `--policy guided` only for an available itinerary.
+
+```sh
+pack=/projects/dev/_artifacts/phasepaint/crest-paths/priority/demo.qfp.gz
+out=$(mktemp -d)
+python3 -B navigation.py "$pack" --cache 3200000 --link 36 60 \
+  --export-pages "$out/pages" > "$out/plan.json"
+python3 -B latency.py "$pack" --rounds 2 > "$out/browser.json"
+python3 -B latency.py "$out/plan.json" --compare "$out/browser.json"
+# Recheck the recorded run without starting a browser
+python3 -B latency.py navigation.json --compare latency.json
+```
+
+The Python server binds to loopback. Each request waits before headers
+and shares a paced response queue with 16 KiB chunks. Chromium's
+per-visit median time from request start to response start was typically
+12.4 or 60.6 ms. Browser resource timings verified request and body counts.
+The runtime and reference load outside the timing window. Reader groups
+are cold on every visit. The benchmark excludes continuous prefetch,
+physical display timing, GPU completion, public networks, TLS, loss and
+mobile radio effects. It deliberately sends the next stop as soon as
+validation completes. The 77-stop sums exclude time spent watching the painting.
