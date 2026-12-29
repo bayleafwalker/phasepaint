@@ -12,6 +12,7 @@ import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "experiments/signals"))
+from dwell import schedule, summarize
 from falls import read, window
 from falls_maps import prepare
 from falls_review import interfaces
@@ -138,8 +139,11 @@ def ownership(folder, info, clip):
     return clip[at : at + min(primary)], regions
 
 
-def individual(left, right, a, b, module):
+def individual(left, right, a, b, module, playback=None):
     """Peak contrast of each edge at each light for independently held poses."""
+    if playback is not None:
+        slots_at, first, second = playback.T
+        excess = np.empty((len(playback), left.shape[1]))
     sizes = [len(v) for v in (left, right, a, b)]
     table, ids = grade(np.concatenate((left, right, a, b)), module)
     x, y, u, v = np.split(ids.reshape(sum(sizes), -1), np.cumsum(sizes)[:-1])
@@ -166,6 +170,11 @@ def individual(left, right, a, b, module):
             choice[change] = start + values.argmax(axis=1)[change]
             peak[change] = best[change]
         limit = source.max(axis=1)
+        if playback is not None:
+            diff = (table[slots_at, u[first, edge]].astype(np.int32)
+                    - table[slots_at, v[second, edge]])
+            energy_at = np.einsum("ij,ij->i", diff, diff)
+            excess[:, edge] = np.sqrt(energy_at / 3) - np.sqrt(limit[slots_at] / 3)
         over = peak > limit
         affected += int(over.any())
         slots += int(over.sum())
@@ -183,12 +192,18 @@ def individual(left, right, a, b, module):
                 "output": float(np.sqrt(peak[slot] / 3)),
                 "source": float(np.sqrt(limit[slot] / 3)),
             }
-    return {
+    result = {
         "edges": x.shape[1],
         "edgesAbove": affected,
         "gradesAbove": slots,
         "worst": worst,
     }
+
+    if playback is not None:
+        result["playback"] = summarize(excess > 0)
+        result["playback"]["aboveFive"] = summarize(excess > 5)
+        result["playback"]["sumPositive"] = float(excess.clip(min=0).sum())
+    return result
 
 
 def main(args):
@@ -228,6 +243,8 @@ def main(args):
     raw = native("--crop-stream", "demo", str(max(periods)))
     actual = np.frombuffer(raw, np.uint8).reshape(max(periods), 180 * 320, 4)[:, :, :3]
     camera = ref.reshape(len(ref), -1, 3)
+    require(not args.dwell or args.individual, "dwell requires --individual")
+    timeline = schedule(periods, args.module) if args.dwell else None
     results = []
     for i, j, p, q in borders:
         row = (individual if args.individual else scan)(
@@ -236,6 +253,7 @@ def main(args):
             actual[: periods[i], p],
             actual[: periods[j], q],
             args.module,
+            *([timeline[:, [0, i + 1, j + 1]]] if timeline is not None else []),
         )
         row.update(streams=[i + 1, j + 1], edges=len(p))
         # Reconstruct the worst unaligned pair in one real player frame.
@@ -251,6 +269,10 @@ def main(args):
             "independent native pose disagrees",
         )
         if args.individual:
+            if args.dwell and (run := row["playback"]["longest"]):
+                index = run["edge"]
+                run["pixels"] = [[int(k % 320), int(k // 320)] for k in (p[index], q[index])]
+                run["slotAndPoses"] = timeline[run["start"], [0, i + 1, j + 1]].tolist()
             e = row["worst"]["edge"]
             row["worst"]["pixels"] = [
                 [int(k % 320), int(k // 320)] for k in (p[e], q[e])
@@ -289,6 +311,7 @@ if __name__ == "__main__":
     parser.add_argument("--player", required=True)
     parser.add_argument("--witness", type=Path)
     parser.add_argument("--individual", action="store_true")
+    parser.add_argument("--dwell", action="store_true")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument(
         "--module", type=Path, default=ROOT / "studio/current/current.wasm"

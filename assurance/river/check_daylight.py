@@ -11,6 +11,7 @@ import unittest
 from pathlib import Path
 
 import numpy as np
+from dwell import summarize, schedule
 from daylight import (
     ROOT,
     digest,
@@ -28,6 +29,24 @@ MODULE = ROOT / "studio/current/current.wasm"
 
 
 class Checks(unittest.TestCase):
+    def test_dwell(self):
+        with self.assertRaises(ValueError):
+            summarize(np.zeros((0, 3), bool))
+        rows = schedule([2, 3], MODULE)
+        self.assertEqual(rows[1].tolist(), [0, 1, 1])
+        self.assertEqual(rows[-1, 0], 1023)
+        dark = np.zeros((1, 2, 3), np.uint8)
+        a = np.repeat(dark, 2, axis=0)
+        a[1, 0] = 255
+        a[0, 1] = 2
+        path = np.array([[0, i, 0] for i in [1, 0, 1, 1, 1]])
+        got = individual(dark, dark, a, dark, MODULE, path)["playback"]
+        self.assertEqual(got["longest"], dict(edge=0, start=2, ticks=3))
+        self.assertEqual(got["edgeTicks"], 5)
+        self.assertEqual(got["sumPositive"], 1022)
+        self.assertEqual(got["aboveFive"]["edgeTicks"], 4)
+        self.assertIsNone(summarize(np.zeros((2, 1), bool))["longest"])
+
     def test_exact(self):
         # Unequal periods and a duplicated corner. Direct subtraction of
         # every individual RGB component is independent of the Gram matrix.

@@ -1,0 +1,302 @@
+{
+  "islands-day": {
+    "pack": "fde5c97f22075b3c1bfe958fb7242655b2a6959b7382ad237a4aeda6e36b483e",
+    "driver": "276a4250e022cd8fee40f963f5b33ff59546f802059a6832f9022af3a91d4792",
+    "interfaces": [
+      {
+        "edges": 62,
+        "edgeTicks": 3025,
+        "frames": 1440,
+        "longest": {
+          "edge": 60,
+          "start": 0,
+          "ticks": 1440,
+          "pixels": [
+            [
+              2,
+              105
+            ],
+            [
+              2,
+              106
+            ]
+          ],
+          "slotAndPoses": [
+            0,
+            0,
+            0
+          ]
+        },
+        "aboveFive": {
+          "edges": 41,
+          "edgeTicks": 1984,
+          "frames": 1320,
+          "longest": {
+            "edge": 60,
+            "start": 110,
+            "ticks": 367
+          }
+        },
+        "sumPositive": 17695.952367470272
+      },
+      {
+        "edges": 124,
+        "edgeTicks": 3947,
+        "frames": 1299,
+        "longest": {
+          "edge": 115,
+          "start": 591,
+          "ticks": 5,
+          "pixels": [
+            [
+              213,
+              97
+            ],
+            [
+              213,
+              98
+            ]
+          ],
+          "slotAndPoses": [
+            420,
+            69,
+            42
+          ]
+        },
+        "aboveFive": {
+          "edges": 99,
+          "edgeTicks": 1790,
+          "frames": 956,
+          "longest": {
+            "edge": 50,
+            "start": 514,
+            "ticks": 4
+          }
+        },
+        "sumPositive": 24734.75412279073
+      },
+      {
+        "edges": 113,
+        "edgeTicks": 3825,
+        "frames": 1274,
+        "longest": {
+          "edge": 14,
+          "start": 1229,
+          "ticks": 10,
+          "pixels": [
+            [
+              215,
+              117
+            ],
+            [
+              215,
+              118
+            ]
+          ],
+          "slotAndPoses": [
+            873,
+            96,
+            121
+          ]
+        },
+        "aboveFive": {
+          "edges": 71,
+          "edgeTicks": 944,
+          "frames": 604,
+          "longest": {
+            "edge": 37,
+            "start": 1286,
+            "ticks": 4
+          }
+        },
+        "sumPositive": 15072.607654391191
+      },
+      {
+        "edges": 106,
+        "edgeTicks": 4346,
+        "frames": 1223,
+        "longest": {
+          "edge": 65,
+          "start": 991,
+          "ticks": 6,
+          "pixels": [
+            [
+              170,
+              154
+            ],
+            [
+              170,
+              153
+            ]
+          ],
+          "slotAndPoses": [
+            704,
+            23,
+            29
+          ]
+        },
+        "aboveFive": {
+          "edges": 87,
+          "edgeTicks": 1775,
+          "frames": 800,
+          "longest": {
+            "edge": 79,
+            "start": 195,
+            "ticks": 3
+          }
+        },
+        "sumPositive": 24318.133988582624
+      }
+    ]
+  },
+  "islands-shoulder": {
+    "pack": "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
+    "driver": "276a4250e022cd8fee40f963f5b33ff59546f802059a6832f9022af3a91d4792",
+    "interfaces": [
+      {
+        "edges": 19,
+        "edgeTicks": 3050,
+        "frames": 1440,
+        "longest": {
+          "edge": 60,
+          "start": 0,
+          "ticks": 1440,
+          "pixels": [
+            [
+              2,
+              105
+            ],
+            [
+              2,
+              106
+            ]
+          ],
+          "slotAndPoses": [
+            0,
+            0,
+            0
+          ]
+        },
+        "aboveFive": {
+          "edges": 3,
+          "edgeTicks": 1284,
+          "frames": 1274,
+          "longest": {
+            "edge": 60,
+            "start": 110,
+            "ticks": 367
+          }
+        },
+        "sumPositive": 10717.985664129976
+      },
+      {
+        "edges": 42,
+        "edgeTicks": 2695,
+        "frames": 1354,
+        "longest": {
+          "edge": 118,
+          "start": 138,
+          "ticks": 36,
+          "pixels": [
+            [
+              162,
+              89
+            ],
+            [
+              161,
+              89
+            ]
+          ],
+          "slotAndPoses": [
+            98,
+            10,
+            2
+          ]
+        },
+        "aboveFive": {
+          "edges": 18,
+          "edgeTicks": 482,
+          "frames": 412,
+          "longest": {
+            "edge": 118,
+            "start": 933,
+            "ticks": 11
+          }
+        },
+        "sumPositive": 10985.74566036552
+      },
+      {
+        "edges": 33,
+        "edgeTicks": 5336,
+        "frames": 1437,
+        "longest": {
+          "edge": 161,
+          "start": 361,
+          "ticks": 37,
+          "pixels": [
+            [
+              224,
+              162
+            ],
+            [
+              223,
+              162
+            ]
+          ],
+          "slotAndPoses": [
+            256,
+            88,
+            90
+          ]
+        },
+        "aboveFive": {
+          "edges": 11,
+          "edgeTicks": 394,
+          "frames": 333,
+          "longest": {
+            "edge": 37,
+            "start": 1286,
+            "ticks": 4
+          }
+        },
+        "sumPositive": 11073.464007042732
+      },
+      {
+        "edges": 40,
+        "edgeTicks": 5815,
+        "frames": 1440,
+        "longest": {
+          "edge": 32,
+          "start": 115,
+          "ticks": 128,
+          "pixels": [
+            [
+              153,
+              125
+            ],
+            [
+              153,
+              126
+            ]
+          ],
+          "slotAndPoses": [
+            81,
+            117,
+            115
+          ]
+        },
+        "aboveFive": {
+          "edges": 24,
+          "edgeTicks": 2303,
+          "frames": 1086,
+          "longest": {
+            "edge": 32,
+            "start": 438,
+            "ticks": 11
+          }
+        },
+        "sumPositive": 29367.744121542884
+      }
+    ]
+  }
+}

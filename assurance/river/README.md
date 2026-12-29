@@ -155,3 +155,26 @@ motion RMS fell from 16.8635 to 15.6564. The largest remaining increase
 is at (169,89) and (169,90), light 656. Inspect poses 2 and 1 of
 currents one and three. The [comparison player](../../studio/current/#compare-two-revisions-at-the-same-instant)
 can also show the old and new paintings together.
+
+## How long does a bright edge last?
+
+Add `--dwell` to the individual audit above. It follows the paged
+viewer's first 1,440 samples at 12 Hz with a two-minute day, variation
+100, seed 71 and no holds. Each sample uses the Blood driver at the
+first integer millisecond of its tick. At each edge the reference is
+the largest separation of that same pair of neighbouring pixels in
+the camera window under the same light. Runs stop at the record ends.
+
+| [Edition](dwell-results.json) | Edges ever above | Edge samples above | More than five RGB RMS levels above | Sum of positive excess |
+| --- | ---: | ---: | ---: | ---: |
+| Daylight margins | 405 | 15,143 | 6,493 | 81,821 |
+| Individual repair | 134 | 16,896 | 4,463 | 62,145 |
+
+The repair reduces severe excursions while spreading small ones over
+more samples. On the fourth interface, one run at (153,125) lasts 128
+ticks, starting at tick 115. The earlier edition's longest run on that
+interface was six ticks. Both editions exceed the local peak throughout
+the record at (2,105) and (2,106). Five levels is a diagnostic cut chosen
+for this comparison. Visibility and preference still need viewer review.
+The record covers one driver setting and does not measure presentation
+jitter or prove behaviour on other days.
