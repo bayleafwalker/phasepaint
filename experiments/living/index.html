@@ -63,12 +63,14 @@
 <details id="native"><summary>Native programs · 144 Hz</summary>
 <a href="lifeblood/programs/reed-light.qfp.gz" download>Reed Light</a> ·
 <a href="lifeblood/programs/north-mole.qfp.gz" download>North Mole</a> ·
-<a href="ferry/last-ferry.qfp.gz" download>Last Ferry</a>
+<a href="ferry/last-ferry.qfp.gz" download>Last Ferry</a> ·
+<a href="crossing/glasswater.qfp.gz" download>Glasswater</a>
 <p>Save these originals together. Set PP_PACK_DIR to that folder and run the Blood player. Use Left and Right to switch.</p></details>
 <details id="metadata"><summary>Scene data</summary><pre id="inspect"></pre></details>
 </footer>
 <script type="module">
 import {render,renderOnion,prepare,renderValidated} from './render.mjs'
+import {glasswater} from './crossing/glasswater.mjs'
 import {beacon} from './beacon.mjs'
 import {collect,readCollection,windowTicks} from './collection.mjs'
 import {pack} from './bundle.mjs'
@@ -364,7 +366,12 @@ function deliver(t){
   if(!scene.events.length)return
   const previous=new Set(t>0?activeEvents(scene,phasesAtTick(t-1)):[])
   const events=activeEvents(scene,phasesAtTick(t)).filter(id=>!previous.has(id)).map(id=>({id,tick:t}))
-  if(events.length)journal.deliver(events)
+  if(events.length){
+    const target=journal
+    target.deliver(events).then(()=>{
+      if(target===journal)showJournal()
+    }).catch(e=>{if(target===journal)$('notice').textContent=e.message})
+  }
 }
 function move(direction){
   stop()
@@ -376,7 +383,7 @@ function move(direction){
   show()
 }
 
-import {openJournal} from './journal.mjs'
+import {sharedJournal} from './journal.mjs'
 import {articulatedBounds} from './articulated.mjs'
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
@@ -455,8 +462,7 @@ function show(){
   $('time').textContent='Tick '+t
   $('event').textContent=(program?program.eventsAtPhases(vector):activeEvents(scene,phases)).join(' · ')
   panel(scene,phases);capture(phases);updateTake()
-  $('journal').textContent=journal?`${journal.count} delivered · through ${journal.throughTick<0?'none':journal.throughTick} · ${journal.persistent?'saved':'session only'}`:''
-  if(detached())$('journal').textContent+=' · preview only'
+  showJournal()
   const layer=scene.layers.find(l=>l.id===id)
   $('color').value=layer.color
   $('motion').hidden=!layer.clock
@@ -508,6 +514,10 @@ function selectBook(){
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
 }
+function showJournal(){
+  $('journal').textContent=journal?`${journal.count} delivered · through ${journal.throughTick<0?'none':journal.throughTick} · ${journal.persistent?'saved':'session only'}`:''
+  if(detached())$('journal').textContent+=' · preview only'
+}
 function configureRate(scene){
   rate=Number($('rate').value)
   profile=scene.version===2?lifeProfile(scene,undefined,rate):profileFor(scene)
@@ -516,7 +526,9 @@ function configureRate(scene){
   const signature=s=>JSON.stringify([s.events,driversFor(s)])
   const builtin=library.find(s=>s.id===scene.id)
   const scope=builtin&&signature(builtin)===signature(scene)?'':signature(scene)
-  journal=openJournal(scene.id,undefined,rate===(scene.hz??hostHz)?null:rate,scope)
+  journal=sharedJournal(scene.id,rate===(scene.hz??hostHz)?null:rate,scope)
+  const target=journal
+  target.ready.then(()=>{if(target===journal)showJournal()})
 }
 $('rate').onchange=()=>{
   const tick=baseTime(),oldRate=rate,keep=detached()?current():null
@@ -580,8 +592,8 @@ $('run').onclick=()=>{
   show();$('run').textContent='Pause'
   playFrom(playCursor,performance.now())
 }
-$('reset-journal').onclick=()=>{
-  stop(true);journal.reset();$('notice').textContent=journal.error;show()
+$('reset-journal').onclick=async()=>{
+  stop(true);await journal.reset();$('notice').textContent=journal.error;show()
 }
 document.onvisibilitychange=()=>{if(document.hidden){stop();endTake()}}
 for(const key of ['layer','solo','onion','outline'])$(key).onchange=show
@@ -641,7 +653,7 @@ $('load').onchange=async e=>{
   }catch(err){$('notice').textContent=err.message}finally{e.target.value=''}
 }
 connect()
-const library=[await (await fetch('scene.json')).json(),beacon(),ferry()]
+const library=[await (await fetch('scene.json')).json(),beacon(),ferry(),glasswater()]
 if(life&&typeof DecompressionStream==='function'){
   const registry=await fetch('programs.json').then(r=>r.json()).catch(()=>null)
   if(registry)await Promise.all(library.map(async scene=>{

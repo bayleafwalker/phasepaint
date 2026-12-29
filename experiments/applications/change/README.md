@@ -11,15 +11,17 @@ many can change together, brighten, darken or reverse direction?
 | Reed Light | 64 × 32 | 189,732 | 29 | 136,188 | 18 | 17 | 0 |
 | North Mole | 96 × 48 | 2,880 | 40 | 600 | 22 | 22 | 25 |
 | Last Ferry | 160 × 80 | 17,280 | 1,466 | 4,320 | 740 | 726 | 1,070 |
+| [Glasswater](../../living/?scene=glasswater) | 160 × 96 | 5,184 | 1,034 | 288 | 530 | 507 | 570 |
 
 Each column has its own maximum. A separate rolling measure counts local
 reversals over 144 consecutive transitions. It peaked at zero for Reed Light,
-186 for North Mole (sample 1,380) and 3,167 for Last Ferry (sample 15,960).
+186 for North Mole (sample 1,380), 3,167 for Last Ferry (sample 15,960)
+and 2,918 for Glasswater (sample 4,308).
 Total luminance reversed up to nine times in one second in the first two
-paintings and twelve times in Last Ferry. Different pixels can drive each turn.
+paintings and Glasswater and twelve times in Last Ferry. Different pixels can drive each turn.
 
 The native Blood player, both WebAssembly paths (sample and supplied phases)
-and JavaScript reference agreed byte for byte on all 209,892 authored frames.
+and JavaScript reference agreed byte for byte on all 215,076 authored frames.
 Native Blood event masks and both WebAssembly paths matched reference event membership at every sample.
 These checks cover one complete joint loop of each sampling profile, including
 the last-to-first transition. They exclude player padding, overlays, arbitrary
@@ -38,14 +40,24 @@ The [phase enumerator](../../living/phase-proof.mjs) streams the Cartesian
 product of pose and event boundaries. Each combination selects one constant
 region of phase space. For every region the checker compares supplied-phase
 native Blood and Wasm pixels and event membership against the source scene. This covers
-652 cells for Reed Light, 240 for North Mole and 6,144 for Last Ferry.
+12,220 cells in total, comprising 652 for Reed Light, 240 for North Mole,
+6,144 for Last Ferry and 5,184 for Glasswater.
 An event can change without altering a pixel.
 
 The sampled check separately caches only the pose combinations visited at
-144 Hz (652, 192 and 1,680 respectively). It computes the exact sample
+144 Hz (652, 192, 1,680 and 432 respectively). It computes the exact sample
 loop from the rational drivers and streams the matching native crop at
 each sample. It rejects short output or mismatches. It uses two seconds of cyclic history
 before sample zero to initialise the moving window and its direction state.
+
+The source renderer groups consecutive layers on one clock, retaining
+up to 16 MiB of rendered groups. Each group uses opaque paint and binary
+coverage, so the topmost nontransparent pixel determines the result.
+Every 211th independent cell, starting at zero, is also checked with the
+ungrouped renderer. The reference falls back to ungrouped rendering
+when another group would exceed the cache budget. Glasswater has as
+many independent cells as scheduled samples by coincidence. Its
+schedule visits only 432 pose tuples.
 
 - Changed area counts unequal opaque RGBA pixels.
 - Direction compares linearised sRGB luminance using weights 0.2126, 0.7152

@@ -261,3 +261,9 @@ test('Blood JSON reader rejects ambiguous syntax and exhausted budgets',native,(
     assert.equal(r.stdout.length,0)
   }
 })
+
+test('Glasswater named selection preserves the supplied gallery clock defaults',native,()=>{
+  const gallery=readFileSync(new URL('paintings.living',import.meta.url))
+  const shipped=readFileSync(new URL('crossing/glasswater.qfp.gz',import.meta.url))
+  assert.deepEqual(success(['--compile','144','glasswater'],gallery).stdout,shipped)
+})

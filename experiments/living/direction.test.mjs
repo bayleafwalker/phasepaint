@@ -6,6 +6,9 @@ import {readFileSync,copyFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {gunzipSync} from 'node:zlib'
 import {fileURLToPath} from 'node:url'
+import {glasswater,drivers as glasswaterDrivers} from './crossing/glasswater.mjs'
+import {binding,locationFor} from './library.mjs'
+import {readCollection} from './collection.mjs'
 import {beacon} from './beacon.mjs'
 import {prepare,render} from './render.mjs'
 import {ferry,ferryDrivers} from './ferry/scene.mjs'
@@ -55,14 +58,13 @@ test('pixel inspector identifies overlapping paint in visible order',()=>{
 })
 
 test('authored ferry timings accompany the painting',()=>assert.deepEqual(driversFor(ferry()),ferryDrivers))
-for(const scene of [reed,beacon(),ferry()]){
+for(const scene of [reed,beacon(),ferry(),glasswater()]){
   test(scene.id+' supplied phases match source pixels and event ids across readers',async t=>{
-    const ferryScene=scene.id==='last-ferry'
-    const dir=ferryScene?'ferry/':'lifeblood/programs/'
+    const path=locationFor(scene.id)
     const folder=mkdtempSync(join(tmpdir(),'phasepaint-replay-'))
     t.after(()=>rmSync(folder,{recursive:true,force:true}))
-    copyFileSync(fileURLToPath(new URL(dir+scene.id+'.qfp.gz',import.meta.url)),join(folder,'demo.qfp.gz'))
-    const pack=gunzipSync(file(dir+scene.id+'.qfp.gz'))
+    copyFileSync(fileURLToPath(new URL(path,import.meta.url)),join(folder,'demo.qfp.gz'))
+    const pack=gunzipSync(file(path))
     const program=await openProgram(file('lifeblood/life.wasm'),pack)
     assert.equal(program.clockCount,scene.clocks.length)
     for(const n of [0,1,2,3,7,9,10,11,4294967294]){
@@ -84,9 +86,11 @@ for(const scene of [reed,beacon(),ferry()]){
 }
 
 test('all packaged paintings bind their named clock order to the distributed bytes',async()=>{
-  const {binding,locationFor}=await import('./library.mjs')
+  const collection=await readCollection(file('paintings.living'))
+  assert.equal(JSON.stringify(collection),JSON.stringify([reed,beacon(),ferry(),glasswater()]))
+  assert.deepEqual(driversFor(glasswater()),glasswaterDrivers)
   const registry=JSON.parse(file('programs.json'))
-  for(const scene of [reed,beacon(),ferry()]){
+  for(const scene of [reed,beacon(),ferry(),glasswater()]){
     const bytes=file(locationFor(scene.id))
     assert.deepEqual(await binding(scene,bytes),registry[scene.id])
     bytes[0]^=1

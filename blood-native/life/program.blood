@@ -136,6 +136,25 @@ priv fn life_paint(mut source: [u32], data: [u32], table: [u64], pitch: u64) {
     }
 }
 
+// Query the complete back-to-front stack after life_choose. Validated
+// spans are sorted and disjoint, so only one run per layer can own a cell.
+priv fn life_stack(data: [u32], table: [u64], x: u64, y: u64) -> u64 {
+    let point = y*WIDTH+x
+    let bits: u64 = 0
+    for layer in 0..data[5].to_u64() {
+        let slot = table[layer]+3+table[64+layer]
+        let start = data[slot].to_u64()
+        let end = data[slot+1].to_u64()
+        while start < end {
+            let at = start+2*((end-start)/4)
+            if point < data[at].to_u64() { end = at }
+            else if point >= data[at+1].to_u64() { start = at+2 }
+            else { bits = bits | (1u64 << layer); break }
+        }
+    }
+    bits
+}
+
 priv fn event_bits(data: [u32], time: u64, inputs: [u32]) -> u64 {
     let result: u64 = 0
     for i in 0..data[6].to_u64() {

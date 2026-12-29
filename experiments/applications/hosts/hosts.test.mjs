@@ -244,6 +244,14 @@ test('independent wallpaper and dashboard surfaces match native crop-stream at f
       assert.equal(await page.inputValue('[data-scene]'),'reed-light');
       assert.equal(await text.inputValue(),'');
       assert.equal(await page.locator('[data-painting]').evaluate(c=>c.width),64);
+      await choose('glasswater');
+      await page.waitForSelector('[data-current="glasswater"]');
+      await text.fill('boat:1/4 flight:1/4 glint:0/1');
+      await text.press('Enter');
+      const pixels=await current();
+      assert.equal(pixels.length,160*96*4);
+      const at=(43*160+80)*4;
+      assert.deepEqual(pixels.slice(at,at+4),[243,255,255,255]);
       assert.deepEqual(pageErrors,[]);
     }
   }

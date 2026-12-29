@@ -68,9 +68,13 @@ export async function openProgram(wasmBytes,decoded){
   const offsets=new BigUint64Array(e.memory.buffer,table,header[5])
   const addresses=[7,...Array.from(offsets,Number)]
   const palette=Object.freeze(addresses.map(i=>header[i]))
+  // Describe the verified order, including empty layers. Never expose the live table.
+  const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
+    clock:header[at+1]===64?null:header[at+1],poses:header[at+2]
+  })))
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
-  return Object.freeze({width,height,hz,clockCount:clocks,palette,
+  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       if(!e.program_draw(base,words,table,129,pixels,area,sample(t)))throw Error('Drawing failed')
@@ -93,6 +97,14 @@ export async function openProgram(wasmBytes,decoded){
         rgba.set(bytes)
         return rgba
       }finally{if(inks)apply(palette)}
+    },
+    stackAtPhases(ratios,x,y){
+      if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height)
+        throw RangeError('Point outside painting')
+      phases.set(encode(ratios,clocks))
+      if(!e.program_stack(base,words,table,129,inputs,phases.length,x,y,mask,1))
+        throw Error('Invalid stack request')
+      return result[0]
     },
     eventsAtPhases(ratios){
       phases.set(encode(ratios,clocks))

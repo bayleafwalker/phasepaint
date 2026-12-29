@@ -121,3 +121,13 @@ test('revised event windows cannot consume each other’s entries', () => {
   assert.equal(next.deliver([{id:'arrival',tick:10}]).length, 1);
   assert.equal(openJournal('same', storage, 144, 'old').throughTick, 40);
 });
+
+test('reset in another tab cannot resurrect old deliveries on the next append',()=>{
+  const storage=memoryStorage()
+  const a=openJournal('bay',storage), b=openJournal('bay',storage)
+  a.deliver([{id:'lamp',tick:1}])
+  b.deliver([{id:'bird',tick:2}])
+  a.reset()
+  b.deliver([{id:'wind',tick:3}])
+  assert.deepEqual(openJournal('bay',storage).snapshot.deliveries,[{id:'wind',tick:3}])
+})

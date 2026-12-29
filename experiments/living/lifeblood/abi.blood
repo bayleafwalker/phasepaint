@@ -112,3 +112,12 @@ pub fn program_events_phases(data: [u32], inputs: [u32], mut mask: [u64]) -> u32
     mask[0] = event_bits(data,0,inputs)
     1
 }
+
+@export("program_stack")
+pub fn program_stack(data: [u32], mut table: [u64], inputs: [u32], x: u32, y: u32, mut mask: [u64]) -> u32 {
+    if !life_inputs_valid(data,inputs) || table.len() < TABLE || mask.len() != 1 ||
+        x >= data[1] || y >= data[2] { return 0 }
+    let _ = life_choose(data,mut table,0,inputs,false)
+    mask[0] = life_stack(data,table,x.to_u64(),y.to_u64())
+    1
+}

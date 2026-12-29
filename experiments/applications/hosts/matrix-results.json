@@ -169,5 +169,62 @@
       "changedPairs": 731,
       "maxPixels": 8
     }
+  },
+  {
+    "id": "glasswater",
+    "packSha256": "33c1a58ccc9924ef6487074f35a6d62a2d40c6dafbf1375360e01505edc8d42b",
+    "hz": 144,
+    "loop": 5184,
+    "bounds": [
+      {
+        "gap": 0,
+        "maximum": 0,
+        "at": 0,
+        "different": 0
+      },
+      {
+        "gap": 1,
+        "maximum": 43,
+        "at": 935,
+        "different": 420
+      },
+      {
+        "gap": 2,
+        "maximum": 43,
+        "at": 934,
+        "different": 840
+      },
+      {
+        "gap": 3,
+        "maximum": 43,
+        "at": 933,
+        "different": 1260
+      },
+      {
+        "gap": 4,
+        "maximum": 43,
+        "at": 932,
+        "different": 1680
+      },
+      {
+        "gap": 5,
+        "maximum": 43,
+        "at": 931,
+        "different": 2100
+      },
+      {
+        "gap": 6,
+        "maximum": 43,
+        "at": 930,
+        "different": 2520
+      }
+    ],
+    "drift": {
+      "observations": 3556,
+      "skewMs": 40,
+      "sampleGap": 6,
+      "changedPairs": 741,
+      "maxPixels": 43
+    }
   }
 ]

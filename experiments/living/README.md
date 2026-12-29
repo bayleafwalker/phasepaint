@@ -1,6 +1,6 @@
 # Direct a living painting
 
-[Open Last Ferry](./?scene=last-ferry) · [Editable paintings](paintings.living) · [Native Blood compiler](../../blood-native/life/) · [Offline delivery](../applications/collection/)
+[Open Glasswater](./?scene=glasswater) · [Open Last Ferry](./?scene=last-ferry) · [Editable paintings](paintings.living) · [Native Blood compiler](../../blood-native/life/) · [Offline delivery](../applications/collection/)
 
 From the repository root run `node studio/serve.mjs` and open
 [the local editor](http://127.0.0.1:8765/). Choose **Last Ferry**, drag
@@ -17,6 +17,10 @@ painting too, since opening a take requires the matching scene digest and
 clock order. Recording stops at one hour or the frame budget, at most
 36,000 frames. Directed playback, recording and replay leave the timed
 event journal alone.
+
+For [Glasswater](crossing/), select 12 Hz and seek to sample 27. Trace
+(80, 43) to see the egret obscure the lantern. Trace (80, 71) for the
+reflected overlap. Pin **boat**, then move **flight** to reveal the wick.
 
 ### Reuse a performance
 
@@ -105,9 +109,15 @@ independently without changing the saved scene.
 
 V2 events stay active over their declared phase interval. Playback journals an
 event when the playhead enters that interval, keyed by event id and absolute
-host tick. Duplicate delivery is ignored. Sequential tabs merge the latest
-saved journal before writing. Storage errors fall back to tab memory. Reset
-clears the journal. Seeking or scrubbing does not deliver events. Bookmarks
+host tick. Duplicate delivery is ignored. The lab uses one IndexedDB read/write
+transaction per batch and scene, sampling rate and event definition. The first
+open imports any valid version 1 localStorage record. Reset commits an empty
+record so an older browser tab cannot restore the old history on append.
+Concurrent tabs see the latest frontier on their next transaction. Events
+older than that frontier stay suppressed. Storage errors fall back to tab
+memory. The synchronous openJournal helper remains for single-writer hosts.
+Run node experiments/living/journal-check.mjs with CHROME set for the
+two-tab test. Seeking or scrubbing does not deliver events. Bookmarks
 store a scene-local host tick and selected layer in this browser. They are
 separate from scene data and the event journal.
 

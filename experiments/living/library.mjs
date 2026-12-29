@@ -4,6 +4,7 @@ import {openProgram} from './lifeblood/program.mjs'
 // A positional program may have the right dimensions and a different clock
 // order. Bind each shipped program to the exact editable scene revision.
 const files={
+  'glasswater':'crossing/glasswater.qfp.gz',
   'reed-light':'lifeblood/programs/reed-light.qfp.gz',
   'north-mole':'lifeblood/programs/north-mole.qfp.gz',
   'last-ferry':'ferry/last-ferry.qfp.gz'

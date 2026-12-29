@@ -66,6 +66,6 @@ test('capture verifier checks program, byte position, monotonic reference and lo
 test('disconnected Wasm and native Blood agree through every sample and cold seek',
   {skip:!process.env.PLAYER},async()=>{
     const expected=JSON.parse(readFileSync(new URL('matrix-results.json',import.meta.url)))
-    assert.deepEqual(expected.map(s=>s.id),['north-mole','last-ferry','reed-light'])
+    assert.deepEqual(expected.map(s=>s.id),['north-mole','last-ferry','reed-light','glasswater'])
     for(const result of expected)assert.deepEqual(await inspect(result.id),result)
   })

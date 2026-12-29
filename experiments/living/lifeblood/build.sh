@@ -9,7 +9,7 @@ Package {
     name: "life",
     caps: [],
     ffi: Ffi {
-        symbols: ["phase", "slot", "paint", "program_index", "program_draw", "program_events", "program_draw_phases", "program_events_phases"],
+        symbols: ["phase", "slot", "paint", "program_index", "program_draw", "program_events", "program_draw_phases", "program_events_phases", "program_stack"],
         common: Link { ld_flags: ["--export-memory"] },
     },
 }

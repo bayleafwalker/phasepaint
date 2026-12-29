@@ -1,0 +1,105 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {gunzipSync,gzipSync} from 'node:zlib'
+import {spawnSync} from 'node:child_process'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {openProgram} from './program.mjs'
+import {reveals} from './reveal.mjs'
+import reed from '../scene.json' with {type:'json'}
+import {prepare,renderValidated} from '../render.mjs'
+
+const file=name=>readFileSync(new URL(name,import.meta.url))
+const wasm=file('life.wasm'), player=process.env.PLAYER
+const program=bytes=>openProgram(wasm,bytes)
+const pack=file('programs/reed-light.qfp.gz')
+
+// Opaque same-colour layers. A pose covers pixel zero iff its bit is set.
+function fixture(layers,clocks){
+  const words=[0x3142464c,2,1,12,clocks,layers.length,0,0xff123456]
+  for(let i=0;i<clocks;i++)words.push(3,1,0)
+  for(const [clock,poses] of layers){
+    words.push(0xff123456,clock,poses.length)
+    let at=words.length+poses.length+1
+    words.push(at)
+    for(const v of poses)words.push(at+=2*v)
+    for(const v of poses)if(v)words.push(0,1)
+  }
+  return new Uint8Array(new Uint32Array(words).buffer)
+}
+test('same colour, bit 63, hidden layers, interval right edge and fallback paint',async()=>{
+  const p=await program(fixture(Array.from({length:64},()=>[64,[1]]),0))
+  assert.equal(p.stackAtPhases([],0,0),(1n<<64n)-1n)
+  assert.equal(p.stackAtPhases([],1,0),0n)
+  assert.deepEqual(p.drawPhases([]).slice(0,4),p.drawPhases([]).slice(4))
+  assert.deepEqual(reveals(p,0,0).pairs,[{visible:63,under:62,share:['1','1'],ratios:[]}])
+  assert.equal(reveals(p,1,0).pairs[0].visible,-1)
+  for(const x of [-1,2,1.1,2**32,NaN])assert.throws(()=>reveals(p,x,0),/outside/)
+  assert.throws(()=>p.stackAtPhases([[0,1]],0,0),/phase pairs/)
+  assert.throws(()=>{p.layers[0].poses=8})
+})
+test('overlapping unequal cadences on one clock retain exact correlations',async()=>{
+  const p=await program(fixture([[64,[1]],[0,[1,0]],[1,[0,1]],[0,[1,0,0]]],2))
+  const r=reveals(p,0,0)
+  assert.equal(r.cells,'8') // 0, 1/3, 1/2 and 2/3 crossed with two halves
+  const seen=new Map()
+  for(let n=0;n<6;n++)for(let m=0;m<2;m++){
+    const expected=[0,n<3?1:-1,m?2:-1,n<2?3:-1].filter(i=>i>=0).reverse()
+    const pair=[expected[0],expected[1]??-1].join()
+    seen.set(pair,(seen.get(pair)??0)+1)
+    assert.equal(p.stackAtPhases([[n,6],[m,2]],0,0),expected.reduce((b,i)=>b|1n<<BigInt(i),0n))
+  }
+  assert.equal(r.pairs.length,seen.size)
+  for(const {visible,under,share:[n,d],ratios} of r.pairs){
+    assert.equal(12*Number(n),seen.get([visible,under].join())*Number(d))
+    const bits=p.stackAtPhases(ratios,0,0)
+    assert.equal(bits.toString(2).length-1,visible)
+    assert.equal(bits^(1n<<BigInt(visible)),under<0?0n:(bits&((1n<<BigInt(under+1))-1n)))
+  }
+})
+test('sixty-four turns need only 65 probes to explain 2^64 combinations',async()=>{
+  const p=await program(fixture(Array.from({length:64},(_,i)=>[i,[0,1]]),64))
+  const r=reveals(p,0,0)
+  assert.equal(r.cells,String(1n<<64n))
+  assert.equal(r.queries,65)
+  assert.equal(r.pairs.length,2081)
+  assert.equal(r.pairs.reduce((sum,{share:[n,d]})=>sum+(1n<<64n)*BigInt(n)/BigInt(d),0n),1n<<64n)
+})
+test('all rendered cells of every Reed Light layer match the authored coverage',async()=>{
+  const p=await program(gunzipSync(pack))
+  prepare(reed)
+  const ratios=[[0,1],[0,1]]
+  for(const [i,l] of reed.layers.entries()){
+    const {clock,poses}=p.layers[i]
+    for(let n=0;n<poses;n++){
+      if(clock!==null)ratios[clock]=[n,poses]
+      const raw=renderValidated(reed,{sway:ratios[0],glow:ratios[1]},l.id)
+      for(let y=0;y<p.height;y++)for(let x=0;x<p.width;x++){
+        const bits=p.stackAtPhases(ratios,x,y)
+        assert.equal(Boolean(bits&(1n<<BigInt(i))),raw[4*(y*p.width+x)+3]===255)
+      }
+    }
+  }
+})
+test('native binary stack agrees at wrap and rejects malformed requests',{skip:!player},async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'life-stack-'))
+  try{
+    const query=(...args)=>spawnSync(player,['--stack-phases','demo',...args.map(String)],{env:{...process.env,PP_PACK_DIR:dir},timeout:5000})
+    writeFileSync(join(dir,'demo.qfp.gz'),pack)
+    const p=await program(gunzipSync(pack))
+    for(const [x,y,n] of [[0,0,0],[24,12,2],[63,31,-1],[33,27,93]]){
+      const r=query(x,y,n,4,n,163)
+      assert.equal(r.status,0,String(r.stderr))
+      assert.equal(r.stdout.length,8)
+      assert.equal(r.stdout.readBigUInt64LE(),p.stackAtPhases([[n,4],[n,163]],x,y))
+    }
+    for(const args of [[0,0],[64,0,0,1,0,1],[1,32,0,1,0,1],[0,0,0,0,0,1],['x',0,1,1,0,1]]){
+      const r=query(...args)
+      assert.equal(r.status,2)
+      assert.equal(r.stdout.length,0)
+    }
+    writeFileSync(join(dir,'demo.qfp.gz'),gzipSync(fixture(Array.from({length:64},()=>[64,[1]]),0)))
+    assert.equal(query(0,0).stdout.readBigUInt64LE(),(1n<<64n)-1n)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})

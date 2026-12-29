@@ -174,3 +174,19 @@ paintings separately before projecting throughput. Pixel tests compare all
 652 and 240 held cells, including combinations omitted by normal playback.
 Native tests independently seek, check incremental changes, corrupt records
 and compare both downloadable packs byte for byte with fresh builds.
+
+### Inspect a crossing
+
+`program.stackAtPhases(ratios,x,y)` returns a BigInt mask of layers covering
+the full-scene pixel, including hidden layers. Each layer exposes its clock
+index (null for a fixed layer) and pose count. [reveals](reveal.mjs) returns
+all possible front and next layers, exact shares and a witness phase vector
+for each pair. A layer index of −1 denotes the fill or no further layer.
+
+Layers sharing a clock stay together. The solver partitions each turn at
+the union of its pose boundaries, weights the intervals by exact length,
+then merges clocks, keeping the top two owners. Adding another group can
+only push lower layers further down. This also handles correlated changes
+and unequal pose counts. Shares assume independent uniform phases. A real
+driver can visit a smaller set or spend different amounts of time there.
+The [offline viewer](../../../studio/reveal/) opens the witnesses.

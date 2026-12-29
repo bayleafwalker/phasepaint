@@ -38,7 +38,7 @@ export function studio(exports=new Map()){
       if(await realpath(path)!==path)return end(404)
       let bytes=await readFile(path)
       if(file==='experiments/living/index.html'&&exports.size){
-        const links=[['/camera/','Camera'],['/gallery/','Gallery'],['/loops/','Loop desk'],['/current/','River hours'],['/compact/','Short currents']]
+        const links=[['/camera/','Camera'],['/gallery/','Gallery'],['/loops/','Loop desk'],['/current/','River hours'],['/compact/','Short currents'],['/reveal/','Glasswater'],['/brush/','Current brush'],['/islands/','Islands']]
           .filter(([route])=>exports.has(route))
           .map(([route,name])=>'<a href="'+route+'">'+name+'</a> · ').join('')
         bytes=Buffer.from(bytes.toString().replace('<!--local-exports-->',links))
@@ -52,7 +52,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const port=Number(process.argv[2]??8765)
   if(!Number.isInteger(port)||port<1||port>65535)throw Error('Usage: node studio/serve.mjs [port]')
   const exports=new Map()
-  for(const [route,path] of [['/camera/',process.env.PP_CAMERA_HTML],['/gallery/',process.env.PP_GALLERY_HTML],['/loops/',process.env.PP_LOOP_HTML],['/current/',process.env.PP_CURRENT_HTML],['/compact/',process.env.PP_COMPACT_HTML]]){
+  for(const [route,path] of [['/camera/',process.env.PP_CAMERA_HTML],['/gallery/',process.env.PP_GALLERY_HTML],['/loops/',process.env.PP_LOOP_HTML],['/current/',process.env.PP_CURRENT_HTML],['/compact/',process.env.PP_COMPACT_HTML],['/reveal/',process.env.PP_REVEAL_HTML],['/brush/',process.env.PP_BRUSH_HTML],['/islands/',process.env.PP_ISLANDS_HTML]]){
     if(!path)continue
     const stat=await lstat(path)
     if(!stat.isFile()||stat.size>64*1024*1024||!path.endsWith('.html'))throw Error('Expected local HTML export under 64 MiB')

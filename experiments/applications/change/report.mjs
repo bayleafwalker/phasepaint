@@ -7,8 +7,8 @@ import {tmpdir} from 'node:os'
 import {resolve,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {gunzipSync} from 'node:zlib'
-import {ferry} from '../../living/ferry/scene.mjs'
-import {beacon} from '../../living/beacon.mjs'
+import {locationFor} from '../../living/library.mjs'
+import {readCollection} from '../../living/collection.mjs'
 import {openProgram} from '../../living/lifeblood/program.mjs'
 import {sample,driversFor,poseCount,activeEvents} from '../../living/drivers.mjs'
 import {boundaryInputs,sampleLoop} from '../../living/phase-proof.mjs'
@@ -19,7 +19,7 @@ import {meter,ffmpeg} from './measure.mjs'
 const hz=144
 const hash=b=>createHash('sha256').update(b).digest('hex')
 const file=path=>readFileSync(new URL(path,import.meta.url))
-const reed=JSON.parse(file('../../living/scene.json'))
+
 
 // Reuse the finite phase partition. Cache the reference pixels per pose
 // tuple so the long run needs no full-frame history.
@@ -28,13 +28,37 @@ function oracle(scene,drivers){
   const key=p=>tracks.map(([clock,n])=>phaseIndex(p[clock],n)).join(',')
   const index=new Map()
   prepare(scene)
+  // Adjacent layers driven by one clock can be composited independently
+  // before the crossing. Bound this auxiliary cache to 16 MiB. All source
+  // layers have binary masks and opaque ink. Transparent pixels are zero.
+  const groups=[]
+  for(const layer of scene.layers){
+    if(!groups.length||groups.at(-1).clock!==layer.clock)
+      groups.push({clock:layer.clock,layers:[],frames:new Map()})
+    groups.at(-1).layers.push(layer)
+  }
+  let remaining=16*1024*1024
+  function reference(phases){
+    const rgba=new Uint32Array(scene.width*scene.height)
+    for(const {clock,layers,frames} of groups){
+      const k=clock?layers.map(l=>phaseIndex(phases[clock],poseCount(l))).join(','):''
+      if(!frames.has(k)){
+        if(remaining<rgba.byteLength)return Buffer.from(renderValidated(scene,phases))
+        remaining-=rgba.byteLength
+        frames.set(k,new Uint32Array(renderValidated({...scene,layers},phases).buffer))
+      }
+      const fg=frames.get(k)
+      for(let j=0;j<rgba.length;j++)if(fg[j])rgba[j]=fg[j]
+    }
+    return Buffer.from(rgba.buffer)
+  }
   // Retain only poses reached in this sampling profile.
   function at(t){
     const phases=sample(scene,t,drivers,hz),k=key(phases)
     if(!index.has(k)){
       if(index.size>=4096||(index.size+1)*scene.width*scene.height>64_000_000)
         throw RangeError('Reference cache exceeds frame or pixel budget')
-      index.set(k,Buffer.from(renderValidated(scene,phases)))
+      index.set(k,reference(phases))
     }
     return index.get(k)
   }
@@ -43,7 +67,8 @@ function oracle(scene,drivers){
     let combinations=0
     for(const phases of boundaryInputs(scene,limit)){
       const vector=scene.clocks.map(c=>phases[c.id])
-      const expected=Buffer.from(renderValidated(scene,phases))
+      const expected=reference(phases)
+      if(combinations%211===0&&!expected.equals(Buffer.from(renderValidated(scene,phases))))throw Error('Source composition mismatch')
       if(!expected.equals(Buffer.from(program.drawPhases(vector)))||
          activeEvents(scene,phases).join()!==program.eventsAtPhases(vector).join())
         throw Error(scene.id+' independent phase mismatch at cell '+combinations)
@@ -55,7 +80,7 @@ function oracle(scene,drivers){
       offset=encode(input,offset,scene,phases)
     const cells=boundaryInputs(scene,limit)
     await stream(dir,combinations,4*scene.width*scene.height,(frame,i)=>{
-      if(!frame.equals(Buffer.from(renderValidated(scene,cells.next().value))))
+      if(!frame.equals(reference(cells.next().value)))
         throw Error(scene.id+' native phase mismatch at cell '+i)
     },'--phase-stream',input)
     const events=boundaryInputs(scene,limit)
@@ -81,7 +106,7 @@ function checkEvents(scene,bits,phases,i){
 
 export async function inspect(scene){
   const {id,width,height}=scene,drivers=driversFor(scene)
-  const pack=file('../../living/'+(id==='last-ferry'?'ferry/':'lifeblood/programs/')+id+'.qfp.gz')
+  const pack=file('../../living/'+locationFor(id))
   const decoded=gunzipSync(pack,{maxOutputLength:32*1024*1024})
   if(decoded.toString('ascii',0,4)!=='LFB1'||decoded.readUInt32LE(4)!==width||
     decoded.readUInt32LE(8)!==height||decoded.readUInt32LE(12)!==hz)throw Error('Wrong LFB1 profile')
@@ -137,6 +162,6 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   if(!process.env.PLAYER)throw Error('Set PLAYER to the native Blood player')
   const ffmpegVersion=execFileSync(process.env.FFMPEG||'ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0]
   const paintings=[]
-  for(const scene of [reed,beacon(),ferry()])paintings.push(await inspect(scene))
+  for(const scene of await readCollection(file('../../living/paintings.living')))paintings.push(await inspect(scene))
   console.log(JSON.stringify({ffmpegVersion,paintings,controls:controls()},null,2))
 }

@@ -42,7 +42,7 @@ async function fetchBounded(url, limit, label, signal) {
   return readBounded(response.body, limit, label);
 }
 
-const names = {'north-mole':'North Mole','reed-light':'Reed Light','last-ferry':'Last Ferry'};
+const names = {'north-mole':'North Mole','reed-light':'Reed Light','last-ferry':'Last Ferry','glasswater':'Glasswater'};
 
 async function loadPainter(id, node, signal) {
   if (!Object.hasOwn(names,id)) throw Error('Unknown painting');

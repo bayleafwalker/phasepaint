@@ -1,3 +1,4 @@
+import {glasswater} from '../../living/crossing/glasswater.mjs'
 import {ferry} from '../../living/ferry/scene.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -44,7 +45,7 @@ test('an opposite change exactly one second later counts, a later one expires',(
 
 test('all native samples match the authored plate through each wrap',{skip:!process.env.PLAYER},async()=>{
   const reed=JSON.parse(readFileSync(new URL('../../living/scene.json',import.meta.url)))
-  for(const [scene,n,peak,tick,cells] of [[reed,189732,29,136188,652],[beacon(),2880,40,600,240],[ferry(),17280,1466,4320,6144]]){
+  for(const [scene,n,peak,tick,cells] of [[reed,189732,29,136188,652],[beacon(),2880,40,600,240],[ferry(),17280,1466,4320,6144],[glasswater(),5184,1034,288,5184]]){
     const report=await inspect(scene)
     assert.equal(report.matchedNativeFrames,n)
     assert.equal(report.combinations,cells)

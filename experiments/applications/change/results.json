@@ -7,7 +7,7 @@
       "height": 32,
       "hz": 144,
       "packSha256": "03599457dae82f3a2ec43a752e0125e3d13223ed7bf45a35cd45a38f175d6cdf",
-      "wasmSha256": "a11e4ff5f459f78d082cf8c0fd7c319cdf073dc1865b580aae2aaaa49828125a",
+      "wasmSha256": "32abdaeb5049468b9ec4a8d9f99253e2684672ffc3a84c37e68e1c49c4a21309",
       "combinations": 652,
       "sampledPoses": 652,
       "matchedNativeFrames": 189732,
@@ -57,7 +57,7 @@
       "height": 48,
       "hz": 144,
       "packSha256": "7871cb458b9e15541e79871ca23259673c748d996ce7e25d967e7f4700b4cec6",
-      "wasmSha256": "a11e4ff5f459f78d082cf8c0fd7c319cdf073dc1865b580aae2aaaa49828125a",
+      "wasmSha256": "32abdaeb5049468b9ec4a8d9f99253e2684672ffc3a84c37e68e1c49c4a21309",
       "combinations": 240,
       "sampledPoses": 192,
       "matchedNativeFrames": 2880,
@@ -107,7 +107,7 @@
       "height": 80,
       "hz": 144,
       "packSha256": "157a0e918a826a13c1d91e9f5523f0ab65ab6244aa1e4c16d07731bda9daca56",
-      "wasmSha256": "a11e4ff5f459f78d082cf8c0fd7c319cdf073dc1865b580aae2aaaa49828125a",
+      "wasmSha256": "32abdaeb5049468b9ec4a8d9f99253e2684672ffc3a84c37e68e1c49c4a21309",
       "combinations": 6144,
       "sampledPoses": 1680,
       "matchedNativeFrames": 17280,
@@ -143,6 +143,56 @@
         "aggregateReversalsPerSecond": {
           "count": 12,
           "tick": 525
+        }
+      },
+      "ffmpegPrefix": {
+        "frames": 2880,
+        "attenuated": 0,
+        "minFactor": 1
+      }
+    },
+    {
+      "id": "glasswater",
+      "width": 160,
+      "height": 96,
+      "hz": 144,
+      "packSha256": "33c1a58ccc9924ef6487074f35a6d62a2d40c6dafbf1375360e01505edc8d42b",
+      "wasmSha256": "32abdaeb5049468b9ec4a8d9f99253e2684672ffc3a84c37e68e1c49c4a21309",
+      "combinations": 5184,
+      "sampledPoses": 432,
+      "matchedNativeFrames": 5184,
+      "matchedNativeEvents": 5184,
+      "matchedNativeCells": 5184,
+      "matchedWasmFramesAndEvents": 5184,
+      "matchedPhaseVectors": 5184,
+      "maxima": {
+        "changed": {
+          "count": 1034,
+          "tick": 288
+        },
+        "brighter": {
+          "count": 530,
+          "tick": 288
+        },
+        "darker": {
+          "count": 507,
+          "tick": 1584
+        },
+        "sameY": {
+          "count": 0,
+          "tick": 0
+        },
+        "reversingPixels": {
+          "count": 570,
+          "tick": 288
+        },
+        "pixelReversalsPerSecond": {
+          "count": 2918,
+          "tick": 4308
+        },
+        "aggregateReversalsPerSecond": {
+          "count": 9,
+          "tick": 456
         }
       },
       "ffmpegPrefix": {

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glasswater · Inside the crossing</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1480px;background:#131721;color:#f8e9d9;padding:clamp(12px,3vw,48px);font:16px/1.5 system-ui}
+header,nav,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{margin-bottom:20px}h1{font:normal clamp(38px,5vw,68px)/1 Georgia;margin:0 auto 0 0;letter-spacing:-.04em}
+h2{font:normal 24px Georgia;margin:0 0 .4em}p{color:#c1c6d4;margin:8px 0 18px;font-size:.95rem}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(270px,30%);gap:clamp(16px,2.4vw,36px)}
+canvas{display:block;width:100%;image-rendering:pixelated;background:#101420;cursor:crosshair}
+#detail{flex:0 0 119px;width:119px}
+nav{margin:14px 0 20px}
+button,input,select{font:inherit;color:inherit;background:#253041;border:1px solid #485467;padding:8px 13px;border-radius:4px;cursor:pointer}
+button:hover,button:focus-visible,canvas:focus-visible{outline:2px solid #ffbc80;outline-offset:1px}
+#play{background:#ffbc80;color:#181d29;min-width:88px;font-weight:600}
+input[type=range]{accent-color:#ffbc80;min-width:0;flex:1;padding:0}
+label{display:flex;align-items:center;gap:8px}.clock{padding:10px 0;border-top:1px solid #374253}
+.clock label{flex:1 1 200px}.clock span{min-width:64px}
+aside{min-width:0}output,small,.position{font:14px/1.4 ui-monospace,monospace;color:#f5c995}
+#stack{display:block;max-height:160px;overflow:auto;overflow-wrap:anywhere;margin:12px 0 20px}
+#pairs{display:grid;gap:6px;max-height:300px;overflow:auto}
+#pairs button{text-align:left;font-size:.9rem;overflow-wrap:anywhere}
+#pairs small{display:block}
+#status{color:#ffbf91}
+[hidden]{display:none!important}
+@media(max-width:850px){main{grid-template-columns:1fr}}
+</style>
+<header><h1>Glasswater</h1><small>PHASEPAINT &nbsp; / &nbsp; INSIDE THE CROSSING</small></header>
+<main>
+<section>
+<canvas id="scene" width="160" height="96" tabindex="0" aria-label="Boat and egret at the gate. Click or use arrow keys to inspect a pixel."></canvas>
+<nav><button id="play">Play</button><button id="cross">Crossing</button><button id="echo">Reflection</button><button id="reset">Release all</button></nav>
+<div id="clocks"></div>
+<p>Choose a pixel or use the arrow keys on the painting. Pin one clock and play the rest. The lamp passes behind the bird, and both have a second life below the waterline.</p>
+<label>Inspect a local LFB1 or LFD1 painting <input hidden id="file" type="file"></label>
+<nav><button id="load">Open pack</button><button id="home">Restore Glasswater</button><button id="save">Save view</button><button id="restore">Open view</button><input id="state" type="file" hidden></nav>
+<p id="status" role="status"></p>
+</section>
+<aside>
+<div class="line"><canvas id="detail" width="119" height="119" aria-label="Seventeen pixel neighbourhood"></canvas><div><h2>At this pixel</h2><span class="position" id="position"></span></div></div>
+<output id="stack" aria-label="Visible and hidden layers"></output>
+<h2>What could appear?</h2>
+<p id="stats"></p>
+<div id="pairs"></div>
+<p>Each row gives a visible layer and the next layer underneath. Choose a row to visit an exact example. Fractions describe independently adjustable turns. A timed performance can visit them unevenly or skip some entirely.</p>
+</aside>
+</main>
+<script type="module">
+/*READER*/
+const assets=/*ASSETS*/
+const byId=id=>document.getElementById(id)
+const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+const wasm=unpack(assets.bytes[1])
+const canvas=byId('scene'),ctx=canvas.getContext('2d'),zoom=byId('detail').getContext('2d')
+let program,names,channels,x,y,running=false,timer,identity,original,stamp,sequence=0
+const status=t=>byId('status').textContent=t
+const nameOf=i=>i<0?'base colour':names[i]
+function common(a,b){
+ let u=a,v=b
+ while(v)[u,v]=[v,u%v]
+ return a/u*b
+}
+function stop(){running=false;clearTimeout(timer);byId('play').textContent='Play'}
+function redraw(){
+ const ratios=channels.map(c=>c.turn)
+ const pixels=program.drawPhases(ratios)
+ ctx.putImageData(new ImageData(pixels,program.width,program.height),0,0)
+ zoom.fillStyle='#141b29';zoom.fillRect(0,0,119,119);zoom.imageSmoothingEnabled=false
+ zoom.drawImage(canvas,x-8,y-8,17,17,0,0,119,119)
+ zoom.strokeStyle='#ffcb73';zoom.strokeRect(55.5,55.5,8,8)
+ const mask=program.stackAtPhases(ratios,x,y)
+ const stack=names.filter((_,i)=>mask&(1n<<BigInt(i))).reverse()
+ byId('stack').textContent=stack.join(' → ')||'base colour'
+ byId('position').textContent='x '+x+' · y '+y
+ for(const c of channels){
+   c.output.value=c.turn.join('/')
+   c.slider.value=Math.floor(c.turn[0]*c.count/c.turn[1])
+ }
+}
+function select(a,b){
+ x=a;y=b;redraw()
+ const summary=reveals(program,x,y)
+ byId('stats').textContent=summary.cells+' phase cells · '+summary.queries+' stack queries'
+ const list=byId('pairs')
+ list.replaceChildren()
+ for(const {visible,under,share,ratios} of summary.pairs){
+   const el=document.createElement('button'),detail=document.createElement('small')
+   el.textContent=nameOf(visible)+' → '+(visible<0?'nothing':nameOf(under))
+   detail.textContent=share.join('/')+' of independent turns'
+   el.append(detail)
+   el.onclick=()=>{stop();channels.forEach((c,i)=>c.turn=ratios[i]);redraw()}
+   list.append(el)
+ }
+}
+function start(){
+ stamp=performance.now()
+ for(const c of channels){
+   if(c.pin.checked)continue
+   const [n,d]=c.turn,period=c.seconds[0]*1000,units=common(d,period)
+   if(units>4294967295)return status('Use the scrubber to select a smaller denominator before playing.')
+   c.base=[n*(units/d),units]
+ }
+ running=true;byId('play').textContent='Pause'
+ function advance(){
+   const ms=Math.floor(performance.now()-stamp)
+   for(const c of channels)if(!c.pin.checked){
+     const [a,b]=c.base,[s,d]=c.seconds,period=s*1000
+     c.turn=[(a+(ms*d%period)*(b/period))%b,b]
+   }
+   redraw();timer=setTimeout(advance,1000/24)
+ }
+ advance()
+}
+function landmark(reflection){
+ stop()
+ channels.forEach((c,i)=>{c.turn=i===2?[0,4]:[9,36];c.pin.checked=false})
+ select(80,reflection?71:43)
+}
+function control(meta,index,p){
+ const count=Math.max(1,...p.layers.filter(l=>l.clock===index).map(l=>l.poses))
+ const row=document.createElement('div')
+ row.className='line clock'
+ row.innerHTML='<label><span></span><input type="range" min="0" step="1"><output></output></label><label><input type="checkbox">Pin</label>'
+ const [slider,pin]=row.querySelectorAll('input')
+ const output=row.querySelector('output')
+ row.querySelector('span').textContent=meta.id
+ slider.max=count-1
+ const channel={count,slider,pin,output,turn:[0,1],seconds:meta.seconds}
+ slider.oninput=()=>{stop();channel.turn=[Number(slider.value),count];pin.checked=true;redraw()}
+ pin.onchange=stop
+ return [row,channel]
+}
+async function load(file){
+ const request=++sequence
+ stop()
+ if(file&&file.size>34000000)throw Error('Pack is too large')
+ const bytes=file?await file.bytes():unpack(assets.bytes[0])
+ const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const chunks=[];let size=0
+ for await(const part of stream){
+   size+=part.length
+   if(size>33554432)throw Error('Expanded painting exceeds 32 MiB')
+   chunks.push(part)
+ }
+ const raw=new Uint8Array(await new Blob(chunks).arrayBuffer())
+ const p=await openProgram(wasm,raw)
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',p.copyProgram())),b=>b.toString(16).padStart(2,'0')).join('')
+ const controls=Array.from({length:p.clockCount},(_,i)=>control(file?{id:'Turn '+(i+1),seconds:[6,1]}:assets.drivers[i],i,p))
+ if(request!==sequence)return
+ stop();program=p;original=!file;identity=digest
+ names=file?p.layers.map((_,i)=>'Layer '+(i+1)):assets.names
+ channels=controls.map(v=>v[1])
+ byId('clocks').replaceChildren(...controls.map(v=>v[0]))
+ byId('echo').hidden=byId('cross').hidden=!original
+ canvas.width=p.width;canvas.height=p.height
+ byId('scene').setAttribute('aria-label',file?'Imported painting. Use arrow keys to inspect.':'Glasswater. Use arrow keys to inspect.')
+ byId('play').disabled=!channels.length
+ if(original)landmark(false)
+ else select(p.width>>1,p.height>>1)
+ status(file?'Imported pack. Layer names use file order and each preview turn lasts six seconds.':'')
+}
+function guard(fn){return async()=>{try{await fn()}catch(err){status(err.message)}}}
+byId('home').onclick=guard(()=>load())
+byId('load').onclick=()=>byId('file').click()
+byId('file').onchange=guard(async()=>{const f=byId('file').files[0];byId('file').value='';if(f)await load(f)})
+byId('play').onclick=()=>running?stop():start()
+byId('cross').onclick=()=>landmark(false)
+byId('echo').onclick=()=>landmark(true)
+byId('reset').onclick=()=>{stop();channels.forEach(c=>c.pin.checked=false)}
+canvas.onclick=e=>{
+ const b=canvas.getBoundingClientRect()
+ select(Math.min(canvas.width-1,Math.floor((e.clientX-b.left)*canvas.width/b.width)),Math.min(canvas.height-1,Math.floor((e.clientY-b.top)*canvas.height/b.height)))
+}
+canvas.onkeydown=e=>{
+ const move={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key]
+ if(!move)return
+ e.preventDefault();select(Math.max(0,Math.min(canvas.width-1,x+move[0])),Math.max(0,Math.min(canvas.height-1,y+move[1])))
+}
+byId('save').onclick=()=>{
+ stop()
+ const state={version:1,identity,x,y,turns:channels.map(c=>[...c.turn,c.pin.checked])}
+ const url=URL.createObjectURL(new Blob([JSON.stringify(state)],{type:'application/json'}))
+ const link=document.createElement('a');link.download='crossing.json';link.href=url;link.click();setTimeout(()=>URL.revokeObjectURL(url),20000)
+}
+byId('restore').onclick=()=>byId('state').click()
+byId('state').onchange=guard(async()=>{
+ const f=byId('state').files[0];byId('state').value=''
+ if(!f||f.size>8192)throw Error('Invalid view size')
+ const v=JSON.parse(await f.text())
+ const valid=(n,d)=>Number.isInteger(n)&&n>=0&&n<d
+ if(v?.version!==1||v.identity!==identity||!valid(v.x,canvas.width)||!valid(v.y,canvas.height)||
+ !Array.isArray(v.turns)||v.turns.length!==channels.length||v.turns.some(t=>!Array.isArray(t)||t.length!==3||!valid(t[0],t[1])||!valid(t[1],4294967296)||typeof t[2]!=='boolean'))throw Error('Invalid view for this painting')
+ stop();channels.forEach((c,i)=>{c.turn=v.turns[i].slice(0,2);c.pin.checked=v.turns[i][2]});select(v.x,v.y);status('')
+})
+document.addEventListener('visibilitychange',stop)
+guard(()=>load())()
+</script></html>

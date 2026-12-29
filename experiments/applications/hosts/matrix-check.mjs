@@ -104,7 +104,7 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   }else{
     if(!process.env.PLAYER)throw Error('Set PLAYER to native Blood with --phase-stream')
     const results=[]
-    for(const id of mode?[mode]:['north-mole','last-ferry','reed-light'])results.push(await inspect(id))
+    for(const id of mode?[mode]:['north-mole','last-ferry','reed-light','glasswater'])results.push(await inspect(id))
     console.log(JSON.stringify(results,null,2))
   }
 }

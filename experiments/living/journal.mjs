@@ -104,12 +104,9 @@ export function openJournal(sceneId, storage = undefined, rate = null, scope = '
       if (persistent) {
         try {
           const saved = target.getItem(key);
-          if (saved !== null) {
-            const latest = checkSnapshot(JSON.parse(saved), sceneId);
-            // Merge both this tab's memory and the latest stored value before
-            // writing; tabs that append sequentially retain each other's events.
-            base = replayJournal(snapshot, latest.deliveries, latest.throughTick);
-          }
+          // A missing record can mean another tab reset the journal.
+          // Its committed state supersedes this tab's stale preview.
+          base = saved === null ? empty() : checkSnapshot(JSON.parse(saved), sceneId);
         } catch {
           persistent = false;
           error = 'Storage unavailable. Event deliveries are for this tab.';
@@ -141,3 +138,72 @@ export function openJournal(sceneId, storage = undefined, rate = null, scope = '
 }
 
 export const JOURNAL_LIMIT = MAX_DELIVERIES;
+
+// Each append and reset reads the latest committed record in the same
+// transaction as its write. A reset stores an empty frontier so even stale
+// v1 localStorage data cannot come back after a reload.
+function transact(key, update) {
+  return new Promise((resolve,reject)=>{
+    const open=globalThis.indexedDB.open('phasepaint.events',1)
+    open.onupgradeneeded=()=>open.result.createObjectStore('records')
+    open.onerror=()=>reject(open.error)
+    open.onsuccess=()=>{
+      const db=open.result
+      try {
+        const tx=db.transaction('records','readwrite')
+        const store=tx.objectStore('records')
+        const read=store.get(key)
+        let result
+        tx.oncomplete=()=>resolve(result)
+        tx.onabort=()=>reject(tx.error)
+        read.onsuccess=()=>{
+          try {
+            result=update(read.result)
+            if(result.write)store.put(result.snapshot,key)
+          }catch{tx.abort()}
+        }
+      }catch(error){reject(error)}
+      finally{db.close()}
+    }
+  })
+}
+
+export function sharedJournal(sceneId, rate = null, scope = '') {
+  const local=openJournal(sceneId,null,rate,scope)
+  const key=journalKey(sceneId)+(rate===null?'':'.'+rate)+(scope?'.events.'+scope:'')
+  const empty=local.snapshot
+  let snapshot=empty, persistent=true, pending=Promise.resolve()
+  function enqueue(events,reset=false){
+    function run(){
+      const apply=base=>reset?{snapshot:empty,added:[]}:merge(base,events)
+      const commit=result=>{
+        snapshot=result.snapshot
+        return structuredClone(result.added)
+      }
+      const fallback=()=>{
+        persistent=false
+        return commit(apply(snapshot))
+      }
+      if(!persistent)return fallback()
+      return transact(key,saved=>{
+        const legacy=saved===undefined?globalThis.localStorage.getItem(key):null
+        const base=saved===undefined?(legacy===null?empty:JSON.parse(legacy)):saved
+        const result=apply(checkSnapshot(base,sceneId))
+        return {...result,write:reset||legacy!==null||result.added.length>0}
+      }).then(commit,fallback)
+    }
+    const result=pending.then(run)
+    pending=result.catch(()=>{})
+    return result
+  }
+  return {
+    ready:enqueue([]),
+    get persistent(){return persistent},
+    get error(){return persistent?'':local.error},
+    get count(){return snapshot.deliveries.length},
+    get throughTick(){return snapshot.throughTick},
+    get snapshot(){return structuredClone(snapshot)},
+    deliver(events){return enqueue(events.map(checkDelivery))},
+    reset(){return enqueue([],true)}
+  }
+}

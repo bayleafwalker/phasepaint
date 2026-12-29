@@ -4,6 +4,9 @@ import {phasesAt,exportProfile,activeAt,phaseIndex} from './phases.mjs'
 // independently. A portable scene carries no frame rate or default loop.
 export const hostHz=12
 const defaults=new Map([
+  ['glasswater/boat',[[9,1],[0,1]]],
+  ['glasswater/flight',[[3,1],[1,2]]],
+  ['glasswater/glint',[[4,3],[0,1]]],
   ['last-ferry/crossing',[[8,1],[0,1]]],
   ['last-ferry/current',[[5,3],[0,1]]],
   ['last-ferry/wind',[[3,1],[0,1]]],

@@ -158,3 +158,13 @@ Use `PP_PACK_DIR` with a local `demo.qfp.gz`. The [LFD1 transport](transport/) e
 * `--flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS]` takes absolute **milliseconds** and returns the whole authored extent at each time.
 
 For either stream, send exactly COUNT little-endian unsigned 64-bit integers followed by EOF. Use 1–65,536 values below 2^53. The player validates the entire schedule before writing headerless RGBA8 frames in request order. Repeats and backwards jumps are valid. These queries do not deliver events. Run `python3 blood-native/samples.py "$PLAYER"` for independent seeks and malformed schedules.
+
+### Inspect coverage at supplied phases
+
+With a Lifeblood program at `$PP_PACK_DIR/demo.qfp.gz`, run
+`phasepaint --stack-phases demo X Y N D ...`. Supply full painting coordinates
+and one fraction per clock in program order. The eight output bytes encode a
+little-endian unsigned mask. Bit zero denotes the first layer, the highest
+occupied bit owns the pixel, and zero means the fill alone is visible.
+Equal colours retain separate identities. The query leaves playback and
+event history untouched. See the [interactive inspector](../studio/reveal/).

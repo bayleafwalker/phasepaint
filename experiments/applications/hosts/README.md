@@ -2,7 +2,7 @@
 
 [Wallpaper](wallpaper.html) · [Clock dashboard](dashboard.html) · [Hold Last Ferry at the east turn](dashboard.html?scene=last-ferry&phase=crossing:1/4)
 
-Both surfaces play North Mole by default. Choose Last Ferry or Reed Light to change paintings. Set a named phase such as `crossing:1/4 wind:-1/3` and press **Hold**. The ferry and wind stop at those exact positions while the current continues. **Follow UTC** releases every hold. Pause freezes the surface. Resume, return from sleep and page restoration seek directly to the current wall time. The selection, explicit holds and link to the other surface update together. A failed switch keeps the last usable painting and offers retry. A newer selection cancels a pending load.
+Both surfaces play North Mole by default. Choose [Glasswater](dashboard.html?scene=glasswater&phase=boat:1/4%20flight:1/4), Last Ferry or Reed Light to change paintings. Set a named phase such as `crossing:1/4 wind:-1/3` and press **Hold**. The ferry and wind stop at those exact positions while the current continues. **Follow UTC** releases every hold. Pause freezes the surface. Resume, return from sleep and page restoration seek directly to the current wall time. The selection, explicit holds and link to the other surface update together. A failed switch keeps the last usable painting and offers retry. A newer selection cancels a pending load.
 
 The dashboard runs another Blood instance for its 32 × 32 LED simulation. Both instances use the held phases. A simulated clock offset affects the remaining clocks only. The surfaces exchange no messages. A static host serves the Wasm module, the editable collection, program bindings and one gzip LFB1 per selection. All reads and decompression are bounded. The reader verifies both source and compiled digests before using the named slots. Serve on HTTPS or localhost for Web Crypto.
 
@@ -81,8 +81,9 @@ The Wasm process evaluates each sample at its earliest integer UTC millisecond. 
 | North Mole | 2,880 | 658 | 3 | 3 |
 | Last Ferry | 17,280 | 685 | 65 | 65 |
 | Reed Light | 189,732 | 731 | 8 | 15 |
+| Glasswater | 5,184 | 741 | 43 | 43 |
 
-All 209,892 same-time samples and the three wrap images agreed. The loop is the least common multiple of each compiled clock's modulus divided by its greatest common divisor with its step. The [saved report](matrix-results.json) compares every possible starting sample against offsets zero through six, wrapping around the loop. Reversing the pair covers negative offsets. Counts are changed RGB pixels out of 1,024. The bound holds across repeats under the same phase profile. It excludes manual phase holds, brightness changes and gaps beyond six samples.
+All 215,076 same-time samples and the four wrap images agreed. The loop is the least common multiple of each compiled clock's modulus divided by its greatest common divisor with its step. The [saved report](matrix-results.json) compares every possible starting sample against offsets zero through six, wrapping around the loop. Reversing the pair covers negative offsets. Counts are changed RGB pixels out of 1,024. The bound holds across repeats under the same phase profile. It excludes manual phase holds, brightness changes and gaps beyond six samples.
 
 The second check models an hour with independent oscillator errors of −18 and +22 ppm. Both readers restart at each 15-minute boundary with new offsets of at most 5 ms relative to each other. Drift is truncated to whole milliseconds toward zero. At most 5 + 900 × 40 / 1000 = 41 ms of relative skew allows at most six samples at 144 Hz. We observed 40 ms maximum. Each scene gets 3,556 paired observations at 1,013 ms intervals within the four runs. Native Blood draws supplied phase pairs from the first simulated clock. Wasm seeks by the other clock. Each result must equal its exact full-loop reference. These are illustrative drift assumptions. The two readers share a workstation.
 
