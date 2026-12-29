@@ -12,7 +12,7 @@ At 384 stored times a 16-position key can start only every 24 ticks. The compile
 
 These are new runs with the existing sampled fitter, including the static fallback. The mixed source is four seconds of FFmpeg testsrc2 at 24 Hz, resampled to 384 ticks. Error is per-channel RGB RMSE at 172 × 72.
 
-| Source | Learned curves | Phases | RMSE | Ordinary QFP2 bytes | Shared ramp bytes |
+| Source | Learned curves | Phases | RMSE | Ordinary gzip bytes | Kind-6 gzip bytes |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Bar | 2 | 16 | 25.741 | 38,083 | 38,083 |
 | Bar | 2 | 96 | 10.759 | 38,468 | 53,974 |
@@ -23,7 +23,9 @@ These are new runs with the existing sampled fitter, including the static fallba
 | Mixed | 48 | 16 | 34.530 | 90,531 | 90,531 |
 | Mixed | 48 | 96 | 30.057 | 95,244 | 118,985 |
 
-**Use ordinary packs first.** More phase positions resolved the mixed moving edge when paired with 48 learned curves: RMSE fell from 34.530 at 16 phases to 30.057 at 96. The 48-curve, 384-phase candidate is outside this fitter's 16,384-start limit (18,432 candidates), so it was not measured. At 42 curves, 96 and 384 phases both scored 30.909; added phase resolution did not help that budget on this source. The mixed scene also benefited from a larger vocabulary of curves. Splitting into clock-offset groups disturbed address compression enough to outweigh ramp sharing here. The optional QFP2 kind 6 implements sharing in transport. Decoding expands each reference before Blood validates the resulting tables. It saves no runtime RAM. Older readers reject this block.
+**Use ordinary packs first.** More phase positions resolved the mixed moving edge when paired with 48 learned curves: RMSE fell from 34.530 at 16 phases to 30.057 at 96. The 48-curve, 384-phase candidate is outside this fitter's 16,384-start limit (18,432 candidates), so it was not measured. At 42 curves, 96 and 384 phases both scored 30.909; added phase resolution did not help that budget on this source. The mixed scene also benefited from a larger vocabulary of curves. Kind 6 reduces raw dictionary bytes, but its extra track framing and restructured delta streams accompany larger measured gzip files. The optional QFP2 kind 6 implements sharing in transport. Decoding expands each reference before Blood validates the resulting tables. It saves no runtime RAM. Older readers reject this block.
+
+The size comparison measures the complete gzip file and the decompressed QFP2 stream from the same fitted dictionary. On the mixed 48-curve, 96-phase case, kind 6 reduced the raw stream from 11,192,444 to 10,874,752 bytes by reducing dictionary payload from 391,680 to 73,728 bytes. It added five 8-byte references and split one track into six. Total offset-delta and address payload lengths stayed at 3,896,000 and 1,948,000 bytes, but their contents were split across those tracks. The gzip file grew from 95,244 to 118,985 bytes. The bar's 2-curve, 96-phase case shows the same direction: raw stream shrank 15,100 bytes while gzip grew 15,506 bytes. Thus dictionary sharing wins on raw stream bytes in these examples, but not on delivered gzip size. These checks do not establish that kind 6 always loses for other dictionaries or compressors.
 
 Ordered phase dithering is checked on a synthetic 4 × 4 tile at a constant quarter-bin offset. It balances the two neighbouring phase choices and reduces mean signed phase error from 0.0982 radians with nearest rounding to below 10⁻¹² radians. That isolates the quantizer's spatial bias; image-level RMSE and perceptual improvement have not been measured here.
 
@@ -76,6 +78,7 @@ export PLAYER="$(nix build --no-link --print-out-paths .#blood)/bin/phasepaint"
 export OPENBLAS_NUM_THREADS=1
 python3 experiments/signals/check_phase.py
 python3 experiments/signals/check_shared.py
+python3 experiments/directions/compare_sizes.py --player "$PLAYER"
 python3 experiments/signals/mixed.py
 python3 experiments/signals/check_adaptive.py --player "$PLAYER"
 python3 -m unittest discover -s experiments/directions
