@@ -17,7 +17,7 @@ div{overflow:auto}p{color:#bbd3cf}code{overflow-wrap:anywhere}small{color:#91bfb
 <label>Extra bytes per request <input type="number" id="extra" value="0" min="0" max="1000000" step="1"></label>
 <output id="choice" role="status"></output>
 <div><table><thead><tr><th>Layout</th><th>Body bytes</th><th>Requests</th><th>Estimated bytes</th></tr></thead><tbody id="rows"></tbody></table></div>
-<p>The estimate adds the allowance you entered to each request. The body counts include the page directory. They exclude player code, transfer encoding, latency and source artwork.</p>
+<p>Camera route comparisons include only completed layouts within the decoded byte budget. The estimate adds the allowance you entered to each request. The body counts include the page directory. They exclude player code, transfer encoding, latency and source artwork.</p>
 <h2>Follow the seeks</h2>
 <p>Additional body bytes per stop, keeping earlier groups in memory. Sample numbers run across the top.</p>
 <div><table id="stops"></table></div>
@@ -50,7 +50,7 @@ function row(table,cells){
   for(const item of cells)r.insertCell().textContent=item
   return r
 }
-const layout=p=>p.step+' poses per group'
+const layout=p=>p.step+(p.step===1?' pose':' poses')+' per group'
 row(ui('stops'),['Sample',...data.pages[0].windows.map(w=>w.sample)])
 for(const p of data.pages)row(ui('stops'),[layout(p),...p.windows.map(w=>fmt(w.bytes))])
 for(const p of data.pages)for(const test of p.limits||[]){
@@ -63,11 +63,13 @@ for(const p of data.pages)for(const test of p.limits||[]){
 }
 const tours=[]
 for(const p of data.pages)for(const test of p.routes||[]){
-  const label=layout(p)+' · '+fmt(test.cacheBytes)+' bytes'+(test.minimum?' · incomplete':'')
+  const label=layout(p)+(test.flow?' · flow '+test.flow.join('/'):'')+(test.lookahead?' · guided eviction':'')+' · '+fmt(test.cacheBytes)+' bytes'+(test.minimum?' · incomplete':'')
   ui('route').add(new Option(label,tours.length))
   tours.push(test)
 }
 if(tours.length){
+  for(const n of new Set(tours.map(t=>t.cacheBytes)))
+    ui('target').add(new Option('Camera route · '+fmt(n)+' decoded bytes',String(n)))
   ui('camera').hidden=false
   ui('compare').hidden=!data.update
   function report(){
@@ -94,11 +96,25 @@ function refresh(){
     ui('choice').textContent='Enter a whole number between 0 and 1,000,000.'
     return
   }
-  const options=[['Single pack',data.full,1]]
+  const budget=Number(ui('target').value)
+  const options=[]
+  if(!budget||data.decoded<=budget){
+    const visible=!budget||tours.some(t=>t.cacheBytes===budget&&(t.minimum||t.stops.some(s=>s.visible)))
+    options.push(['Single pack',visible?data.full:0,visible?1:0])
+  }
   for(const p of data.pages){
+    if(budget){
+      const route=p.routes.find(t=>t.cacheBytes===budget)
+      if(route&&!route.minimum)options.push([layout(p),route.totals.bytes,route.totals.requests])
+      continue
+    }
     const first=p.windows[0]
     const modes={open:[first.bytes,first.requests],tour:[p.viewed,p.requests],all:[p.complete,p.groups+1]}
     options.push([layout(p),...modes[ui('target').value]])
+  }
+  if(!options.length){
+    ui('choice').textContent='No tested layout completes the camera route at this budget.'
+    return
   }
   const costs=options.map(([,bytes,n])=>bytes+n*ui('extra').valueAsNumber)
   const min=Math.min(...costs),max=Math.max(...costs)
@@ -107,7 +123,7 @@ function refresh(){
     const r=row(ui('rows'),[name,fmt(bytes),n,fmt(costs[i])])
     if(costs[i]===min){r.className='best';wins.push(name)}
     r.cells[3].className='cost'
-    r.cells[3].style.setProperty('--share',100*costs[i]/max+'%')
+    r.cells[3].style.setProperty('--share',100*costs[i]/(max||1)+'%')
   })
   ui('choice').textContent=wins.join(' or ')+' · '+fmt(min)+' estimated bytes'
 }

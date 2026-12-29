@@ -10,17 +10,18 @@ function spans(program){
   const layers=program.layers.map(({clock,poses})=>{
     const ink=words[at],base=at+3
     at=words[base+poses]
-    return tick=>{
+    return (tick,phases)=>{
       let slot=base
       if(clock!==null){
         const [period,step,offset]=program.schedule[clock].map(BigInt)
-        slot+=Number(((tick*step+offset)%period)*BigInt(poses)/period)
+        const n=phases?BigInt(phases[clock][0]):(tick*step+offset)%period
+        slot+=Number(n*BigInt(poses)/period)
       }
       return {ink,runs:words.subarray(words[slot],words[slot+1])}
     }
   })
   assert.equal(at,words.length)
-  return tick=>layers.map(active=>active(tick))
+  return (tick,phases)=>layers.map(active=>active(tick,phases))
 }
 
 // Linear merge of two sorted span lists for the same layer index.
@@ -59,25 +60,25 @@ function crop(frame,pitch,[x,y,w,h],last){
 export function observe(full,base,route){
   const current=spans(full),old=base&&spans(base)
   let last
-  return route.map(({sample,rect,visible})=>{
+  return route.map(({sample,rect,visible,phases,basePhases})=>{
     const work={sourceWrites:0,drawSpans:0,upload:0}
     if(base)Object.assign(work,{changedSpans:0,editPixels:0,visibleEditPixels:0})
     if(!visible)return work
     const t=BigInt(sample)
-    const active=current(t)
+    const active=current(t,phases)
     work.sourceWrites=full.width*full.height
     for(const {runs} of active){
       work.drawSpans+=runs.length/2
       for(let i=0;i<runs.length;i+=2)work.sourceWrites+=runs[i+1]-runs[i]
     }
-    const pixels=new Uint32Array(full.draw(t).buffer)
+    const pixels=new Uint32Array((phases?full.drawPhases(phases):full.draw(t)).buffer)
     last=crop(pixels,full.width,rect,last)
     work.upload=last.upload
     if(base){
-      const initial=old(t)
+      const initial=old(t,basePhases)
       for(let i=0;i<Math.max(active.length,initial.length);i++)
         work.changedSpans+=changed(active[i],initial[i])
-      const before=new Uint32Array(base.draw(t).buffer)
+      const before=new Uint32Array((basePhases?base.drawPhases(basePhases):base.draw(t)).buffer)
       const [x,y,w,h]=rect
       for(let i=0;i<pixels.length;i++)if(before[i]!==pixels[i]){
         work.editPixels++
@@ -92,17 +93,24 @@ export function observe(full,base,route){
 const counters={bytes:'bytes',requests:'requestCount',repeated:'refetchBytes',
   decoded:'decodedBytes',repeatDecoded:'repeatDecodedBytes',evictions:'evictions'}
 
-export async function replay(wasm,path,pin,probe,full,route,work,cacheBytes){
+export async function replay(wasm,path,pin,probe,full,route,work,cacheBytes,lookahead,flow){
   const totals={assembled:0}
   for(const key of [...Object.keys(work[0]),...Object.keys(counters)])totals[key]=0
   const result={cacheBytes,totals,peak:0,stops:[]}
+  if(flow)result.flow=flow
+  if(lookahead)result.lookahead=true
   let reader,view
   for(const [index,stop] of route.entries()){
     const receipt={...work[index],assembled:0}
     for(const key of Object.keys(counters))receipt[key]=0
     if(stop.visible){
       const t=BigInt(stop.sample)
-      const options={ticks:[t]}
+      const options=flow?{phases:[stop.phases]}:{ticks:[t]}
+      if(lookahead){
+        const future=route.slice(index+1).filter(s=>s.visible)
+        if(flow)options.futurePhases=future.map(s=>s.phases)
+        else options.futureTicks=future.map(s=>BigInt(s.sample))
+      }
       const minimum=probe.requiredBytes({})
       const required=minimum>cacheBytes?minimum:probe.requiredBytes(options)
       if(required>cacheBytes){
@@ -118,8 +126,13 @@ export async function replay(wasm,path,pin,probe,full,route,work,cacheBytes){
       result.peak=Math.max(result.peak,page.programBytes)
       if(page!==view)receipt.assembled=page.programBytes
       view=page
-      assert.deepEqual(view.draw(t),full.draw(t))
-      assert.deepEqual(view.events(t),full.events(t))
+      if(flow){
+        assert.deepEqual(view.drawPhases(stop.phases),full.drawPhases(stop.phases))
+        assert.deepEqual(view.eventsAtPhases(stop.phases),full.eventsAtPhases(stop.phases))
+      }else{
+        assert.deepEqual(view.draw(t),full.draw(t))
+        assert.deepEqual(view.events(t),full.events(t))
+      }
       for(const [key,field] of Object.entries(counters))receipt[key]=reader[field]-totals[key]
     }
     for(const [key,value] of Object.entries(receipt))totals[key]+=value

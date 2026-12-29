@@ -151,3 +151,89 @@ the requested Canvas rectangles. Internal browser copies, GPU traffic,
 physical presentation timestamps, frame drops and power remain unmeasured.
 Visibility is scripted at each stop. The screenshot check waits for two
 animation callbacks before capture and makes no refresh-rate claim.
+
+## Evict for the next view
+
+The [Union and bank receipts](bank-receipts.json) compare two itineraries.
+For a known itinerary, pass `--lookahead` to protect soon-needed groups.
+The browser API accepts `prepare({ticks, futureTicks})` or
+`prepare({phases, futurePhases})`. Supply up to 128 visible future samples
+or phase vectors in visit order. Hints never cause prefetch or unpin a
+required group. Evict the most distant next use first, breaking ties by
+least recent use. Free scrubbing retains the original policy by default.
+Different group sizes mean the hint policy may miss the cheapest plan.
+
+On the crest route, moving from Guarded to Union took 42,748 patch bytes.
+143 changed spans produced 83 changed pixels across the observations,
+41 inside the crops. At a 1,400,000-byte decoded group budget the same
+Union painting gave these results.
+
+| Poses per group | Eviction | Requests | Body bytes | Repeat bytes | Inflated bytes | Rebuilt program bytes |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 4 | Least recent | 25 | 652,913 | 227,867 | 3,760,320 | 8,904,904 |
+| 4 | Guided | 24 | 627,338 | 202,292 | 3,611,976 | 8,912,216 |
+| 1 | Either | 17 | 160,395 | 0 | 822,008 | 2,787,520 |
+
+Guided eviction saved one fetch and slightly increased reassembly.
+One pose per group made a larger difference on these sparse seeks.
+Both guided layouts matched the same ten native screenshot references.
+Use the report's **Camera route** target to compare completed layouts
+within a decoded group budget, including any per-request allowance.
+
+### Inspect the shadowed bank
+
+The [bank route](bank-route.json) visits samples 1371–1379, returns to
+1375, holds it and examines seven by seven pixels centred at (151,139).
+Use `--flow 71 100` to reproduce the Blood clock driver of the
+[join review](../../experiments/signals/falls_join.md). This option
+applies to the camera route only. Each sample uses the first integer
+millisecond at or after its boundary. Both editions must be event-free.
+The unmodified sample clock misses the edit at 1375.
+
+With that driver, comparing native full frames at 1375 found a single
+Relight change at (150,139), from RGB #5b5e60 to #3e4141. Retime kept
+that frame and changed a pixel at each of 1377 and 1378. Against Union,
+the patches took 8,209 bytes for Relight and 8,135 for Retime. One pose
+per group took 291,850 and 291,859 body bytes respectively, each in
+38 requests. At 1,400,000 decoded bytes, four poses per group cut
+Relight to 15 requests but raised the body to 389,680 bytes.
+
+The final Feather treatment (directory `priority`) kept the Relight
+change and raised (151,138) from RGB #313637 to #4a4b4c. These were
+the only differences from Union at 1375. Both were visible in the
+seven by seven crop. Four visits to 1375 account for all eight pixel
+differences in this route. The patch took 9,307 bytes. One pose per
+group transferred 291,863 bytes in 38 requests, 13 bytes above Relight.
+Four poses per group took 389,689 bytes in 15 requests at the same
+1,400,000-byte decoded group budget.
+
+All three one-pose layouts matched all 14 visible native references in
+headless Chromium. Each submitted 553,156 bytes of Canvas rectangles,
+zero on the held view. Estimates exclude the shared runtime. These are
+scripted loopback seeks, with no display power or hardware timing result.
+
+Run from this directory. The report HTML must be a fresh destination.
+
+```sh
+runs=/projects/dev/_artifacts/phasepaint/crest-paths
+out=$(mktemp -d)
+for rev in union retime relight priority; do
+  base=union
+  route=bank-route.json
+  set -- --flow 71 100
+  if [ "$rev" = union ]; then
+    base=guarded
+    route=crest-route.json
+    set --
+  fi
+  pack="$runs/$rev/demo.qfp.gz"
+  python3 -B costs.py "$pack" --base "$runs/$base/demo.qfp.gz" \
+    --route "$route" --window 1 --step 1 --step 4 --step 12 \
+    --cache-bytes 1400000 --cache-bytes 3200000 --lookahead "$@" \
+    --html "$out/$rev.html" > "$out/$rev.json"
+  python3 -B check_present.py "$pack" "$out/$rev.json" --step 1
+done
+```
+
+Repeat Union without `--lookahead` for the default eviction baseline.
+Use `--step 4` on the presentation command for its other screenshot run.

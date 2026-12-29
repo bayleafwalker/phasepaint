@@ -16,6 +16,18 @@ const raw=gunzipSync(readFileSync(join(root,'target.gz')),{maxOutputLength:33554
 const full=await openProgram(wasm,raw)
 const base=plan.baseline?await openProgram(wasm,gunzipSync(readFileSync(join(root,'base.gz')),
   {maxOutputLength:33554432})):null
+if(plan.flow){
+  const source=readFileSync(new URL('../../studio/current/current.wasm',import.meta.url))
+  const {current_phase}= (await WebAssembly.instantiate(source)).instance.exports
+  const ratio=(program,ms)=>program.schedule.map(([period,step,offset],i)=>[
+    current_phase(ms,i,...plan.flow,program.hz,period,step,offset,0xffffffff)>>>0,period])
+  for(const stop of plan.route){
+    const hz=BigInt(full.hz)
+    const ms=(BigInt(stop.sample)*1000n+hz-1n)/hz
+    stop.phases=ratio(full,ms)
+    if(base)stop.basePhases=ratio(base,ms)
+  }
+}
 const work=plan.route&&observe(full,base,plan.route)
 globalThis.location=new URL('https://cost.invalid/')
 globalThis.fetch=async url=>{
@@ -30,7 +42,7 @@ for(const [step,pin] of plan.pages){
   const reader=await openPages(wasm,path,pin)
   const routes=[]
   if(plan.route)for(const cacheBytes of plan.budgets.length?plan.budgets:[32<<20])
-    routes.push(await replay(wasm,path,pin,reader,full,plan.route,work,cacheBytes))
+    routes.push(await replay(wasm,path,pin,reader,full,plan.route,work,cacheBytes,plan.lookahead,plan.flow))
   const limits=[]
   for(const cacheBytes of plan.budgets){
     const entry={cacheBytes}

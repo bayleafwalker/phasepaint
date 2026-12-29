@@ -1,0 +1,1858 @@
+{
+  "reports": {
+    "union-route": {
+      "sha256": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+      "full": 905927,
+      "update": {
+        "base": "2ba8040a2c05a9c276af93bbc68d2473704c3dc8679fc91661de7c01921bdb0d",
+        "bytes": 42748,
+        "via": "patch",
+        "patch": 42748
+      },
+      "hz": 12,
+      "route": "crest-route.json",
+      "runs": [
+        {
+          "step": 1,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 2787520,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 160395,
+            "requests": 17,
+            "repeated": 0,
+            "decoded": 822008,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 822008
+        },
+        {
+          "step": 1,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 2787520,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 160395,
+            "requests": 17,
+            "repeated": 0,
+            "decoded": 822008,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 822008
+        },
+        {
+          "step": 4,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 8904904,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 652913,
+            "requests": 25,
+            "repeated": 227867,
+            "decoded": 3760320,
+            "repeatDecoded": 1323904,
+            "evictions": 17
+          },
+          "peak": 1265208
+        },
+        {
+          "step": 4,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 7339072,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 425046,
+            "requests": 16,
+            "repeated": 0,
+            "decoded": 2436416,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2436416
+        },
+        {
+          "step": 12,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 660056,
+            "sourceWrites": 121772,
+            "drawSpans": 31350,
+            "upload": 230400,
+            "changedSpans": 15,
+            "editPixels": 10,
+            "visibleEditPixels": 10,
+            "bytes": 115318,
+            "requests": 2,
+            "repeated": 0,
+            "decoded": 660056,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 660056,
+          "minimum": 2000280,
+          "stoppedAt": "360",
+          "stage": "pose"
+        },
+        {
+          "step": 12,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 19921496,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 1016857,
+            "requests": 14,
+            "repeated": 299629,
+            "decoded": 5957504,
+            "repeatDecoded": 1760864,
+            "evictions": 7
+          },
+          "peak": 2882816
+        }
+      ],
+      "visibleEditPixels": [
+        10,
+        0,
+        2,
+        2,
+        3,
+        1,
+        8,
+        1,
+        2,
+        2,
+        10
+      ],
+      "editPixels": [
+        10,
+        0,
+        8,
+        9,
+        9,
+        6,
+        8,
+        6,
+        9,
+        8,
+        10
+      ]
+    },
+    "union-route--lookahead": {
+      "sha256": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+      "full": 905927,
+      "update": {
+        "base": "2ba8040a2c05a9c276af93bbc68d2473704c3dc8679fc91661de7c01921bdb0d",
+        "bytes": 42748,
+        "via": "patch",
+        "patch": 42748
+      },
+      "hz": 12,
+      "route": "crest-route.json",
+      "runs": [
+        {
+          "step": 1,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 2787520,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 160395,
+            "requests": 17,
+            "repeated": 0,
+            "decoded": 822008,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 822008,
+          "lookahead": true
+        },
+        {
+          "step": 1,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 2787520,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 160395,
+            "requests": 17,
+            "repeated": 0,
+            "decoded": 822008,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 822008,
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 8912216,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 627338,
+            "requests": 24,
+            "repeated": 202292,
+            "decoded": 3611976,
+            "repeatDecoded": 1175560,
+            "evictions": 16
+          },
+          "peak": 1268304,
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 7339072,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 425046,
+            "requests": 16,
+            "repeated": 0,
+            "decoded": 2436416,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2436416,
+          "lookahead": true
+        },
+        {
+          "step": 12,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 660056,
+            "sourceWrites": 121772,
+            "drawSpans": 31350,
+            "upload": 230400,
+            "changedSpans": 15,
+            "editPixels": 10,
+            "visibleEditPixels": 10,
+            "bytes": 115318,
+            "requests": 2,
+            "repeated": 0,
+            "decoded": 660056,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 660056,
+          "lookahead": true,
+          "minimum": 2000280,
+          "stoppedAt": "360",
+          "stage": "pose"
+        },
+        {
+          "step": 12,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 17043104,
+            "sourceWrites": 1219238,
+            "drawSpans": 314991,
+            "upload": 793220,
+            "changedSpans": 143,
+            "editPixels": 83,
+            "visibleEditPixels": 41,
+            "bytes": 942272,
+            "requests": 13,
+            "repeated": 225044,
+            "decoded": 5519456,
+            "repeatDecoded": 1322816,
+            "evictions": 6
+          },
+          "peak": 2882816,
+          "lookahead": true
+        }
+      ],
+      "visibleEditPixels": [
+        10,
+        0,
+        2,
+        2,
+        3,
+        1,
+        8,
+        1,
+        2,
+        2,
+        10
+      ],
+      "editPixels": [
+        10,
+        0,
+        8,
+        9,
+        9,
+        6,
+        8,
+        6,
+        9,
+        8,
+        10
+      ]
+    },
+    "retime-flow": {
+      "sha256": "8f16fa6e75d1aafbfa3760921ffc384c3d3c81729e1708fd97b2b2b76de6a642",
+      "full": 905933,
+      "update": {
+        "base": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+        "bytes": 8135,
+        "via": "patch",
+        "patch": 8135
+      },
+      "hz": 12,
+      "route": "bank-route.json",
+      "runs": [
+        {
+          "step": 1,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 8961336,
+            "sourceWrites": 1706548,
+            "drawSpans": 440344,
+            "upload": 553156,
+            "changedSpans": 8,
+            "editPixels": 2,
+            "visibleEditPixels": 2,
+            "bytes": 291859,
+            "requests": 38,
+            "repeated": 0,
+            "decoded": 1562288,
+            "repeatDecoded": 0,
+            "evictions": 5
+          },
+          "peak": 1380048,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 1,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 9182672,
+            "sourceWrites": 1706548,
+            "drawSpans": 440344,
+            "upload": 553156,
+            "changedSpans": 8,
+            "editPixels": 2,
+            "visibleEditPixels": 2,
+            "bytes": 291859,
+            "requests": 38,
+            "repeated": 0,
+            "decoded": 1562288,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 1562288,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 11707944,
+            "sourceWrites": 1706548,
+            "drawSpans": 440344,
+            "upload": 553156,
+            "changedSpans": 8,
+            "editPixels": 2,
+            "visibleEditPixels": 2,
+            "bytes": 389692,
+            "requests": 15,
+            "repeated": 25533,
+            "decoded": 2226568,
+            "repeatDecoded": 148408,
+            "evictions": 6
+          },
+          "peak": 1380976,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 12422144,
+            "sourceWrites": 1706548,
+            "drawSpans": 440344,
+            "upload": 553156,
+            "changedSpans": 8,
+            "editPixels": 2,
+            "visibleEditPixels": 2,
+            "bytes": 364159,
+            "requests": 14,
+            "repeated": 0,
+            "decoded": 2078160,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2078160,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 12,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 660056,
+            "sourceWrites": 121772,
+            "drawSpans": 31350,
+            "upload": 230400,
+            "changedSpans": 0,
+            "editPixels": 0,
+            "visibleEditPixels": 0,
+            "bytes": 115319,
+            "requests": 2,
+            "repeated": 0,
+            "decoded": 660056,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 660056,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true,
+          "minimum": 1978392,
+          "stoppedAt": "1371",
+          "stage": "pose"
+        },
+        {
+          "step": 12,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 7765208,
+            "sourceWrites": 1706548,
+            "drawSpans": 440344,
+            "upload": 553156,
+            "changedSpans": 8,
+            "editPixels": 2,
+            "visibleEditPixels": 2,
+            "bytes": 462576,
+            "requests": 7,
+            "repeated": 0,
+            "decoded": 2697608,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2697608,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        }
+      ],
+      "visibleEditPixels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "editPixels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    },
+    "relight-flow": {
+      "sha256": "4d7d5441b1ffd003fcb8cd637f8ad8b31e0cf5ddd815b6afe58febba63bcd858",
+      "full": 905931,
+      "update": {
+        "base": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+        "bytes": 8209,
+        "via": "patch",
+        "patch": 8209
+      },
+      "hz": 12,
+      "route": "bank-route.json",
+      "runs": [
+        {
+          "step": 1,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 8961248,
+            "sourceWrites": 1706548,
+            "drawSpans": 440348,
+            "upload": 553156,
+            "changedSpans": 16,
+            "editPixels": 4,
+            "visibleEditPixels": 4,
+            "bytes": 291850,
+            "requests": 38,
+            "repeated": 0,
+            "decoded": 1562272,
+            "repeatDecoded": 0,
+            "evictions": 5
+          },
+          "peak": 1380032,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 1,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 9182576,
+            "sourceWrites": 1706548,
+            "drawSpans": 440348,
+            "upload": 553156,
+            "changedSpans": 16,
+            "editPixels": 4,
+            "visibleEditPixels": 4,
+            "bytes": 291850,
+            "requests": 38,
+            "repeated": 0,
+            "decoded": 1562272,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 1562272,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 11707816,
+            "sourceWrites": 1706548,
+            "drawSpans": 440348,
+            "upload": 553156,
+            "changedSpans": 16,
+            "editPixels": 4,
+            "visibleEditPixels": 4,
+            "bytes": 389680,
+            "requests": 15,
+            "repeated": 25532,
+            "decoded": 2226536,
+            "repeatDecoded": 148400,
+            "evictions": 6
+          },
+          "peak": 1380984,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 12421936,
+            "sourceWrites": 1706548,
+            "drawSpans": 440348,
+            "upload": 553156,
+            "changedSpans": 16,
+            "editPixels": 4,
+            "visibleEditPixels": 4,
+            "bytes": 364148,
+            "requests": 14,
+            "repeated": 0,
+            "decoded": 2078136,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2078136,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 12,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 660056,
+            "sourceWrites": 121772,
+            "drawSpans": 31350,
+            "upload": 230400,
+            "changedSpans": 0,
+            "editPixels": 0,
+            "visibleEditPixels": 0,
+            "bytes": 115316,
+            "requests": 2,
+            "repeated": 0,
+            "decoded": 660056,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 660056,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true,
+          "minimum": 1978344,
+          "stoppedAt": "1371",
+          "stage": "pose"
+        },
+        {
+          "step": 12,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 7765080,
+            "sourceWrites": 1706548,
+            "drawSpans": 440348,
+            "upload": 553156,
+            "changedSpans": 16,
+            "editPixels": 4,
+            "visibleEditPixels": 4,
+            "bytes": 462560,
+            "requests": 7,
+            "repeated": 0,
+            "decoded": 2697560,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2697560,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        }
+      ],
+      "visibleEditPixels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0
+      ],
+      "editPixels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        1,
+        1,
+        0
+      ]
+    },
+    "priority-flow": {
+      "sha256": "d65dfb5c983075e544ecc73498696766ab7a1b7e2f3aea260346be7b937fce49",
+      "full": 905934,
+      "update": {
+        "base": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+        "bytes": 9307,
+        "via": "patch",
+        "patch": 9307
+      },
+      "hz": 12,
+      "route": "bank-route.json",
+      "runs": [
+        {
+          "step": 1,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 8961368,
+            "sourceWrites": 1706544,
+            "drawSpans": 440352,
+            "upload": 553156,
+            "changedSpans": 28,
+            "editPixels": 8,
+            "visibleEditPixels": 8,
+            "bytes": 291863,
+            "requests": 38,
+            "repeated": 0,
+            "decoded": 1562288,
+            "repeatDecoded": 0,
+            "evictions": 5
+          },
+          "peak": 1380048,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 1,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 9182696,
+            "sourceWrites": 1706544,
+            "drawSpans": 440352,
+            "upload": 553156,
+            "changedSpans": 28,
+            "editPixels": 8,
+            "visibleEditPixels": 8,
+            "bytes": 291863,
+            "requests": 38,
+            "repeated": 0,
+            "decoded": 1562288,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 1562288,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 11707944,
+            "sourceWrites": 1706544,
+            "drawSpans": 440352,
+            "upload": 553156,
+            "changedSpans": 28,
+            "editPixels": 8,
+            "visibleEditPixels": 8,
+            "bytes": 389689,
+            "requests": 15,
+            "repeated": 25532,
+            "decoded": 2226536,
+            "repeatDecoded": 148400,
+            "evictions": 6
+          },
+          "peak": 1381000,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 4,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 12422048,
+            "sourceWrites": 1706544,
+            "drawSpans": 440352,
+            "upload": 553156,
+            "changedSpans": 28,
+            "editPixels": 8,
+            "visibleEditPixels": 8,
+            "bytes": 364157,
+            "requests": 14,
+            "repeated": 0,
+            "decoded": 2078136,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2078136,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        },
+        {
+          "step": 12,
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 660072,
+            "sourceWrites": 121772,
+            "drawSpans": 31350,
+            "upload": 230400,
+            "changedSpans": 0,
+            "editPixels": 0,
+            "visibleEditPixels": 0,
+            "bytes": 115325,
+            "requests": 2,
+            "repeated": 0,
+            "decoded": 660072,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 660072,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true,
+          "minimum": 1978384,
+          "stoppedAt": "1371",
+          "stage": "pose"
+        },
+        {
+          "step": 12,
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 7765168,
+            "sourceWrites": 1706544,
+            "drawSpans": 440352,
+            "upload": 553156,
+            "changedSpans": 28,
+            "editPixels": 8,
+            "visibleEditPixels": 8,
+            "bytes": 462571,
+            "requests": 7,
+            "repeated": 0,
+            "decoded": 2697576,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2697576,
+          "flow": [
+            71,
+            100
+          ],
+          "lookahead": true
+        }
+      ],
+      "visibleEditPixels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2,
+        2,
+        0
+      ],
+      "editPixels": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        0,
+        2,
+        2,
+        2,
+        0
+      ]
+    }
+  },
+  "chromium": [
+    {
+      "version": "159.0.8154.107",
+      "gpu": false,
+      "step": 1,
+      "cacheBytes": 1400000,
+      "lookahead": true,
+      "sha256": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+      "counts": {
+        "bytes": 160395,
+        "requests": 17,
+        "decoded": 822008,
+        "repeated": 0,
+        "repeatDecoded": 0,
+        "evictions": 0
+      },
+      "submittedRGBA": 793220,
+      "stops": [
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        },
+        {
+          "sample": "180",
+          "calls": [],
+          "bytes": 0
+        },
+        {
+          "sample": "360",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "aed997a6ac5ad0016959201c463fa7a9d0cf504eff5e0e5a19ea007a1c8c71b2"
+        },
+        {
+          "sample": "720",
+          "calls": [
+            [
+              0,
+              0,
+              23,
+              45
+            ]
+          ],
+          "bytes": 4140,
+          "sha256": "afbf191d3a63e007182bcf6f38984d6fe484f81c1a2d47b6440a67e8dc2d1011"
+        },
+        {
+          "sample": "720",
+          "calls": [
+            [
+              0,
+              0,
+              23,
+              45
+            ]
+          ],
+          "bytes": 4140,
+          "sha256": "80a171f62e94ea6a163385d09355d21a99e973b34b84ce34fa760742fc04946d"
+        },
+        {
+          "sample": "1080",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "0402e7a06360e88c2f15e8c87c4086de5b9b6d21ec917c40bba65a2cd0b2428e"
+        },
+        {
+          "sample": "1440",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "524f30096e9772e80a4d6834def1495276a9344f61a7e98c6f92fb61b324f047"
+        },
+        {
+          "sample": "1080",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "0402e7a06360e88c2f15e8c87c4086de5b9b6d21ec917c40bba65a2cd0b2428e"
+        },
+        {
+          "sample": "720",
+          "calls": [
+            [
+              0,
+              0,
+              23,
+              45
+            ]
+          ],
+          "bytes": 4140,
+          "sha256": "afbf191d3a63e007182bcf6f38984d6fe484f81c1a2d47b6440a67e8dc2d1011"
+        },
+        {
+          "sample": "360",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "aed997a6ac5ad0016959201c463fa7a9d0cf504eff5e0e5a19ea007a1c8c71b2"
+        },
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        }
+      ]
+    },
+    {
+      "version": "159.0.8154.107",
+      "gpu": false,
+      "step": 4,
+      "cacheBytes": 1400000,
+      "lookahead": true,
+      "sha256": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+      "counts": {
+        "bytes": 627338,
+        "requests": 24,
+        "decoded": 3611976,
+        "repeated": 202292,
+        "repeatDecoded": 1175560,
+        "evictions": 16
+      },
+      "submittedRGBA": 793220,
+      "stops": [
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        },
+        {
+          "sample": "180",
+          "calls": [],
+          "bytes": 0
+        },
+        {
+          "sample": "360",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "aed997a6ac5ad0016959201c463fa7a9d0cf504eff5e0e5a19ea007a1c8c71b2"
+        },
+        {
+          "sample": "720",
+          "calls": [
+            [
+              0,
+              0,
+              23,
+              45
+            ]
+          ],
+          "bytes": 4140,
+          "sha256": "afbf191d3a63e007182bcf6f38984d6fe484f81c1a2d47b6440a67e8dc2d1011"
+        },
+        {
+          "sample": "720",
+          "calls": [
+            [
+              0,
+              0,
+              23,
+              45
+            ]
+          ],
+          "bytes": 4140,
+          "sha256": "80a171f62e94ea6a163385d09355d21a99e973b34b84ce34fa760742fc04946d"
+        },
+        {
+          "sample": "1080",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "0402e7a06360e88c2f15e8c87c4086de5b9b6d21ec917c40bba65a2cd0b2428e"
+        },
+        {
+          "sample": "1440",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "524f30096e9772e80a4d6834def1495276a9344f61a7e98c6f92fb61b324f047"
+        },
+        {
+          "sample": "1080",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "0402e7a06360e88c2f15e8c87c4086de5b9b6d21ec917c40bba65a2cd0b2428e"
+        },
+        {
+          "sample": "720",
+          "calls": [
+            [
+              0,
+              0,
+              23,
+              45
+            ]
+          ],
+          "bytes": 4140,
+          "sha256": "afbf191d3a63e007182bcf6f38984d6fe484f81c1a2d47b6440a67e8dc2d1011"
+        },
+        {
+          "sample": "360",
+          "calls": [
+            [
+              0,
+              0,
+              80,
+              70
+            ]
+          ],
+          "bytes": 22400,
+          "sha256": "aed997a6ac5ad0016959201c463fa7a9d0cf504eff5e0e5a19ea007a1c8c71b2"
+        },
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        }
+      ]
+    },
+    {
+      "version": "159.0.8154.107",
+      "gpu": false,
+      "step": 1,
+      "cacheBytes": 1400000,
+      "lookahead": true,
+      "flow": [
+        71,
+        100
+      ],
+      "sha256": "8f16fa6e75d1aafbfa3760921ffc384c3d3c81729e1708fd97b2b2b76de6a642",
+      "counts": {
+        "bytes": 291859,
+        "requests": 38,
+        "decoded": 1562288,
+        "repeated": 0,
+        "repeatDecoded": 0,
+        "evictions": 5
+      },
+      "submittedRGBA": 553156,
+      "stops": [
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        },
+        {
+          "sample": "1370",
+          "calls": [],
+          "bytes": 0
+        },
+        {
+          "sample": "1371",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "0b558f0b16823925bcd330af5f4d091803b35f8e132a955f9148fbc77f29cc95"
+        },
+        {
+          "sample": "1372",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "63745a7a52604c4e91c2fdccbdfdd54fe66b1641ef25daf369b8bb95f4af20cf"
+        },
+        {
+          "sample": "1373",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "64d69254036bf2036d46a65d8f2e430a7c72357b6f9590aff12408a8c93b0c55"
+        },
+        {
+          "sample": "1374",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "a72ac6807d748ac32a908a71cbc5d8488ec25742536e9907771579d9e5b8d690"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "d05352c4c65d6e379009769849289a2c3732743d75e2c0eb451fc2ecf050d19f"
+        },
+        {
+          "sample": "1376",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "c770c4ee564dd3f2f6d67cbd22e25cc47022f9a9d1ae1464cb6547ef53dfb0c1"
+        },
+        {
+          "sample": "1377",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "0ba8ed8adf957c6807abda3a5b5b4681804a0f7de681aec1ac553d2238018aaf"
+        },
+        {
+          "sample": "1378",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "bd95967bfa3a4f9beb22511af5836c51385ed2f05c51dc717f85779c3096817a"
+        },
+        {
+          "sample": "1379",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "e1e243f385a305bb12b8b6fec831246d176843e4117d913b7e1fec13c0e9b975"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "d05352c4c65d6e379009769849289a2c3732743d75e2c0eb451fc2ecf050d19f"
+        },
+        {
+          "sample": "1375",
+          "calls": [],
+          "bytes": 0,
+          "sha256": "d05352c4c65d6e379009769849289a2c3732743d75e2c0eb451fc2ecf050d19f"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              7,
+              7
+            ]
+          ],
+          "bytes": 196,
+          "sha256": "538917156b26923f035768f913ba32a9f3e00a2ade9b97c3eb1bb4726f490e37"
+        },
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        }
+      ]
+    },
+    {
+      "version": "159.0.8154.107",
+      "gpu": false,
+      "step": 1,
+      "cacheBytes": 1400000,
+      "lookahead": true,
+      "flow": [
+        71,
+        100
+      ],
+      "sha256": "4d7d5441b1ffd003fcb8cd637f8ad8b31e0cf5ddd815b6afe58febba63bcd858",
+      "counts": {
+        "bytes": 291850,
+        "requests": 38,
+        "decoded": 1562272,
+        "repeated": 0,
+        "repeatDecoded": 0,
+        "evictions": 5
+      },
+      "submittedRGBA": 553156,
+      "stops": [
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        },
+        {
+          "sample": "1370",
+          "calls": [],
+          "bytes": 0
+        },
+        {
+          "sample": "1371",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "0b558f0b16823925bcd330af5f4d091803b35f8e132a955f9148fbc77f29cc95"
+        },
+        {
+          "sample": "1372",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "63745a7a52604c4e91c2fdccbdfdd54fe66b1641ef25daf369b8bb95f4af20cf"
+        },
+        {
+          "sample": "1373",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "64d69254036bf2036d46a65d8f2e430a7c72357b6f9590aff12408a8c93b0c55"
+        },
+        {
+          "sample": "1374",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "a72ac6807d748ac32a908a71cbc5d8488ec25742536e9907771579d9e5b8d690"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "449517cded18fd1f931971f9bbd36dbe795d4f474eb7e46411e4919fc6f5dcbd"
+        },
+        {
+          "sample": "1376",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "c770c4ee564dd3f2f6d67cbd22e25cc47022f9a9d1ae1464cb6547ef53dfb0c1"
+        },
+        {
+          "sample": "1377",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "6d78d2cf2ea1267e19f133aa92997c4622f4de4c22984f20413093054ee21d69"
+        },
+        {
+          "sample": "1378",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "9390ae9b36d329b8ed40a5569d7c48ecf234438931c37233a18a99dcfa53207e"
+        },
+        {
+          "sample": "1379",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "e1e243f385a305bb12b8b6fec831246d176843e4117d913b7e1fec13c0e9b975"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "449517cded18fd1f931971f9bbd36dbe795d4f474eb7e46411e4919fc6f5dcbd"
+        },
+        {
+          "sample": "1375",
+          "calls": [],
+          "bytes": 0,
+          "sha256": "449517cded18fd1f931971f9bbd36dbe795d4f474eb7e46411e4919fc6f5dcbd"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              7,
+              7
+            ]
+          ],
+          "bytes": 196,
+          "sha256": "dcd92eb051fd5b0fa1b16a12fcfdf2ee535f35a2a2d9a023a278167b309347cc"
+        },
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        }
+      ]
+    },
+    {
+      "version": "159.0.8154.107",
+      "gpu": false,
+      "step": 1,
+      "cacheBytes": 1400000,
+      "lookahead": true,
+      "flow": [
+        71,
+        100
+      ],
+      "sha256": "d65dfb5c983075e544ecc73498696766ab7a1b7e2f3aea260346be7b937fce49",
+      "counts": {
+        "bytes": 291863,
+        "requests": 38,
+        "decoded": 1562288,
+        "repeated": 0,
+        "repeatDecoded": 0,
+        "evictions": 5
+      },
+      "submittedRGBA": 553156,
+      "stops": [
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        },
+        {
+          "sample": "1370",
+          "calls": [],
+          "bytes": 0
+        },
+        {
+          "sample": "1371",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "0b558f0b16823925bcd330af5f4d091803b35f8e132a955f9148fbc77f29cc95"
+        },
+        {
+          "sample": "1372",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "63745a7a52604c4e91c2fdccbdfdd54fe66b1641ef25daf369b8bb95f4af20cf"
+        },
+        {
+          "sample": "1373",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "64d69254036bf2036d46a65d8f2e430a7c72357b6f9590aff12408a8c93b0c55"
+        },
+        {
+          "sample": "1374",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "a72ac6807d748ac32a908a71cbc5d8488ec25742536e9907771579d9e5b8d690"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "423027ed429d1127727595bab66b17dd8a9a81d56a405b6adcc22408d9da9595"
+        },
+        {
+          "sample": "1376",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "c770c4ee564dd3f2f6d67cbd22e25cc47022f9a9d1ae1464cb6547ef53dfb0c1"
+        },
+        {
+          "sample": "1377",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "6d78d2cf2ea1267e19f133aa92997c4622f4de4c22984f20413093054ee21d69"
+        },
+        {
+          "sample": "1378",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "9390ae9b36d329b8ed40a5569d7c48ecf234438931c37233a18a99dcfa53207e"
+        },
+        {
+          "sample": "1379",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "e1e243f385a305bb12b8b6fec831246d176843e4117d913b7e1fec13c0e9b975"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              48,
+              48
+            ]
+          ],
+          "bytes": 9216,
+          "sha256": "423027ed429d1127727595bab66b17dd8a9a81d56a405b6adcc22408d9da9595"
+        },
+        {
+          "sample": "1375",
+          "calls": [],
+          "bytes": 0,
+          "sha256": "423027ed429d1127727595bab66b17dd8a9a81d56a405b6adcc22408d9da9595"
+        },
+        {
+          "sample": "1375",
+          "calls": [
+            [
+              0,
+              0,
+              7,
+              7
+            ]
+          ],
+          "bytes": 196,
+          "sha256": "9b381169b174d3ba19c4afc2c9437d30bbfa47de57d4a0644a0d74f97892969d"
+        },
+        {
+          "sample": "0",
+          "calls": [
+            [
+              0,
+              0,
+              320,
+              180
+            ]
+          ],
+          "bytes": 230400,
+          "sha256": "3ef9d4f738d2be4ed7588f005620a798a97d82e2975e0dd415d9186d13d52a6a"
+        }
+      ]
+    }
+  ]
+}

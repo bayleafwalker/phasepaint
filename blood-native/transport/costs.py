@@ -36,7 +36,7 @@ def itinerary(route, raw):
     return result
 
 
-def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budgets=(), route=None):
+def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budgets=(), route=None, lookahead=False, flow=None):
     target = read(path)
     raw = inflate(target)
     transform(raw, decode=raw[:4] == b'LFD1')
@@ -49,8 +49,14 @@ def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budge
             and all(type(step) is int and 1 <= step <= 384 for step in steps), 'Invalid group sizes')
     require(len(budgets) <= 8 and len(set(budgets)) == len(budgets) and
             all(type(n) is int and 0 < n <= 32 << 20 for n in budgets), 'Invalid cache budgets')
+    require(type(lookahead) is bool and (not lookahead or route is not None), 'Lookahead needs a route')
     if route is not None:
         route = itinerary(route, raw)
+    if flow is not None:
+        require(route and isinstance(flow,(list,tuple)) and len(flow)==2 and
+                all(type(n) is int for n in flow) and 0<=flow[0]<2**32 and 0<=flow[1]<=100
+                and all((int(s['sample'])*1000+hz-1)//hz<2**53 for s in route)
+                and raw[24:28]==bytes(4), 'Expected event-free route, u32 seed, 0..100 strength and safe milliseconds')
     if base:
         old = read(base)
         prior = inflate(old)
@@ -62,8 +68,11 @@ def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budge
         source.write_bytes(target)
         pages = [(s,publish_pages(source,root/str(s),s)) for s in steps]
         plan = dict(pages=pages,budgets=budgets, window=window, seeks=list(map(str,seeks)))
+        if flow:
+            require(not base or prior[24:28]==bytes(4), 'Expected event-free base')
+            plan['flow']=flow
         if route:
-            plan.update(route=route,baseline=bool(base))
+            plan.update(route=route,baseline=bool(base),lookahead=lookahead)
             if base:
                 (root/'base.gz').write_bytes(old)
         (root/'plan.json').write_text(json.dumps(plan))
@@ -102,11 +111,13 @@ if __name__ == '__main__':
     parser.add_argument('--seek',type=int,action='append')
     parser.add_argument('--cache-bytes', type=int, action='append', default=[])
     parser.add_argument('--recovery', type=Path)
+    parser.add_argument('--flow',type=int,nargs=2,metavar=('SEED','STRENGTH'),help='Drive camera stops with the Blood current clock')
+    parser.add_argument('--lookahead',action='store_true',help='Use visible route stops to guide eviction')
     parser.add_argument('--route', type=Path, help='JSON stops with sample, optional rect and visible')
     parser.add_argument('--html', type=Path)
     args=parser.parse_args()
     data = measure(args.painting,args.base,args.step or (4,12,24,48),args.window,args.seek,args.cache_bytes,
-                   json.loads(args.route.read_text()) if args.route else None)
+                   json.loads(args.route.read_text()) if args.route else None,args.lookahead,args.flow)
     if args.recovery:
         require(args.recovery.is_file(), 'Expected one recovery file')
         data['recovery'] = dict(bytes=args.recovery.stat().st_size)

@@ -61,3 +61,19 @@ assert.equal(reader.receipts.length,512)
 assert.equal(reader.bytes,received)
 assert.equal(reader.requestCount,calls)
 assert.equal(reader.residentBytes,budget)
+
+// A tour can revisit an old group before a more recent one. Look ahead
+// without fetching hinted pages or losing old views on a malformed hint.
+const tour=await open(budget)
+const initial=await tour.prepare({ticks:[1,2]})
+const prior=tour.requestCount
+for(const futureTicks of [null,[1n<<64n],Array(129).fill(1),[-1],[1.5]])
+  await assert.rejects(tour.prepare({ticks:[3],futureTicks}))
+assert.equal(tour.requestCount,prior)
+const hinted=await tour.prepare({ticks:[3],futureTicks:[1,4,2]})
+assert.equal(tour.requestCount,prior+1)
+assert(hinted.covers(1)&&hinted.covers(3)&&!hinted.covers(2)&&!hinted.covers(4))
+assert.deepEqual(hinted.draw(1),initial.draw(1))
+assert.equal(await tour.prepare({ticks:[1]}),hinted)
+assert.equal(tour.residentBytes,budget)
+assert.equal(tour.refetchBytes,0)

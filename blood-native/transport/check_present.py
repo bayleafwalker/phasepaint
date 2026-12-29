@@ -19,13 +19,23 @@ def exercise(pack, report, player, step, cache):
     row, = [r for r in report['pages'] if r['step']==step]
     route, = [r for r in row['routes'] if r['cacheBytes']==cache]
     require('minimum' not in route, 'Select a completed route')
+    _,width,height,hz=struct.unpack_from('<4I',inflate(data))
+    flow=route.get('flow')
     stops = itinerary([{k:s[k] for k in ('sample','rect','visible')} for s in route['stops']], inflate(data))
     env = dict(os.environ,PP_PACK_DIR=str(pack.resolve().parent),PP_EVENT_LOG='')
     for stop,receipt in zip(stops,route['stops']):
         if stop['visible']:
             x,y,w,h=stop['rect']
-            frame=subprocess.check_output([player,'--sample-stream','demo','1',*map(str,[x,y,w,h])],
-                env=env,input=struct.pack('<Q',int(stop['sample'])),timeout=30)
+            tick=int(stop['sample'])
+            if flow:
+                stop['phases']=receipt['phases']
+                whole=subprocess.check_output([player,'--flow-stream','demo','1',*map(str,flow)],
+                    env=env,input=struct.pack('<Q',(tick*1000+hz-1)//hz),timeout=30)
+                require(len(whole)==width*height*4,'Native flow length')
+                frame=b''.join(whole[4*(j*width+x):4*(j*width+x+w)] for j in range(y,y+h))
+            else:
+                frame=subprocess.check_output([player,'--sample-stream','demo','1',*map(str,[x,y,w,h])],
+                    env=env,input=struct.pack('<Q',tick),timeout=30)
             require(len(frame)==w*h*4,'Native crop length')
             stop['sha256']=digest(frame).hex()
         stop['upload']=receipt['upload']
@@ -33,7 +43,7 @@ def exercise(pack, report, player, step, cache):
         server.files=resources(pack,step,cache)
         server.files['/']=('text/html',b'<!doctype html><link rel="icon" href="data:,"><canvas></canvas>')
         manifest, = [k for k in server.files if k.endswith('/pages.json')]
-        plan=dict(stops=stops,manifest=manifest,pin=digest(server.files[manifest][1]).hex(),
+        plan=dict(stops=stops,flow=flow,lookahead=route.get("lookahead",False),manifest=manifest,pin=digest(server.files[manifest][1]).hex(),
                   cacheBytes=cache,step=step,totals=route['totals'],sha256=report['sha256'])
         threading.Thread(target=server.serve_forever,daemon=True).start()
         try:

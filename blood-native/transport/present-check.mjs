@@ -2,7 +2,7 @@ import {chromium} from 'playwright'
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
-const {manifest,pin,cacheBytes,step,totals,stops,sha256}=JSON.parse(readFileSync(0,'utf8'))
+const {manifest,pin,cacheBytes,step,totals,stops,lookahead,flow,sha256}=JSON.parse(readFileSync(0,'utf8'))
 const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--disable-gpu']})
 try{
   const page=await browser.newPage({viewport:{width:1800,height:800},deviceScaleFactor:1})
@@ -31,20 +31,22 @@ try{
     window.counts=()=>({bytes:reader?.bytes??0,requests:reader?.requestCount??0,
       decoded:reader?.decodedBytes??0,repeated:reader?.refetchBytes??0,
       repeatDecoded:reader?.repeatDecodedBytes??0,evictions:reader?.evictions??0})
-    window.paint=async({sample,rect,visible})=>{
+    window.paint=async({sample,rect,visible,future,phases})=>{
       canvas.hidden=!visible
       if(!visible)return []
       reader??=await openPages(wasm,manifest,pin,{cacheBytes})
       const t=BigInt(sample)
-      const view=await reader.prepare({ticks:[t]})
-      present(view.draw(t),view.width,view.height,rect)
+      const view=await reader.prepare(phases?{phases:[phases],futurePhases:future}:
+        {ticks:[t],futureTicks:future.map(BigInt)})
+      present(phases?view.drawPhases(phases):view.draw(t),view.width,view.height,rect)
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
       return calls.splice(0)
     }
   },{manifest,pin,cacheBytes})
   const canvas=page.locator('canvas')
   const observed=[]
-  for(const stop of stops){
+  for(const [index,stop] of stops.entries()){
+    stop.future=lookahead?stops.slice(index+1).filter(s=>s.visible).map(s=>s.phases??s.sample):[]
     const calls=await page.evaluate(s=>window.paint(s),stop)
     const bytes=calls.reduce((n,[,,w,h])=>n+4*w*h,0)
     assert.equal(bytes,stop.upload,'submitted RGBA rectangle')
@@ -67,6 +69,6 @@ try{
   }
   const counts=await page.evaluate(()=>window.counts())
   for(const [key,value] of Object.entries(counts))assert.equal(value,totals[key],key)
-  console.log(JSON.stringify({version:browser.version(),gpu:false,step,cacheBytes,sha256,counts,
+  console.log(JSON.stringify({version:browser.version(),gpu:false,step,cacheBytes,lookahead,flow,sha256,counts,
     submittedRGBA:observed.reduce((n,r)=>n+r.bytes,0),stops:observed},null,2))
 }finally{await browser.close()}

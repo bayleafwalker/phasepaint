@@ -168,6 +168,15 @@ export async function openPages(wasm,url,expected,{signal,cacheBytes=LIMIT}={}){
     stop?.throwIfAborted()
     const wanted=plan(options)
     require(size(wanted)<=cacheBytes,'Viewing window exceeds cache budget')
+    // Hints only affect eviction among unpinned pages. Validate them before
+    // superseding any in-flight request. Rank the next use in visible stops.
+    const {futureTicks=[],futurePhases=[]}=options
+    require(Array.isArray(futureTicks)&&Array.isArray(futurePhases)&&futureTicks.length+futurePhases.length<=128&&!(futureTicks.length&&futurePhases.length),'Invalid lookahead')
+    const reuse=futureTicks.length||futurePhases.length?new Map():null
+    for(let i=0;i<futureTicks.length;i++)
+      for(const id of needed(futureTicks[i]))if(!reuse.has(id))reuse.set(id,i)
+    for(let i=0;i<futurePhases.length;i++)
+      for(const id of needed(0,futurePhases[i]))if(!reuse.has(id))reuse.set(id,i)
     active?.abort()
     const pending=active=new AbortController()
     const abort=stop?AbortSignal.any([stop,pending.signal]):pending.signal
@@ -182,7 +191,11 @@ export async function openPages(wasm,url,expected,{signal,cacheBytes=LIMIT}={}){
     }
     if(!todo.length && current){stored=next;return current}
     let bytes=size(next.keys())+size(todo),dropped=0
-    for(const id of next.keys()){
+    // Stable sort leaves equally distant groups in least-recently-used order.
+    const victims=reuse&&bytes>cacheBytes
+      ?[...next.keys()].sort((a,b)=>(reuse.get(b)??128)-(reuse.get(a)??128))
+      :next.keys()
+    for(const id of victims){
       if(bytes<=cacheBytes)break
       if(wanted.has(id))continue
       bytes-=m.groups[id].rawBytes

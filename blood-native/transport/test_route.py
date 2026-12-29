@@ -88,6 +88,24 @@ class Tour(unittest.TestCase):
         self.assertEqual([x['minimum'] for x in row['routes']],[108,116])
         self.assertNotIn('editPixels',row['routes'][0]['totals'])
 
+    def test_flow_and_hints(self):
+        stops=[dict(sample=t) for t in (0,1,2,1)]
+        def replay(**opts):
+            return measure(self.new,self.old,[1],1,[],[116],route=stops,**opts)['pages'][0]['routes'][0]
+        direct=replay()
+        guided=replay(flow=[71,100],lookahead=True)
+        self.assertTrue(guided['lookahead'])
+        self.assertEqual(guided['flow'],[71,100])
+        self.assertEqual(guided['totals'],direct['totals'])
+        self.assertEqual(guided['stops'][1]['phases'],[[1,3]])
+        for flow in [[1],[0,101],[True,1],[2**32,0]]:
+            with self.assertRaises(ValueError):
+                replay(flow=flow)
+        with self.assertRaises(ValueError):
+            measure(self.new,route=[dict(sample=LIMIT)],flow=[71,100])
+        with self.assertRaises(ValueError):
+            measure(self.new,lookahead=True)
+
     def test_reject(self):
         for route in [[],[{}],[dict(sample=-1)],[dict(sample=True)],[dict(sample='01')],
                       [dict(sample=1,rect=[3,0,2,1])],[dict(sample=1,visible=0)],
