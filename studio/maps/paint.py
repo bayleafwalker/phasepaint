@@ -245,7 +245,7 @@ def load(folder):
     return rgb, maps, config
 
 
-def layers(rgb, maps, config, weather):
+def layers(rgb, maps, config, weather, *, isolate_locks=False):
     """Yield ink, clock and masks in far-to-near compositing order."""
     h, w = rgb.shape[:2]
     packed = rgb.astype(np.uint32) @ [1, 256, 65536]
@@ -256,6 +256,13 @@ def layers(rgb, maps, config, weather):
     for i, ink in enumerate(palette):
         if ink != fill:
             yield "ink-" + str(i), int(ink), None, [packed == ink]
+
+    if isolate_locks:
+        # Keep a locked pixel independent even when another surface shares its ink.
+        for i, ink in enumerate(palette):
+            locked = (maps["lock"] != 0) & (packed == ink)
+            if locked.any() and ((maps["lock"] == 0) & (packed == ink)).any():
+                yield "locked-" + str(i), int(ink), None, [locked]
 
     inks = {
         k: int.from_bytes(bytes.fromhex(v[1:]), "little")
@@ -410,11 +417,13 @@ def words(*values):
     return struct.pack("<" + "I" * len(values), *values)
 
 
-def compile_maps(rgb, maps, config, weather):
+def compile_maps(rgb, maps, config, weather, *, isolate_locks=False):
     check(weather in ("clear", "cloud", "rain", "snow"), "unknown weather")
     h, w = rgb.shape[:2]
     clocks = list(CLOCKS)
-    source_layers = iter(layers(rgb, maps, config, weather))
+    source_layers = iter(
+        layers(rgb, maps, config, weather, isolate_locks=isolate_locks)
+    )
     _, fill, _, _ = next(source_layers)
     out = bytearray(words(0x3142464C, w, h, HZ, len(clocks), 0, 0, fill | 0xFF000000))
     for key in clocks:

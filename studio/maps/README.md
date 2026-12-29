@@ -6,6 +6,14 @@ A flake can disappear behind a tree, reappear through a gap, or settle on a movi
 
 The offline tool turns a PNG into editable grayscale maps. It compiles those maps directly into [LFB1](../../blood-native/life/README.md#program-contract) ink spans. Native Blood and Wasm read the same file. Neither player needs Python, a model, a depth buffer or the authoring files.
 
+## Compare depth and carry weather into lighting
+
+**Compare depth before applying** accepts a proposal from the current horizon or an 8-bit grayscale PNG of matching dimensions. Higher values move toward the viewer. Start with **Changed occlusions** to isolate differences crossing the cloud and precipitation thresholds (64, 96, 188, 248). Gold moves forward, blue moves back and violet indicates protected paint. The thresholds indicate possible changes in visibility. Individual masks still determine coverage.
+
+Pick a connected colour or a box, then **Review**. The inspector shows the old and proposed values. **Every difference** also includes changes within a band. **Apply in scope** records the changes as one undoable correction, preserving existing depth edits and locked pixels. Compare further selections before discarding the proposal. Accepted pixels survive save and reopen. Proposals stay in memory until discarded or replaced. Review normals, shadows and ledges independently after a depth edit.
+
+Choose the weather and use **Export for Light desk**. Open the resulting `.maplight` in [Light desk](../light/). This transfers the chosen geometry, named inks, clock labels and lighting suggestions. Keep the project ZIP for future edits. Shared colours under a lock get a separate pinned layer. This can require additional ink slots within the 64-layer limit. Reduce the source palette on import if needed. Ordinary pack exports retain their existing layout.
+
 ## Edit locally in Map room
 
 Install the [studio dependencies](../requirements.txt). Run one of these commands from the repository root and visit the printed loopback address in a current Chromium browser. Keep the process running while editing. All files and compilation stay local.

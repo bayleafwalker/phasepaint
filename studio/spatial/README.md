@@ -1,6 +1,6 @@
 # Lean past the branch
 
-Move a camera through a [map painting](../maps/README.md), check what the movement uncovers and paint directly into the exposed background. Turn a lantern to show its other painted faces. Bake a fixed view or a directed take for the existing native and Wasm players.
+Move a camera through a [map painting](../maps/README.md), check what the movement uncovers and paint directly into the exposed background. Turn a lantern to show its other painted faces. Export a live camera, a fixed view or a directed take for the existing native and Wasm players.
 
 ![The branch moves across the windows at three camera positions. Close views show the lamp turning from amber to red.](views.png)
 
@@ -39,6 +39,30 @@ export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
 node studio/maps/check.mjs "$work/movie" 49
 PP_PACK_DIR="$work/movie" "$PLAYER"
 ```
+
+## Give the viewer the camera
+
+After restoring the example's rear plate, run these from the root. Open the resulting `index.html` directly in Chromium. It includes the painting and Blood WebAssembly player and makes no network requests.
+
+```sh
+python3 "$camera" live "$stage" "$work/lean" --weather snow --frames 12 --stride 4
+node studio/spatial/check-live.cjs "$work/lean"
+node studio/maps/check.mjs "$work/lean" 13
+```
+
+Press **Play**, drag horizontally to lean and tap the lantern to focus. The **Lean** slider controls the viewing position while **Time** scrubs a separate animation. **Centre** resets the view without changing time. With the canvas focused, use ←/→, +/−, Home and Space. Save a frame at any zoom. The viewer pauses on tab hide.
+
+The compiler samples each camera position with full occlusion, weather, turning faces and reflected light. It checks every exposed pixel. Each set of poses uses one weather choice. The default 48 frames at 12 Hz favour motion and allow seven viewpoints on this stage. The command above prioritises all 25 camera positions. Each of the 12 time poses advances the source by four samples, so gestures run four times faster. The loop restarts at sample zero even when some source clocks have longer periods. Inspect the seam before sharing. Zoom crops and enlarges the selected Blood frame with nearest sampling.
+
+Use `--views` to choose an odd number of positions including both endpoints and the centre. The automatic setting selects the largest odd count fitting the radius, 384 poses and 64 million viewport pixels. A live export needs at least three positions. Shorten the sequence for a large painting. The take's decoded byte and colour limits below apply before run factoring. Camera-only runs are shared across time where this saves space and fits the 64-layer budget. On this snow export the gzip file fell from 690,511 to 563,645 bytes.
+
+`camera.json` records the ordered offsets, time stride, source hashes and RGB digest for every pose. For camera slot C, sample T, N views and F frames, supply the two exact phases **[(T×N+C)/(F×N), C/N]**. Update them together. Native timed playback keeps the centre position. To read sample 6 at slot 11 on the example, use the same LFB1 on the native Blood player.
+
+```sh
+PP_PACK_DIR="$work/lean" "$PLAYER" --draw-phases demo 161 300 11 25 > "$work/frame.rgba"
+```
+
+The browser check uses Playwright (`CHROME` may point to a Chromium executable). It compares all 300 RGB results with the original stage, exercises pointer and keyboard control, and damages the embedded pack digest to verify failure handling. The native tests below check explicit poses and default playback across wrap.
 
 ## Bring a painting
 
@@ -85,7 +109,7 @@ A take is an array of 1–240 snapshots. Each plays for one 12 Hz sample. Omitte
 ]
 ```
 
-Without a track, `--frames` advances the sample from zero at the specified camera and weather. Each snapshot bakes visible face colours and occlusion into ordinary [LFB1](../../blood-native/life/README.md#program-contract) runs on one repeating clock. The player can seek and loop the take. Live camera changes and geometry editing stay in the studio. The output includes `first.png`, `demo.qfp.gz` and `take.json` with source hashes, input states, pack digest and frame RGB hashes. Keep the original stage for future directions.
+Without a track, `--frames` advances the sample from zero at the specified camera and weather. Each snapshot bakes visible face colours and occlusion into ordinary [LFB1](../../blood-native/life/README.md#program-contract) runs on one repeating clock. The player can seek and loop the take. Use the live export for viewer control. Edit the underlying geometry in the studio. The output includes `first.png`, `demo.qfp.gz` and `take.json` with source hashes, input states, pack digest and frame RGB hashes. Keep the original stage for future directions.
 
 Export checks the actual crops for missing paint. A narrower take can play while the full-range check still reports gaps. The encoder rejects more than 65 colours including fill, over 32 MiB decoded or more than 64 million viewport pixels across the take. It reserves an entire viewport per snapshot against the coverage limit. Shorten large takes or reduce the working palette explicitly. There is no implicit quantisation.
 

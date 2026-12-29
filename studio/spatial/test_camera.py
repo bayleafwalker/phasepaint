@@ -11,11 +11,11 @@ import numpy as np
 from PIL import Image
 
 if __package__:
-    from .camera import bake, export
+    from .camera import bake, export, live, split_layers
     from .example import example
     from .scene import Stage, init, paint, panels, shift
 else:
-    from camera import bake, export
+    from camera import bake, export, live, split_layers
     from example import example
     from scene import Stage, init, paint, panels, shift
 
@@ -199,6 +199,52 @@ class Camera(unittest.TestCase):
             self.assertTrue((frames[:, :, :, 3] == 255).all())
             self.assertEqual([paint.digest(f[:, :, :3].tobytes()) for f in frames],
                              report["rgb"] + report["rgb"][:1])
+
+    def test_live_bounds_and_gaps(self):
+        stage = self.branch()
+        out = self.root / "live"
+        with self.assertRaisesRegex(ValueError, "exposes"):
+            live(stage, out, 1, 3)
+        stage.fill()
+        for frames, views in [(1, 4), (0, 3), (129, 3), (24, 17), (1, 19)]:
+            with self.assertRaises(ValueError):
+                live(stage, out, frames, views)
+        self.assertFalse(out.exists())
+        live(stage, out, 1, 3)
+        with self.assertRaises(FileExistsError):
+            live(stage, out, 1, 3)
+
+    def test_stationary_runs_fit_layer_budget(self):
+        # Shared spans get their own layer if worthwhile and there is room.
+        common = paint.words(1, 3, 5, 6, 9, 20)
+        sequence = [common+paint.words(40+i, 41+i) for i in range(12)]
+        static, changing = split_layers({1: sequence}, 3)
+        self.assertEqual(static, (1, 1, [common]*3))
+        self.assertEqual(changing, (1, 0, [x[len(common):] for x in sequence]))
+        packed = list(split_layers({i: sequence for i in range(64)}, 3))
+        self.assertEqual(len(packed), 64)
+        self.assertTrue(all(c == 0 and p == sequence for _, c, p in packed))
+
+    @unittest.skipUnless(os.getenv("PLAYER"), "set PLAYER for native checks")
+    def test_live_native_seeks_and_default_clock(self):
+        stage = Stage(example(self.root / "dusk"))
+        stage.restore(self.root / "dusk/rear.png")
+        stage.fill()
+        out = self.root / "live"
+        live(stage, out, 12, 25, "snow", 4)
+        spec = json.loads((out / "camera.json").read_text())
+        self.assertEqual(spec["cameras"], list(range(-12, 13)))
+        env = dict(os.environ, PP_PACK_DIR=str(out))
+        def draw(mode, *args):
+            raw = subprocess.check_output([os.environ["PLAYER"], mode, "demo", *map(str, args)], env=env)
+            frames = np.frombuffer(raw, np.uint8).reshape(-1, stage.h, stage.w, 4)
+            self.assertTrue((frames[:, :, :, 3] == 255).all())
+            return [paint.digest(f[:, :, :3].tobytes()) for f in frames]
+        self.assertEqual(draw("--crop-stream", 13), spec["rgb"][12::25]+[spec["rgb"][12]])
+        for t, c in [(11, 24), (1, 0), (6, 11), (0, 12), (0, 13), (12, 0)]:
+            expected = spec["rgb"][t%12*25+c]
+            self.assertEqual(draw("--draw-phases", t*25+c, 300, c, 25), [expected])
+        self.assertNotEqual(draw("--draw-phases", 0, 300, 24, 25), [spec["rgb"][0]])
 
     @unittest.skipUnless(os.getenv("DISPLAY"), "set DISPLAY for Tk interaction")
     def test_editor(self):

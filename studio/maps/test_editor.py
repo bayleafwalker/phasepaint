@@ -1,3 +1,5 @@
+import gzip
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -21,6 +23,33 @@ class Editing(unittest.TestCase):
             path = self.root / f"{i}.png"
             Image.fromarray(data).save(path)
             self.frames.append(path)
+
+    def test_map_light(self):
+        state = editor.start(self.frames[:1], 16, 40, None)
+        z = np.zeros((32, 64), np.uint8)
+        z[5, 6] = 255
+        state["maps"]["lock"] = editor.encode(z)
+        for weather in editor.WEATHER:
+            state["weather"] = weather
+            blob = editor.lighting(state)
+            self.assertEqual(blob[:4], b"MPL1")
+            end = 8 + int.from_bytes(blob[4:8], "little")
+            header = json.loads(blob[8:end])
+            self.assertEqual(blob[end : end + 32].hex(), paint.digest(blob[8:end]))
+            raw = gzip.decompress(blob[end + 32 :])
+            self.assertEqual(header["digest"], paint.digest(raw))
+            self.assertEqual(header["weather"], weather)
+            self.assertEqual(
+                len(header["inks"]), int.from_bytes(raw[20:24], "little") + 1
+            )
+            self.assertEqual(header["clocks"], list(paint.CLOCKS))
+            self.assertEqual(header["inks"][0]["light"], 60)
+            self.assertEqual(header["inks"][1]["light"], 220)
+            self.assertTrue(header["inks"][2]["pinned"])
+        self.assertEqual(editor.lighting(editor.unpack(editor.archive(state))), blob)
+        state["recipe"]["source"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "source revision"):
+            editor.lighting(state)
 
     def test_motion(self):
         state = editor.start(self.frames, 16, 40, None)

@@ -3,6 +3,8 @@
 import argparse
 import base64
 import io
+import gzip
+import struct
 import json
 import re
 import tempfile
@@ -231,6 +233,56 @@ def build(state):
         return paint.compile_maps(*write(state, Path(tmp)), state["weather"])[0]
 
 
+def lighting(state):
+    """Bundle named materials with one validated weather geometry."""
+    with tempfile.TemporaryDirectory() as tmp:
+        rgb, maps, config = write(state, Path(tmp))
+    packed, index = paint.compile_maps(
+        rgb, maps, config, state["weather"], isolate_locks=True
+    )
+    raw = gzip.decompress(packed)
+    pixels = rgb.astype(np.uint32) @ [1, 256, 65536]
+    materials = []
+    at = 28
+    for i, name in enumerate(["base"] + [row["id"] for row in index]):
+        row = dict(
+            name=name, pinned=name.startswith("locked-"), depth=128, wet=0, light=255
+        )
+        if name == "base" or name.startswith("ink-"):
+            # Read the actual ordered layer colour, including the fill.
+            rgb24 = int.from_bytes(raw[at : at + 3], "little")
+            region = (pixels == rgb24) & (maps["lock"] == 0)
+            if not region.any():
+                row["pinned"] = True
+            else:
+                row["depth"] = round(float(maps["depth"][region].mean()))
+                row["wet"] = round(float(maps["rain"][region].mean()))
+                if "light" in maps:
+                    row["light"] = round(float(maps["light"][region].mean()))
+        materials.append(row)
+        if i:
+            at += index[i - 1]["bytes"]
+        else:
+            at = 32 + 12 * len(paint.CLOCKS)
+    header = json.dumps(
+        {
+            "source": state["recipe"]["source"],
+            "weather": state["weather"],
+            "clocks": list(paint.CLOCKS),
+            "inks": materials,
+            "digest": digest(raw),
+        },
+        separators=(",", ":"),
+    ).encode()
+    return (
+        b"MPL1"
+        + struct.pack("<I", len(header))
+        + header
+        + bytes.fromhex(digest(header))
+        + packed
+    )
+
+
 def archive(state):
     buf = io.BytesIO()
     with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(buf, "w") as out:
@@ -346,6 +398,10 @@ class Handler(BaseHTTPRequestHandler):
                     result = {"size": list(im.size), "data": encode(np.asarray(im))}
             elif self.path == "/suggest":
                 result = suggest(json.loads(body))
+            elif self.path == "/lighting":
+                return self.reply(
+                    lighting(json.loads(body)), "application/octet-stream"
+                )
             elif self.path in ("/archive", "/build"):
                 action = build if self.path == "/build" else archive
                 return self.reply(action(json.loads(body)), "application/octet-stream")

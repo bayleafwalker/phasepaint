@@ -8,6 +8,7 @@
     <h1>Phasepaint <span>Map room</span></h1>
     <button id="open">Open PNG or ZIP</button><input id="file" type="file" accept=".png,.zip" hidden />
     <button id="save">Save project</button><button id="export">Export pack</button>
+    <button id="lighting">Export for Light desk</button>
   </header>
   <p id="status" role="status">Reading maps…</p>
   <main>
@@ -21,6 +22,7 @@
             <option value="overlay">Mask overlay</option>
             <option value="solo">Mask alone</option>
             <option value="edges">Depth edges</option>
+            <option value="difference" disabled>Depth comparison</option>
             <option value="edits">Corrections</option>
             <option value="preview">Compiled</option>
           </select></label
@@ -88,6 +90,26 @@
         <label>Horizon <input type="number" id="horizon" min="1" /></label>
         <button id="regen">Regenerate</button>
       </div>
+      <details>
+        <summary>Compare depth before applying</summary>
+        <div class="row">
+          <button id="propose">From horizon</button>
+          <button id="alternative">From PNG</button>
+          <input id="depthFile" type="file" accept=".png" hidden />
+        </div>
+        <label>Scope
+          <select id="scope">
+            <option value="cross">Changed occlusions</option>
+            <option value="all">Every difference</option>
+          </select>
+        </label>
+        <small id="comparison">Choose a proposal. Corrections and locks stay protected.</small>
+        <div class="row">
+          <button id="compare" disabled>Review</button>
+          <button id="adopt" disabled>Apply in scope</button>
+          <button id="discard" disabled>Discard</button>
+        </div>
+      </details>
       <small>Regeneration skips corrections. With no selection it covers the whole map.</small>
       <hr />
       <label

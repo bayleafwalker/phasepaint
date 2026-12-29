@@ -1,4 +1,4 @@
-import {open,unpack,demo,project,validate,restore,resolve,swatch,pigment,bindings,weathers,lightAt} from './light.mjs'
+import {openPainting,demo,project,validate,restore,resolve,swatch,pigment,bindings,weathers,lightAt} from './light.mjs'
 import {surface,png,compress,rec2020} from './output.mjs'
 
 const $ = id => document.getElementById(id)
@@ -240,10 +240,10 @@ async function load(file) {
   const turn=++revision
   const name=$('scene').value
   const blob=file || await (await get('lifeblood/programs/'+name+'.qfp.gz')).blob()
-  const next=await open(await wasm,await unpack(blob))
+  const {pack:next,materials,source:map}=await openPainting(await wasm,blob)
   const fresh=project(next)
   const source=file?null:(await collection).entries.find(x=>x.scene.id===name).scene
-  const scene=file?fresh:demo(next,source.layers.map(x=>x.id))
+  const scene=file?(materials??fresh):demo(next,source.layers.map(x=>x.id))
   validate(next,scene)
   if (turn!==revision) return
   pause()
@@ -253,11 +253,14 @@ async function load(file) {
   undo.length=redo.length=0
   lastSample=null
   selected=file?1:Math.min(name==='north-mole'?36:3,scene.inks.length-1)
-  $('bank').value='clear'
+  $('bank').value=scene.weather
+  $('geometry').textContent=map ? 'Map room · '+map.source.slice(0,12)+' · '+map.weather+
+    ' geometry. Weather controls the light. Recompile in Map room to change particles.' : ''
   $('pixel').textContent='· pick a pixel'
   $('before').checked=false
   for (const id of ['day','cycle']) {
     options(id,bindings(pack))
+    if(map) map.clocks.forEach((clock,i)=>$(id).options[2+i].textContent=clock)
     if (!file && scene.inks[1].name!=='Layer 1') {
       source.clocks.slice(0,next.clocks.length).forEach((clock,i)=>$(id).options[2+i].textContent=clock.id)
     }

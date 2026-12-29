@@ -74,7 +74,7 @@ const profile = 'light/1-linear-display-p3-d65-203'
 export function project(pack) {
   return {profile, digest:pack.digest, minute:720, weather:'clear', strength:1, shimmer:0,
     sample:'0', exposure:0, shoulder:0,
-    curves:[{name:'Sky',clear:[[720,[1,1,1]]],rain:[[720,[.48,.61,.8]]],fog:[[720,[.74,.8,.85]]]}],
+    curves:[{name:'Sky',clear:[[720,[1,1,1]]],rain:[[720,[.48,.61,.8]]],fog:[[720,[.74,.8,.85]]],cloud:[[720,[.78,.84,.93]]],snow:[[720,[.83,.92,1.08]]]}],
     inks:pack.original.map((rgb,id) => ({
       id,name:id ? 'Layer '+id : 'Fill', base:toP3(rgb.map(v=>decode(v/255))),
       curve:0, delay:0, weather:'live', sky:1, wet:0, haze:0, emission:0, pin:false,
@@ -92,7 +92,7 @@ export function demo(pack,names) {
     [555,[1.24,1.43,1.69]],[810,[1.15,1.55,2.1]],[1080,[1,1,1]],
     [1150,[.59,.23,.55]],[1260,[.064,.115,.34]]]
   const bank = tint => clear.map(([t,rgb]) => [t,rgb.map((c,i) => c*tint[i])])
-  Object.assign(p.curves[0],{clear,rain:bank([.32,.54,.79]),fog:bank([.6,.72,.83])})
+  Object.assign(p.curves[0],{clear,rain:bank([.32,.54,.79]),fog:bank([.6,.72,.83]),cloud:bank([.77,.84,.91]),snow:bank([.83,.92,1.08])})
   if (mole) {
     // At night the disc reads as a moon. Retain the painted rim at every key.
     const disc=structuredClone(p.curves[0])
@@ -120,7 +120,7 @@ export function demo(pack,names) {
   return p
 }
 
-export const weathers = ['clear','rain','fog']
+export const weathers = ['clear','rain','fog','cloud','snow']
 export function bindings(pack) {
   return ['day','shimmer',...pack.clocks.map((_,i) => 'clock-'+i)]
 }
@@ -217,11 +217,62 @@ export function resolve(pack,p) {
 export function restore(pack,json) {
   try {
     if (typeof json!=='string' || new TextEncoder().encode(json).length>8*1024**2) throw Error('Lighting file exceeds 8 MiB')
-    const restored=validate(pack,JSON.parse(json))
+    const data=JSON.parse(json)
+    // Legacy profiles have three banks. Preserve every existing key.
+    if (Array.isArray(data?.curves) && data.curves.length<=65 && data.curves.every(c=>
+      c && typeof c==='object' && !('snow' in c) && !('cloud' in c))) {
+      for (const c of data.curves) {
+        c.snow=structuredClone(c.clear)
+        c.cloud=structuredClone(c.clear)
+      }
+    }
+    const restored=validate(pack,data)
     // Reject data too deeply nested for a subsequent undo or save.
     JSON.stringify(restored)
     return {project:restored,warning:''}
   } catch (e) {
     return {project:project(pack),warning:e.message+' — original SDR loaded'}
   }
+}
+
+// Map room stores a bounded material header followed by one ordinary gzip LFB1.
+// Only Blood interprets the span geometry and determines pixel ownership.
+export async function openPainting(wasm,blob) {
+  const magic = await blob.slice(0,4).text()
+  if(magic!=='MPL1') return {pack:await open(wasm,await unpack(blob))}
+  const prefix=await blob.slice(0,8).arrayBuffer()
+  check(prefix.byteLength===8,'Map room header')
+  const n=new DataView(prefix).getUint32(4,true)
+  check(n>0 && n<=16384 && blob.size>n+40,'Map room size')
+  const bytes=await blob.slice(8,8+n).arrayBuffer()
+  const digest=await crypto.subtle.digest('SHA-256',bytes)
+  check(hex(new Uint8Array(digest))===hex(new Uint8Array(await blob.slice(8+n,40+n).arrayBuffer())),
+    'Map room header checksum')
+  const source=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+  const pack=await open(wasm,await unpack(blob.slice(40+n)))
+  check(source?.digest===pack.digest && typeof source.source==='string' &&
+    /^[a-f0-9]{64}$/.test(source.source),'Map room geometry or source digest')
+  check(['clear','rain','snow','cloud'].includes(source.weather),'Map room weather')
+  check(JSON.stringify(source.clocks)===JSON.stringify(['cloud','motion','rain','snow','sway']) &&
+    source.clocks.length===pack.clocks.length,'Map room clocks')
+  const p=project(pack)
+  check(Array.isArray(source.inks) && source.inks.length===p.inks.length,'Map room layer count')
+  p.weather=source.weather
+  const clear=[[0,[.11,.16,.34]],[300,[.22,.29,.51]],[390,[1.22,.64,.41]],
+    [540,[1.04,.98,.91]],[720,[1,1,1]],[1000,[1.1,.98,.88]],
+    [1110,[1.28,.6,.35]],[1210,[.31,.24,.46]]]
+  const tint=rgb=>clear.map(([t,key])=>[t,key.map((x,i)=>x*rgb[i])])
+  Object.assign(p.curves[0],{clear,cloud:tint([.77,.84,.91]),snow:tint([.83,.92,1.08]),
+    rain:tint([.48,.61,.8]),fog:tint([.74,.8,.85])})
+  const seen=new Set()
+  source.inks.forEach((m,i)=>{
+    check(name(m?.name) && !seen.has(m.name) && typeof m.pinned==='boolean' &&
+      [m.depth,m.wet,m.light].every(x=>int(x,0,255)),'Map room ink '+i)
+    seen.add(m.name)
+    const base=i===0||m.name.startsWith('ink-')
+    Object.assign(p.inks[i],{name:m.name,pin:m.pinned,
+      delay:base?Math.round((255-m.light)*60/255):0,
+      haze:(255-m.depth)/510,wet:.2*m.wet/255})
+  })
+  return {pack,materials:validate(pack,p),source}
 }

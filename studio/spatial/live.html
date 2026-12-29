@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasepaint · Camera</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#ede4cf;background:#161625;font:15px/1.5 system-ui,sans-serif}
+main{width:min(100% - 32px,1120px,140vh);margin:2vh auto}
+header,footer,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,footer{justify-content:space-between}
+h1{font:normal clamp(22px,4vw,36px) Georgia,serif;margin:0} header{margin:12px 0}
+output,small{font:13px monospace;color:#e3c18e}
+canvas{display:block;width:100%;image-rendering:pixelated;cursor:crosshair;touch-action:none}
+fieldset{border:0;padding:16px 0;margin:0;min-width:0}
+label{display:flex;flex:1;align-items:center;gap:10px;min-width:190px}
+input{flex:1;min-width:48px;width:100%;accent-color:#ffc685}
+button{color:inherit;background:#302d49;border:1px solid #625775;border-radius:6px;padding:8px 14px;font:inherit}
+button:hover{background:#463f60}
+#play{background:#ffc685;color:#311f32;min-width:88px}
+footer{font-size:13px;color:#c2b9cb;border-top:1px solid #413952;padding-top:12px}
+:focus-visible{outline:2px solid #facc8e;outline-offset:3px}
+@media(max-width:720px){label{flex-basis:100%}main{margin:8px auto}}
+</style>
+<main>
+<header><h1>Phasepaint <span style="color:#e3c18e">/</span> Camera</h1><small id="status" role="status">Opening Blood program…</small></header>
+<canvas id="view" tabindex="0" aria-label="Painting. Left and right change viewpoint. Space toggles playback. Plus and minus zoom." aria-describedby="hint"></canvas>
+<fieldset disabled><div class="row">
+<button id="play">Play</button>
+<label>Time<input id="time" type="range" min="0" value="0"><output id="sample"></output></label>
+<label>Lean<input id="angle" type="range" min="0"><output id="camera"></output></label>
+<label>Zoom<input id="zoom" type="range" min="1" max="8" value="1"><output id="scale"></output></label>
+<button id="centre">Centre</button>
+</div></fieldset>
+<footer><span id="hint">Drag to lean. Tap a detail to focus. Use + or − to zoom.</span><button id="still">Save frame</button></footer>
+</main>
+<script type="module">
+/*PROGRAM*/
+const spec=/*SETTINGS*/
+const $=id=>document.getElementById(id)
+async function verified(data,hash){
+  const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
+  const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+  if(Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')!==hash)
+    throw Error('Embedded file damaged')
+  return bytes
+}
+async function start(){
+  const wasm=await verified('WASM_BASE64',spec.wasm)
+  const pack=await verified('PACK_BASE64',spec.pack)
+  const stream=new Blob([pack]).stream().pipeThrough(new DecompressionStream('gzip'))
+  const program=await openProgram(wasm,new Uint8Array(await new Response(stream).arrayBuffer()))
+  const {width:w,height:h,hz,frames,cameras}=spec, n=cameras.length, home=n>>1
+  if(program.width!==w||program.height!==h||program.clockCount!==2||program.hz!==hz||
+      frames*n>384||n<3||!(n%2)||cameras[home]!==0)throw Error('Camera profile mismatch')
+  const view=$('view'),plate=document.createElement('canvas')
+  view.width=plate.width=w
+  view.height=plate.height=h
+  const screen=view.getContext('2d',{alpha:false}), ctx=plate.getContext('2d')
+  screen.imageSmoothingEnabled=false
+  const time=$('time'),angle=$('angle'),zoom=$('zoom')
+  time.max=frames-1
+  angle.max=n-1
+  angle.value=home
+  let fx=w>>1,fy=h>>1,x=0,y=0,last=-1,drag=null,animation=null
+  const clamp=(a,b)=>Math.max(0,Math.min(a,b))
+  function draw(){
+    const t=+time.value,c=+angle.value,z=+zoom.value,index=t*n+c
+    if(last!==index){
+      const pixels=program.drawPhases([[index,n*frames],[c,n]])
+      ctx.putImageData(new ImageData(pixels,w,h),0,0)
+      last=index
+    }
+    const origin=(v,d)=>clamp(v-Math.floor(d/(2*z)),d-Math.ceil(d/z))
+    x=origin(fx,w);y=origin(fy,h)
+    screen.drawImage(plate,-x*z,-y*z,w*z,h*z)
+    $('camera').value=cameras[c]
+    $('scale').value=z+'×'
+    $('sample').value=t*spec.stride
+  }
+  function stop(){
+    cancelAnimationFrame(animation)
+    animation=null
+    $('play').textContent='Play'
+  }
+  function toggle(){
+    if(animation!==null)return stop()
+    if(frames===1)return
+    const origin=performance.now(),first=+time.value
+    function step(now){
+      const t=(first+Math.floor(Math.max(0,now-origin)*hz/1000))%frames
+      if(t!==+time.value){time.value=t;draw()}
+      animation=requestAnimationFrame(step)
+    }
+    $('play').textContent='Pause'
+    animation=requestAnimationFrame(step)
+  }
+  time.oninput=()=>{stop();draw()}
+  zoom.oninput=angle.oninput=draw
+  $('centre').onclick=()=>{fx=w>>1;fy=h>>1;angle.value=home;zoom.value=1;draw()}
+  $('play').onclick=toggle
+  document.onvisibilitychange=()=>{if(document.hidden)stop()}
+  view.onkeydown=e=>{
+    if(e.key==='ArrowLeft')angle.value=+angle.value-1
+    else if(e.key==='ArrowRight')angle.value=+angle.value+1
+    else if(e.key==='+'||e.key==='=')zoom.value=+zoom.value+1
+    else if(e.key==='-')zoom.value=+zoom.value-1
+    else if(e.key===' ')toggle()
+    else if(e.key==='Home')$('centre').click()
+    else return
+    e.preventDefault();draw()
+  }
+  view.onpointerdown=e=>{
+    if(!e.isPrimary||e.button!==0)return
+    view.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,c:+angle.value,moved:false}
+  }
+  view.onpointermove=e=>{
+    if(drag?.id!==e.pointerId)return
+    const dx=e.clientX-drag.x
+    if(Math.hypot(dx,e.clientY-drag.y)>4)drag.moved=true
+    if(!drag.moved)return
+    angle.value=drag.c+Math.round(dx*(n-1)/view.getBoundingClientRect().width)
+    draw()
+  }
+  view.onlostpointercapture=()=>{drag=null}
+  view.onpointerup=e=>{
+    if(drag?.id!==e.pointerId||drag.moved)return
+    const rect=view.getBoundingClientRect(),z=+zoom.value
+    fx=clamp(x+Math.floor((e.clientX-rect.left)*w/rect.width/z),w-1)
+    fy=clamp(y+Math.floor((e.clientY-rect.top)*h/rect.height/z),h-1)
+    if(z===1)zoom.value=3
+    draw()
+  }
+  $('still').onclick=()=>{
+    const a=document.createElement('a')
+    a.download='view-'+last+'.png';a.href=view.toDataURL();a.click()
+  }
+  draw()
+  document.querySelector('fieldset').disabled=false
+  time.disabled=$('play').disabled=frames===1
+  $('status').textContent='Blood · '+n+' views · '+spec.weather+' · '+hz+' Hz'
+}
+start().catch(e=>{$('status').textContent='Cannot open painting · '+e.message})
+</script>
+</html>

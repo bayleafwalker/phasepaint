@@ -39,7 +39,7 @@ test('rejected inputs never silently rebind ink, clock, profile or program',asyn
   await assert.rejects(open(wasm,data.slice(0,-4)),/LFB1/)
   for (const corrupt of [
     q=>q.digest=packs[1].pack.digest,q=>q.profile='new',q=>q.inks.reverse(),
-    q=>q.inks[0].cycle='clock-2',q=>q.inks[0].weather='snow',q=>q.inks[0].base=[0,null,0],
+    q=>q.inks[0].cycle='clock-2',q=>q.inks[0].weather='hail',q=>q.inks[0].base=[0,null,0],
     q=>q.curves[0].rain.push([300,[1,1,1]]),q=>q.strength=1.1,q=>q.sample='18446744073709551616',
     q=>q.inks[0].gains=[],q=>q.inks[0].offset=-1
   ]) {
@@ -153,4 +153,19 @@ test('night glints stay cooler and dimmer than the disc, with depth-selective fo
   assert.notDeepEqual(fog[11],fog[12])
   q.inks[11].pin=true
   assert.deepEqual(resolve(pack,q)[11].bytes,pack.original[11])
+})
+
+test('older lighting profiles preserve their existing grade and can acquire snow keys',()=>{
+  const legacy=structuredClone(p)
+  for(const c of legacy.curves){delete c.cloud;delete c.snow}
+  const {project:q,warning}=restore(pack,JSON.stringify(legacy))
+  assert.equal(warning,'')
+  assert.deepEqual(resolve(pack,q),resolve(pack,p))
+  q.curves[0].snow[0][1][0]=7
+  assert.notEqual(q.curves[0].cloud[0][1][0],7)
+  const updated=project(pack)
+  updated.weather='snow'
+  const snow=resolve(pack,updated)
+  updated.weather='cloud'
+  assert.notDeepEqual(resolve(pack,updated),snow)
 })

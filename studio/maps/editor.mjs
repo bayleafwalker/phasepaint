@@ -19,6 +19,7 @@ const help = {
   light: 'Local light response. Zero keeps windows clear of moving ground shadows.',
   shadow: 'Cloud shadow coverage on any depth. Light and normal modulate the result.',
 }
+let candidate, proposalName
 let state, maps, edits, w, h, original, base, front, frame, selected, anchor, stroke
 let x = 0,
   y = 0,
@@ -72,6 +73,7 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
 function load(data) {
+  candidate = null
   state = data
   ;[w, h] = data.config.size
   maps = convert(data.maps, decode)
@@ -220,6 +222,10 @@ function render() {
     mask = maps[k],
     marks = edits[k]
   const src = view === 'source' ? original : base
+  const comparing = view === 'difference' && candidate
+  let pending = 0, protectedCount = 0, crossings = 0
+  $('compare').disabled = $('discard').disabled = !candidate
+  $('view').querySelector('[value="difference"]').disabled = !candidate
   const dst = frame.data
   const compiled = view === 'preview' && program
   if (compiled) dst.set(program.draw(Number($('tick').value)))
@@ -237,6 +243,27 @@ function render() {
         r += (255 - r) * a
         g += (94 - g) * a
         b += (154 - b) * a
+      }
+      if (comparing) {
+        const d = maps.depth[i], z = candidate[i]
+        r = g = b = d * .55
+        if (d !== z) {
+          const crossing = crosses(d, z)
+          const held = edits.depth[i] || maps.lock[i]
+          if (!selected || selected[i]) {
+            if (held) protectedCount++
+            else if (crossing || $('scope').value === 'all') {
+              pending++
+              if (crossing) crossings++
+            }
+          }
+          if (held) {r = 172; g = 110; b = 231}
+          else if (crossing || $('scope').value === 'all') {
+            r = z > d ? 255 : 70
+            g = z > d ? 172 : 204
+            b = z > d ? 61 : 237
+          }
+        }
       }
       if (view === 'edges') {
         const d = maps.depth
@@ -285,10 +312,15 @@ function render() {
       }
     }
   inspect()
+  $('adopt').disabled = !pending
+  $('comparison').textContent = comparing
+    ? proposalName+' · '+pending+' changes · '+crossings+' occlusions · '+protectedCount+' protected'
+    : candidate ? 'Review to see the proposal on this selection.' : 'Choose a proposal. Corrections and locks stay protected.'
   $('help').textContent = help[k]
   $('legend').textContent = {
     overlay: 'Pink shows higher values. The selection stays bright.',
     edits: 'Pink marks corrections held through regeneration.',
+    difference: 'Gold moves nearer, blue farther. Violet marks protected pixels. Occlusions cross sky or particle depth thresholds.',
     edges:
       'Gold marks depth jumps or locks, mint other strong mask edges. Violet flags contrast without a depth jump for review.',
     preview: 'Delivered pixels at 12 samples per second. Detail follows the pointer.',
@@ -312,6 +344,7 @@ function inspect() {
     (owner ? 'Cutout at local x ' + local : 'Base') +
     ' · depth ' +
     d +
+    ($('view').value === 'difference' && candidate ? ' → '+candidate[i] : '') +
     (maps.lock[i]
       ? ' · locked'
       : ' · ' +
@@ -515,6 +548,59 @@ $('regen').onclick = () =>
     changed()
     message('Regenerated ' + k + ' · ' + count + ' pixels changed · corrections preserved.')
   })
+// The compiler admits clouds under 64 and precipitation under each z.
+function crosses(a,b) {
+  return [64,96,188,248].some(z => (a<z)!==(b<z))
+}
+function compare(plane,label) {
+  if (plane.length!==w*h) throw Error('Wrong depth proposal dimensions')
+  stop()
+  candidate=plane
+  proposalName=label
+  $('map').value='depth'
+  $('view').value='difference'
+  render()
+}
+$('scope').onchange=()=>{if(candidate)compare(candidate,proposalName)}
+$('compare').onclick=()=>compare(candidate,proposalName)
+$('propose').onclick=()=>run(async()=>{
+  const data=await (await request('suggest',payload())).json()
+  compare(decode(data.depth),'Horizon '+state.horizon)
+})
+$('alternative').onclick=()=>$('depthFile').click()
+$('depthFile').onchange=()=>run(async()=>{
+  const file=$('depthFile').files[0]
+  $('depthFile').value=''
+  if(!file)return
+  const {size,data}=await (await request('mask',file)).json()
+  if(size[0]!==w||size[1]!==h)throw Error('Depth must be '+w+' × '+h+'.')
+  compare(decode(data),file.name)
+})
+$('discard').onclick=()=>{
+  candidate=null
+  if($('view').value==='difference')$('view').value='edges'
+  render()
+}
+$('adopt').onclick=()=>{
+  if (!candidate || $('view').value!=='difference') return
+  record('depth')
+  let count=0
+  for(let i=0;i<w*h;i++){
+    const d=maps.depth[i], z=candidate[i]
+    if (d===z || (selected&&!selected[i]) || edits.depth[i] || maps.lock[i]) continue
+    if ($('scope').value==='cross' && !crosses(d,z)) continue
+    maps.depth[i]=z
+    edits.depth[i]=1
+    count++
+  }
+  changed()
+  message('Accepted '+count+' depth corrections. Review normal, shadow and settle before regenerating them.')
+}
+$('lighting').onclick=()=>run(async()=>{
+  const file=await (await request('lighting',payload())).blob()
+  download(file,state.weather+'.maplight')
+  message('Open '+state.weather+'.maplight in Light desk. Save the project separately to keep editable maps.')
+})
 $('import').onclick = () => $('mask').click()
 $('mask').onchange = () =>
   run(async () => {
