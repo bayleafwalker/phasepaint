@@ -116,3 +116,28 @@ unmeasured.
 The compiler samples the source pixel at (4x+2, 4y+2) in both the retained ground and every layer. It preserves empty poses, event records and original clock order. Sampling can omit details narrower than four pixels. The two inline editions take 2,439,350 and 2,384,259 bytes respectively for rain and fire, excluding posters and the shared runtime. The site checks full-frame pixel digests against native UHD samples 3598 and 0, on either side of the loop. Each edition keeps the source credit and licence of its corresponding painting.
 
 Use the [local device route](DEVICE.md) to record cold starts, slow scrolling, tab suspension and return traffic for both reading editions.
+
+## Retained surfaces
+
+For an immutable LFB1 program, use native `pp_patch` or Wasm `openProgram(wasm, data, ground, {patches:true})` and `patch(sample, optionalRatios)`. Keep one renderer per view. Read its borrowed RGBA surface before drawing again. Copy only marked cells to a retained destination. Each row has ceil(width / 8) unsigned 32-bit entries. Clip the last cells at the picture edges. The first call refreshes everything. Call `invalidate()` on Wasm after losing the destination, or copy the complete returned surface. Native callers can likewise copy the complete surface. A full draw invalidates patch history.
+
+Blood marks old and new spans, restores the old ink from the ground and replays the ordered stack. This protects overlapping layers, including stationary ink that becomes visible again. Cells bound copying. The stack still costs work on any pose change. Keep the opt-in path separate from the deployed Canvas player.
+
+Run from the root with D pointing to a print containing edition.pt, its nine LFB files and ground.rgba where applicable.
+
+```sh
+sh sdk/native/check.sh
+clang -std=c11 -O3 -Wall -Wextra -Werror sdk/tiles/patch-check.c sdk/native/out/libphasepaint.a -pthread -o /tmp/pp-damage
+/tmp/pp-damage "$D"
+node sdk/tiles/patch-check.mjs "$D"
+node --test experiments/living/lifeblood/patch.test.mjs
+```
+
+One local native run compared every pixel after copying only adjacent marked cells in each row, and separately checked the whole surface and event bits. Both prints matched all 3,600 transitions including the seam. The Wasm check matched 120 pairs per print across nine plates. The rectangle baseline comes from the [published full-minute count](https://kotona.app/notes/where-the-raindrop-lands/).
+
+| Print | Rectangle area | Cell area | Strips/frame | Full CPU ms | Patch CPU ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| After the Rain | 98.84% | 9.83% | 8,537 | 1.388 | 0.931 |
+| The Cobalt Hour | 31.26% | 11.69% | 861 | 5.356 | 5.399 |
+
+CPU time sums nine independent tiles including output copies and the initial draw. Comparisons are outside the timer. The fire shows no timing win. Thousands of separate Canvas uploads may overwhelm the copy savings. Measure a bounded batch or a single shared texture before choosing a browser strategy. Neither these timings nor the marked area measure display bandwidth or battery use.

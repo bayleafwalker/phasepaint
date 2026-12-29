@@ -36,7 +36,7 @@ function encode(ratios,clocks){
   return words
 }
 
-export async function openProgram(wasmBytes,decoded,ground){
+export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {instance}=await WebAssembly.instantiate(wasmBytes)
@@ -67,10 +67,17 @@ export async function openProgram(wasmBytes,decoded,ground){
   // larger than the frame, so keep the retained ground beyond both.
   const traceBlock=4096
   const scratchWords=Math.max(area,4*traceBlock)
-  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0))/16384))*65536
+  const columns=Math.ceil(width/8),rows=Math.ceil(height/8)
+  const cells=patches?columns*rows:0
+  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells)/16384))*65536
   const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
+  const dirty=under+(ground?area*4:0)
+  const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
+  const frame=new Uint32Array(e.memory.buffer,pixels,area)
   const rgba=new Uint8ClampedArray(area*4)
+  const output=new Uint32Array(rgba.buffer)
+  let retained=false
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
   const result=new BigUint64Array(e.memory.buffer,mask,1)
@@ -90,7 +97,32 @@ export async function openProgram(wasmBytes,decoded,ground){
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
     eventNames:Object.freeze(names),
+    // Owned by this view until its next draw. Callers must not edit either array.
+    patch(t,ratios){
+      if(!cells||!e.program_patch)throw Error('Open with patches enabled and a patch-capable player')
+      const at=sample(t)
+      if(ratios!==undefined)phases.set(encode(ratios,clocks))
+      const reset=retained?0:1
+      retained=false
+      if(!e.program_patch(base,words,table,129,pixels,area,under,ground?area:0,at,
+          inputs,ratios===undefined?0:phases.length,dirty,cells,reset))throw Error('Patch failed')
+      const blocks=maskView.slice()
+      if(reset)rgba.set(bytes)
+      else for(let j=0;j<cells;j++){
+        if(!blocks[j])continue
+        const x=(j%columns)*8,y=Math.floor(j/columns)*8
+        const right=Math.min(width,x+8),bottom=Math.min(height,y+8)
+        for(let v=y;v<bottom;v++){
+          const row=v*width
+          for(let u=x;u<right;u++)output[row+u]=frame[row+u]
+        }
+      }
+      retained=true
+      return {rgba,blocks,columns,rows}
+    },
+    invalidate(){retained=false},
     trace(x,y,start,count){
+      retained=false
       const first=sample(start)
       if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height)
         throw RangeError('Point outside painting')
@@ -108,6 +140,7 @@ export async function openProgram(wasmBytes,decoded,ground){
     },
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
+      retained=false
       if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,sample(t),inputs,0):e.program_draw(base,words,table,129,pixels,area,sample(t))))throw Error('Drawing failed')
       rgba.set(bytes)
       return rgba
@@ -116,6 +149,7 @@ export async function openProgram(wasmBytes,decoded,ground){
       return active(e.program_events(base,words,sample(t)))
     },
     drawPhases(ratios,inks){
+      retained=false
       phases.set(encode(ratios,clocks))
       if(inks!==undefined){
         if(!Array.isArray(inks)||inks.length!==palette.length)throw Error('Expected one opaque ink per palette entry')
@@ -130,6 +164,7 @@ export async function openProgram(wasmBytes,decoded,ground){
       }finally{if(inks)apply(palette)}
     },
     stackAtPhases(ratios,x,y){
+      retained=false
       if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height)
         throw RangeError('Point outside painting')
       phases.set(encode(ratios,clocks))

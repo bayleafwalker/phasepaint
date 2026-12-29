@@ -1,5 +1,14 @@
 # Phasepaint and Lifeblood · the year ahead
 
+## Where the raindrop lands
+
+Prioritise these before a larger virtual canvas. Keep the two UHD editions as contrasting controls throughout.
+
+1. Reduce redraw work from old and new ink coverage. Compare the [Blood cell path](sdk/tiles/README.md#retained-surfaces) with full frames and rectangles, including destination copies, upload calls and energy. Keep dense drawing available for the hearth.
+2. Deliver a coherent moving base before optional detail. Interrupt at every boundary, then reconnect at a different instant. A late traveller should arrive with the right lamp, shadow and reflection. Measure transfer and motion at five seconds on a cold phone.
+3. Match perceived quality on the same cut. Run the [ultrawide comparison](ULTRAWIDE.md) through hardware decode and measure the device. Publish early exits as well as an evening of cached playback.
+4. Give the fire an evening to burn down. Author fuel, exposed faces, embers, reflected light and sparks as linked controls. Seek directly from a fresh process, including backwards across collapsing logs. Aim for the existing twelve megabytes and account for every extra byte. Use the same relationships for extinguishing one rain lamp, holding the walkers and varying rainfall independently.
+
 Stage delivery around a complete moving base. The [ultrawide challenge](ULTRAWIDE.md) measures early exits, optional detail, energy and artistic preference alongside total bytes.
 
 Follow the [embedding milestones](LIVING-IMAGE.md#embedding-delivery) alongside the quarterly work. Start each feature with a saved request an unrelated host can reproduce. Carry the [lake house, inhabited town, Listening Room and editable harbour](LIVING-IMAGE.md#works-to-make) through authoring, distribution and independent reopening.

@@ -21,6 +21,7 @@ struct pp_renderer {
     const pp_scene *scene;
     uint64_t index[INDEX];
     uint32_t *ground;
+    int retained;
     uint32_t frame[];
 };
 
@@ -91,6 +92,7 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     if (!r) return PP_NOMEM;
     r->scene = s;
     r->ground = NULL;
+    r->retained = 0;
     memcpy(r->index,s->index,sizeof r->index);
     *out = r;
     return PP_OK;
@@ -98,6 +100,7 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
 
 pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
     if (!r) return PP_INVALID;
+    r->retained=0;
     return pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
 }
 
@@ -116,6 +119,7 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
     const uint32_t *d = s->data;
     size_t n = d[1]*d[2], w = q->output_width, h = q->output_height;
     if(!pp_target_fits(target,w,h))return PP_LIMIT;
+    r->retained=0;
     uint64_t events;
     if (q->phase_count) {
         uint32_t pairs[128];
@@ -135,6 +139,33 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
     }
     pp_transfer(r->frame,d[1],q,target);
     if (bits) *bits = events;
+    return PP_OK;
+}
+
+pp_result pp_patch(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t count,
+                   const uint32_t **surface,uint64_t *bits) {
+    if(!r || !valid(r->scene,q) || !cells || !surface)return PP_INVALID;
+    const pp_scene *s=r->scene;
+    const uint32_t *d=s->data;
+    size_t w=d[1],h=d[2],area=w*h;
+    if(q->world.x||q->world.y||q->world.width!=w||q->world.height!=h||
+       q->output_width!=w||q->output_height!=h||count!=((w+7)/8)*((h+7)/8))return PP_INVALID;
+    uint32_t pairs[128]={0};
+    for(size_t i=0;i<q->phase_count;i++){
+        pairs[2*i]=q->phases[i].numerator;
+        pairs[2*i+1]=q->phases[i].denominator;
+    }
+    int reset=!r->retained;
+    r->retained=0;
+    if(!program_patch(d,s->words,r->index,INDEX,r->frame,area,r->ground?r->ground:d,
+                      r->ground?area:0,q->sample,pairs,2*q->phase_count,cells,count,reset))
+        return PP_INTERNAL;
+    if(bits){
+        if(!q->phase_count)*bits=program_events(d,s->words,q->sample);
+        else if(!program_events_phases(d,s->words,pairs,2*q->phase_count,bits,1))return PP_INTERNAL;
+    }
+    r->retained=1;
+    *surface=r->frame;
     return PP_OK;
 }
 

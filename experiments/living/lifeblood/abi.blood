@@ -166,3 +166,70 @@ pub fn program_ink(mut pixels: [u32], width: u32, clear: u32, ink: u32, runs: [u
     }
     1
 }
+
+// Retained source-sized surface. Each mask entry covers eight by eight
+// pixels. Mark old AND new spans for every changing ink before replaying
+// the ordered stack. Unchanged layers can be exposed by a disappearing ink.
+priv fn patch_pose(data: [u32], slot: u64, mut blocks: [u32], mut pixels: [u32], ground: [u32], erase: bool) {
+    let w=data[1].to_u64()
+    let pitch=(w+7)/8
+    let at=data[slot].to_u64()
+    let end=data[slot+1].to_u64()
+    while at<end {
+        let a=data[at].to_u64()
+        let b=data[at+1].to_u64()
+        let y=a/WIDTH
+        let x=a%WIDTH
+        let row=(y/8)*pitch
+        for bx in (x/8)..((x+b-a+7)/8) { blocks[row+bx]=1 }
+        if erase {
+            let start=y*w+x
+            if ground.len()==0 {
+                for j in start..(start+b-a) { pixels[j]=data[7] }
+            } else {
+                for j in start..(start+b-a) { pixels[j]=ground[j] }
+            }
+        }
+        at+=2
+    }
+}
+
+// table and pixels belong to one previously indexed, immutable painting.
+// The first request, an invalidated surface or a new ground requires reset.
+@export("program_patch")
+pub fn program_patch(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u32], time: u64, inputs: [u32], mut blocks: [u32], reset: u32) -> u32 {
+    if data.len()<8 || table.len()<TABLE || reset>1 ||
+       pixels.len()!=data[1].to_u64()*data[2].to_u64() ||
+       (ground.len()!=0 && ground.len()!=pixels.len()) ||
+       (inputs.len()!=0 && !life_inputs_valid(data,inputs)) ||
+       blocks.len()!=((data[1].to_u64()+7)/8)*((data[2].to_u64()+7)/8) { return 0 }
+    for i in 0..blocks.len() { blocks[i]=reset }
+    if reset==1 {
+        if ground.len()==0 {
+            for i in 0..pixels.len() { pixels[i]=data[7] }
+        } else {
+            for i in 0..pixels.len() { pixels[i]=ground[i] }
+        }
+        let _=life_choose(data,mut table,time,inputs,false)
+    } else {
+        let changed=false
+        for layer in 0..data[5].to_u64() {
+            let at=table[layer]
+            let clock=data[at+1].to_u64()
+            if clock!=64 {
+                let (n,d)=life_turn(data,clock,time,inputs)
+                let pose=life_slot(n,d,data[at+2].to_u64())
+                let prev=table[64+layer]
+                if prev!=pose {
+                    patch_pose(data,at+3+prev,mut blocks,mut pixels,ground,true)
+                    patch_pose(data,at+3+pose,mut blocks,mut pixels,ground,false)
+                    table[64+layer]=pose
+                    changed=true
+                }
+            }
+        }
+        if !changed { return 1 }
+    }
+    life_strokes(mut pixels,data,table,data[1].to_u64())
+    1
+}

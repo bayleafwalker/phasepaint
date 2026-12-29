@@ -40,6 +40,12 @@ pp_result pp_set_ground(pp_renderer *, const pp_target *);
 /* Per-renderer calls must be serialized. A nonempty phase array replaces
    all clocks with canonical fractions. Surface and event bits are caller-owned. */
 pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits);
+/* Full-size incremental render. Supply ceil(width/8)*ceil(height/8)
+   u32 cells in row order. A set cell covers the clipped 8x8 block.
+   Surface is borrowed and read-only until the next render or destruction.
+   A full render or ground change invalidates history. */
+pp_result pp_patch(pp_renderer *, const pp_request *, uint32_t *cells, size_t count,
+                   const uint32_t **surface, uint64_t *event_bits);
 /* Earliest possible pose or event edge, in samples from now. Zero means
    held through UINT64_MAX, or awaiting the next external phase update. */
 pp_result pp_next_change(const pp_scene *, const pp_request *, uint64_t *delta);

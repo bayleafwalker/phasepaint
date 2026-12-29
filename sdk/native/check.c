@@ -76,6 +76,21 @@ int main(void) {
     q.sample=0;
     assert(pp_render(r[1],&q,&temp,&bits)==PP_OK && bits==1 && !memcmp(frame,next,SIZE));
     assert(pp_next_change(s,&q,&delta)==PP_OK && !delta);
+    uint32_t cells[W/8*H/8];
+    const uint32_t *surface=NULL;
+    assert(pp_patch(r[0],&q,cells,W/8*H/8-1,&surface,&bits)==PP_INVALID && !surface);
+    assert(pp_patch(r[0],&q,cells,W/8*H/8,&surface,&bits)==PP_OK && bits==1);
+    assert(!memcmp(frame,surface,SIZE));
+    for(unsigned i=0;i<W/8*H/8;i++)assert(cells[i]);
+    assert(pp_patch(r[0],&q,cells,W/8*H/8,&surface,&bits)==PP_OK);
+    for(unsigned i=0;i<W/8*H/8;i++)assert(!cells[i]);
+    for(unsigned i=0;i<2880;i++){
+        pp_request q2={i*43%2880,{0,0,W,H},W,H,NULL,0};
+        uint64_t a,b;
+        assert(pp_patch(r[0],&q2,cells,W/8*H/8,&surface,&a)==PP_OK);
+        assert(pp_render(r[1],&q2,&temp,&b)==PP_OK && a==b && !memcmp(surface,next,SIZE));
+    }
+    assert(pp_render(r[1],&q,&temp,&bits)==PP_OK);
     phases[0].denominator=0;
     assert(pp_render(r[0],&q,&temp,&bits)==PP_INVALID && bits==1 && !memcmp(frame,next,SIZE));
     q=(pp_request){288,{2,3,11,7},5,3,NULL,0};

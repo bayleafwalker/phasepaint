@@ -1,5 +1,11 @@
 # Put a living painting on a website as easily as a photograph
 
+## Recorded scenery and recorded behaviour
+
+Repeat the trial on the forest and hearth at 3840 × 2160. Retain the full ground and exact edition identity. Generate silent H.264, VP9 and AV1 from identical samples, record colour conversion and sweep quality settings over the entire minute. Compare matched playback sizes, rates, loop seams and early exits. Show blinded pairs including leaf edges, wet highlights, log occlusion and fleeting sparks. Record preference and indistinguishable pairs alongside pixel and perceptual scores. Label unmatched settings separately.
+
+On desktop, integrated graphics and a physical phone, confirm the active decoder and measure paused and playing power in paired runs at fixed brightness and refresh. Record total device energy separately from GPU board readings. Compare cached loops with cached loops. Treat an evolving evening as a separate task. Capture request bytes at 5, 15, 30 and 60 seconds, first motion, memory, presented frames, missed deadlines and work while hidden. The [published repeat](https://kotona.app/notes/where-the-raindrop-lands/) supplies size controls only.
+
 [The living image](LIVING-IMAGE.md) · [SDK](sdk/) · [Static gallery](web/exhibit/) · [Hosting measurements](MEDIA.md)
 
 A publisher should be able to copy an artwork and poster into a static directory, reference a shared player and leave. The browser supplies the display and the artist supplies the choices. Keep codec ladders, an application backend, third-party accounts and per-viewer infrastructure optional.
