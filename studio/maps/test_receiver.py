@@ -63,6 +63,27 @@ class Receiver(unittest.TestCase):
         del s["config"]["mirror"], s["edits"]["pool"], s["maps"]["pool"]
         self.assertEqual(baseline, editor.build(s))
 
+    def test_shoreline_roundtrip(self):
+        state = self.state
+        original = editor.build(state)
+        state["config"]["shore"] = True
+        state["maps"]["shore"] = editor.encode(np.full((32,64),128,"B"))
+        state["edits"]["shore"] = editor.encode(np.zeros((32,64),"B"))
+        self.assertEqual(original, editor.build(state))
+        slope = np.tile(np.arange(64,dtype="B")+96,(32,1))
+        state["maps"]["shore"] = editor.encode(slope)
+        restored = editor.unpack(editor.archive(state))
+        self.assertEqual(editor.build(restored),editor.build(state))
+        self.assertNotEqual(editor.build(restored),original)
+        self.assertTrue((editor.decode(editor.suggest(restored)["shore"])==128).all())
+        state["config"]["shore"] = 1
+        with self.assertRaisesRegex(ValueError,"invalid shoreline"):
+            editor.build(state)
+        state["config"]["shore"] = True
+        del state["maps"]["shore"]
+        with self.assertRaisesRegex(ValueError,"missing or unknown maps"):
+            editor.build(state)
+
     def test_reject(self):
         for v in (-1, 32, 1.5, True, None):
             s = copy.deepcopy(self.state)
@@ -75,7 +96,21 @@ class Receiver(unittest.TestCase):
 
     @unittest.skipUnless(os.getenv("PLAYER"), "set PLAYER to exercise native Blood")
     def test_frames(self):
+        self.check_frames(None)
+        offsets = np.zeros((32,64),np.int16)
+        offsets[:, :24] = -2
+        offsets[:, 26:28] = 2
+        offsets[:, 29] = -128
+        offsets[:, 30:] = 127
+        offsets[24, 25] = 1
+        self.check_frames(offsets)
+
+    def check_frames(self, offsets):
         s = self.state
+        if offsets is not None:
+            s["config"]["shore"] = True
+            s["maps"]["shore"] = editor.encode((offsets+128).astype("B"))
+            s["edits"]["shore"] = editor.encode((offsets!=0).astype("B"))
         q = np.zeros((12, 5, 2), "<u4")
         q[:, :, 1] = 12
         q[:, 4, 0] = np.arange(12)
@@ -106,9 +141,11 @@ class Receiver(unittest.TestCase):
                         np.testing.assert_array_equal(cap, frames[0, 8, x - dx, :3])
                         expected[i, 8, x, :3] = cap
                     if x != 22:
-                        for y in range(8, 11):
-                            if (y, x) != (8, 28):
-                                expected[i, 31 - y, x, :3] = (
+                        for target in range(32):
+                            line = 16 if offsets is None else 16 + int(offsets[target, x])
+                            y = 2 * line - target - 1
+                            if target >= line and 8 <= y <= 10 and (target, x) != (23, 28):
+                                expected[i, target, x, :3] = (
                                     55 * expected[i, y, x, :3].astype(int)
                                     + 15 * np.array([141, 212, 205])
                                     + 50

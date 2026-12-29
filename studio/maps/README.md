@@ -101,9 +101,37 @@ Open a project with a foreground and set **Waterline** to the first reflected ro
 
 With the waterline enabled, **rain** splits each moving ink into dry and wet portions at the current position. **Snow** averages exposure along all twelve poses before applying **cap** in cutout coordinates. A sheltered twig stays bare and a deposit moves with the wood. Set **pool** to black everywhere to keep these responses without a reflection. Setting Waterline to 0 restores the previous cutout behaviour, including its original unsheltered cap.
 
-The compiler reflects the visible side of the waterline after sampling shelter. It draws that image behind the actual branch. The reflection starts with 55% of the surface ink plus 15% of the motion ink. Wet wood starts with 69% of the dry ink plus 16% of the rain ink. **Export for Light desk** keeps each reflection linked to its source. Ordinary Blood playback uses the same sway clock and span reader as the branch. This flat horizontal projection clips at the frame and has no perspective or refraction. Rain can cost up to four layers per cutout colour including the two reflected parts. Empty parts are omitted.
+The compiler reflects the visible side of the waterline after sampling shelter. It draws that image behind the actual branch. The reflection starts with 55% of the surface ink plus 15% of the motion ink. Wet wood starts with 69% of the dry ink plus 16% of the rain ink. **Export for Light desk** keeps each reflection linked to its source. Ordinary Blood playback uses the same sway clock and span reader as the branch. Projection clips at the frame. Perspective and refraction are outside this model. Rain can cost up to four layers per cutout colour including the two reflected parts. Empty parts are omitted.
 
 The optional manifest pair is an integer `mirror` in 0 through height minus one and an aligned grayscale `pool.png`. Both require a foreground. Older foreground projects gain the controls on opening in Map room. Existing unbound packs keep their bytes. With `PLAYER` set, the receiver test compares complete native rasters across twelve poses in each weather, including a protected pixel, a masked bank and snow carried through partial shelter.
+
+### Tilt a shoreline
+
+Run from the repository root with the workshop dependencies available.
+
+```sh
+out=$(mktemp -d)/inlet
+node studio/maps/inlet.mjs "$out"
+node studio/maps/check.mjs "$out" 144
+python3 studio/maps/editor.py "$out/inlet.zip"
+```
+
+This variation of Glasswater separates the gate, sky and bird from
+the original drawing. **Build preview** shows the moving bird under
+partial rain. Compare snow, then choose **shore**. Set **Left offset**
+to −2 and **Right offset** to 3, then use **Tilt water in scope**.
+Select a box first to confine the slope. The command overwrites shore
+corrections inside the selection except at locked pixels. Undo restores
+them. Paint individual values for a curved bank or a local distortion.
+
+The optional `shore: true` field adds an aligned grayscale `shore.png`.
+The local first water row is Waterline plus the byte minus 128.
+For each destination row y at or below that line L, sample the same
+column at row 2L − 1 − y. Missing sources stay transparent. The pool
+and protection maps still gate each destination. Offsets can duplicate
+or skip a source row, so inspect sharp edges when a slope changes.
+A flat 128 plane reproduces the earlier pack byte for byte. The
+compiler bakes the mapping into the existing Blood poses.
 
 ## Review a change
 

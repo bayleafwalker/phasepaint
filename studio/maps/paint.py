@@ -163,7 +163,7 @@ def load(folder):
     config = json.loads((folder / "maps.json").read_text())
     check(
         isinstance(config, dict)
-        and set(config) - {"mirror"}
+        and set(config) - {"mirror", "shore"}
         == {"version", "base", "size", "original", "sway", "periods", "seed", "inks"}
         and config["version"] in (1, 2),
         "unknown map project schema",
@@ -209,6 +209,9 @@ def load(folder):
             "invalid waterline",
         )
         names += ("pool",)
+    if "shore" in config:
+        check(config["shore"] is True and "mirror" in config, "invalid shoreline")
+        names += ("shore",)
     for key in names:
         with Image.open(folder / (key + ".png")) as im:
             check(
@@ -379,6 +382,18 @@ def receiver(maps, config, weather, inks, threshold, solid, packed, colors):
     path = config["sway"]
     pool = (maps["pool"] > threshold) & (maps["lock"] == 0)
     rain = maps["rain"] > threshold
+    projected = None
+    if "shore" in maps and np.any(maps["shore"] != 128):
+        # Inverse mapping avoids holes on a tilted waterline. Each receiver
+        # can see at most one cutout pixel, never a previously drawn reflection.
+        height, width = solid.shape
+        y = np.arange(height, dtype=np.int16)[:, None]
+        level = maps["shore"].astype(np.int16) - 128 + line
+        source_y = 2 * level - 1 - y
+        valid = pool & (y >= level) & (source_y >= 0)
+        targets = np.flatnonzero(valid)
+        sources = source_y[valid].astype(np.intp) * width + targets % width
+        projected = (targets, sources)
 
     def glaze(ink, tint, a, b):
         return sum(
@@ -394,8 +409,13 @@ def receiver(maps, config, weather, inks, threshold, solid, packed, colors):
                 world &= rain if wet else ~rain
             if mirrored:
                 image = np.zeros_like(world)
-                image[line : line + extent] = world[line - extent : line][::-1]
-                world = image & pool
+                if projected is None:
+                    image[line : line + extent] = world[line - extent : line][::-1]
+                    world = image & pool
+                else:
+                    targets, sources = projected
+                    image.ravel()[targets] = world.ravel()[sources]
+                    world = image
             yield world
 
     def parts():

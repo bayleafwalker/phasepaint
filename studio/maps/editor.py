@@ -156,6 +156,8 @@ def arrays(state):
         names.add("cap")
     if "mirror" in state["config"]:
         names.add("pool")
+    if "shore" in state["config"]:
+        names.add("shore")
     check(
         names == state["maps"].keys() == state["edits"].keys(),
         "missing or unknown maps",
@@ -177,6 +179,8 @@ def suggest(state):
     result.update(state["recipe"]["track"])
     if "pool" in m:
         result["pool"] = encode(np.full_like(m["pool"], 255))
+    if "shore" in m:
+        result["shore"] = encode(np.full_like(m["shore"], 128))
     if "cap" in m:
         solid = decode(state["front"]).reshape(*m["cap"].shape, 4)[:, :, 3] > 0
         cap = (solid & ~np.roll(solid, 1, axis=0)).astype("B") * 255

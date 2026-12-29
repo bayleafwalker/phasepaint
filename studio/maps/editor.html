@@ -88,6 +88,12 @@
       </div>
       <div class="row">
         <label id="mirrorRow" hidden>Waterline (0 off) <input type="number" id="mirror" min="0" /></label>
+        <div id="shoreRow" hidden>
+          <label>Left offset <input id="leftRise" type="number" min="-128" max="127" value="0" /></label>
+          <label>Right offset <input id="rightRise" type="number" min="-128" max="127" value="0" /></label>
+          <button id="slope">Tilt water in scope</button>
+          <p>Offsets in rows. Negative moves up. The slope spans the selected width and skips protected pixels.</p>
+        </div>
         <label>Horizon <input type="number" id="horizon" min="1" /></label>
         <button id="regen">Regenerate</button>
       </div>

@@ -10,6 +10,7 @@ const help = {
   rain: 'Set to zero for shelter from all three rain bands.',
   snow: 'Falling snow stays in world coordinates. Set to zero under cover.',
   settle: 'Static snow on the base. Regenerate after correcting depth to find new ledges.',
+  shore: 'Local waterline. 128 follows Waterline, 127 raises it one row, 129 lowers it. Use Tilt water for a slope. Pool and lock still mask the reflection.',
   pool: 'Set Waterline to the first reflected row to enable shelter and reflections. Paint black to mask out the bank. Rain and snow sample the cutout before reflection.',
   cap: 'Attached snow follows the moving cutout. Paint within its silhouette.',
   motion: 'Glint coverage. Set to zero to hold a region still.',
@@ -87,6 +88,11 @@ function load(data) {
     edits.pool = new Uint8Array(w*h)
     state.config.mirror = 0
   }
+  if (front && !maps.shore) {
+    maps.shore = new Uint8Array(w*h).fill(128)
+    edits.shore = new Uint8Array(w*h)
+    state.config.shore = true
+  }
   canvas.width = w
   canvas.height = h
   frame = ctx.createImageData(w, h)
@@ -129,6 +135,8 @@ function sync() {
   $('undo').disabled = !past.length
   $('redo').disabled = !future.length
   $('mirrorRow').hidden = !front
+  $('shoreRow').hidden = !front
+  $('slope').disabled = !state.config.mirror
   $('mirror').max = h - 1
   $('mirror').value = state.config.mirror ?? 0
   $('weather').value = state.weather
@@ -217,6 +225,27 @@ for (const id of ['weather', 'horizon', 'seed', 'mirror'])
     else state[id] = id === 'weather' ? $(id).value : Number($(id).value)
     changed()
   }
+
+$('slope').onclick = () => {
+  if (!front || !state.config.mirror || busy || stroke) return
+  const [a,b] = ['leftRise','rightRise'].map(id=>$(id).valueAsNumber)
+  if (![a,b].every(v=>Number.isInteger(v)&&v>=-128&&v<=127))
+    return message('Choose two whole offsets from −128 to 127.',true)
+  let left=w,right=-1
+  for(let i=0;i<w*h;i++)if(!selected||selected[i]){
+    left=Math.min(left,i%w)
+    right=Math.max(right,i%w)
+  }
+  if(right<left)return
+  record('shore')
+  $('map').value='shore'
+  for(let i=0;i<w*h;i++)if(!maps.lock[i]&&(!selected||selected[i])){
+    const t=(i%w-left)/Math.max(1,right-left)
+    maps.shore[i]=128+Math.round(a+(b-a)*t)
+    edits.shore[i]=1
+  }
+  changed()
+}
 
 function contrast(i, j) {
   for (let c = 0; c < 3; c++) if (Math.abs(original[i * 3 + c] - original[j * 3 + c]) > 100) return true
@@ -366,6 +395,12 @@ function inspect() {
         maps.motion[i] +
         ' at pose ' +
         Math.floor((maps.phase[i] * 12) / 256))
+  if (state.config.mirror && (k==='shore'||k==='pool')) {
+    const line=state.config.mirror+maps.shore[i]-128
+    const row=2*line-1-y
+    $('effects').textContent+=' · waterline '+line+
+      (y>=line&&row>=0&&maps.pool[i]&&!maps.lock[i]?' · source row '+row:' · outside reflection')
+  }
   ctx.putImageData(frame, 0, 0)
   lens.imageSmoothingEnabled = false
   lens.fillStyle = '#101526'
