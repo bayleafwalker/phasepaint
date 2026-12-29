@@ -114,7 +114,12 @@ static int valid(const pp_scene *s, const pp_request *q) {
 }
 
 pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits) {
-    if (!r || !valid(r->scene,q) || !target || !target->rgba) return PP_INVALID;
+    return pp_render_filtered(r,q,target,bits,0);
+}
+
+pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
+    if (!r || !valid(r->scene,q) || !target || !target->rgba ||
+        (hidden && (!r->ground || (r->scene->data[4]<64 && (hidden>>r->scene->data[4]))))) return PP_INVALID;
     const pp_scene *s = r->scene;
     const uint32_t *d = s->data;
     size_t n = d[1]*d[2], w = q->output_width, h = q->output_height;
@@ -128,11 +133,11 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
             pairs[2*i+1] = q->phases[i].denominator;
         }
         size_t count = 2*q->phase_count;
-        if (!(r->ground ? program_over(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,0,pairs,count) :
+        if (!(r->ground ? program_filtered(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,0,pairs,count,hidden) :
               program_draw_phases(d,s->words,r->index,INDEX,r->frame,n,pairs,count)) ||
             !program_events_phases(d,s->words,pairs,count,&events,1)) return PP_INTERNAL;
     } else {
-        if (!(r->ground ? program_over(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,q->sample,d,0) :
+        if (!(r->ground ? program_filtered(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,q->sample,d,0,hidden) :
               program_draw(d,s->words,r->index,INDEX,r->frame,n,q->sample))) return PP_INTERNAL;
         events = program_events(d,s->words,q->sample);
         if (blood_last_trap_code()) return PP_INTERNAL;

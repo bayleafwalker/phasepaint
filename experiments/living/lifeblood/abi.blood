@@ -132,11 +132,17 @@ pub fn program_trace(data: [u32], mut table: [u64], x: u32, y: u32, start: u64, 
 // including an ink identical to the program's default background.
 @export("program_over")
 pub fn program_over(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u32], time: u64, inputs: [u32]) -> u32 {
+    program_filtered(data,mut table,mut pixels,ground,time,inputs,0)
+}
+
+// Suppress a clock's entire visual contribution, preserving event membership.
+@export("program_filtered")
+pub fn program_filtered(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u32], time: u64, inputs: [u32], hidden: u64) -> u32 {
     if data.len() < 8 || table.len() < TABLE || pixels.len() != data[1].to_u64()*data[2].to_u64() ||
         ground.len() != pixels.len() || (inputs.len() != 0 && !life_inputs_valid(data,inputs)) { return 0 }
     let _ = life_choose(data,mut table,time,inputs,false)
     for i in 0..ground.len() { pixels[i] = ground[i] }
-    life_strokes(mut pixels,data,table,data[1].to_u64())
+    life_visible(mut pixels,data,table,data[1].to_u64(),hidden)
     1
 }
 

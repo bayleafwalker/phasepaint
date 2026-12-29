@@ -121,6 +121,13 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
       return {rgba,blocks,columns,rows}
     },
     invalidate(){retained=false},
+    setGround(value){
+      if(!ground||!(value instanceof Uint8Array||value instanceof Uint8ClampedArray)||value.length!==area*4)
+        throw RangeError('Expected existing ground and matching size')
+      for(let i=3;i<value.length;i+=4)if(value[i]!==255)throw RangeError('Expected opaque ground')
+      new Uint8Array(e.memory.buffer,under,area*4).set(value)
+      retained=false
+    },
     trace(x,y,start,count){
       retained=false
       const first=sample(start)
@@ -148,7 +155,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
     events(t){
       return active(e.program_events(base,words,sample(t)))
     },
-    drawPhases(ratios,inks){
+    drawPhases(ratios,inks,hidden=0n){
       retained=false
       phases.set(encode(ratios,clocks))
       if(inks!==undefined){
@@ -158,7 +165,12 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
       }
       try{
         if(inks)apply(inks)
-        if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,0n,inputs,phases.length):e.program_draw_phases(base,words,table,129,pixels,area,inputs,phases.length)))throw Error('Invalid phase vector')
+        if(hidden!==0n){
+          if(!ground||!e.program_filtered||typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks))
+            throw RangeError('Expected grounded filter and valid clock mask')
+          if(!e.program_filtered(base,words,table,129,pixels,area,under,area,0n,inputs,phases.length,hidden))
+            throw Error('Filtered draw failed')
+        }else if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,0n,inputs,phases.length):e.program_draw_phases(base,words,table,129,pixels,area,inputs,phases.length)))throw Error('Invalid phase vector')
         rgba.set(bytes)
         return rgba
       }finally{if(inks)apply(palette)}

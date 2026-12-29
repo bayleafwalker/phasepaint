@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>After the Rain · Waymarks</title>
+<style>
+*{box-sizing:border-box}body{background:#0b1b20;color:#d9e7da;font:1rem/1.5 system-ui;margin:auto;width:min(96vw,142vh);padding:1rem 0 2rem}header,section,label{display:flex;align-items:center;gap:.7em}header,section{flex-wrap:wrap;justify-content:space-between}h1{font:normal clamp(1.7rem,4vw,2.4rem) Georgia;margin:.2em 0}main{position:relative}canvas,img{width:100%;display:block}img{position:absolute;inset:0}img[hidden]{display:none}fieldset{border:0;padding:0;margin:0}section{margin:.8rem 0;justify-content:flex-start}button,select,a{color:#f4cd8a}button,select{background:#182f33;border:1px solid #54716d;border-radius:.32em;padding:.35em .7em;font:inherit}input{accent-color:#eab874;margin:0}input[type=range]{flex:1;min-width:5rem}small,output{color:#a7beb6;font-variant-numeric:tabular-nums}button,label,select{cursor:pointer}button:disabled{opacity:.6}
+</style>
+<header><h1>After the Rain</h1><output>Opening the forest…</output></header>
+<main><canvas data-ground width="3840" height="2160" aria-label="Two travellers among four stone lamps on a wet forest path"></canvas><img src="poster.webp" alt="The forest trail"></main>
+<fieldset disabled>
+<section><button id="play">Play</button><input id="seek" type="range" min="0" max="3599" value="0" aria-label="Sample"><button id="save">Bookmark moment</button></section>
+<section><label>Rain <select id="rain"><option>Still</option><option>Fine</option><option>Steady</option><option selected>Heavy</option></select></label>
+<label><input id="hold" type="checkbox"> Hold travellers</label>
+<small>Lamps from near to far</small>
+<label><input class="lamp" type="checkbox" checked> I</label>
+<label><input class="lamp" type="checkbox" checked> II</label>
+<label><input class="lamp" type="checkbox" checked> III</label>
+<label><input class="lamp" type="checkbox" checked> IV</label></section>
+</fieldset>
+<small>Hold the travellers and scrub through a shower. Switch a lamp off and look at the wet verge below it. Bookmark a moment to keep these choices in the address bar.</small>
+<footer><small>Forest footage by Allen Yan (YanaHD) · <a href="CREDIT.txt">Source and credits</a></small></footer>
+<script type="module" src="direct.mjs"></script></html>

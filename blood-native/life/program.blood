@@ -124,9 +124,15 @@ priv fn life_paint(mut source: [u32], data: [u32], table: [u64], pitch: u64) {
 }
 
 priv fn life_strokes(mut source: [u32], data: [u32], table: [u64], pitch: u64) {
+    life_visible(mut source,data,table,pitch,0)
+}
+
+priv fn life_visible(mut source: [u32], data: [u32], table: [u64], pitch: u64, hidden: u64) {
     let layers = data[5].to_u64()
     for layer in 0..layers {
         let at = table[layer]
+        let clock = data[at+1].to_u64()
+        if clock < 64 && (hidden & (1u64 << clock)) != 0 { continue }
         let slot = at+3+table[64+layer]
         let start = data[slot].to_u64()
         let end = data[slot+1].to_u64()

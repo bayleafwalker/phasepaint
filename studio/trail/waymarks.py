@@ -17,9 +17,10 @@ def exposed(rows,cols):
     return keep
 
 
-def illuminate(still):
+def illuminate(still, lights=15):
     rng=random.Random(2439)
-    for x,y,scale in LIGHTS:
+    for index,(x,y,scale) in enumerate(LIGHTS):
+        lit=bool(lights & (1<<index))
         def xy(u,v):return round(x+scale*u),round(y+scale*v)
         def poly(color,*points):
             pen.polygon([xy(*p) for p in points],fill='#'+color)
@@ -44,7 +45,7 @@ def illuminate(still):
         shine=np.exp(-(u/42)**2-((v-65)/81)**2)*np.clip(relief/46,0,1)
         shine*=.25+.75*np.sin(v*.36+np.sin(v*.13))**6
         tint=(wet*pool+1.6*spill+1.5*shine)[...,None]*[52,24,4]
-        earth=(bank+tint)*(1-.62*cast[...,None]*min(1,scale**2))
+        earth=(bank+tint*lit)*(1-.62*cast[...,None]*min(1,scale**2))
         def paste(rgb):
             still.paste(Image.fromarray(np.uint8(np.clip(rgb,0,255))),box)
         paste(earth)
@@ -69,17 +70,31 @@ def illuminate(still):
                 level=(.62 if front else .32)+glow*.84+grain*.003
                 level*=min(1,.42+j*.061,.64+(55-j)*.08)
                 c=tuple(int(min(255,b+k*level)) for b,k in [(56,173),(32,133),(21,85)])
+                if not lit:
+                    # Cold sky caught in the wet panes. Keep the same random
+                    # sequence so switching one light never redraws its neighbours.
+                    level=(.65 if front else .23)+grain*.008+.17*np.sin(.36*i+.06*h)
+                    level*=min(1,.35+j*.055,.5+(55-j)*.06)
+                    c=tuple(int(b+k*level) for b,k in [(12,35),(27,50),(34,48)])
                 pen.rectangle([xy(i,h),xy(i+2,h+1)],fill=c)
-        poly('ffefb0',(-13,-184),(-14,-190),(-9,-199),(-10,-208),(-5,-200),(-2,-189),(-4,-184))
-        stroke('fff9dd',(-9,-185),(-7,-192),width=4)
-        stroke('6f4027',(-16,-182),(-2,-182),width=4)
-        for i in [-37,15,37]:
-            stroke('352b23',(i,-233),(i,-174),width=4)
-            stroke('ad7243',(i-2,-225),(i-2,-179))
-        stroke('643f2b',(-39,-215),(15,-213),(38,-216),width=2)
-        stroke('f9c77a',(-36,-172),(14,-170),(36,-173),width=2)
-        for j in range(5):
-            stroke('bf783e55',(-46+j,-168+j),(12,-166+j),(45-j,-169+j),width=2)
+        if lit:
+            poly('ffefb0',(-13,-184),(-14,-190),(-9,-199),(-10,-208),(-5,-200),(-2,-189),(-4,-184))
+            stroke('fff9dd',(-9,-185),(-7,-192),width=4)
+            stroke('6f4027',(-16,-182),(-2,-182),width=4)
+            for i in [-37,15,37]:
+                stroke('352b23',(i,-233),(i,-174),width=4)
+                stroke('ad7243',(i-2,-225),(i-2,-179))
+            stroke('643f2b',(-39,-215),(15,-213),(38,-216),width=2)
+            stroke('f9c77a',(-36,-172),(14,-170),(36,-173),width=2)
+            for j in range(5):
+                stroke('bf783e55',(-46+j,-168+j),(12,-166+j),(45-j,-169+j),width=2)
+        else:
+            stroke('232e31',(-16,-182),(-2,-182),width=4)
+            for i in [-37,15,37]:
+                stroke('17242a',(i,-233),(i,-174),width=4)
+                stroke('53655e',(i-2,-225),(i-2,-179))
+            stroke('1d2b30',(-39,-215),(15,-213),(38,-216),width=2)
+            stroke('65746c',(-36,-172),(14,-170),(36,-173),width=2)
         poly('11232a',(-85,-230),(-53,-245),(-20,-280),(17,-281),(53,-245),(85,-231),(41,-234),(0,-238),(-39,-234))
         poly('455551',(-85,-230),(-49,-254),(-20,-280),(5,-280),(-7,-247))
         poly('283d41',(-7,-247),(5,-280),(17,-281),(51,-254),(85,-231))
@@ -112,7 +127,7 @@ def illuminate(still):
                 lamp[blade]=[38,56,47]+rise[blade,None]*[48,49,19]+pits[blade,None]
         blades=(bank[:,:,1]>bank[:,:,0]+5)&(relief>3)&(v>-59)&(abs(u)>14)
         lamp=np.where(((v>lip)|blades)[...,None],earth,lamp)
-        lamp+=np.exp(-(u/62)**2-((v+199)/56)**2)[...,None]*[35,19,3]
+        lamp+=lit*np.exp(-(u/62)**2-((v+199)/56)**2)[...,None]*[35,19,3]
         depth=max(0,1-scale)
         mist=gaussian_filter(bank,(max(1,scale*39),)*2+(0,))
         lamp+=(mist-lamp)*(.46*depth**1.4*np.exp(-(u/121)**4-((v+148)/205)**6))[...,None]

@@ -18,7 +18,7 @@ function checkedView(info,r,canvas,limit){
 }
 function turns(program,clocks,r){
   const t=sample(r.sample)
-  if(!r.phases&&!r.palette)return null
+  if(!r.phases&&!r.palette&&!r.hidden)return null
   const overrides=r.phases??{}
   if(typeof overrides!=='object'||Array.isArray(overrides)||
     Object.keys(overrides).some(key=>!clocks.includes(key)))throw RangeError('Unknown phase')
@@ -173,6 +173,11 @@ export async function open(input,{limits={},life,backend,ground}={}){
       function live(){if(!p)throw Error('Renderer closed')}
       return Object.freeze({
         close(){p?.close?.();p=null;image=null;borrowed=null},
+        setGround(value){
+          live()
+          if(!layers)throw Error('Ground requires layers')
+          p.setGround(value)
+        },
         damage(from,to){
           live()
           if(!layers)throw Error('Damage requires a layered scene')
@@ -205,13 +210,22 @@ export async function open(input,{limits={},life,backend,ground}={}){
             throw RangeError('Dusk requires the mail profile and an unsigned 16-bit value')
           if(!layers){
             v.dusk=r.dusk??0
-            if(target||r.phases||r.palette)throw Error('Unsupported GPU target or inputs')
+            if(target||r.phases||r.palette||r.hidden!==undefined)throw Error('Unsupported GPU target or inputs')
             return p.draw(t,v)
           }
           if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
             target.buffer===borrowed||target.byteLength<v.w*v.h*4))throw RangeError('Expected caller-owned RGBA8 output')
           const ratios=turns(p,clocks,r)
-          const src=ratios?p.drawPhases(ratios,r.palette):p.draw(t)
+          let hidden=0n
+          if(r.hidden!==undefined){
+            if(!Array.isArray(r.hidden)||r.hidden.length>clocks.length)throw RangeError('Invalid hidden clocks')
+            for(const name of r.hidden){
+              const slot=clocks.indexOf(name)
+              if(slot<0)throw RangeError('Unknown hidden clock')
+              hidden|=1n<<BigInt(slot)
+            }
+          }
+          const src=ratios?p.drawPhases(ratios,r.palette,hidden):p.draw(t)
           borrowed=src.buffer
           if(!target&&!context&&!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&
             v.width===v.w&&v.height===v.h)return src

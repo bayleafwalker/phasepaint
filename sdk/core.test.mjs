@@ -102,3 +102,21 @@ test('retained opaque background survives arbitrary seeks and ink collisions',as
   await assert.rejects(open(sceneBytes,{life,ground}),/opaque/)
   await assert.rejects(open(sceneBytes,{life,ground:ground.slice(4)}),/size/)
 })
+
+test('clock visibility and ground belong to one renderer, never to its siblings',async()=>{
+  const ink=0xff030201, base=0xff112233
+  const bytes=new Uint8Array(new Uint32Array([0x3142464c,3,1,60,1,1,0,ink,2,1,0,ink,0,2,17,19,21,0,1,2,3]).buffer)
+  const ground=new Uint8Array(new Uint32Array([base,base,base]).buffer)
+  const scene=await open(await packMedia(bytes,{clocks:['rain']}),{life,ground})
+  const a=await scene.createRenderer(),b=await scene.createRenderer()
+  const pixels=(r,request)=>Array.from(new Uint32Array(r.draw(request).buffer))
+  assert.deepEqual(pixels(a,{hidden:['rain']}),[base,base,base])
+  assert.deepEqual(pixels(a,{sample:1}),[base,base,ink])
+  assert.throws(()=>a.draw({hidden:['snow']}))
+  assert.throws(()=>a.setGround(new Uint8Array(12)))
+  ground[0]=42
+  a.setGround(ground)
+  ground[0]=0
+  assert.deepEqual(pixels(a,{phases:{rain:[1,2]},hidden:['rain']}),[0xff11222a,base,base])
+  assert.deepEqual(pixels(b,{sample:1}),[base,base,ink])
+})

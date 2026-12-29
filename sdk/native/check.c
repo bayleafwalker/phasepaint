@@ -22,11 +22,15 @@ static void check_ground(void) {
     pp_request q={UINT64_MAX,{0,0,3,1},3,1,NULL,0};
     assert(pp_render(r,&q,&dst,NULL)==PP_OK);
     assert(result[0]==base && result[1]==base && result[2]==ink && !result[3]);
+    assert(pp_render_filtered(r,&q,&dst,NULL,2)==PP_INVALID);
+    assert(pp_render_filtered(other,&q,&dst,NULL,1)==PP_INVALID);
+    assert(pp_render_filtered(r,&q,&dst,NULL,1)==PP_OK && result[2]==base);
     pp_phase zero={0,1};
     q.phases=&zero;
     q.phase_count=1;
     assert(pp_render(r,&q,&dst,NULL)==PP_OK);
     assert(result[0]==ink && result[1]==base && result[2]==base);
+    assert(pp_render_filtered(r,&q,&dst,NULL,1)==PP_OK && result[0]==base);
     assert(pp_render(other,&q,&dst,NULL)==PP_OK && result[1]==ink);
     assert(pp_set_ground(r,NULL)==PP_OK);
     assert(pp_render(r,&q,&dst,NULL)==PP_OK && result[1]==ink);

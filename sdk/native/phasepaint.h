@@ -39,6 +39,9 @@ pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
 pp_result pp_set_ground(pp_renderer *, const pp_target *);
 /* Per-renderer calls must be serialized. A nonempty phase array replaces
    all clocks with canonical fractions. Surface and event bits are caller-owned. */
+/* A set bit suppresses all strokes of that clock for this draw only.
+   Requires an opaque ground for nonzero masks. Events are unchanged. */
+pp_result pp_render_filtered(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits, uint64_t hidden);
 pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits);
 /* Full-size incremental render. Supply ceil(width/8)*ceil(height/8)
    u32 cells in row order. A set cell covers the clipped 8x8 block.
