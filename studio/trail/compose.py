@@ -4,6 +4,7 @@ from pathlib import Path
 import numpy as np
 from plate import colors,W,H
 import rain,lanterns
+from waymarks import exposed
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'blood-native/transport'))
 from lfd import transform
@@ -15,6 +16,7 @@ def glints(base,moving):
     rng=np.random.default_rng(819)
     if not len(y):return
     idx=rng.choice(len(y),min(len(y),115000),replace=False,p=moving[y,x]/moving[y,x].sum())
+    idx=idx[exposed(y[idx],x[idx])]
     y,x=y[idx],x[idx]
     # Group neighbouring contours into irregular boughs, never tile rows.
     branch=(np.floor(x/192+np.sin(y/81)*.43)+7*np.floor(y/166+.37*np.sin(x/112)))%16
@@ -34,6 +36,7 @@ def glints(base,moving):
     # Short glints follow four reflected currents over the submerged gravel.
     a,b=np.nonzero((base>=25)&(base<=30)&(np.roll(base,1,axis=0)!=base))
     pick=rng.choice(len(a),min(17000,len(a)),replace=False)
+    pick=pick[exposed(a[pick],b[pick])]
     for k,color in enumerate(['698183','a19e84','c4b897','efce93']):
         j=pick[k::4]
         r,c=a[j],b[j]
@@ -81,7 +84,7 @@ def make(out):
                 b=k+np.minimum(1280,r[take]-x)
                 local.append(np.column_stack([a,b]).astype('<u4').ravel())
             if any(map(len,local)):layers.append((c,slot,local))
-        head=[0x3142464c,1280,720,60,len(periods),len(layers),0,ink('010203')]
+        head=[0x3142464c,1280,720,60,len(periods),len(layers),0,ink(colors[0])]
         for n in periods:head.extend([n,1,0])
         chunks=[np.array(head,'<u4')]
         cursor=len(head)

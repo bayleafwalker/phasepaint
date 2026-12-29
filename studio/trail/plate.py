@@ -69,9 +69,16 @@ def paint(out):
     ochre=np.clip((shot[:,:,0].astype('f')-shot[:,:,1]-9)/33,0,1)*np.exp(-((x-632)/40)**2-((y-368)/10)**2)
     rgb=mix(rgb,shot.astype('f')*[1.12,1.,.79],ochre)
     rgb=(np.rint(np.clip(rgb,0,255)/3)*3).astype('u1')
-    still=illuminate(Image.fromarray(rgb))
+    return Image.fromarray(rgb)
+
+
+def finish(out,under):
+    still=illuminate(under.copy())
     still.save(out/'site'/'ground.png',compress_level=7)
     (out/'ground.rgba').write_bytes(still.convert('RGBA').tobytes())
     still.resize((960,540)).save(out/'proof.png')
 
-if __name__=='__main__':paint(Path(sys.argv[1]))
+if __name__=='__main__':
+    out=Path(sys.argv[1])
+    under=paint(out)
+    finish(out,under)

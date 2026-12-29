@@ -5,6 +5,8 @@ out of a still bed of coals. Sparks follow a fifth clock. The downloadable
 site plays nine synchronized Phasepaint tiles at 3,840 × 2,160. The silent
 H.264 film records the native Blood renderer at 60 fps.
 
+The local timber edition uses three drawn splits to make the fuel legible behind the changing flame masks. The grain follows each log, including the end rings and ember fissures. The geometry is an artistic interpretation. A mesh-filtered exposure and the darker intervals between flames provide the surrounding relief.
+
 ## Source and reuse
 
 [Fireplace 1 2021-02-14](https://commons.wikimedia.org/wiki/File:Fireplace_1_2021-02-14.webm)
@@ -50,7 +52,7 @@ divide 3,600. Independent retiming remains possible from the SDK.
 
 The compiler calculates all contours at original resolution and clips
 their spans into 1,280 × 720 tiles only on export. Together the nine
-packaged LFD1 files occupy 12,017,553 bytes before adding the site and
+packaged LFD1 files occupy 11,867,246 bytes before adding the site and
 runtime. Individual frames use the standard Lifeblood program decoder.
 
 ## Checks and limits
@@ -59,8 +61,8 @@ runtime. Individual frames use the standard Lifeblood program decoder.
   177, 204 and 3599. That includes each flame's first wrap.
 - Each tile matches the native ABI in Wasm at 0, 3599, 3600 and the
   maximum unsigned 64-bit sample. Frame 3600 exactly equals frame 0.
-- The final transition changes 247,781 pixels. Its neighbours change
-  269,368 and 256,749. These counts describe the unencoded print.
+- The final transition changes 247,523 pixels. Its neighbours change
+  269,176 and 256,505. These counts describe the unencoded print.
 - The poster and selected frames were inspected. The treatment deliberately
   flattens the mesh and fine textures. Individual fire loops can become
   familiar well before the minute ends, and a matched splice can still
