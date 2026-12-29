@@ -146,22 +146,53 @@ const path=require('node:path')
     await p.selectOption('#detail',name)
     await shot(name)
   }
-  const glassProbe=await p.evaluate(t=>{
-    draw(t,camera(),[])
-    const [left,top,step]=camera(),gl=canvas.getContext('webgl2')
-    const sample=(qx,qy)=>{
-      const vx=1225.4+qx,vy=235.-qy-.087*qx
-      const wx=36400.+vx*32400./1774.,wy=1080.+vy*16200./887.
-      const x=Math.floor((wx-left)/step),y=Math.floor((wy-top)/step)
-      const rgba=new Uint8Array(4)
-      gl.readPixels(x,canvas.height-y-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
-      return rgba
-    }
-    const qx=13.,qy=1.+.30*qx,a=sample(qx,qy),b=sample(qx,qy-2.)
-    return {delta:a.reduce((sum,value,i)=>sum+Math.abs(value-b[i]),0),a:[...a],b:[...b]}
-  },t)
-  assert(glassProbe.delta>4,'inhabited study glass reflection missing: '+JSON.stringify(glassProbe))
-  if(!process.env.LEAN){
+  if(process.env.LEAN){
+    // The procedural gallery has its own geometry and no archive plate.
+    const contrast=await p.evaluate(t=>{
+      focus(26,54800,3650)
+      draw(t,camera(),[])
+      const [left,top,step]=camera(),gl=canvas.getContext('webgl2')
+      const sample=(panel,x)=>{
+        const wx=20*(2740+1.16*(25*panel+13-80+x)),wy=20*(565-1.16*(4*74+35.5))
+        const rgba=new Uint8Array(4)
+        gl.readPixels(Math.floor((wx-left)/step),canvas.height-1-Math.floor((wy-top)/step),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+        return rgba[0]+rgba[1]+rgba[2]
+      }
+      return [1,2,3,4].map(i=>sample(i,6)-sample(i,-1.7))
+    },t)
+    assert(Math.max(...contrast)>100,'procedural gallery reader missing: '+contrast)
+  }else{
+    const glassProbe=await p.evaluate(t=>{
+      draw(t,camera(),[])
+      const [left,top,step]=camera(),gl=canvas.getContext('webgl2')
+      const sample=(qx,qy)=>{
+        const vx=1225.4+qx,vy=235.-qy-.087*qx
+        const wx=36400.+vx*32400./1774.,wy=1080.+vy*16200./887.
+        const x=Math.floor((wx-left)/step),y=Math.floor((wy-top)/step)
+        const rgba=new Uint8Array(4)
+        gl.readPixels(x,canvas.height-y-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+        return rgba
+      }
+      const qx=13.,qy=1.+.30*qx,a=sample(qx,qy),b=sample(qx,qy-2.)
+      return {delta:a.reduce((sum,value,i)=>sum+Math.abs(value-b[i]),0),a:[...a],b:[...b]}
+    },t)
+    assert(glassProbe.delta>4,'inhabited study glass reflection missing: '+JSON.stringify(glassProbe))
+    const readerGlass=await p.evaluate(t=>{
+      draw(t,camera(),[])
+      const [left,top,step]=camera(),gl=canvas.getContext('webgl2')
+      const sample=(qx,qy)=>{
+        const vx=1225.4+qx,vy=235.-qy-.087*qx
+        const wx=36400.+vx*32400./1774.,wy=1080.+vy*16200./887.
+        const x=Math.floor((wx-left)/step),y=Math.floor((wy-top)/step),rgba=new Uint8Array(4)
+        gl.readPixels(x,canvas.height-y-1,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+        return [...rgba]
+      }
+      return {face:sample(23.,7.5),pane:sample(23.,10.)}
+    },t)
+    const faceLuma=readerGlass.face[0]+readerGlass.face[1]+readerGlass.face[2]
+    const paneLuma=readerGlass.pane[0]+readerGlass.pane[1]+readerGlass.pane[2]
+    assert(faceLuma<280,'glass reflection cut across the reader: '+JSON.stringify(readerGlass))
+    assert(paneLuma>400,'reader mask overpainted the adjacent glass: '+JSON.stringify(readerGlass))
     for(const [name,x,y] of [['face',12720,22140],['reader',59090,5370],['grove',27400,15900],['rock',37200,13400]]){
       await p.evaluate(([x,y])=>focus(W/canvas.width,x,y),[x,y])
       assert.equal(await p.evaluate(()=>camera()[2]),1)

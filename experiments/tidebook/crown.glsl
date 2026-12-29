@@ -20,33 +20,34 @@ vec3 pineCrown(vec2 p,float needles,vec3 under){
       c=mix(c,mix(coral,petal,smoothstep(.56,.78,g)),.88);
   }
 
-  // Fine, tapered needle strokes follow each spray, with a tiny breeze-driven
-  // shimmer across the foliage surface. The trunk and branch framework stay still.
-  float phase=seconds*.8+p.y*31.+p.x*17.;
-  float drift=wind*.0012*sin(phase);
+  // Fine needle strokes and blossoms ride the same hinged sprays as the
+  // silhouette, while the bough framework remains fixed to the trunk.
   for(int i=0;i<18;i++){
     float f=float(i);
     float row=floor(f/3.);
     float col=mod(f,3.);
-    vec2 a,b;
+    vec2 a,b,hinge;
+    float phase,reach;
     if(row<1.5){
       a=vec2(.024+col*.009,.582-col*.013);
       b=vec2(.073+col*.007,.558-col*.009);
+      hinge=vec2(.079,.586);phase=.2;reach=1.00;
     }else if(row<3.5){
       a=vec2(.039+col*.012,.519-col*.012);
       b=vec2(.098+col*.008,.491-col*.009);
+      hinge=vec2(.102,.501);phase=1.4;reach=.92;
     }else if(row<5.5){
       a=vec2(.069+col*.014,.451-col*.012);
       b=vec2(.132+col*.008,.414-col*.008);
+      hinge=vec2(.137,.422);phase=2.6;reach=.83;
     }else{
       a=vec2(.110+col*.014,.379-col*.011);
       b=vec2(.174+col*.008,.347-col*.008);
+      hinge=vec2(.173,.345);phase=3.7;reach=.74;
     }
+    vec2 sampleP=frondSource(p,hinge,phase,reach);
     float h=hash21(vec2(f, floor(p.y*260.)));
-    float sway=drift*(.35+h);
-    a+=vec2(sway,0.);
-    b+=vec2(sway+wind*.00045,wind*.00012*sin(phase+f));
-    float hit=stroke(p,a,b,.00068+(.00028*h));
+    float hit=stroke(sampleP,a,b,.00068+(.00028*h));
     if(hit>.5 && needles<.025){
       float glint=step(.63,h);
       c=mix(jade,glint>.5?tip:lit,glint*.72);
@@ -57,8 +58,10 @@ vec3 pineCrown(vec2 p,float needles,vec3 under){
   for(int j=0;j<7;j++){
     float f=float(j);
     vec2 center=vec2(.035+f*.025,.570-f*.047);
-    center.x+=wind*.00055*sin(seconds*.65+f*1.7);
-    float d=length((p-center)*vec2(1.15,.85));
+    vec2 hinge=f<.5?vec2(.079,.586):f<1.5?vec2(.102,.501):f<2.5?vec2(.137,.422):f<3.5?vec2(.173,.345):f<4.5?vec2(.210,.291):vec2(.224,.250);
+    float phase=f<.5?.2:f<1.5?1.4:f<2.5?2.6:f<3.5?3.7:f<4.5?4.8:5.5;
+    float reach=f<.5?1.:f<1.5?.92:f<2.5?.83:f<3.5?.74:f<4.5?.66:.58;
+    float d=length((frondSource(p,hinge,phase,reach)-center)*vec2(1.15,.85));
     float shelter=1.-smoothstep(.010,.027,needles);
     if(d<.0034 && shelter>.4){
       float petals=step(.0018,d);

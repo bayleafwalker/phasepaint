@@ -86,26 +86,32 @@ vec3 tree(vec2 p, vec3 under) {
   if(limb<0.)c=barkMid;
 
   // Needle sprays are long, tapered and swept horizontally off each branch.
-  // A pair of overlapping tiers makes a connected crown rather than oval pads.
+  // Each spray turns around its own fixed attachment; the bough scaffold,
+  // trunk and roots stay still while the outer fronds respond to the wind.
   float needles=1e3;
-  needles=min(needles,trNeedle(q,vec2(.020,.576),vec2(.079,.557),.018));
-  needles=min(needles,trNeedle(q,vec2(.031,.592),vec2(.078,.574),.013));
-  needles=min(needles,trNeedle(q,vec2(.043,.550),vec2(.091,.568),.014));
-  needles=min(needles,trNeedle(q,vec2(.037,.509),vec2(.101,.488),.018));
-  needles=min(needles,trNeedle(q,vec2(.051,.526),vec2(.108,.509),.013));
-  needles=min(needles,trNeedle(q,vec2(.057,.468),vec2(.126,.415),.018));
-  needles=min(needles,trNeedle(q,vec2(.076,.444),vec2(.137,.430),.013));
-  needles=min(needles,trNeedle(q,vec2(.092,.392),vec2(.163,.342),.018));
-  needles=min(needles,trNeedle(q,vec2(.111,.374),vec2(.176,.357),.013));
-  needles=min(needles,trNeedle(q,vec2(.133,.321),vec2(.198,.287),.016));
-  needles=min(needles,trNeedle(q,vec2(.156,.333),vec2(.207,.314),.013));
-  needles=min(needles,trNeedle(q,vec2(.181,.267),vec2(.222,.235),.012));
+  vec2 spray0=frondSource(q,vec2(.079,.586),.2,1.00);
+  vec2 spray1=frondSource(q,vec2(.102,.501),1.4,.92);
+  vec2 spray2=frondSource(q,vec2(.137,.422),2.6,.83);
+  vec2 spray3=frondSource(q,vec2(.173,.345),3.7,.74);
+  vec2 spray4=frondSource(q,vec2(.210,.291),4.8,.66);
+  needles=min(needles,trNeedle(spray0,vec2(.020,.576),vec2(.079,.557),.018));
+  needles=min(needles,trNeedle(spray0,vec2(.031,.592),vec2(.078,.574),.013));
+  needles=min(needles,trNeedle(spray0,vec2(.043,.550),vec2(.091,.568),.014));
+  needles=min(needles,trNeedle(spray1,vec2(.037,.509),vec2(.101,.488),.018));
+  needles=min(needles,trNeedle(spray1,vec2(.051,.526),vec2(.108,.509),.013));
+  needles=min(needles,trNeedle(spray2,vec2(.057,.468),vec2(.126,.415),.018));
+  needles=min(needles,trNeedle(spray2,vec2(.076,.444),vec2(.137,.430),.013));
+  needles=min(needles,trNeedle(spray3,vec2(.092,.392),vec2(.163,.342),.018));
+  needles=min(needles,trNeedle(spray3,vec2(.111,.374),vec2(.176,.357),.013));
+  needles=min(needles,trNeedle(spray4,vec2(.133,.321),vec2(.198,.287),.016));
+  needles=min(needles,trNeedle(spray4,vec2(.156,.333),vec2(.207,.314),.013));
+  needles=min(needles,trNeedle(frondSource(q,vec2(.224,.250),5.5,.58),vec2(.181,.267),vec2(.222,.235),.012));
   // small lifted curls at the ends dissolve into pointed needle tufts
-  needles=min(needles,trNeedle(q,vec2(.028,.578),vec2(.018,.562),.008));
-  needles=min(needles,trNeedle(q,vec2(.043,.507),vec2(.030,.493),.008));
-  needles=min(needles,trNeedle(q,vec2(.077,.428),vec2(.064,.414),.007));
-  needles=min(needles,trNeedle(q,vec2(.118,.354),vec2(.108,.340),.006));
-  needles=min(needles,trNeedle(q,vec2(.188,.260),vec2(.184,.241),.005));
+  needles=min(needles,trNeedle(spray0,vec2(.028,.578),vec2(.018,.562),.008));
+  needles=min(needles,trNeedle(spray1,vec2(.043,.507),vec2(.030,.493),.008));
+  needles=min(needles,trNeedle(spray2,vec2(.077,.428),vec2(.064,.414),.007));
+  needles=min(needles,trNeedle(spray3,vec2(.118,.354),vec2(.108,.340),.006));
+  needles=min(needles,trNeedle(spray4,vec2(.188,.260),vec2(.184,.241),.005));
   c=pineCrown(q,needles,c);
   // Four finely ribbed lanterns hang close to their branches. Their warmth
   // spills only a few pixels and never washes out the pine silhouette.

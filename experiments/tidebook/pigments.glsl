@@ -66,13 +66,16 @@ vec3 harbour(vec2 p,vec3 under){
                 float shelf=step(a.y,19.)+.74*step(a.y,21.+hash21(vec2(floor(a.x/1.6),row))*6.)*step(abs(a.x),8.);
                 c=mix(c,ink(0x65313a),min(.77,shelf));
             }
+            float silhouette=0.;
             if(room==mod(row+1.,3.)){
                 if(row==1.)present=1.;
                 if(room==2.)a.x=-a.x;
-                c=mix(c,readingRoom(a,hash21(vec2(row,room)),c),present);
+                vec3 figure=readingRoom(a,hash21(vec2(row,room)),c);
+                silhouette=present*smoothstep(.005,.04,length(figure-c));
+                c=mix(c,figure,present);
             }
             float screen=step(abs(q.x),31.)*step(abs(q.y),16.);
-            float paperGlow=(.04+.035*present)*screen;
+            float paperGlow=(.04+.035*present)*screen*(1.-silhouette);
             c=mix(c,ink(0xffd98a),paperGlow);
             float vx=min(min(abs(q.x+31.),abs(q.x+10.33)),min(abs(q.x-10.33),abs(q.x-31.)));
             float outer=min(abs(abs(q.x)-31.),abs(abs(q.y)-16.));
@@ -82,15 +85,15 @@ vec3 harbour(vec2 p,vec3 under){
             float edgeLight=max(1.-smoothstep(1.05,1.8,vx),1.-smoothstep(1.1,1.8,outer))*screen;
             c=mix(c,ink(0xe4a45f),edgeLight*.17);
             // A pair of clipped sky glints sits on the washi surface, in
-            // front of both the reader and the timber grid. Their break keeps
-            // the diagonal from reading as another structural rail.
+            // front of the grid. Break the ray at the reader so the face
+            // stays legible during the nod and in the water reflection.
             if(room==mod(row+1.,3.)){
                 float ray=1.-smoothstep(.20,.62,abs(q.y-(1.+.30*q.x)));
                 float left=smoothstep(-31.,-27.,q.x)*(1.-smoothstep(-3.,1.,q.x));
                 float right=smoothstep(2.,6.,q.x)*(1.-smoothstep(25.,29.,q.x));
                 vec3 reflectedSky=mix(ink(0x8eabb6),ink(0xffdf9f),dusk*(1.-.72*night));
                 float sheen=(.15+.12*(1.-overcast()))*(1.-.66*night);
-                c=mix(c,reflectedSky,ray*(left+right)*sheen);
+                c=mix(c,reflectedSky,ray*(left+right)*sheen*(1.-silhouette));
             }
         }
     }
@@ -129,19 +132,16 @@ vec3 tree(vec2 p,vec3 under){
     vec4 basePaint=texture(pinePlate,uv);
     vec2 v=uv*1254.;
     float herbs=smoothstep(.01,.12,basePaint.g-basePaint.b)*step(basePaint.r*.91,basePaint.g);
-    float gust=wind*(.62*sin(seconds*.72+uv.y*11.)+.38*sin(seconds*.31+uv.x*17.));
-    // Resolve sprays on both sides of their alpha edge. Lock the main trunk,
-    // the lantern cords and the rock shelf to their painted anchors.
-    vec2 leafUv=uv+vec2(gust*.0022*sin(uv.y*19.+seconds*.53),gust*.00032*sin(uv.x*23.-seconds*.41));
-    vec4 movingPaint=texture(pinePlate,leafUv);
+    // The upper crown leans as one connected canopy around the fixed trunk
+    // junction. Its hinge, hanging lanterns and the whole rock shelf stay put.
     float canopy=1.-smoothstep(.33,.51,uv.y);
     float limb=smoothstep(.22,.45,uv.x)*(1.-smoothstep(.40,.49,uv.y));
     float flex=max(canopy,limb);
     float fixedLamp=min(length((v-vec2(980.,332.))*vec2(2.,1.)),length((v-vec2(246.,413.))*vec2(2.,1.)));
     flex*=smoothstep(80.,160.,fixedLamp);
-    vec4 paint=brush(pinePlate,mix(uv,leafUv,flex));
-    if(flex==0. && basePaint.a>.97 && movingPaint.a>.97)
-        paint.rgb=mix(basePaint.rgb,movingPaint.rgb,herbs*.48);
+    vec2 canopyUv=frondSource(uv,vec2(.37,.47),.2,.15);
+    vec2 sampleUv=mix(uv,canopyUv,flex);
+    vec4 paint=brush(pinePlate,sampleUv);
     vec3 rgb=paint.rgb;
     float warm=smoothstep(.56,.9,rgb.r)*smoothstep(.13,.42,rgb.r-rgb.b);
     float bulb=min(length(v-vec2(246,413)),min(length(v-vec2(980,332)),length(v-vec2(843,602))));

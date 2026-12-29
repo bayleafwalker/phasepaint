@@ -15,6 +15,9 @@ vec3 readingRoom(vec2 q,float n,vec3 paper){
     if(q.y<31.96-.19*pow(abs(q.x+2.9),2.) && q.y>11. && q.x>back-1.6 && q.x<.12+.033*pow(abs(q.y-27.),2.))shadow=1.;
     shadow=max(shadow,stroke(q,vec2(-2.27,29.),vec2(.64,22.94),1.81));
     shadow=max(shadow,stroke(q,vec2(.64,22.94),vec2(3.57,24.51+.26*turn),1.06));
+    // Let the writing arm press into the desk instead of ending in the lit
+    // pane. This narrow aubergine contact follows the same held book gesture.
+    shadow=max(shadow,stroke(q,vec2(.15,21.78),vec2(3.58,22.13+.20*turn),.82));
     shadow=max(shadow,stroke(q,vec2(3.32,24.59+.26*turn),vec2(4.93,24.9+.27*turn),.54));
     shadow=max(shadow,stroke(q,vec2(4.42,22.3),vec2(5.96+.44*turn,28.31),.16));
     if(q.y<20.82 || (q.y<22.02 && q.x>1.26 && q.x<8.25))shadow=1.;

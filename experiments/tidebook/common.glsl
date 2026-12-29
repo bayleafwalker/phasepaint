@@ -42,6 +42,14 @@ float stroke(vec2 p,vec2 a,vec2 b,float radius){
 vec3 ember(float phase){
     return texelFetch(gold,ivec2(int(phase)&15,0),0).rgb;
 }
+// Inverse-map one articulated spray around its branch attachment. The hinge
+// remains fixed while the outer needles follow the breeze as a single frond.
+vec2 frondSource(vec2 p,vec2 hinge,float phase,float reach){
+    float gust=wind*(.62*sin(seconds*.72+phase)+.38*sin(seconds*.31+phase*1.7));
+    float a=.075*reach*gust;
+    vec2 v=p-hinge;
+    return hinge+mat2(cos(a),-sin(a),sin(a),cos(a))*v;
+}
 // Stylised orbits. Both bodies cross the waterline behind the mountains.
 vec2 sunPoint(){
 #ifdef FIXED_LIMB
