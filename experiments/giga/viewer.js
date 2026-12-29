@@ -159,7 +159,7 @@ function start(){
   const warning=note.textContent
   let load=0,deadline=0,timer,priorPause,draws=0
   let gpuTimer,gpuMs=null,gpuQuery=null,gpuPoll=null
-  let mark,batch,last,lag=null,gaps=0
+  let mark,batch,last,lag=null,gaps=0,record=null
   function reset(){
     clearTimeout(gpuPoll)
     if(gpuQuery&&!gl.isContextLost())gl.deleteQuery(gpuQuery)
@@ -183,6 +183,7 @@ function start(){
       if(gpuPoll!==null){clearTimeout(gpuPoll);gpuPoll=null}
     }else if(gl.getQueryParameter(gpuQuery,gl.QUERY_RESULT_AVAILABLE)){
       gpuMs=gl.getQueryParameter(gpuQuery,gl.QUERY_RESULT)/1e6
+      record?.gpu.push(gpuMs)
       gl.deleteQuery(gpuQuery);gpuQuery=null
       if(gpuPoll!==null){clearTimeout(gpuPoll);gpuPoll=null}
       if(!panel.hidden)show()
@@ -214,7 +215,8 @@ function start(){
   function paint(){
     if(!device||document.hidden||gl.isContextLost())return
     dirty=false
-    const stats=panel.hidden?null:batch
+    const stats=panel.hidden&&!record?null:batch
+    const palette=stats?.palette,upload=stats?.upload
     if(stats)collectGpuTime()
     const start=performance.now(),measureGpu=stats&&gpuTimer&&!gpuQuery
     const age=load?Math.min(2400,Math.max(1,Math.floor((start-deadline+10000)*.24))):0
@@ -238,6 +240,11 @@ function start(){
     first??=now-started
     if(queued!==null){lag=now-queued;queued=null}
     if(!stats)return
+    if(record){
+      record.cpu.push(now-start)
+      record.palette.push(stats.palette-palette)
+      record.upload.push(stats.upload-upload)
+    }
     stats.submit+=now-start
     const n=++stats.frames,span=now-mark
     if(span>=500||paused){
@@ -322,6 +329,7 @@ function start(){
       if(previous!==null){
         const dt=now-previous
         elapsed+=dt
+        record?.intervals.push(dt)
         if(!panel.hidden){
           batch.intervals.push(dt)
           if(dt>1000/144)gaps++
@@ -518,6 +526,21 @@ function start(){
       hide=setTimeout(()=>status.hidden=true,5500)
       schedule()
       if(qs.has('still'))window.probe={gl,render:device.render,rotate,engine:engine.name,
+        async sample(ms){
+          if(record||!Number.isInteger(ms)||ms<500||ms>5000||paused||!panel.hidden)throw Error('Use 500–5000 ms while playing with Stats closed')
+          reset()
+          const samples={cpu:[],palette:[],upload:[],gpu:[],intervals:[],timer:!!gpuTimer}
+          const initial=submitted
+          record=samples
+          try{
+            performance.mark('night-start')
+            await new Promise(resolve=>setTimeout(resolve,ms))
+            performance.mark('night-stop')
+            if(!device||gl.isContextLost()||paused||document.hidden||submitted-initial!==samples.cpu.length)
+              throw Error('Interrupted sample')
+            return samples
+          }finally{record=null;reset()}
+        },
         get view(){return [x,y,stride,tick]},get load(){return load},get draws(){return draws},
         get submitted(){return submitted},get ready(){return !!device},get replaced(){return replaced}}
     }catch(error){

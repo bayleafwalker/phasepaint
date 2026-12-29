@@ -75,3 +75,12 @@ The benchmark tests navigation, all 5,761 palette states through wrap on Blood, 
 Before timing, the benchmark renders the expected sample of each frame through a one-pixel scissor at 20×. Timed frames clear to an unused colour and must overwrite it with the expected pixel. The clear and synchronous readback count toward draw time. The skipped draw left the clear colour visible and the frozen sequence diverged at frame 1. This catches missing draws and stalled animation without comparing entire frames.
 
 Historical measurements before responsive navigation and the paused cache follow. On an RTX 3090 with Chromium 159 headless, ANGLE OpenGL and Blood, fit and moving native views took **1.0 ms median** over 384 synchronized draws each after 32 warmups. The p95 times were 3.1 ms for fit and 1.2 ms for native views. Neither set exceeded 6.94 ms. All 400 native tiles at tick 1920 took **869.4 ms** in total. Five individual tiles exceeded 6.94 ms. Each tile used the same framebuffer and a one-pixel readback before reuse. The test samples each tile centre and saves no full panorama. The browser delivered 60.0 callbacks/s over 120 intervals. The workstation user separately observed approximately **144 Hz at 3440 × 1440** in both the panorama and drifting-static views. That observation and the headless callback sample measure different environments. No scanout timestamps were collected.
+
+### Hardware playback evidence
+
+The [presentation harness](../limits/README.md#compositor-feedback-and-draw-time)
+uses the normal player loop to compare Blood palette preparation, texture
+upload calls, asynchronous GPU elapsed time and Chromium compositor feedback.
+It can run on a private 144 Hz Wayland output. The renderer and drawing
+buffer are verified before timing. A virtual display leaves physical
+presentation unknown.

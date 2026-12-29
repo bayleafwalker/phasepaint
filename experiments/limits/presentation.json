@@ -1,0 +1,523 @@
+{
+  "date": "2026-12-29",
+  "driver": "620.85.02",
+  "weston": "16.0.0",
+  "virtualMilliHz": 144000,
+  "virtualWayland": [
+    {
+      "engine": "blood",
+      "isolated": true,
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+      "size": [
+        3440,
+        1440
+      ],
+      "browser": "159.0.8154.107",
+      "headless": false,
+      "uncapped": false,
+      "overview": {
+        "ms": 1500.209,
+        "submittedPerSecond": 141.98,
+        "compositorEventsPerSecond": 141.314,
+        "compositorIntervalsMs": {
+          "count": 211,
+          "p50": 6.944,
+          "p95": 8.486,
+          "max": 10.934
+        },
+        "callbacksMs": {
+          "count": 213,
+          "p50": 6.945,
+          "p95": 8.475,
+          "max": 10.28
+        },
+        "submitMs": {
+          "count": 213,
+          "p50": 0.025,
+          "p95": 0.06,
+          "max": 1.075
+        },
+        "bloodPaletteMs": {
+          "count": 213,
+          "p50": 0.005,
+          "p95": 0.01,
+          "max": 0.04
+        },
+        "textureUploadCallMs": {
+          "count": 213,
+          "p50": 0.005,
+          "p95": 0.01,
+          "max": 0.02
+        },
+        "asyncGpuMs": {
+          "count": 210,
+          "p50": 0.801,
+          "p95": 0.822,
+          "max": 2.764
+        },
+        "physicalPresentation": null
+      },
+      "room": {
+        "ms": 1500.124,
+        "submittedPerSecond": 141.322,
+        "compositorEventsPerSecond": 141.322,
+        "compositorIntervalsMs": {
+          "count": 211,
+          "p50": 6.945,
+          "p95": 8.636,
+          "max": 10.083
+        },
+        "callbacksMs": {
+          "count": 212,
+          "p50": 6.945,
+          "p95": 8.635,
+          "max": 10.09
+        },
+        "submitMs": {
+          "count": 212,
+          "p50": 0.025,
+          "p95": 0.06,
+          "max": 0.145
+        },
+        "bloodPaletteMs": {
+          "count": 212,
+          "p50": 0.005,
+          "p95": 0.01,
+          "max": 0.01
+        },
+        "textureUploadCallMs": {
+          "count": 212,
+          "p50": 0.005,
+          "p95": 0.01,
+          "max": 0.02
+        },
+        "asyncGpuMs": {
+          "count": 209,
+          "p50": 0.939,
+          "p95": 0.94,
+          "max": 1.21
+        },
+        "physicalPresentation": null
+      }
+    },
+    {
+      "engine": "blood",
+      "isolated": true,
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+      "size": [
+        3440,
+        1440
+      ],
+      "browser": "159.0.8154.107",
+      "headless": false,
+      "uncapped": false,
+      "overview": {
+        "ms": 1503.055,
+        "submittedPerSecond": 137.054,
+        "compositorEventsPerSecond": 137.054,
+        "compositorIntervalsMs": {
+          "count": 205,
+          "p50": 6.945,
+          "p95": 10.025,
+          "max": 14.566
+        },
+        "callbacksMs": {
+          "count": 206,
+          "p50": 6.945,
+          "p95": 10.015,
+          "max": 16.965
+        },
+        "submitMs": {
+          "count": 206,
+          "p50": 0.035,
+          "p95": 0.165,
+          "max": 0.65
+        },
+        "bloodPaletteMs": {
+          "count": 206,
+          "p50": 0.005,
+          "p95": 0.01,
+          "max": 0.035
+        },
+        "textureUploadCallMs": {
+          "count": 206,
+          "p50": 0.005,
+          "p95": 0.015,
+          "max": 0.15
+        },
+        "asyncGpuMs": {
+          "count": 200,
+          "p50": 0.801,
+          "p95": 0.803,
+          "max": 1.103
+        },
+        "physicalPresentation": null
+      },
+      "room": {
+        "ms": 1500.579,
+        "submittedPerSecond": 142.612,
+        "compositorEventsPerSecond": 142.612,
+        "compositorIntervalsMs": {
+          "count": 213,
+          "p50": 6.945,
+          "p95": 6.946,
+          "max": 13.152
+        },
+        "callbacksMs": {
+          "count": 214,
+          "p50": 6.945,
+          "p95": 6.95,
+          "max": 13.885
+        },
+        "submitMs": {
+          "count": 214,
+          "p50": 0.035,
+          "p95": 0.11,
+          "max": 0.74
+        },
+        "bloodPaletteMs": {
+          "count": 214,
+          "p50": 0.005,
+          "p95": 0.01,
+          "max": 0.015
+        },
+        "textureUploadCallMs": {
+          "count": 214,
+          "p50": 0.005,
+          "p95": 0.015,
+          "max": 0.105
+        },
+        "asyncGpuMs": {
+          "count": 210,
+          "p50": 0.938,
+          "p95": 0.941,
+          "max": 1.573
+        },
+        "physicalPresentation": null
+      }
+    },
+    {
+      "engine": "blood",
+      "isolated": true,
+      "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+      "size": [
+        3440,
+        1440
+      ],
+      "browser": "159.0.8154.107",
+      "headless": false,
+      "uncapped": false,
+      "overview": {
+        "ms": 1501.105,
+        "submittedPerSecond": 138.565,
+        "compositorEventsPerSecond": 139.231,
+        "compositorIntervalsMs": {
+          "count": 208,
+          "p50": 6.945,
+          "p95": 9.123,
+          "max": 11.629
+        },
+        "callbacksMs": {
+          "count": 208,
+          "p50": 6.945,
+          "p95": 9.125,
+          "max": 16.13
+        },
+        "submitMs": {
+          "count": 208,
+          "p50": 0.04,
+          "p95": 0.1,
+          "max": 0.46
+        },
+        "bloodPaletteMs": {
+          "count": 208,
+          "p50": 0.005,
+          "p95": 0.015,
+          "max": 0.095
+        },
+        "textureUploadCallMs": {
+          "count": 208,
+          "p50": 0.005,
+          "p95": 0.015,
+          "max": 0.075
+        },
+        "asyncGpuMs": {
+          "count": 202,
+          "p50": 0.801,
+          "p95": 0.844,
+          "max": 1.105
+        },
+        "physicalPresentation": null
+      },
+      "room": {
+        "ms": 1500.146,
+        "submittedPerSecond": 138.653,
+        "compositorEventsPerSecond": 138.653,
+        "compositorIntervalsMs": {
+          "count": 207,
+          "p50": 6.945,
+          "p95": 8.933,
+          "max": 23.075
+        },
+        "callbacksMs": {
+          "count": 208,
+          "p50": 6.945,
+          "p95": 9.085,
+          "max": 20.835
+        },
+        "submitMs": {
+          "count": 208,
+          "p50": 0.05,
+          "p95": 0.1,
+          "max": 1.83
+        },
+        "bloodPaletteMs": {
+          "count": 208,
+          "p50": 0.005,
+          "p95": 0.01,
+          "max": 0.025
+        },
+        "textureUploadCallMs": {
+          "count": 208,
+          "p50": 0.01,
+          "p95": 0.015,
+          "max": 0.045
+        },
+        "asyncGpuMs": {
+          "count": 201,
+          "p50": 0.938,
+          "p95": 0.94,
+          "max": 0.981
+        },
+        "physicalPresentation": null
+      }
+    }
+  ],
+  "headless": {
+    "engine": "blood",
+    "isolated": true,
+    "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+    "size": [
+      3440,
+      1440
+    ],
+    "browser": "159.0.8154.107",
+    "headless": true,
+    "uncapped": false,
+    "overview": {
+      "ms": 1504.114,
+      "submittedPerSecond": 59.836,
+      "compositorEventsPerSecond": 59.836,
+      "compositorIntervalsMs": {
+        "count": 89,
+        "p50": 16.598,
+        "p95": 19.885,
+        "max": 21.638
+      },
+      "callbacksMs": {
+        "count": 90,
+        "p50": 16.665,
+        "p95": 16.67,
+        "max": 16.67
+      },
+      "submitMs": {
+        "count": 90,
+        "p50": 0.07,
+        "p95": 0.12,
+        "max": 0.205
+      },
+      "bloodPaletteMs": {
+        "count": 90,
+        "p50": 0.01,
+        "p95": 0.02,
+        "max": 0.025
+      },
+      "textureUploadCallMs": {
+        "count": 90,
+        "p50": 0.015,
+        "p95": 0.02,
+        "max": 0.035
+      },
+      "asyncGpuMs": {
+        "count": 90,
+        "p50": 0.707,
+        "p95": 0.713,
+        "max": 0.716
+      },
+      "physicalPresentation": null
+    },
+    "room": {
+      "ms": 1500.187,
+      "submittedPerSecond": 59.993,
+      "compositorEventsPerSecond": 59.993,
+      "compositorIntervalsMs": {
+        "count": 89,
+        "p50": 16.672,
+        "p95": 18.155,
+        "max": 19.848
+      },
+      "callbacksMs": {
+        "count": 90,
+        "p50": 16.665,
+        "p95": 16.67,
+        "max": 16.67
+      },
+      "submitMs": {
+        "count": 90,
+        "p50": 0.065,
+        "p95": 0.095,
+        "max": 0.115
+      },
+      "bloodPaletteMs": {
+        "count": 90,
+        "p50": 0.01,
+        "p95": 0.015,
+        "max": 0.035
+      },
+      "textureUploadCallMs": {
+        "count": 90,
+        "p50": 0.01,
+        "p95": 0.02,
+        "max": 0.03
+      },
+      "asyncGpuMs": {
+        "count": 89,
+        "p50": 0.941,
+        "p95": 0.946,
+        "max": 0.949
+      },
+      "physicalPresentation": null
+    }
+  },
+  "headlessUncapped": {
+    "engine": "blood",
+    "isolated": true,
+    "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)",
+    "size": [
+      3440,
+      1440
+    ],
+    "browser": "159.0.8154.107",
+    "headless": true,
+    "uncapped": true,
+    "overview": {
+      "ms": 1505.152,
+      "submittedPerSecond": 67.103,
+      "compositorEventsPerSecond": 67.103,
+      "compositorIntervalsMs": {
+        "count": 100,
+        "p50": 17.432,
+        "p95": 20.189,
+        "max": 25.502
+      },
+      "callbacksMs": {
+        "count": 181,
+        "p50": 2.19,
+        "p95": 17.74,
+        "max": 20.505
+      },
+      "submitMs": {
+        "count": 101,
+        "p50": 0.07,
+        "p95": 0.125,
+        "max": 1.195
+      },
+      "bloodPaletteMs": {
+        "count": 101,
+        "p50": 0.01,
+        "p95": 0.015,
+        "max": 0.02
+      },
+      "textureUploadCallMs": {
+        "count": 101,
+        "p50": 0.01,
+        "p95": 0.02,
+        "max": 1.13
+      },
+      "asyncGpuMs": {
+        "count": 82,
+        "p50": 0.764,
+        "p95": 0.772,
+        "max": 0.804
+      },
+      "physicalPresentation": null
+    },
+    "room": {
+      "ms": 1500.769,
+      "submittedPerSecond": 63.301,
+      "compositorEventsPerSecond": 63.301,
+      "compositorIntervalsMs": {
+        "count": 94,
+        "p50": 17.489,
+        "p95": 19.806,
+        "max": 21.685
+      },
+      "callbacksMs": {
+        "count": 178,
+        "p50": 1.52,
+        "p95": 17.71,
+        "max": 18.22
+      },
+      "submitMs": {
+        "count": 95,
+        "p50": 0.06,
+        "p95": 0.16,
+        "max": 0.66
+      },
+      "bloodPaletteMs": {
+        "count": 95,
+        "p50": 0.005,
+        "p95": 0.015,
+        "max": 0.2
+      },
+      "textureUploadCallMs": {
+        "count": 95,
+        "p50": 0.01,
+        "p95": 0.02,
+        "max": 0.59
+      },
+      "asyncGpuMs": {
+        "count": 83,
+        "p50": 0.834,
+        "p95": 0.947,
+        "max": 0.95
+      },
+      "physicalPresentation": null
+    }
+  },
+  "synchronizedHeadless": {
+    "overview": {
+      "samples": 384,
+      "median": 1.1999999997206032,
+      "p95": 3.2000000001862645,
+      "worst": 6.7999999998137355,
+      "late144": 0
+    },
+    "roaming": {
+      "samples": 384,
+      "median": 1.2999999998137355,
+      "p95": 2.5,
+      "worst": 6.100000000093132,
+      "late144": 0
+    },
+    "grid": {
+      "elapsed": 614.5999999996275,
+      "tiles": {
+        "samples": 400,
+        "median": 1.1000000000931323,
+        "p95": 2.6000000000931323,
+        "worst": 6.100000000093132,
+        "late144": 0
+      },
+      "distinctCentres": 360
+    },
+    "callbackHz": 60.000000000000014,
+    "callbacks": {
+      "samples": 120,
+      "median": 16.699999999999818,
+      "p95": 16.800000000000182,
+      "worst": 16.800000000000182,
+      "late144": 120
+    }
+  }
+}
