@@ -1,0 +1,173 @@
+[
+  {
+    "id": "north-mole",
+    "packSha256": "7871cb458b9e15541e79871ca23259673c748d996ce7e25d967e7f4700b4cec6",
+    "hz": 144,
+    "loop": 2880,
+    "bounds": [
+      {
+        "gap": 0,
+        "maximum": 0,
+        "at": 0,
+        "different": 0
+      },
+      {
+        "gap": 1,
+        "maximum": 3,
+        "at": 107,
+        "different": 207
+      },
+      {
+        "gap": 2,
+        "maximum": 3,
+        "at": 106,
+        "different": 414
+      },
+      {
+        "gap": 3,
+        "maximum": 3,
+        "at": 105,
+        "different": 621
+      },
+      {
+        "gap": 4,
+        "maximum": 3,
+        "at": 104,
+        "different": 828
+      },
+      {
+        "gap": 5,
+        "maximum": 3,
+        "at": 103,
+        "different": 1035
+      },
+      {
+        "gap": 6,
+        "maximum": 3,
+        "at": 102,
+        "different": 1242
+      }
+    ],
+    "drift": {
+      "observations": 3556,
+      "skewMs": 40,
+      "sampleGap": 6,
+      "changedPairs": 658,
+      "maxPixels": 3
+    }
+  },
+  {
+    "id": "last-ferry",
+    "packSha256": "157a0e918a826a13c1d91e9f5523f0ab65ab6244aa1e4c16d07731bda9daca56",
+    "hz": 144,
+    "loop": 17280,
+    "bounds": [
+      {
+        "gap": 0,
+        "maximum": 0,
+        "at": 0,
+        "different": 0
+      },
+      {
+        "gap": 1,
+        "maximum": 65,
+        "at": 4319,
+        "different": 1272
+      },
+      {
+        "gap": 2,
+        "maximum": 65,
+        "at": 4318,
+        "different": 2528
+      },
+      {
+        "gap": 3,
+        "maximum": 65,
+        "at": 4317,
+        "different": 3784
+      },
+      {
+        "gap": 4,
+        "maximum": 65,
+        "at": 4316,
+        "different": 5040
+      },
+      {
+        "gap": 5,
+        "maximum": 65,
+        "at": 4315,
+        "different": 6208
+      },
+      {
+        "gap": 6,
+        "maximum": 65,
+        "at": 4314,
+        "different": 7344
+      }
+    ],
+    "drift": {
+      "observations": 3556,
+      "skewMs": 40,
+      "sampleGap": 6,
+      "changedPairs": 685,
+      "maxPixels": 65
+    }
+  },
+  {
+    "id": "reed-light",
+    "packSha256": "03599457dae82f3a2ec43a752e0125e3d13223ed7bf45a35cd45a38f175d6cdf",
+    "hz": 144,
+    "loop": 189732,
+    "bounds": [
+      {
+        "gap": 0,
+        "maximum": 0,
+        "at": 0,
+        "different": 0
+      },
+      {
+        "gap": 1,
+        "maximum": 8,
+        "at": 290,
+        "different": 14585
+      },
+      {
+        "gap": 2,
+        "maximum": 8,
+        "at": 289,
+        "different": 29170
+      },
+      {
+        "gap": 3,
+        "maximum": 8,
+        "at": 288,
+        "different": 43755
+      },
+      {
+        "gap": 4,
+        "maximum": 15,
+        "at": 11927,
+        "different": 58193
+      },
+      {
+        "gap": 5,
+        "maximum": 15,
+        "at": 11926,
+        "different": 72631
+      },
+      {
+        "gap": 6,
+        "maximum": 15,
+        "at": 11925,
+        "different": 87069
+      }
+    ],
+    "drift": {
+      "observations": 3556,
+      "skewMs": 40,
+      "sampleGap": 6,
+      "changedPairs": 731,
+      "maxPixels": 8
+    }
+  }
+]

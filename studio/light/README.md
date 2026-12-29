@@ -1,5 +1,7 @@
 # Light desk
 
+[Generate reference patches and compare meter readings](MEASUREMENT.md)
+
 [Open Light desk](index.html) in a browser serving the repository over HTTPS or localhost. For local editing, run `python3 -m http.server 8000 --bind 127.0.0.1` from the repository root and visit [the desk](http://localhost:8000/studio/light/). It uses the checked-in Wasm reader, two public paintings and local files. No model or upload is involved.
 
 ## Paint a change

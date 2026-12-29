@@ -65,8 +65,10 @@ export function pq(x) {
   return ((3424/4096+2413/128*v)/(1+2392/128*v))**(2523/32)
 }
 export function rec2020([r,g,b]) {
-  return [.753833*r+.198597*g+.04757*b,.045744*r+.941777*g+.012479*b,
-    -.00121*r+.017602*g+.983608*b]
+  // Retain precision around the blue zero crossing for saturated warm colours.
+  return [.753833034361722*r+.198597369052616*g+.047569596585662*b,
+    .045743848965358*r+.941777219811694*g+.012478931222948*b,
+    -.001210340354518*r+.017601717301090*g+.983608623053428*b]
 }
 
 const u32 = n => new Uint8Array([n>>>24,n>>>16,n>>>8,n])

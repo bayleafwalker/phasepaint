@@ -1,5 +1,18 @@
 import { offsetWallSample, frameHash } from './hosts.mjs';
 
+// Exact nearest-integer table for 255 × (input/255)^(11/5).
+// Compare the fifth powers at half-integer boundaries once on startup.
+const gamma22=Uint8Array.from({length:256},(_,x)=>{
+  const power=32n*BigInt(x)**11n
+  let lo=0,hi=255
+  while(lo<hi){
+    const mid=(lo+hi)>>1
+    if(power>=BigInt(2*mid+1)**5n*255n**6n)lo=mid+1
+    else hi=mid
+  }
+  return lo
+})
+
 /** Map an RGBA painting into a centered, nearest-neighbour LED matrix viewport. */
 export function mapToLed(source, sourceWidth, sourceHeight, width = 32, height = 32, gamma = 2.2) {
   if (!Number.isSafeInteger(sourceWidth) || !Number.isSafeInteger(sourceHeight) || sourceWidth < 1 || sourceHeight < 1) {
@@ -14,9 +27,8 @@ export function mapToLed(source, sourceWidth, sourceHeight, width = 32, height =
   }
   if (width * height > 4096) throw new RangeError('LED matrix must contain at most 4096 pixels');
   if (!Number.isFinite(gamma) || gamma < 1 || gamma > 3) throw new RangeError('gamma must be from 1 to 3');
-  const scale = Math.min(width / sourceWidth, height / sourceHeight);
-  const drawnWidth = Math.max(1, Math.floor(sourceWidth * scale));
-  const drawnHeight = Math.max(1, Math.floor(sourceHeight * scale));
+  const drawnWidth = Math.max(1,Math.min(width,Math.floor(sourceWidth*height/sourceHeight)));
+  const drawnHeight = Math.max(1,Math.min(height,Math.floor(sourceHeight*width/sourceWidth)));
   const left = Math.floor((width - drawnWidth) / 2);
   const top = Math.floor((height - drawnHeight) / 2);
   const output = new Uint8Array(width * height * 3);
@@ -27,8 +39,9 @@ export function mapToLed(source, sourceWidth, sourceHeight, width = 32, height =
       const from = (sy * sourceWidth + sx) * 4;
       const to = ((top + y) * width + left + x) * 3;
       for (let channel = 0; channel < 3; channel++) {
-        const linear = source[from + channel] / 255;
-        output[to + channel] = Math.round(255 * Math.pow(linear, gamma));
+        const value = source[from + channel];
+        output[to + channel] = gamma===2.2 ? gamma22[value] :
+          gamma===1 ? value : Math.round(255 * Math.pow(value/255, gamma));
       }
     }
   }

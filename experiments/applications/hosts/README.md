@@ -61,3 +61,42 @@ These software checks do not measure real multi-host
 clock discipline, hardware output, LED brightness, deployment integration,
 physical use, audience demand, or user response. No physical or user tests have
 been run, and no external outreach or public platform claims have been made.
+
+## Two disconnected clocks
+
+The [matrix check](matrix-check.mjs) exercises two independent Blood readers. One fresh Node process runs Wasm with no stdin and exits before the native process starts. They share the original program and scenario definition. Neither receives the other reader's sample, results or clock corrections. No device, display or radio participates.
+
+Run from the repository root with Node 24 and a Blood build supporting `--phase-stream`.
+
+```sh
+export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+node experiments/applications/hosts/matrix-check.mjs
+node --test experiments/applications/hosts/matrix.test.mjs
+```
+
+The Wasm process evaluates each sample at its earliest integer UTC millisecond. The native process streams authored crops through wrap. An independent mapper checks the digital bytes of every matrix image against the Wasm host. Both use a centred fit on a 32 × 32 grid with black margins, preserving aspect ratio. They sample source pixel centres by nearest neighbour. An input byte x maps to the nearest integer to 255 × (x/255)^(11/5). The dashboard builds the 256-entry table by comparing integer fifth powers at half-integer boundaries. A separate reference uses floating-point exponentiation and checks all 256 entries. No voltage, luminance, panel calibration or PWM enters this comparison.
+
+| Painting | Full loop samples | Pairs differing in drift replay | Peak pixels differing in replay | Exact maximum for 0–6 samples of skew |
+| --- | ---: | ---: | ---: | ---: |
+| North Mole | 2,880 | 658 | 3 | 3 |
+| Last Ferry | 17,280 | 685 | 65 | 65 |
+| Reed Light | 189,732 | 731 | 8 | 15 |
+
+All 209,892 same-time samples and the three wrap images agreed. The loop is the least common multiple of each compiled clock's modulus divided by its greatest common divisor with its step. The [saved report](matrix-results.json) compares every possible starting sample against offsets zero through six, wrapping around the loop. Reversing the pair covers negative offsets. Counts are changed RGB pixels out of 1,024. The bound holds across repeats under the same phase profile. It excludes manual phase holds, brightness changes and gaps beyond six samples.
+
+The second check models an hour with independent oscillator errors of −18 and +22 ppm. Both readers restart at each 15-minute boundary with new offsets of at most 5 ms relative to each other. Drift is truncated to whole milliseconds toward zero. At most 5 + 900 × 40 / 1000 = 41 ms of relative skew allows at most six samples at 144 Hz. We observed 40 ms maximum. Each scene gets 3,556 paired observations at 1,013 ms intervals within the four runs. Native Blood draws supplied phase pairs from the first simulated clock. Wasm seeks by the other clock. Each result must equal its exact full-loop reference. These are illustrative drift assumptions. The two readers share a workstation.
+
+### Check paired device logs
+
+Use `node experiments/applications/hosts/matrix-check.mjs capture paired.json` to validate a future capture without accessing either device. Acceptable input is a JSON object up to 10 MiB containing the following fields.
+
+| Field | Contents |
+| --- | --- |
+| `version`, `profile` | Integer 1 and string `rgb32-gamma22` |
+| `id`, `packSha256` | Painting slug and SHA-256 of the compressed LFB1 file from the saved report |
+| `records` | 1–1,024 paired observations, each with `utc`, `a` and `b` |
+| `utc` | Strictly increasing reference Unix milliseconds for each observed pair |
+| `a.ms`, `b.ms` | Local Unix milliseconds used to select each captured image. Local times may step backwards. |
+| `a.rgb`, `b.rgb` | Standard base64 for 3,072 raw output bytes each, top-left row-major RGB, before wiring transforms or brightness correction |
+
+Timestamps must be nonnegative safe integers. Preserve each node's timestamp from frame selection even if the logger reads it later. The validator uses the known Wasm reader for each local timestamp and reports the first differing record, node, pixel and channel. It also reports observed skew, changed image pairs and largest departure from reference time. A correct image for a wrong clock can still pass per-node validation. Inspect the offset statistics separately. This checks digital traces supplied by the operator. Optical agreement, physical synchronization, capture latency and power remain unmeasured.
