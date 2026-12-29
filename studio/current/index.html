@@ -22,7 +22,11 @@ nav,section{padding:16px 0;border-bottom:1px solid var(--rule)}
 #time{font:16px ui-monospace,monospace;margin-right:auto}
 label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #day{width:100%}#part{flex:1}
-#phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:18px;padding:16px 0}
+#phases{display:grid;grid-template-columns:repeat(auto-fit,minmax(146px,1fr));gap:18px;padding:16px 0}
+#phases button{font-size:14px;padding:5px 10px;margin:6px 6px 0 0}
+#phases small{display:block;overflow-wrap:anywhere}
+button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+button:disabled{opacity:.55;cursor:default}
 meter{display:block;width:100%;accent-color:#b3dfcf}
 p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 [hidden]{display:none}
@@ -43,7 +47,9 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 <button id="share" hidden>Copy view link</button><button id="save">Save view</button><button id="restore">Open view</button><input id="file" type="file" accept=".json" hidden>
 </section>
 <section id="split" hidden>Captured light and timing <input type="range" id="part" min="0" max="100" value="50" aria-label="Comparison split">Current view</section>
+<section><button id="release">Release all</button><span id="status" role="status"></span></section>
 <div id="phases"></div>
+<p>Hold fixes a stream at its current pose. Solo lets one stream follow the clock and freezes the others. Tap Solo again to restore your holds. Released streams rejoin the current time. Light always follows the sky.</p>
 <small id="facts"></small>
 <p>Each stream follows its own clock. Variation gently advances and eases the flow after the first five seconds. At zero the clocks keep their original pace. Light starts at noon and returns to noon over the selected day. Compare the same paint on both schedules, or pause and jump ahead to check a crossing.</p>
 </main>
@@ -56,7 +62,7 @@ async function open(){
   const [pack,life,driver]=(/*BUNDLE*/).map(bytes)
   const raw=new Uint8Array(await new Response(new Blob([pack]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   const p=await openProgram(life,raw)
-  const {sample:current,ink}=(await WebAssembly.instantiate(driver)).instance.exports
+  const {current_phase:phase,ink}=(await WebAssembly.instantiate(driver)).instance.exports
   const words=new Uint32Array(raw.buffer)
   const {width:w,height:h,hz}=p,canvas=$('water')
   canvas.width=w;canvas.height=h
@@ -64,18 +70,54 @@ async function open(){
   const clocks=Array.from({length:p.clockCount},(_,i)=>{
     const at=8+3*i
     const card=document.createElement('div'),label=document.createElement('small'),bar=document.createElement('meter')
-    card.append(label,bar);$('phases').append(card)
-    return {d:BigInt(words[at]),s:BigInt(words[at+1]),o:BigInt(words[at+2]),label,bar}
+    const control=(name,action)=>{
+      const b=document.createElement('button')
+      b.id=name.toLowerCase()+i
+      b.textContent=name
+      b.setAttribute('aria-label',name+' stream '+(i+1))
+      b.onclick=()=>action(i)
+      return b
+    }
+    const hold=control('Hold',toggleHold),solo=control('Solo',toggleSolo)
+    bar.setAttribute('aria-label','Stream '+(i+1)+' phase')
+    card.append(label,bar,hold,solo);$('phases').append(card)
+    return {d:words[at],s:words[at+1],o:words[at+2],label,bar,hold,solo}
   })
   const day=86400000,max=day*100000-1,valid=(value,limit)=>Number.isSafeInteger(value)&&value>=0&&value<=limit
   const identity='__IDENTITY__'
-  let ms=0,light=0,seed=71,amount=60,split=50,compare=false,running=false,anchor=0,last='',timer=0
+  let ms=0,light=0,seed=71,amount=60,split=50,compare=false,running=false,anchor=0,last='',timer=0,lastTime=-1
   const digits=(n,k=2)=>String(n).padStart(k,'0')
+  let holds=clocks.map(()=>null),solo=null,frozen=null
+  function pose(i){
+    const pin=solo===null?holds[i]:solo===i?null:frozen[i]
+    const {d,s,o}=clocks[i]
+    const n=phase(BigInt(ms),i,seed,amount,hz,d,s,o,pin??0xffffffff)>>>0
+    if(n>=d)throw Error('Invalid stream phase.')
+    return n
+  }
+  function toggleHold(i){
+    holds[i]=holds[i]===null?pose(i):null
+    show()
+  }
+  function toggleSolo(i){
+    if(solo===i){solo=null;frozen=null}
+    else{
+      frozen=clocks.map((_,j)=>pose(j))
+      solo=i
+    }
+    show()
+  }
+  $('release').onclick=()=>{holds.fill(null);solo=null;frozen=null;show()}
   function draw(force=false){
     const t=BigInt(ms),base=t*BigInt(hz)/1000n
-    const ratios=clocks.map(({d,s,o},i)=>[(current(t,i,seed,amount,hz)*s+o)%d,d])
+    const ratios=clocks.map(({d},i)=>[pose(i),d])
     const slot=light?Math.floor(ms%(light*1000)*1024/(light*1000)):0
     const key=slot+":"+ratios.map(([a])=>a).join('/')+(compare?':'+base:'')
+    if(force||Math.floor(ms/100)!==lastTime){
+      lastTime=Math.floor(ms/100)
+      $('time').value='Day '+(Math.floor(ms/day)+1)+' · '+[ms/3600000%24,ms/60000%60,ms/1000%60].map(n=>digits(Math.floor(n))).join(':')+'.'+digits(ms%1000,3)
+      $('day').value=ms%day
+    }
     if(!force&&key===last)return
     last=key
     out.data.set(p.drawPhases(ratios,light?p.palette.map(c=>ink(c,slot)>>>0):undefined))
@@ -85,8 +127,6 @@ async function open(){
       if(cut>0&&cut<w)for(let y=0;y<h;y++)out.data.set([255,218,139,255],(y*w+cut)*4)
     }
     ctx.putImageData(out,0,0)
-    $('time').value='Day '+(Math.floor(ms/day)+1)+' · '+[ms/3600000%24,ms/60000%60,ms/1000%60].map(n=>digits(Math.floor(n))).join(':')+'.'+digits(ms%1000,3)
-    $('day').value=ms%day
     ratios.forEach(([n,d],i)=>{
       clocks[i].bar.value=Number(n)/Number(d)
       clocks[i].label.textContent='Stream '+(i+1)+' · '+n+'/'+d
@@ -105,6 +145,14 @@ async function open(){
   }
   function seek(t){ms=Math.min(max,t);anchor=performance.now()-ms;draw(true)}
   function show(){
+    const count=holds.filter(n=>n!==null).length
+    $('release').disabled=solo===null&&!count
+    $('status').textContent=solo!==null?'Solo · Stream '+(solo+1):count?count+' of '+clocks.length+' held':'All streams live'
+    clocks.forEach(({hold,solo:button},i)=>{
+      hold.disabled=solo!==null
+      hold.setAttribute('aria-pressed',String(solo===null?holds[i]!==null:solo!==i))
+      button.setAttribute('aria-pressed',String(solo===i))
+    })
     $('light').value=light;$('amount').value=amount;$('seed').value=seed;$('strength').value=amount+'%'
     $('split').hidden=!compare;$('part').value=split
     $('compare').setAttribute('aria-pressed',String(compare))
@@ -128,9 +176,24 @@ async function open(){
   $('part').oninput=()=>{split=Number($('part').value);draw(true)}
   $('compare').onclick=()=>{compare=!compare;show()}
   $('full').onclick=async()=>{try{await $('stage').requestFullscreen()}catch{warn('Fullscreen is unavailable in this browser.')}}
-  function view(){return {version:1,identity,ms,light,seed,amount,compare,split}}
+  function view(){
+    const v={version:1,identity,ms,light,seed,amount,compare,split}
+    return solo===null&&holds.every(n=>n===null)?v:{...v,version:2,holds,solo,frozen}
+  }
+  function pins(a,nullable){
+    return Array.isArray(a)&&a.length===clocks.length&&a.every((n,i)=>
+      (nullable&&n===null)||valid(n,clocks[i].d-1))
+  }
   function restore(v){
-    if(v.version!==1||![0,120,3600,86400].includes(v.light)||v.identity!==identity||!valid(v.ms,max)||!valid(v.seed,4294967295)||!valid(v.amount,100)||!valid(v.split,100)||typeof v.compare!=='boolean')throw Error()
+    if(![1,2].includes(v.version)||![0,120,3600,86400].includes(v.light)||v.identity!==identity||!valid(v.ms,max)||!valid(v.seed,4294967295)||!valid(v.amount,100)||!valid(v.split,100)||typeof v.compare!=='boolean')throw Error()
+    if(v.version===2){
+      if(!pins(v.holds,true))throw Error()
+      if(v.solo===null?v.frozen!==null:(!valid(v.solo,clocks.length-1)||!pins(v.frozen,false)))throw Error()
+      ;({holds,solo,frozen}=v)
+    }else{
+      if('holds' in v||'solo' in v||'frozen' in v)throw Error()
+      holds.fill(null);solo=null;frozen=null
+    }
     ;({ms,light,seed,amount,compare,split}=v);show();warn('')
   }
   if(location.protocol!=='file:'&&navigator.clipboard){
@@ -165,7 +228,7 @@ async function open(){
   function follow(){
     play(false)
     try{
-      if(location.hash.length>2048)throw Error()
+      if(location.hash.length>4096)throw Error()
       restore(JSON.parse(decodeURIComponent(location.hash.slice(1))))
     }catch{warn('Invalid view link for this painting.')}
   }

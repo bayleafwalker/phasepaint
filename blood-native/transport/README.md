@@ -9,6 +9,9 @@ expand it once during loading. There is no new rendering path.
 the three repository controls and the optional `small` encoder. It tries
 three gzip settings on LFD1 and keeps the original gzip on a tie.
 
+[Revision delivery](REVISIONS.md) reuses the unchanged poses in an
+already cached pack when sending an edit of the same painting.
+
 ## Use
 
 From the repository root with Python 3 on a little-endian host, choose a

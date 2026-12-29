@@ -19,11 +19,19 @@ PP_PACK_DIR="$out" "$PLAYER" --flow demo 71 60 120
 
 Open river.html directly. Choose **2 min day** and **Compare clocks**, then drag the divider. The left side plays the same compiled painting at its original timing and light. Jump ahead 45 days, pause and change the seed to see the same currents meet differently. Save a JSON state and reopen it in an edition of the same program. Identity is computed after [transport expansion](../../blood-native/transport/). The state contains no footage.
 
+## Follow one current
+
+Pause on a crest, choose **Hold** under its meter, then play or jump ahead. The held current keeps the displayed pose even across seed and variation changes. Hold any number of streams. **Solo** advances one stream on the live clock while all others keep their visible poses. Switching Solo captures the stream you just left. Press the active Solo again to recover earlier holds, or **Release all** to return every stream to the current time. Release can jump. Lighting continues across the painting. The left side of **Compare clocks** always shows the original unheld schedule.
+
+A plain view still saves as version 1. Version 2 adds an array of holds in clock order (null for live or an integer numerator), a zero-based solo index or null, and a frozen numerator vector during solo. Denominators come from the verified program. Each numerator must fall in [0, period). Invalid files and links leave the displayed pose intact. Updated editions open both versions. Older editions require a plain version 1 view.
+
+[The Blood selector](solo.blood) computes each numerator before passing the ratios to the Blood renderer. For an independent check, use captured light, hide comparison, pause and read the fractions in meter order. Pass each numerator followed by its denominator to `PP_PACK_DIR="$out" "$PLAYER" --draw-phases demo N D ...`. This yields raw RGBA8 pixels without the display scaling. The test above checks this path after holds, solo switches, seeks and release. The native interactive player still follows its regular live schedule.
+
 ## Timing and light
 
 For ambient paintings without events, the first five seconds keep the original timing. Each clock then moves smoothly between seeded advances of 0–1,500 ms every 17 seconds. At full variation the speed ranges from about 0.868× to 1.132× before rounding. Variation zero preserves the original schedule. Seeking directly evaluates the two surrounding knots. No random state is accumulated. Daylight starts at noon and cycles through eight grades in 1,024 steps. It changes palette values in sRGB and preserves the geometry. Captured light keeps all original colours.
 
-The [native command](../../blood-native/README.md) sleeps until the earliest clock or lighting deadline. The browser skips unchanged phase vectors. Rebuild the driver with `sh studio/current/build.sh` after changing [flow.blood](../../blood-native/life/flow.blood). Rebuild the reader separately with `sh experiments/living/lifeblood/build.sh`. The browser check needs Playwright, Chromium in CHROME and a native PLAYER.
+The [native command](../../blood-native/README.md) sleeps until the earliest clock or lighting deadline. The browser skips unchanged phase vectors. Rebuild the driver with `sh studio/current/build.sh` after changing [flow.blood](../../blood-native/life/flow.blood) or [solo.blood](solo.blood). Rebuild the reader separately with `sh experiments/living/lifeblood/build.sh`. The browser check needs Playwright, Chromium in CHROME and a native PLAYER.
 
 ## What the extra bytes buy
 
@@ -31,8 +39,8 @@ One local 320 × 180 waterfall at 12 Hz, five currents, balanced profile. Omit `
 
 | Passages per current | Local period | LFB1 bytes | LFD1 bytes | HTML bytes |
 | --- | --- | ---: | ---: | ---: |
-| One | 3.92–4.25 s | 684,141 | 344,972 | 493,853 |
-| Three | 11.50–12.33 s | 1,790,884 | 941,236 | 1,288,873 |
+| One | 3.92–4.25 s | 684,141 | 344,972 | 497,734 |
+| Three | 11.50–12.33 s | 1,790,884 | 941,236 | 1,292,754 |
 
 The first 47 aligned frames matched across editions. In 320 native frames, all 1,355 comparisons at the old period repeated the same measured crest in the smaller edition. None repeated exactly in the longer edition. Both observations use original timing. The driver changes combinations and lighting over time. Individual details remain finite and a viewer can recognise them. See the [compiler measurements](../../experiments/signals/FALLS.md) for joins and colour error.
 
@@ -48,4 +56,4 @@ Serve the directory over HTTPS or loopback. Keep the licence and add credits for
 
 **Copy view link** pauses playback and stores the view in the URL fragment. Opening the link restores the same view paused. JSON saves also work in the offline edition. A view is tied to the expanded program digest, so changing only the transport leaves views valid. Replacing the art requires keeping the previous edition URL available for old links. The link does not include the picture, and playback equivalence depends on retaining the driver semantics too.
 
-The corrected three-passage pack is 888,263 bytes. The two Wasm files add 15,093 bytes before HTTP compression. Read the [delivery measurements](../../blood-native/transport/SERVING.md) and [fixed video comparison](../../experiments/river-cost/) for the earlier cut. The practical fixed video was smaller. Choose independent clocks when the viewer or host will actually vary them.
+The corrected three-passage pack is 888,263 bytes. The two Wasm files add 15,384 bytes before HTTP compression. Read the [delivery measurements](../../blood-native/transport/SERVING.md) and [fixed video comparison](../../experiments/river-cost/) for the earlier cut. The practical fixed video was smaller. Choose independent clocks when the viewer or host will actually vary them.

@@ -9,7 +9,7 @@ Package {
     name: "current",
     caps: [],
     ffi: Ffi {
-        symbols: ["sample", "ink"],
+        symbols: ["sample", "ink", "current_phase"],
         common: Link { ld_flags: ["--export-memory"] },
     },
 }
@@ -17,6 +17,7 @@ PACKAGE
 {
     echo 'namespace current'
     cat ../../blood-native/life/flow.blood
+    cat solo.blood
     cat <<'ABI'
 @export("ink")
 pub fn ink(color: u32, slot: u32) -> u32 {
