@@ -128,3 +128,5 @@ and previews against the permitted matches and mask. Small controls
 cover repeated texture, motion into a blocked location, flat and
 stationary images, cut transitions, a continuous wrap and damaged
 inputs. Eye review is still needed before choosing an artistic default.
+
+[Carry moving highlights into the current](falls_crest.md) with `--crest-paths`.

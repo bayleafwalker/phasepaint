@@ -261,6 +261,12 @@ def _fit_clock(
         detail["changed"] = int(changed.sum())
         metrics["follow"] = detail
     grid[:, cells] = result
+    if getattr(follow, "crest_paths", False):
+        from falls_crest import carry
+
+        metrics["crestPaths"] = carry(
+            capture, route, cells, eligible, base, layer, follow, fixed
+        )
     return {
         **metrics,
         "clock": clock + 1,

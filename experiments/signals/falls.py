@@ -575,7 +575,12 @@ def compile_shot(
     fit_shared=False,
     follow_detail=None,
     detail_mask=None,
+    crest_paths=False,
 ):
+    check(
+        not crest_paths or follow_detail is not None,
+        "--crest-paths needs --follow-detail",
+    )
     check(not output.exists(), "output directory already exists")
     check(share_paths is None or contact_paths is None, "choose one path assignment")
     check(
@@ -724,7 +729,9 @@ def compile_shot(
         from falls_follow import Follow
 
         follow = Follow(follow_detail, detail_mask, regions.shape, files)
+        follow.crest_paths = crest_paths
         report["followDetail"] = {
+            **({"crestPaths": True} if crest_paths else {}),
             "strength": follow_detail,
             "maskSHA256": hashlib.sha256(files["detail-mask.png"]).hexdigest(),
         }
@@ -798,6 +805,11 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
+    )
+    parser.add_argument(
+        "--crest-paths",
+        action="store_true",
+        help="carry highlights beyond fitted contacts",
     )
     parser.add_argument(
         "--follow-detail",
