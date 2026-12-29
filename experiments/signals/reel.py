@@ -291,7 +291,7 @@ def import_blood(args):
         shutil.copyfile(args.input,pack)
         with gzip.open(pack,'rb') as f:
             header = f.read(16)
-        check(len(header)==16 and header[:4]==b'LFB1','expected LFB1')
+        check(len(header)==16 and header[:4] in (b'LFB1',b'LFD1'),'expected LFB1 or LFD1')
         w,h,hz = struct.unpack('<III',header[4:])
         check(1<=hz<=1000 and 1<=args.stride<=4294967295, 'invalid clock rate or stride')
         args.ms = (args.frames*args.stride*1000 + hz//2)//hz

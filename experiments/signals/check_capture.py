@@ -56,6 +56,16 @@ def check(player, work):
     rejected(*args)
     if editor.read_text() != original:
         raise AssertionError('capture overwrote an existing file')
+    packed = work/'compact.gz'
+    subprocess.run([sys.executable,HERE.parents[1]/'blood-native/transport/lfd.py',
+                    'pack',pack,packed],check=True)
+    compact = work/'compact.html'
+    subprocess.run([*args[:3],packed,compact,*args[5:]],env=env,check=True)
+    restored = json.loads(compact.read_text().split(START)[1].split('</script>')[0])
+    assert restored['capture']['sha256'] != doc['capture']['sha256']
+    for row in restored['regions']:
+        row['method']='footage'
+    np.testing.assert_array_equal(assemble(restored,False)[0],source)
     print('48 independent seeks, 32 captured frames, stride bounds and existing output passed')
 
 

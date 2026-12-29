@@ -5,7 +5,7 @@ import {once} from 'node:events'
 import {studio} from './serve.mjs'
 
 test('editor launcher serves browser assets only on the local origin',async t=>{
-  const server=studio(new Map([['/camera/',Buffer.from('test')],['/loops/',Buffer.from('loop')]])).listen(0,'127.0.0.1')
+  const server=studio(new Map([['/camera/',Buffer.from('test')],['/loops/',Buffer.from('loop')],['/current/',Buffer.from('current')]])).listen(0,'127.0.0.1')
   t.after(()=>server.close())
   await once(server,'listening')
   const port=server.address().port
@@ -18,6 +18,7 @@ test('editor launcher serves browser assets only on the local origin',async t=>{
   assert.equal((await get('/')).headers.location,'/experiments/living/?scene=last-ferry')
   assert.match((await get('/camera/')).headers['content-security-policy'],/sandbox allow-scripts/)
   assert.match((await get('/loops/')).headers['content-security-policy'],/sandbox allow-scripts allow-downloads;/)
+  assert.match((await get('/current/')).headers['content-security-policy'],/sandbox allow-scripts allow-downloads;/)
   assert.equal((await get('/gallery/')).statusCode,404)
   for(const path of ['/studio/light/','/experiments/applications/tasks/study.html','/experiments/applications/hosts/dashboard.html','/experiments/living/','/experiments/living/rig/',
       '/experiments/living/treetuber/','/experiments/living/programs.json','/blood.wasm'])

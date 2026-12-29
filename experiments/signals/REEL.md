@@ -4,7 +4,7 @@ Turn a recurring shot into an editable, offline HTML file. The editor keeps loss
 
 ## Sample a living painting directly
 
-The `blood` command opens an opaque LFB1 program through the native player.
+The `blood` command opens an opaque LFB1 program or its [LFD1 transport](../../blood-native/transport/) through the native player.
 It reads the authored crop at samples 0, stride, twice stride and so on.
 The revision records the source pack digest, sample rate and stride. It
 keeps the original pixels for local revision even if the fitted option

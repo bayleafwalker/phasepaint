@@ -1,5 +1,7 @@
 # Loop desk · import, revise and deliver
 
+[Build a living painting from a locked-off shot](FALLS.md) to let currents drift independently on native Blood clocks.
+
 [Open the workflow](REEL.md) to turn a timed excerpt into an offline editor. Pick a region, compare fits against the footage, paint still edges, revise its clock and export a standalone browser player, native QFP2 or lossless video. The earlier command-line studies follow below.
 
 # From a clip to shared colour curves

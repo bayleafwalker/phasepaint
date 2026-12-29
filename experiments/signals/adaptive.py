@@ -274,16 +274,24 @@ def validate(n,h,w,seconds,tile,curves,penalty):
 def verify(player,blob,out,repeats):
     n,h,w,_ = out.shape
     y,x = (H-h)//2,(W-w)//2
-    expected = np.zeros((H,W,3), np.uint8)
+    expected = np.zeros((H,W,4), np.uint8)
+    expected[:,:,3] = 255
     clock = (np.arange(T)*repeats%T)*n//T
+    ticks = np.array([np.flatnonzero(clock==i)[0] for i in range(n)],dtype='<u8')
     with tempfile.TemporaryDirectory() as work:
         (Path(work)/'demo.qfp.gz').write_bytes(blob)
-        env = dict(os.environ,PP_PACK_DIR=work)
-        for i in range(n):
-            tick = int(np.flatnonzero(clock==i)[0])
-            pixels = subprocess.check_output([player,'--dump','demo',str(tick)],env=env)
-            expected[y:y+h,x:x+w] = out[i]
-            check(pixels==rgba(expected),f'native mismatch at tick {tick}')
+        env = dict(os.environ,PP_PACK_DIR=work,PP_EVENT_LOG='')
+        # Validate the black margins and alpha as well as the fitted crop.
+        # Read one plate at a time even for a 384-pose sequence.
+        with subprocess.Popen([player,'--sample-stream','demo',str(n),'0','0',str(W),str(H)],
+                              env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE) as child:
+            child.stdin.write(ticks.tobytes())
+            child.stdin.close()
+            for i,tick in enumerate(ticks):
+                pixels = child.stdout.read(expected.nbytes)
+                expected[y:y+h,x:x+w,:3] = out[i]
+                check(pixels==expected.tobytes(),f'native mismatch at tick {tick}')
+            check(not child.stdout.read(1) and child.wait()==0,'invalid native sample stream')
 
 
 def main():

@@ -1,0 +1,601 @@
+"""Turn a locked-off, recurring shot into a seekable LifeBlood painting."""
+
+import argparse
+import gzip
+import hashlib
+import json
+import math
+import os
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+
+import numpy as np
+from scipy.ndimage import gaussian_filter, maximum_filter
+from scipy.spatial import cKDTree
+
+from falls_braid import braid, crest
+from falls_review import crossings, materialize, palette_reference, recurrence
+from reel import check, validate_marks
+
+
+def read(path, width, count, hz, start):
+    path = path.resolve(strict=True)
+    check(
+        path.is_file() and 0 <= start <= 2**31,
+        "expected a local file and nonnegative start in ms",
+    )
+    info = subprocess.check_output(
+        [
+            "ffprobe",
+            "-v",
+            "error",
+            "-select_streams",
+            "v:0",
+            "-show_entries",
+            "stream=width,height",
+            "-of",
+            "json",
+            path,
+        ]
+    )
+    streams = json.loads(info)["streams"]
+    check(streams, "input has no picture")
+    h, w = streams[0]["height"], streams[0]["width"]
+    check(8 <= width <= min(1720, w), "width must fit source and player")
+    height = max(1, (h * width + w // 2) // w)
+    check(
+        height <= 720 and 1 <= hz <= 120 and count * width * height <= 32000000,
+        "sample grid too large or invalid rate",
+    )
+    raw = subprocess.check_output(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-nostdin",
+            "-noautorotate",
+            "-ss",
+            f"{start / 1000:.3f}",
+            "-i",
+            path,
+            "-map",
+            "0:v:0",
+            "-an",
+            "-vf",
+            f"setpts=PTS-STARTPTS,fps={hz},scale={width}:{height}:flags=area",
+            "-frames:v",
+            str(count),
+            "-pix_fmt",
+            "rgb24",
+            "-f",
+            "rawvideo",
+            "-",
+        ]
+    )
+    check(
+        len(raw) == count * height * width * 3, "short shot, reduce search or duration"
+    )
+    return np.frombuffer(raw, np.uint8).reshape(count, height, width, 3)
+
+
+def divide(energy, tracks):
+    """Minimum-cost connected seams between streams with similar motion energy."""
+    h, w = energy.shape
+    weights = gaussian_filter(energy, 1.3) + energy.mean() * 0.02
+    cumulative = weights.sum(0).cumsum()
+    limits = np.searchsorted(
+        cumulative, cumulative[-1] * np.arange(1, 2 * tracks) / (2 * tracks)
+    )
+    regions = np.zeros((h, w), np.uint8)
+    for i in range(tracks - 1):
+        left, right = limits[2 * i], limits[2 * i + 2]
+        check(left < right, "motion too concentrated, choose one stream")
+        cost = weights[:, left:right].copy()
+        step = np.zeros_like(cost, dtype=np.int8)
+        for y in range(1, h):
+            prev = np.pad(cost[y - 1], 1, constant_values=np.inf)
+            options = np.stack(
+                (
+                    prev[1:-1],
+                    prev[:-2] + energy.mean() * 0.05,
+                    prev[2:] + energy.mean() * 0.05,
+                )
+            )
+            step[y] = np.array([0, -1, 1])[options.argmin(0)]
+            cost[y] += options.min(0)
+        x = cost[-1].argmin()
+        for y in reversed(range(h)):
+            regions[y, left + x :] += 1
+            x += step[y, x]
+    return regions
+
+
+def window(frames, lengths, available=None):
+    """Compare wrap transitions to real water motion, with recorded handles at both ends."""
+    n = len(frames)
+    gray = frames.mean(-1, dtype=np.float32)
+    energy = gray.var(0)
+    check(energy.mean() > 0, "no moving signal")
+    regions = divide(energy, len(lengths))
+    costs = []
+    for i, size in enumerate(lengths):
+        v = gray[:, regions == i]
+        check(
+            v.size and v.var(0).mean() > 0, "no motion in a stream, choose one stream"
+        )
+        baseline = np.square(np.diff(v, axis=0)).mean(1)
+        typical = np.median(baseline)
+        check(
+            typical > 0 and baseline.max() <= 16 * typical,
+            "possible cut or prolonged hold in shot",
+        )
+        # Match the actual successor and predecessor rather than imposing a zero-speed seam.
+        last = n - max(lengths)
+        entry = v[1:last]
+        exit = v[size + 1 : size + last]
+        score = np.square(exit - entry).mean(1) + np.square(
+            v[size : size + last - 1] - v[: last - 1]
+        ).mean(1)
+        jump = np.square(v[size : size + last - 1] - entry).mean(1)
+        costs.append((score + 2 * np.abs(jump - typical)) / typical)
+    scores = np.mean(costs, axis=0)
+    start = 0
+    if available is not None:
+        # Keep a sample for estimating a real transition on either side.
+        start = max(4, max(lengths) * 3 // 4)
+        scores = scores[: max(0, available - max(lengths) - start - 1)]
+        check(len(scores) > start, "insufficient material for two additional passages")
+    at = int(scores[start:].argmin()) + start
+    return (
+        at + 1,
+        regions,
+        {
+            "first": round(float(scores[start]), 4),
+            "best": round(float(scores[at]), 4),
+            "candidates": len(scores) - start,
+        },
+    )
+
+
+def palette(samples, count):
+    """Deterministic, density-weighted Lloyd fit with farthest-first seeds."""
+    data = samples.reshape(-1, 3)
+    x = data[np.linspace(0, len(data) - 1, min(len(data), 65536), dtype=int)].astype(
+        float
+    )
+    colors = [x.mean(0)]
+    dist = np.full(len(x), np.inf)
+    for _ in range(count - 1):
+        dist = np.minimum(dist, np.square(x - colors[-1]).sum(1))
+        if dist.max() == 0:
+            break
+        colors.append(x[dist.argmax()])
+    c = np.stack(colors)
+    for _ in range(14):
+        ids = cKDTree(c).query(x)[1]
+        num = np.bincount(ids, minlength=len(c))
+        for k in range(3):
+            sums = np.bincount(ids, weights=x[:, k], minlength=len(c))
+            np.divide(sums, num, out=c[:, k], where=num > 0)
+    return np.unique(c.round().astype(np.uint8), axis=0)
+
+
+def paint(rgb, base, mask, colors, penalty):
+    """Viterbi over each row. Returning to the base is free. Every new ink span costs penalty."""
+    n, h, w, _ = rgb.shape
+    if n * h * w * (len(colors) + 1) > 40000000 and h > 1:
+        mid = h // 2
+        pieces = []
+        for part in (slice(0, mid), slice(mid, None)):
+            if mask[part].any():
+                pieces.append(
+                    paint(rgb[:, part], base[part], mask[part], colors, penalty)
+                )
+            else:
+                pieces.append(np.zeros(rgb[:, part].shape[:3], np.uint8))
+        return np.concatenate(pieces, axis=1)
+    # Restrict work to the bounding box of moving ink.
+    yy, xx = np.nonzero(mask)
+    check(len(xx) > 0, "nothing passes motion threshold")
+    y, x = slice(yy.min(), yy.max() + 1), slice(xx.min(), xx.max() + 1)
+    src = rgb[:, y, x].astype(np.float32)
+    under = base[y, x].astype(np.float32)
+    eligible = mask[y, x]
+    inks = colors.astype(np.float32)
+    k = len(inks) + 1
+    cost = np.zeros((*src.shape[:2], k), np.float32)
+    cost[:, :, 1:] = np.inf
+    back = np.empty((*src.shape[:3], k), np.uint8)
+    labels = np.zeros((n, h, w), np.uint8)
+    indices = np.indices(src.shape[:2])
+    for col in range(src.shape[2]):
+        px = src[:, :, col]
+        best = cost.argmin(-1)
+        previous = cost[indices[0], indices[1], best, None].copy()
+        new = previous + penalty
+        back[:, :, col, 0] = best
+        back[:, :, col, 1:] = np.where(
+            cost[:, :, 1:] <= new, np.arange(1, k), best[..., None]
+        )
+        cost[:, :, 0] = np.square(px - under[:, col]).mean(-1)
+        cost[:, :, 1:] = np.minimum(cost[:, :, 1:] - previous, penalty) + np.square(
+            px[:, :, None] - inks
+        ).mean(-1)
+        cost[:, ~eligible[:, col], 1:] = np.inf
+    final = cost.argmin(-1)
+    for col in reversed(range(src.shape[2])):
+        labels[:, y, x.start + col] = final
+        final = back[indices[0], indices[1], col, final]
+    return labels
+
+
+def words(*v):
+    return struct.pack("<" + "I" * len(v), *v)
+
+
+def encode(base, layers, hz):
+    h, w = base.shape[:2]
+    fill = tuple(base[0, 0])
+
+    def ink(rgb):
+        return int.from_bytes(bytes(rgb) + b"\xff", "little")
+
+    data = bytearray(b"LFB1" + words(w, h, hz, len(layers), 0, 0, ink(fill)))
+    for colors, labels in layers:
+        data.extend(words(len(labels), 1, 0))
+    emitted = work = runs = 0
+
+    def append(color, clock, masks):
+        nonlocal work, runs, emitted
+        if not masks.any():
+            return
+        work += int(masks.sum())
+        check(work <= 64000000, "coverage exceeds native limit")
+        emitted += 1
+        check(emitted <= 64, "too many inks")
+        data.extend(words(ink(color), clock, len(masks)))
+        t, y, x = np.nonzero(np.diff(masks, axis=2, prepend=False, append=False))
+        counts = np.bincount(t, minlength=len(masks))
+        offsets = np.r_[0, counts.cumsum()] + len(data) // 4 + len(masks) + 1
+        runs += len(x) // 2
+        data.extend(offsets.astype("<u4").tobytes())
+        data.extend((y * 1720 + x).astype("<u4").tobytes())
+        check(len(data) <= 32 << 20, "pack exceeds native limit, shorten or downsample")
+
+    palette0, ids = np.unique(base.reshape(-1, 3), axis=0, return_inverse=True)
+    for i, color in enumerate(palette0):
+        if tuple(color) != fill:
+            append(color, 64, (ids == i).reshape(1, h, w))
+    for clock, (colors, labels) in enumerate(layers):
+        for i, color in enumerate(colors):
+            append(color, clock, labels == i + 1)
+    check(emitted > 0, "empty painting")
+    struct.pack_into("<I", data, 20, emitted)
+    blob = gzip.compress(bytes(data), compresslevel=6, mtime=0)
+    return blob, {
+        "bytes": len(blob),
+        "decoded": len(data),
+        "inks": emitted,
+        "runs": runs,
+    }
+
+
+def render(base, layers, tick):
+    out = base.copy()
+    for colors, labels in layers:
+        ids = labels[tick % len(labels)]
+        active = ids > 0
+        out[active] = colors[ids[active] - 1]
+    return out
+
+
+def measure(ref, out):
+    def rms(a):
+        return round(float(np.sqrt(np.square(a).mean(dtype=np.float64))), 3)
+
+    src, dst = ref.astype(np.float32), out.astype(np.float32)
+    change, reply = np.diff(src, axis=0), np.diff(dst, axis=0)
+    return {
+        "rgbRMSE": rms(dst - src),
+        "changeRMSE": rms(reply - change),
+        "sourceMotion": rms(change),
+        "motion": rms(reply),
+    }
+
+
+def contrast_guard(frames, regions):
+    """Preserve expected contrast across independently looping neighbours.
+
+    For demeaned neighbours X,Y, desynchronisation removes the -2 cov(X,Y)
+    term in E[(X-Y)^2]. Scale only that lost covariance in a narrow corridor.
+    """
+    gray = frames.mean(-1, dtype=np.float32)
+    gray -= gray.mean(0)
+    h, w = regions.shape
+    scale = np.ones((h, w), np.float32)
+    for axis in (0, 1):
+        a, b = (slice(None, -1), slice(None)), (slice(1, None), slice(None))
+        if axis == 1:
+            a, b = a[::-1], b[::-1]
+        cut = regions[a] != regions[b]
+        if not cut.any():
+            continue
+        x, y = gray[(slice(None), *a)][:, cut], gray[(slice(None), *b)][:, cut]
+        joint = np.square(x - y).sum(0)
+        separate = np.square(x).sum(0) + np.square(y).sum(0)
+        factor = np.sqrt(np.clip(joint / np.maximum(separate, 1), 0.08, 1))
+        for edge in (a, b):
+            scale[edge][cut] = np.minimum(scale[edge][cut], factor)
+    loss = 1 - scale
+    envelope = np.maximum.reduce(
+        [loss, 0.65 * maximum_filter(loss, 3), 0.25 * maximum_filter(loss, 5)]
+    )
+    center = frames.mean(0, dtype=np.float32)
+    return (
+        (center + (frames - center) * (1 - envelope[..., None]))
+        .round()
+        .astype(np.uint8)
+    )
+
+
+def trial(
+    frames,
+    regions,
+    lengths,
+    hz,
+    static,
+    inks,
+    threshold,
+    penalty,
+    marks,
+    indexed256,
+    guard=True,
+    routes=None,
+    capture=None,
+):
+    mean = frames.mean(0)
+    fixed = palette(mean, static)
+    base = fixed[cKDTree(fixed).query(mean)[1]]
+    target = contrast_guard(frames, regions) if guard else frames
+    if routes is not None:
+        extension = contrast_guard(capture, regions) if guard else capture
+    variance = frames.var(0).mean(-1)
+    moving = variance > threshold**2
+    layers = []
+    seams = []
+    for i, size in enumerate(lengths):
+        mask = (regions == i) & moving
+        check(mask.any(), "no moving signal in stream")
+        colors = palette(frames[:size, mask], inks)
+        path = None if routes is None else routes[i]
+        route = target[:size]
+        if path is not None:
+            route = extension[path]
+            route[:size] = target[:size]
+        labels = paint(route, base, mask, colors, penalty)
+        layers.append((colors, labels))
+        samples = np.stack(
+            [render(base, [layers[-1]], t)[mask] for t in range(len(labels))]
+        ).astype(np.float32)
+        rms = lambda v: round(float(np.sqrt(np.square(v).mean())), 3)
+        comparison = frames[:size, mask] if path is None else capture[:, mask][path]
+        seams.append(
+            {
+                "pathFidelity": measure(comparison, samples),
+                "wrap": rms(samples[-1] - samples[0]),
+                "crest": crest(base, labels, colors, mask, hz, path),
+                "ordinary": rms(np.diff(samples, axis=0)),
+            }
+        )
+    blob, stats = encode(base, layers, hz)
+    n = min(lengths)
+    out = np.stack([render(base, layers, t) for t in range(n)])
+    scores = {}
+    for mark in marks:
+        x, y, w, h = mark["rect"]
+        scores[mark["name"]] = measure(
+            frames[:n, y : y + h, x : x + w], out[:, y : y + h, x : x + w]
+        )
+    stats.update(measure(frames[:n], out))
+    stats.update(
+        static=static,
+        inksPerStream=inks,
+        threshold=threshold,
+        runCost=penalty,
+        seams=seams,
+        marks=scores,
+    )
+    owners, motions = materialize(base, layers)
+    actual = np.unique(
+        np.concatenate(
+            [
+                base.reshape(-1, 3),
+                *[c[np.unique(ids[ids > 0]) - 1] for c, ids in layers],
+            ]
+        ),
+        axis=0,
+    )
+    quantized = palette_reference(frames[:n], actual)
+    stats.update(
+        colors=len(actual),
+        paletteOnly=measure(frames[:n], quantized),
+        versusIndexed=measure(quantized, out),
+        versusIndexed256=measure(indexed256, out),
+        staticPixels=int((owners == -1).sum()),
+        interfaces=crossings(frames[:n], regions, base, layers),
+        recurrence=recurrence(motions, hz),
+    )
+    for mark in marks:
+        x, y, w, h = mark["rect"]
+        crop = np.s_[:, y : y + h, x : x + w]
+        scores[mark["name"]]["versusIndexed"] = measure(quantized[crop], out[crop])
+    return blob, stats, base, layers
+
+
+def verify(player, blob, base, layers):
+    with tempfile.TemporaryDirectory() as work:
+        (Path(work) / "demo.qfp.gz").write_bytes(blob)
+        env = dict(os.environ, PP_PACK_DIR=work, PP_EVENT_LOG="")
+        count = max(len(ids) for _, ids in layers) + 2
+        stream = subprocess.check_output(
+            [player, "--crop-stream", "demo", str(count)], env=env
+        )
+        width = base.shape[0] * base.shape[1] * 4
+        check(len(stream) == count * width, "short native stream")
+
+        def check_pose(pixels, tick):
+            expected = np.full((*base.shape[:2], 4), 255, np.uint8)
+            expected[:, :, :3] = render(base, layers, tick)
+            check(expected.tobytes() == pixels, f"Blood mismatch at {tick}")
+
+        for i in range(count):
+            check_pose(stream[i * width : (i + 1) * width], i)
+        cycle = math.lcm(*(len(ids) for _, ids in layers))
+        for tick in (cycle - 1, cycle, 10**15 + 19):
+            phases = [
+                v for _, ids in layers for v in (str(tick % len(ids)), str(len(ids)))
+            ]
+            check_pose(
+                subprocess.check_output(
+                    [player, "--draw-phases", "demo", *phases], env=env
+                ),
+                tick,
+            )
+        return count + 3
+
+
+def profiles(count):
+    # The fill supplies one extra colour beyond the 64-layer budget.
+    colors = 35 // count
+    constant = 65 - count * colors
+    return {
+        "faithful": (constant, colors, 4, 0),
+        "balanced": (constant, colors, 5, 150),
+        "spare": (constant, colors, 9, 500),
+    }
+
+
+def compile_shot(
+    path,
+    output,
+    player,
+    *,
+    width=320,
+    hz=12,
+    start=0,
+    frames=32,
+    streams=3,
+    search=62,
+    selected="balanced",
+    marks=None,
+    raw_cuts=False,
+    braid_samples=None,
+):
+    check(not output.exists(), "output directory already exists")
+    check(
+        1 <= streams <= 5 and 8 <= frames <= 380 and 1 <= search <= 1024,
+        "invalid stream count, poses or search length",
+    )
+    check(selected in profiles(streams), "unknown profile")
+    periods = [frames + i - streams // 2 for i in range(streams)]
+    count = max(periods) + search + 1
+    if braid_samples is not None:
+        check(
+            count <= braid_samples <= 384 and max(periods) <= 150,
+            "invalid braid sample count",
+        )
+    clip = read(path, width, braid_samples or count, hz, start)
+    height = clip.shape[1]
+    if marks:
+        check(marks.stat().st_size <= 65536, "landmarks too large")
+        marks = validate_marks(json.loads(marks.read_text()), width, height)
+    at, regions, seam = window(clip[:count], periods, braid_samples)
+    samples = clip[at : at + max(periods)]
+    report = {
+        "width": width,
+        "height": height,
+        "hz": hz,
+        "startMs": start,
+        "startSample": at,
+        "periods": periods,
+        "loopTicks": math.lcm(*periods),
+        "search": seam,
+        "selected": selected,
+        "guard": not raw_cuts,
+        "trials": {},
+        "sha256": hashlib.sha256(samples.tobytes()).hexdigest(),
+    }
+    paths = None
+    if braid_samples is not None:
+        paths, spans = braid(clip, regions, at, periods)
+        report.update(
+            primary=periods,
+            periods=list(map(len, paths)),
+            passages=spans,
+            braidSamples=braid_samples,
+            captureSHA256=hashlib.sha256(clip.tobytes()).hexdigest(),
+            loopTicks=math.lcm(*map(len, paths)),
+        )
+    reference = samples[: min(periods)]
+    inks256 = palette(reference, 256)
+    indexed256 = palette_reference(reference, inks256)
+    report["indexed256"] = dict(
+        colors=len(inks256), **measure(reference, indexed256)
+    )
+    for name, args in profiles(streams).items():
+        blob, stats, base, layers = trial(
+            samples,
+            regions,
+            periods,
+            hz,
+            *args,
+            marks or [],
+            indexed256,
+            guard=not raw_cuts,
+            routes=paths,
+            capture=clip,
+        )
+        stats["nativeChecks"] = verify(player, blob, base, layers)
+        report["trials"][name] = stats
+        if name == selected:
+            chosen = blob
+    report["packSHA256"] = hashlib.sha256(chosen).hexdigest()
+    output.mkdir()
+    (output / "demo.qfp.gz").write_bytes(chosen)
+    (output / "report.json").write_text(
+        json.dumps(report, indent=2, allow_nan=False) + "\n"
+    )
+    return report
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--player", type=Path, required=True)
+    parser.add_argument("--marks", type=Path)
+    parser.add_argument(
+        "--start", type=int, default=0, help="decode start in milliseconds"
+    )
+    parser.add_argument("--width", type=int, default=320)
+    parser.add_argument("--hz", type=int, default=12)
+    parser.add_argument(
+        "--frames", type=int, default=32, help="central length in samples"
+    )
+    parser.add_argument("--streams", type=int, default=3)
+    parser.add_argument("--search", type=int, default=62, help="candidate starts")
+    parser.add_argument(
+        "--raw-cuts", action="store_true", help="disable covariance compensation"
+    )
+    parser.add_argument(
+        "--braid-samples",
+        type=int,
+        help="extend each current with two distinct captured passages from this many source samples",
+    )
+    parser.add_argument("--selected", choices=list(profiles(1)), default="balanced")
+    try:
+        print(json.dumps(compile_shot(**vars(parser.parse_args()))))
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        parser.error(str(exc))

@@ -58,3 +58,9 @@ Run the four-scene catalogue on the desktop with
 `PP_PACK_DIR="$out/edition/packs" "$PLAYER"`. Open an exported
 `index.html` directly for offline playback. The gallery runs authored clocks.
 The scene editor plays the supplied performance.
+
+## Local camera and waterfall editions
+
+The [camera director](spatial/) saves timed views, zoom and easing in the offline camera edition. The workshop exercises the director when running browser checks. Set PP_CAMERA_HTML to a local camera edition for the /camera/ route.
+
+Build [River hours](current/) from a local clip. Set PP_CURRENT_HTML and PP_COMPACT_HTML to the two generated HTML paths before starting the studio server. The optional /current/ and /compact/ routes serve only the selected files. Keep private captures out of the repository.

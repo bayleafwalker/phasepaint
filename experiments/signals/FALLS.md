@@ -1,0 +1,98 @@
+# Independent currents from one shot
+
+Use [falls.py](falls.py) with a short, locked-off shot of streams, spray or several areas of independently moving texture. It produces an ordinary [LFB1](../../blood-native/life/README.md#program-contract) painting for native Blood and the browser Blood interpreter. Playback needs only the gzip painting. The JSON beside it records what the compiler chose and measured. Keep both local when the source has restricted rights.
+
+## Build and play
+
+From the repository root, use Python 3 with NumPy and SciPy, plus FFmpeg and ffprobe. The example uses just over nine seconds of a shot. Assign `source` to an approved local video and choose a fresh output directory.
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+player="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+dest="$(mktemp -d)/currents"
+python3 experiments/signals/falls.py "$source" "$dest" --player "$player" \
+    --width 320 --hz 12 --frames 49 --streams 5 --search 62
+PP_PACK_DIR="$dest" "$player" demo
+```
+
+The example scans 114 samples. It writes `demo.qfp.gz` and `report.json` after the selected profile and both alternatives pass Blood checks. For a shorter scan, reduce `--search` to the number of candidate starts. Set `--start` in milliseconds to skip a cut. The default uses 3 streams and 32 poses. For a single correlated subject use `--streams 1`. Increasing streams splits motion spatially, reduces colours per stream and creates more interfaces. Use the smallest count that preserves the relationships in the shot. Use [Loop desk](REEL.md) for precise local retiming, held pixels, or a shot whose direction needs to stay coordinated.
+
+Pass `--marks file.json` for named review rectangles in working pixels. [waterfall.json](waterfall.json) fits the existing 320 × 180 waterfall control. Marks affect reporting only. `--selected faithful` keeps more low-level movement and `--selected spare` favours longer flat runs. All three profiles are measured. The default is balanced. `--raw-cuts` disables the cross-stream contrast correction.
+
+## What evolves
+
+The ordered clocks own disjoint winding regions from left to right. At sample `t` each clock reads pose `t % period`. Use the integer periods in the report to drive a different clock vector through `--draw-phases` or `drawPhases`. Slow one stream, seek to any combination or freeze a detail without changing the others. The static plate always stays registered. Independent combinations preserve the painted currents, with no tracking model, control file or video decoder on the playback path. The source remains necessary to change the segmentation or refit the palette.
+
+For five streams at 12 Hz the local motifs last 3.92 to 4.25 seconds. The 47, 48, 49, 50 and 51 sample clocks realign at 46,981,200 samples, or about 45 days. A viewer can see a local motif repeat much sooner. The compiler measures similarity over the first hour of possible lags, beginning at half the shortest motif and ending before exact clock realignment if it comes sooner. Cyclic autocorrelation gives the exact **mean squared RGB distance over all starting times** at each lag, averaged over pixels that receive a dynamic ink. The period of each local term suffices because the painted regions never overlap. The five-stream balanced result reached its closest measured lag at 39,984 samples (55 min 32 s), RMS 22.475 versus 34.115 at one tick. This is a signal comparison. It gives no guarantee of perceptual novelty.
+
+## How the compiler chooses its motion
+
+1. FFmpeg area-resamples the first video stream into silent 8-bit RGB. The input must fit the authored crop, the 32 million sample-pixel limit and the requested interval. Very quiet, mostly held or abruptly cut shots can fail the motion checks.
+2. Across the scan, minimum-cost connected paths follow valleys in temporal variance. Each cut stays within a motion-energy corridor. The solver penalises sideways steps to keep boundaries compact. It assumes side-by-side flows. It cannot infer depth, reveal occluded material or follow a subject crossing a boundary.
+3. All streams start together. For each candidate start, the compiler compares the first and last samples with the actual recorded successors and predecessors and penalises wrap motion far from the typical transition. It minimises that combined cost across the streams. At least one real sample is available before and after each window. No reverse playback or artificial still frame is inserted.
+4. Two adjacent signals X and Y initially have difference variance `var(X) + var(Y) − 2 cov(X,Y)`. Independent clocks can remove the covariance and expose a sharp moving border. The compiler estimates this loss in mean RGB brightness. In a narrow corridor it scales the temporal residual around each pixel’s own mean, with a minimum variance factor of 0.08 and a two-pixel taper. This can trade a little motion for calmer borders. The report checks all reachable pairs of neighbouring poses, including shared clock factors. Reported edges are fixed across profiles and touch a source pixel with temporal RGB RMS above 5. The checks cover neighbouring contrast, not physical continuity.
+5. The average plate and each current get separate deterministic Lloyd palettes. A row solver picks either the underlying plate or one moving ink at every eligible pixel. It minimises summed RGB mean square error plus a charge for each new ink run. Returning to the plate is free. The compiler emits ordered static spans followed by animated spans. The 64-layer reader plus its background fill allows up to 65 actual colours.
+6. Each candidate runs through the native crop stream beyond the longest local wrap. The compiler checks every RGBA byte against independent array assembly. It also checks direct phase queries just before joint recurrence, at recurrence, and for the vector derived from sample 10¹⁵ + 19. These phase checks bypass host timing.
+
+## Measured waterfall results
+
+The supplied local 1280 × 720 shot was sampled at 320 × 180 and 12 Hz. No camera media accompanies these tools. The three-stream search chose sample 31, the five-stream search chose 48. Comparisons use the aligned prefix of 31 or 47 poses, before the first local wrap. Error uses 8-bit RGB levels. Change RMSE compares adjacent frame differences. The named waterfall region measures RMS of those differences.
+
+| Streams | Fit | Gzip bytes | RGB RMSE | Change RMSE | Falling water RMS | Camera RMS |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 3 | Faithful | 812,121 | 6.252 | 4.920 | 45.601 | 46.659 |
+| 3 | Balanced | 554,235 | 6.541 | 5.509 | 45.510 | 46.659 |
+| 3 | Spare | 365,679 | 7.411 | 7.191 | 44.827 | 46.659 |
+| 5 | Faithful | 945,589 | 6.988 | 6.284 | 49.829 | 50.844 |
+| 5 | Balanced | 684,141 | 7.215 | 6.661 | 49.418 | 50.844 |
+| 5 | Spare | 467,533 | 7.910 | 7.922 | 48.921 | 50.844 |
+
+For the three-stream balanced painting the two interfaces had source RMS contrast of 17.45 and 18.19. Uncorrected playback raised that to 28.22 and 29.64 across 992 and 1,056 reachable pairs. The guard brought it to 16.36 and 15.99. Peak contrast fell from 51.32 and 46.95 to 24.22 and 23.32. RGB error increased from 6.403 to 6.541. All three stationary landmarks stayed still.
+
+To separate palette loss from animation loss, `paletteOnly` maps each original sample independently to the nearest actual emitted colour, using one unsigned byte per index. This ignores stream ownership and run cost. `versusIndexed` compares playback to that reconstructed indexed sequence. `indexed256` separately fits a global palette up to the 8-bit ceiling of 256 colours. The `versusIndexed256` score uses that independent reference for every candidate over the common aligned interval. Its nearest-colour assignment is exact for that palette. The palettes themselves are heuristic fits. These RMSE values do not add.
+
+| Five streams, balanced | RGB RMSE | Change RMSE |
+| --- | ---: | ---: |
+| 256-colour reference vs camera | 2.548 | 2.043 |
+| Emitted 65-colour reference vs camera | 5.145 | 2.873 |
+| Playback vs 256-colour reference | 7.282 | 6.833 |
+| Playback vs emitted reference | 6.204 | 6.793 |
+| Playback vs camera | 7.215 | 6.661 |
+
+## Reproduce
+
+```sh
+python3 experiments/signals/check_falls.py "$player"
+# Optional, requires the existing local camera control with the matching digest.
+python3 experiments/signals/check_falls.py "$player" --source "$source"
+```
+
+The synthetic checks enumerate every row labelling of a small example, compare the recurrence and boundary calculations to complete frames of a shared-factor schedule, force a wrong native oracle pixel, and exercise bad intervals, flat footage, cuts, overlapping ownership, oversized palettes and existing outputs. The camera check repeats both stream counts with compensation on and off, verifies all three fits with Blood, and compares the same crossings. Results describe one locked camera. Pixel energy can reward noise and cannot establish whether a viewer prefers the painting.
+
+## Extend each current with more of the original shot
+
+The five clocks above defer joint realignment, but each crest still repeats every four seconds or so. Braid keeps the opening and adds two disjoint **captured passages** to every current. It needs enough footage on both sides of the primary passage to select them. With the local control, use all 152 available samples at 12 Hz.
+
+```sh
+braid="$(mktemp -d)/braid"
+python3 experiments/signals/falls.py "$source" "$braid" --player "$player" \
+    --frames 49 --streams 5 --braid-samples 152 --marks experiments/signals/waterfall.json
+PP_PACK_DIR="$braid" "$player" demo
+```
+
+The sample count includes the initial scan. The compiler reserves one genuine predecessor and successor at the ends. For each current it searches both orders of the additional passages. Each spans at least three quarters of its primary duration rounded down. The cost combines how well the new neighbours match the recorded handles, the deviation from typical motion, a penalty for the worst join, and a small preference for longer routes. A source pose can occur only once per current. The solver excludes already assigned lengths and stays within the 384-pose reader limit. It records half-open source intervals in `passages`, with sample zero at `startMs`. The output is an ordinary five-clock LFB1 program.
+
+In the waterfall control the search preferred chronological neighbours wherever possible. This left just one discontinuous transition per current. Forcing the earlier passage to play immediately after the opening in all five streams gave 15 discontinuities and a 1,768,547-byte pack. The selected schedule keeps five discontinuities for 1,790,884 bytes. These are finite captured paths. A single current eventually repeats.
+
+| Measurement | Grove | Braid |
+| --- | ---: | ---: |
+| Sample periods | 47, 48, 49, 50, 51 | 144, 148, 138, 139, 142 |
+| Duration of one current | 3.92–4.25 s | 11.50–12.33 s |
+| Gzip bytes | 684,141 | 1,790,884 |
+| Exact returns at original local periods, 320 native frames | 1,355 / 1,355 | 0 / 1,355 |
+| Softened luma difference at exactly 4 s | 20.603 | 26.958 |
+| Softened luma difference across lags 47–51 | 19.262–24.048 | 26.958–27.165 |
+
+The camera check captures 320 consecutive RGBA frames from each native pack. For each current it compares all pairs separated by that current’s original period over source pixels with temporal RGB RMS above 5. For the luma comparison, it weights RGB by 0.2126, 0.7152 and 0.0722 and applies a spatial Gaussian with σ 1.15 pixels. It measures RMS differences across the entire moving mask at fixed delays. This reduces the influence of single-pixel noise. The change is evidence of weaker short repeats. Viewer perception remains unmeasured.
+
+The first 47 native crops match byte for byte. Main fidelity metrics still compare that shared prefix. Each `seams[].pathFidelity` compares the complete local route against the corresponding camera samples on its motion mask. The three central streams retained 38.37, 46.61 and 35.49 RMS motion against 39.23, 48.40 and 36.22 in their camera paths. The actual splice RMS values were within 10% of ordinary transition RMS on all five streams. The larger set of reachable poses also introduced stronger rare boundary contrasts. The highest peak rose from 39.70 to 42.29. The local `crest` records compare each isolated current over its own complete cycle. The native comparison above includes neighbouring streams and a fixed time interval.
