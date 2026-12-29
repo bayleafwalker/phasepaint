@@ -11,11 +11,40 @@ import numpy as np
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from texture import W, H, compile_track, reference, selectors
+from texture import W, H, compile_track, inverse_phase_shift, reference, selectors
 from paint import pack
 
 
 class TextureTests(unittest.TestCase):
+    def test_inverse_phase_slope_recovers_shift_and_rejects_orthogonal_motion(self):
+        h = w = 128
+        y, x = np.mgrid[:h, :w]
+        wavelength = 16.0
+        before = 100 + 35 * np.cos(2 * np.pi * x / wavelength)
+        mask = np.ones((h, w), bool)
+        shifted_x = np.roll(before, 3, axis=1)
+        along = inverse_phase_shift(before, shifted_x, mask, wavelength, (1, 0),
+                                    bandwidth=0.25)
+        self.assertAlmostEqual(along["shift_px"], 3.0, delta=0.2)
+        self.assertGreater(along["coherence"], 0.98)
+        self.assertEqual(along["samples"], int((h - 16) * (w - 16)))
+
+        shifted_y = np.roll(before, 3, axis=0)
+        across = inverse_phase_shift(before, shifted_y, mask, wavelength, (1, 0),
+                                     bandwidth=0.25)
+        self.assertAlmostEqual(across["shift_px"], 0.0, delta=0.05)
+        self.assertGreater(across["coherence"], 0.98)
+
+    def test_inverse_phase_slope_rejects_invalid_inputs(self):
+        image = np.ones((32, 32))
+        mask = np.ones_like(image, bool)
+        with self.assertRaises(ValueError):
+            inverse_phase_shift(image, image, mask, 0, (1, 0))
+        with self.assertRaises(ValueError):
+            inverse_phase_shift(image, image, mask, 8, (0, 0))
+        with self.assertRaises(ValueError):
+            inverse_phase_shift(image, image, mask, 8, (1, 0))
+
     def test_selectors_keep_clouds_in_upper_band(self):
         rgb = np.zeros((H, W, 3), np.uint8)
         rgb[:] = [180, 160, 200]

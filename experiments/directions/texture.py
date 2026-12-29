@@ -38,6 +38,39 @@ def analytic_band(lum, mask, wavelength, direction, bandwidth=0.6, spread=0.9):
     return np.fft.ifft2(np.fft.fft2(field) * 2 * radial * angular)
 
 
+def inverse_phase_shift(before, after, mask, wavelength, direction,
+                        bandwidth=0.6, spread=0.9):
+    """Estimate signed displacement from the wrapped phase slope of one band.
+
+    The returned scalar is motion along ``direction`` in pixels. As with any
+    single-frequency phase measurement, it is only unambiguous within half a
+    wavelength. ``coherence`` reports how consistently the selected pixels
+    agree on one phase change; low values mean the estimate is not trustworthy.
+    """
+    before, after, mask = np.asarray(before), np.asarray(after), np.asarray(mask, bool)
+    d = np.asarray(direction, float)
+    if before.ndim != 2 or before.shape != after.shape or before.shape != mask.shape:
+        raise ValueError("before, after and mask must be matching 2D arrays")
+    if not np.isfinite(before).all() or not np.isfinite(after).all():
+        raise ValueError("phase inputs must be finite")
+    if not np.isfinite(wavelength) or wavelength <= 0:
+        raise ValueError("wavelength must be positive and finite")
+    if d.shape != (2,) or not np.isfinite(d).all() or np.linalg.norm(d) == 0:
+        raise ValueError("direction must be a finite nonzero 2D vector")
+    a = analytic_band(before, mask, wavelength, d, bandwidth, spread)
+    b = analytic_band(after, mask, wavelength, d, bandwidth, spread)
+    valid = ndimage.binary_erosion(mask, iterations=max(1, int(np.ceil(wavelength / 2))))
+    weight = np.sqrt(np.abs(a[valid]) * np.abs(b[valid]))
+    if not len(weight) or not np.isfinite(weight).all() or weight.sum() <= 1e-12:
+        raise ValueError("no energetic interior samples for phase extraction")
+    phase_delta = np.angle(b[valid] * np.conj(a[valid]))
+    resultant = np.sum(weight * np.exp(1j * phase_delta))
+    coherence = float(np.abs(resultant) / weight.sum())
+    shift = -float(np.angle(resultant)) * wavelength / (2 * np.pi)
+    return {"shift_px": shift, "coherence": coherence, "samples": int(len(weight)),
+            "ambiguity_interval_px": [-wavelength / 2, wavelength / 2]}
+
+
 def selectors(rgb):
     """Masks are full-plate coordinates; cloud selection is intentionally thin at top."""
     r, g, b = rgb.astype(int).transpose(2, 0, 1)
