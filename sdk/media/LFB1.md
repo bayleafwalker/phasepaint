@@ -56,7 +56,12 @@ Report active names in file order. For a membership mask, event i occupies bit i
 
 ## Layer records and spans
 
-At layer start A, read three words `[ink, clock, P]`. Require 1 through 384 poses. The clock must be below C or equal to 64. The latter is the fixed-layer sentinel and requires P equal to 1. A clocked layer may also have one pose.
+At layer start A, read three words `[ink, clock, P]`. Require 1 through 4,096 poses. The clock must be below C or equal to 64. The latter is the fixed-layer sentinel and requires P equal to 1. A clocked layer may also have one pose.
+
+A minute of 60 Hz samples can use one 3,600-pose layer with clock
+`[3600, 1, 0]`. LFD1 uses the same bound. Earlier readers limited a
+layer to 384 poses and reject larger directories. The QFP1 indexed
+palette period stays at 384.
 
 The P+1 words starting at A+3 are absolute word offsets U[0] through U[P]. Require U[0] equal to A+3+P+1. Offsets must be nondecreasing and no greater than the program length in words. Each adjacent difference must be even. Slot j contains the word pairs in `[U[j], U[j+1])`. Equal endpoints describe an empty slot. The next layer starts at U[P]. After the final layer U[P] must exactly equal the program length.
 

@@ -31,7 +31,8 @@ The result contains pages.json and numbered gzip members. Use the
 printed SHA-256 pin from trusted configuration. Serve all resources on
 the same secure origin as the viewer. Keep the gzip members binary
 without HTTP Content-Encoding. The default step is the authored sample
-rate capped at 384. Step counts **poses per group**, so it only maps to
+rate capped at 384, increased if needed to fit the longest layer into
+384 groups. An explicit step must still fit this group budget. Step counts **poses per group**, so it only maps to
 seconds when a clock advances one pose per sample. No source footage
 or inference runtime is needed to prepare groups from a verified pack.
 

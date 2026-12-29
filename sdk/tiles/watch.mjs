@@ -14,6 +14,10 @@ function paint(n){
     const data=tile.renderer.draw({sample:n})
     if(tile.image?.data.buffer!==data.buffer||tile.image.data.byteOffset!==data.byteOffset)
       tile.image=new ImageData(new Uint8ClampedArray(data.buffer,data.byteOffset,1280*720*4),1280,720)
+    if(tile.ground){
+      const rgba=new Uint32Array(data.buffer,data.byteOffset,1280*720)
+      for(let j=0;j<rgba.length;j++)if(rgba[j]===0xff030201)rgba[j]=tile.ground[j]
+    }
     ctx.putImageData(tile.image,i%3*1280,Math.floor(i/3)*720,area.x,area.y,area.width,area.height)
   }
   sample=n
@@ -44,12 +48,21 @@ scrub.oninput=()=>{playing=false;sync();paint(+scrub.value)}
 full.hidden=!document.fullscreenEnabled
 full.onclick=()=>canvas.requestFullscreen().catch(()=>{status.textContent='Fullscreen unavailable.'})
 try{
+  if(canvas.hasAttribute('data-ground')){
+    const ground=new Image()
+    ground.src='ground.png'
+    await ground.decode()
+    if(ground.naturalWidth!==3840||ground.naturalHeight!==2160)throw Error('Incorrect ground dimensions')
+    ctx.drawImage(ground,0,0)
+  }
   // Limit peak decompression memory. One drawing turn presents all nine tiles.
   for(let i=0;i<9;i++){
     const scene=await load(i+'.pp')
     const {profile,width,height,hz}=scene.info
     if(profile!=='layers'||width!==1280||height!==720||hz!==60)throw Error('Incorrect plate '+i)
-    tiles.push({renderer:await scene.createRenderer()})
+    const ground=canvas.hasAttribute('data-ground')?
+      new Uint32Array(ctx.getImageData(i%3*1280,Math.floor(i/3)*720,1280,720).data.buffer):null
+    tiles.push({renderer:await scene.createRenderer(),ground})
     scene.close()
   }
   paint(0)

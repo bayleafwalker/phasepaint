@@ -148,7 +148,7 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
             if work > 64000000 { return 0 }
             for i in 0..(w*h) { mask[i] = 0 }
             let poses = life_mask(src,j,layer,p,w,h,mut mask)
-            if poses == 0 || poses > 384 {
+            if poses == 0 || poses > MAX_POSES {
                 std.sys.Stdio.eprintln("Invalid layer $k pose $p")
                 return 0
             }
@@ -263,7 +263,10 @@ priv fn select_scene(src: [u8], j: [u64], root: u64, wanted: str) -> u64 needs {
 priv fn compile_scene(mut out: [u32], hz: u64, wanted: str) -> u8 needs { Platform, std.sys.Stdio } {
     let src = Vec.filled<u8>(1048576,0)
     let n = Platform.input(mut src)
-    let j = Vec.filled<u64>(81921,0)
+    // Even the densest JSON value uses at least two bytes per additional
+    // node (a comma and a digit or a pair of enclosing brackets).
+    let capacity = if n/2+1 < JSON_MAX_NODES { n/2+1 } else { JSON_MAX_NODES }
+    let j = Vec.filled<u64>(1+capacity*(JSON_NODE_WORDS+1),0)
     let root = json_parse(src,n,mut j)
     if root == 0 {
         std.sys.Stdio.eprintln("Invalid JSON or input exceeds reader budget")

@@ -27,7 +27,7 @@ priv fn life_expand(mut data: [u32], n: u64) -> bool {
         let count = data[at+2].to_u64()
         let base = at+3
         at = base+count+1
-        if count == 0 || count > PERIOD || at > n || data[base].to_u64() != at { return false }
+        if count == 0 || count > MAX_POSES || at > n || data[base].to_u64() != at { return false }
         for j in 0..count {
             let end = data[base+j+1].to_u64()
             if end < at || end > n || (end-at)%2 != 0 { return false }

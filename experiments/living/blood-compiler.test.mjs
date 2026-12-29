@@ -22,7 +22,7 @@ function invoke(args,input,dir){
   const env=dir?{...process.env,PP_PACK_DIR:dir}:process.env
   let r
   if(input===undefined){
-    r=spawnSync(player,args,{env,maxBuffer:32*1024*1024,timeout:30000})
+    r=spawnSync(player,args,{env,stdio:['ignore','pipe','pipe'],maxBuffer:32*1024*1024,timeout:30000})
   }else{
     const source=mkdtempSync(join(tmpdir(),'blood-input-'))
     try{
@@ -31,7 +31,7 @@ function invoke(args,input,dir){
       // The C input bridge checks EOF after fread. A file-backed stdin keeps
       // this test deterministic on runners whose child pipes do not close.
       r=spawnSync('bash',['-c','input=$1; shift; exec "$@" < "$input"',
-        'blood-test',file,player,...args],{env,maxBuffer:32*1024*1024,timeout:30000})
+        'blood-test',file,player,...args],{env,stdio:['ignore','pipe','pipe'],maxBuffer:32*1024*1024,timeout:30000})
     }finally{rmSync(source,{recursive:true,force:true})}
   }
   assert.ifError(r.error)
@@ -135,7 +135,7 @@ test('Blood rejects malformed scene fields before emitting a pack',native,()=>{
     ['invalid colour',s=>s.layers[1].color='#12zz00'],
     ['zero width',s=>s.width=0],
     ['outside canvas',s=>s.layers[1].rect[1]++],
-    ['too many poses',s=>s.layers[1].poses=385],
+    ['too many poses',s=>s.layers[1].poses=4097],
     ['empty path',s=>s.layers[2].path=[]],
     ['invalid final pose',s=>s.layers[2].path.at(-1)[0]=100],
     ['zero denominator',s=>s.events[0].start=[0,0]],
@@ -214,7 +214,7 @@ test('Blood rejects corrupt LFB1 layer programs before writing pixels',native,t=
   const modulus=decoded.readUInt32LE(8*4)
   const mutations=[[1,0],[1,1721],[2,721],[3,0],[3,1001],[4,65],[5,65],[6,65],[7,0],
     [8,0],[9,modulus],[10,modulus],[event,64],[event+2,0],[event+5,0],[event+5,49],[event+6,32],
-    [layer,0],[layer+1,65],[layer+2,0],[layer+2,385],[layer+3,firstRun+1],[layer+4,firstRun+1],
+    [layer,0],[layer+1,65],[layer+2,0],[layer+2,4097],[layer+3,firstRun+1],[layer+4,firstRun+1],
     [firstRun+1,0],[firstRun+1,reed.width+1],[firstRun+2,0],[decoded.length/4-1,0xffffffff]]
   for(const [index,value] of mutations){
     const altered=Buffer.from(decoded)
@@ -247,7 +247,7 @@ test('Blood JSON reader rejects ambiguous syntax and exhausted budgets',native,(
     ['float spelling',text.replace('"width": 64','"width": 64.0')],
     ['exponent spelling',text.replace('"width": 64','"width": 64e0')],
     ['deep nesting','['.repeat(34)+'0'+']'.repeat(34)],
-    ['too many tokens','['+'0,'.repeat(8192)+'0]'],
+    ['too many tokens','['+'0,'.repeat(278528)+'0]'],
     ['reader work budget',text+' '.repeat(1000001)],
     ['byte budget',text+' '.repeat(1048576)]
   ]
@@ -266,4 +266,54 @@ test('Glasswater named selection preserves the supplied gallery clock defaults',
   const gallery=readFileSync(new URL('paintings.living',import.meta.url))
   const shipped=readFileSync(new URL('crossing/glasswater.qfp.gz',import.meta.url))
   assert.deepEqual(success(['--compile','144','glasswater'],gallery).stdout,shipped)
+})
+
+function wideScene(count,joints=1){
+  const scene={version:2,id:'long-walk',width:8,height:4,clocks:[{id:'walk'}],events:[],layers:[
+    {id:'ground',kind:'plate',rect:[0,0,8,4],color:'#223344'},
+    {id:'drops',kind:'ripple',clock:'walk',rect:[0,0,8,1],color:'#ffffff',seed:2147483648,poses:count},
+    {id:'lamp',kind:'pose',clock:'walk',rect:[0,1,1,1],color:'#ffbb44',
+      path:Array.from({length:count},(_,i)=>[i%8,0])},
+    {id:'walker',kind:'articulated',clock:'walk',rect:[0,2,1,1],color:'#cc6611',
+      joints:Array.from({length:joints},(_,j)=>({id:'j'+j,parent:j?'j'+(j-1):null,pivot:[0,0],
+        path:Array.from({length:count},(_,i)=>[j?0:7-i%8,0,0])})),
+      parts:[{id:'body',joint:'j'+(joints-1),rect:[0,0,1,1],coverage:'/w=='}]}
+  ]}
+  return {scene,drivers:[{id:'walk',seconds:[count,60],offset:[0,1]}]}
+}
+
+test('Blood compiles 3600 and 4096 poses across all animated JSON layer types',native,t=>{
+  for(const n of [3600,4096]){
+    const {scene,drivers}=wideScene(n,16)
+    const run=compile(t,JSON.stringify({scene,drivers}),60)
+    validate(scene)
+    verify(run,scene,60,[0,383,384,n-2,n-1,n,2*n-1],[],drivers)
+  }
+})
+
+test('long JSON paths still reject over-budget or malformed last poses',native,()=>{
+  for(const edit of [
+    layers=>layers[1].poses++,
+    layers=>layers[2].path.push([0,0]),
+    layers=>layers[3].joints[0].path.push([0,0,0]),
+    layers=>layers[2].path.at(-1).pop(),
+    layers=>layers[3].joints[0].path.at(-1)[2]=4,
+  ]){
+    const doc=wideScene(4096)
+    edit(doc.scene.layers)
+    assert.throws(()=>validate(doc.scene))
+    reject('damaged long path',JSON.stringify(doc))
+  }
+})
+
+test('the aggregate node limit still rejects a valid, sub-MiB scene before compilation',native,()=>{
+  const doc=wideScene(4096,16)
+  doc.scene.layers.push({...doc.scene.layers[2],id:'second-lamp'})
+  validate(doc.scene)
+  const input=JSON.stringify(doc)
+  assert.ok(input.length < 1048576)
+  const result=invoke(['--compile','60'],input)
+  assert.notEqual(result.status,0)
+  assert.equal(result.stdout.length,0)
+  assert.match(result.stderr.toString(),/exceeds reader budget/)
 })

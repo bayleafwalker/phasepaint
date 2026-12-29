@@ -145,7 +145,7 @@ priv fn layer_rig(src: [u8], j: [u64], layer: u64, pose: u64, rect: u64,
         let py = layer_num(j,pivot,1)
         if px < 0 || py < 0 || px >= width || py >= height { return 0 }
         if i == 0 { poses = json_count(j,path) }
-        if json_kind(j,path) != 2 || json_count(j,path) != poses || pose >= poses || poses > 384 { return 0 }
+        if json_kind(j,path) != 2 || json_count(j,path) != poses || pose >= poses || poses > MAX_POSES { return 0 }
         let item = json_at(j,path,pose)
         if json_kind(j,item) != 2 || json_count(j,item) != 3 { return 0 }
         let dx = layer_num(j,item,0)
@@ -212,7 +212,7 @@ priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64, mu
     if text_is(src,j,kind,"ripple") {
         let seed = json_num(j,json_field(src,j,layer,"seed"))
         let count = json_num(j,json_field(src,j,layer,"poses"))
-        if fields != 7 || seed < 0 || seed > 4294967295 || count < 1 || count > 384 { return 0 }
+        if fields != 7 || seed < 0 || seed > 4294967295 || count < 1 || count > MAX_POSES.to_i64() { return 0 }
         poses = count.to_u64()
         if pose >= poses || width*height*poses > 16000000 { return 0 }
         layer_ripple(seed.to_u64(),pose,poses,y.to_u64()*w+x.to_u64(),w,width,height,mut mask)
@@ -226,7 +226,7 @@ priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64, mu
         if (coverage == 0 && fields != 6) || (coverage != 0 && fields != 7) { return 0 }
         let path = json_field(src,j,layer,"path")
         poses = json_count(j,path)
-        if json_kind(j,path) != 2 || pose >= poses || poses > 384 { return 0 }
+        if json_kind(j,path) != 2 || pose >= poses || poses > MAX_POSES { return 0 }
         let item = json_at(j,path,pose)
         if json_kind(j,item) != 2 || json_count(j,item) != 2 { return 0 }
         let dx = layer_num(j,item,0)

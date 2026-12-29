@@ -1,3 +1,4 @@
+import { MAX_POSES } from './clocks.mjs';
 import { articulatedFits } from './articulated.mjs';
 import { decodeCoverage } from './masks.mjs';
 
@@ -93,13 +94,13 @@ export function validate(scene) {
     if (kind === 'ripple') {
       integer(layer.seed, 0, 4294967295, `${field}.seed`);
       if (phaseSchema) {
-        integer(layer.poses, 1, 384, `${field}.poses`);
+        integer(layer.poses, 1, MAX_POSES, `${field}.poses`);
         rippleBytes += width * height * layer.poses;
         if (rippleBytes > 16_000_000) fail(field, 'ripple tables exceed 16 million samples');
       }
     }
     if (kind === 'pose') {
-      if (!Array.isArray(layer.path) || layer.path.length < 1 || layer.path.length > 384) fail(`${field}.path`, 'must contain 1 to 384 offset pairs');
+      if (!Array.isArray(layer.path) || layer.path.length < 1 || layer.path.length > MAX_POSES) fail(`${field}.path`, `must contain 1 to ${MAX_POSES} offset pairs`);
       layer.path.forEach((pair, j) => {
         const pathField = `${field}.path[${j}]`;
         if (!Array.isArray(pair) || pair.length !== 2) fail(pathField, 'must be [dx, dy]');
@@ -141,8 +142,8 @@ export function validate(scene) {
         if (!Array.isArray(joint.pivot) || joint.pivot.length !== 2) fail(`${jointField}.pivot`, 'must be [x, y]');
         integer(joint.pivot[0], 0, width - 1, `${jointField}.pivot[0]`);
         integer(joint.pivot[1], 0, height - 1, `${jointField}.pivot[1]`);
-        if (!Array.isArray(joint.path) || joint.path.length < 1 || joint.path.length > 384) {
-          fail(`${jointField}.path`, 'must contain 1 to 384 [dx, dy, quarterTurn] entries');
+        if (!Array.isArray(joint.path) || joint.path.length < 1 || joint.path.length > MAX_POSES) {
+          fail(`${jointField}.path`, `must contain 1 to ${MAX_POSES} [dx, dy, quarterTurn] entries`);
         }
         if (poseCount === null) poseCount = joint.path.length;
         else if (joint.path.length !== poseCount) fail(`${jointField}.path`, 'must have the same pose count as other joints');

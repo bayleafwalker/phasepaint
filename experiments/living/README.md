@@ -135,7 +135,7 @@ CHROME="$(command -v chromium)" node experiments/living/recovery-check.cjs
 
 Version 1 keeps `hz`, clock period/offset pairs, ripple recipes without a pose
 count, and events at integer clock ticks. Version 2 removes `hz` and stores
-clock ids only. Each v2 ripple declares 1–384 poses. A v2 event is a cyclic
+clock ids only. Each v2 ripple declares 1–4,096 poses. A v2 event is a cyclic
 half-open interval with exact `start` and `end` fractions `[numerator,
 denominator]`. Endpoints must differ, and an interval may cross phase zero.
 Validation compares fractions exactly with `BigInt`.
@@ -168,7 +168,7 @@ separate from scene data and the event journal.
 
 - Scenes have at most 64 layers, clocks and events, and at most 4,194,304 canvas
   pixels. Exact binary crops total at most 16 million bytes. Articulated layers
-  have 1–16 joints, 1–32 parts and 1–384 matching poses. Validation limits
+  have 1–16 joints, 1–32 parts and 1–4,096 matching poses. Validation limits
   covered-mask pose checks to 16 million pixel samples across a scene.
 - Interactive preview is limited to two million canvas pixels times layer
   count. A `.living` file or collection is at most 1 MiB. A collection holds up
@@ -220,9 +220,15 @@ interactive Orchard uses WebGL. A [portable study](../directions/#the-colour-of-
 [Run the exact packs and inspect their format](lifeblood/). The lab now
 starts in Blood Wasm on v2 scenes with 12, 60 and 144 Hz sampling options.
 The display can present fewer frames. The native exporter accepts `--exact`
-to keep rational periods and offsets. For an exact export the 384 limit
+to keep rational periods and offsets. For an exact QFP export the 384 limit
 applies to held slots in a component, allowing long single-clock periods.
 The rounded example below remains available for earlier players.
+
+For longer paths use the [Blood JSON compiler](../../blood-native/life/)
+and LFB1. Ripple counts, translated paths and joint paths accept up to
+4,096 poses within the separate input, coverage and work budgets. A
+4,096-pose track may contain repeated holds. Sampling cadence remains
+a host choice.
 
 ## Drive a painting from outside
 

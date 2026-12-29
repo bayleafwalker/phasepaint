@@ -6,9 +6,11 @@ import sys, subprocess, json
 
 W,H=3840,2160
 PERIODS=[225,240,180,200,720]
-INK='080d1a 10152b 191c35 251e3b 35203b 4a243b 642e39 823b38 9b523a bc6439 d98744 f2a34b ffd36a ffedab'.split()
-COBALT='131933 222657 27397c 2953ab 387bd5 64b9ee 9edbeb 9d95d4 b35494 da5382'.split()
-FIRE='c63629 e44927 fc7726 ffaf36 ffd75b ffee91 fffcd0'.split()
+# Warm and cool medians grouped by luma in the original exposure.
+# Lift the darkest stops slightly to keep the logs distinct on a dim display.
+INK='0a0909 110f0d 1a160f 251e17 362a22 49372d 5f493c 735948 8d6e59 a28167 b69279 cfad92 e5c8aa f5dfbd'.split()
+COBALT='100e13 17141b 211c2c 2f2843 3d3559 4e4872 61587f 786e8e 8b829b 9c96a4'.split()
+FIRE='863e2e b3643b d79560 e9b47a f5d6a5 ffebc9 fffee6'.split()
 COLORS=INK+COBALT+FIRE
 CUTS=[102,126,153,181,205,224]
 

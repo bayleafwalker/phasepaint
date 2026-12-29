@@ -47,7 +47,7 @@ priv fn life_index(data: [u32], n: u64, mut table: [u64]) -> bool {
         table[layer] = at
         let clock = data[at+1].to_u64()
         let poses = data[at+2].to_u64()
-        if poses == 0 || poses > PERIOD || (clock >= clocks && (clock != 64 || poses != 1)) { return false }
+        if poses == 0 || poses > MAX_POSES || (clock >= clocks && (clock != 64 || poses != 1)) { return false }
         let base = at+3
         at = base+poses+1
         if at > n || data[base].to_u64() != at { return false }
@@ -162,4 +162,24 @@ priv fn event_bits(data: [u32], time: u64, inputs: [u32]) -> u64 {
         if life_active(data,at,time,inputs) { result = result | (1u64 << i) }
     }
     result
+}
+
+// Interleaved layer and event membership, two little-endian u64 per sample.
+// The host supplies a verified index and an output slice. Never wrap time.
+priv fn life_trace(data: [u32], mut table: [u64], x: u64, y: u64, start: u64, mut out: [u32]) -> bool {
+    if data.len() < 8 || table.len() < TABLE || x >= data[1].to_u64() || y >= data[2].to_u64() ||
+        out.len() == 0 || out.len()%4 != 0 { return false }
+    let count = out.len()/4
+    if start > 18446744073709551615u64-(count-1) { return false }
+    let stack: u64 = 0
+    for i in 0..count {
+        let t = start+i
+        if life_choose(data,mut table,t,data[0..0],i != 0) { stack = life_stack(data,table,x,y) }
+        let events = event_bits(data,t,data[0..0])
+        out[4*i] = (stack & 4294967295).to_u32()
+        out[4*i+1] = (stack >> 32).to_u32()
+        out[4*i+2] = (events & 4294967295).to_u32()
+        out[4*i+3] = (events >> 32).to_u32()
+    }
+    true
 }

@@ -20,7 +20,17 @@ def member(raw):
 def compile_pages(blob, step):
     raw = inflate(blob)
     transform(raw,decode=raw[:4]==b'LFD1')
-    require(1<=step<=384,'Expected 1..384 poses per group')
+    if step is None:
+        # Keep about one second per page, but even a 1 Hz player may
+        # address 4096 poses directly. Preserve the manifest's 384-page cap.
+        words = memoryview(raw).cast('I')
+        step = min(384, words[3])
+        at = 8 + 3*words[4] + 54*words[6]
+        for _ in range(words[5]):
+            count = words[at+2]
+            step = max(step, (count+383)//384)
+            at = words[at+3+count]
+    require(type(step) is int and 1<=step<=384,'Expected 1..384 poses per group')
     # Preserve the exact header and each layer's first absolute index.
     # Encode subsequent ends as word counts to avoid shipping large,
     # nearly identical offsets. Every pose has a known size at startup.
@@ -39,6 +49,7 @@ def compile_pages(blob, step):
             if group==len(groups):
                 groups.append(bytearray())
             groups[group] += raw[a:b]
+    require(len(groups)<=384,'Too many groups, increase the pose step')
     groups[0][:0] = index
     require(sum(map(len,groups))==len(raw),'Lost pose bytes')
     manifest = dict(schema='LifePages1',step=step,index=len(index),raw=describe(raw),groups=[])
@@ -55,10 +66,6 @@ def compile_pages(blob, step):
 
 def publish_pages(path,folder,step=None):
     blob = read(path)
-    if step is None:
-        raw = inflate(blob)
-        require(len(raw)>=32,'Missing header')
-        step = min(384,int.from_bytes(raw[12:16],'little'))
     info,groups = compile_pages(blob,step)
     folder.mkdir(parents=True,exist_ok=False)
     for i,chunk in enumerate(groups):

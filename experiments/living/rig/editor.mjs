@@ -1,3 +1,4 @@
+import { MAX_POSES } from '../clocks.mjs';
 import {prepare,renderValidated} from '../render.mjs'
 import {decodeCoverage} from '../masks.mjs'
 import {contacts,convert,encode,frames,linked,project,track} from './model.mjs'
@@ -204,7 +205,7 @@ function inspector(s,l,scene){
     $('removePart').disabled=l.parts.length===1
     $('removeJoint').disabled=!j.parent||l.joints.some(child=>child.parent===j.id)
     $('cut').disabled=count(s)===1
-    $('hold').disabled=count(s)===384
+    $('hold').disabled=count(s)>=MAX_POSES
     $('links').replaceChildren()
     for(const k of s.doc.links.filter(k=>k.source===l.id)){
       const row=document.createElement('div'), label=document.createElement('span'), b=document.createElement('button')

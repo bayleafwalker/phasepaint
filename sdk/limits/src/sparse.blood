@@ -1,0 +1,102 @@
+namespace sparse
+
+priv fn stamp(data: [u32], i: u64) -> u64 {
+    let a = 8+3*i
+    data[a].to_u64() | (data[a+1].to_u64() << 32)
+}
+
+// Empty page slice means count and cost only. A second pass fills exactly
+// that many offsets. Budget units are bytes, keys and painted cells.
+@export("spt_index")
+pub fn spt_index(data: [u32], budget: [u32], mut pages: [u32], mut cost: [u32]) -> u32 {
+    if data.len()<11 || data.len()>16777216 || data[0]!=0x31545053 || data[7]!=0 ||
+        budget.len()!=3 || cost.len()!=3 { return 0 }
+    let width=data[1].to_u64()
+    let height=data[2].to_u64()
+    let count=data[6].to_u64()
+    if width==0 || width>1720 || height==0 || height>720 || data[3]==0 || data[3]>1000 ||
+        data[4]>>24!=255 || data[5]>>24!=255 || count==0 || count>1048576 ||
+        8+3*count>data.len() || stamp(data,0)!=0 { return 0 }
+    let bytes=budget[0].to_u64()
+    let slots=budget[1].to_u64()
+    let writes=budget[2].to_u64()
+    if bytes<64 || bytes>33554432 || slots==0 || slots>4096 ||
+        writes==0 || writes>64000000 { return 0 }
+    let at=8+3*count
+    let current: u64 = 0
+    let used: u64 = 60
+    let work: u64 = 0
+    let first: u64 = 0
+    let largest: u64 = 0
+    let busiest: u64 = 0
+    if pages.len()>0 { pages[0]=0 }
+    for i in 0..count {
+        if i>0 && stamp(data,i)<=stamp(data,i-1) { return 0 }
+        let end=data[10+3*i].to_u64()
+        if end<at || end>data.len() || (end-at)%2!=0 { return 0 }
+        let size=4+4*(end-at)
+        let painted: u64 = 0
+        let last: u64 = 0
+        while at<end {
+            let a=data[at].to_u64()
+            let b=data[at+1].to_u64()
+            if a<last || b<=a || a/1720>=height || b>(a/1720)*1720+width { return 0 }
+            last=b
+            painted+=b-a
+            at+=2
+        }
+        if size+60>bytes || painted>writes { return 2 }
+        if i-first>=slots || used+size>bytes || work+painted>writes {
+            current+=1
+            if pages.len()>0 {
+                if current>=pages.len() { return 0 }
+                pages[current]=i.to_u32()
+            }
+            first=i
+            used=60
+            work=0
+        }
+        used+=size
+        work+=painted
+        if used>largest { largest=used }
+        if work>busiest { busiest=work }
+    }
+    if at!=data.len() { return 0 }
+    if pages.len()>0 {
+        if current+2!=pages.len() { return 0 }
+        pages[current+1]=count.to_u32()
+    }
+    cost[0]=(current+1).to_u32()
+    cost[1]=largest.to_u32()
+    cost[2]=busiest.to_u32()
+    1
+}
+
+// Validated data and directory are private to the C instance. The last
+// authored start has no successor. Zero can never be a successor time.
+@export("spt_locate")
+pub fn spt_locate(data: [u32], pages: [u32], time: u64, mut position: [u64]) -> u32 {
+    if data.len()<11 || pages.len()<2 || position.len()!=4 { return 0 }
+    let count=data[6].to_u64()
+    if count==0 || 8+3*count>data.len() || pages[pages.len()-1].to_u64()!=count { return 0 }
+    let low: u64 = 0
+    let high=count
+    while low+1<high {
+        let middle=(low+high)/2
+        if stamp(data,middle)<=time { low=middle } else { high=middle }
+    }
+    let key=low
+    low=0
+    high=pages.len()-1
+    while low+1<high {
+        let middle=(low+high)/2
+        if pages[middle].to_u64()<=key { low=middle } else { high=middle }
+    }
+    if pages[low].to_u64()>key || pages[low+1].to_u64()<=key { return 0 }
+    position[0]=key
+    position[1]=low
+    position[2]=key-pages[low].to_u64()
+    position[3]=0
+    if key+1<count { position[3]=stamp(data,key+1) }
+    1
+}

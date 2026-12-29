@@ -193,13 +193,29 @@ justify cache storage and initialization.
 
 The JSON reader accepts unescaped printable ASCII strings, signed integers,
 arrays, objects and null. It rejects duplicate keys, fractions, exponents
-and trailing input. Limits include 1 MiB source, depth 32, 8,192 nodes,
+and trailing input. Limits include 1 MiB source, depth 32, 278,528 nodes,
 a one-million-step parser work guard and 32 MiB decompressed program.
 The canvas fits 1720 × 720 with an opaque full-canvas first plate. Up to
-64 layers, clocks and events each, 384 poses per layer, 1–1000 Hz and
+64 layers, clocks and events each, 4,096 poses per layer, 1–1000 Hz and
 64 million canvas pixels summed over layer poses are accepted, subject
 to the other limits. Poses, binary cutouts and articulated quarter-turn
 rigs use the [editor conventions](../../experiments/living/MASKS-AND-JOINTS.md).
+
+The authoring tool, binary LFB1 reader and LFD1 expander share a
+4,096-pose ceiling. A minute at 60 Hz requires 3,600 poses for an update
+on every sample. The indexed QFP and LIFT tables still hold 384 slots.
+The JSON compiler scans each full canvas per pose. Large paintings can
+use the direct span path to pay the independent binary work budget of
+64 million painted cells across all poses.
+
+The JSON parser allocates from input length, with at most 278,528
+eleven-word slots plus one word (23.375 MiB plus eight bytes). Ten words
+describe each node. A tail index records direct array children so seeking
+a joint at pose 4,095 no longer walks through the previous 4,095 entries.
+The aggregate limit fits sixteen 4,096-entry joint paths and a separate
+translation path on the tested small scene. Additional paths can still
+exceed it before the source reaches 1 MiB. Duplicate-key checks charge
+every comparison to the work guard, including different-length keys.
 
 ## Event delivery
 

@@ -311,3 +311,28 @@ test('interactive pipe replies to each completed pose before EOF',{skip:!player,
   assert.equal((await stream.next()).done,true)
   assert.deepEqual(await done,[0,null])
 })
+
+test('long LFB1 and LFD1 directories preserve the final slot, wrap and reject 4097',async()=>{
+  for(const count of [3600,4096,4097])for(const packed of [false,true]){
+    // Only the last pose paints. LFD1 stores (gap+1, length) at the end.
+    const start=15+count
+    const words=new Uint32Array(start+2)
+    words.set([packed?0x3144464c:0x3142464c,1,1,60,1,1,0,0xff000000,
+      count,1,0,0xffffffff,0,count])
+    words.fill(start,14,start-1)
+    words[start-1]=start+2
+    words[start+1]=packed?0x01010000:1
+    const bytes=new Uint8Array(words.buffer)
+    if(count>4096){
+      await assert.rejects(openProgram(wasm,bytes),/Invalid LFB1/)
+      continue
+    }
+    const p=await openProgram(wasm,bytes)
+    assert.equal(p.draw(count-2)[0],0)
+    assert.equal(p.draw(count-1)[0],255)
+    assert.equal(p.draw(count)[0],0)
+    assert.equal(p.drawPhases([[count-1,count]])[0],255)
+    words[start+1]=packed?0x02010000:2
+    await assert.rejects(openProgram(wasm,bytes),/Invalid LFB1/)
+  }
+})

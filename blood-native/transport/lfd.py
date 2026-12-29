@@ -74,7 +74,7 @@ def transform(raw, decode=False):
     for _ in range(layers):
         require(i+5 <= len(words), 'Missing layer')
         ink, clock, poses = words[i:i+3]
-        require(ink >> 24 == 255 and 1 <= poses <= 384 and
+        require(ink >> 24 == 255 and 1 <= poses <= 4096 and
                 (clock < clocks or (clock == 64 and poses == 1)), 'Invalid layer')
         base = i+3
         i = base+poses+1

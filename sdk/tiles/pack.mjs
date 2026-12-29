@@ -7,7 +7,7 @@ import {open} from '../core.mjs'
 
 const work=process.argv[2],site=join(work,'site')
 const trail=process.argv[3]==='trail'
-const clocks=trail?['mist','shower','drops','walk','wind','dew']:['wick','torch','heart','tongue','sparks']
+const clocks=trail?['mist','shower','drops','walk',...Array.from({length:16},(_,i)=>'wind-'+i),...Array.from({length:4},(_,i)=>'glint-'+i)]:['wick','torch','heart','tongue','sparks']
 const life=file(join(site,'life.wasm'))
 const steps=[0,179,180,199,200,224,225,239,240,299,300,3597,3598,3599,3600,3601,3602,2n**64n-1n]
 const changes={}

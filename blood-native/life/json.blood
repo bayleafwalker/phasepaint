@@ -1,5 +1,7 @@
 priv const JSON_NODE_WORDS: u64 = 10
-priv const JSON_MAX_NODES: u64 = 8192
+// Sixteen joint tracks use 16 * 4096 * 4 nodes. Leave room for a
+// translation track and the rest of the scene under the same byte ceiling.
+priv const JSON_MAX_NODES: u64 = 278528
 priv const JSON_MAX_BYTES: u64 = 1048576
 priv const JSON_MAX_DEPTH: u64 = 32
 priv const JSON_MAX_WORK: u64 = 1000000
@@ -76,6 +78,8 @@ priv fn json_has_duplicate(src: [u8], j: [u64], object: u64, begin: u64, length:
     let base = json_base(object)
     let child = j[base+3]
     while child != 0 {
+        // Charge even mismatched lengths and first characters.
+        work += 1
         if json_key_equal(src,j,child,begin,length,mut work) { return true }
         if work > JSON_MAX_WORK { return true }
         child = j[json_base(child)+6]
@@ -194,6 +198,21 @@ priv fn json_parse(src: [u8], n: u64, mut j: [u64]) -> u64 {
     let work: u64 = 0
     let root = json_value(src,n,mut pos,mut j,mut used,mut work,0)
     if root == 0 || !json_skip(src,n,mut pos,mut work) || pos != n { return 0 }
+    // Compact direct child index. Array nodes reuse their unused number
+    // slot for a pointer into this tail. Each child has just one parent.
+    let cursor = 1+used*JSON_NODE_WORDS
+    for i in 0..used {
+        let base = json_base(i+1)
+        if j[base] != 2 { continue }
+        j[base+9] = cursor
+        let child = j[base+3]
+        while child != 0 {
+            if cursor >= j.len() { return 0 }
+            j[cursor] = child
+            cursor += 1
+            child = j[json_base(child)+6]
+        }
+    }
     root
 }
 
@@ -216,9 +235,7 @@ priv fn json_field(src: [u8], j: [u64], obj: u64, key: str) -> u64 {
 
 priv fn json_at(j: [u64], arr: u64, i: u64) -> u64 {
     if !json_valid(j,arr) || j[json_base(arr)] != 2 || i >= j[json_base(arr)+5] { return 0 }
-    let child = j[json_base(arr)+3]
-    for _ in 0..i { child = j[json_base(child)+6] }
-    child
+    j[j[json_base(arr)+9]+i]
 }
 
 priv fn json_count(j: [u64], node: u64) -> u64 {

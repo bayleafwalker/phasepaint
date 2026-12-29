@@ -16,7 +16,7 @@ left/top; each part's rect and each joint pivot are in that local space.
 
 An articulated layer has one root and up to fifteen descendants. Parent joints
 must appear before their children. Joint pose keys are `[dx, dy, quarterTurn]`;
-all joints have the same 1–384 pose count. A joint rotates its local geometry
+all joints have the same 1–4,096 pose count. A joint rotates its local geometry
 around its pivot by 0, 90, 180, or 270 degrees, then applies its integer
 offset. Child transforms compose with their parent's transform. Parts use
 `{id, joint, rect, coverage}` and their masks are unioned in part order before
@@ -27,7 +27,7 @@ Validation rejects noncanonical or nonbinary data, malformed parent trees,
 unequal joint paths, clipped covered pixels, more than 16 million cropped mask
 bytes, or articulated validation work above 16 million masked-pixel samples.
 The renderer and native compiler use the same integer transform rules. The
-native player retains the existing 384-tick QFP contract and compiles overlaps
+legacy QFP exporter retains the existing 384-tick contract and compiles overlaps
 only when their spatially connected clock LCM stays within its 384-tick bound.
 
 The current editor can save a coverage string and joint/part arrays through

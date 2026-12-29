@@ -26,8 +26,8 @@ test('v2 root and clock schemas do not accept v1 timing fields', () => {
   assert.throws(() => validate(withOffset), /clocks\[0\]: must have exactly/);
 });
 
-test('v2 ripples require an integer pose count from 1 through 384', () => {
-  for (const poses of [undefined, 0, 385, 1.5, Number.MAX_SAFE_INTEGER + 1, '12']) {
+test('v2 ripples require an integer pose count from 1 through 4096', () => {
+  for (const poses of [undefined, 0, 4097, 1.5, Number.MAX_SAFE_INTEGER + 1, '12']) {
     const scene = phaseScene();
     if (poses === undefined) delete scene.layers[1].poses;
     else scene.layers[1].poses = poses;
@@ -35,7 +35,7 @@ test('v2 ripples require an integer pose count from 1 through 384', () => {
       ? /layers\[1\]: must have exactly/ : /layers\[1\]\.poses:/);
   }
   const one = phaseScene(); one.layers[1].poses = 1;
-  const maximum = phaseScene(); maximum.layers[1].poses = 384;
+  const maximum = phaseScene(); maximum.layers[1].poses = 4096;
   assert.equal(validate(one), one);
   assert.equal(validate(maximum), maximum);
 });

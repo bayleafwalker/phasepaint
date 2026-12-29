@@ -119,12 +119,20 @@ class Validation(unittest.TestCase):
         original = example()
         for index, value in [(0, 1), (1, 1721), (2, 0), (3, 1001), (4, 65), (5, 0),
                              (6, 65), (7, 0), (8, 0), (9, 4), (10, 4), (11, 0), (12, 1),
-                             (13, 385), (14, 17), (15, 15), (15, 17), (15, 0xffffffff),
+                             (13, 4097), (14, 17), (15, 15), (15, 17), (15, 0xffffffff),
                              (-7, 64)]:
             words = original.copy()
             words[index] = value
             with self.subTest(index=index, value=value), self.assertRaises(ValueError):
                 lfb1.decode(pack(words))
+
+    def test_pose_limit(self):
+        def long_layer(count):
+            return pack(example(layers=[(RED, 0, [[]] * (count - 1) + [[0, 1]])]))
+        p = lfb1.decode(long_layer(4096))
+        self.assertEqual(p.stack(0, 0, phases=[(4095, 4096)]), 1)
+        with self.assertRaisesRegex(ValueError, "invalid layer"):
+            lfb1.decode(long_layer(4097))
 
     def test_unreachable_pose(self):
         for runs in [[2, 4], [2, 2], [3440, 3441], [1, 2, 0, 1], [0, 2, 1, 3], [0]]:

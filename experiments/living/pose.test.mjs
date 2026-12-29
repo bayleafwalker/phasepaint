@@ -33,3 +33,8 @@ test('compileLift creates a 384-entry source-sampling offset table', () => {
 test('compileLift rejects non-pose layers', () => {
   assert.throws(() => compileLift(scene, scene.layers[0]), TypeError);
 });
+
+test('the indexed LIFT table keeps its independent 384-entry bound', () => {
+  const long = { ...layer, path: Array.from({ length: 385 }, () => [0, 0]) };
+  assert.throws(() => compileLift(scene, long), /384/);
+});

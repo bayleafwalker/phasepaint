@@ -7,36 +7,55 @@ import rain,lanterns
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'blood-native/transport'))
 from lfd import transform
-periods=[180,240,300,3600,450,600]
+periods=[180,240,300,3600]+[144,180,200,225,240,300,360,400,450,600,720,900,1200,1800,3600,150]+[120,144,225,400]
 
 def glints(base,moving):
     # A gust lights successive wet leaf edges. Sample only changing contours.
     y,x=np.nonzero((moving>9)&(base>=4)&(base<11)&(base>np.roll(base,1,axis=1)))
     rng=np.random.default_rng(819)
     if not len(y):return
-    idx=rng.choice(len(y),min(len(y),28000),replace=False,p=moving[y,x]/moving[y,x].sum())
+    idx=rng.choice(len(y),min(len(y),115000),replace=False,p=moving[y,x]/moving[y,x].sum())
     y,x=y[idx],x[idx]
-    for slot in (4,5):
-        group=((x//161+y//139)%2==slot-4)
-        for low,high in [(4,6),(6,8),(8,11)]:
-            use=group&(base[y,x]>=low)&(base[y,x]<high)
+    # Group neighbouring contours into irregular boughs, never tile rows.
+    branch=(np.floor(x/192+np.sin(y/81)*.43)+7*np.floor(y/166+.37*np.sin(x/112)))%16
+    for group in range(16):
+        for low,high in [(4,7),(7,11)]:
+            use=(branch==group)&(base[y,x]>=low)&(base[y,x]<high)
             a,b=y[use],x[use]
             phase=(b/1500+.11*np.sin(a/97)+.04*np.sin(b/67)+rng.normal(0,.026,len(a)))%1
             poses=[]
-            for i in range(90):
-                t=(phase-i/90)%1
-                keep=t<.18
+            for i in range(120):
+                t=(phase-i/120)%1
+                keep=t<.115
                 u=b[keep]
-                size=1+(np.sin(np.pi*t[keep]/.18)*2).astype(int)
-                spans=np.column_stack([a[keep],np.maximum(0,u-size),u+1])
-                order=np.lexsort((spans[:,1],spans[:,0]))
-                merged=[]
-                for row,l,r in spans[order]:
-                    if merged and merged[-1][0]==row and merged[-1][2]>=l:
-                        merged[-1][2]=max(merged[-1][2],r)
-                    else:merged.append([row,l,r])
-                poses.append(np.array(merged,dtype='i4').reshape(-1,3))
-            yield colors[high],slot,poses
+                size=1+(np.sin(np.pi*t[keep]/.115)*2).astype(int)
+                poses.append(merge(a[keep],np.maximum(0,u-size),u+1))
+            yield colors[high-1],4+group,poses
+    # Short glints follow four reflected currents over the submerged gravel.
+    a,b=np.nonzero((base>=25)&(base<=30)&(np.roll(base,1,axis=0)!=base))
+    pick=rng.choice(len(a),min(17000,len(a)),replace=False)
+    for k,color in enumerate(['698183','a19e84','c4b897','efce93']):
+        j=pick[k::4]
+        r,c=a[j],b[j]
+        phase=(r/163+np.sin(c/122)*.13+rng.random(len(r))*.25)%1
+        poses=[]
+        for i in range(120):
+            t=(phase-i/120)%1
+            lit=t<.12
+            w=np.rint((2+k*.5)*np.sin(np.pi*t[lit]/.12)).astype(int)
+            poses.append(merge(r[lit],np.maximum(0,c[lit]-w),np.minimum(W,c[lit]+w+1)))
+        yield color,20+k,poses
+
+def merge(y,a,b):
+    # Union touching runs, including nested and overlapping glints.
+    lo=y*W+a
+    order=np.argsort(lo)
+    lo=lo[order]
+    hi=np.maximum.accumulate((y*W+b)[order])
+    if not len(lo):return np.empty((0,3),'i4')
+    start=np.r_[True,(lo[1:]>hi[:-1])|(y[order][1:]!=y[order][:-1])]
+    rows=lo[start]//W
+    return np.column_stack((rows,lo[start]%W,hi[np.r_[start[1:],True]]-rows*W)).astype('i4')
 
 def ink(c):return int.from_bytes(bytes.fromhex(c+'ff'),'little')
 
@@ -52,10 +71,6 @@ def make(out):
         x=i%3*1280
         y=i//3*720
         layers=[]
-        rect=base[y:y+720,x:x+1280]
-        for j,c in enumerate(colors[1:],1):
-            rows,cols=np.nonzero(np.diff(rect==j,axis=1,prepend=False,append=False))
-            if len(rows):layers.append((c,64,[(rows*1720+cols).astype('<u4')]))
         for c,slot,poses in strokes:
             local=[]
             for pose in poses:
@@ -66,7 +81,7 @@ def make(out):
                 b=k+np.minimum(1280,r[take]-x)
                 local.append(np.column_stack([a,b]).astype('<u4').ravel())
             if any(map(len,local)):layers.append((c,slot,local))
-        head=[0x3142464c,1280,720,60,len(periods),len(layers),0,ink(colors[0])]
+        head=[0x3142464c,1280,720,60,len(periods),len(layers),0,ink('010203')]
         for n in periods:head.extend([n,1,0])
         chunks=[np.array(head,'<u4')]
         cursor=len(head)

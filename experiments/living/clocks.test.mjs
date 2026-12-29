@@ -38,3 +38,11 @@ test('invalid pose sets and duplicate clocks fail explicitly', () => {
   assert.throws(() => phase(scene.clocks[0], 0, []), RangeError);
   assert.throws(() => clockTicks([scene.clocks[0], scene.clocks[0]], 0), /duplicate clock id/);
 });
+
+test('long layered paths reach the last slot and still reject one too many', () => {
+  const clock = { period: 4096, offset: 0 };
+  const path = Array.from({ length: 4096 }, (_, i) => i);
+  assert.equal(phase(clock, 4095, path), 4095);
+  assert.equal(phase(clock, 4096, path), 0);
+  assert.throws(() => phase(clock, 4096, [...path, 4096]), /4096/);
+});

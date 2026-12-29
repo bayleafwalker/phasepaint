@@ -8,7 +8,9 @@ Two travellers walk into a clearing as light flickers across the wet leaves. Eac
 
 The compiler samples 14 full-resolution exposures between seconds 0 and 76. It discards the brightest and darkest reading at each pixel before painting the still scene. Variation between exposures identifies active edges for moving highlights. The forest, path and pool have separate colour ramps. Inspect the middle of the flooded track at full size for the small rebound drops.
 
-The minute is a new composition. It does not reconstruct the photographed movement. Three depths of drawn rain run on 3, 4 and 5 second turns at 60 samples per second. Impacts and rings share the incoming drop's coordinates. The travellers, lamps and reflections share 360 drawn poses on a one-minute clock. A 1,200-pose version exceeded the layered format's 384-pose ceiling. Two independent 90-pose gusts pass through the canopy every 7.5 and 10 seconds.
+The minute is a new composition. Three depths of drawn rain run on 3, 4 and 5 second turns. There are 6,440 trajectories, including 589 paired impacts on the flooded path across the three turns. Count these per authored turn. The shorter layers repeat several times during a minute. The travellers, lamps and reflections share 3,600 poses on a one-minute clock, ten times the first print's 360. Sixteen local gusts move highlights through the canopy. Four further clocks modulate the wet surface. The densest of nine tiles uses all 24 clocks and 53 layers.
+
+The artist's ground combines continuous ink ramps with the original exposure detail, dawn light and four drawn stone lanterns. The resulting 20,062 unique RGB colours include lamp and moss details. This is a count of the ground, not a perceptual quality metric. The ground travels as a lossless PNG and the overlay uses LFD1. The native host reads the equivalent uncompressed RGBA file. The player reserves RGB 01 02 03 for pixels where the ground remains visible.
 
 ## Build locally
 
@@ -21,4 +23,4 @@ node sdk/tiles/check.mjs "$D"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$D/site"
 ```
 
-The [tiled player](../../sdk/tiles/) opens nine PP01 files totalling 3,501,734 bytes. The local static directory, including player, credits and poster, occupied 3,794,445 bytes with the reference runtime. The movie is a separate silent H.264 rendition. All 36 per-tile comparisons to native Blood passed, including the last sample, wrap and unsigned 64-bit maximum. In Chromium, five UHD canvas reads matched native output during offline seeking. Pose sampling and physical refresh rate are separate measurements.
+The [tiled player](../../sdk/tiles/) opens nine PP01 files totalling 8,927,835 bytes. The local static directory, including player, credits and poster, occupied 15,991,609 bytes with the reference runtime. The movie is a separate silent H.264 rendition. All 36 per-tile comparisons to native Blood passed, including the last sample, wrap and unsigned 64-bit maximum. In Chromium, five UHD canvas reads matched native output during offline seeking. Pose sampling and physical refresh rate are separate measurements.

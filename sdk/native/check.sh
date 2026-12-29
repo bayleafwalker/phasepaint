@@ -25,3 +25,4 @@ done
 out/check < out/north-mole.lfb
 out/check < out/north-mole.lfd
 node check.mjs "$work" "$@"
+node wide.mjs

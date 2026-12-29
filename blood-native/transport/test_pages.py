@@ -8,7 +8,7 @@ import subprocess
 import tempfile
 import unittest
 
-from lfd import inflate
+from lfd import inflate, transform
 from pages import compile_pages, publish_pages
 from test_revision import generated
 
@@ -22,6 +22,44 @@ class Pages(unittest.TestCase):
         for bad in [blob+blob,blob[:-3],gzip.compress(inflate(blob)[:-4])]:
             with self.assertRaises(ValueError):
                 compile_pages(bad,12)
+
+    def test_long_directories(self):
+        for count in (3600, 4096, 4097):
+            start = 15 + count
+            words = [0x3142464c, 1, 1, 60, 1, 1, 0, 0xff000000, count, 1, 0,
+                     0xffffffff, 0, count] + [start] * count + [start + 2, 0, 1]
+            raw = struct.pack(f'<{len(words)}I', *words)
+            if count > 4096:
+                with self.assertRaisesRegex(ValueError, 'Invalid layer'):
+                    transform(raw)
+                continue
+            packed = transform(raw)
+            self.assertEqual(transform(packed, decode=True), raw)
+            for data in (raw, packed):
+                _, groups = compile_pages(gzip.compress(data), 60)
+                self.assertEqual(len(groups), (count + 59) // 60)
+                with self.assertRaisesRegex(ValueError, 'Too many groups'):
+                    compile_pages(gzip.compress(data), 1)
+
+    def test_default_step_low_rate_long_program(self):
+        # A low sampling rate does not bound the number of authored poses.
+        count = 4096
+        start = 15 + count
+        words = [0x3142464c,1,1,1,1,1,0,0xff000000,count,1,0,
+                 0xffffffff,0,count] + [start]*count + [start+2,0,1]
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            pack = folder/'one-hz.gz'
+            pack.write_bytes(gzip.compress(struct.pack(f'<{len(words)}I', *words)))
+            pin = publish_pages(pack, folder/'groups')
+            m = json.loads((folder/'groups'/'pages.json').read_text())
+            self.assertEqual(m['step'], 11)
+            self.assertEqual(len(m['groups']), 373)
+            self.assertEqual(m['groups'][-1]['rawBytes'], 8)
+            subprocess.run(['node', Path(__file__).with_name('sparse-check.mjs'),
+                            folder/'groups', pin], check=True, timeout=30)
+            self.assertRaises(ValueError, compile_pages, pack.read_bytes(), 1.5)
+            self.assertRaises(ValueError, compile_pages, pack.read_bytes(), True)
 
     def test_empty_groups(self):
         # 384 valid empty poses still need a directory, including empty

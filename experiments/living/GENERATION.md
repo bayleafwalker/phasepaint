@@ -3,7 +3,7 @@
 `generate.mjs` bakes the deterministic ripple recipe into a portable review
 asset. Each frame is the exact binary coverage crop for one recipe pose. V1
 uses the clock period as its cycle length; v2 uses the layer's declared
-`poses` count. Both are bounded to 384 phases and eight MiB of raw coverage.
+`poses` count. Both are bounded to 4,096 phases and eight MiB of raw coverage.
 
 From this directory with Node 24:
 

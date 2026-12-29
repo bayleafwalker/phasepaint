@@ -16,3 +16,7 @@ The native tool takes a directory, starting sample and frame count. It accepts 1
 The web edition opens 0.pp through 8.pp, then renders at display opportunities using elapsed time. It can skip samples under load. Hidden and offscreen canvases pause. A reduced-motion preference opens on a still. Dragging the slider pauses and seeks. All tiles share one requested sample per draw. Rendering an animated tile still evaluates the full native plate even when presentation updates only part of it.
 
 The Playwright check needs Chromium (CHROME) and Node 24. It disconnects after loading, compares five complete browser canvas reads with native draws, checks exact loop closure, then exercises playback. Its three-second sample count measures changes observed by the page. Display presentation and sustained 60 fps require separate hardware measurements.
+
+## Background and motion
+
+The forest host uses an optional lossless 3840 × 2160 ground. All nine LFB1 tiles must agree on whether the header background is the reserved opaque RGB 01 02 03. The native CLI rejects missing or wrongly sized ground.rgba when that marker is present. The browser uses the page's data-ground attribute and reads ground.png once. The artist reserves that colour throughout the moving layers. This convention belongs to the tiled host. It does not change standard LFB1 composition. The 3,600-pose walk requires the widened decoder.

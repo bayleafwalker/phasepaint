@@ -60,6 +60,17 @@ test('every baked phase agrees with the live alpha plane, including clock offset
     for(let i=0;i<w*h;i++) assert.equal(frame[i],pixels[4*((y+Math.floor(i/w))*scene.width+x+i%w)+3]);
   }
   const huge=structuredClone(scene);
-  huge.clocks[1].period=385;
+  huge.clocks[1].period=4097;
   assert.throws(()=>generateLayer(huge,layer.id),/bake exceeds/);
+});
+
+test('a small crop can bake all 4096 poses while a large crop stays bounded', () => {
+  const doc = structuredClone(scene);
+  doc.clocks[1].period = 4096;
+  const water = doc.layers.find(item => item.kind === 'ripple');
+  water.rect = [0, 0, 2, 1];
+  assert.equal(generateLayer(doc, water.id).asset.frames.length, 4096);
+  doc.height = 33;
+  water.rect = [0, 0, 64, 33];
+  assert.throws(() => generateLayer(doc, water.id), /8 MiB/);
 });

@@ -32,7 +32,7 @@ export async function createRuntime(bytes) {
       const n = residue(turn[0]), d = residue(turn[1])
       if (!u32(n) || !u32(d) || !u32(count)) throw RangeError('Expected u32 phase and slot count')
       const index = slot(n,d,count) >>> 0
-      if (index >= count) throw RangeError('Expected a phase in [0,1) and 1–384 slots')
+      if (index >= count) throw RangeError('Expected a phase in [0,1) and 1–4096 slots')
       return index
     }
   }

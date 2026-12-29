@@ -4,6 +4,7 @@ from scipy.ndimage import gaussian_filter as blur
 from pathlib import Path
 import sys
 from PIL import Image
+from waymarks import illuminate
 W,H=3840,2160
 colors=('080f1c 0d1928 102433 143139 173f44 1e4f4e 296058 407663 628872 8c9f79 b0b989 ded19f f9dfaf ffeeca '
         '191926 292634 383444 52424c 705451 936e5f b98e71 ebbb88 ffe0a2 fff2ce '
@@ -46,7 +47,31 @@ def paint(out):
     base=np.where((halo+.004*edge>.31)&(v>129),gravel,base).astype('u1')
     np.save(out/'plate.npy',base)
     np.save(out/'canopy.npy',np.where((~path)&(leaves>3)&(y<341),moving,0).astype('u1'))
-    rgb=np.array([list(bytes.fromhex(c)) for c in colors],'u1')[base]
-    Image.fromarray(rgb).resize((960,540)).save(out/'proof.png')
+    # Continuous local detail between ink stops. Preserve dark leaf veins
+    # and keep the warm opening visible through the cool reflected sky.
+    ramps=np.array([list(bytes.fromhex(c)) for c in colors],'f')
+    def glaze(values,stops,inks):
+        return np.stack([np.interp(values,stops,col).astype('f') for col in inks.T],axis=-1)
+    fine=mean-blur(mean,1.4)
+    light=v+.78*fine+.21*(mean-blur(mean,19))
+    canopy=glaze(light,[6,19,27,35,46,57,70,83,95,111,129,152,183,224],ramps[:14])
+    track=glaze(light+pool*13,[15,40,58,77,96,114,135,159,189,238],ramps[14:24])
+    sky=glaze(light+pool*20,[30,67,90,113,139,165,203],ramps[24:])
+    def mix(a,b,t):return a+(b-a)*t[:,:,None]
+    warmth=blur(path.astype('f'),8)
+    sun=np.clip(halo*1.6-.36,0,1)*np.clip((light-95)/55,0,1)
+    rgb=mix(canopy,track,np.maximum(warmth,sun))
+    # Shallow water picks up the gold along the path's centre line.
+    reflection=blur(wet.astype('f'),5)*np.clip((y-235)/60,0,1)
+    rgb=mix(rgb,sky,reflection*.87)
+    rgb=mix(rgb,track,pool*np.clip((v+edge-85)/89,0,1))
+    # Preserve the little ochre leaf on the near side of the puddle.
+    ochre=np.clip((shot[:,:,0].astype('f')-shot[:,:,1]-9)/33,0,1)*np.exp(-((x-632)/40)**2-((y-368)/10)**2)
+    rgb=mix(rgb,shot.astype('f')*[1.12,1.,.79],ochre)
+    rgb=(np.rint(np.clip(rgb,0,255)/3)*3).astype('u1')
+    still=illuminate(Image.fromarray(rgb))
+    still.save(out/'site'/'ground.png',compress_level=7)
+    (out/'ground.rgba').write_bytes(still.convert('RGBA').tobytes())
+    still.resize((960,540)).save(out/'proof.png')
 
 if __name__=='__main__':paint(Path(sys.argv[1]))

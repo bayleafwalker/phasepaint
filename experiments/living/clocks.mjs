@@ -1,3 +1,5 @@
+// Layered scene paths and ripple tables. QFP/LIFT keeps its own 384-slot table.
+export const MAX_POSES = 4096;
 const MAX_PERIOD = 0xffff_ffff;
 
 function assertClock(clock) {
@@ -29,8 +31,8 @@ export function localTick(clock, t) {
 /** Select the pose covering this clock phase; poses are sampled evenly over one period. */
 export function phase(clock, t, poses) {
   const tick = localTick(clock, t);
-  if (!Array.isArray(poses) || poses.length < 1 || poses.length > 384) {
-    throw new RangeError('poses must be a nonempty array of at most 384 entries');
+  if (!Array.isArray(poses) || poses.length < 1 || poses.length > MAX_POSES) {
+    throw new RangeError(`poses must be a nonempty array of at most ${MAX_POSES} entries`);
   }
   return poses[Math.floor((tick * poses.length) / clock.period)];
 }

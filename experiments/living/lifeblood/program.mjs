@@ -77,6 +77,23 @@ export async function openProgram(wasmBytes,decoded){
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
+    eventNames:Object.freeze(names),
+    trace(x,y,start,count){
+      const first=sample(start)
+      if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height)
+        throw RangeError('Point outside painting')
+      if(!Number.isInteger(count)||count<1||count>1000000||first+BigInt(count)-1n>0xffffffffffffffffn)
+        throw RangeError('Invalid trace range')
+      // Reuse the private pixel page. Returned frames are held in a separate array.
+      const trace=new BigUint64Array(2*count)
+      for(let i=0;i<count;i+=4096){
+        const n=Math.min(4096,count-i)
+        if(!e.program_trace(base,words,table,129,x,y,first+BigInt(i),pixels,4*n))
+          throw Error('Trace failed')
+        trace.set(new BigUint64Array(e.memory.buffer,pixels,2*n),2*i)
+      }
+      return trace
+    },
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       if(!e.program_draw(base,words,table,129,pixels,area,sample(t)))throw Error('Drawing failed')

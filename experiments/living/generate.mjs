@@ -1,3 +1,4 @@
+import { MAX_POSES } from './clocks.mjs';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -29,8 +30,8 @@ export function generateLayer(scene, layerId) {
   const { layer, clock } = layerAndClock(scene, layerId);
   const [, , width, height] = layer.rect;
   const poses = layer.poses ?? clock.period;
-  if (poses > 384 || width * height * poses > MAX_SAMPLES) {
-    throw new RangeError('bake exceeds 384 phases or 8 MiB of coverage');
+  if (poses > MAX_POSES || width * height * poses > MAX_SAMPLES) {
+    throw new RangeError(`bake exceeds ${MAX_POSES} phases or 8 MiB of coverage`);
   }
   const recipe = {
     kind: 'ripple',

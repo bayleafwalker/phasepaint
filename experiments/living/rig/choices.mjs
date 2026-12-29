@@ -1,3 +1,4 @@
+import { MAX_POSES } from '../clocks.mjs';
 // A file describes decisions on a single rig. No positions, scene names,
 // paths, pixels, input observations or original reports are serialized.
 import {digest,methods} from './pin-review.mjs'
@@ -59,7 +60,7 @@ export async function learn(doc,report,files){
   for(const file of files){
     if(!exact(file,'checksum,rig,rows,scene,version')||file.version!==version||
        typeof file.scene!=='string'||typeof file.rig!=='string'||!identity.test(file.scene)||!identity.test(file.rig)||!Array.isArray(file.rows)||
-       !file.rows.length||file.rows.length>384)throw Error('Expected a pin choices file')
+       !file.rows.length||file.rows.length>MAX_POSES)throw Error('Expected a pin choices file')
     const {checksum,...body}=file
     if(checksum!==await digest(body))throw Error('Damaged choices')
     if(scenes.has(file.scene)||rigs.has(file.rig))throw Error('Use distinct paintings and rigs outside this project')

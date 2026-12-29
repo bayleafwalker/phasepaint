@@ -1,6 +1,6 @@
 # The Cobalt Hour
 
-A minute of fire in indigo, cobalt and amber. Four independent flames rise
+A minute of fire in charcoal, violet and warm ivory. The second palette uses warm and cool channel medians in brightness bands from the first source exposure. The flame ramp keeps amber in the transitions and ivory at the hot centre. Four independent flames rise
 out of a still bed of coals. Sparks follow a fifth clock. The downloadable
 site plays nine synchronized Phasepaint tiles at 3,840 × 2,160. The silent
 H.264 film records the native Blood renderer at 60 fps.
@@ -50,7 +50,7 @@ divide 3,600. Independent retiming remains possible from the SDK.
 
 The compiler calculates all contours at original resolution and clips
 their spans into 1,280 × 720 tiles only on export. Together the nine
-packaged LFD1 files occupy 12,017,586 bytes before adding the site and
+packaged LFD1 files occupy 12,017,553 bytes before adding the site and
 runtime. Individual frames use the standard Lifeblood program decoder.
 
 ## Checks and limits

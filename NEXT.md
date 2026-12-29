@@ -117,3 +117,11 @@ Keep footage and transport in parallel. [Shared paths](experiments/signals/falls
 helped connected edges after fitting but shortened the cycle. [Localized strips](experiments/signals/falls_contact.md) recovered
 the longer cycle. Follow the crest itself when the contact moves.
 Check whether the shifted boundary draws more attention than the original. Track the cost of the resulting edits in the [delivery report](blood-native/transport/COSTS.md).
+
+## Rain and fire follow-through
+
+[After the Rain](studio/trail/) reached 3,600 walking poses and 24 clocks in a complete one-minute UHD painting. [The Cobalt Hour](studio/ember/) uses the same tiled host with five clocks. Validate the following against the same source motion and arbitrary direct seeks.
+
+1. Make retained backgrounds a declared capability with a bound on total decoded bytes across views. Replace the tiled host's reserved RGB value with explicit coverage. Test mixed editions and colour collisions.
+2. Generalise [sparse tracks](sdk/limits/) to ordered inks, grouped changes, phase overrides and event intervals. Seek across the first and last pose of every page with no preceding draw. Budget total resident pages across the scene.
+3. Give artists the cost of the new stroke, including visible ink and affected source spans. Measure visibility, battery use and dropped samples on physical mobile displays. Retain the comparison against hardware video and collect independent artistic review.

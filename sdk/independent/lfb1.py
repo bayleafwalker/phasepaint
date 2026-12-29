@@ -173,7 +173,7 @@ def decode(raw):
     cells = 0
     for i in range(nl):
         ink, clock, poses = take(3)
-        require(opaque(ink) and 1 <= poses <= 384
+        require(opaque(ink) and 1 <= poses <= 4096
                 and (clock < nc or (clock == FIXED and poses == 1)), f"invalid layer {i}")
         offsets = take(poses + 1)
         require(offsets[0] == cursor, f"invalid start of layer {i}")

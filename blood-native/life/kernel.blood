@@ -9,4 +9,6 @@ priv fn life_slot(phase: u64, modulus: u64, slots: u64) -> u64 {
 }
 priv const WIDTH: u64 = 1720
 priv const HEIGHT: u64 = 720
+// LFB1 layer directories are independent of legacy QFP palette tables.
+priv const MAX_POSES: u64 = 4096
 priv const PERIOD: u64 = 384

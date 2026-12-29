@@ -10,8 +10,8 @@ const uint=(n,max)=>Number.isInteger(n) && n>=0 && n<=max
 function validate(m){
   require(m?.schema==='LifePages1' && uint(m.step,384) && m.step &&
     pin(m.raw?.sha256) && uint(m.raw.bytes,LIMIT) && !(m.raw.bytes%4) &&
-    uint(m.index,Math.min(m.raw.bytes,128*1024)) && m.index>=32 && !(m.index%4) &&
-    Array.isArray(m.groups) && m.groups.length>0 && m.groups.length<=Math.ceil(384/m.step) &&
+    uint(m.index,Math.min(m.raw.bytes,4*(8+3*64+54*64+64*(4+4096)))) && m.index>=32 && !(m.index%4) &&
+    Array.isArray(m.groups) && m.groups.length>0 && m.groups.length<=Math.min(384,Math.ceil(4096/m.step)) &&
     m.groups.every(g=>pin(g?.sha256) && uint(g.rawBytes,LIMIT) && !(g.rawBytes%4) &&
       uint(g.bytes,g.rawBytes+65536) && g.bytes>=18) &&
     m.groups.reduce((n,g)=>n+g.rawBytes,0)===m.raw.bytes && m.groups[0].rawBytes>=m.index,
@@ -31,7 +31,7 @@ function layout(m,first){
   let at=head, original=head, max=0
   for(let layer=0;layer<count;layer++){
     const clock=words[at+1],poses=words[at+2]
-    require(poses>0 && poses<=384 && at+4+poses<=words.length &&
+    require(poses>0 && poses<=4096 && at+4+poses<=words.length &&
       (clock<clocks || (clock===64 && poses===1)),'Invalid layer')
     original+=4+poses
     require(words[at+3]===original,'Invalid pose index')
