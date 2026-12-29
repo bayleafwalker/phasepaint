@@ -1,0 +1,74 @@
+# Two minutes of evidence
+
+Use one minute each from The Cobalt Hour and After the Rain. Hold the source, crop, colour conversion and sample positions fixed. Vary only the rendition for each comparison. The artistic question is whether viewers would choose the result. Objective scores, delivery bytes and decoder behaviour answer different questions.
+
+These are local research materials. Keep the two source credits with their derivatives. Keep both review sets, encodes and original plate directories local. The forest has separate Pixabay terms. The fireplace is adapted from Fastily's work under CC BY-SA 4.0.
+
+## Reproduction
+
+From the repository root, set COVERAGE to a directory containing complete coalglow and rainlight builds, including each site's CREDIT.txt. Set OUT to a separate declared scratch set with room for masters, renditions, scores and raw clips. Set SITES to a directory containing direct-coalglow/site and direct-rainlight/site, each a copy of the corresponding static site with the current direct tiles player. Set CHROME to Chromium. The scripts use Node 24, Playwright, Python 3.11+, FFmpeg with libx264, libsvtav1, libvpx, SSIM and XPSNR, and ffprobe. Hardware verification additionally uses CUDA hardware decoding, hwdownload and nvidia-smi on a single NVIDIA GPU.
+
+```sh
+sh sdk/native/check.sh
+sh sdk/tiles/build.sh
+python3 -B -m unittest discover -s sdk/study -p test_minute.py
+python3 -B sdk/study/minute.py "$COVERAGE" "$OUT" > "$OUT/encode.log" 2>&1
+python3 -B sdk/study/verify_minute.py "$OUT"
+python3 -B sdk/study/visits.py "$SITES" "$OUT"
+python3 -B sdk/study/report_minute.py "$COVERAGE" "$OUT" > "$OUT/report.json"
+```
+
+For a machine without CUDA use `score_minute.py "$OUT"` instead of verify_minute.py and keep hardware coverage open. The encoder can resume from matching reports. The verifier and visitor accept `--follow` while a local encoder is active, polling the completed artifact records. Use a time limit and check that the producer is still running. The visitor accepts `--resume` for existing visits. Use `report_minute.py "$COVERAGE" "$OUT" --partial` during work. The strict report fails on any missing technical control. Neither mode certifies artistic quality or energy use.
+
+### Inputs, conversion and alignment
+
+The native Blood player renders 3,600 RGBA frames per print including the original forest floor. FFmpeg transforms those into limited-range BT.709 8-bit YUV420 using bicubic scaling and explicit setparams tags. The first run with only codec options omitted transfer and primaries metadata and failed validation. The lossless QP0 intermediate preserves the YUV samples. It has already discarded chroma resolution. All delivery encodes read this intermediate.
+
+| Encoder | Mode | CRF values |
+| --- | --- | --- |
+| libx264 | medium | 20, 26 |
+| libsvtav1 | preset 8 | 30, 39 |
+| libvpx-vp9 | good, cpu-used 4, unconstrained bitrate | 28, 37 |
+
+All three request a maximum keyframe interval of 240. MP4 uses fast start and VP9 uses WebM. The validator checks one silent 3840 × 2160 video stream, its colour tags and 3,600 timestamped packets. Timestamps must agree with the 60 Hz grid within 0.51 ms to accommodate WebM millisecond rounding. Quality filters then use display order and an exact common timebase, stop at the shorter input and require 3,600 results. SSIM is compared across planes. XPSNR reports the middle frame score per plane after sorting and the fifth percentile of luma. Seam SSIM covers the last and first samples separately. Blinded clips cross the seam itself.
+
+For hardware checks, FFmpeg must produce CUDA frames that hwdownload can transfer to NV12. A forced software input fails this filter. A separate software decode converts to the same NV12 layout. Compare every frame digest and require the complete count. These times include checksums, transfer or conversion. They do not measure display presentation. A GPU-capable FFmpeg build does not imply hardware decoding in Chromium.
+
+### Browser visits
+
+Run one fresh context per delivery at 1200 × 844 on loopback with caching disabled, no HTTP compression and no connection shaping. Serve the same poster with the direct print and each video. The server supports single byte ranges. Network data events count response body bytes, including buffering and repeated requests. Packet sums use presentation timestamps, so they can be far smaller than five seconds of actual cold traffic. On a constrained connection or with another buffering policy, the answer can change.
+
+The player records the first observed frame and first advancing sample via animation callbacks. The video page uses video frame callbacks. Neither measures light leaving a display. Keep decoder identity, dropped frames, position, request count and observed bytes at 5, 15, 30 and 60 seconds with every trial. Re-run in isolation before using timings for comparative performance claims.
+
+## Blinded eye review
+
+```sh
+python3 -B sdk/study/pairs.py "$COVERAGE" "$OUT" --seed 76429 --destination "$OUT/review"
+node sdk/study/check-pairs.mjs "$OUT/review/pairs"
+python3 -m http.server 4877 --bind 127.0.0.1 --directory "$OUT/review/pairs"
+```
+
+Each complete set contains 40 comparisons. Each painting contributes three detailed locations for each of six renditions plus a native-vs-conversion control and an identical pair. For a partial set add `--ready` and choose a fresh destination. Serve only the pairs directory. The private key and raw reference copies are one level above it. The page hides the assignment and anonymous URLs carry equal-sized clips. This is a blinded viewing exercise, with no attempt to prevent a determined reviewer inspecting the assets.
+
+A and B use the same frame index for every draw. Each clip holds sixty uncompressed 480 × 270 RGBA crops. One side comes directly from Blood. The other is decoded to RGB with BT.709 conversion, with every requested video timestamp checked. Distant regions can be compared without another lossy encode. The player pauses with reduced motion, supports single-frame stepping and records the number of distinct frames observed. A skipped frame can still be inspected manually. At completion save the ballot locally and decode it with the matching private key.
+
+```sh
+python3 -B sdk/study/review.py "$OUT/review/pair-key.json" "$BALLOT"
+```
+
+Keep distinct the responses for no visible difference and visible difference without a preference. Preserve both controls. Automated browser tests exercise the buttons and verify pixels. They are never human votes. These clips target details. A separate whole-picture viewing is needed to judge a full landscape or a long dwell.
+
+## Observations from the H.264 CRF 20 runs
+
+One local visit per path in Chromium 159, with other encoding, validation and playback tasks active. The direct host used the current tile player, a 4K backing surface and the same poster as its corresponding video. These are decimal MB of observed response bodies, including the page, requests made ahead of playback and repeated ranges. All observations refer to ordinary minute prints. The three-hour burn has different content.
+
+| Work and delivery | First observed motion | 5 s | 15 s | 30 s | 60 s |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Rain, Phasepaint | 1,994 ms | 16.78 | 16.78 | 16.78 | 16.78 |
+| Rain, H.264 | 209 ms | 71.55 | 113.30 | 174.31 | 225.96 |
+| Fire, Phasepaint | 888 ms | 12.01 | 12.01 | 12.01 | 12.01 |
+| Fire, H.264 | 201 ms | 25.25 | 37.83 | 63.00 | 81.99 |
+
+FFmpeg 9.1 produced 220,404,829 bytes of rain and 81,904,685 bytes of fire. The first five seconds of video packets accounted for 19,559,594 and 7,193,579 bytes respectively. Chromium requested the fire in three requests including the page and poster. The rain used seven. Both videos used FFmpegVideoDecoder with platform decoding reported false. The local browser dropped 88 rain frames and 58 fire frames by the 60-second observation. Direct playback exposed 2,970 and 2,378 distinct sample positions respectively at the observer. Those counts cannot be equated to hardware presentation.
+
+For the fire the 3,600 frame SSIM mean was 0.994920, with a minimum of 0.993269 at zero-based frame 223. Median luma XPSNR was 44.92 dB and its fifth percentile was 43.71 dB. These scores compare video with the converted reference. They do not measure chroma loss from the painting, viewer preference or the behaviour of other codec settings.

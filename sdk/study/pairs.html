@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which motion would you keep? · Phasepaint</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;background:#111416;color:#eee6d4;font:16px/1.6 system-ui}
+main{width:min(94vw,990px);margin:4vh auto}
+h1{font:normal clamp(1.7rem,5vw,2.4rem) Georgia,serif}
+#images{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
+figure{margin:0;max-width:100%;text-align:center}
+canvas{display:block;width:min(480px,91vw);height:auto;image-rendering:pixelated}
+p,small,figcaption{color:#babbb8}
+button,a{color:inherit}button{background:#24292c;border:1px solid #676869;padding:.65rem 1rem;margin:4px 2px;font:inherit;border-radius:4px;cursor:pointer}
+button:disabled{opacity:.5}#trial{font-variant-numeric:tabular-nums}fieldset{border:0;padding:0}
+</style>
+<main>
+<h1>Which motion would you keep?</h1>
+<p>Both pictures show the same second at the same instant. Compare the moving edges, texture and light. Choose a favourite, or say whether the pictures look alike. The order changes between trials.</p>
+<h2 id="trial">Preparing…</h2>
+<div id="images">
+<figure><canvas width="480" height="270" aria-label="First moving detail"></canvas><figcaption>A</figcaption></figure>
+<figure><canvas width="480" height="270" aria-label="Second moving detail"></canvas><figcaption>B</figcaption></figure>
+</div>
+<button id="play" disabled>Play</button>
+<button id="step" disabled>Next frame</button>
+<output></output>
+<fieldset disabled><legend>Your choice</legend>
+<button value="0">Prefer A</button><button value="1">Prefer B</button>
+<button value="same">Cannot tell apart</button><button value="tie">Different, no preference</button>
+</fieldset>
+<p role="status"></p><a id="download" hidden>Save my choices</a>
+<footer><small>Local research crops · <a href="rainlight.txt">After the Rain, from Allen Yan (YanaHD)</a> · <a href="coalglow.txt">The Cobalt Hour, from Fastily</a></small></footer>
+</main>
+<script type="module">
+const $=q=>document.querySelector(q)
+const frameBytes=480*270*4
+const contexts=Array.from(document.querySelectorAll('canvas'),c=>c.getContext('2d',{alpha:false}))
+const play=$('#play'),step=$('#step'),choices=$('fieldset')
+const motion=matchMedia('(prefers-reduced-motion: reduce)')
+let id=0,visible=0,clips=[],answers=[],plan,visited,origin,raf,started
+function draw(n){
+  contexts.forEach((ctx,i)=>ctx.putImageData(new ImageData(new Uint8ClampedArray(clips[i],frameBytes*n,frameBytes),480,270),0,0))
+  visible=n
+  visited.add(n)
+  $('output').value='Frame '+(n+1)+' of 60'
+  choices.disabled=visited.size<2
+}
+function tick(t){
+  const n=Math.floor(Math.max(0,t-origin)*.06)%60
+  if(n!==visible)draw(n)
+  raf=requestAnimationFrame(tick)
+}
+function stop(){
+  cancelAnimationFrame(raf)
+  raf=0
+  play.textContent='Play'
+}
+function run(){
+  origin=performance.now()-visible/.06
+  raf=requestAnimationFrame(tick)
+  play.textContent='Pause'
+}
+play.onclick=()=>raf?stop():run()
+step.onclick=()=>{stop();draw((visible+1)%60)}
+motion.onchange=stop
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()})
+async function trial(){
+  stop()
+  choices.disabled=play.disabled=step.disabled=true
+  clips=[]
+  if(id===plan.cases.length){
+    $('#trial').textContent='Review complete'
+    const a=$('#download')
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({run:plan.run,answers})],{type:'application/json'}))
+    a.download='review-'+plan.run+'.json'
+    a.hidden=false
+    return
+  }
+  $('#trial').textContent=(id+1)+' / '+plan.cases.length+' · '+plan.cases[id]
+  clips=await Promise.all([0,1].map(async side=>{
+    const r=await fetch(id+'-'+side+'.rgba')
+    if(!r.ok||Number(r.headers.get('content-length'))!==frameBytes*60)throw Error('Missing or incomplete pair')
+    const data=await r.arrayBuffer()
+    if(data.byteLength!==frameBytes*60)throw Error('Incomplete clip')
+    return data
+  }))
+  visited=new Set()
+  draw(0)
+  started=performance.now()
+  play.disabled=step.disabled=false
+  if(!motion.matches&&!document.hidden)run()
+}
+function fail(e){$('[role=status]').textContent=e.message}
+for(const button of choices.querySelectorAll('button'))button.onclick=()=>{
+  answers.push({index:id++,choice:button.value,seen:visited.size,ms:Math.round(performance.now()-started),
+    width:contexts[0].canvas.clientWidth,dpr:devicePixelRatio})
+  trial().catch(fail)
+}
+try{
+  plan=await (await fetch('plan.json')).json()
+  await trial()
+}catch(e){fail(e)}
+</script>
+</html>

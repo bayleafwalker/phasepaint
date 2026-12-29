@@ -2,6 +2,8 @@
 
 A two-minute camera and lighting score over The Night Mail. Dusk deepens as the camera travels from the harbour into an upstairs room. The cut to a single carriage runs from second 90 to 99. The train's underlying 24-second trip repeats, while the framing and light span the whole 120 seconds. The score closes on the opening view. The panorama uses a reviewed shader that ships with the host.
 
+The [paired UHD study](MINUTE.md) applies a separate one-minute protocol to the forest and hearth with native-vs-video eye review, hardware checks and early exits.
+
 ## Same shots, four deliveries
 
 Local Chromium 159, one cold concurrent run, 3,440 × 1,440 at 12 authored frames/s. The four pages shared the machine. Cumulative response body bytes include page code and player buffering. These are Chromium data events, excluding headers, with no network shaping. [Run records](results.json) include request counts and playback positions.
