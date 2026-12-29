@@ -43,13 +43,13 @@ node --test experiments/applications/hosts/hosts.test.mjs
 Set `CHROME` when Playwright's cached browser cannot run on the host, and
 `PLAYER` to choose a compatible native player executable.
 
-## Future manual trial threshold
+## Learning from repeat use
 
-Only consider an opt-in manual usage trial if five independent people
-voluntarily report that they used one of the surfaces on at least three
-separate days. Count only those reports in aggregate: no telemetry, identity
-list, passive use tracking, or outreach to reach the threshold. No such usage
-reports have been collected.
+A future opt-in trial could explore why people return to a surface, how it
+fits their day and what makes them stop using it. Treat voluntary reports
+as clues for the next iteration. Keep only aggregate observations. No
+telemetry, identity lists, passive tracking or outreach. No usage reports
+have been collected.
 
 ## Scope
 

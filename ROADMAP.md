@@ -1,6 +1,6 @@
 # Twelve months to a portable living painting
 
-[Next twelve months and release decisions](NEXT.md) · This page tracks the original twelve experiments.
+[Next twelve months and research approach](NEXT.md) · This page tracks the original twelve experiments.
 
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Implementation status and tests](experiments/living/)
 

@@ -10,7 +10,13 @@ Planning baseline, 29 December 2026. The four quarters below are proposed work i
 
 **Lifeblood** owns a small, bounded Blood implementation of the playback rules shared by native and WebAssembly builds. The target interface accepts a validated program and a position for each clock. Its outputs are pixels and active event IDs. The Blood compiler can do expensive work ahead of time. Keep device access, model inference, file journals and host scheduling outside the pixel loop.
 
-A proposed runtime operation earns its place when two different paintings need it, existing primitives have a measured shortcoming, and both readers can reject malformed data and agree with a simple independent implementation. Until then, try a compiler transformation or a host adapter.
+## How we pursue a direction
+
+Keep working on a direction while it looks productive and serves the artistic or engineering goals. Use each result to choose the next experiment. When progress stalls, revisit the assumptions, try a different approach or change the painting used to test it. If the work no longer looks productive or aligned with the goals, explain why and leave enough evidence to pick it up again.
+
+For example, a motion graph might keep fruit attached to a branch but still let its reflection drift. Keep the attachment result, trace where the reflected pose diverges and try deriving both from one transform. A failed comparison tells us where that implementation needs work.
+
+For a new runtime operation, explore how the same effect could live in the compiler, player or host. Compare the trade-offs for the painting at hand and revisit them as other uses emerge. Keep the playback contract strict throughout exploration. Both readers must handle malformed data safely and agree with the reference on supported inputs.
 
 ## Where the evidence ends
 
@@ -22,7 +28,7 @@ A proposed runtime operation earns its place when two different paintings need i
 | The [offline studio](studio/) produces editable proposals. The [adaptive converter](experiments/signals/) can choose different representations by region. | Does either reduce work on unseen material after correction, encoding, seeking and review? |
 | [Seven application pilots](experiments/applications/) have software fixtures. | Which hosts do people return to? Hardware power, physical clock drift and demand require separate measurements. |
 
-## Sequence and release decisions
+## Proposed sequence
 
 ### Q1 · Let the host supply the phases
 
@@ -35,7 +41,7 @@ A proposed runtime operation earns its place when two different paintings need i
 
 **Phasepaint.** Add a clock inspector with source, current ratio, held pose, next boundary and export error. Let a user pin one input, scrub another and resume without a jump. Record the input vector, program digest and layout for repeatable playback. A recording of signals can still expose identifying information. Make recording opt-in and local.
 
-**Exit test.** On North Mole and Reed Light, replay both full 144 Hz loops through the old API and the new supplied-phase route. Compare every pixel and active ID with the independent reference. Add off-grid poses, wrapped intervals, 12/60/144 Hz profiles and a 160/351-second turn. Exhaust small input products. Label larger sampled checks as samples. Keep separate results for single-frame properties and transitions under each driver.
+**Progress check.** On North Mole and Reed Light, replay both full 144 Hz loops through the old API and the new supplied-phase route. Compare every pixel and active ID with the independent reference. Add off-grid poses, wrapped intervals, 12/60/144 Hz profiles and a 160/351-second turn. Exhaust small input products. Label larger sampled checks as samples. Keep separate results for single-frame properties and transitions under each driver.
 
 ### Q2 · Deliver a third painting from a clean checkout
 
@@ -43,7 +49,7 @@ A proposed runtime operation earns its place when two different paintings need i
 
 **Lifeblood.** Validate one selected collection entry before switching. Prepare it separately, replace the current scene only on success, and keep the previous scene usable on failure. Specify clock reset versus preservation, event identity and ownership of returned buffers. Test a malformed second entry, repeated switching, low memory and cold offline startup.
 
-**Exit test.** From a clean offline environment with prerequisites installed, create, save, reopen, compile, switch on both hosts and edit one layer. Require unchanged player, build logic and acceptance harness. Compare decoded program bytes on rebuild, plus pixels outside the edited region. Record every manual workaround and correction minute. A required player patch sends the missing capability back to design.
+**Progress check.** From a clean offline environment with prerequisites installed, create, save, reopen, compile, switch on both hosts and edit one layer. Require unchanged player, build logic and acceptance harness. Compare decoded program bytes on rebuild, plus pixels outside the edited region. Record every manual workaround and correction minute. If a player patch is needed, document the missing capability and try the workflow again after addressing it.
 
 ### Q3 · Scale the viewport and compile long-form motion
 
@@ -51,31 +57,31 @@ A proposed runtime operation earns its place when two different paintings need i
 
 **Lifeblood.** First measure a full redraw. Then compare sparse spans, dirty tiles and dense draws including exposed pixels, overdraw and upload. Track dependencies across reflections, masks and overlapping layers. Try sleeping until the next visible change on held content. External inputs, resize and clock changes must wake it immediately. Treat [boundary seeking](experiments/directions/event-seek.mjs) as a fixed-profile prototype.
 
-**Exit test.** Require byte-identical overlapping crops for the same portable scene, bounded memory as virtual area grows, and correct recovery after a jump, cancellation or eviction. Benchmark idle, a single moving object, dense weather and random motion at 3440 × 1440 and 144 Hz on named hardware. The presentation interval is 6.94 ms. Report missed frames, p50/p95/p99, CPU submission, GPU completion, presentation, cold load, peak memory and bytes transferred separately. A faster submit alone does not establish a faster frame. Retain the simplest path when repeated runs disagree.
+**Progress check.** Require byte-identical overlapping crops for the same portable scene, bounded memory as virtual area grows, and correct recovery after a jump, cancellation or eviction. Benchmark idle, a single moving object, dense weather and random motion at 3440 × 1440 and 144 Hz on named hardware. The presentation interval is 6.94 ms. Report missed frames, p50/p95/p99, CPU submission, GPU completion, presentation, cold load, peak memory and bytes transferred separately. A faster submit alone does not establish a faster frame. When runs disagree, investigate which workloads or host conditions explain the difference.
 
 ### Q4 · Prove the workflow outside the lab
 
 Ship a candidate collection with editable sources, compiler and reader versions, hashes, supported features, resource limits, regeneration commands and a bounded review report. Run compatibility checks on old QFP packs and LFB1 programs. Demonstrate a restore from a clean install. Recheck the third painting with an author who did not implement the tools.
 
-Prioritise the wallpaper and dashboard pilot using its [predeclared return-use criterion](experiments/applications/hosts/). Test two physical displays on separate clocks against a filmed reference if hardware is available. Repeat the authoring tasks with unseen briefs, equal time budgets and blind human judgements. Keep SVG, teaching and game integrations at pilot scope until a real use case changes a decision.
+Explore what makes people return to the [wallpaper and dashboard](experiments/applications/hosts/) and what gets in their way. Test two physical displays on separate clocks against a filmed reference if hardware is available. Repeat the authoring tasks with unseen briefs, equal time budgets and blind human judgements. Use the SVG, teaching and game pilots to discover what their hosts and users need.
 
-**Release decision.** Publish the supported subset and its limits. Keep experiments separate if they require scene-specific player edits, lack a reproducible failure test or introduce an unbounded allocation. Never infer power savings from idle CPU, perceived novelty from a clock period, or flash safety from a change count.
+**Release scope.** Document supported features and limits. Track scene-specific patches, missing failure tests and unbounded allocations as engineering work for the next iteration. Never infer power savings from idle CPU, perceived novelty from a clock period, or flash safety from a change count.
 
 ## Research worth pursuing
 
-Each row names a discriminating experiment. Run the cheapest control first and record negative results alongside successful ones.
+These comparisons are starting points. Record surprising results and useful partial improvements alongside failures. Revise the questions as the work develops.
 
-| Priority and idea | First comparison | Decision rule |
+| Idea | First comparison | What to explore next |
 | --- | --- | --- |
-| 1 · Light arriving at different times | Split equal noon colours by their light histories. Blend keyed day or weather palettes before fast cycling. Compare noon-only grouping, whole-day clustering and hand-painted arrival paths on a wall and its reflection. | Retain the painted hour and improve twilight without seams. Prefer a bank-level operation if it avoids another clock lookup per pixel. |
-| 2 · Compile motion per region | On the same authorised clip compare still, exact dictionary, phase cycles, low rank, translation and a residual. Include an occlusion, a cut, noise and a locked camera. Charge for masks, boundaries and indexes. | Minimise actual delivered bytes subject to declared image, motion, seek and decode limits. Allow a region or the whole clip to fall back to ordinary video. |
-| 3 · Motion shared across objects | Fit a small graph connecting branches, attached fruit, cast shadows and mirrored features. Compare independent tracks, constrained joints and a compact learned residual on withheld motions. | Accept only if contact and reflection errors fall without extra manual repair. Export editable integer poses. Reject drift on reversal or wrap. |
-| 4 · Phase from texture | Compare Fourier phase, local directional bands and painted edge stencils on clouds, water and hard silhouettes. Measure apparent travel, detail loss and flicker at fit and native zoom. | Keep the simplest method that preserves structure. Faster travel means a shallower spatial phase slope at fixed clock speed. Reject softening on crisp edges. |
-| 5 · Long-form variation with direct seek | Derive rare visits from a stable scene seed, track and date. Compare direct lookup with sequential replay across midnight, time-zone changes and large jumps. Separate visitor history from public time. | Require identical replay from the same inputs and bounded work per seek. Measure near-repetition with viewers before making perceptual claims. |
-| 6 · Cheaper delivery | Compare independent gzip packs with shared dictionaries, delta spans and seekable Zstandard groups on related and unrelated scenes. Include the reader, index and cold decode cost. | Keep gzip as the default until another option wins on representative collections within a stated memory and seek budget. |
-| 7 · Better agent feedback | Compare typed diagnostics and frames against diagnostics alone, then against an offline model ranking suspect crops. Include broken overlaps, frozen limbs, phase seams and correct unusual accents. | Count accepted unseen tasks, false alarms, missed defects, repair time and regressions. Train only on explicitly cleared material, split by artwork and keep inference optional. |
+| 1 · Light arriving at different times | Split equal noon colours by their light histories. Blend keyed day or weather palettes before fast cycling. Compare noon-only grouping, whole-day clustering and hand-painted arrival paths on a wall and its reflection. | How can a palette bank preserve the painted hour and smooth twilight while sharing the extra clock lookup across pixels? |
+| 2 · Compile motion per region | On the same authorised clip compare still, exact dictionary, phase cycles, low rank, translation and a residual. Include an occlusion, a cut, noise and a locked camera. Charge for masks, boundaries and indexes. | Where does a hybrid of phase animation and ordinary video help with quality, size, seeking or decode cost? |
+| 3 · Motion shared across objects | Fit a small graph connecting branches, attached fruit, cast shadows and mirrored features. Compare independent tracks, constrained joints and a compact learned residual on withheld motions. | Which connections reduce manual repair? Trace drift on reversal and wrap back to the editable integer poses. |
+| 4 · Phase from texture | Compare Fourier phase, local directional bands and painted edge stencils on clouds, water and hard silhouettes. Measure apparent travel, detail loss and flicker at fit and native zoom. | At fixed clock speed, shallower spatial phase slopes give faster travel. Can a stencil keep edges crisp while the interior texture moves? |
+| 5 · Long-form variation with direct seek | Derive rare visits from a stable scene seed, track and date. Compare direct lookup with sequential replay across midnight, time-zone changes and large jumps. Separate visitor history from public time. | How soon do viewers notice repetition? Explore ways to vary the experience while preserving exact replay and bounded seeks. |
+| 6 · Cheaper delivery | Compare independent gzip packs with shared dictionaries, delta spans and seekable Zstandard groups on related and unrelated scenes. Include the reader, index and cold decode cost. | Where does sharing help across paintings? Trace how group size affects memory, cold starts and random seeks. |
+| 7 · Better agent feedback | Compare typed diagnostics and frames against diagnostics alone, then against an offline model ranking suspect crops. Include broken overlaps, frozen limbs, phase seams and correct unusual accents. | Which feedback helps agents repair unseen tasks? Study false alarms, missed defects, repair time and regressions. Train only on explicitly cleared material, split by artwork and keep inference optional. |
 
-## What stays experimental
+## Further explorations
 
 - **Live performance.** Use a transparent avatar and a landscape as two presentations of the same recorded inputs. Compare the rendered frames under the same layout, test device denial and loss of focus, and measure signal arrival to visible output. A canvas write measures only part of that delay.
 - **Long-form media.** Start with a locked composition, recurring movement and a few independent light changes. Compare a phase program with a short loop and a conventional video at matched viewing quality. Report the duration where total storage breaks even, random-seek cost and the time an artist spends removing errors. Keep audio on a separate host timeline.
@@ -99,4 +105,4 @@ PLAYER="$player" node --test --test-isolation=none \
 python3 blood-native/negative.py "$player"
 ```
 
-For each trial retain the source revision, fixture rights, exact inputs, host and tool versions, comparison method, observed failures, cost and decision. Tie every claim to its tested scope. The next roadmap review follows the first independent author session.
+For each trial retain the source revision, fixture rights, exact inputs, host and tool versions, comparison method, observed failures, cost and the next question worth pursuing. Tie every claim to its tested scope. The next roadmap review follows the first independent author session.
