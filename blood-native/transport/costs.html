@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery costs · Phasepaint</title>
+<style>
+*{box-sizing:border-box}body{max-width:980px;margin:auto;background:#102125;color:#faf3df;font:16px/1.5 system-ui;padding:clamp(16px,4vw,48px)}
+h1,h2{font:normal clamp(34px,6vw,58px)/1.1 Georgia;margin:.4em 0}h2{font-size:26px}
+select,input{font:inherit;background:#203940;color:inherit;padding:5px;border:1px solid #47716f;border-radius:4px;max-width:100%}
+label{display:inline-block;margin:0 12px 10px 0}
+input{width:7em}output{color:#ffcb83;display:block;margin-bottom:16px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:right;border-bottom:1px solid #365359;padding:9px}th:first-child,td:first-child{text-align:left}
+tr.best{color:#ffcb83;background:#193337}td.cost{background:linear-gradient(to right,#315550 var(--share),transparent var(--share))}
+div{overflow:auto}p{color:#bbd3cf}code{overflow-wrap:anywhere}small{color:#91bfbd}
+</style>
+<h1>What will a visit cost?</h1>
+<p id="shape"></p>
+<label>Target <select id="target"><option value="open">Opening window</option><option value="tour">Follow the seeks</option><option value="all">Complete copy</option></select></label>
+<label>Extra bytes per request <input type="number" id="extra" value="0" min="0" max="1000000" step="1"></label>
+<output id="choice" role="status"></output>
+<div><table><thead><tr><th>Layout</th><th>Body bytes</th><th>Requests</th><th>Estimated bytes</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>The estimate adds the allowance you entered to each request. The body counts include the page directory. They exclude player code, transfer encoding, latency and source artwork.</p>
+<h2>Follow the seeks</h2>
+<p>Additional body bytes per stop, keeping earlier groups in memory. Sample numbers run across the top.</p>
+<div><table id="stops"></table></div>
+<h2>Revision and recovery</h2><p id="update"></p><p id="archive"></p>
+<small>Painting SHA-256</small><br><code id="digest"></code>
+<script>
+const data=/*DATA*/
+const ui=id=>document.getElementById(id)
+const fmt=n=>n.toLocaleString('en-US')
+ui('shape').textContent=fmt(data.window)+' samples per stop at '+data.hz+' Hz · '+fmt(data.full)+' bytes in the original pack'
+ui('digest').textContent=data.sha256
+ui('update').textContent=data.update?'With the exact earlier pack, '+data.update.via+' delivery requires '+fmt(data.update.bytes)+' body bytes. The patch excludes any separate edition directory.':'No earlier pack supplied.'
+ui('archive').textContent=data.recovery?'Separate authoring file · '+fmt(data.recovery.bytes)+' bytes. The size is measured independently. Reopen it to verify recovery.':'Playback alone cannot recover editable maps or edit history.'
+function row(table,cells){
+  const r=table.insertRow()
+  for(const item of cells)r.insertCell().textContent=item
+  return r
+}
+const layout=p=>p.step+' poses per group'
+row(ui('stops'),['Sample',...data.pages[0].windows.map(w=>w.sample)])
+for(const p of data.pages)row(ui('stops'),[layout(p),...p.windows.map(w=>fmt(w.bytes))])
+function refresh(){
+  ui('rows').replaceChildren()
+  if(!ui('extra').checkValidity()||!ui('extra').value){
+    ui('choice').textContent='Enter a whole number between 0 and 1,000,000.'
+    return
+  }
+  const options=[['Single pack',data.full,1]]
+  for(const p of data.pages){
+    const first=p.windows[0]
+    const modes={open:[first.bytes,first.requests],tour:[p.viewed,p.requests],all:[p.complete,p.groups+1]}
+    options.push([layout(p),...modes[ui('target').value]])
+  }
+  const costs=options.map(([,bytes,n])=>bytes+n*ui('extra').valueAsNumber)
+  const min=Math.min(...costs),max=Math.max(...costs)
+  const wins=[]
+  options.forEach(([name,bytes,n],i)=>{
+    const r=row(ui('rows'),[name,fmt(bytes),n,fmt(costs[i])])
+    if(costs[i]===min){r.className='best';wins.push(name)}
+    r.cells[3].className='cost'
+    r.cells[3].style.setProperty('--share',100*costs[i]/max+'%')
+  })
+  ui('choice').textContent=wins.join(' or ')+' · '+fmt(min)+' estimated bytes'
+}
+ui('target').onchange=ui('extra').oninput=refresh
+refresh()
+</script></html>

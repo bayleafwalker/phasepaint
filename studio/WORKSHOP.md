@@ -90,3 +90,11 @@ shows where the finished pictures disagree. Place an observed joint,
 save the sparse track and [repeat the repair](../experiments/predict/#which-pin-should-i-add).
 The guide contains observations, so the server only exposes it when
 explicitly selected.
+
+## Compare delivery choices
+
+Open `delivery.html` in the output directory or add
+`PP_COST_HTML="$out/delivery.html"` to the server environment and visit
+`/delivery/`. This [report](../blood-native/transport/COSTS.md) uses the
+actual Inlet painting and measures its editable ZIP separately. The
+[background rehearsal](spatial/#rehearse-a-turn) writes `prefetch.json`.

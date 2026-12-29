@@ -1,0 +1,80 @@
+"""Price a painting for one visit, repeated seeks, a revision and a complete copy."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+from lfd import inflate, require, transform
+from pages import publish_pages
+from revision import digest, make, read, restore
+
+HERE = Path(__file__).resolve().parent
+LIMIT = 2**64 - 1
+
+
+def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None):
+    target = read(path)
+    raw = inflate(target)
+    transform(raw, decode=raw[:4] == b'LFD1')
+    hz = int.from_bytes(raw[12:16], 'little')
+    if seeks is None:
+        seeks = [hz * 60, hz * 86400 * 45, 0]
+    require(type(window) is int and 1 <= window <= 4096 and len(seeks) <= 64 and
+            all(type(t) is int and 0 <= t <= LIMIT - window + 1 for t in seeks), 'Invalid seek window')
+    require(1 <= len(steps) <= 32 and len(set(steps)) == len(steps)
+            and all(type(step) is int and 1 <= step <= 384 for step in steps), 'Invalid group sizes')
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        source = root / 'target.gz'
+        source.write_bytes(target)
+        pages = [(s,publish_pages(source,root/str(s),s)) for s in steps]
+        plan = dict(pages=pages, window=window, seeks=list(map(str,seeks)))
+        (root/'plan.json').write_text(json.dumps(plan))
+        rows = json.loads(subprocess.check_output(
+            ['node', HERE/'cost-reader.mjs', root], timeout=300))
+        for row in rows:
+            folder = root/str(row['step'])
+            require(row['complete'] == sum(f.stat().st_size for f in folder.iterdir()),
+                    'Receipt does not cover all groups')
+    result = dict(sha256=digest(target).hex(), full=len(target), hz=hz,
+                  decoded=len(raw), window=window, pages=rows)
+    if base:
+        old = read(base)
+        prior = inflate(old)
+        transform(prior, decode=prior[:4] == b'LFD1')
+        update = dict(base=digest(old).hex(), bytes=len(target), via='full')
+        if old == target:
+            update.update(bytes=0,via='cached')
+        else:
+            try:
+                patch = make(old,target)
+            except ValueError as exc:
+                update.update(reason=str(exc))
+            else:
+                require(restore(old,patch,digest(patch)) == target, 'Wrong revision')
+                update.update(patch=len(patch))
+                if len(patch) < len(target):
+                    update.update(bytes=len(patch),via='patch')
+        result['update'] = update
+    return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('painting', type=Path)
+    parser.add_argument('--base', type=Path)
+    parser.add_argument('--step', type=int, action='append')
+    parser.add_argument('--window',type=int,default=12)
+    parser.add_argument('--seek',type=int,action='append')
+    parser.add_argument('--recovery', type=Path)
+    parser.add_argument('--html', type=Path)
+    args=parser.parse_args()
+    data = measure(args.painting,args.base,args.step or (4,12,24,48),args.window,args.seek)
+    if args.recovery:
+        require(args.recovery.is_file(), 'Expected one recovery file')
+        data['recovery'] = dict(bytes=args.recovery.stat().st_size)
+    if args.html:
+        with args.html.open('x') as out:
+            out.write((HERE/'costs.html').read_text().replace('/*DATA*/',json.dumps(data).replace('<',r'\u003c')))
+    print(json.dumps(data,indent=2))

@@ -24,6 +24,7 @@ try{
   node('studio/reveal/build.mjs',path('glasswater.html'))
   node('studio/reveal/editions.mjs',path('revisions.html'))
   node('studio/maps/inlet.mjs',path('inlet'))
+  python('blood-native/transport/costs.py',path('inlet','demo.qfp.gz'),'--recovery',path('inlet','inlet.zip'),'--html',path('delivery.html'))
   node('studio/maps/check.mjs',path('inlet'),'144')
   node('experiments/predict/repair.mjs','--dusk','willow','bough','--arc',path('bough'))
   node('experiments/predict/repair.mjs','--dusk','willow','lamp','--slip',path('bell'))

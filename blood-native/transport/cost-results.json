@@ -1,0 +1,389 @@
+{
+  "bridge": {
+    "sha256": "ee5edd55c85ab81d1cb794c25ea255552e463504e48dd6309e46b3239bd64fd3",
+    "full": 1050806,
+    "hz": 12,
+    "decoded": 5862236,
+    "window": 12,
+    "pages": [
+      {
+        "step": 4,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 131248,
+            "requests": 4
+          },
+          {
+            "sample": "720",
+            "bytes": 260949,
+            "requests": 9
+          },
+          {
+            "sample": "46656000",
+            "bytes": 297790,
+            "requests": 10
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 689987,
+        "requests": 23,
+        "complete": 1064472,
+        "groups": 36
+      },
+      {
+        "step": 12,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 127529,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 344627,
+            "requests": 4
+          },
+          {
+            "sample": "46656000",
+            "bytes": 353840,
+            "requests": 4
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 825996,
+        "requests": 10,
+        "complete": 1052730,
+        "groups": 12
+      },
+      {
+        "step": 24,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 211831,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 342232,
+            "requests": 2
+          },
+          {
+            "sample": "46656000",
+            "bytes": 352026,
+            "requests": 2
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 906089,
+        "requests": 6,
+        "complete": 1046144,
+        "groups": 6
+      },
+      {
+        "step": 48,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 381377,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 344471,
+            "requests": 1
+          },
+          {
+            "sample": "46656000",
+            "bytes": 316316,
+            "requests": 1
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 1042164,
+        "requests": 4,
+        "complete": 1042164,
+        "groups": 3
+      }
+    ],
+    "update": {
+      "base": "8c02c341824d3cdb1b41045b0118c73bb5da462e48edd3bb5c5491aea4459156",
+      "bytes": 789890,
+      "via": "patch",
+      "patch": 789890
+    }
+  },
+  "drift": {
+    "sha256": "8c02c341824d3cdb1b41045b0118c73bb5da462e48edd3bb5c5491aea4459156",
+    "full": 909915,
+    "hz": 12,
+    "decoded": 5297448,
+    "window": 12,
+    "pages": [
+      {
+        "step": 4,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 119591,
+            "requests": 4
+          },
+          {
+            "sample": "720",
+            "bytes": 251887,
+            "requests": 10
+          },
+          {
+            "sample": "46656000",
+            "bytes": 300564,
+            "requests": 12
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 672042,
+        "requests": 26,
+        "complete": 929300,
+        "groups": 36
+      },
+      {
+        "step": 12,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 115629,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 297880,
+            "requests": 4
+          },
+          {
+            "sample": "46656000",
+            "bytes": 352648,
+            "requests": 5
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 766157,
+        "requests": 11,
+        "complete": 915325,
+        "groups": 12
+      },
+      {
+        "step": 24,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 187760,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 295092,
+            "requests": 2
+          },
+          {
+            "sample": "46656000",
+            "bytes": 424079,
+            "requests": 3
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 906931,
+        "requests": 7,
+        "complete": 906931,
+        "groups": 6
+      },
+      {
+        "step": 48,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 333654,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 296822,
+            "requests": 1
+          },
+          {
+            "sample": "46656000",
+            "bytes": 271571,
+            "requests": 1
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 902047,
+        "requests": 4,
+        "complete": 902047,
+        "groups": 3
+      }
+    ],
+    "update": {
+      "base": "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
+      "bytes": 92073,
+      "via": "patch",
+      "patch": 92073
+    }
+  },
+  "inlet": {
+    "sha256": "9e7c9100518c7133fe77146b63fd2f558c4978977d838be282ac3e5c2bb46756",
+    "full": 15592,
+    "hz": 12,
+    "decoded": 41412,
+    "window": 12,
+    "pages": [
+      {
+        "step": 4,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 16859,
+            "requests": 4
+          },
+          {
+            "sample": "720",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "46656000",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 16859,
+        "requests": 4,
+        "complete": 16859,
+        "groups": 3
+      },
+      {
+        "step": 12,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 15616,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "46656000",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 15616,
+        "requests": 2,
+        "complete": 15616,
+        "groups": 1
+      },
+      {
+        "step": 24,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 15616,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "46656000",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 15616,
+        "requests": 2,
+        "complete": 15616,
+        "groups": 1
+      },
+      {
+        "step": 48,
+        "windows": [
+          {
+            "sample": "0",
+            "bytes": 15616,
+            "requests": 2
+          },
+          {
+            "sample": "720",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "46656000",
+            "bytes": 0,
+            "requests": 0
+          },
+          {
+            "sample": "0",
+            "bytes": 0,
+            "requests": 0
+          }
+        ],
+        "viewed": 15616,
+        "requests": 2,
+        "complete": 15616,
+        "groups": 1
+      }
+    ]
+  }
+}
