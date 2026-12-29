@@ -1,13 +1,15 @@
 // Fresh 18-pose tracks. First conceal five keys. Only after choosing the pose
-// reveal exactly one artist pin and re-fit the other four for each strategy.
+// reveal exactly one artist pin per step and re-fit every remaining gap.
 import assert from 'node:assert/strict'
 import {predict,trial,verify} from './choice-fixtures.mjs'
 import {revisePins} from '../living/rig/pin-review.mjs'
 import {project} from '../living/rig/model.mjs'
 import {prepare,renderValidated} from '../living/render.mjs'
-import {recommendPin} from './pin-guide.mjs'
+import {independentPose,recommendPin} from './pin-guide.mjs'
 
-const n=18,cohort=[],strategies=['none','middle','spread','uncovered','visible']
+const rounds=process.argv.includes('--three')?3:1
+const n=18,cohort=[],strategies=['middle','spread','uncovered','visible']
+if(rounds>1)strategies.push('continued','static')
 let seed=1234567
 const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296)
 for(let k=0;k<48;k++){
@@ -37,44 +39,40 @@ function edited(doc,path){
   prepare(next.scene)
   return next
 }
-const proposals=predict(cohort)
-const observations=[]
-for(const [k,t] of cohort.entries()){
-  const {doc,report}=await trial(t,proposals[k],false)
-  doc.scene.layers.push({id:'pier',kind:'pose',rect:[0,8,30,48],clock:'wind',path:t.path,color:'#12222f'})
-  const baseline=revisePins(project(doc),report,report.inspect.map(row=>[row.pose,report.method]))
-  const unobstructed=structuredClone(baseline)
-  unobstructed.scene.layers.pop()
-  const uncovered=recommendPin(unobstructed,report)
-  const guide=recommendPin(baseline,report)
-  const raw=[...report.inspect].sort((a,b)=>b.spread-a.spread||a.pose-b.pose)[0]
-  const choices={none:null,middle:(t.start+2)%n,spread:raw.pose-1,uncovered:uncovered.pose?uncovered.pose-1:null,visible:guide.pose?guide.pose-1:null}
-  const indices={}
-  for(const name of strategies){
-    const pin=choices[name]
-    if(pin===null)continue
-    indices[name]=observations.length
-    observations.push({root:t.root,observed:t.observed.map((p,i)=>i===pin?t.truth[i]:p)})
+
+function middle(observed){
+  const gaps=[]
+  for(let i=0;i<n;i++)if(!observed[i]&&observed[(i+n-1)%n]){
+    let size=1
+    while(!observed[(i+size)%n])size++
+    gaps.push({size,start:i})
   }
-  Object.assign(t,{baseline,choices,indices})
+  const {start,size}=gaps.sort((a,b)=>b.size-a.size)[0]
+  return (start+Math.floor((size-1)/2))%n
 }
-const replies=predict(observations)
-const results={}
+
+function ask({observed,report,doc,strategy,firstOrder}){
+  if(strategy==='middle')return middle(observed)
+  if(strategy==='static')return firstOrder.find(i=>!observed[i])
+  const raw=[...report.inspect].sort((a,b)=>b.spread-a.spread||a.pose-b.pose)[0]
+  if(strategy==='spread')return raw.pose-1
+  const scene=structuredClone(doc)
+  if(strategy==='uncovered')scene.scene.layers.pop()
+  const guide=recommendPin(scene,report)
+  if(guide.pose)return guide.pose-1
+  return strategy==='continued'?independentPose(observed,report.inspect).pose-1:null
+}
+
 let native=0
-for(const name of strategies){
-  const sum={asks:0,underPier:0,wrong:0,wrongVisible:0,pixels:0,missed:0,reversals:0,squared:0}
-  for(const [k,t] of cohort.entries()){
-    const ask=t.choices[name]
-    if(ask!==null){
-      sum.asks++
-      if(t.path[ask][0])sum.underPier++
-    }
-    const prediction=ask===null?proposals[k]:replies[t.indices[name]]
-    const path=prediction.candidates[prediction.recommended]
-    if(ask!==null)assert.deepEqual(path[ask],t.truth[ask].map(x=>x||0))
-    const fixed=edited(t.baseline,path),reference=edited(t.baseline,t.truth)
-    if(name==='visible')native+=verify(fixed)
-    for(const [i,p] of t.observed.entries())if(p)assert.deepEqual(path[i],p.map(x=>x||0))
+function measure(states){
+  const sum={asks:0,underPier:0,wrong:0,wrongVisible:0,pixels:0,missed:0,reversals:0,squared:0,falseTurns:0}
+  for(const [k,{doc,observed,asks,strategy}] of states.entries()){
+    const t=cohort[k],path=doc.scene.layers[1].joints.at(-1).path.map(p=>p.slice(0,2))
+    sum.asks+=asks.length
+    sum.underPier+=asks.filter(i=>t.path[i][0]).length
+    const fixed=edited(doc,path),reference=edited(doc,t.truth)
+    if(strategy==='visible'||strategy==='continued')native+=verify(fixed)
+    for(const [i,p] of observed.entries())if(p)assert.ok(path[i].every((v,k)=>v===p[k]))
     for(let i=0;i<n;i++){
       if(t.observed[i])continue
       const a=render(fixed,i),b=render(reference,i)
@@ -95,14 +93,58 @@ for(const name of strategies){
           sum.reversals++
           if(turn(t.truth)!==turn(path))sum.missed++
         }
+        if(turn(path)&&turn(path)!==turn(t.truth))sum.falseTurns++
       }
     }
   }
-  results[name]={...sum,rms:Math.sqrt(sum.squared/(5*cohort.length))}
+  return {...sum,rms:Math.sqrt(sum.squared/(5*cohort.length))}
+}
+
+async function repaired(t,observed,reply){
+  const {doc,report}=await trial({...t,observed},reply,false)
+  doc.scene.layers.push({id:'pier',kind:'pose',rect:[0,8,30,48],clock:'wind',path:t.path,color:'#12222f'})
+  return {doc:revisePins(project(doc),report,report.inspect.map(row=>[row.pose,report.method])),report}
+}
+
+const proposals=predict(cohort)
+const initial=await Promise.all(cohort.map(async(t,i)=>{
+  const {doc,report}=await repaired(t,t.observed,proposals[i])
+  return {observed:t.observed,asks:[],doc,report,firstOrder:recommendPin(doc,report).rows.map(r=>r.pose-1)}
+}))
+const results={none:measure(initial)}
+const groups=Object.fromEntries(strategies.map(strategy=>[strategy,initial.map(state=>({...state,strategy,asks:[]}))]))
+for(let step=1;step<=rounds;step++){
+  const jobs=new Map(),requests=[]
+  for(const states of Object.values(groups)){
+    for(const [k,state] of states.entries()){
+      const choice=ask(state)
+      if(choice===null)continue
+      assert.equal(state.observed[choice],null)
+      const t=cohort[k]
+      // Only after choosing can a strategy read one hidden coordinate.
+      const observed=state.observed.slice()
+      observed[choice]=t.truth[choice]
+      const key=k+'-'+observed.map(p=>p?'1':'0').join('')
+      if(!jobs.has(key))jobs.set(key,{k,observed,root:t.root})
+      requests.push({state,choice,key,observed})
+    }
+  }
+  const batch=[...jobs.values()]
+  const replies=predict(batch)
+  for(const [j,job] of batch.entries())job.result=await repaired(cohort[job.k],job.observed,replies[j])
+  for(const {state,choice,key,observed} of requests){
+    Object.assign(state,jobs.get(key).result,{observed})
+    state.asks.push(choice)
+  }
+  for(const [strategy,states] of Object.entries(groups)){
+    const row=measure(states)
+    if(!['visible','uncovered'].includes(strategy))assert.equal(row.asks,step*cohort.length)
+    results[strategy+(step===1?'':step)]=row
+  }
 }
 assert.ok(results.visible.asks>0)
 assert.equal(results.visible.underPier,0)
 assert.ok(results.uncovered.underPier>0)
 assert.ok(results.visible.pixels<results.none.pixels)
-if(process.env.PLAYER)assert.equal(native,n*48+48)
+if(process.env.PLAYER)assert.equal(native,(n+1)*cohort.length*rounds*(rounds===1?1:2))
 console.log(JSON.stringify({native,results},null,2))

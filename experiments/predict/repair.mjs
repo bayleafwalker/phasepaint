@@ -1,4 +1,5 @@
 // Take numeric pins from the joint editor and return a linked, editable revision.
+import {continueRepair} from './continue.mjs'
 import {invoke} from './local-predict.mjs'
 import {recommendPin,guidePage} from './pin-guide.mjs'
 import {readFileSync,writeFileSync,mkdirSync,statSync} from 'node:fs'
@@ -10,7 +11,13 @@ import {dusk} from '../living/rig/dusk.mjs'
 import {frames,project,track,rotate} from '../living/rig/model.mjs'
 import {prepare,renderValidated} from '../living/render.mjs'
 
-const [input,layerId,jointId,observations,out,choice='auto']=process.argv.slice(2)
+const args=process.argv.slice(2)
+const previous=args[0]==='--continue'?args[1]:null
+if(args[0]==='--continue'&&(!previous||args.length!==4))
+  throw Error('node repair.mjs --continue PREVIOUS_FOLDER OBSERVATIONS.json NEW_FOLDER')
+const prior=previous?read(join(previous,'review.json')):null
+const [input,layerId,jointId,observations,out,choice='auto']=previous?
+  [join(previous,'repaired.rig.json'),prior.layer,prior.joint,args[2],args[3]]:args
 if(!out)throw Error('node repair.mjs PROJECT LAYER JOINT POINTS NEW_FOLDER [auto|interpolate|hermite|harmonic|hold|linearGraph|compact|graph]')
 function read(path){
   if(statSync(path).size>16*1024**2)throw Error('Expected file up to 16 MiB')
@@ -27,7 +34,9 @@ const n=joint.path.length,root=joint.parent===null
 const pose=i=>frames(layer,i).get(jointId)
 const arc=demo&&jointId==='bough'&&observations==='--arc'
 const observed=demo?joint.path.map((_,i)=>(arc?i>=1&&i<=4:i===4)?null:pose(i).pin):read(observations)
-if(!Array.isArray(observed)||observed.length!==n||!observed.includes(null)||
+const lineage=previous?await continueRepair(doc,prior,observed):{}
+const complete=!!previous&&!observed.includes(null)
+if(!Array.isArray(observed)||observed.length!==n||(!complete&&!observed.includes(null))||
    !observed.some(p=>p!==null))throw Error('Supply one pin per pose, including observations and gaps')
 const path=observed.map((point,i)=>{
   if(point===null)return null
@@ -50,7 +59,7 @@ if(demo&&!arc){
   request.tests=tests
   request.testsRoot=true
 }
-const reply=JSON.parse(invoke(process.env.PY||'python3',[fileURLToPath(new URL('./repair.py',import.meta.url))],
+const reply=complete?{candidates:{observed:path},recommended:'observed'}:JSON.parse(invoke(process.env.PY||'python3',[fileURLToPath(new URL('./repair.py',import.meta.url))],
   {input:JSON.stringify(request),timeout:120000,maxBuffer:16*1024**2}))
 const method=choice==='auto'?reply.recommended:choice
 if(!Object.hasOwn(reply.candidates,method))throw Error('Unknown prediction method')
@@ -61,7 +70,7 @@ function canvasPin([x,y],i){
 }
 const points=reply.candidates[method].map(canvasPin)
 for(let i=0;i<n;i++)if(observed[i])deepStrictEqual(points[i],observed[i])
-const report={method,heldOutRMS:reply.heldOutRMS,heldWidth:reply.heldWidth,heldWindows:reply.heldWindows,filled:path.flatMap((p,i)=>p?[]:[i])}
+const report={...lineage,method,heldOutRMS:reply.heldOutRMS,heldWidth:reply.heldWidth,heldWindows:reply.heldWindows,filled:path.flatMap((p,i)=>p?[]:[i])}
 // Sort uncertain positions before coincident proposals. Coordinates remain
 // in the editor's canvas system even when a parent makes a quarter turn.
 report.inspect=report.filled.map(i=>{
@@ -111,15 +120,20 @@ if(process.env.PLAYER){
   }
   report.nativeMatches=n+1
 }
-const review=await bindPins(original,doc,layerId,jointId,report)
-save('review.json',review)
-try{
-  const {preview,...guide}=recommendPin(doc,review,{preview:true})
-  save('pin-guide.json',{review:review.checksum,...guide})
-  if(guide.pose)writeFileSync(join(out,'pin-guide.html'),guidePage(doc,review,observed,{...guide,preview}),{flag:'wx'})
-  report.nextPin={pose:guide.pose,reason:guide.reason}
-}catch(error){
-  // Optional comparison must not invalidate an otherwise usable revision.
-  report.nextPin={pose:null,reason:error.message}
+if(complete){
+  save('completed.json',{layer:layerId,joint:jointId,...lineage})
+  report.nextPin={pose:null,reason:'all poses observed'}
+}else{
+  const review=await bindPins(original,doc,layerId,jointId,report)
+  save('review.json',review)
+  try{
+    const {preview,...guide}=recommendPin(doc,review,{preview:true})
+    save('pin-guide.json',{review:review.checksum,...guide})
+    if(guide.rows.length)writeFileSync(join(out,'pin-guide.html'),guidePage(doc,review,observed,{...guide,preview}),{flag:'wx'})
+    report.nextPin={pose:guide.pose,reason:guide.reason}
+  }catch(error){
+    // Optional comparison must not invalidate an otherwise usable revision.
+    report.nextPin={pose:null,reason:error.message}
+  }
 }
 console.log(JSON.stringify(report))

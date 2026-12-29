@@ -4,10 +4,11 @@ import {mkdtempSync,readFileSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL,fileURLToPath} from 'node:url'
+import {continueRepair} from './continue.mjs'
 import {dusk} from '../living/rig/dusk.mjs'
-import {methods,readPins} from '../living/rig/pin-review.mjs'
+import {bindPins,methods,readPins} from '../living/rig/pin-review.mjs'
 import {frames,project} from '../living/rig/model.mjs'
-import {recommendPin} from './pin-guide.mjs'
+import {independentPose,recommendPin} from './pin-guide.mjs'
 import {invoke} from './local-predict.mjs'
 
 const pin=(doc,i)=>frames(doc.scene.layers.find(l=>l.id==='willow'),i).get('lamp').pin
@@ -100,6 +101,18 @@ test('local guide exports exactly one canvas pin and keeps unobserved values nul
     await page.fill('#x','128')
     assert.ok(await page.isDisabled('#save'))
     await page.fill('#x','12')
+    const originalPose=String(guide.pose)
+    await page.click('#independent')
+    const widest=[...guide.rows].sort((a,b)=>b.spread-a.spread||a.pose-b.pose)[0]
+    assert.equal(await page.inputValue('#pose'),String(widest.pose))
+    await page.click('#visible')
+    assert.equal(await page.inputValue('#pose'),originalPose)
+    await page.selectOption('#pose',{index:1})
+    assert.ok(await page.isDisabled('#save'))
+    await page.fill('#x','55')
+    await page.selectOption('#pose',originalPose)
+    assert.equal(await page.inputValue('#x'),'12')
+    assert.equal(await page.inputValue('#y'),'11')
     const download=page.waitForEvent('download')
     await page.click('#save')
     const file=await (await download).path()
@@ -108,9 +121,66 @@ test('local guide exports exactly one canvas pin and keeps unobserved values nul
     for(const i of [1,2,3,4])expected[i]=guide.pose===i+1?[12,11]:null
     assert.deepEqual(saved,expected)
     const next=join(dir,'after-pin')
-    const again=JSON.parse(invoke(process.execPath,[repair,join(out,'repaired.rig.json'),'willow','bough',file,next],{input:'',timeout:120000}))
+    const again=JSON.parse(invoke(process.execPath,[repair,'--continue',out,file,next],{input:'',timeout:120000}))
     assert.equal(again.filled.length,3)
     assert.ok(!again.filled.includes(guide.pose-1))
     assert.deepEqual(JSON.parse(readFileSync(join(next,'points.json')))[guide.pose-1],[12,11])
+    assert.deepEqual(again.added,[guide.pose])
+    let previous=next
+    const authored=dusk().scene.layers.find(l=>l.id==='willow')
+    const track=saved.slice(),added=[guide.pose]
+    for(let i=2;i<=4;i++){
+      await page.goto(pathToFileURL(join(previous,'pin-guide.html')).href)
+      assert.equal(await page.locator('#pose option').count(),5-i)
+      assert.ok((await page.textContent('#progress')).includes(added.join(' → ')))
+      const pose=Number(await page.inputValue('#pose'))
+      assert.equal(track[pose-1],null)
+      const [x,y]=frames(authored,pose-1).get('bough').pin
+      await page.fill('#x',String(x))
+      await page.fill('#y',String(y))
+      const download=page.waitForEvent('download')
+      await page.click('#save')
+      const nextFile=await (await download).path()
+      added.push(pose)
+      track[pose-1]=[x,y]
+      assert.deepEqual(JSON.parse(readFileSync(nextFile)),track)
+      const folder=join(dir,'after-'+i)
+      const info=JSON.parse(invoke(process.execPath,[repair,'--continue',previous,nextFile,folder],{input:'',timeout:120000}))
+      assert.deepEqual(info.added,added)
+      assert.equal(info.filled.length,4-i)
+      assert.equal(info.previousReview,JSON.parse(readFileSync(join(previous,'review.json'))).checksum)
+      previous=folder
+    }
+    assert.deepEqual(JSON.parse(readFileSync(join(previous,'points.json'))),track)
+    assert.deepEqual(JSON.parse(readFileSync(join(previous,'completed.json'))).added,added)
     assert.deepEqual(errors,[])
   })
+
+
+test('continuation accepts one measurement only and rejects damaged bindings',async()=>{
+  const doc=dusk(),details=report(doc)
+  details.filled=[0,1]
+  const bound=await bindPins(doc,doc,'willow','lamp',details)
+  const points=Array.from({length:12},(_,i)=>i<2?null:pin(doc,i))
+  await assert.rejects(continueRepair(doc,bound,points),/No observation/)
+  points[0]=[51,11]
+  assert.deepEqual(await continueRepair(doc,bound,points),{added:[1],previousReview:bound.checksum})
+  await assert.rejects(continueRepair(doc,bound,points.slice(1)),/count/)
+  await assert.rejects(continueRepair(doc,{...bound,method:'hermite'},points),/Damaged/)
+  const changed=structuredClone(doc)
+  changed.scene.layers[0].color='#ff0088'
+  await assert.rejects(continueRepair(changed,bound,points),/matching/)
+  points[1]=[51,12]
+  await assert.rejects(continueRepair(doc,bound,points),/one observation/)
+  points[1]=null
+  points[4]=[100,70]
+  await assert.rejects(continueRepair(doc,bound,points),/Previously observed/)
+  points[4]=null
+  await assert.rejects(continueRepair(doc,bound,points),/Missing or invalid/)
+})
+
+test('independent pin priority falls back to the middle of a wrap when methods agree',()=>{
+  const observed=[null,null,[0,0],null,[0,0],null]
+  assert.equal(independentPose(observed,[{pose:4,spread:0}]).pose,1)
+  assert.equal(independentPose(observed,[{pose:4,spread:2}]).pose,4)
+})

@@ -205,11 +205,27 @@ echo "$work/bell/pin-guide.html"
 Choose **Save observations**. The downloaded array adds one pin, preserves the other observations and leaves every other missing entry `null`. For example, after saving to your Downloads folder, run the following command using the same shell.
 
 ```sh
-node repair.mjs "$work/bell/repaired.rig.json" willow bough \
+node repair.mjs --continue "$work/bell" \
   "$HOME/Downloads/evening-bell-willow-bough-observed.json" "$work/revised"
 ```
 
-Review the new revision. When the added observation completes the track, **Save complete track** produces an array to paste directly into the joint editor. If no visible disagreement remains, the command skips the HTML guide. It still writes `pin-guide.json` with its reason and the checksum of the associated review. Agreement can hide a shared mistake. Inspect the motion at turns and joins.
+Open the newest guide after each repair. **Visible change** jumps to the highest-scoring pose. **Largest pin spread** finds the widest disagreement in joint positions, even behind another object. If every method agrees, **Middle of longest gap** offers an independent check. **Open poses** lets you choose any remaining gap. Switching poses keeps your draft coordinates in this page until you close it. Only the displayed pose enters the download.
+
+For further observations continue from the latest folder. For example, after downloading the next two observations separately, use these commands in turn.
+
+```sh
+node repair.mjs --continue "$work/revised" \
+  "$HOME/Downloads/evening-bell-willow-bough-observed-2.json" "$work/two"
+# Inspect the new guide and download the third observation before continuing.
+node repair.mjs --continue "$work/two" \
+  "$HOME/Downloads/evening-bell-willow-bough-observed-3.json" "$work/three"
+```
+
+Each continuation checks the previous review checksum and repaired rig, rejects changes to prior observations and requires exactly one new measurement. It predicts the remaining positions again with automatic method selection. The new review records the added poses in order and the preceding review checksum. Earlier folders remain available if a measurement needs changing. Use the original repair command with revised observations to start a different history.
+
+When the last pin is known, **Save complete track** produces the final array. Paste it into the joint editor or use `--continue` once more to rebuild the linked rig from observations alone. The finished folder has `completed.json` in place of another review. The optional native check still runs.
+
+A guide with no visible disagreement still allows independent observations. It shows a single reference image for each such pose. Additional preview images share an 8 MiB raw pixel allowance beyond the leading comparison. Numeric entry remains available for omitted previews. A skipped analysis due to the overall work budget emits `pin-guide.json` but no HTML. Agreement can hide a shared mistake. Inspect the motion at turns and joins.
 
 ### How the recommendation works
 
@@ -240,3 +256,27 @@ PY=python3 node check_guide.mjs
 ```
 
 With `PLAYER` set, all 912 native inputs for the guide-selected repairs matched the reference, including loop closure. The browser test opens the generated file offline, compares frames, enters a pin and runs another repair from the downloaded track. Other controls cover hidden geometry, a visible reflection, invalid alternatives, independent moving cover, over-budget abstention and zero visible disagreement.
+
+### After two and three observations
+
+Run `PY=python3 node check_guide.mjs --three` with the same optional `PLAYER`. The comparison continues on the same 48 rigs. A method chooses the next pose before the harness reveals its exact value. Each update fits the still-hidden keys afresh. Different strategies share inference only when they have revealed the same positions on the same rig. Errors always use the original 240 concealed keys, including newly observed positions.
+
+| Strategy | Round | Total pins requested | Visibly wrong poses | Differing pixels | Wrong joints | RMS px | Missed / extra reversals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| No observation | 0 | 0 | 92 | 1,734 | 166 | 1.869 | 10 / 7 |
+| Visible change | 1 | 48 | 52 | 760 | 120 | 1.321 | 8 / 10 |
+| Visible change | 2 | 96 | 20 | 268 | 83 | 0.931 | 5 / 8 |
+| Visible change | 3 | 138 | 0 | 0 | 58 | 0.739 | 4 / 10 |
+| Visible first, then independent | 3 | 144 | 0 | 0 | 53 | 0.698 | 4 / 12 |
+| Initial visual order held fixed | 2 | 96 | 19 | 287 | 82 | 0.973 | 4 / 8 |
+| Initial visual order held fixed | 3 | 144 | 0 | 0 | 55 | 0.698 | 4 / 10 |
+| Middle of longest gap | 2 | 96 | 47 | 625 | 73 | 0.785 | 4 / 13 |
+| Middle of longest gap | 3 | 144 | 20 | 291 | 39 | 0.655 | 5 / 3 |
+| Largest pin spread | 2 | 96 | 48 | 708 | 78 | 0.824 | 2 / 5 |
+| Largest pin spread | 3 | 144 | 27 | 357 | 46 | 0.616 | 2 / 4 |
+
+There are ten strict turns in the original missing segments. A missed turn loses the correct direction at that pose. An extra turn introduces a direction absent there. A reversed direction counts in both columns. The position RMS is in parent coordinates. The visual comparison counts exact final RGBA differences, without a perceptual threshold.
+
+Two of the five missing poses pass behind a pier. Three observations can therefore cover every exposed pose. The visible policy abstained six times at round three. Continuing in those six cases with the independent control recovered five more joint keys overall and added two false turns. Fixed initial priority also reached exact visible frames. Re-ranking did not consistently save more corrections than holding that priority fixed. For hidden movement, the widest spread produced fewer wrong joints and fewer missed reversals. These repeated measurements are on the same synthetic population. No artist time, independent human observations or unseen-scene generality was measured.
+
+Native Blood matched 5,472 sampled frames across all three rounds of the visible and continued strategies. The offline Chromium test adds all four hidden Evening Bell observations through successive guides, checks that earlier pins survive, and verifies the completed track. Negative tests cover altered reviews, replaced projects, edits to old observations, missing observations and multiple newly filled positions.

@@ -80,11 +80,48 @@ export function recommendPin(doc,report,{preview=false}={}){
     samples,rows,...(images?{preview:images.example.map(p=>Buffer.from(p).toString('base64'))}:{})}
 }
 
+// Only for an independently observable joint. A hidden disagreement may
+// still be important to the movement even when the current paint hides it.
+export function independentPose(observed,rows){
+  const first=[...rows].sort((a,b)=>b.spread-a.spread||a.pose-b.pose)[0]
+  if(first?.spread>0)return {pose:first.pose,label:'Largest pin spread'}
+  const n=observed.length
+  let longest=0,pose=null
+  for(let i=0;i<n;i++)if(!observed[i]&&observed[(i+n-1)%n]){
+    let count=1
+    while(!observed[(i+count)%n])count++
+    if(count>longest){
+      longest=count
+      pose=1+(i+Math.floor((count-1)/2))%n
+    }
+  }
+  return {pose,label:'Middle of longest gap'}
+}
+
 export function guidePage(doc,report,observed,guide){
   const {width,height,id}=doc.scene
+  const layer=doc.scene.layers.find(l=>l.id===report.layer)
+  const clock=layer.clock
+  let budget=8*1024*1024
+  // Bound supplementary raw frames separately from the top comparison.
+  const cards=guide.rows.map((row,index)=>{
+    const card={pose:row.pose,pair:row.pair,spread:row.spread}
+    if(index===0&&guide.preview)return {...card,frames:guide.preview}
+    const bytes=width*height*4*(row.pair?2:1)
+    if(bytes>budget)return card
+    budget-=bytes
+    const phases=row.pair?.phases??Object.fromEntries(doc.scene.clocks.map(({id})=>
+      [id,id===clock?[row.pose-1,observed.length]:[0,1]]))
+    const names=row.pair?[row.pair.a.name,row.pair.b.name]:[report.method]
+    card.frames=names.map(name=>{
+      const candidate=name===report.method?doc:revisePins(doc,report,[[row.pose,name]])
+      return Buffer.from(renderValidated(prepare(candidate.scene),phases)).toString('base64')
+    })
+    return card
+  })
+  if(!cards.length)throw Error('No pin to inspect')
   const data={width,height,id,layer:report.layer,joint:report.joint,observed,
-    row:guide.rows[0],preview:guide.preview,remaining:report.filled.length-1}
-  if(!guide.pose||!guide.preview)throw Error('No visible pin to review')
+    recommended:guide.pose,independent:independentPose(observed,cards),cards,added:report.added??[],remaining:report.filled.length-1}
   return readFileSync(new URL('./pin-guide.html',import.meta.url),'utf8')
     .replace('/*PIN_DATA*/null',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
 }
