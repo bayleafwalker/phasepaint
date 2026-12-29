@@ -117,14 +117,35 @@ def evaluate(step, frames):
 
 if __name__ == "__main__":
     training = simulate(512, seed=1)
-    test = simulate(128, seed=2)[:, 8:]
-    print("method         step   mean_px    image_mae")
-    for name, step in [
+    methods = [
         ("hold", lambda a, b: b),
         ("velocity", lambda a, b: 2 * b - a),
         ("independent", train(training, False)),
         ("linear graph", fit_linear(training)),
         ("graph", train(training, True)),
-    ]:
-        for t, (distance, mae) in zip(HORIZONS, evaluate(step, test)):
-            print(f"{name:14} {t:4d}   {distance:.4f}     {mae:.6f}")
+    ]
+    # Keep training and evaluation trajectories disjoint. Repeating the test on
+    # fresh seeds makes the reported graph gain less sensitive to one cohort.
+    held_out = [simulate(128, seed=seed)[:, 8:] for seed in (2, 3, 4, 5)]
+    results = {name: [evaluate(step, test) for test in held_out]
+               for name, step in methods}
+    graph = torch.tensor([[rows[i][0] for rows in results["graph"]]
+                          for i in range(len(HORIZONS))]).mean(dim=1)
+    linear = torch.tensor([[rows[i][0] for rows in results["linear graph"]]
+                           for i in range(len(HORIZONS))]).mean(dim=1)
+    hold_last_12 = torch.tensor([rows[-1][0] for rows in results["hold"]]).mean()
+    velocity_12 = torch.tensor([rows[-1][0] for rows in results["velocity"]]).mean()
+    independent_12 = torch.tensor([rows[-1][0] for rows in results["independent"]]).mean()
+    if not torch.all(graph < linear):
+        raise AssertionError("graph model must beat the linear graph on held-out cohorts")
+    if not (velocity_12 > hold_last_12 and independent_12 > hold_last_12):
+        raise AssertionError("12-step negative controls unexpectedly beat hold-last")
+    print("method         step   mean_px (sd)       image_mae (sd)")
+    for name, step in methods:
+        cohorts = results[name]
+        for index, horizon in enumerate(HORIZONS):
+            distances = torch.tensor([rows[index][0] for rows in cohorts])
+            image_maes = torch.tensor([rows[index][1] for rows in cohorts])
+            print(f"{name:14} {horizon:4d}   "
+                  f"{distances.mean():.4f} ({distances.std(unbiased=False):.4f})   "
+                  f"{image_maes.mean():.6f} ({image_maes.std(unbiased=False):.6f})")
