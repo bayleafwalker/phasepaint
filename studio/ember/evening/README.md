@@ -24,6 +24,30 @@ node studio/ember/evening/check.mjs "$D" "$OUT"
 node studio/ember/evening/bench.mjs "$OUT"
 ```
 
+## Direct the fire
+
+Open **Direct the fire** and hold the fuel while the air keeps moving. The age slider chooses a stage of the burn independently of the five motion clocks. Release the hold to follow the current playhead again. The four percentage controls preserve the timing of the authored events.
+
+| Control | Effect at zero | Effect at 100 |
+| --- | --- | --- |
+| Timber fall | Keep each exposed fragment in place | Settle through the full authored distance |
+| Ember light | Reveal ash in place of the hot core | Follow the recorded grain through its authored heating and cooling |
+| Wall glow | Remove the bounce contribution | Use the full reflected light map as the hearth cools |
+| Sparks | Reveal the underlying image | Draw the entire ordered spark layer |
+
+**Bookmark this moment** pauses and writes a fragment such as [the held fire](http://127.0.0.1:8080/#v1.fb8e974a.345678,4350,25,90,54,0). After the version and eight lowercase hex digits of the FC01 checksum, the fields are sample, age, timber fall, ember light, wall glow and sparks. Sample is 0–648000, age is 0–10800 seconds or a dash to follow playback, and the remaining fields are 0–100. Use canonical unsigned decimal numbers. This identifies the fuel and its parent edition for accidental mixups. CRC32 provides no authenticity guarantee.
+
+The same Blood routine parses the fragment in the browser and the native binary. Both compute the picture directly, including when a held flame is requested at the time normally reserved for ash. Changing a material control invalidates any partially prepared bed. A spark-only edit leaves the bed intact. At present the controls apply across the whole painting. Individual logs retain their own authored maps.
+
+A machine with only the static media, Python and a compatible native binary can reopen the moment. The helper validates the nine PP01 files and FC01, stages bounded transport bytes in a temporary directory, and lets Blood expand the span deltas. The native reader checks the expanded plate CRC before drawing. It never needs the source recording, original LFB files, browser or network.
+
+```sh
+python3 -B studio/ember/evening/offline.py "$OUT/site" "$OUT/coal" '#v1.fb8e974a.345678,4350,25,90,54,0' > "$OUT/saved.rgba"
+python3 -B studio/ember/evening/check_offline.py "$D" "$OUT"
+```
+
+The check accepts an optional third path to a prior unedited build. Ten static exports matched direct native draws, six default frames matched the prior build, and twenty invalid inputs were rejected. The browser test exercises offline edits, bookmark restoration and rejecting a mismatched edition. Native and Wasm share Blood, so this is cross-host evidence only.
+
 ## How time reaches the pixels
 
 The input is an integer sample from 0 through 648,000 inclusive at 60 samples per second. The five original phase clocks still select poses independently. A second coordinate, the whole second of the burn, controls the fuel. It has no wrap. A fresh process computes both from the same number.
@@ -43,7 +67,13 @@ The same Blood source builds the headless and Wasm paths. The original LFB1 / LF
 
 A second bed buffer prepares the following second in 24 slices. A jump to the neighbouring second finishes missing slices before switching. A distant seek discards partial work. Neither operation reads previous frame colours as a simulation input. The staged path costs an extra 33,177,600 bytes. These timings and maps are artistic choices. The footage supplies the flame motion. It provides no observation of how these logs would burn down over three hours.
 
-## Evidence
+## Editable edition measurements
+
+The edited build occupies 12,219,211 bytes including a 30,020-byte Wasm player. It still uses the original nine tiles and the same 207,053-byte compressed fuel map. Linear memory is 208,666,624 bytes. No extra image variant is stored per edit.
+
+The lighting pass evaluates bounce once per 4 × 4 fuel cell and shares the fall calculation across four adjacent pixels. Run `node studio/ember/evening/compare.mjs "$OUT" "$PRIOR_WASM"` with the earlier per-pixel build using the same control ABI. One local Node run alternated module order on 60 4K requests, comparing every returned byte. All 60 frames matched. For the 48 distant requests after the boundary cases, the median fell from 105.96 to 53.57 ms and p95 from 140.96 to 74.31 ms. A separate 24-seek run of the current build gave a median of 69.86 ms. The workstation was also encoding video. These are local CPU-side rendering observations, excluding browser display and physical power.
+
+## Original edition evidence
 
 One local build used 11,865,911 bytes for the nine existing tiles and directory plus 207,053 bytes for the gzip fuel map. The Wasm module was 24,978 bytes. The whole static directory including the poster, licences, page and runtime was **12,209,374 bytes**. The browser module reserved 208,666,624 bytes of linear memory. Process and display memory are additional.
 
@@ -60,7 +90,7 @@ Single local Node/Wasm runs, milliseconds for drawing into the borrowed RGBA sur
 | 390,000 | 0.93 | 7.14 | 8.80 |
 | 24 distant seeks | 74.53 | 77.01 | 77.18 |
 
-Device power, actual refresh, long-session memory and independent artistic review remain open. The next authoring work is to expose the fracture and reflected-light fields as editable relationships across subjects, and to review the last flame contours where the compressed envelope is shallow.
+Device power, actual refresh, long-session memory and independent artistic review remain open. The next authoring work is to let each split log carry its own settings, including local reflected light, and to review the last flame contours where the compressed envelope is shallow.
 
 ## Continuous offline playback
 

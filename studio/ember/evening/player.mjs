@@ -33,7 +33,7 @@ export async function hearth(wasm,wire,compressed,readPlate){
   const {instance}=await WebAssembly.instantiate(wasm)
   const e=instance.exports
   e.__wasm_call_ctors?.()
-  const reserve=map+area*16+print.decoded+9*(129*8+8)
+  const reserve=72+map+area*16+print.decoded+9*(129*8+8)
   const fuel=e.memory.grow(Math.ceil(reserve/65536))*65536
   const buffer=e.memory.buffer
   new Uint8Array(buffer,fuel,map).set(score.subarray(132,-4))
@@ -58,16 +58,52 @@ export async function hearth(wasm,wire,compressed,readPlate){
     plates.push(args)
     pos+=Math.ceil(tile.size/8)*8
   }
-  let previous=-1,current=bed,pending=next,rows=0
+  const sum=new DataView(score.buffer).getUint32(score.length-4,true)
+  const editionId=sum.toString(16).padStart(8,'0')
+  const request=new Uint8Array(buffer,pos,48),values=new Uint32Array(buffer,pos+48,6)
+  let previous=-1,current=bed,pending=next,rows=0,grade=-1
+  let drop=100,ember=100,glow=100
   function fill(destination,seconds,start,finish){
-    if(!e.hearth_band(base,area,fuel,map,destination,area,seconds,start,finish))
+    if(!e.hearth_band(base,area,fuel,map,destination,area,seconds,start,finish,drop,ember,glow))
       throw Error('Lighting failed')
   }
+  function validate(sample,controls){
+    const {age=null,drop=100,ember=100,glow=100,sparks=100}=controls
+    if(!Number.isSafeInteger(sample)||sample<0||sample>end)throw RangeError('Outside the evening')
+    if(age!==null&&(!Number.isInteger(age)||age<0||age>10800))throw RangeError('Invalid fuel age')
+    if(Object.keys(controls).some(k=>!['age','drop','ember','glow','sparks'].includes(k))||
+       ![drop,ember,glow,sparks].every(v=>Number.isInteger(v)&&v>=0&&v<=100))
+      throw RangeError('Invalid hearth control')
+    return {age,drop,ember,glow,sparks}
+  }
   return {
-    bytes:buffer.byteLength,
-    draw(sample){
-      if(!Number.isSafeInteger(sample)||sample<0||sample>end)throw RangeError('Outside the evening')
-      const seconds=Math.floor(sample/60)
+    bytes:buffer.byteLength,editionId,
+    bookmark(sample,controls={}){
+      const {age,drop,ember,glow,sparks}=validate(sample,controls)
+      return '#v1.'+editionId+'.'+[sample,age??'-',drop,ember,glow,sparks].join(',')
+    },
+    restore(fragment){
+      if(typeof fragment!=='string'||fragment.length>41||!fragment.startsWith('#'))
+        throw RangeError('Invalid bookmark')
+      const data=new TextEncoder().encode(fragment)
+      if(data.length>41)throw RangeError('Invalid bookmark')
+      request.set(data)
+      if(!e.hearth_request(pos,data.length,sum,pos+48,6))
+        throw RangeError('Invalid bookmark or different edition')
+      const [sample,age,drop,ember,glow,sparks]=values
+      return {sample,controls:{age:age===10801?null:age,drop,ember,glow,sparks}}
+    },
+    draw(sample,controls={}){
+      const state=validate(sample,controls)
+      const seconds=state.age??Math.floor(sample/60)
+      const key=(state.drop*101+state.ember)*101+state.glow
+      if(key!==grade){
+        // No part of a bed staged under another grade may reach the canvas.
+        grade=key
+        drop=state.drop;ember=state.ember;glow=state.glow
+        previous=-1
+        rows=0
+      }
       if(seconds!==previous){
         if(seconds===previous+1&&rows){
           if(rows<4320)fill(pending,seconds,rows,4320)
@@ -75,16 +111,14 @@ export async function hearth(wasm,wire,compressed,readPlate){
         }else fill(current,seconds,0,4320)
         rows=0
         previous=seconds
-      }else if(seconds<6600&&rows<4320){
-        // Finish within 24 playback opportunities. A dropped or reordered
-        // request never exposes a partially lit bed.
+      }else if(state.age===null&&seconds<6600&&rows<4320){
         fill(pending,seconds+1,rows,rows+180)
         rows+=180
       }
       const offset=(current-bed)/4
       store.copyWithin(area,offset,offset+area)
       if(seconds<6600)for(const [i,args] of plates.entries()){
-        if(!e.hearth_flame(...args,frame,area,i,BigInt(sample),seconds))throw Error('Flame failed')
+        if(!e.hearth_flame(...args,frame,area,i,BigInt(sample),seconds,state.sparks))throw Error('Flame failed')
       }
       return pixels
     }

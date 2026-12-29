@@ -40,65 +40,84 @@ pub fn hearth_plate(data: [u32], table: [u64], mut base: [u32], tile: u32) -> u3
 // then from bottom to top for the falling timber. Each slice must
 // continue the previous one in the same private staging buffer.
 @export("hearth_band")
-pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start: u32, finish: u32) -> u32 {
+pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start: u32, finish: u32, drop_percent: u32, ember_percent: u32, glow_percent: u32) -> u32 {
     if base.len()!=PIXELS || bed.len()!=PIXELS || fuel.len()!=2073600 || seconds>10800 ||
-        start>=finish || finish>4320 { return 0 }
+        start>=finish || finish>4320 || drop_percent>100 || ember_percent>100 || glow_percent>100 { return 0 }
     let shade=if seconds<4800 { seconds*256/4800 } else { 256u32 }
     let grey=0xff0f0b0bu32
-    let heat=if seconds<5700 { 256u32 } else { (10800-seconds)*256/5100 }
+    let cooling=if seconds<5700 { 256u32 } else { (10800-seconds)*256/5100 }
+    let heat=cooling*glow_percent/100
     let wall_end=if finish<2160 { finish.to_u64() } else { 2160u64 }
-    for y in start.to_u64()..wall_end {
-        for x in 0u64..3840 {
-            let at=(y/4)*960+x/4
-            let p=y*3840+x
+    // Adjacent source pixels share one bounce sample. Clip both sides
+    // of a map row so an interrupted band never writes a future row.
+    for block in (start.to_u64()/4)..((wall_end+3)/4) {
+        let first=if block*4<start.to_u64() { start.to_u64() } else { block*4 }
+        let last=if block*4+4>wall_end { wall_end } else { block*4+4 }
+        for col in 0u64..960 {
+            let at=block*960+col
             let bounced=fuel[at+1555200].to_u32()*heat/256
             let wall=fade_ink(grey,0xff263773u32,bounced)
-            bed[p]=fade_ink(base[p],wall,shade)
+            for y in first..last {
+                let p=y*3840+col*4
+                if shade==256 {
+                    for k in p..(p+4) { bed[k]=wall }
+                } else {
+                    for k in p..(p+4) { bed[k]=fade_ink(base[k],wall,shade) }
+                }
+            }
         }
     }
     let low=if start>2160 { start.to_u64() } else { 2160u64 }
     for row in low..finish.to_u64() {
         let reverse=row-2160
         let y=2159u64-reverse
-        for x in 0u64..3840 {
-            let at=(y/4)*960+x/4
+        for col in 0u64..960 {
+            let at=(y/4)*960+col
             let life=fuel[at].to_u32()*48
             if life==0 { continue }
-            let p=y*3840+x
-            let ink=base[p]
-            let red=ink & 255
             let fall=fuel[at+1036800].to_u32()*48
-            let light=fade_ink(ink,grey,shade*2/3)
-            let ash=fade_ink(0xff120f0eu32,0xff484143u32,red/3+life%39)
-            let breath=(seconds+life/48)%13
-            let pulse=if breath<7 { breath } else { 13-breath }
-            let core=fade_ink(0xff110935u32,0xff399bffu32,red+life%61+pulse*5)
-            let lit=if seconds+1050<life { light }
-                else if seconds<life { fade_ink(light,core,(seconds+1050-life)*256/1050) }
-                else { fade_ink(core,ash,(seconds-life)*256/1800) }
-            let drop=fuel[at+518400].to_u64()*4
+            let drop=fuel[at+518400].to_u64()*4*drop_percent.to_u64()/100
+            let offset=0u64
             if fall>0 && seconds>fall && drop>0 {
                 let elapsed=(seconds-fall).to_u64()
-                let offset=if elapsed>=45 { drop } else { drop*elapsed*elapsed/2025 }
-                bed[p]=fade_ink(grey,0xff263773u32,fuel[at+1555200].to_u32()*heat/256)
-                if y+offset<2160 { bed[p+offset*3840]=lit }
-            } else { bed[p]=lit }
+                offset=if elapsed>=45 { drop } else { drop*elapsed*elapsed/2025 }
+            }
+            let breath=(seconds+life/48)%13
+            let pulse=if breath<7 { breath } else { 13-breath }
+            let left=y*3840+col*4
+            for p in left..(left+4) {
+                let ink=base[p]
+                let red=ink & 255
+                let light=fade_ink(ink,grey,shade*2/3)
+                let ash=fade_ink(0xff120f0eu32,0xff484143u32,red/3+life%39)
+                let hot=fade_ink(0xff110935u32,0xff399bffu32,red+life%61+pulse*5)
+                // Independently grade the exposed coals. Cold ash and unburnt
+                // faces keep their own ink and share the original fracture clock.
+                let core=fade_ink(ash,hot,ember_percent*256/100)
+                let lit=if seconds+1050<life { light }
+                    else if seconds<life { fade_ink(light,core,(seconds+1050-life)*256/1050) }
+                    else { fade_ink(core,ash,(seconds-life)*256/1800) }
+                if offset>0 {
+                    bed[p]=fade_ink(grey,0xff263773u32,fuel[at+1555200].to_u32()*heat/256)
+                    if y+offset<2160 { bed[p+offset*3840]=lit }
+                } else { bed[p]=lit }
+            }
         }
     }
     1
 }
 
 @export("hearth_flame")
-pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32, time: u64, seconds: u32) -> u32 {
+pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32, time: u64, seconds: u32, spark_percent: u32) -> u32 {
     if pixels.len()!=PIXELS || tile>=9 || table.len()!=TABLE || data.len()<23 ||
-       data[1]!=1280 || data[2]!=720 || data[4]!=5 || seconds>10800 { return 0 }
+       data[1]!=1280 || data[2]!=720 || data[4]!=5 || spark_percent>100 || seconds>10800 { return 0 }
     let _=life_choose(data,mut table,time,data[0..0],false)
     let ox=(tile.to_u64()%3)*1280
     let oy=(tile.to_u64()/3)*720
     for layer in 0..data[5].to_u64() {
         let at=table[layer]
         let c=data[at+1]
-        if c==64 { continue }
+        if c==64 || (c==4 && spark_percent==0) { continue }
         let endtime=if c==0 { 5250u32 } else if c==1 { 4850u32 } else if c==2 { 4150u32 } else if c==3 { 6600u32 } else { 5750u32 }
         if seconds>=endtime { continue }
         let left=endtime-seconds
@@ -118,10 +137,64 @@ pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32,
             let y=(row*strength.to_u64()+floor*shrink)/1024
             if (row+1)*strength.to_u64()+floor*shrink>=(y+1)*1024 {
                 let start=y*3840+ox+a%WIDTH
-                for p in start..(start+data[j+1].to_u64()-a) { pixels[p]=ink }
+                let stop=start+data[j+1].to_u64()-a
+                if c==4 && spark_percent<100 {
+                    for p in start..stop { pixels[p]=fade_ink(pixels[p],ink,spark_percent*256/100) }
+                } else {
+                    for p in start..stop { pixels[p]=ink }
+                }
             }
             j+=2
         }
     }
+    1
+}
+
+// Both hosts use this bounded ASCII reader. Slot 1 uses 10801 to follow
+// sample time. The caller must discard all slots on a rejected request.
+@export("hearth_request")
+pub fn hearth_request(text: [u8], edition: u32, mut values: [u32]) -> u32 {
+    if values.len()!=6 || text.len()==0 || text.len()>41 { return 0 }
+    let start=0u64
+    let fields=1u64
+    if text[0]==35 {
+        if text.len()<24 || text[1]!=118 || text[2]!=49 || text[3]!=46 || text[12]!=46 { return 0 }
+        let id=0u32
+        for i in 4u64..12 {
+            let c=text[i].to_u32()
+            if c>=48 && c<=57 { id=id*16+(c-48) }
+            else if c>=97 && c<=102 { id=id*16+(c-87) }
+            else { return 0 }
+        }
+        if id!=edition { return 0 }
+        start=13
+        fields=6
+    }
+    values[1]=10801
+    for i in 2u64..6 { values[i]=100 }
+    for i in 0..fields {
+        if start>=text.len() { return 0 }
+        if i==1 && text[start]==45 {
+            start+=1
+        } else {
+            let limit=if i==0 { 648000u32 } else if i==1 { 10800u32 } else { 100u32 }
+            let number=0u32
+            let first=start
+            while start<text.len() && text[start]!=44 {
+                let c=text[start].to_u32()
+                if c<48 || c>57 || (start>first && text[first]==48) { return 0 }
+                number=number*10+(c-48)
+                if number>limit { return 0 }
+                start+=1
+            }
+            if first==start { return 0 }
+            values[i]=number
+        }
+        if i+1<fields {
+            if start>=text.len() || text[start]!=44 { return 0 }
+            start+=1
+        }
+    }
+    if start!=text.len() { return 0 }
     1
 }

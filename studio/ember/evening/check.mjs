@@ -49,6 +49,44 @@ assert.notEqual(reference.get(0),reference.get(3600))
 assert.notEqual(reference.get(396000),reference.get(450000))
 assert.notEqual(reference.get(450000),reference.get(end))
 assert.equal(hash(hot.draw(450059)),reference.get(450000))
+// Alter grades after partial and complete staging. The direct native
+// renderer starts fresh on every call and cannot reuse a stale bed.
+const selected={age:4350,drop:25,ember:90,glow:54,sparks:0}
+const key=hot.bookmark(345678,selected)
+assert.deepEqual(hot.restore(key),{sample:345678,controls:selected})
+for(const sample of [0,end])for(const age of [null,0,10800]){
+  const bookmark=hot.bookmark(sample,{age})
+  assert.equal(hot.restore(bookmark).controls.age,age)
+  assert.equal(hash(draw(bookmark)),hash(hot.draw(sample,{age})))
+}
+for(const value of [key.replace('25,','025,'),key.replace(',54,',',,'),key.slice(0,-1),
+    key.replace('4350','--'),key.replace('345678','１２３'),key+'x',key.replace('v1.','v2.'),key.replace(hot.editionId,'00000000'),
+    key.replace('4350','10801'),key.replace('25,','101,'),key.replace('345678','648001')]){
+  assert.throws(()=>hot.restore(value))
+  assert.equal(spawnSync(join(out,'coal'),[src,join(out,'fuel.bin'),value]).status,2)
+}
+for(const bad of [{age:-1},{drop:101},{glow:.5},{ember:NaN},{sparks:'0'},{rain:3}]){
+  assert.throws(()=>hot.draw(0,bad))
+}
+for(const [sample,controls] of [[345678,selected],[648000,{age:321}],[0,{age:10800}],
+    [248940,{drop:0}],[248999,{drop:0}],[249000,{drop:15}],[249060,{ember:0,glow:9,sparks:37}]]){
+  const before=hot.bookmark(sample,controls)
+  const expected=hash(draw(before))
+  assert.equal(hash(hot.draw(sample,controls)),expected,before)
+  if(controls.age==null){
+    for(let i=1;i<=12;i++)hot.draw(sample+i,controls)
+    const next=sample+60
+    const altered={...controls,glow:80}
+    assert.equal(hash(hot.draw(next,altered)),hash(draw(hot.bookmark(next,altered))))
+  }
+}
+for(const [sample,key] of [[288000,'drop'],[288000,'ember'],[288000,'glow'],[0,'sparks']]){
+  assert.notEqual(hash(hot.draw(sample,{[key]:0})),reference.get(sample),key)
+}
+assert.equal(hash(hot.draw(0,{age:10800})),reference.get(end))
+assert.notEqual(hash(hot.draw(450000,{age:0})),hash(hot.draw(450003,{age:0})))
+assert.equal(hash(hot.draw(288000)),reference.get(288000))
+console.log('Edited fuel, falling wood, ember, reflection and sparks matched fresh native seeks',key)
 const all=readdirSync(root,{recursive:true}).map(p=>statSync(join(root,p))).filter(s=>s.isFile()).reduce((a,s)=>a+s.size,0)
 console.log({fresh:times.length,wasmBytes:wasm.length,linear:hot.bytes,fuel:fuel.length,site:all})
 const browser=await chromium.launch({executablePath:process.env.CHROME})
@@ -83,9 +121,26 @@ try{
   assert.equal(await digest(),reference.get(450000))
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   for(const n of [288000,59,0,395999,396000,450000,end,0]){
-    await page.locator('input').fill(String(n))
+    await page.locator('#seek').fill(String(n))
     assert.equal(await digest(),reference.get(n),'offline browser at '+n)
   }
+  await page.locator('summary').click()
+  await page.locator('#seek').fill('345678')
+  for(const [name,value] of Object.entries(selected))await page.locator('#'+name).fill(String(value))
+  assert(await page.isChecked('#hold'))
+  assert.equal(await digest(),hash(draw(key)))
+  await page.click('#save')
+  assert.equal(page.url(),origin+'/'+key)
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await page.click('#reset')
+  assert.equal(await digest(),hash(draw(345678)))
+  await page.evaluate(()=>location.hash='v1.00000000.0,-,100,100,100,100')
+  await page.waitForFunction(()=>document.querySelector('p').textContent.includes('Cannot restore'))
+  assert.equal(await digest(),hash(draw(345678)))
+  await page.evaluate(k=>location.hash=k,key)
+  await page.waitForFunction(()=>document.querySelector('p').textContent.includes('restored'))
+  assert.equal(await digest(),hash(draw(key)))
+  await page.click('#reset')
   await page.locator('[data-time="7500"]').click()
   assert.equal(await digest(),reference.get(450000))
   await page.locator('[data-time="0"]').click()

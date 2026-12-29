@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <errno.h>
 enum { N=3840*2160, MAP=960*540*4 };
 static uint32_t base[N],frame[N];
 static unsigned char fuel[4+128+MAP+4];
@@ -25,11 +24,6 @@ static void read_exact(const char *file,void *dst,size_t bytes){
 }
 int main(int argc,char **argv){
     if(argc!=4)return 2;
-    char *end;
-    errno=0;
-    unsigned long long sample=strtoull(argv[3],&end,10);
-    if(errno||*end||argv[3][0]<'0'||argv[3][0]>'9'||sample>648000)return 2;
-    unsigned age=sample/60;
     uint32_t d[32],sum;
     char path[4096];
     if(snprintf(path,sizeof path,"%s/edition.pt",argv[1])>=(int)sizeof path)return 2;
@@ -38,6 +32,10 @@ int main(int argc,char **argv){
     memcpy(&sum,fuel+sizeof fuel-4,4);
     if(memcmp(fuel,"FC01",4)||memcmp(fuel+4,d,128)||checksum(fuel,sizeof fuel-4)!=sum||
        d[0]!=0x31305450u||d[1]||d[2]||d[3]||checksum(d,124)!=d[31])return 2;
+    uint32_t request[6];
+    if(!hearth_request((const uint8_t *)argv[3],strlen(argv[3]),sum,request,6))return 2;
+    unsigned sample=request[0],age=request[1]==10801?sample/60:request[1];
+    unsigned drop=request[2],ember=request[3],glow=request[4],sparks=request[5];
     uint32_t *data[9];
     uint64_t table[9][129]={0};
     size_t total=0;
@@ -49,12 +47,12 @@ int main(int argc,char **argv){
         data[i]=malloc(bytes);
         if(!data[i])return 2;
         read_exact(path,data[i],bytes);
-        if(checksum(data[i],bytes)!=d[5+3*i]||!program_index(data[i],bytes/4,table[i],129)||
+        if(!program_index(data[i],bytes/4,table[i],129)||checksum(data[i],bytes)!=d[5+3*i]||
            !hearth_plate(data[i],bytes/4,table[i],129,base,N,i))return 2;
     }
-    if(!hearth_band(base,N,fuel+132,MAP,frame,N,age,0,4320))return 2;
+    if(!hearth_band(base,N,fuel+132,MAP,frame,N,age,0,4320,drop,ember,glow))return 2;
     for(unsigned i=0;i<9;i++){
-        if(!hearth_flame(data[i],d[4+3*i]/4,table[i],129,frame,N,i,sample,age))return 2;
+        if(!hearth_flame(data[i],d[4+3*i]/4,table[i],129,frame,N,i,sample,age,sparks))return 2;
         free(data[i]);
     }
     return fwrite(frame,sizeof frame,1,stdout)!=1||fflush(stdout);
