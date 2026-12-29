@@ -21,5 +21,6 @@ export const briefs=[
   ['orbit','Trace the eight border pixels of the square from (2,4) to (4,6), clockwise from the top left.'],
   ['cutout','Glide east as in the first task. Remove the lower left pixel of the lamp at every pose using exact binary coverage.'],
   ['watch','Use watch instead of tide. Start at (2,4), move two pixels east on poses 2, 4 and 6 (numbering from zero). Hold on odd indices.'],
-  ['crossing','Use the return motion. Add only the event dock on tide, active over the last quarter and first eighth of the turn.']
+  ['crossing','Use the return motion. Add only the event dock on tide, active over the last quarter and first eighth of the turn.'],
+  ['veiled','Use watch. Glide east one pixel per pose behind the post, remove the lower left lamp pixel at every pose, and add only dock on watch over the last quarter and first eighth.']
 ].map(([id,brief])=>({id,brief}))

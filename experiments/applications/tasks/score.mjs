@@ -27,7 +27,7 @@ function expected(id,k,colour){
   const [a,b]=target(id,k)
   const pixels=Buffer.alloc(16*12*4,Buffer.from('163c60ff','hex'))
   for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++){
-    if(id==='cutout'&&dx===0&&dy===1)continue
+    if((id==='cutout'||id==='veiled')&&dx===0&&dy===1)continue
     pixels.writeUInt32BE(colour,4*((b+dy)*16+a+dx))
   }
   for(let row=0;row<12;row++)pixels.writeUInt32BE(0x392d43ff,4*(row*16+8))
@@ -51,27 +51,30 @@ export function score(id,bytes){
     check('validCanvas',true)
     const ink=parseInt(lamp.color.slice(1)+'ff',16)
     check('warmInk',ink>>>24>=192&&((ink>>>16)&255)>=96)
-    check('cadence',lamp.path.length===8&&lamp.clock===(id==='watch'?'watch':'tide'))
+    const watch=id==='watch'||id==='veiled'
+    check('cadence',lamp.path.length===8&&lamp.clock===(watch?'watch':'tide'))
     // Explicitly check hidden source pixels too. Foreground occlusion can
     // make an incorrectly cropped lamp look identical in the composite.
     check('geometry',lamp.path.length===8&&lamp.path.every(([dx,dy],i)=>same([2+dx,4+dy],target(id,i)))&&
-      (id==='cutout'?lamp.coverage==='//8A/w==':lamp.coverage===undefined))
+      ((id==='cutout'||id==='veiled')?lamp.coverage==='//8A/w==':lamp.coverage===undefined))
     const hash=createHash('sha256')
-    let motion=true,events=id==='crossing'?scene.events.length===1:scene.events.length===0
-    if(id==='crossing'&&events){
+    const hasDock=id==='crossing'||id==='veiled'
+    let motion=true,events=hasDock?scene.events.length===1:scene.events.length===0
+    if(hasDock&&events){
       const e=scene.events[0]
-      events=e.id==='dock'&&e.clock==='tide'&&4n*BigInt(e.start[0])===3n*BigInt(e.start[1])&&
+      events=e.id==='dock'&&e.clock===(watch?'watch':'tide')&&4n*BigInt(e.start[0])===3n*BigInt(e.start[1])&&
         8n*BigInt(e.end[0])===BigInt(e.end[1])
     }
     for(let i=0;i<8;i++)for(let j=0;j<8;j++){
       const phases={tide:[i,8],watch:[j,8]}
       const pixels=Buffer.from(render(scene,phases))
       hash.update(pixels)
-      if(!pixels.equals(expected(id,id==='watch'?j:i,ink))){
+      if(!pixels.equals(expected(id,watch?j:i,ink))){
         motion=false
         result.firstMismatch??={tide:i,watch:j}
       }
-      if(!same(activeEvents(scene,phases),id==='crossing'&&(i===0||i>=6)?['dock']:[]))events=false
+      const eventPhase=watch?j:i
+      if(!same(activeEvents(scene,phases),hasDock&&(eventPhase===0||eventPhase>=6)?['dock']:[]))events=false
     }
     result.framesSha256=hash.digest('hex')
     check('pixels',motion)

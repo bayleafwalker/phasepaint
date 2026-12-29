@@ -35,7 +35,7 @@ and an explicit reminder to retain the lamp rectangle. It reached 6/10.
 That run changed the prompt and the attempt budget. It is excluded from
 the first-attempt table.
 
-## Ten harbour tasks
+## Eleven harbour tasks
 
 Use Node 24 from this directory. The scorer consumes data only. It never
 executes a submitted program.
@@ -82,6 +82,25 @@ Rank how readable and pleasing the motion is, allowing ties. Record failures
 to render separately and report ranks alongside mechanical pass rates.
 The narrow tasks measure adherence to a scene contract. They leave little
 room to assess an artist's range.
+
+The eleventh task combines a moving binary cutout, foreground occlusion, a
+second clock and a wrapped event interval. It checks the source mask directly
+as well as the composite, so hidden lamp pixels cannot satisfy the task by
+accident. The tests also include static and wrong-clock watch answers, a wrong
+mask, and an event boundary shifted between sampled phases. The valid watch
+task deliberately includes repeated poses; repetition is accepted only at its
+specified indices and clock phases.
+
+Iteration 03 verification: the eleven reference scenes pass, while a static
+watch path, a wrong watch clock, a wrong hidden mask and a shifted wrapped-event
+boundary fail. The browser check reports no horizontal overflow at 320, 360 or
+390 CSS pixels. Re-run the Node suite and browser check above after editing the
+oracle or figures.
+
+The recorded A/B/C cohort predates this task and remains a ten-task result.
+When rescored with the current denominator, those saved directories are 3/11,
+9/11 and 7/11; the eleventh response is missing in each. Treat this as a
+missing attempt, not evidence about performance on the combined case.
 
 ## Five-reader teaching pilot
 
