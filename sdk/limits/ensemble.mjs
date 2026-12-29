@@ -1,7 +1,7 @@
 // Merge the active SPT1 pages into a single ordered Blood program. The
 // selected address on each track is a phase, so seek order is immaterial.
 import {timeline} from './timeline.mjs'
-import {openTrack} from './schedule.mjs'
+import {openTrack,PoseLimit} from './schedule.mjs'
 import {open} from '../core.mjs'
 const MiB=1024**2
 function check(value,message){if(!value)throw RangeError(message)}
@@ -18,7 +18,24 @@ export function ensemble(inputs,options={}){
     size+=a.length
     check(size<=maxBytes,'aggregate bytes')
   }
-  const tracks=inputs.map(a=>openTrack(a,{pageKeys,pageBytes:Math.floor(32*MiB/count),maxWrites:Math.floor(maxWrites/count)}))
+  function fit(keys,bytes,writes){
+    const indexed=inputs.map(a=>openTrack(a,{pageKeys:keys,pageBytes:bytes,maxWrites:writes}))
+    let total=32,work=0
+    for(const t of indexed){
+      total+=t.info.largestPageBytes-32
+      work+=t.info.busiestPageWrites
+    }
+    check(total<=32*MiB&&work<=maxWrites,'aggregate pose budget')
+    return indexed
+  }
+  let tracks
+  try{
+    tracks=fit(pageKeys,Math.floor(32*MiB/count),Math.max(1,Math.floor(maxWrites/count)))
+  }catch(error){
+    if(!(error instanceof PoseLimit))throw error
+    // Keep dense poses intact even if one exceeds a uniform share.
+    tracks=fit(1,32*MiB,maxWrites)
+  }
   const {width,height,hz}=tracks[0].info
   const background=new DataView(inputs[0].buffer,inputs[0].byteOffset).getUint32(16,true)
   for(const [i,t] of tracks.entries()){

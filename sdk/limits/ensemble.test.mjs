@@ -126,3 +126,13 @@ test('all group positions, exact overrides, event edges and pixels against fresh
   }
   assert.equal(lines.length,0)
 })
+test('a dense layer can borrow unused work from an empty neighbour',async()=>{
+  const base=run(4,[[0,[0,3]],[1,[0,2]]])
+  const empty=run(9,[[0,[]]])
+  const set=ensemble([base,empty],{maxWrites:3})
+  const r=set.renderer(life)
+  assert.equal((await r.draw(0))[8],4)
+  assert.equal((await r.draw(1))[8],0)
+  assert.throws(()=>ensemble([base,top],{maxWrites:4}))
+  r.close()
+})

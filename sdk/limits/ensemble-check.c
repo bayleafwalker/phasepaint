@@ -26,6 +26,12 @@ int main(void){
     uint32_t pixels[4]={0};
     pp_target dst={(uint8_t*)pixels,sizeof pixels,16};
     spt_observation o={0};
+    policy.max_writes=5;
+    assert(spt_set_open(in,3,periods,2,events,3,&policy,&s)==PP_LIMIT && !s);
+    policy.max_writes=6;
+    assert(spt_set_open(in,3,periods,2,events,3,&policy,&s)==PP_OK);
+    spt_set_close(s);
+    policy.max_writes=64000000;
     policy.page_bytes=171;
     assert(spt_set_open(in,3,periods,2,events,3,&policy,&s)==PP_OK);
     assert(spt_set_draw(s,&q,&dst,&o)==PP_LIMIT && !pixels[0] && !o.resident_bytes);

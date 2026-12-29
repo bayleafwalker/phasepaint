@@ -166,12 +166,29 @@ pp_result spt_set_open(const spt_input *in,uint32_t count,const uint32_t *period
     s->count=count;s->groups=groups;s->events=events;s->limit=limits.page_bytes;
     memcpy(s->period,periods,groups*sizeof *periods);
     if(events) memcpy(s->windows,windows,events*sizeof *windows);
+    uint32_t max_work=limits.max_writes;
+    if(!max_work){spt_set_close(s);return PP_INVALID;}
     limits.page_bytes=33554432/count;
-    limits.max_writes/=count;
+    limits.max_writes=max_work<count?1:max_work/count;
+    int compact=0;
+    size_t merged,work;
+retry:
+    merged=32;work=0;
     for(uint32_t i=0;i<count;i++){
         pp_result rc=spt_open(in[i].bytes,in[i].size,&limits,&s->tracks[i]);
+        if(rc==PP_LIMIT && !compact){
+            for(uint32_t j=0;j<i;j++){spt_close(s->tracks[j]);s->tracks[j]=NULL;}
+            compact=1;
+            limits.page_keys=1;
+            limits.page_bytes=33554432;
+            limits.max_writes=max_work;
+            goto retry;
+        }
         if(rc!=PP_OK){spt_set_close(s);return rc;}
         spt_track *t=s->tracks[i];
+        merged+=t->info.largest_page_bytes-32;
+        work+=t->info.busiest_page_writes;
+        if(merged>33554432||work>max_work){spt_set_close(s);return PP_LIMIT;}
         s->id[i]=in[i].group;
         uint32_t period=periods[s->id[i]];
         spt_position pos;

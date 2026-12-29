@@ -2,6 +2,7 @@
 // directly into a small, ordinary LFB1 layer consumed by the Blood renderer.
 import {open} from '../core.mjs'
 const MAGIC=0x31545053, MAX=(1n<<64n)-1n, MiB=1024**2
+export class PoseLimit extends RangeError{}
 const require=(ok,label)=>{if(!ok)throw RangeError('Invalid '+label)}
 function time(t){
   if(Number.isSafeInteger(t))t=BigInt(t)
@@ -79,7 +80,7 @@ function index(bytes,limits){
     const lo=end(i-1),hi=end(i)
     require(lo<=hi&&hi<=bytes.length/4&&(hi-lo)%2===0,'pose extent')
     const size=4+4*(hi-lo)
-    require(60+size<=limits.pageBytes,'single pose bytes')
+    if(60+size>limits.pageBytes)throw new PoseLimit('Invalid single pose bytes')
     let previous=0,writes=0
     for(let j=lo;j<hi;j+=2){
       const a=u(j),b=u(j+1),y=Math.floor(a/1720)
@@ -87,7 +88,7 @@ function index(bytes,limits){
       previous=b
       writes+=b-a
     }
-    require(writes<=limits.maxWrites,'single pose writes')
+    if(writes>limits.maxWrites)throw new PoseLimit('Invalid single pose writes')
     if(i-pages[pageCount-1]>=limits.pageKeys||used+size>limits.pageBytes||work+writes>limits.maxWrites){
       append(pageCount++,i)
       used=60;work=0
