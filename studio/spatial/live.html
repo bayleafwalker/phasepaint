@@ -15,12 +15,22 @@ canvas{display:block;width:100%;image-rendering:pixelated;cursor:crosshair;touch
 fieldset{border:0;padding:16px 0;margin:0;min-width:0}
 label{display:flex;flex:1;align-items:center;gap:10px;min-width:190px}
 input{flex:1;min-width:48px;width:100%;accent-color:#ffc685}
-button{color:inherit;background:#302d49;border:1px solid #625775;border-radius:6px;padding:8px 14px;font:inherit}
+button,select,input[type=number],input[type=text]{min-width:0;max-width:100%;color:inherit;background:#302d49;border:1px solid #625775;border-radius:6px;padding:8px 14px;font:inherit}
 button:hover{background:#463f60}
 #play{background:#ffc685;color:#311f32;min-width:88px}
 footer{font-size:13px;color:#c2b9cb;border-top:1px solid #413952;padding-top:12px}
 :focus-visible{outline:2px solid #facc8e;outline-offset:3px}
 @media(max-width:720px){label{flex-basis:100%}main{margin:8px auto}}
+details{border-top:1px solid #413952;padding-top:12px;margin:12px 0}
+summary{cursor:pointer;font:21px Georgia,serif;color:#facc8e}
+details .row{margin-top:12px}
+details p{font-size:13px;color:#c2b9cb}
+details label{min-width:180px}
+details button:disabled,details input:disabled,details select:disabled{opacity:.5;cursor:default}
+#keys{max-width:min(100%,320px)}
+#runShot,#addKey{background:#394e4c}
+#shotPosition{white-space:normal}
+#shotNote{color:#f7ce99;overflow-wrap:anywhere}
 </style>
 <main>
 <header><h1>Phasepaint <span style="color:#e3c18e">/</span> Camera</h1><small id="status" role="status">Opening Blood program…</small></header>
@@ -31,13 +41,32 @@ footer{font-size:13px;color:#c2b9cb;border-top:1px solid #413952;padding-top:12p
 <label>Lean<input id="angle" type="range" min="0"><output id="camera"></output></label>
 <label>Zoom<input id="zoom" type="range" min="1" max="8" value="1"><output id="scale"></output></label>
 <button id="centre">Centre</button>
-</div></fieldset>
+</div>
+<details id="director"><summary>Direct a shot</summary>
+<p>Choose a view above and set how it moves to the next key. Insert after the selected key, or replace it. The last move leads back to the first.</p>
+<div class="row"><label>Move time (ms)<input id="duration" type="number" value="5000" min="1" max="100000000000"></label>
+<label>Camera<select id="curve"><option value="ease">Ease</option><option value="linear">Linear</option><option value="hold">Hold, then cut</option></select></label>
+<label>Painting<select id="flow"><option value="run">Forward</option><option value="reverse">Reverse</option><option value="hold">Freeze</option><option value="toNext">Advance to next pose</option></select></label></div>
+<div class="row"><button id="addKey">Insert key</button><button id="replaceKey">Replace key</button><button id="removeKey">Remove key</button>
+<button id="undoShot">Undo</button><button id="redoShot">Redo</button><button id="tour">Example tour</button></div>
+<div class="row"><select id="keys" aria-label="Shot keys"></select><button id="goKey">Go to key</button>
+<button id="runShot">Play shot</button><input id="playhead" type="range" min="0" max="1" value="0" aria-label="Shot playhead"></div>
+<form id="seekShot" class="row"><label>Elapsed ms<input id="elapsed" type="text" inputmode="numeric" maxlength="48" value="0"></label>
+<button id="goTime">Seek</button><output id="shotPosition"></output></form>
+<div class="row"><button id="saveShot">Save shot</button><button id="openShot">Open shot</button>
+<input hidden id="shotFile" type="file" accept=".json"><button id="edition">Save offline viewer</button></div>
+<p id="shotNote" role="status">Save includes the stored keys and playhead. Replace a key to keep manual changes.</p>
+</details></fieldset>
 <footer><span id="hint">Drag to lean. Tap a detail to focus. Use + or − to zoom.</span><button id="still">Save frame</button></footer>
 </main>
+<script type="application/json" id="shotData">SHOT_SLOT</script>
 <script type="module">
+/*SHOTS*/
+/*CONTROLS*/
 /*PROGRAM*/
 const spec=/*SETTINGS*/
 const $=id=>document.getElementById(id)
+const template='<!doctype html>\n'+document.documentElement.outerHTML.replace($('shotData').textContent,'SHOT_'+'SLOT')
 async function verified(data,hash){
   const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0))
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
@@ -78,12 +107,21 @@ async function start(){
     $('scale').value=z+'×'
     $('sample').value=t*spec.stride
   }
+  const interrupt=directShot({spec,template,stop,
+    read:()=>({t:+time.value,slot:+angle.value,zoom:+zoom.value,x:fx,y:fy}),
+    show:key=>{
+      if(+time.value===key.t&&+angle.value===key.slot&&+zoom.value===key.zoom&&fx===key.x&&fy===key.y)return
+      time.value=key.t;angle.value=key.slot;zoom.value=key.zoom
+      fx=key.x;fy=key.y;draw()
+    }
+  })
   function stop(){
     cancelAnimationFrame(animation)
     animation=null
     $('play').textContent='Play'
   }
   function toggle(){
+    interrupt()
     if(animation!==null)return stop()
     if(frames===1)return
     const origin=performance.now(),first=+time.value
@@ -95,11 +133,11 @@ async function start(){
     $('play').textContent='Pause'
     animation=requestAnimationFrame(step)
   }
-  time.oninput=()=>{stop();draw()}
-  zoom.oninput=angle.oninput=draw
-  $('centre').onclick=()=>{fx=w>>1;fy=h>>1;angle.value=home;zoom.value=1;draw()}
+  time.oninput=()=>{interrupt();stop();draw()}
+  zoom.oninput=angle.oninput=()=>{interrupt();draw()}
+  $('centre').onclick=()=>{interrupt();fx=w>>1;fy=h>>1;angle.value=home;zoom.value=1;draw()}
   $('play').onclick=toggle
-  document.onvisibilitychange=()=>{if(document.hidden)stop()}
+  document.onvisibilitychange=()=>{if(document.hidden){interrupt();stop()}}
   view.onkeydown=e=>{
     if(e.key==='ArrowLeft')angle.value=+angle.value-1
     else if(e.key==='ArrowRight')angle.value=+angle.value+1
@@ -108,10 +146,11 @@ async function start(){
     else if(e.key===' ')toggle()
     else if(e.key==='Home')$('centre').click()
     else return
-    e.preventDefault();draw()
+    interrupt();e.preventDefault();draw()
   }
   view.onpointerdown=e=>{
     if(!e.isPrimary||e.button!==0)return
+    interrupt()
     view.setPointerCapture(e.pointerId)
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,c:+angle.value,moved:false}
   }

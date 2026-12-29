@@ -52,7 +52,10 @@ try{
   python(camera,'check',geometry)
   python(camera,'live',geometry,path('camera'),'--weather','snow','--frames','12','--stride','4')
   node('studio/maps/check.mjs',path('camera'),'13')
-  if(process.env.CHROME)node('studio/spatial/check-live.cjs',path('camera'))
+  if(process.env.CHROME){
+    node('studio/spatial/check-live.cjs',path('camera'))
+    node('studio/spatial/check-shots.cjs',path('camera'))
+  }
   renameSync(stage,dest)
   console.log('Workshop ready in',dest)
 }finally{rmSync(stage,{recursive:true,force:true})}

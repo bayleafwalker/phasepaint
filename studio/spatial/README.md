@@ -64,6 +64,31 @@ PP_PACK_DIR="$work/lean" "$PLAYER" --draw-phases demo 161 300 11 25 > "$work/fra
 
 The browser check uses Playwright (`CHROME` may point to a Chromium executable). It compares all 300 RGB results with the original stage, exercises pointer and keyboard control, and damages the embedded pack digest to verify failure handling. The native tests below check explicit poses and default playback across wrap.
 
+## Direct an offline shot
+
+Open **Direct a shot** in a live export. **Example tour** sets three positions around the current focus. Play it, pause, tap a new focus in the painting and choose **Replace key**. Undo and redo retain up to 40 edits during this session.
+
+1. Choose **Time**, **Lean**, **Zoom** and a focus by tapping. Set the move time in whole milliseconds, for example 3,600,000 for an hour. **Insert key** places this position after the selected key. Remove keys to shorten the shot. Use **Go to key** to restore its stored view.
+2. Choose **Ease**, **Linear** or **Hold, then cut** to approach the next view. Each move belongs to its starting key. The final key leads back to the first. Positions, focus and zoom round to integer steps. A key on its own can hold the camera while the painting continues.
+3. **Forward** and **Reverse** advance the painting from the stored pose at the pack rate. **Freeze** keeps that pose. **Advance to next pose** spreads the forward cyclic distance to the following key's stored pose over the whole move. Equal poses hold. Forward and reverse restart at every authored key, allowing deliberate cuts. For a continuous boundary, choose a matching incoming pose or use Advance.
+4. Use **Play shot** for the sequence. **Play** above it plays the painting alone. Touching a manual control pauses the shot. Scrub or enter elapsed milliseconds, including values up to 48 decimal digits, to seek directly modulo the shot length. Tab hiding pauses playback.
+5. **Save shot** writes the keys and playhead to JSON. Use **Open shot** on the matching camera export. **Save offline viewer** embeds the sequence in a standalone editable HTML file, ready to reopen at the saved position. Both save the stored keys. Replace a key first to retain manual control changes. The JSON checksum detects damage. Load HTML only from trusted sources.
+
+The shot allows up to 512 keys of 1–100,000,000,000 ms each. [Seeking](shots.mjs) uses integer elapsed time and a binary search. Easing evaluates the cubic 3u² − 2u³ as an exact ratio before rounding. Long shots reuse the same Blood pose grid. Lean selects an exported viewpoint, zoom enlarges existing paint and focus is in screen coordinates. No additional geometry or intermediate artwork is synthesised. A cut can still be visible at a poorly matched boundary.
+
+### Extract one frame in native Blood
+
+Keep the original live export directory with `camera.json` and `demo.qfp.gz`. The [offline extractor](shot-frame.mjs) loads a saved JSON shot, checks the camera profile and pack digest, asks native Blood to draw the two phase inputs, then crops with integer nearest sampling. It writes one PPM and reports the chosen pose, offset and phase pairs. Use a fresh output file.
+
+```sh
+export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+node studio/spatial/shot-frame.mjs "$work/lean" camera-shot.json 86400000123 "$work/shot.ppm"
+node --test studio/spatial/shots.test.mjs
+node studio/spatial/check-shots.cjs "$work/lean"
+```
+
+The shot browser check saves and reopens two HTML generations, rejects damaged and mismatched JSON, and compares eight browser views with the native extractor when `PLAYER` is set. The test visits a one-hour move, zoomed crops, reverse playback, a loop boundary and a distant seek over 10³⁰ turns. The tests check selected pictures and timing rules. Actual frame presentation depends on the viewer.
+
 ## Bring a painting
 
 Start with a [map project](../maps/README.md). To lift something already drawn on the plate, supply an aligned 8-bit grayscale PNG with 255 for that object and 0 elsewhere. The tool removes those pixels from the rear and projects their original colours as a moving cutout. Leave some background. For a separately painted foreground over a complete plate, use the map tool's `--front` and omit `--lift`. Both can coexist.
