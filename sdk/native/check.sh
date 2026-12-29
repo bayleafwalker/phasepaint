@@ -26,3 +26,5 @@ out/check < out/north-mole.lfb
 out/check < out/north-mole.lfd
 node check.mjs "$work" "$@"
 node wide.mjs
+"${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-deadlines.c out/libphasepaint.a -pthread -o out/check-deadlines
+(cd ../.. && node sdk/check-deadlines.mjs)

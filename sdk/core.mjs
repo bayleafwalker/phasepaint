@@ -43,8 +43,13 @@ function inspect(p){
   // The Blood index has validated every span and expanded transport deltas.
   const words=new Uint32Array(p.copyProgram().buffer)
   let at=8+3*p.clockCount+54*words[6],maxSpans=0,maxPainted=0
+  let maxWakeEdges=2*words[6],maxWakeSpans=0
   const layers=p.layers.map(({clock,poses})=>{
     const base=at+3
+    if(poses>1){
+      maxWakeEdges+=poses
+      maxWakeSpans+=words[base+poses]-words[base]
+    }
     const boxes=poses>1&&poses<=4096?new Uint16Array(poses*4):null
     let x0=p.width,x1=0,y0=p.height,y1=0,spans=0,pixels=0
     for(let i=0;i<poses;i++){
@@ -66,7 +71,7 @@ function inspect(p){
     maxSpans+=spans;maxPainted+=pixels
     return {clock,poses,boxes,x0,x1,y0,y1}
   })
-  const cost=Object.freeze({maxSpans,maxSourceWrites:p.width*p.height+maxPainted,
+  const cost=Object.freeze({maxSpans,maxWakeEdges,maxWakeSpans,maxSourceWrites:p.width*p.height+maxPainted,
     sourceBytes:p.width*p.height*4,programBytes:words.byteLength})
   const edges=p.schedule.map(()=>new Set())
   for(let i=0;i<words[6];i++){
@@ -162,9 +167,14 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
   }
   const maxPixels=limits.maxPixels??3440*1440
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
-  const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,...policy}=limits
+  const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
   const media=await openMedia(input,policy)
+  if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
+    if(media.profile!=='layers')throw RangeError('Wake limits require a layered scene')
+    for(const n of [maxWakeEdges,maxWakeSpans])
+      if(n!==undefined&&(!Number.isSafeInteger(n)||n<0))throw RangeError('Invalid wake budget')
+  }
   if(ground&&media.profile!=='layers')throw Error('Ground requires layers')
   if(media.format==='PN01'){
     const {openPanorama}=await import('./panorama/index.mjs')
@@ -179,6 +189,8 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
   const index=layers?inspect(first):null
   const info=Object.freeze({...details,clocks,cost:index?.cost??null})
   if(!layers&&!backend)throw Error('Missing backend for '+info.profile)
+  if(index&&(index.cost.maxWakeEdges>maxWakeEdges||index.cost.maxWakeSpans>maxWakeSpans))
+    throw RangeError('Exceeds wake budget')
   if(index&&(index.cost.maxSpans>maxSpans||index.cost.maxSourceWrites>maxSourceWrites))
     throw RangeError('Exceeds draw budget')
   let closed=false

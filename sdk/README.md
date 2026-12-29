@@ -51,7 +51,7 @@ scene.close()
 - A sample is an unsigned 64-bit integer at `scene.info.hz`. Use BigInt beyond the safe integer range. Named ratios override individual clocks. Unspecified clocks retain their sample-derived values. Layered requests can supply a palette in validated program order. Host inputs must be resubmitted after changes.
 - A viewport is an integer rectangle in the authored world. Sample output pixel centres with floor rounding. The default is the full rectangle. Output is bounded to 3,440 × 1,440 and any tighter caller limit. For a canvas the backing dimensions determine the output.
 - Layered RGBA8 results without a destination may be overwritten by the next draw. Supply caller-owned memory or copy before retaining. A borrowed buffer cannot be passed back as a destination. GPU results stay on the canvas.
-- JS `nextChange(request)` returns the earliest possible **absolute sample** or null. Pass false as the second argument for visible motion alone. C reports a relative delta with zero for no further deadline. Changing inputs, camera or edition invalidates a deadline. The layered renderer accounts for spans in every pose. Indexed and procedural profiles conservatively assume the next sample may differ.
+- JS `nextChange(request)` returns the earliest possible **absolute sample** or null. Pass false as the second argument for visible motion alone. C reports a relative delta with zero for no further deadline. Changing inputs, camera or edition invalidates a deadline. The layered renderer accounts for spans in every pose. The [PN01 reader](panorama/#viewport-deadlines) includes reflected dependencies. Indexed and trusted shader profiles conservatively assume the next sample may differ.
 - [Media discovery](media/) uses bytes, including older files with identical extensions. The [LFB1 specification](media/LFB1.md) defines exact layer semantics. The [C SDK](native/) accepts decoded LFB1 and LFD1. The [GLES3 adapter](spatial/) is a separate native API. The browser supports indexed QFP, with native-size CPU fallback for sprite packs, and named WebGL2 extensions. The extension descriptor requires the matching trusted renderer and shader. It cannot supply code.
 
 ## Evidence and limits
@@ -80,6 +80,22 @@ The last check needs Playwright, Chromium and the two native builds. It interrup
 - [An independent Python decoder](independent/) reads raw LFB1. Run `node sdk/cross-reader.mjs` to check Blood output and event membership over 384 requests.
 
 For layered content, `renderer.damage(previousSample, nextSample)` returns a conservative rectangle in source pixels or null if no pixel can change. It includes both disappearing and appearing spans. Use it only between default-clock draws on the same retained surface. After changing phases, palette, destination or viewport, redraw the whole view. It excludes event changes.
+
+## Admission and deadline checks
+
+Layered `scene.info.cost` reports [four work bounds](media/LFB1.md#deriving-work-limits-from-validated-bytes).
+Each can also be supplied as an inclusive ceiling in `limits` when opening
+media. The [native API](native/#bound-work-before-creating-a-renderer)
+offers the same policy. The SDK rejects layered wake limits on other
+profiles. Separate byte, output and profile limits still apply.
+
+Run `sh sdk/native/check.sh` to build both native probes and compare
+26,496 deadlines from three fixtures. JavaScript and native queries must
+agree at every tested sample, including event-aware and visual-only
+requests. The independent Python decoder computes each frame and event
+membership regardless of deadlines. Its program tables provide a separate
+count of the four bounds. Run `node sdk/check-deadlines.mjs --inject` to
+force a missed event. This must fail at North Mole sample 288.
 
 ## Sleep through an unchanged view
 

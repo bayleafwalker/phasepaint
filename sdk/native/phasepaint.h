@@ -31,6 +31,13 @@ uint32_t pp_abi_version(void);
 /* Input is uncompressed LFB1 or LFD1. NULL limits select the profile maxima.
    The immutable scene owns a copy. Close after destroying all renderers. */
 pp_result pp_open(const uint8_t *, size_t, const pp_limits *, pp_scene **);
+/* Conservative per draw and per destination deadline bounds. All four
+   fields are counts. Zero is a literal ceiling, NULL means no ceiling. */
+typedef struct {
+    uint64_t max_spans, max_source_writes, max_wake_edges, max_wake_spans;
+} pp_work;
+pp_result pp_describe_work(const pp_scene *, pp_work *);
+pp_result pp_open_bounded(const uint8_t *, size_t, const pp_limits *, const pp_work *, pp_scene **);
 pp_result pp_describe(const pp_scene *, pp_scene_info *);
 pp_result pp_event_name(const pp_scene *, uint32_t index, char name[49]);
 pp_result pp_create_renderer(const pp_scene *, pp_renderer **);

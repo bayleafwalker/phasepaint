@@ -70,3 +70,29 @@ The tests cover malformed commands, limits, independent views, a maximum-time se
 ## Static delivery
 
 Run `node sdk/build.mjs /tmp/paint` and serve that directory over HTTP. Open `fjord.html` to play the 130,530-byte PP01 edition through the shared element. Its browser host caps the backing width at 1,720 pixels. The standalone reader accepts PN01, while the SDK also handles gzip and PP01 discovery. This reader currently runs in JavaScript.
+
+## Viewport deadlines
+
+Call `renderer.nextChange(request)` with the same viewport and output
+dimensions used to draw. It returns an absolute sample or null. Renew the
+request after a camera, resolution or phase change. The JavaScript PN01
+reader builds a dependency list for one destination. It tests sampled
+columns and rows against each shape's entire translation envelope. It
+includes sources above the mirror line and expands the horizontal reach
+by the maximum ripple displacement. Overlays never enter the mirror.
+
+The cached list references at most 2,048 paths and 2,048 paints. Within
+one path segment, each integer coordinate is monotone. Within a half turn
+of a colour ramp, each channel is monotone. A binary search takes at most
+24 iterations per dependency for the largest allowed period. A segment
+end, obscured shape or empty part of a bounding box may wake early.
+A moving ripple affecting a possible reflection conservatively wakes
+every sample. Held inputs suppress their own deadlines.
+
+Run `node sdk/panorama/deadlines.test.mjs` to compare each proposed
+sleep with unconditional draws. A synthetic 96-sample cycle requested
+nine draws on a reflection-only crop and one on an empty crop. Tests
+also cover material changes, missed path knots, resizing, pinned phases,
+a ten-million-sample period and the end of unsigned 64-bit time. These
+are scheduling checks on the portable JavaScript reader. Native PN01
+playback remains open.

@@ -104,3 +104,29 @@ Checksums below use the gzip CRC-32 convention over all 18,432 output bytes. The
 | 5/12, 0/1 | 5de9449d | absent |
 
 At sample 288, viewport `(1,0,16,12)` rendered to 96 × 48 gives `3e76b300` with the event still present. Reproduce these vectors and a two-layer wraparound example with `node sdk/media/lfb1.test.mjs` from the repository root. See the [Blood implementation](../../blood-native/life/program.blood) and [host sampling code](../core.mjs) for comparison.
+
+## Deriving work limits from validated bytes
+
+These four limits apply equally to expanded LFD1. Count all stored poses,
+including ones unreachable by the default clocks. For pose p let R(p) be
+its number of run pairs and W(p) the sum of their exclusive lengths.
+
+| JS field | Native field | Conservative ceiling |
+| --- | --- | --- |
+| maxSpans | max_spans | Sum of each layer's largest R |
+| maxSourceWrites | max_source_writes | Source width × height plus the sum of each layer's largest W |
+| maxWakeEdges | max_wake_edges | Twice the event count plus the pose count of every layer with more than one pose |
+| maxWakeSpans | max_wake_spans | Twice the sum of R over all poses of those moving layers |
+
+The first two bound a single full draw before output transfer. The latter
+two bound candidate edges and run visits when building a destination's
+schedule or scanning a complete cycle of pose edges once. An empty pose
+costs a candidate even when its run count is zero. Each moving run belongs
+to the comparisons on its two sides. There is no need to evaluate the
+least common multiple of the clocks. These counts exclude validation,
+sorting, host allocations, driver costs, transfer and presentation.
+
+North Mole yields 259, 14,615, 130 and 704 respectively. Reed Light
+yields 72, 4,514, 169 and 10,196. Last Ferry yields 1,561, 59,145, 278
+and 14,306. A decoder may use fewer operations. The ceilings describe
+the reference algorithm and do not predict elapsed time.

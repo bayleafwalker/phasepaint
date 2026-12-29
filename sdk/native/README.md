@@ -38,3 +38,26 @@ A 19 × 17 fixture checks partial edge cells, static overlays, malformed ground 
 The static test exercises 16 simultaneous renderer objects, sample and phase equivalence, bounds, cropped scaling, row padding and the proposed sleep intervals against 1,440 consecutive North Mole frames. An additional 6 × 5 North Mole crop at (58, 26) falls inside an animated layer’s bounding box and misses all of its spans. Across all 2,880 samples of the joint cycle the visual deadline stays zero and every pixel stays fixed. The event-aware deadline still finds every entry and exit of `passing-light`. Shifting the crop left by one pixel includes an identical portion of the pole in all six poses. The query now sleeps through that whole cycle too. See the [projection checks](../#sleep-through-an-unchanged-view).
 
 The dynamically linked example runs in 28 fresh processes across North Mole and Reed Light, LFB1 and LFD1, and seven samples through UINT64_MAX. Compare its outputs byte for byte with the Wasm decoder and compare event names. Run `INJECT_PIXEL=1 sdk/native/check.sh` to force a mismatch. Neither software path exercises GPU drawing or QFP.
+
+## Bound work before creating a renderer
+
+Use the [four derived counts](../media/LFB1.md#deriving-work-limits-from-validated-bytes)
+to choose an edition. The original pp_open keeps its ABI. A caller that
+already knows its budget can supply all four ceilings at once.
+
+~~~c
+pp_work limit = { .max_spans = 300, .max_source_writes = 16000,
+                  .max_wake_edges = 150, .max_wake_spans = 1000 };
+pp_scene *scene = NULL;
+pp_result result = pp_open_bounded(bytes, length, NULL, &limit, &scene);
+if (result == PP_OK) {
+    pp_work measured;
+    pp_describe_work(scene, &measured);
+    pp_close(scene);
+}
+~~~
+
+Zero is a real ceiling. NULL omits the work policy. The check runs after
+validating and copying the program, before exposing a scene. A ceiling
+failure returns PP_LIMIT with a null scene. Input byte limits remain
+important. Use pp_describe_work on an already-open scene for discovery.

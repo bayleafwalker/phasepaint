@@ -70,7 +70,9 @@ test('conservative spatial and temporal wakeups',async()=>{
 test('preflight work bounds and narrow target limits',async()=>{
   const {cost}= (await open(input,{life})).info
   console.log('North Mole',cost)
-  for(const key of ['maxSpans','maxSourceWrites']){
+  assert.deepEqual([cost.maxSpans,cost.maxSourceWrites,cost.maxWakeEdges,cost.maxWakeSpans],[259,14615,130,704])
+  for(const key of ['maxSpans','maxSourceWrites','maxWakeEdges','maxWakeSpans']){
+    for(const n of [null,-1,Infinity,1.5])await assert.rejects(open(input,{life,limits:{[key]:n}}),/budget/)
     await assert.rejects(open(input,{life,limits:{[key]:cost[key]-1}}),/budget/)
     await open(input,{life,limits:{[key]:cost[key]}})
   }

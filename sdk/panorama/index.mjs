@@ -202,6 +202,82 @@ function raster(world,plan,pixels,colors){
     }
   }
 }
+// The dependency set is independent of sample. Include the whole path so
+// a shape outside the crop can enter it later. The second pass reads from
+// above the mirror line and can reach sideways by up to 1.5 amplitudes.
+function dependencies(world,v){
+  const paths=[],paints=new Set()
+  let ripple=-1
+  const normal=projection(world,v,[])
+  const mirror=world.mirror&&projection(world,v,world.clocks.map(()=>0),true)
+  const hit=(p,l,t,r,b,reach)=>{
+    if(lower(p.rows,t)===lower(p.rows,b))return false
+    const column=x=>clamp(Math.ceil(((x-v.x)*p.scale-p.half)/p.denominator),v.w)
+    return column(l-reach)<column(r+reach)
+  }
+  function visit(groups,reflected){
+    for(const g of groups){
+      const {path,c}=g
+      let minX=path[0],maxX=minX,minY=path[1],maxY=minY
+      if(c>=0)for(let k=2;k<path.length;k+=2){
+        minX=Math.min(minX,path[k]);maxX=Math.max(maxX,path[k])
+        minY=Math.min(minY,path[k+1]);maxY=Math.max(maxY,path[k+1])
+      }
+      let visible=false
+      for(const {left,top,right,bottom,paint} of g.items){
+        const l=left+minX,t=top+minY,r=right+maxX,b=bottom+maxY
+        const seen=reflected&&mirror&&hit(mirror,l,t,r,b,Math.ceil(1.5*world.mirror[2]))
+        if(seen&&world.mirror[2])ripple=world.mirror[1]
+        if(!seen&&!hit(normal,l,t,r,b,0))continue
+        visible=true
+        const [a,z,,,,clock]=world.paints[paint]
+        if(clock>=0&&a!==z)paints.add(paint)
+      }
+      if(visible&&c>=0&&(minX!==maxX||minY!==maxY))paths.push(g)
+    }
+  }
+  visit(world.layers,true)
+  visit(world.overlay,false)
+  return {paths,paints,ripple}
+}
+// Within a straight segment each rounded coordinate is monotone. Stop at
+// the next knot even if it might hold the same value after rounding.
+function firstStep(end,held){
+  let lo=1,hi=end
+  while(lo<hi){
+    const mid=Math.floor((lo+hi)/2)
+    if(held(mid))lo=mid+1
+    else hi=mid
+  }
+  return lo
+}
+function deadline(world,deps,steps,request,t){
+  const free=c=>c>=0&&world.clocks[c][1]>1&&!Object.hasOwn(request.phases??{},world.clocks[c][0])
+  if(free(deps.ripple))return t+1n
+  let delta=Infinity
+  for(const {path,c,offset} of deps.paths){
+    if(!free(c))continue
+    const n=world.clocks[c][1],count=path.length/2
+    const q=((steps[c]+offset)%n)*count
+    const a=2*Math.floor(q/n),b=(a+2)%path.length
+    const dx=path[b]-path[a],dy=path[b+1]-path[a+1],u=q%n
+    const x=Math.floor(dx*u/n),y=Math.floor(dy*u/n)
+    delta=Math.min(delta,firstStep(Math.ceil((n-u)/count),i=>
+      Math.floor(dx*(u+i*count)/n)===x&&Math.floor(dy*(u+i*count)/n)===y))
+    if(delta===1)return t+1n
+  }
+  for(const paint of deps.paints){
+    const [a,b,,,,c,offset]=world.paints[paint]
+    if(!free(c))continue
+    const n=world.clocks[c][1],u=(steps[c]+offset)%n
+    const end=u*2<n?Math.ceil(n/2):n
+    const color=i=>blend(a,b,Math.floor(255*triangle(i,n)/n))
+    const old=color(u)
+    delta=Math.min(delta,firstStep(end-u,i=>color(u+i)===old))
+    if(delta===1)return t+1n
+  }
+  return delta===Infinity||BigInt(delta)>maxU64-t?null:t+BigInt(delta)
+}
 export function openPanorama(bytes,limits={}){
   const world=parse(bytes,limits)
   const {width,height,title,hz,clocks,cost}=world
@@ -216,14 +292,18 @@ export function openPanorama(bytes,limits={}){
       const ctx=canvas?.getContext('2d',{alpha:false})
       check(!canvas||ctx,'Expected 2D canvas')
       let image,scratch,dead=false
-      function prepare(request){
+      let cached,dependenciesForView
+      function camera(request){
         check(!dead,'Renderer closed')
         check(request.palette===undefined,'Palette changes unsupported')
         const {x=0,y=0,width:vw=width,height:vh=height}=request.viewport??{}
         const w=request.outputWidth??canvas?.width??vw,h=request.outputHeight??canvas?.height??vh
         check(int(x,0,width)&&int(y,0,height)&&int(vw,1,width-x)&&int(vh,1,height-y)&&
           int(w,1,3440)&&int(h,1,1440)&&w*h<=maxPixels&&(!canvas||w===canvas.width&&h===canvas.height),'Invalid viewport or output')
-        const steps=phaseValues(clocks,request),v={x,y,width:vw,height:vh,w,h}
+        return {x,y,width:vw,height:vh,w,h}
+      }
+      function prepare(request){
+        const v=camera(request),{w,h}=v,steps=phaseValues(clocks,request)
         const plan={v,passes:[],writes:w*h,edges:0}
         check(plan.writes<=budget.writes,'PN01 draw budget exceeded')
         const normal=projection(world,v,steps)
@@ -233,12 +313,18 @@ export function openPanorama(bytes,limits={}){
         return {plan,steps}
       }
       return Object.freeze({
-        close(){dead=true;image=scratch=null},
+        close(){dead=true;image=scratch=cached=dependenciesForView=null},
         events(){check(!dead,'Renderer closed');return []},
         nextChange(r={}){
           check(!dead,'Renderer closed')
-          const t=time(r.sample)
-          return t===maxU64||clocks.every(([k])=>Object.hasOwn(r.phases??{},k))?null:t+1n
+          const t=time(r.sample),steps=phaseValues(clocks,r)
+          if(t===maxU64||clocks.every(([k,n])=>n===1||Object.hasOwn(r.phases??{},k)))return null
+          const v=camera(r)
+          if(!cached||Object.keys(v).some(k=>cached[k]!==v[k])){
+            dependenciesForView=dependencies(world,v)
+            cached=v
+          }
+          return deadline(world,dependenciesForView,steps,r,t)
         },
         estimate(r={}){
           const {plan:{writes,edges}}=prepare(r)

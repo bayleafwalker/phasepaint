@@ -2,9 +2,9 @@
 
 ## Shared implementation priorities
 
-1. **Portable bounded playback.** [Blood projection](sdk/#sleep-through-an-unchanged-view) now compares pose coverage at the destination, including reverse clocks and hidden motion. Extend resource discovery to report the work of constructing and querying deadlines. Carry conservative deadlines into spatial dependencies, including reflections whose sources are outside the viewport.
+1. **Portable bounded playback.** [Blood projection](sdk/#sleep-through-an-unchanged-view) now compares pose coverage at the destination, including reverse clocks and hidden motion. The [admission contract](sdk/#admission-and-deadline-checks) now covers four work bounds. [PN01 viewport deadlines](sdk/panorama/#viewport-deadlines) cover off-view reflection sources in JavaScript. Keep the next implementation on portable playback. Bring PN01 evaluation and scheduling into the headless native runtime and verify it against the same requests, budgets and samples.
 2. **Artist-directed editing.** Let an author carry a correction across a revision in which an object moved. Surface authored correspondences, inferred matches and ambiguous candidates separately. Preserve the prior address and edit history. Use the same coordinates and phase identities in the editor and an exported request.
-3. **Independent conformance.** Expand the independent reader corpus with sampled deadlines, changed clock order, visibility and distant seeks. Retain the unconditional pixel and event comparison as the oracle. Make the same requests usable by external hosts without the studio.
+3. **Independent conformance.** The independent reader now checks sampled deadlines and distant seeks. Expand the corpus with changed clock order and visibility. Retain the unconditional pixel and event comparison as the oracle. Make the same requests usable by external hosts without the studio.
 4. **Compiler and transport.** Continue source-independent temporal decomposition, contact tracking and bounded progressive media. Use licensed clips only where a specific compiler behaviour needs a real input.
 
 ## Where the raindrop lands

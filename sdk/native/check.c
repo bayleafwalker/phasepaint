@@ -176,6 +176,20 @@ int main(void) {
     assert(pp_open(data,n,&(pp_limits){n-1,W*H},&s)==PP_LIMIT && !s);
     assert(pp_open(data,n,&(pp_limits){n,W*H-1},&s)==PP_LIMIT && !s);
     assert(pp_open(data,n,&(pp_limits){n,W*H},&s)==PP_OK);
+    pp_work work;
+    assert(pp_describe_work(s,&work)==PP_OK && work.max_spans==259 &&
+           work.max_source_writes==14615 && work.max_wake_edges==130 && work.max_wake_spans==704);
+    assert(pp_describe_work(NULL,&work)==PP_INVALID && pp_describe_work(s,NULL)==PP_INVALID);
+    pp_scene *limited;
+    assert(pp_open_bounded(data,n,NULL,&work,&limited)==PP_OK);
+    pp_close(limited);
+    for(unsigned i=0;i<4;i++){
+        pp_work lower=work;
+        uint64_t *fields[]={&lower.max_spans,&lower.max_source_writes,&lower.max_wake_edges,&lower.max_wake_spans};
+        --*fields[i];
+        limited=s;
+        assert(pp_open_bounded(data,n,NULL,&lower,&limited)==PP_LIMIT && !limited);
+    }
     memset(data,0,sizeof data);
     pp_scene *other;
     assert(pp_open(data,n,NULL,&other)==PP_UNSUPPORTED && !other);

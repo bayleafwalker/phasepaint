@@ -15,6 +15,7 @@ struct pp_scene {
     size_t words;
     uint64_t index[INDEX];
     bounds extents[64];
+    pp_work work;
     uint32_t data[];
 };
 struct pp_renderer {
@@ -30,6 +31,11 @@ struct pp_renderer {
 uint32_t pp_abi_version(void) { return PP_ABI_VERSION; }
 
 pp_result pp_open(const uint8_t *bytes, size_t n, const pp_limits *limits, pp_scene **out) {
+    return pp_open_bounded(bytes,n,limits,NULL,out);
+}
+
+pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
+                          const pp_work *budget,pp_scene **out) {
     if (!out) return PP_INVALID;
     *out = NULL;
     if (!bytes || n < 32 || n % 4) return PP_INVALID;
@@ -48,22 +54,52 @@ pp_result pp_open(const uint8_t *bytes, size_t n, const pp_limits *limits, pp_sc
         free(s);
         return PP_LIMIT;
     }
-    // Index every pose, including poses unreachable on the default schedule.
-    // Blood has already checked that runs are nonempty and stay on one row.
+    // The Blood index has validated each slice. Count even unreachable
+    // poses because a caller may supply any phase independently.
+    pp_work cost={0,pixels,2*s->data[6],0};
     for (uint32_t i=0; i<s->data[5]; ++i) {
         const uint32_t *l=s->data+s->index[i];
         bounds box={PITCH,720,0,0};
-        if (l[2]>1) for (uint32_t j=l[3]; j<l[3+l[2]]; j+=2) {
-            uint32_t start=s->data[j], x=start%PITCH, y=start/PITCH;
-            uint32_t end=x+(s->data[j+1]-start);
-            if (x<box.left) box.left=x;
-            if (y<box.top) box.top=y;
-            if (end>box.right) box.right=end;
-            if (y>=box.bottom) box.bottom=y+1;
+        uint32_t poses=l[2], spans=0, writes=0;
+        if (poses>1) {
+            cost.max_wake_edges+=poses;
+            // Each pair of words is one run inspected on both sides.
+            cost.max_wake_spans+=l[3+poses]-l[3];
         }
+        for(uint32_t p=0;p<poses;p++){
+            uint32_t count=0, runs=(l[4+p]-l[3+p])/2;
+            if(runs>spans)spans=runs;
+            for(uint32_t j=l[3+p];j<l[4+p];j+=2){
+                uint32_t start=s->data[j], length=s->data[j+1]-start;
+                count+=length;
+                if(poses==1)continue;
+                uint32_t x=start%PITCH,y=start/PITCH;
+                if(x<box.left)box.left=x;
+                if(y<box.top)box.top=y;
+                if(x+length>box.right)box.right=x+length;
+                if(y>=box.bottom)box.bottom=y+1;
+            }
+            if(count>writes)writes=count;
+        }
+        cost.max_spans+=spans;
+        cost.max_source_writes+=writes;
         s->extents[i]=box;
     }
+    if(budget && (cost.max_spans>budget->max_spans ||
+        cost.max_source_writes>budget->max_source_writes ||
+        cost.max_wake_edges>budget->max_wake_edges ||
+        cost.max_wake_spans>budget->max_wake_spans)){
+        free(s);
+        return PP_LIMIT;
+    }
+    s->work=cost;
     *out = s;
+    return PP_OK;
+}
+
+pp_result pp_describe_work(const pp_scene *s,pp_work *out){
+    if(!s||!out)return PP_INVALID;
+    *out=s->work;
     return PP_OK;
 }
 
