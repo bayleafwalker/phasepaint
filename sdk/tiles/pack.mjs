@@ -1,3 +1,4 @@
+import {manifest} from './edition.mjs'
 import {readFileSync as file,writeFileSync as write} from 'node:fs'
 import {join} from 'node:path'
 import {spawnSync} from 'node:child_process'
@@ -38,3 +39,9 @@ for(let i=0;i<9;i++){
   console.log(i,pp.length)
 }
 console.log(changes)
+
+const directory=manifest(
+  Array.from({length:9},(_,i)=>file(join(work,i+'.lfb'))),
+  Array.from({length:9},(_,i)=>file(join(site,i+'.pp'))),
+  trail?file(join(work,'ground.rgba')):null,trail?file(join(site,'ground.png')):null)
+for(const dir of [site,work])write(join(dir,'edition.pt'),directory)

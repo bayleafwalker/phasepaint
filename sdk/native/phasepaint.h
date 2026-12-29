@@ -30,6 +30,9 @@ pp_result pp_open(const uint8_t *, size_t, const pp_limits *, pp_scene **);
 pp_result pp_describe(const pp_scene *, pp_scene_info *);
 pp_result pp_event_name(const pp_scene *, uint32_t index, char name[49]);
 pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
+/* Copies opaque source-sized RGBA rows. NULL restores the flat background.
+   Invalid input leaves the previous ground intact. */
+pp_result pp_set_ground(pp_renderer *, const pp_target *);
 /* Per-renderer calls must be serialized. A nonempty phase array replaces
    all clocks with canonical fractions. Surface and event bits are caller-owned. */
 pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits);

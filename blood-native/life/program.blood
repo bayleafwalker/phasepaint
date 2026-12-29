@@ -119,8 +119,12 @@ priv fn life_choose(data: [u32], mut table: [u64], time: u64, inputs: [u32], seq
 priv fn life_paint(mut source: [u32], data: [u32], table: [u64], pitch: u64) {
     let w = data[1].to_u64()
     let h = data[2].to_u64()
-    let layers = data[5].to_u64()
     for y in 0..h { for x in 0..w { source[y*pitch+x] = data[7] } }
+    life_strokes(mut source,data,table,pitch)
+}
+
+priv fn life_strokes(mut source: [u32], data: [u32], table: [u64], pitch: u64) {
+    let layers = data[5].to_u64()
     for layer in 0..layers {
         let at = table[layer]
         let slot = at+3+table[64+layer]

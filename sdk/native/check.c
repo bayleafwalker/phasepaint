@@ -4,7 +4,39 @@
 #include <string.h>
 
 enum { W = 96, H = 48, SIZE = W*H*4 };
+static void check_ground(void) {
+    const uint32_t ink=0xff030201, base=0xff112233;
+    uint32_t data[]={0x3142464c,3,1,60,1,1,0,ink,2,1,0,ink,0,2,17,19,21,0,1,2,3};
+    uint32_t pixels[]={base,base,base,0}, result[4]={0};
+    pp_target src={(uint8_t*)pixels,12,16}, dst={(uint8_t*)result,12,16};
+    pp_scene *scene;
+    pp_renderer *r,*other;
+    assert(pp_open((uint8_t*)data,sizeof data,NULL,&scene)==PP_OK);
+    assert(pp_create_renderer(scene,&r)==PP_OK);
+    assert(pp_create_renderer(scene,&other)==PP_OK);
+    assert(pp_set_ground(r,&src)==PP_OK);
+    pixels[0]=0;
+    assert(pp_set_ground(r,&src)==PP_INVALID);
+    src.capacity=11;
+    assert(pp_set_ground(r,&src)==PP_INVALID);
+    pp_request q={UINT64_MAX,{0,0,3,1},3,1,NULL,0};
+    assert(pp_render(r,&q,&dst,NULL)==PP_OK);
+    assert(result[0]==base && result[1]==base && result[2]==ink && !result[3]);
+    pp_phase zero={0,1};
+    q.phases=&zero;
+    q.phase_count=1;
+    assert(pp_render(r,&q,&dst,NULL)==PP_OK);
+    assert(result[0]==ink && result[1]==base && result[2]==base);
+    assert(pp_render(other,&q,&dst,NULL)==PP_OK && result[1]==ink);
+    assert(pp_set_ground(r,NULL)==PP_OK);
+    assert(pp_render(r,&q,&dst,NULL)==PP_OK && result[1]==ink);
+    pp_destroy_renderer(other);
+    pp_destroy_renderer(r);
+    pp_close(scene);
+}
+
 int main(void) {
+    check_ground();
     unsigned char data[65536], frame[SIZE], next[SIZE], crop[70];
     size_t n = fread(data,1,sizeof data,stdin);
     assert(n>32 && n<sizeof data && !ferror(stdin));

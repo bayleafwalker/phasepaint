@@ -19,6 +19,7 @@ struct pp_scene {
 struct pp_renderer {
     const pp_scene *scene;
     uint64_t index[INDEX];
+    uint32_t *ground;
     uint32_t frame[];
 };
 
@@ -88,8 +89,27 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     pp_renderer *r = malloc(sizeof *r + s->data[1]*s->data[2]*4);
     if (!r) return PP_NOMEM;
     r->scene = s;
+    r->ground = NULL;
     memcpy(r->index,s->index,sizeof r->index);
     *out = r;
+    return PP_OK;
+}
+
+pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
+    if (!r) return PP_INVALID;
+    if (!src) {
+        free(r->ground);
+        r->ground=NULL;
+        return PP_OK;
+    }
+    const size_t row=4*r->scene->data[1], h=r->scene->data[2];
+    if (!src->rgba || src->stride<row || src->capacity<row ||
+        h-1>(src->capacity-row)/src->stride) return PP_INVALID;
+    for(size_t y=0;y<h;y++)
+        for(size_t i=3;i<row;i+=4) if(src->rgba[y*src->stride+i]!=255) return PP_INVALID;
+    if(!r->ground) r->ground=malloc(row*h);
+    if(!r->ground) return PP_NOMEM;
+    for(size_t y=0;y<h;y++) memcpy((uint8_t*)r->ground+y*row,src->rgba+y*src->stride,row);
     return PP_OK;
 }
 
@@ -120,10 +140,12 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
             pairs[2*i+1] = q->phases[i].denominator;
         }
         size_t count = 2*q->phase_count;
-        if (!program_draw_phases(d,s->words,r->index,INDEX,r->frame,n,pairs,count) ||
+        if (!(r->ground ? program_over(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,0,pairs,count) :
+              program_draw_phases(d,s->words,r->index,INDEX,r->frame,n,pairs,count)) ||
             !program_events_phases(d,s->words,pairs,count,&events,1)) return PP_INTERNAL;
     } else {
-        if (!program_draw(d,s->words,r->index,INDEX,r->frame,n,q->sample)) return PP_INTERNAL;
+        if (!(r->ground ? program_over(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,q->sample,d,0) :
+              program_draw(d,s->words,r->index,INDEX,r->frame,n,q->sample))) return PP_INTERNAL;
         events = program_events(d,s->words,q->sample);
         if (blood_last_trap_code()) return PP_INTERNAL;
     }
@@ -138,7 +160,7 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
     return PP_OK;
 }
 
-void pp_destroy_renderer(pp_renderer *r) { free(r); }
+void pp_destroy_renderer(pp_renderer *r) { if(r) free(r->ground); free(r); }
 void pp_close(pp_scene *s) { free(s); }
 
 // A boundary with fractional residue b/d first includes ceil(b * modulus / d).

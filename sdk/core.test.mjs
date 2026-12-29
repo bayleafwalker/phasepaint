@@ -84,3 +84,21 @@ test('damage covers erased and newly painted spans on arbitrary seeks',async()=>
     prev=sample
   }
 })
+test('retained opaque background survives arbitrary seeks and ink collisions',async()=>{
+  const ink=0xff030201, base=0xff112233
+  // Background and ink deliberately have exactly the same RGB.
+  const sceneBytes=new Uint8Array(new Uint32Array([0x3142464c,3,1,60,1,1,0,ink,
+    2,1,0,ink,0,2,17,19,21,0,1,2,3]).buffer)
+  const ground=new Uint8Array(new Uint32Array([base,base,base]).buffer)
+  const scene=await open(sceneBytes,{life,ground})
+  ground.fill(0)
+  const r=await scene.createRenderer()
+  const check=(r,q,expected)=>assert.deepEqual([...new Uint32Array(r.draw(q).buffer)],expected)
+  check(r,{},[ink,base,base])
+  check(r,{sample:2n**64n-1n},[base,base,ink])
+  check(r,{phases:{'clock-0':[0,1]}},[ink,base,base])
+  check(await scene.createRenderer(),{},[ink,base,base])
+  check(await (await open(sceneBytes,{life})).createRenderer(),{},[ink,ink,ink])
+  await assert.rejects(open(sceneBytes,{life,ground}),/opaque/)
+  await assert.rejects(open(sceneBytes,{life,ground:ground.slice(4)}),/size/)
+})

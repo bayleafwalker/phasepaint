@@ -1,6 +1,6 @@
 // The network boundary. Only the host chooses media URLs and executable resources.
 import {open} from './core.mjs'
-async function get(url,signal,max=36*1024*1024){
+export async function get(url,signal,max=36*1024*1024){
   const res=await fetch(url,{signal})
   if(!res.ok)throw Error('Asset request failed '+res.status)
   const parts=[]

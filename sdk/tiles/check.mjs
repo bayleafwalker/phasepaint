@@ -17,14 +17,20 @@ try{
   const errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
   const origin='https://fire.test'
-  let offline=false,requests=0
+  let offline=false,requests=0,mixed=true
   await page.route('**/*',route=>{
     const url=new URL(route.request().url())
     requests++
     if(offline||url.origin!==origin)return route.abort()
+    if(mixed&&url.pathname==="/0.pp")return route.fulfill({path:join(dir,"site","1.pp")})
     return route.fulfill({path:join(dir,'site',url.pathname.slice(1)||'index.html')})
   })
   await page.goto(origin)
+  await page.waitForFunction(()=>!document.querySelector("p").textContent.startsWith("Opening"))
+  assert.match(await page.locator("p").textContent(),/Mixed print at plate 0/)
+  assert(await page.locator("#play").isDisabled())
+  mixed=false
+  await page.reload()
   await page.waitForFunction(()=>!document.querySelector('p').textContent.startsWith('Opening'))
   assert.equal(await page.locator('p').textContent(),'')
   const before=requests
