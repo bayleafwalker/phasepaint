@@ -77,6 +77,10 @@ pp_result spt_clocked_event_name(const spt_clocked *p, uint32_t index, char name
     return p ? pp_event_name(p->control,index,name) : PP_INVALID;
 }
 
+pp_result spt_clocked_ground(spt_clocked *plate,const pp_target *src) {
+    return plate ? spt_set_ground(plate->body,src) : PP_INVALID;
+}
+
 pp_result spt_clocked_draw(spt_clocked *p, const pp_request *q, const pp_target *target,
                           spt_observation *out) {
     if (!p || !out) return PP_INVALID;

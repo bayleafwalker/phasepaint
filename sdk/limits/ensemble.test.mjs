@@ -188,3 +188,17 @@ test('auto downgrades the pose cache when the host lowers its scratch limit',asy
   assert.throws(()=>s.renderer(life,{maxScratchBytes:7}),/scratch/)
   assert.throws(()=>s.renderer(life,{strategy:'cached',maxScratchBytes:23}),/scratch/)
 })
+
+test('each sparse view retains its opaque ground through page changes and reveals',async()=>{
+  for(const strategy of ['selected','cached','paged']){
+    const s=ensemble([top],{pageKeys:1})
+    const ground=new Uint8Array([9,0,0,255,8,0,0,255,7,0,0,255])
+    const r=s.renderer(life,{strategy,ground})
+    ground.fill(0)
+    for(const [sample,expected] of [[2,[9,2,2]],[3,[9,2,2]],[4,[9,8,7]],[0,[9,8,7]],[2,[9,2,2]]])
+      assert.deepEqual([...await r.draw(sample)].filter((_,i)=>!(i%4)),expected)
+    r.close()
+    assert.throws(()=>s.renderer(life,{strategy,ground}),/ground/)
+    assert.throws(()=>s.renderer(life,{strategy,ground:ground.slice(1)}),/ground/)
+  }
+})

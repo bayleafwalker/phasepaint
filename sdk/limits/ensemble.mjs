@@ -67,7 +67,13 @@ export function ensemble(inputs,options={}){
   }
   const cachedBytes=tracks.reduce((sum,t)=>sum+t.maxRuns,0)
   const selectedBytes=Math.max(...tracks.map(t=>t.maxRuns))
-  function renderer(life,{strategy='auto',maxScratchBytes=32*MiB}={}){
+  function renderer(life,{strategy='auto',maxScratchBytes=32*MiB,ground}={}){
+    if(ground!==undefined){
+      check((ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)&&
+        ground.byteLength===width*height*4,'ground size')
+      ground=new Uint8Array(ground)
+      for(let i=3;i<ground.length;i+=4)check(ground[i]===255,'opaque ground')
+    }
     check(Number.isSafeInteger(maxScratchBytes)&&maxScratchBytes>=0&&maxScratchBytes<=32*MiB,'scratch limit')
     if(strategy==='auto')strategy=cachedBytes<=maxScratchBytes?'cached':'selected'
     if(strategy==='cached')check(cachedBytes<=maxScratchBytes,'cache exceeds scratch limit')
@@ -99,7 +105,7 @@ export function ensemble(inputs,options={}){
               resident+=bytes-held;held=bytes
               if(!active){
                 try{
-                  active=await selected(life,tracks,background,strategy==='cached')
+                  active=await selected(life,tracks,background,strategy==='cached',ground)
                   if(closed)throw Error('closed')
                   stats.opens++
                   stats.scratchBytes=active.scratchBytes
@@ -114,7 +120,7 @@ export function ensemble(inputs,options={}){
             try{
               program=compile(pages)
               stats.opens++;stats.copiedBytes+=program.length
-              const scene=await open(program,{life})
+              const scene=await open(program,{life,ground})
               try{active=await scene.createRenderer()}finally{scene.close()}
               if(closed)throw Error('closed')
             }catch(e){release();throw e}
@@ -133,7 +139,7 @@ export function ensemble(inputs,options={}){
           return result
         }finally{busy=false}
       },
-      close(){closed=true;if(!busy)release()}
+      close(){closed=true;ground=undefined;if(!busy)release()}
     }
   }
   return Object.freeze({renderer,cachedBytes,selectedBytes,inspect:resolve,get residentBytes(){return resident},

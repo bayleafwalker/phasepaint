@@ -127,7 +127,7 @@ struct spt_set {
     uint32_t id[64],period[64],pages[64];
     spt_track *tracks[64];
     spt_event windows[64];
-    uint32_t *frame;
+    uint32_t *frame,*ground;
     pp_scene *scene;
     pp_renderer *renderer;
 };
@@ -135,6 +135,7 @@ struct spt_set {
 void spt_set_close(spt_set *s) {
     if (!s) return;
     free(s->frame);
+    free(s->ground);
     pp_destroy_renderer(s->renderer);
     pp_close(s->scene);
     for(uint32_t i=0;i<s->count;i++) spt_close(s->tracks[i]);
@@ -211,6 +212,19 @@ static void wake(spt_observation *o,uint64_t sample,uint64_t delta,uint64_t laye
     if(when==o->next){o->layers|=layer;o->edges|=edge;}
 }
 
+pp_result spt_set_ground(spt_set *s,const pp_target *src) {
+    if(!s)return PP_INVALID;
+    const spt_info *info=&s->tracks[0]->info;
+    pp_result rc=pp_copy_ground(&s->ground,info->width,info->height,src);
+    if(rc==PP_OK){
+        pp_destroy_renderer(s->renderer);
+        s->renderer=NULL;
+        pp_close(s->scene);
+        s->scene=NULL;
+    }
+    return rc;
+}
+
 static pp_result compose(spt_set *s,const uint32_t *page,size_t bytes) {
     pp_destroy_renderer(s->renderer);s->renderer=NULL;
     pp_close(s->scene);s->scene=NULL;
@@ -230,6 +244,11 @@ static pp_result compose(spt_set *s,const uint32_t *page,size_t bytes) {
     free(dst);
     if(rc!=PP_OK) return rc;
     rc=pp_create_renderer(s->scene,&s->renderer);
+    if(rc==PP_OK && s->ground){
+        pp_target base={(uint8_t*)s->ground,(size_t)src[1]*src[2]*4,src[1]*4};
+        rc=pp_set_ground(s->renderer,&base);
+        if(rc!=PP_OK){pp_destroy_renderer(s->renderer);s->renderer=NULL;}
+    }
     if(rc==PP_OK) memcpy(s->pages,page,s->count*sizeof *page);
     return rc;
 }
@@ -274,11 +293,12 @@ static pp_result evaluate(spt_set *s,const pp_request *q,const pp_target *target
             s->frame=malloc(width*height*4);
             if(!s->frame)return PP_NOMEM;
         }
+        if(s->ground)memcpy(s->frame,s->ground,width*height*4);
         for(uint32_t i=0;i<s->count;i++){
             const spt_track *t=s->tracks[i];
             uint32_t key=t->offsets[page[i]]+slots[i].numerator;
             uint32_t a=start(t,key),b=start(t,key+1);
-            if(pp_ink(s->frame,width*height,width,i?0:t->data[4],t->data[5],t->data+a,b-a)!=PP_OK)
+            if(pp_ink(s->frame,width*height,width,(i||s->ground)?0:t->data[4],t->data[5],t->data+a,b-a)!=PP_OK)
                 return PP_INTERNAL;
         }
         pp_transfer(s->frame,width,q,target);

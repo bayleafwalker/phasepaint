@@ -1,6 +1,6 @@
 // Fixed scratch per renderer. The host can copy just the selected run pairs
 // or keep a slot per ink and reuse a pose until its identity changes.
-export async function selected(life,tracks,background,cache){
+export async function selected(life,tracks,background,cache,ground){
   const {instance}=await WebAssembly.instantiate(life)
   const e=instance.exports
   e.__wasm_call_ctors?.()
@@ -25,6 +25,7 @@ export async function selected(life,tracks,background,cache){
     draw(slots,target,stats){
       if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
         target.buffer===borrowed.buffer||target.byteLength<area*4))throw RangeError('Expected caller-owned RGBA8 output')
+      if(ground)rgba.set(ground)
       for(let i=0;i<tracks.length;i++){
         const key=slots[i].index
         if(!cache||indices[i]!==key){
@@ -32,7 +33,7 @@ export async function selected(life,tracks,background,cache){
           indices[i]=key
           stats.copiedBytes+=lengths[i]
         }else stats.hits++
-        if(!e.program_ink(pixels,area,width,i?0:background,tracks[i].ink,scratch+offsets[i],lengths[i]/4))
+        if(!e.program_ink(pixels,area,width,(i||ground)?0:background,tracks[i].ink,scratch+offsets[i],lengths[i]/4))
           throw Error('Invalid selected layer')
       }
       const dst=target??borrowed

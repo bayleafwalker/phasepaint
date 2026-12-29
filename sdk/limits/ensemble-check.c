@@ -69,5 +69,25 @@ int main(void){
         }
     }
     spt_set_close(s);
+    uint32_t turn=6;
+    assert(spt_set_open(in+1,1,&turn,1,NULL,0,&policy,&s)==PP_OK);
+    uint32_t backdrop[4]={0xffaabbcc,0xff556677,0xff010203,0};
+    pp_target base={(uint8_t*)backdrop,sizeof backdrop,16};
+    q.sample=0;q.phases=NULL;q.phase_count=0;
+    assert(spt_set_ground(s,&base)==PP_OK);
+    backdrop[2]=0;
+    assert(spt_set_ground(s,&base)==PP_INVALID);
+    // Find a sample where one pixel is uncovered.
+    int seen=0;
+    for(q.sample=0;q.sample<42;q.sample++){
+        uint32_t ref[4]={0};
+        pp_target other={(uint8_t*)ref,sizeof ref,16};
+        assert(spt_set_draw(s,&q,&dst,&o)==PP_OK);
+        assert(spt_set_draw_paged(s,&q,&other,&o)==PP_OK);
+        assert(!memcmp(ref,pixels,sizeof ref));
+        if(pixels[2]==0xff010203)seen++;
+    }
+    assert(seen==28 && spt_set_ground(s,NULL)==PP_OK);
+    spt_set_close(s);
     return 0;
 }

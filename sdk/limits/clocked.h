@@ -15,6 +15,8 @@ pp_result spt_clocked_describe(const spt_clocked *, pp_scene_info *);
 pp_result spt_clocked_event_name(const spt_clocked *, uint32_t, char name[49]);
 /* Partial phases follow pp_control. Observation uses original LFB1
    event bits and clock deadlines. Resident bytes cover selected pages. */
+/* Snapshot opaque RGBA in source dimensions. NULL restores the flat background. */
+pp_result spt_clocked_ground(spt_clocked *,const pp_target *);
 pp_result spt_clocked_draw(spt_clocked *, const pp_request *, const pp_target *, spt_observation *);
 void spt_clocked_close(spt_clocked *);
 #ifdef __cplusplus

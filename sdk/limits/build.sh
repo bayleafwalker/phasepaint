@@ -13,7 +13,7 @@ cc=${CC:-clang}
 "$cc" -nostdlib -r -o out/combined.o out/schedule.o out/clocked.o out/libsparse.a
 objcopy --wildcard --keep-global-symbol='spt_clocked_*' --keep-global-symbol=spt_defaults --keep-global-symbol=spt_open --keep-global-symbol=spt_describe \
     --keep-global-symbol=spt_seek --keep-global-symbol=spt_render --keep-global-symbol=spt_close \
-    --keep-global-symbol=spt_group_open --keep-global-symbol=spt_set_open --keep-global-symbol=spt_set_draw --keep-global-symbol=spt_set_draw_paged --keep-global-symbol=spt_set_close \
+    --keep-global-symbol=spt_group_open --keep-global-symbol=spt_set_ground --keep-global-symbol=spt_set_open --keep-global-symbol=spt_set_draw --keep-global-symbol=spt_set_draw_paged --keep-global-symbol=spt_set_close \
     out/combined.o out/spt.o
 ar rcs out/libspt.a out/spt.o
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native sample.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/sample
@@ -24,3 +24,4 @@ out/ensemble-check > /dev/null
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native group-sample.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/group-sample
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native clocked-check.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/clocked-check
 out/clocked-check
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native uhd.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/uhd

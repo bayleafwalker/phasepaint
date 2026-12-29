@@ -158,3 +158,28 @@ Run `node sdk/limits/clocked-plates.mjs "$forest"/?.lfb "$fire"/?.lfb` after the
 | The Cobalt Hour | 72,752,292 | 86,164 | 72,921,320 |
 
 The extra bytes preserve access to every authored pose. The deployment still uses compressed plates. The separate tests cover named events on North Mole, a wrapping window on a clock with no painted layer, held and skipped poses, static scenes, 32-bit denominators and all 64 membership bits.
+
+### A whole print on one clock
+
+The direct and paged readers can retain an opaque RGBA ground. Pass a full tile in `renderer({ground})` on a clocked plate or `renderer(life,{ground})` on an ensemble. Native `spt_set_ground` and `spt_clocked_ground` snapshot a strided source and accept NULL to restore the uniform background. A malformed replacement leaves the old ground intact. Include four bytes per source pixel per view for this storage, in addition to run scratch. The paged comparison path keeps an extra copy in its renderer.
+
+Build with `sh sdk/limits/build.sh`, then run `node sdk/limits/uhd.mjs "$print" "$scratch"`. The first directory contains the PT01 manifest, nine LFB1 sources, any retained RGBA ground and a site subdirectory with compressed plates. The second holds temporary control and group files during comparison.
+
+All five paths produced matching SHA-256 digests of complete 3840 × 2160 RGBA frames on 24 requests per print per run. Each path holds all nine views at once. The native paths write into a strided destination. The Node paths include row assembly from nine tile buffers. Wall times exclude parsing, disk, digest and presentation. First use includes lazy allocation. The route mixes adjacent frames, page boundaries, reverse seeks and the u64 maximum. The figures below are medians of three runs. Late counts are draws longer than 16.67 ms on this route. They cannot establish dropped display frames.
+
+| Print | Path | Median ms | p95 ms | Late / 24 | Native peak KiB |
+|---|---|---:|---:|---:|---:|
+| Rain | Native source | 4.98 | 6.66 | 0 | 190396 |
+| Rain | Native clocked | 5.22 | 7.02 | 0 | 185252 |
+| Rain | Wasm source | 9.18 | 11.69 | 1 | |
+| Rain | Wasm selected | 7.35 | 10.34 | 1 | |
+| Rain | Wasm cached | 7.16 | 9.52 | 1 | |
+| Fire | Native source | 9.98 | 24.19 | 2 | 149484 |
+| Fire | Native clocked | 8.76 | 11.84 | 1 | 145084 |
+| Fire | Wasm source | 15.42 | 20.17 | 7 | |
+| Fire | Wasm selected | 13.29 | 17.94 | 2 | |
+| Fire | Wasm cached | 12.31 | 16.20 | 1 | |
+
+Native peak uses Linux VmHWM for each fresh child. The parent stages assets and checks the output separately. On fire, cached slots cut copies from 71,843,848 to 11,075,288 bytes while increasing run scratch from 655,952 to 3,198,152 bytes. The earlier central tile test compared two sparse strategies. Against the actual deployed source path, native rain gained no time.
+
+Keep delta coding for delivery. Gzip of the raw control and sparse arrays took 38,655,895 bytes for rain and 35,424,216 for fire. Existing PP01 tiles with LFD1 payloads take 9,412,801 and 11,865,783 bytes. Both rain variants also require 7,056,155 bytes of PNG. All totals exclude the host and shared player. The next comparison should use the existing transport to supply selected runs without storing a second complete scene.
