@@ -1,3 +1,5 @@
+import {anchors} from './anchors.mjs'
+import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync,mkdtempSync,openSync,closeSync,rmSync,statSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -31,6 +33,7 @@ function read(path){
   if(statSync(path).size>1048576)throw Error('Source exceeds 1 MiB')
   return JSON.parse(readFileSync(path,'utf8'))
 }
+const shapes=new Map()
 async function compile(input,groups){
   const {scene,drivers}=input
   prepare(scene)
@@ -45,14 +48,17 @@ async function compile(input,groups){
   assert.equal(program.layers.length,scene.layers.length)
   const ratios=drivers.map(()=>[0,1])
   assert.deepEqual(program.drawPhases(ratios),renderValidated(scene,Object.fromEntries(drivers.map(({id},i)=>[id,ratios[i]]))))
-  return {pack:pack.toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
+  return {anchors:anchors(program,shapes),pack:pack.toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
 }
 try{
   const inputs=old?[read(old),read(next)]:example()
   const groups=correspondences(...inputs.map(i=>i.scene))
   const editions=[]
   for(const [i,input] of inputs.entries())editions.push(await compile(input,groups[i]))
-  const data=JSON.stringify({editions,example:!old,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
+  const {scene,drivers:revised}=inputs[1]
+  const source={scene,drivers:revised}
+  const sourceHash=createHash('sha256').update(JSON.stringify(source)).digest('hex')
+  const data=JSON.stringify({editions,example:!old,sourceHash,source:old?null:source,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
   const html=local('editions.html').toString()
     .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs'),local('retime.mjs')].join('\n'))
     .replace('/*DATA*/',()=>data)

@@ -1,6 +1,7 @@
+import {glasswater,drivers} from '../../experiments/living/crossing/glasswater.mjs'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
-import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
+import {openSync,closeSync,mkdirSync,mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
@@ -73,6 +74,23 @@ try{
   await tab.waitForFunction(()=>document.querySelector('#impacts').textContent.includes('lamp · 0 → 96'))
   assert.match(await el('adjustment').innerText(),/Sample 984/)
   const repaired=await download('adjustPack')
+  const edited=await download('adjustSource')
+  const source=JSON.parse(edited)
+  assert.deepEqual(source.drivers.find(d=>d.id==='flight').offset,[25,54])
+  assert.match(await el('runs').innerText(),/4 visits · 24 to 24 consecutive/)
+  assert.match(await el('events').innerText(),/No event timing changes/)
+  const path=join(temp,'adjusted.json')
+  writeFileSync(path,edited)
+  const fd=openSync(path,'r')
+  try{
+    const pack=execFileSync(process.env.PLAYER,['--compile','144'],{stdio:[fd,'pipe','pipe']})
+    assert.deepEqual(gunzipSync(pack),gunzipSync(repaired))
+  }finally{closeSync(fd)}
+  await adjustments.last().click()
+  await tab.waitForFunction(()=>document.querySelector('#events').textContent.includes('lantern-pause'))
+  assert.match(await el('events').innerText(),/216 of 1296 samples · first 336/)
+  assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+
   const original=await download('old'),revised=await download('save'),pack=await download('pack')
   const view=JSON.parse(revised)
   assert.deepEqual(view.turns,JSON.parse(original).turns.reverse())
@@ -99,7 +117,6 @@ try{
   for(let t=0;t<5184;t++)if(pair(fixed.stackAtPhases([[t,192],[t+600,1296],[t,1296]],80,43))===pair(mask))hits++
   assert.equal(hits,96)
   const sub=join(temp,'patched')
-  const {mkdirSync}=await import('node:fs')
   mkdirSync(sub)
   writeFileSync(join(sub,'demo.qfp.gz'),repaired)
   const input=Buffer.alloc(8)
@@ -107,6 +124,48 @@ try{
   const crop=execFileSync(process.env.PLAYER,['--sample-stream','demo','1','0','0',String(fixed.width),String(fixed.height)],
     {input,env:{...process.env,PP_PACK_DIR:sub,PP_EVENT_LOG:''}})
   assert.deepEqual(crop,Buffer.from(fixed.draw(984)))
+  // A custom review carries a digest instead of embedding the original author file.
+  source.drivers.find(d=>d.id==='flight').offset=[1,4]
+  const custom=join(temp,'review.html'),inputFile=join(temp,'revision.json')
+  writeFileSync(inputFile,JSON.stringify(source))
+  const earlier=join(temp,'earlier.json')
+  writeFileSync(earlier,JSON.stringify({scene:glasswater(),drivers}))
+  run('editions.mjs',custom,earlier,inputFile)
+  assert(!readFileSync(custom,'utf8').includes('"coverage":'))
+  await tab.goto(pathToFileURL(custom).href)
+  await tab.waitForFunction(()=>document.querySelector('#message').textContent.startsWith('Ready'))
+  await el('inspect').click()
+  assert.match(await el('initialDifference').innerText(),/pixels differ at zero phase/)
+  assert(JSON.parse(await download('old')).turns.every(([n,d,pin])=>n===0&&d===1&&!pin))
+  await el('file').setInputFiles({name:'pick.json',mimeType:'application/json',buffer:original})
+  await el('duration').check()
+  await adjustments.first().click()
+  await el('adjustSource').waitFor({state:'visible'})
+  await el('sourceFile').setInputFiles(path)
+  await tab.waitForFunction(()=>document.querySelector('#notice').textContent.includes('exact revised'))
+  const awaited=tab.waitForEvent('download')
+  await el('sourceFile').setInputFiles(inputFile)
+  assert.deepEqual(readFileSync(await (await awaited).path()),edited)
+  source.scene.layers.find(l=>l.id==='lamp').rect[0]+=6
+  const moved=join(temp,'moved.html')
+  writeFileSync(inputFile,JSON.stringify(source))
+  run('editions.mjs',moved,earlier,inputFile)
+  await tab.goto(pathToFileURL(moved).href)
+  await tab.waitForFunction(()=>document.querySelector('#message').textContent.startsWith('Ready'))
+  await el('file').setInputFiles({name:'pick.json',mimeType:'application/json',buffer:original})
+  await el('track').selectOption({label:'lamp → lamp'})
+  assert.match(await el('tracking').innerText(),/identical translated shape .*86, 43/)
+  assert.match(await el('newStack').innerText(),/lamp/)
+  assert.equal(JSON.parse(await download('save')).x,86)
+  await el('visit').click()
+  assert.match(await el('difference').innerText(),/Sample 324/)
+  await el('after').click({position:{x:1,y:1}})
+  assert.match(await el('tracking').innerText(),/Author placed/)
+  assert.equal(JSON.parse(await download('save')).x,0)
+  assert.match(await el('difference').innerText(),/of 81 pixels/)
+  await el('track').selectOption('')
+  assert.equal(JSON.parse(await download('save')).x,80)
+  assert.deepEqual(await download('old'),original)
   const inspector=join(temp,'inspector.html')
   run('build.mjs',inspector)
   await tab.goto(pathToFileURL(inspector).href)
@@ -117,5 +176,5 @@ try{
   await tab.waitForFunction(()=>document.querySelector('#position').textContent.includes('43'))
   assert.equal(await tab.locator('#clocks input[type=checkbox]').last().isChecked(),true)
   assert.deepEqual(errors,[])
-  console.log('Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, offline save and reload passed')
+  console.log('Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, adjusted source recompilation, changed events, offline save and reload passed')
 }finally{await browser.close();rmSync(temp,{recursive:true,force:true})}

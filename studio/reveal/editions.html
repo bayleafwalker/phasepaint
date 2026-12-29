@@ -22,7 +22,8 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 </style>
 <h1>Carry a crossing forward</h1>
 <p>Open a saved view from the earlier painting. The earlier painting stays unchanged. Review the clock assignments before saving a separate view for the revision.</p>
-<nav><button id="open">Open earlier view</button><input id="file" type="file" hidden accept=".json"><button id="example" hidden>Try the gate</button></nav>
+<nav><button id="inspect" disabled>Compare at zero phase</button><button id="open">Open earlier view</button><input id="file" type="file" hidden accept=".json"><button id="example" hidden>Try the gate</button></nav>
+<output id="initialDifference"></output>
 <output role="status" id="message">Opening both paintings…</output>
 <main hidden>
 <section>
@@ -30,6 +31,9 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 <article><h2>Revision</h2><canvas id="after"></canvas><output id="newStack"></output><p id="newTime"></p><nav><button id="save">Save revised view</button><button id="pack">Save revised pack</button></nav></article>
 </section>
 <aside><h2>Through the lens</h2>
+<label>Follow <select id="track"></select></label>
+<p id="tracking"></p>
+<p>Choose a layer pair to follow matching silhouettes, even under another layer. A shared shape can have several meanings. Click the revised painting to place the new point manually.</p>
 <div id="detail"><canvas width="170" height="170" id="a" aria-label="Earlier detail"></canvas>
 <canvas width="170" height="170" id="b" aria-label="Revised detail"></canvas>
 <div><output id="difference"></output><nav><button id="still">Saved pose</button><button id="visit">Visit earlier crossing</button></nav>
@@ -37,11 +41,14 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 <nav><button id="minus">−1</button><button id="go">Compare sample</button><button id="plus">+1</button></nav>
 <p>The lens compares a 17 × 17 area at the same sample in each export. Seeking leaves your view and pins unchanged.</p></div></div></aside>
 <aside id="adjust" hidden><h2>Bring the revised pair into playback</h2>
-<p>This changes one clock across the whole painting, including events. The counts below cover only the selected pixel. The earlier and revised packs stay untouched.</p>
+<p>This changes one clock across the whole painting, including events. Pair counts cover the selected pixel. Event changes cover the whole painting. The earlier and revised packs stay untouched.</p>
 <label><input id="duration" type="checkbox"> Match or exceed the earlier fraction of samples</label>
 <nav id="repairs"></nav><output id="adjustment"></output>
 <section><article><canvas id="adjusted" hidden></canvas></article>
-<article><ul id="impacts"></ul><button id="adjustPack" hidden>Save adjusted pack</button></article></section></aside>
+<article><output id="runs"></output><output id="events"></output>
+<ul id="impacts"></ul><nav><button id="adjustPack" hidden>Save adjusted pack</button>
+<button id="adjustSource" hidden>Save adjusted source</button></nav>
+<input id="sourceFile" type="file" accept=".json" hidden><output id="notice"></output></article></section></aside>
 <aside><h2>Clock assignments</h2><p>Each revised clock takes a turn and pin from one earlier clock. Zero starts a new clock unpinned.</p>
 <div id="assignments"></div><output id="dropped"></output></aside>
 <aside><h2>Layer changes</h2><p>Names and shapes suggest correspondence. A possible rename means the same geometry was found under a different name. Check its meaning before carrying it forward.</p><ul id="changes"></ul></aside>
@@ -73,38 +80,48 @@ function display(meta,view,side,stackId,timeId){
   try{
     const schedule=scheduledReveals(p,x,y)
     const pair=schedule.pairs.find(r=>r.visible===(stack[0]??-1)&&r.under===(stack[1]??-1))
+    meta.absent=!pair
     if(side==='before'){meta.visit=pair?.sample;meta.share=pair?[pair.samples,schedule.period]:null}
     ui(timeId).textContent=pair?'Front pair appears at '+pair.samples+' of '+schedule.period+' samples.':'Front pair never appears on this schedule.'
   }catch(error){
     if(!error.message.includes('budget'))throw error
+    meta.absent=false
     if(side==='before'){meta.visit=undefined;meta.share=null}
     ui(timeId).textContent='Schedule exceeds the inspection budget.'
   }
   return mask
 }
-function lens(from,to,old,next){
-  const {x,y}=old
+function lens(from,to,old,next,follow){
   function draw(sample){
-    const read=(id,meta,state)=>{
-      const p=meta.program
-      const rgba=sample===null?p.drawPhases(state.turns.map(t=>t.slice(0,2))):p.draw(sample)
+    const read=(id,meta,state,layer)=>{
       const ctx=ui(id).getContext('2d')
       ctx.clearRect(0,0,170,170)
-      const values=[]
+      const point=follow?translatedPoint(follow.anchor,anchorAt(meta,layer,state.turns,sample),
+        old.x,old.y,meta.program.width,meta.program.height):state
+      if(!point)return null
+      const {x,y}=point
+      const p=meta.program
+      const rgba=sample===null?p.drawPhases(state.turns.map(t=>t.slice(0,2))):p.draw(sample)
+      const values=new Array(289)
       for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++){
         if(x+i<0||x+i>=p.width||y+j<0||y+j>=p.height)continue
         const at=4*((y+j)*p.width+x+i)
         const rgb=rgba.slice(at,at+3).join(',')
-        values.push(rgb)
+        values[(8+j)*17+i+8]=rgb
         ctx.fillStyle='rgb('+rgb+')'
         ctx.fillRect((8+i)*10,(8+j)*10,10,10)
       }
       ctx.strokeStyle='#ffcb73';ctx.strokeRect(79.5,79.5,11,11)
       return values
     }
-    const a=read('a',from,old),b=read('b',to,next)
-    const changes=a.filter((rgb,i)=>b[i]!==rgb).length
-    ui('difference').textContent=(sample===null?'Saved pose':'Sample '+sample)+' · '+changes+' of '+a.length+' pixels differ'
+    const a=read('a',from,old,follow?.i),b=read('b',to,next,follow?.j)
+    if(!a||!b){
+      ui('difference').textContent='The silhouette changed or left the picture. Choose a fixed point to compare.'
+      return
+    }
+    const common=a.filter((rgb,i)=>b[i]!==undefined).length
+    const changes=a.filter((rgb,i)=>b[i]!==undefined&&b[i]!==rgb).length
+    ui('difference').textContent=(sample===null?'Saved pose':'Sample '+sample)+' · '+changes+' of '+common+' pixels differ'
   }
   function seek(delta){
     const value=ui('seek').value
@@ -131,6 +148,19 @@ function download(name,contents,type='application/json'){
   link.href=URL.createObjectURL(new Blob([contents],{type}))
   link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
+function describeRuns(stats){
+  if(!stats)return 'Loop exceeds the visit inspection limit.'
+  return stats.runs+' visits · '+stats.shortest+' to '+stats.longest+' consecutive samples'
+}
+async function readSource(file){
+  if(file.size>1048576)throw Error('Source exceeds 1 MiB.')
+  const {scene,drivers}=JSON.parse(await file.text())
+  const bytes=new TextEncoder().encode(JSON.stringify({scene,drivers}))
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+  if(Array.from(hash,n=>n.toString(16).padStart(2,'0')).join('')!==data.sourceHash)
+    throw Error('Choose the exact revised scene and drivers used for this comparison.')
+  return {scene,drivers}
+}
 let revisionNumber=0
 function repairControls(to,x,y,mask,share){
   const turn=++revisionNumber
@@ -139,11 +169,16 @@ function repairControls(to,x,y,mask,share){
   const actions=ui('repairs')
   const preview=ui('adjusted')
   const save=ui('adjustPack')
+  const source=ui('adjustSource')
   const list=ui('impacts')
+  function reset(){
+    preview.hidden=save.hidden=source.hidden=true
+    ui('notice').textContent=ui('runs').textContent=ui('events').textContent=''
+    list.replaceChildren()
+  }
   actions.replaceChildren()
-  list.replaceChildren()
-  preview.hidden=save.hidden=true
-  ui('adjust').hidden=!ui('newTime').textContent.includes('never')
+  reset()
+  ui('adjust').hidden=!to.absent
   if(ui('adjust').hidden)return
   let choices
   ui('duration').disabled=!share
@@ -161,8 +196,7 @@ function repairControls(to,x,y,mask,share){
     actions.append(button)
     button.onclick=async()=>{
       const active=++selection
-      list.replaceChildren()
-      preview.hidden=save.hidden=true
+      reset()
       try{
         const bytes=retimeProgram(p,repair)
         const candidate=await openProgram(wasm,bytes)
@@ -181,7 +215,28 @@ function repairControls(to,x,y,mask,share){
         preview.getContext('2d').putImageData(new ImageData(candidate.draw(sample),p.width,p.height),0,0)
         text.textContent='Sample '+sample+' · '+to.drivers[id].id+' starts at '+offset+'/'+modulus+
           ' · changed pair counts at this pixel over '+base.period+' samples'
-        preview.hidden=save.hidden=false
+        const runs=visitSummary(candidate,x,y,mask,updated.period)
+        ui('runs').textContent='Adjusted · '+describeRuns(runs)
+        const events=eventShifts(p,candidate,id)
+        ui('events').textContent=!events?'Event period exceeds inspection limit.':
+          events.rows.length?events.rows.map(r=>r.name+' differs at '+r.differences+' of '+events.period+
+          ' samples · first '+r.first+' ('+(r.active?'active':'inactive')+' after edit)').join(' · '):'No event timing changes.'
+        preview.hidden=save.hidden=source.hidden=false
+        source.textContent=data.source?'Save adjusted source':'Select revised source to export'
+        const emit=input=>{
+          if(turn!==revisionNumber||active!==selection)return
+          const changed=adjustedSource(input,repair)
+          download('adjusted.json',JSON.stringify(changed))
+          ui('notice').textContent='Saved '+to.drivers[id].id+' at '+changed.drivers[id].offset.join('/')+' turn.'
+        }
+        source.onclick=()=>data.source?emit(data.source):ui('sourceFile').click()
+        ui('sourceFile').onchange=async e=>{
+          const file=e.target.files[0];e.target.value=''
+          if(!file)return
+          try{emit(await readSource(file))}catch(error){
+            if(turn===revisionNumber&&active===selection)ui('notice').textContent=error.message
+          }
+        }
         save.onclick=async()=>{
           const stream=new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))
           download('adjusted.qfp.gz',await new Response(stream).arrayBuffer(),'application/gzip')
@@ -198,14 +253,50 @@ function review(from,to,view){
      turns.some(t=>!Array.isArray(t)||t.length!==3||!valid(t[0],t[1])||!valid(t[1],4294967296)||typeof t[2]!=='boolean'))
     throw Error('Open a valid view of the earlier painting.')
   const before=display(from,view,'before','oldStack','oldTime')
+  if(from.share)ui('oldTime').textContent+=' '+describeRuns(visitSummary(from.program,x,y,before,from.share[1]))
   const bindings=suggestBindings(from,to)
   ui('assignments').replaceChildren()
+  const track=ui('track')
+  let manual=null
+  track.value=''
+  track.onchange=()=>{manual=null;update()}
+  ui('after').onclick=e=>{
+    const rect=ui('after').getBoundingClientRect()
+    const {width,height}=to.program
+    const col=Math.floor((e.clientX-rect.left)*width/rect.width)
+    const row=Math.floor((e.clientY-rect.top)*height/rect.height)
+    if(col<0||col>=width||row<0||row>=height)return
+    manual={x:col,y:row}
+    track.value='manual'
+    update()
+  }
   function update(){
     ui('save').disabled=true
     ui('changes').replaceChildren()
     const {turns:projected,dropped}=projectView(from,to,turns,bindings)
     ui('dropped').textContent=dropped.length?'Unused earlier clocks · '+dropped.join(', '):''
-    const next={version:1,identity:to.identity,x,y,turns:projected}
+    const selected=track.value
+    const matches=new Map()
+    track.replaceChildren(new Option('Fixed screen point',''))
+    if(manual)track.add(new Option('Manual point','manual'))
+    for(let i=from.names.length-1;i>=0;i--){
+      if(!(before&(1n<<BigInt(i))))continue
+      const anchor=anchorAt(from,i,turns)
+      for(let j=0;j<to.names.length;j++){
+        const point=translatedPoint(anchor,anchorAt(to,j,projected),x,y,to.program.width,to.program.height)
+        if(!point)continue
+        const key=i+'-'+j
+        matches.set(key,{anchor,i,j,point})
+        track.add(new Option(from.names[i]+' → '+to.names[j],key))
+      }
+    }
+    track.value=manual?'manual':matches.has(selected)?selected:''
+    const follow=matches.get(track.value)
+    const point=manual||follow?.point||{x,y}
+    const next={version:1,identity:to.identity,...point,turns:projected}
+    ui('tracking').textContent=(manual?'Author placed':follow?'Author selected · identical translated shape':
+      selected&&!matches.has(selected)?'Previous match unavailable · fixed screen point':'Fixed screen point')+
+      ' · revision ('+point.x+', '+point.y+')'
     const after=display(to,next,'after','newStack','newTime')
     const result=inspectRevision(from,to,before,after,bindings)
     for(const row of result.rows){
@@ -213,8 +304,8 @@ function review(from,to,view){
       item.textContent=[row.name,row.status,...row.options].join(' · ')
       ui('changes').append(item)
     }
-    repairControls(to,x,y,after,from.share)
-    lens(from,to,view,next)
+    repairControls(to,next.x,next.y,after,from.share)
+    lens(from,to,view,next,follow)
     const pins=projected.filter(t=>t[2]).length
     ui('message').textContent='Pixel '+x+', '+y+' · '+pins+' pinned clock'+(pins===1?'':'s')+' in the revision'
     ui('save').onclick=()=>download('revised-crossing.json',JSON.stringify(next))
@@ -245,6 +336,25 @@ function review(from,to,view){
 async function startReview(){
   const [from,to]=await Promise.all(data.editions.map(openEdition))
   ui('message').textContent='Ready for a saved crossing.'
+  ui('inspect').disabled=false
+  ui('inspect').onclick=()=>{
+    try{
+      const zero=edition=>edition.program.drawPhases(edition.drivers.map(()=>[0,1]))
+      const a=zero(from),b=zero(to)
+      const {width,height}=from.program
+      let first=-1,count=0
+      for(let i=0;i<a.length;i+=4){
+        if(a[i]===b[i]&&a[i+1]===b[i+1]&&a[i+2]===b[i+2]&&a[i+3]===b[i+3])continue
+        if(!count)first=i/4
+        count++
+      }
+      const x=count?first%width:Math.floor(width/2),y=count?Math.floor(first/width):Math.floor(height/2)
+      review(from,to,{version:1,identity:from.identity,x,y,turns:from.drivers.map(()=>[0,1,false])})
+      ui('initialDifference').textContent=count?
+        count+' pixels differ at zero phase. First change at ('+x+', '+y+').':
+        'Identical at zero phase. Other poses and clocks can still differ.'
+    }catch(error){ui('message').textContent=error.message}
+  }
   ui('open').onclick=()=>ui('file').click()
   ui('file').onchange=async()=>{
     const file=ui('file').files[0];ui('file').value=''
@@ -252,6 +362,7 @@ async function startReview(){
     try{
       if(file.size>8192)throw Error('View exceeds 8 KiB')
       review(from,to,JSON.parse(await file.text()))
+      ui('initialDifference').textContent=''
     }catch(error){ui('message').textContent=error.message}
   }
   if(data.example){

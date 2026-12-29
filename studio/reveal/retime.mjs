@@ -106,6 +106,77 @@ export function retimeProgram(program,repair){
   if(!row||row[0]!==repair.modulus||!Number.isInteger(repair.offset)||
       repair.offset<0||repair.offset>=row[0])throw Error('Invalid clock repair')
   const bytes=program.copyProgram()
-  new DataView(bytes.buffer,bytes.byteOffset).setUint32(4*(10+3*repair.id),repair.offset,true)
+  // The compiler reduces each clock to a common denominator for its step
+  // and start. A repaired offset can cancel a formerly necessary scale.
+  const scale=commonFactor(row[0],commonFactor(row[1],repair.offset))
+  const header=new DataView(bytes.buffer,bytes.byteOffset)
+  ;[row[0],row[1],repair.offset].forEach((value,i)=>
+    header.setUint32(4*(8+3*repair.id+i),value/scale,true))
   return bytes
+}
+
+function commonFactor(a,b){
+  while(b)[a,b]=[b,a%b]
+  return a
+}
+
+export function adjustedSource(input,repair){
+  const source=structuredClone(input)
+  const {id,modulus,offset}=repair
+  const factor=commonFactor(modulus,offset)
+  if(source.drivers[id]?.id!==source.scene.clocks[id]?.id||!source.drivers[id])
+    throw Error('Clock assignment changed.')
+  source.drivers[id].offset=[offset/factor,modulus/factor]
+  return source
+}
+
+// Count uninterrupted visits on a circle, joining the tail to the head.
+export function circularVisits(length,active){
+  let longest=0,shortest=length,total=0,runs=0,lead=0,current=0
+  function close(n){
+    longest=Math.max(longest,n)
+    shortest=Math.min(shortest,n)
+    runs++
+  }
+  for(let i=0;i<length;i++){
+    if(active(i)){total++;current++;continue}
+    if(i===current)lead=current
+    else if(current)close(current)
+    current=0
+  }
+  if(current+lead)close(current+lead)
+  return {runs,total,shortest:runs?shortest:0,longest}
+}
+
+export function visitSummary(program,x,y,mask,period){
+  if(BigInt(period)>1000000n)return null
+  let relevant=(1n<<64n)-1n
+  for(let i=63,count=0;i>=0;i--){
+    if(mask&(1n<<BigInt(i))&&++count===2){relevant=-1n<<BigInt(i);break}
+  }
+  const n=Number(period),values=program.trace(x,y,0,n)
+  return circularVisits(n,i=>((values[2*i]^mask)&relevant)===0n)
+}
+
+// Only the adjusted clock can change event membership. Its own period
+// covers all event differences, even when the full painting loop is longer.
+export function eventShifts(original,updated,id){
+  const [m,step]=original.schedule[id]
+  const period=m/commonFactor(m,step)
+  if(period>1000000)return null
+  const a=original.trace(0,0,0,period),b=updated.trace(0,0,0,period)
+  const rows=[]
+  let changed=0n
+  for(let i=1;i<a.length;i+=2)changed|=a[i]^b[i]
+  for(let k=0;k<original.eventNames.length;k++){
+    const bit=1n<<BigInt(k)
+    if(!(bit&changed))continue
+    let differences=0,first
+    for(let i=0;i<period;i++)if((a[2*i+1]^b[2*i+1])&bit){
+      differences++
+      first??=i
+    }
+    rows.push({name:original.eventNames[k],differences,first,active:Boolean(b[2*first+1]&bit)})
+  }
+  return {period,rows}
 }

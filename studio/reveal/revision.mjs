@@ -67,3 +67,26 @@ export function inspectRevision(source,target,before,after,bindings){
   })
   return {rows,stack:current.map(i=>target.names[i])}
 }
+
+// Identical silhouettes are an observation. Identity is the author's choice.
+export function anchorAt(meta,i,turns,sample=null){
+  const {clock,poses}=meta.program.layers[i]
+  let slot=0
+  if(clock!==null){
+    let n,d
+    if(sample===null)[n,d]=turns[clock].slice(0,2).map(BigInt)
+    else{
+      const [m,s,o]=meta.program.schedule[clock].map(BigInt)
+      n=(BigInt(sample)*s+o)%m
+      d=m
+    }
+    slot=Number(n*BigInt(poses)/d)
+  }
+  return meta.anchors[i][slot]
+}
+
+export function translatedPoint(origin,anchor,x,y,width,height){
+  if(!origin||!anchor||origin[0]!==anchor[0])return null
+  const a=x+anchor[1]-origin[1],b=y+anchor[2]-origin[2]
+  return a<0||b<0||a>=width||b>=height?null:{x:a,y:b}
+}

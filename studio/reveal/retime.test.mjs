@@ -45,3 +45,20 @@ test('unbounded clocks and invalid edits fail explicitly',()=>{
   assert.throws(()=>restorePair(p,0,0,1n,[2,1]),/fraction/)
   assert.throws(()=>retimeProgram(p,{id:0,offset:-1,modulus:4294967295}),/Invalid/)
 })
+
+import {circularVisits,adjustedSource} from './retime.mjs'
+test('a visit across the loop boundary is counted once',()=>{
+  for(const [bits,expected] of [['000',[0,0,0,0]],['101',[1,2,2,2]],
+    ['11010111',[2,6,1,5]],['111',[1,3,3,3]],['0110',[1,2,2,2]]]){
+    assert.deepEqual(Object.values(circularVisits(bits.length,i=>bits[i]==='1')),expected)
+  }
+})
+test('repair reduces an obsolete denominator and retains the original author file',()=>{
+  const input={scene:{clocks:[{id:'sky'}]},drivers:[{id:'sky',offset:[1,12]}]}
+  const p={schedule:[[12,4,1]],copyProgram:()=>new Uint8Array(44)}
+  const choice={modulus:12,offset:8,id:0}
+  const out=retimeProgram(p,choice)
+  assert.deepEqual([...new Uint32Array(out.buffer).slice(8)],[3,1,2])
+  assert.deepEqual(adjustedSource(input,choice).drivers[0].offset,[2,3])
+  assert.deepEqual(input.drivers[0].offset,[1,12])
+})

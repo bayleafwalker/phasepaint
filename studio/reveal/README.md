@@ -108,3 +108,47 @@ not finish within its work allowance. The browser check enumerates all
 5,184 repaired samples and compares the native and Wasm witness frame.
 The independent small schedule checks run with
 `node --test --test-isolation=none studio/reveal/retime.test.mjs`.
+
+## Reopen a marked branch and inspect its edition
+
+Save the original bundle in the [living editor](../../experiments/living/).
+Use **Save branch** at the shared fork and in both tabs after editing. Set
+PLAYER as above and supply a fresh output directory for each pass.
+
+```sh
+node studio/reveal/recover.mjs pass1 start original.json fork.edits mine.edits theirs.edits
+node studio/reveal/recover.mjs pass2 resume pass1/archive.json gate-0 combine lamp keep
+node studio/reveal/recover.mjs recovered resume pass2/archive.json
+```
+
+Use the actual layer names in `review.json`. Its `pending` list names
+conflicts and counts independent mask edits when available. Choose
+`combine` for compatible strokes, `keep` for the local layer or `replace`
+for the incoming layer. An explicit return to the original ink counts
+as a change from the fork. The `inherited` list compares the current
+painting to the fork, including changes made in earlier passes. A pending
+choice still shows the local result. Occlusion can hide a changed field.
+
+Open `compare.html` offline and choose **Compare at zero phase** to find
+the first visible change with all clocks at zero. A returning visitor's
+saved crossing can instead be opened against the compiled ancestor.
+Choose a matching silhouette under **Follow**, or click the revised
+painting to place a point. Review event times after changing a clock.
+Supply `current.json` when saving an adjusted source. That separate export
+leaves the branch archive unchanged.
+
+To resume painting, open `original.json` in the living editor and use
+**Restore branch** with `current.edits`. Undo and remaining decisions
+travel together. For another command-line pass, `archive.json` alone
+carries the original inputs and ordered decisions. Keep it private.
+Its checksum detects damage. The artist still identifies the fork.
+Finish an open local review before starting a new one. The tool uses
+the editor's default drivers for bundles. Supply a scene and drivers
+envelope for custom timing. The 1 MiB source and checkpoint limits,
+history budget and 144 Hz compilation constraints apply.
+
+Run the archive and schedule checks with PLAYER set.
+
+```sh
+node --test --test-isolation=none studio/reveal/{recover,retime}.test.mjs
+```
