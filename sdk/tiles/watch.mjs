@@ -55,17 +55,20 @@ document.addEventListener('keydown',e=>{
 })
 document.addEventListener('fullscreenchange',()=>canvas.classList.remove('alternate'))
 full.onclick=()=>canvas.requestFullscreen().catch(()=>{status.textContent='Fullscreen unavailable.'})
+const lifetime=new AbortController()
+const {signal}=lifetime
+window.addEventListener('pagehide',event=>{
+  if(event.persisted)return
+  lifetime.abort()
+  playing=false
+  sync()
+  view?.close()
+})
 try{
-  view=await openTiles(await get('edition.pt',undefined,bytes),{canvas,get,open})
+  view=await openTiles(await get('edition.pt',signal,bytes),{canvas,get,open,signal})
   ;({ctx,tiles}=view)
   canvas.dataset.resident=view.cost.resident
   canvas.dataset.peak=view.cost.peak
-  window.addEventListener('pagehide',event=>{
-    if(event.persisted)return
-    playing=false
-    sync()
-    view.close()
-  })
   paint(0)
   status.textContent=''
   play.disabled=scrub.disabled=false
@@ -73,10 +76,12 @@ try{
   sync()
 }catch(e){
   view?.close()
-  ctx=canvas.getContext('2d',{alpha:false})
-  ctx.clearRect(0,0,canvas.width,canvas.height)
-  const poster=new Image()
-  poster.onload=()=>ctx.drawImage(poster,0,0,canvas.width,canvas.height)
-  poster.src="poster.webp"
-  status.textContent='Showing the still image. '+e.message
+  if(!signal.aborted){
+    ctx=canvas.getContext('2d',{alpha:false})
+    ctx.clearRect(0,0,canvas.width,canvas.height)
+    const poster=new Image()
+    poster.onload=()=>ctx.drawImage(poster,0,0,canvas.width,canvas.height)
+    poster.src="poster.webp"
+    status.textContent='Showing the still image. '+e.message
+  }
 }

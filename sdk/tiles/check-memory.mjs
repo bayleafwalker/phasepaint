@@ -29,6 +29,28 @@ try{
     return route.fulfill({path:join(dir,'site',url.pathname.slice(1))})
   })
   await page.goto(origin)
+  // Hide during the first large asset request, before any renderer exists.
+  // A bfcache pause must retain the lease. A true exit must cancel the read.
+  const exit=await page.evaluate(async ground=>{
+    const {sharedMemory}=await import('/edition.mjs')
+    document.body.innerHTML='<canvas width="3840" height="2160"></canvas><input><button id="play"></button><button id="full"></button><output></output><p></p>'
+    if(ground)document.querySelector('canvas').setAttribute('data-ground','')
+    const get=window.fetch
+    let retained=false,cancelled=false
+    window.fetch=async (url,options)=>{
+      if(url==='edition.pt')return get(url,options)
+      window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}))
+      retained=sharedMemory.stats.opening===1&&!options?.signal?.aborted
+      window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:false}))
+      cancelled=options?.signal?.aborted===true
+      throw new DOMException('Exit','AbortError')
+    }
+    await import('/watch.mjs')
+    window.fetch=get
+    return {retained,cancelled,used:sharedMemory.stats.used}
+  },web.ground)
+  assert.deepEqual(exit,{retained:true,cancelled:true,used:0})
+  await page.reload()
   const result=await page.evaluate(async limits=>{
     const {openTiles,memoryPool}=await import('/edition.mjs')
     const {get}=await import('/host.mjs'),{open}=await import('/core.mjs')
