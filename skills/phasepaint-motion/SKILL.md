@@ -30,7 +30,17 @@ Name a recurring pattern only when it helps locate the first check: a detached t
 - Stalks, flags and hands need a joint. Move connected rigid parts together. Key the pull, hold, recoil and rest. Delay neighbouring clusters and taper near roots. Compare a rigid cutout, a few hand-authored poses and a light-only pass where a displacement field bends hard edges.
 - For flame or steam, release packets from persistent sources. Reuse earlier launches higher up, vary rise and lifetime and leave cool gaps. Use the same emission to light nearby surfaces. Protect the hearth. Review a strip of consecutive frames for detached tips or a breathing rectangular mask.
 - For a reflected light use its current world position and brightness, then project, shorten, interrupt and attenuate within the water mask. A separate ripple clock can break the image. Keep the source and reflection paired on seeks and wrap.
-- Compose distant layers through foreground occluders. Clip a reflection to water. A sail in front of a city must keep its full height above the waterline. Test a crossing at entry, maximum overlap and exit. Keep window figures behind mullions. Use stable world or object seeds so panning never changes the cast.
+- Compose distant layers through foreground occluders. Clip a reflection to water. A sail in front of a city must keep its full height above the waterline. Keep window figures behind mullions. Use stable world or object seeds so panning never changes the cast.
+
+### Control a crossing
+
+For each interaction, name the frontmost owner at the painted grid and mark the first overlap, maximum overlap, last overlap, and the clear samples immediately before and after. Include the loop boundary when either clock wraps during the crossing. Seek directly to those ticks and compare the same crop with the authored layer order; if the host supports sequential playback, compare a sequential arrival at one overlap tick too. Keep one protected detail from each layer and the background in the crop, so fixing occlusion cannot silently erase the subject or repaint the plate. If the owner changes at the wrong sample, inspect clock phase and draw order before changing masks or adding engine logic.
+
+Prove the check is sensitive with a temporary negative control: reverse the expected order at an overlap or freeze the moving layer, and confirm the comparison fails. Restore the authored order, rerun the same samples, and confirm the protected details still match. The existing independent-clock example in `experiments/living/lifeblood.test.mjs` compares native seeks against the scalar scene render at overlap and wrap samples, then rejects an unsupported clock combination; use it as a regression reference rather than rebuilding that compiler check. Run it from the checkout root with Node 24, Blood and `PLAYER` configured:
+
+```sh
+node --test --test-isolation=none experiments/living/lifeblood.test.mjs
+```
 
 ## Apply the right contract
 
