@@ -275,3 +275,20 @@ pixel count. The profile pass counts every transition including wrap.
 Counts measure changed RGBA pixels. They do not measure upload cost, flash
 intensity or frame time. Tests replay the maximum pairs and compare both
 adjacent frames of the 12 Hz witnesses in the native player.
+
+### See what a performance covers
+
+Load a matching take on a built-in painting and pick a pixel. **Trace
+pixel through take** visits each change in the front two covering layers.
+The slider jumps to the first millisecond of each interval. The summary
+shows time spent across all visits and the longest uninterrupted hold.
+It uses the recorded timestamps, including uneven spacing. A final key at
+the end of the take contributes no extra time. An ink change without a
+change of either owner stays in the same interval.
+
+For another compiled source, run the replay CLI with a point. It checks
+the take binding and rebuilds the program before reporting named owners,
+ordered intervals and a timestamp witnessing the longest visit for each
+pair. The [workshop](../../studio/WORKSHOP.md) take gives 23 intervals at
+(70,43) over six seconds. The passengers are above the saloon eight times
+for 1,267 ms in total. The longest visit begins at 5,517 ms.

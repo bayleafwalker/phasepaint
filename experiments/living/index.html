@@ -17,6 +17,8 @@
 <div class="row"><label>X <input type="number" id="px" min="0" value="0"></label>
 <label>Y <input type="number" id="py" min="0" value="0"></label>
 <button id="trace">Inspect</button><button id="clear-trace" hidden>Clear</button></div>
+<button id="take-trace" hidden>Trace pixel through take</button>
+<div id="take-path" hidden><label>Crossing <input type="range" min="0" value="0" id="run-index"></label><output id="run-summary"></output></div>
 <button id="peak">Inspect busiest transition</button>
 <div id="change-row" hidden><label>Changed pixel <input type="range" min="1" id="change"></label><output id="delta"></output></div>
 <div id="owners" aria-live="polite"></div></section>
@@ -90,6 +92,7 @@ import {loadProgram} from './library.mjs'
 import {ferry} from './ferry/scene.mjs'
 import {driversFor,poseCount} from './drivers.mjs'
 import {phaseIndex} from './phases.mjs'
+const $=id=>document.getElementById(id)
 let control=director()
 let recording=null,recordStart,take=null,takeScene=null,takeTime=null,replayTimer=0,request=0
 let point=null,wasmBytes
@@ -162,7 +165,7 @@ function pick(x,y){
   point=[x,y];$('px').value=x;$('py').value=y;$('clear-trace').hidden=false
   show()
 }
-function clearPoint(){point=null;$('owners').replaceChildren();$('clear-trace').hidden=true}
+function clearPoint(){point=null;pathReview=null;$('take-path').hidden=$('take-trace').hidden=true;$('owners').replaceChildren();$('clear-trace').hidden=true}
 function stopReplay(){
   cancelAnimationFrame(replayTimer);replayTimer=0
   $('replay').textContent='Replay'
@@ -188,6 +191,22 @@ function updateTake(){
     review=null;$('change-row').hidden=true
   }
   const ready=!!take&&takeScene===history.scene&&!recording
+  $('take-trace').hidden=!ready||!point||!builtins.has(history.scene)
+  if($('take-trace').hidden||pathReview?.take!==take||pathReview?.point!==point){
+    pathReview=null
+    $('take-path').hidden=true
+  }else if(takeTime!==null){
+    let lo=0,hi=pathReview.runs.length
+    while(lo+1<hi){
+      const mid=(lo+hi)>>1
+      if(pathReview.runs[mid].start<=takeTime)lo=mid
+      else hi=mid
+    }
+    describeRun(lo)
+  }else{
+    pathReview=null
+    $('take-path').hidden=true
+  }
   $('record').textContent=recording?'Finish take':'Record'
   $('record').classList.toggle('active',!!recording)
   $('replay').disabled=$('cue').disabled=!ready
@@ -216,6 +235,32 @@ function cue(ms){
   show()
 }
 import {performanceSource,adapt,phaseRecords} from './performance.mjs'
+import {takeReveals} from './lifeblood/reveal.mjs'
+let pathReview
+function seekRun(i){
+  if(!pathReview)return
+  stop()
+  cue(pathReview.runs[i].start)
+}
+function describeRun(i){
+  const {runs,pairs}=pathReview
+  const run=runs[i]
+  const pair=pairs.find(p=>p.visible===run.visible&&p.under===run.under)
+  const name=k=>history.scene.layers[k]?.id??'base'
+  $('run-index').value=i
+  $('run-summary').textContent=(i+1)+' / '+runs.length+' · '+name(run.visible)+' over '+
+    (run.visible<0?'nothing':name(run.under))+' · '+run.start+'–'+run.end+' ms · '+
+    pair.ms+' ms total · longest '+pair.longest+' ms'
+}
+$('take-trace').onclick=()=>{
+  const [x,y]=point
+  const report=takeReveals(builtins.get(history.scene),x,y,take)
+  pathReview={...report,take,point}
+  $('run-index').max=report.runs.length-1
+  $('take-path').hidden=false
+  seekRun(0)
+}
+$('run-index').oninput=()=>seekRun(Number($('run-index').value))
 import {transition} from './transition.mjs'
 const digests=new WeakMap()
 let source=null,review=null
@@ -391,7 +436,6 @@ function move(direction){
 
 import {sharedJournal} from './journal.mjs'
 import {articulatedBounds} from './articulated.mjs'
-const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'),ctx=canvas.getContext('2d')
 let history,timer,books,period,pinned,journal,playCursor=null
 const session=new Map()

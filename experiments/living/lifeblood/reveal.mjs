@@ -122,3 +122,29 @@ export function scheduledReveals(program,x,y){
   })
   return {period:String(prefix),probes,work,pairs}
 }
+
+// Call after binding a validated take to the source used by the pack.
+// A final key is observable even when it has zero elapsed time.
+export function takeReveals(program,x,y,take){
+  if(take.clocks.length!==program.clockCount||!take.frames.length)throw Error('Missing take or mismatched clocks')
+  const runs=[],summary=new Map()
+  for(const [index,row] of take.frames.entries()){
+    const ms=row[0],end=take.frames[index+1]?.[0]??ms
+    if(!Number.isSafeInteger(ms)||(index?ms<=take.frames[index-1][0]:ms!==0)||
+      row.length!==1+2*program.clockCount)throw Error('Invalid take timeline')
+    const turns=take.clocks.map((_,i)=>[row[1+i*2],row[2+i*2]])
+    const mask=firstTwo(program.stackAtPhases(turns,x,y))
+    const visible=front(mask),under=visible<0?-1:front(mask^(1n<<BigInt(visible)))
+    const prior=runs.at(-1)
+    if(!prior||prior.visible!==visible||prior.under!==under)
+      runs.push({visible,under,start:ms,end})
+    else prior.end=end
+    const run=runs.at(-1)
+    const pair=summary.get(mask)??{visible,under,visits:0,ms:0,longest:0,witness:ms}
+    if(run.start===ms)pair.visits++
+    pair.ms+=end-ms
+    if(run.end-run.start>pair.longest){pair.longest=run.end-run.start;pair.witness=run.start}
+    summary.set(mask,pair)
+  }
+  return {duration:take.frames.at(-1)[0],runs,pairs:[...summary.values()]}
+}

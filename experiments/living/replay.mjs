@@ -11,6 +11,7 @@ import {identity,readTake,MAX_TAKE_BYTES,owners,frameAt} from './direction.mjs'
 import {phaseRecords} from './performance.mjs'
 import {prepare,renderValidated} from './render.mjs'
 import {activeEvents} from './drivers.mjs'
+import {takeReveals} from './lifeblood/reveal.mjs'
 import {openProgram} from './lifeblood/program.mjs'
 import {stream} from './native-stream.mjs'
 import {unpack} from './bundle.mjs'
@@ -50,7 +51,11 @@ export async function replay(src,pack,record,point){
       const [ms,x,y]=point
       if(point.length!==3||!Number.isSafeInteger(ms)||ms<0||ms>take.frames.at(-1)[0])throw Error('Invalid trace time')
       const at=frameAt(take,ms)
-      trace={ms,x,y,owners:owners(scene,at,x,y),events:activeEvents(scene,at)}
+      const coverage=takeReveals(program,x,y,take)
+      const names=scene.layers.map(l=>l.id)
+      const named=row=>({...row,visible:names[row.visible]??null,under:names[row.under]??null})
+      trace={ms,x,y,owners:owners(scene,at,x,y),events:activeEvents(scene,at),
+        pairs:coverage.pairs.map(named),runs:coverage.runs.map(named)}
     }
     await stream(dir,n,bytes,(rgba,i)=>{
       const p=phases(i),vector=take.clocks.map(id=>p[id])

@@ -6,7 +6,7 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {openProgram} from './program.mjs'
-import {reveals,scheduledReveals} from './reveal.mjs'
+import {reveals,scheduledReveals,takeReveals} from './reveal.mjs'
 import reed from '../scene.json' with {type:'json'}
 import {prepare,renderValidated} from '../render.mjs'
 
@@ -140,4 +140,19 @@ test('independent periods beyond safe integers and explicit inspection limit',as
   words[8]=100001
   const huge=await program(raw)
   assert.throws(()=>scheduledReveals(huge,0,0),/budget/)
+})
+
+test('take durations use actual holds, include hidden changes and retain a final instantaneous key',async()=>{
+  const p=await program(fixture([[0,[0,1]],[1,[0,1]],[64,[1]]],2))
+  const take={clocks:['a','b'],frames:[[0,0,2,0,2],[5,1,2,0,2],[15,1,2,0,2],[20,0,2,0,2],[31,0,2,1,2]]}
+  const review=takeReveals(p,0,0,take)
+  assert.deepEqual(review.pairs,[
+    {visible:2,under:-1,visits:2,ms:16,longest:11,witness:20},
+    {visible:2,under:0,visits:1,ms:15,longest:15,witness:5},
+    {visible:2,under:1,visits:1,ms:0,longest:0,witness:31}
+  ])
+  assert.equal(review.runs.length,4)
+  assert.equal(review.duration,31)
+  assert.throws(()=>takeReveals(p,0,0,{...take,frames:take.frames.slice(1)}),/timeline/)
+  assert.throws(()=>takeReveals(p,0,0,{...take,clocks:[]}),/clocks/)
 })
