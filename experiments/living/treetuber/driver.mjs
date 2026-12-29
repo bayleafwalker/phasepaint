@@ -22,8 +22,16 @@ export function advance(p, input={}, dt=0) {
   const amplitude = clamp(signal(input.voice))
   const yaw = follow(p.yaw,clamp(signal(input.yaw),-1),.115,5)
   const target = clamp(signal(input.mood,p.target))
-  const held = signal(input.smile) >= .55 ? Math.min(.25,p.held+d) : 0
-  const shock = Number(input.shock === true || input.shock === 1)
+  // Hold has a Schmitt band: once a smile is engaged, small tracker wobble
+  // does not reset its authored bloom sequence. A real release closes it.
+  const smile = clamp(signal(input.smile))
+  const held = smile >= .55 || (p.held > 0 && smile >= .35)
+    ? Math.min(.25,p.held+d) : 0
+  const hit = input.shock === true || input.shock === 1
+  const trigger = hit && p.shock < 1
+  // Shock is an event envelope, not a one-frame boolean. Keep the pulse in
+  // numeric phase state so a recorded event can be resumed exactly.
+  const shock = hit ? 1 : p.shock*Math.exp(-d/.72)
   const bird = identity(input.bird) ? input.bird : p.bird
   return {
     time,
@@ -36,7 +44,7 @@ export function advance(p, input={}, dt=0) {
     sway:follow(p.sway,yaw,.28,3),
     mood:follow(p.mood,target,.72,.125), target,
     held, bloom:clamp(p.bloom + (held >= .25 ? 1.1 : -.75)*d),
-    shock, drop:shock && !p.shock ? 0 : Math.min(1,p.drop+d/2.6),
+    shock, drop:trigger ? 0 : Math.min(1,p.drop+d/2.6),
     bird, landing:bird && bird !== p.bird ? 0 : Math.min(1,p.landing+d/1.45)
   }
 }
@@ -74,7 +82,7 @@ export function validate(p) {
     if (!Object.hasOwn(p,key) || !Number.isFinite(v)) return false
     if (key === 'bird') return identity(v)
     if (key === 'time' || key === 'wind') return v >= 0 && v <= Number.MAX_SAFE_INTEGER
-    if (key === 'shock') return v === 0 || v === 1
+    if (key === 'shock') return v >= 0 && v <= 1
     if (key === 'shimmer') return v >= 0 && v < 1
     if (key === 'held') return v >= 0 && v <= .25
     return v >= (signed.has(key) ? -1 : 0) && v <= 1

@@ -24,7 +24,7 @@ test('direct response, integrated shimmer and gentle decay are distinct channels
   assert.ok(wrapped.shimmer > 0 && wrapped.shimmer < .1)
 })
 
-test('large steps, held smile, shock edges and simultaneous seasonal change', () => {
+test('large steps, held smile, shock envelope and simultaneous seasonal change', () => {
   const all = {voice:10, yaw:3, tilt:-4, mood:1, smile:1, shock:true}
   const start = initial()
   const p = advance(start,all,1/60)
@@ -44,6 +44,24 @@ test('large steps, held smile, shock edges and simultaneous seasonal change', ()
   assert.deepEqual(advance(p,all,99),advance(p,all,.1))
   assert.deepEqual(advance(p,all,NaN),advance(p,all,0))
   assert.ok(validate(advance(p,{yaw:Infinity, voice:NaN, bird:-1, smile:'1'},.1)))
+})
+
+test('one-frame shock stays readable and resumes exactly from a saved phase',()=>{
+  let p=advance(initial(),{shock:true},1/60)
+  assert.equal(p.shock,1)
+  assert.equal(p.drop,0)
+  const saved=decode(encode([p]))[0]
+  let consecutive=0
+  for(let i=0;i<60;i++){
+    p=advance(p,{},1/60)
+    if(p.shock>0)consecutive++
+  }
+  assert.equal(consecutive,60,'the pulse remains present through a one second read window')
+  assert.ok(p.shock<.3&&p.shock>0,'the envelope visibly settles instead of snapping off')
+  assert.ok(p.drop>0,'the startled leaf fall advances while the pulse settles')
+  const resumed=advance(saved,{},1/60)
+  assert.deepEqual(resumed,advance(advance(initial(),{shock:true},1/60),{},1/60))
+  assert.ok(validate({...saved,shock:.37}))
 })
 
 test('identity selects a stable visitor, repeated samples let it settle', () => {
@@ -149,10 +167,21 @@ test('smile bloom has a hold threshold, ordered accumulation and prompt release'
   assert.ok(p.bloom>0&&p.bloom<.5)
   const open=run(p,{smile:1},50)
   assert.equal(open.bloom,1)
-  const closing=advance(open,{smile:.54},1/60)
+  const closing=advance(open,{smile:.34},1/60)
   assert.ok(closing.bloom<open.bloom)
   assert.equal(closing.held,0)
   assert.ok(validate(closing))
+})
+
+test('smile hysteresis absorbs tracker chatter around the engagement threshold',()=>{
+  let p=initial(),peak=0
+  for(let i=0;i<180;i++){
+    p=advance(p,{smile:i%2?.6:.5},1/60)
+    peak=Math.max(peak,p.bloom)
+  }
+  assert.equal(p.held,.25,'alternating tracker samples retain the engaged hold')
+  assert.ok(peak>.9,'authored blossoms complete opening through threshold chatter')
+  assert.equal(advance(p,{smile:.34},1/60).held,0,'a clear release exits the hold')
 })
 
 test('tracking accepts missing samples as neutral targets and bounds fast reversals',()=>{

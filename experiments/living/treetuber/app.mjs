@@ -122,7 +122,7 @@ function takeOver(){
     automatic=false;playhead=-1
     manual={mood:p.mood,voice:0,smile:0}
     $('demo').setAttribute('aria-pressed','false')
-    notice('Manual · Hold S to smile or press L to shed leaves.')
+    notice('Manual · Hold S to bloom or press L for surprise.')
     configure()
   }
   run(true)

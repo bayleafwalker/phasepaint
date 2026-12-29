@@ -14,7 +14,7 @@ a,summary{color:var(--gold);cursor:pointer;text-underline-offset:4px}
 p{font-size:14px;color:#c5c1bf}
 kbd{color:white}
 button,input,select{font:inherit;min-width:0;accent-color:var(--gold)}
-button,select,#name{border:1px solid #504857;border-radius:6px;color:inherit;padding:9px 10px;background:#2c2d39;font-size:14px}
+button,select,#name{border:1px solid #504857;border-radius:6px;color:inherit;padding:9px 10px;background:#2c2d39;font-size:14px;min-height:44px}
 button{flex:auto;cursor:pointer;white-space:nowrap}
 button:hover,select:hover{border-color:var(--gold)}
 button[aria-pressed=true]{color:#241a1c;background:var(--gold)}

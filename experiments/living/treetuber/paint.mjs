@@ -140,10 +140,13 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
   }
 
   // Every branch and twig shares the same continuous deformation at its joints.
+  const recoil=p.shock*sin(p.time*15)
   function pose(x,y){
     const u=max(0,(169-y)/140)
-    return [x+u*(19*p.yaw+9*p.tilt+(x-192)*.021*p.breath),
-      y+u*((x-190)*.105*p.tilt-3*p.breath)]
+    // Surprise lifts and flares the crown, then settles with a damped tremor.
+    // Keep every attachment on this shared transform and the trunk root pinned.
+    return [x+u*(19*p.yaw+9*p.tilt+(x-192)*(.021*p.breath+.075*p.shock)+6*recoil),
+      y+u*((x-190)*.105*p.tilt-3*p.breath-5*p.shock+2*recoil)]
   }
   function limb(points,id){
     const rng=seed(id+399)

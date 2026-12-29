@@ -87,6 +87,14 @@ test('independent held smile, shock, visitor, shimmer and landing',()=>{
   for(const changes of [{bloom:1},{drop:.4},{bird:1},{glow:1,shimmer:.5}])
     assert.ok(diff(quiet,paint({...base,...changes}))>25)
   assert.ok(diff(paint({...base,bird:2}),paint({...base,bird:2,landing:.7}))>60)
+  const startled=paint({...base,shock:.72,time:.4},{overlay:true,water:false,effects:false})
+  const still=paint({...base,time:.4},{overlay:true,water:false,effects:false})
+  assert.ok(diff(startled,still)>100,'surprise reaches the connected canopy without ambient effects')
+  for(let y=210;y<225;y++){
+    const start=y*W+129
+    assert.deepEqual(startled.slice(start,start+115),still.slice(start,start+115),
+      'recoil keeps trunk roots pinned')
+  }
 })
 
 test('wind and asynchronous leaf fall make smooth reproducible strips',()=>{
