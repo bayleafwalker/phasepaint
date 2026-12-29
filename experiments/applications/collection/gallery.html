@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasepaint · Collection</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;padding:2vw 4vw 4vw;max-width:1200px;background:#142430;color:#f1f3ea;font:1rem/1.5 system-ui,sans-serif}
+header,nav,form,section{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+header{justify-content:space-between}
+h1{font:italic 2.2rem Georgia,serif;margin:.3em 0}
+#stage{background:#0b1821;display:grid;place-items:center;min-height:180px}
+canvas{display:block;width:100%;height:auto;max-height:58vh;object-fit:contain;image-rendering:pixelated}
+button,input{color:inherit;background:#203847;border:1px solid #698998;border-radius:.28rem;font:inherit;padding:.45em .75em;max-width:100%}
+button,summary{cursor:pointer}
+button:hover,button[aria-current=true],#play{background:#aee3d6;color:#122735}
+:focus-visible{outline:3px solid #ffc978;outline-offset:3px}
+nav button{padding:.32em .6em}
+i{display:flex;height:.32em;margin-top:.25em}
+b{flex:1}
+form{padding:.8rem 0}
+#seek{width:13em;font-variant-numeric:tabular-nums}
+#now{font-variant-numeric:tabular-nums}
+#events{color:#ffd693}
+#status{color:#ffd693;overflow-wrap:anywhere}
+details{margin-top:1rem;color:#c3d6da}
+summary{color:#aee3d6}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+[hidden]{display:none}
+@media(max-width:640px){header{margin-bottom:1em}#now{width:100%}form{gap:.4em}}
+</style>
+<header><h1 id="name">Phasepaint</h1><nav aria-label="Paintings"></nav></header>
+<div id="stage"></div>
+<div role="status" id="status">Opening the offline collection…</div>
+<section id="repair" hidden>
+<label>Retry with matching pack <input type="file" accept=".gz" id="file"></label>
+</section>
+<form hidden>
+<button type="button" id="play">Pause</button>
+<button type="button" id="back" aria-label="Previous sample">−1</button>
+<button type="button" id="next" aria-label="Next sample">+1</button>
+<label>Sample <input inputmode="numeric" id="seek" maxlength="20" value="0" required pattern="[0-9]+"></label>
+<button>Seek</button>
+<output id="now" aria-live="off"></output>
+</form>
+<div id="events"></div>
+<details><summary>Clock bindings &amp; delivery</summary>
+<pre id="turns"></pre>
+<pre id="info"></pre>
+<p>Left and Right change paintings. Space toggles playback. Seeking pauses at an exact sample. Playback holds while hidden. Active events are read only.</p>
+</details>
