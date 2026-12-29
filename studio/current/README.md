@@ -57,3 +57,27 @@ Serve the directory over HTTPS or loopback. Keep the licence and add credits for
 **Copy view link** pauses playback and stores the view in the URL fragment. Opening the link restores the same view paused. JSON saves also work in the offline edition. A view is tied to the expanded program digest, so changing only the transport leaves views valid. Replacing the art requires keeping the previous edition URL available for old links. The link does not include the picture, and playback equivalence depends on retaining the driver semantics too.
 
 The corrected three-passage pack is 888,263 bytes. The two Wasm files add 15,384 bytes before HTTP compression. Read the [delivery measurements](../../blood-native/transport/SERVING.md) and [fixed video comparison](../../experiments/river-cost/) for the earlier cut. The practical fixed video was smaller. Choose independent clocks when the viewer or host will actually vary them.
+
+## Compare two revisions at the same instant
+
+Supply an earlier pack as the final argument when building an offline edition.
+This includes both packs in the HTML. Use two exports of the same source with
+matching dimensions, sampling rate and clock slots. The builder checks their
+numeric schedules. The artist must check that the slots still mean the same
+thing in each revision.
+
+```sh
+node studio/current/edition.mjs "$new" "$out/comparison.html" "$old"
+PP_COMPARE_HTML="$out/comparison.html" node studio/serve.mjs 8765
+```
+
+Open the file offline or choose **Compare editions** from the editor footer.
+The earlier revision is on the left. Both use the same holds, variation, light
+and phase ratios, including after a long seek. **Mark changes** highlights
+every changed output pixel in gold over the current version. The count excludes
+the divider. Highlighting stays local to the preview. Saved views bind to
+both expanded programs in order.
+
+Run `node studio/current/compare-check.mjs "$new" "$old" "$incompatible"`
+with CHROME set. The test uses two Islands revisions with changes in its
+selected frame, and the five-clock Sunlight pack as a negative control.

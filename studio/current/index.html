@@ -46,12 +46,12 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 <button id="compare" aria-pressed="false">Compare clocks</button>
 <button id="share" hidden>Copy view link</button><button id="save">Save view</button><button id="restore">Open view</button><input id="file" type="file" accept=".json" hidden>
 </section>
-<section id="split" hidden>Captured light and timing <input type="range" id="part" min="0" max="100" value="50" aria-label="Comparison split">Current view</section>
+<section id="split" hidden><span id="left-label">Captured light and timing</span> <input type="range" id="part" min="0" max="100" value="50" aria-label="Comparison split">Current view <button id="diff" hidden aria-pressed="false">Mark changes</button><output id="changed"></output></section>
 <section><button id="release">Release all</button><span id="status" role="status"></span></section>
 <div id="phases"></div>
 <p>Hold fixes a stream at its current pose. Solo lets one stream follow the clock and freezes the others. Tap Solo again to restore your holds. Released streams rejoin the current time. Light always follows the sky.</p>
 <small id="facts"></small>
-<p>Each stream follows its own clock. Variation gently advances and eases the flow after the first five seconds. At zero the clocks keep their original pace. Light starts at noon and returns to noon over the selected day. Compare the same paint on both schedules, or pause and jump ahead to check a crossing.</p>
+<p id="guide">Each stream follows its own clock. Variation gently advances and eases the flow after the first five seconds. At zero the clocks keep their original pace. Light starts at noon and returns to noon over the selected day. Compare the same paint on both schedules, or pause and jump ahead to check a crossing.</p>
 </main>
 <script type="module">
 /*READER*/
@@ -59,9 +59,18 @@ const $=id=>document.getElementById(id)
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 const warn=message=>{$('warning').hidden=!message;$('warning').textContent=message}
 async function open(){
-  const [pack,life,driver]=(/*BUNDLE*/).map(bytes)
+  const [pack,life,driver,prior]=(/*BUNDLE*/).map(bytes)
   const raw=new Uint8Array(await new Response(new Blob([pack]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
   const p=await openProgram(life,raw)
+  const previous=prior?await openProgram(life,new Uint8Array(await new Response(
+    new Blob([prior]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())):null
+  let diff=false
+  if(previous){
+    $('diff').hidden=false
+    $('left-label').textContent='Earlier edition'
+    $('guide').textContent='Compare editions at identical poses and light. The earlier painting appears on the left. Mark changes highlights every changed pixel in gold on the current edition. The highlight is local to this preview.'
+    $('diff').onclick=()=>{diff=!diff;$('diff').setAttribute('aria-pressed',String(diff));draw(true)}
+  }
   const {current_phase:phase,ink}=(await WebAssembly.instantiate(driver)).instance.exports
   const words=new Uint32Array(raw.buffer)
   const {width:w,height:h,hz}=p,canvas=$('water')
@@ -87,6 +96,7 @@ async function open(){
   const identity='__IDENTITY__'
   let ms=0,light=0,seed=71,amount=60,split=50,compare=false,running=false,anchor=0,last='',timer=0,lastTime=-1
   const digits=(n,k=2)=>String(n).padStart(k,'0')
+  if(previous)compare=true
   let holds=clocks.map(()=>null),solo=null,frozen=null
   function pose(i){
     const pin=solo===null?holds[i]:solo===i?null:frozen[i]
@@ -122,7 +132,18 @@ async function open(){
     last=key
     out.data.set(p.drawPhases(ratios,light?p.palette.map(c=>ink(c,slot)>>>0):undefined))
     if(compare){
-      const other=p.draw(base),cut=Math.round(split*w/100)
+      const other=previous?previous.drawPhases(ratios,light?previous.palette.map(c=>ink(c,slot)>>>0):undefined):p.draw(base)
+      const cut=diff?0:Math.round(split*w/100)
+      if(previous){
+        const left=new Uint32Array(other.buffer),right=new Uint32Array(out.data.buffer)
+        let count=0
+        for(let i=0;i<right.length;i++)if(left[i]!==right[i]){
+          count++
+          if(diff)out.data.set([255,218,139,255],i*4)
+        }
+        $('changed').value=count+' changed pixels'
+        $('part').disabled=diff
+      }
       for(let y=0;y<h;y++)out.data.set(other.subarray(y*w*4,(y*w+cut)*4),y*w*4)
       if(cut>0&&cut<w)for(let y=0;y<h;y++)out.data.set([255,218,139,255],(y*w+cut)*4)
     }
@@ -156,7 +177,7 @@ async function open(){
     $('light').value=light;$('amount').value=amount;$('seed').value=seed;$('strength').value=amount+'%'
     $('split').hidden=!compare;$('part').value=split
     $('compare').setAttribute('aria-pressed',String(compare))
-    $('compare').textContent=compare?'Hide comparison':'Compare clocks'
+    $('compare').textContent=compare?'Hide comparison':previous?'Compare editions':'Compare clocks'
     draw(true)
   }
   $('pause').onclick=()=>play(!running)
@@ -194,6 +215,7 @@ async function open(){
       if('holds' in v||'solo' in v||'frozen' in v)throw Error()
       holds.fill(null);solo=null;frozen=null
     }
+    diff=false;$('diff').setAttribute('aria-pressed','false')
     ;({ms,light,seed,amount,compare,split}=v);show();warn('')
   }
   if(location.protocol!=='file:'&&navigator.clipboard){
@@ -223,7 +245,7 @@ async function open(){
   }
   const durations=clocks.filter(c=>c.s===1n).map(c=>Number(c.d)/hz)
   const span=durations.length===clocks.length?' · Local loops '+Math.min(...durations).toFixed(2)+'–'+Math.max(...durations).toFixed(2)+' s':''
-  $('facts').textContent=w+' × '+h+' · '+hz+' Hz · '+pack.length.toLocaleString('en')+' bytes'+span+' · Blood / WebAssembly'
+  $('facts').textContent=w+' × '+h+' · '+hz+' Hz · '+(pack.length+(prior?.length??0)).toLocaleString('en')+(prior?' bytes across two packs':' bytes')+span+' · Blood / WebAssembly'
   warn('');document.querySelector('main').hidden=false
   function follow(){
     play(false)
