@@ -1,5 +1,6 @@
 import { openProgram } from '../../living/lifeblood/program.mjs';
 import { mapToLed } from './led.mjs';
+import { offsetWallSample, wallSample } from './hosts.mjs';
 
 const MAX_PACK_GZIP = 1024 * 1024;
 const MAX_PACK_BYTES = 32 * 1024 * 1024;
@@ -59,10 +60,6 @@ function pixelHash(bytes) {
   return (hash >>> 0).toString(16).padStart(8, '0');
 }
 
-function wallSample(now, hz) {
-  return BigInt(Math.max(0, Math.trunc(now))) * BigInt(hz) / 1000n;
-}
-
 export async function mountPlayer(root, { node = false } = {}) {
   const canvas = root.querySelector('[data-painting]');
   const status = root.querySelector('[data-status]');
@@ -86,6 +83,7 @@ export async function mountPlayer(root, { node = false } = {}) {
     ledContext = ledCanvas.getContext('2d', { alpha: false });
   }
   let lastHashSecond = null;
+  let lastHashSample = null;
   let animation = 0;
   let lastSample = -1n;
   status.textContent = `North Mole · ${painter.width} × ${painter.height} · ${painter.hz} Hz · local Lifeblood`;
@@ -103,12 +101,13 @@ export async function mountPlayer(root, { node = false } = {}) {
     if (utcOut) utcOut.textContent = new Date(now).toISOString();
     if (skewOut) skewOut.textContent = `${skewMs} ms`;
     const second = Math.floor(now / 1000);
-    if (second !== lastHashSecond) {
+    if (second !== lastHashSecond || (lastHashSample !== null && sample < lastHashSample)) {
       if (fingerprint) fingerprint.textContent = pixelHash(image.data);
       lastHashSecond = second;
     }
+    lastHashSample = sample;
     if (ledContext) {
-      const nodeSample = wallSample(now + skewMs, nodePainter.hz);
+      const nodeSample = offsetWallSample(now, skewMs, nodePainter.hz);
       const nodeRgba = nodePainter.draw(nodeSample);
       if (nodeSampleOut) nodeSampleOut.textContent = nodeSample.toString();
       const pixels = mapToLed(nodeRgba, nodePainter.width, nodePainter.height, 32, 32, 2.2);
@@ -126,6 +125,7 @@ export async function mountPlayer(root, { node = false } = {}) {
   if (skew) skew.addEventListener('input', () => {
     if (skewOut) skewOut.textContent = `${skew.value} ms`;
     lastHashSecond = null;
+    lastHashSample = null;
   });
   draw();
   window.addEventListener('pagehide', () => cancelAnimationFrame(animation), { once: true });

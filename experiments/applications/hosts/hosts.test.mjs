@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { openProgram } from '../../living/lifeblood/program.mjs';
-import { wallSample } from './hosts.mjs';
+import { offsetWallSample, wallSample } from './hosts.mjs';
 import { mapToLed } from './led.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -21,6 +21,11 @@ const MAX_COMPRESSED = 1024 * 1024;
 const MAX_DECOMPRESSED = 32 * 1024 * 1024;
 
 function digest(bytes) { return createHash('sha256').update(bytes).digest('hex'); }
+function pixelFingerprint(bytes) {
+  let hash = 0x811c9dc5;
+  for (const byte of bytes) hash = Math.imul(hash ^ byte, 0x01000193);
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
 
 test('independent wallpaper and dashboard surfaces match native crop-stream at frozen UTC and +1 second', async t => {
   const compressed = await readFile(packPath);
@@ -57,9 +62,11 @@ test('independent wallpaper and dashboard surfaces match native crop-stream at f
   const fixtures = [
     { path: '/experiments/applications/hosts/wallpaper.html', now: 0, expectedSample: 0n, surface: 'wallpaper' },
     { path: '/experiments/applications/hosts/dashboard.html', now: 0, expectedSample: 0n, nodeOffsetMs: 1000, expectedNodeSample: BigInt(painter.hz), surface: 'dashboard' },
+    { path: '/experiments/applications/hosts/dashboard.html', now: 0, expectedSample: 0n, nodeOffsetMs: 1000, expectedNodeSample: BigInt(painter.hz), surface: 'dashboard-cold-relaunch' },
     { path: '/experiments/applications/hosts/dashboard.html', now: 1000, expectedSample: BigInt(painter.hz), expectedNodeSample: BigInt(painter.hz), surface: 'dashboard-skewed' },
   ];
   const hashes = new Map();
+  const nodeHashes = new Map();
   for (const fixture of fixtures) {
     const context = await browser.newContext({ viewport: { width: 1100, height: 800 }, deviceScaleFactor: 1 });
     t.after(() => context.close());
@@ -83,10 +90,12 @@ test('independent wallpaper and dashboard surfaces match native crop-stream at f
     });
     await context.addInitScript(fixedNow => {
       const RealDate = Date;
+      let clockNow = fixedNow;
       globalThis.Date = class extends RealDate {
-        constructor(...args) { super(...(args.length ? args : [fixedNow])); }
-        static now() { return fixedNow; }
+        constructor(...args) { super(...(args.length ? args : [clockNow])); }
+        static now() { return clockNow; }
       };
+      globalThis.__setWallNow = value => { clockNow = value; };
     }, fixture.now);
     const page = await context.newPage();
     const pageErrors = [];
@@ -139,6 +148,35 @@ test('independent wallpaper and dashboard surfaces match native crop-stream at f
         rgbaLed[target + 2] = expectedLed[source + 2]; rgbaLed[target + 3] = 255;
       }
       assert.equal(digest(ledBytes), digest(rgbaLed), 'separate LED instance maps its skewed native sample exactly');
+      const previousNodeHash = nodeHashes.get(result.nodeSample);
+      if (previousNodeHash !== undefined) assert.equal(digest(ledBytes), previousNodeHash, 'cold dashboard launches produce identical LED pixels at the same sample');
+      else nodeHashes.set(result.nodeSample, digest(ledBytes));
+    }
+    if (fixture.path.endsWith('dashboard.html') && fixture.now === 0) {
+      await page.locator('[data-skew]').evaluate(slider => {
+        slider.value = '0';
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      for (const [index, jumpedNow] of [5000, 5100, 5500, 5100].entries()) {
+        await page.evaluate(value => {
+          globalThis.__sampleHistory = [];
+          const sample = document.querySelector('[data-sample]');
+          new MutationObserver(() => globalThis.__sampleHistory.push(sample.textContent)).observe(sample, { childList: true, characterData: true, subtree: true });
+          globalThis.__setWallNow(value);
+        }, jumpedNow);
+        const expected = BigInt(Math.floor(jumpedNow * painter.hz / 1000));
+        await page.waitForFunction(value => BigInt(document.querySelector('[data-sample]').textContent) === BigInt(value), expected.toString());
+        await page.waitForFunction(value => BigInt(document.querySelector('[data-node-sample]').textContent) === BigInt(value), expected.toString());
+        const observedSamples = await page.evaluate(() => globalThis.__sampleHistory.filter((value, i, values) => i === 0 || value !== values[i - 1]).map(BigInt));
+        assert.deepEqual(observedSamples, [expected], 'a wall-clock discontinuity skips directly without replaying intermediate samples');
+        const jumped = await page.locator('[data-painting]').evaluate(canvas => ({
+          sample: document.querySelector('[data-sample]').textContent,
+          fingerprint: document.querySelector('[data-fingerprint]').textContent,
+          bytes: Array.from(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data),
+        }));
+        assert.equal(BigInt(jumped.sample), expected, 'wall-clock discontinuity seeks directly to the new sample');
+        if (index === 3) assert.equal(jumped.fingerprint, pixelFingerprint(jumped.bytes), 'fingerprint follows a backward sample jump within one wall second');
+      }
     }
   }
   assert.equal(hashes.get('wallpaper@0'), hashes.get('dashboard@0'), 'both surfaces agree at the same frozen UTC');
@@ -151,6 +189,10 @@ test('wall samples use exact integer flooring and reject invalid clocks', () => 
   assert.throws(() => wallSample(1.5, 12), RangeError);
   assert.throws(() => wallSample(-1, 12), RangeError);
   assert.throws(() => wallSample(1, 0), RangeError);
+  assert.equal(offsetWallSample(0, -500, 144), 0n, 'negative node skew clamps at the Unix epoch');
+  assert.equal(offsetWallSample(1000, -500, 144), 72n, 'signed offsets retain exact integer sampling');
+  assert.equal(offsetWallSample(1000n, 500, 144), 216n);
+  assert.throws(() => offsetWallSample(1000, 0.5, 144), RangeError);
 });
 
 test('LED matrix mapping remains centered, gamma-adjusted, and bounded', () => {

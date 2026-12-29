@@ -1,4 +1,4 @@
-import { wallSample, frameHash } from './hosts.mjs';
+import { offsetWallSample, frameHash } from './hosts.mjs';
 
 /** Map an RGBA painting into a centered, nearest-neighbour LED matrix viewport. */
 export function mapToLed(source, sourceWidth, sourceHeight, width = 32, height = 32, gamma = 2.2) {
@@ -38,7 +38,7 @@ export function mapToLed(source, sourceWidth, sourceHeight, width = 32, height =
 /** Simulate one disconnected node: only its wall clock and local compiled painting are inputs. */
 export function ledFrame(host, milliseconds, { clockOffsetMs = 0, width = 32, height = 32, gamma = 2.2 } = {}) {
   if (!Number.isSafeInteger(clockOffsetMs)) throw new RangeError('clockOffsetMs must be a safe integer');
-  const sample = wallSample(BigInt(milliseconds) + BigInt(clockOffsetMs), host.profile.hz);
+  const sample = offsetWallSample(milliseconds, clockOffsetMs, host.profile.hz);
   const phases = host.runtime.sample(host.profile.clocks, sample);
   const rgba = host.paint(phases);
   const rgb = mapToLed(rgba, host.scene.width, host.scene.height, width, height, gamma);

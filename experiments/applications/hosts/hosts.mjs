@@ -11,6 +11,16 @@ export function wallSample(milliseconds, hz) {
   return ms * BigInt(hz) / 1000n;
 }
 
+/** Apply a signed local clock offset without losing integer precision or crossing before Unix epoch. */
+export function offsetWallSample(milliseconds, offsetMs, hz) {
+  if (!Number.isSafeInteger(offsetMs)) throw new RangeError('clock offset must be a safe integer');
+  const ms = typeof milliseconds === 'bigint' ? milliseconds
+    : Number.isSafeInteger(milliseconds) ? BigInt(milliseconds) : null;
+  if (ms === null || ms < 0n) throw new RangeError('wall time must be a nonnegative millisecond value');
+  const adjusted = ms + BigInt(offsetMs);
+  return wallSample(adjusted < 0n ? 0n : adjusted, hz);
+}
+
 /** Prepare one shared scene with the real Lifeblood Wasm kernel. */
 export function prepareHost(scene, runtime, hz) {
   const profile = lifeProfile(scene, driversFor(scene), hz);

@@ -24,11 +24,17 @@ only its simulated node's clock. Playback hashes are calculated once per wall
 second with a 32-bit integer fingerprint; the animation path does not hash the
 full frame on every refresh.
 
-The browser check uses two separate Chromium contexts frozen at 1970-01-01
-00:00:00 UTC and 00:00:01 UTC. It verifies both rendered canvases against the
-matching frames from the native player's `--crop-stream demo FRAMES` mode and
-the JS LFB1 reader. It serves files through Playwright routes, so it needs no
-local network listener.
+The browser check uses isolated Chromium contexts at 1970-01-01 00:00:00 UTC
+and 00:00:01 UTC. It verifies both rendered canvases against the matching
+frames from the native player's `--crop-stream demo FRAMES` mode and the JS
+LFB1 reader. Repeated dashboard contexts check that an identical node sample
+produces identical LED pixels after a cold page launch. A controllable wall
+clock then jumps forward and backward, including backward within the same
+second; the main and node samples must seek to the new time without replaying
+intermediate samples, and the displayed fingerprint must refresh on the
+backward sample. Negative node offsets before Unix epoch clamp to sample zero.
+The test serves files through Playwright routes, so it needs no local network
+listener.
 
 ```sh
 node --test experiments/applications/hosts/hosts.test.mjs
