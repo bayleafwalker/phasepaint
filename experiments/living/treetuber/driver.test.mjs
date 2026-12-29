@@ -209,3 +209,18 @@ test('reject damaged numeric rows, oversized or non-array payloads', () => {
   }
   assert.throws(()=>decode(' '.repeat(10_000_001)))
 })
+
+test('layout follows each frame through reverse seeks and interrupted takes',()=>{
+  const a={scale:.5,anchor:'right',water:true,effects:true}
+  const b={...a,water:false,anchor:'left'}
+  const frames=[initial(),advance(initial(),{},.1),advance(initial(),{},.2)]
+  const data=encode(frames,a,[a,b,b])
+  const restored=decode(data)
+  assert.deepEqual(restored.layouts,[a,b,b])
+  assert.deepEqual(restored,frames)
+  const log=JSON.parse(data)
+  assert.equal(log.version,3)
+  for(const layouts of [[],[a,b], [a,b,{...b,scale:2}],[a,null,b]])
+    assert.throws(()=>decode(JSON.stringify({...log,layouts})))
+  assert.throws(()=>encode(frames,a,[a,b]))
+})

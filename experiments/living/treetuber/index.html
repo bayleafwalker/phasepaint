@@ -14,17 +14,25 @@
 <header><h1>TreeTuber</h1><a id="open" target="_blank" rel="noopener" href="?overlay">Overlay ↗</a></header>
 <p>Focus the willow and drag to lean. Hold <kbd>Space</kbd> to speak.</p>
 <div class="row"><button id="demo" aria-pressed="true">Demo</button><button id="pause">Pause</button><button id="mic">Use mic</button></div>
+<div class="row"><button id="live">Go live</button><button id="disconnect">Release devices</button></div>
+<p id="device">Mic off · No camera</p>
 <div class="sliders">
-<label>Voice <input id="voice" type="range" min="0" max="1" step=".01" value="0"></label>
-<label>Smile <input id="smile" type="range" min="0" max="1" step=".01" value="0"></label>
-<label>Season <input id="mood" type="range" min="0" max="1" step=".01" value="0"></label>
-<label>Head turn <input id="yaw" type="range" min="-1" max="1" step=".01" value="0"></label>
-<label>Head tilt <input id="tilt" type="range" min="-1" max="1" step=".01" value="0"></label>
+<label>Voice <input id="voice" type="range" min="0" max="1" step=".01" value="0"><output id="voiceValue"></output></label>
+<label>Smile <input id="smile" type="range" min="0" max="1" step=".01" value="0"><output id="smileValue"></output></label>
+<label>Season <input id="mood" type="range" min="0" max="1" step=".01" value="0"><output id="moodValue"></output></label>
+<label>Head turn <input id="yaw" type="range" min="-1" max="1" step=".01" value="0"><output id="yawValue"></output></label>
+<label>Head tilt <input id="tilt" type="range" min="-1" max="1" step=".01" value="0"><output id="tiltValue"></output></label>
 </div>
 <div class="row"><button id="center">Center tracking</button><span>Drag or use arrows as fallback</span></div>
 <div class="row"><button id="shock">Surprise</button><input id="name" maxlength="60" placeholder="Visitor name" aria-label="Visitor name"><button id="call">Call bird</button></div>
+<div class="transport">
+<div class="row"><button id="record">Record phases</button><button id="replay">Replay</button><button id="save">Export JSON</button></div>
+<label>Frame <input id="seek" type="range" min="0" max="0" value="0" disabled></label>
+<p id="position">No take yet</p>
+<p>Recording replaces the open take. <a href="#history" id="jump">Local recovery</a></p>
+</div>
 <p role="status" id="status">Demo playing · Adjust any signal to take over.</p>
-<details open><summary>Stage &amp; overlay</summary>
+<details open id="layout"><summary>Stage &amp; overlay</summary>
 <label>Backdrop <select id="back"><option value="scene">Dusk lake</option><option value="dark">Dark</option><option value="light">Light</option><option value="video">Local video</option></select></label>
 <input type="file" id="video" accept="video/*" aria-label="Local preview video" hidden>
 <label>Size <input id="scale" type="range" min=".25" max="1" step=".01" value="1"></label>
@@ -33,10 +41,19 @@
 <div class="row"><button id="link">Link a second tab</button><a id="follow" target="_blank" rel="noopener" hidden>Open linked view ↗</a></div>
 <p>Size and anchor apply to the cutout. Overlay starts fresh. A linked view follows this visible tab in the same browser. Press H to keep live input and toggle capture here.</p>
 </details>
-<details><summary>Signal log &amp; privacy</summary>
-<div class="row"><button id="record">Record phases</button><button id="replay">Replay</button><button id="save">Save</button></div>
+<details id="history"><summary>Local takes &amp; privacy</summary>
+<p>Preview and scrub stay in memory. Open this browser’s shelf to keep a pose or recover a recording after reload.</p>
+<div class="row"><button id="shelf">Open local shelf</button><button id="today">Today’s bird</button></div>
+<p id="storage" role="status">History closed · Today's bird uses the UTC date only.</p>
+<div id="library" hidden>
+<label><input id="recover" autocomplete="off" type="checkbox"> Save new recordings here as I perform</label>
+<div class="row"><button id="keep">Save take</button><button id="pose">Keep pose</button></div>
+<label>History <select id="takes"></select></label>
+<div class="row"><button id="restore">Open</button><button id="remove">Delete</button><button id="reset">Reset history</button></div>
+</div>
+<button id="clear">Clear session</button>
 <label>Load log <input type="file" id="load" accept=".json"></label>
-<p>Hold S to bloom. Press L for surprise: the canopy flares and leaves scatter. Arrow keys or the head sliders provide tracking fallback. Mic is optional and local; denial leaves sliders and keyboard active. No camera. Logs contain numeric phases including voice levels and a visitor hash. No audio or video is saved or sent.</p>
+<p>Esc releases the mic and preview video, even in capture. Hold S to bloom. Press L for surprise: the canopy flares and leaves scatter. Arrow keys or the head sliders provide tracking fallback. Mic is optional and local; denial leaves sliders and keyboard active. No camera. Logs contain numeric phases including voice levels and a visitor hash. No audio or video is saved or sent.</p>
 </details>
 </aside>
 </main>

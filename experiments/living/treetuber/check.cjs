@@ -27,6 +27,7 @@ const path=require('node:path')
     assert.equal(await p.locator('canvas').getAttribute('data-engine'),fallback?'JS':'Blood')
   }
   const shot=async name=>{if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/'+name+'.png',omitBackground:true})}
+  if(process.env.TAKES_ONLY){await require("./performance.cjs")(p,visit,shot);assert.deepEqual(errors,[]);return}
   await visit()
   await p.waitForTimeout(1400)
   await shot('desk')
@@ -82,6 +83,7 @@ const path=require('node:path')
   await follower.waitForFunction(()=>document.querySelector('canvas').height===228,null,{timeout:5000})
   assert.equal((await pixels(follower))===(await pixels(p)),true)
   const frozen=await pixels(follower)
+  await p.click('#live')
   await p.evaluate(()=>window.treeSignal({yaw:-1,tilt:.5,voice:.8,smile:1}))
   await p.waitForTimeout(380)
   await p.click('#pause')
@@ -150,7 +152,7 @@ const path=require('node:path')
   const measure=()=>p.evaluate(async()=>{
     const c=document.querySelector('canvas'),ctx=c.getContext('2d')
     const before=ctx.getImageData(160,218,50,23).data
-    const times=[]
+    const times=[],nextRefresh=[]
     let resolve
     const put=ctx.putImageData.bind(ctx)
     ctx.putImageData=(...args)=>{
@@ -162,11 +164,14 @@ const path=require('node:path')
       const start=performance.now()
       window.treeSignal({voice,smile:1,yaw:.7,tilt:.8})
       times.push((await end)-start)
+      await new Promise(resolve=>requestAnimationFrame(()=>resolve()))
+      nextRefresh.push(performance.now()-start)
     }
     for(let i=0;i<40;i++)await sample(i%2)
     const after=ctx.getImageData(160,218,50,23).data
     times.sort((a,b)=>a-b)
-    return {median:times[19],p95:times[37],max:times.at(-1),changed:after.some((x,i)=>x!==before[i]),
+    nextRefresh.sort((a,b)=>a-b)
+    return {nextRafMedian:nextRefresh[19],nextRafP95:nextRefresh[37],median:times[19],p95:times[37],max:times.at(-1),changed:after.some((x,i)=>x!==before[i]),
       corner:ctx.getImageData(0,0,1,1).data[3]}
   })
   const results=await measure()
@@ -191,6 +196,7 @@ const path=require('node:path')
     return !!cycle
   })
   assert.ok(parity)
+  await require('./performance.cjs')(p,visit,shot)
   fallback=true
   await p.setViewportSize({width:390,height:844})
   await visit()

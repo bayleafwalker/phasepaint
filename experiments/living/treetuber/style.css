@@ -35,3 +35,22 @@ details p{margin-top:8px;font-size:13px}
 .capture #stage{width:100vw;height:100dvh;max-width:none;position:fixed;inset:0}
 .capture aside,.capture video{display:none}
 .capture canvas{outline:none;cursor:default}
+aside{padding:18px;gap:10px;align-content:start;min-width:0}
+.sliders label{display:grid;grid-template-columns:76px 1fr 94px}
+.sliders input{width:100%}
+output{width:100%;font-size:12px;text-align:right;font-variant-numeric:tabular-nums;color:#ffdfa8}
+.transport{border-block:1px solid #49414b;padding:12px 0}
+#device,#position,#storage{font-size:13px;font-variant-numeric:tabular-nums}
+#library,.transport,details{min-width:0}
+#library .row,details .row{margin-block:8px}
+button:disabled{opacity:.55;cursor:default}
+#record[aria-pressed=true],#mic[aria-pressed=true]{background:#ff997f}
+@media(min-width:851px){
+ main{align-items:start}
+ #stage{position:sticky;top:max(0px,calc(50dvh - (100vw - 358px)*.375))}
+}
+@media(max-width:420px){
+ aside{padding:12px}
+ .row{flex-wrap:wrap}
+ button{padding-inline:7px}
+}
