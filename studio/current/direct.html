@@ -57,7 +57,9 @@
   </p>
   <fieldset id="tools" style="border: 0; padding: 0; min-width: 0; margin: 0">
     <div class="line">
-      <label>Sample <input id="edgeSample" type="number" min="0" value="0" /></label>
+      <label
+        >Sample <input id="edgeSample" type="number" min="0" value="0"
+      /></label>
       <button id="goSample">Seek</button>
       <label>X <input id="editX" type="number" min="0" /></label>
       <label>Y <input id="editY" type="number" min="0" /></label>
@@ -92,9 +94,95 @@
     <output id="editSummary" role="status"></output>
     <ol id="directList"></ol>
     <p>
-      Save edits keeps the gesture order. To replace a source segment, open
-      those edits in the new source edition. Check the named current and passage
-      before export. Save view only keeps playback settings.
+      Save edits stores gesture order and small grayscale samples of the
+      original painting. To replace a source segment, open those edits in the
+      new source edition. Check the named current and passage before export.
+      Save view only keeps playback settings.
     </p>
   </fieldset>
 </section>
+<style>
+  #cameraReview {
+    border: 1px solid var(--rule);
+    background: #102320;
+    color: inherit;
+    width: min(580px, 94vw);
+    padding: 18px;
+    border-radius: 8px;
+  }
+  #cameraReview::backdrop {
+    background: #020a0bdb;
+  }
+  #cameraReview h2 {
+    font: normal 26px Georgia;
+    margin: 0;
+  }
+  #cameraReview figure {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+  }
+  #cameraReview .line {
+    margin: 10px 0;
+  }
+  #cameraReview canvas {
+    aspect-ratio: 1;
+  }
+  #cameraReview input {
+    width: 5.5em;
+  }
+  #cameraReview output {
+    overflow-wrap: anywhere;
+  }
+  #cameraReview button {
+    padding: 7px 10px;
+  }
+  #cameraReview #transfer {
+    color: #162824;
+    background: var(--gold);
+  }
+  #cameraReview [data-review='yes'] {
+    color: var(--gold);
+  }
+</style>
+<dialog id="cameraReview" aria-labelledby="cameraTitle">
+  <h2 id="cameraTitle">Follow the water’s edge</h2>
+  <p>
+    Check where each mark lands before applying the edits. These 17 × 17 views
+    average twelve poses. The gold box marks the brush. Compare the banks and
+    adjust the target if needed.
+  </p>
+  <div class="line">
+    <button id="prevEdit">Previous</button><output id="editNumber"></output
+    ><button id="nextEdit">Next</button
+    ><button id="nextPending">Next uncertain</button>
+  </div>
+  <output id="editMatch"></output>
+  <div class="line">
+    <figure>
+      <figcaption>Earlier anchor</figcaption>
+      <canvas width="170" height="170" id="sourcePatch"></canvas>
+    </figure>
+    <figure>
+      <figcaption>New anchor</figcaption>
+      <canvas width="170" height="170" id="targetPatch"></canvas>
+    </figure>
+  </div>
+  <output id="confidence"></output>
+  <div class="line">
+    <label>X <input type="number" id="targetX" min="0" /></label
+    ><label>Y <input type="number" id="targetY" min="0" /></label>
+    <button id="adjust">Set point</button><button id="resetMatch">Reset</button>
+  </div>
+  <div class="line">
+    <button id="nudgeLeft">Left</button><button id="nudgeRight">Right</button
+    ><button id="nudgeUp">Up</button><button id="nudgeDown">Down</button
+    ><button id="approve">Accept point</button>
+  </div>
+  <output id="pending" role="status"></output>
+  <div class="line">
+    <button id="transfer">Apply edits</button
+    ><button id="fixedTransfer">Keep all original coordinates</button
+    ><button id="cancelTransfer">Cancel</button>
+  </div>
+</dialog>

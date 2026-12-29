@@ -2,12 +2,21 @@
 // a different passage cut. No source frames leave the machine.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
+import { createHash } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { bundle } from './bundle.mjs'
+import { waterCamera } from './camera.mjs'
 import { waterDirection } from './direction.mjs'
 
 const folders = process.argv.slice(2)
@@ -47,6 +56,88 @@ try {
       folder,
     })
   }
+  // Move all actual spans, clipping the right and top. Independent of
+  // correspondences or the patch descriptors used by the transfer tool.
+  function translated(original, dx, dy) {
+    const src = new Uint32Array(original.copyProgram().buffer)
+    let at = 8 + 3 * src[4]
+    const dst = Array.from(src.subarray(0, at))
+    for (let i = 0; i < src[5]; i++) {
+      const n = src[at + 2],
+        pos = dst.length
+      dst.push(...src.subarray(at, at + 4 + n))
+      for (let t = 0; t < n; t++) {
+        dst[pos + 3 + t] = dst.length
+        for (let k = src[at + 3 + t]; k < src[at + 4 + t]; k += 2) {
+          const y = Math.floor(src[k] / 1720) + dy
+          const x = (src[k] % 1720) + dx
+          const end = Math.min(src[1], x + src[k + 1] - src[k])
+          if (y >= 0 && y < src[2] && Math.max(x, 0) < end)
+            dst.push(y * 1720 + Math.max(x, 0), y * 1720 + end)
+        }
+      }
+      at = src[at + 3 + n]
+      dst[pos + 3 + n] = dst.length
+    }
+    return gzipSync(Buffer.from(Uint32Array.from(dst).buffer))
+  }
+  const moved = join(temp, 'pan')
+  mkdirSync(moved)
+  const bytes = translated(editors[0].program, 7, -4)
+  writeFileSync(join(moved, 'demo.qfp.gz'), bytes)
+  const manifest = JSON.parse(readFileSync(join(folders[0], 'report.json')))
+  manifest.packSHA256 = createHash('sha256').update(bytes).digest('hex')
+  writeFileSync(join(moved, 'report.json'), JSON.stringify(manifest))
+  const { program: shifted } = await bundle(
+    join(moved, 'demo.qfp.gz'),
+    null,
+    true,
+  )
+  const controls = []
+  const model = editors[0].model
+  for (let y = 89; y < 165; y += 8)
+    for (let x = 95; x < 230; x += 11) {
+      if (model.inspect(x, y) && controls.length < 128)
+        controls.push(model.mark(x, y, 0, 'ground'))
+    }
+  assert(controls.length >= 32)
+  const archive = waterCamera(editors[0].program, model, 'a'.repeat(64)).save(
+    controls,
+  )
+  const track = (p, dx, dy) => {
+    const rows = waterCamera(p, model, 'b'.repeat(64)).prepare(archive).rows
+    const exact = (r) =>
+      r.target.x === r.original.x + dx && r.target.y === r.original.y + dy
+    const report = {
+      points: rows.length,
+      exact: rows.filter(exact).length,
+      flagged: rows.filter((r) => r.reason).length,
+      patchExact: rows.filter(
+        (r) => r.best.x === r.anchor.x + dx && r.best.y === r.anchor.y + dy,
+      ).length,
+      nearby: rows.filter((r) => r.support).length,
+      wrongWithoutWarning: rows.filter((r) => !r.reason && !exact(r)).length,
+    }
+    console.log(dx, dy, report)
+    return report
+  }
+  const translatedReport = track(shifted, 7, -4)
+  assert.equal(translatedReport.wrongWithoutWarning, 0)
+  assert.equal(translatedReport.exact, controls.length)
+  const cutReport = track(editors[1].program, 0, 0)
+  assert.equal(cutReport.wrongWithoutWarning, 0)
+  assert(cutReport.exact > cutReport.patchExact)
+  const panFile = join(temp, 'pan.html')
+  execFileSync(process.execPath, ['studio/current/direct.mjs', moved, panFile])
+  const pan = await browser.newPage({
+    offline: true,
+    reducedMotion: 'reduce',
+    viewport: { width: 390, height: 900 },
+  })
+  pan.on('pageerror', (error) => errors.push(error.message))
+  pan.setDefaultTimeout(5000)
+  await pan.goto(pathToFileURL(panFile).href)
+  await pan.waitForSelector('#tools')
   const pixels = async (page) =>
     Buffer.from(
       await page
@@ -128,7 +219,63 @@ try {
   assert(row.carried && row.shifted && !row.issue, 'use a new passage cut')
   const original = first.apply(first.unpack(draft)).rows[1]
   assert.notEqual(row.pose, original.pose)
+  await pan.setInputFiles('#strokes', edits)
+  await pan.waitForSelector('#cameraReview[open]')
+  assert.match(await pan.textContent('#editMatch'), /158, 135/)
+  assert.match(await pan.textContent('#confidence'), /Distinct match/)
+  assert.equal(await pan.locator('#directList li').count(), 0)
+  await pan.click('#cancelTransfer')
+  assert.equal(await pan.locator('#directList li').count(), 0)
+  await pan.setInputFiles('#strokes', edits)
+  await pan.click('#nudgeLeft')
+  assert.equal(await pan.inputValue('#targetX'), '157')
+  await pan.click('#resetMatch')
+  assert.equal(await pan.inputValue('#targetX'), '158')
+  await pan.click('#nudgeLeft')
+  await pan.click('#transfer')
+  await pan.waitForSelector('#directList li:nth-child(2)')
+  assert.match(await pan.textContent('#directList'), /hand offset -1, 0/)
+  await pan.getByText('Visit', { exact: true }).last().click()
+  await download(pan, 'exportInk', pack)
+  await native(pan, temp)
+  const hand = join(temp, 'hand.json')
+  await download(pan, 'saveStrokes', hand)
+  await pan.reload()
+  await pan.waitForSelector('#tools')
+  await pan.setInputFiles('#strokes', hand)
+  await pan.waitForSelector('#directList li:nth-child(2)')
+  assert.match(
+    await pan.textContent('#directList'),
+    /157, 135.*hand offset -1, 0/,
+  )
+  await a.setInputFiles('#strokes', hand)
+  await a.waitForSelector('#cameraReview[open]')
+  assert.equal(await a.inputValue('#targetX'), '150')
+  assert.equal(await a.inputValue('#targetY'), '139')
+  await a.click('#cancelTransfer')
   await b.setInputFiles('#strokes', edits)
+  await b.waitForSelector('#cameraReview[open]')
+  assert(await b.isDisabled('#transfer'))
+  if (process.env.PP_REVIEW_PNG)
+    await b.screenshot({ path: process.env.PP_REVIEW_PNG })
+  await b.click('#nextPending')
+  assert.equal(await b.textContent('#editNumber'), '2 / 2')
+  await b.click('#nextPending')
+  assert.equal(await b.textContent('#editNumber'), '1 / 2')
+  assert.match(
+    await b.textContent('#confidence'),
+    /Current changed|Ambiguous match/,
+  )
+  assert(
+    await b.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  )
+  for (let i = 0; i < 2; i++) {
+    await b.fill('#targetX', '151')
+    await b.fill('#targetY', '139')
+    await b.click('#adjust')
+    await b.click('#approve')
+  }
+  await b.click('#transfer')
   await b.waitForSelector('#directList li:nth-child(2)')
   assert.match(await b.textContent('#directList'), /carried.*passage remapped/)
   await b.getByText('Visit', { exact: true }).last().click()
@@ -147,6 +294,7 @@ try {
   assert((await pixels(b)).equals(state))
   draft.strokes[0].name = 'Lost tributary'
   await upload(draft)
+  await b.click('#fixedTransfer')
   await b.waitForSelector('#exportInk:disabled')
   assert.match(await b.textContent('#directList'), /Current changed/)
   await b.getByText('Move here', { exact: true }).first().click()

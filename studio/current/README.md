@@ -152,8 +152,23 @@ Playback and the exported pack do not contain the editing history.
 ### Replace a passage
 
 Recompile the shot, build a second page and use **Open edits** there.
-Only edits at the same resolution can be applied. For each edit the
-director checks the current's name at the same pixel, selects the
+Both editions need the same dimensions. When the source changes the
+director shows the old and proposed brush positions before applying
+any strokes. Compare the banks in the two patches. Use **Next uncertain**
+to visit questionable matches, nudge by one pixel or enter X and Y,
+then choose **Accept point**. **Reset** restores the proposed point.
+**Apply edits** installs the whole draft as one undoable change.
+For a fixed camera, **Keep all original coordinates** bypasses tracking.
+Cancel leaves the working painting alone.
+
+**Save edits** stores a 17 × 17 patch of mean brightness and temporal
+deviation around each anchor in the JSON file. Treat this as a small
+excerpt of the source. It stays local. Neither patches nor editor code
+travel in the exported painting. A hand correction travels as an offset
+from the tracked anchor, even after another save and replacement.
+Older drafts lack patches and need manual review on a new source.
+
+At the selected location the director checks the current's name, selects the
 same passage number and maps the centre of its old pose interval
 into the new passage. The closest available sRGB ink replaces a
 missing colour. Review carried, remapped and recoloured entries,
@@ -163,9 +178,18 @@ has a single unambiguous moving owner, the gesture remains in the
 draft. Select a replacement point and pose and choose **Move here**,
 or remove it. Unresolved gestures block export.
 
-This is positional transfer. A reused name or reordered passage
-can still change artistic meaning. The director does not infer a
-new spatial position for a moving camera. It supports non-overlapping
+The matcher samples twelve evenly spaced phases of each unedited
+painting, searches up to 20 pixels per axis and refines twenty candidates.
+Lower patch error and a larger margin over the runner-up favour a
+distinct match. Weak texture, poor comparisons, ties and search limits
+require review. A shared shift among at least 80% of three or more
+distinct confident anchors within 48 pixels can suggest a better point.
+The warning stays until the artist checks it. Scores describe the patch
+match before neighbour suggestions and hand adjustments.
+
+This handles small translations. Zoom, parallax, cropping and changing
+shapes can still fool it. A reused name or reordered passage can change
+artistic meaning. The director supports non-overlapping
 current masks over a static ground, one pose per local sample and
 unit-step clocks with zero offset. It edits individual points only.
 The [gesture inspector](../reveal/) handles layered mask artwork.
@@ -179,7 +203,7 @@ through the crest fit, changing `--frames 49` to `--frames 46` and
 omitting `--join-guard`. Save this second directory as `$work/retake`.
 
 ```sh
-node --test studio/current/direction.test.mjs
+node --test studio/current/{direction,camera}.test.mjs
 node studio/current/direct-check.mjs "$work/union" "$work/retake"
 ```
 
@@ -193,3 +217,13 @@ compare 128 overlapping updates with a dense oracle across every
 pose of a two-row fixture. These checks cover one recorded source
 and synthetic replacements. Mobile energy and dropped samples on
 physical displays still require device measurements.
+
+
+On a grid of 118 editable River Hours positions an artificial pan
+(+7, −4) recovered all 118 locations. On the fixed-camera recut, local
+matches alone kept 79 correct positions. Nearby anchors brought that
+to 117. The matcher flagged 74 proposals including the one remaining
+error. These counts use known camera displacement as the reference,
+before any current or passage checks. They say nothing about where a
+particular water particle should go. The browser test also checks a
+one-pixel correction carried back through the reverse pan.

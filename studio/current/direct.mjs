@@ -34,7 +34,11 @@ const result = template
     () =>
       file('direction.mjs').replace('export function', 'function') +
       '\n' +
-      file('direct-ui.mjs'),
+      file('camera.mjs').replace('export function', 'function') +
+      '\n' +
+      file('direct-ui.mjs') +
+      '\n' +
+      file('camera-ui.mjs'),
   )
   .replace('__PASSAGES__', () =>
     JSON.stringify(bindings).replaceAll('<', '\\u003c'),

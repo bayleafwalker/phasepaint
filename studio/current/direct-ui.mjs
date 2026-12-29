@@ -90,6 +90,16 @@ function rebuildList() {
         'pose ' + (row.shifted ? stroke.pose + 1 + ' → ' : '') + (row.pose + 1),
       )
       if (row.carried) title.push('carried')
+      if (
+        stroke.anchor &&
+        (stroke.x !== stroke.anchor.x || stroke.y !== stroke.anchor.y)
+      )
+        title.push(
+          'hand offset ' +
+            (stroke.x - stroke.anchor.x) +
+            ', ' +
+            (stroke.y - stroke.anchor.y),
+        )
       if (row.shifted) title.push('passage remapped')
       if (row.remixed)
         title.push('nearest ' + hex(previous.palette[row.id + 1]))
@@ -264,7 +274,7 @@ act('undo', () => install(history.at(-1), 'undo'))
 act('redo', () => install(future.at(-1), 'redo'))
 act('saveStrokes', () =>
   download(
-    new Blob([JSON.stringify(editor.archive(strokes))], {
+    new Blob([JSON.stringify(camera.save(strokes))], {
       type: 'application/json',
     }),
     'water-edits.json',
@@ -277,7 +287,7 @@ $('strokes').onchange = () => {
   if (file)
     run(async () => {
       if (file.size > 262144) throw Error('Edit file too large')
-      await install(editor.unpack(JSON.parse(await file.text())))
+      await stage(JSON.parse(await file.text()))
     })
 }
 act('exportInk', async () => {

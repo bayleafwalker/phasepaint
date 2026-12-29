@@ -288,7 +288,7 @@ export function waterDirection(program, report, identity) {
   }
   function unpack(draft) {
     check(
-      draft?.format === 'water-edge-1' &&
+      ['water-edge-1', 'water-edge-2'].includes(draft?.format) &&
         draft.width === w &&
         draft.height === h,
       'Use edge edits at the same resolution',
