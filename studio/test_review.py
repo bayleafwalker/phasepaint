@@ -104,12 +104,23 @@ class Review(unittest.TestCase):
             flow = report['raft']['regions']
             self.assertAlmostEqual(flow['right_4px']['median_dx'],4,delta=1)
             self.assertLess(flow['identical']['p95_px'],1)
+            crossing = flow['crossing']
+            self.assertTrue(crossing['separate_directions_recovered'])
+            self.assertGreater(crossing['left_moves_right']['median_dx'],2)
+            self.assertLess(crossing['right_moves_left']['median_dx'],-2)
+            self.assertLess(crossing['left_moves_right']['p95_endpoint_error_px'],1)
+            self.assertLess(crossing['right_moves_left']['p95_endpoint_error_px'],1)
             scores = report['lpips']['ranking']
             self.assertEqual(len([s for s in scores if s['tick']==0 and abs(s['lpips'])<1e-6]),3)
             self.assertGreater(scores[0]['lpips'],0)
             self.assertEqual(report['iou_to_sampled_glass']['snapped'],1)
         calibration()
         report['raft']['regions']['right_4px']['median_dx'] = -4
+        with self.assertRaises(AssertionError):
+            calibration()
+        report['raft']['regions']['right_4px']['median_dx'] = 4
+        report['raft']['regions']['crossing']['right_moves_left']['median_dx'] = 4
+        report['raft']['regions']['crossing']['separate_directions_recovered'] = False
         with self.assertRaises(AssertionError):
             calibration()
 

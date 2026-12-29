@@ -91,6 +91,7 @@ def tracking(models, lantern, ticks):
                 else 'Keep the lighthouse fixed. No geometric correction suggested.')
 
 
+@torch.inference_mode()
 def flow(models, clips, out):
     from torchvision.models.optical_flow import raft_small
     from torch.nn.functional import grid_sample
@@ -119,6 +120,27 @@ def flow(models, clips, out):
             Image.fromarray((heat*128).clamp(0,255).byte().numpy()).save(out/f'{name}-flow-error.png')
             j = int(heat.argmax())
             rows[name]['inspect_local_xy'] = [j%w,j//w]
+    # A single crop can contain independently moving materials. Make a
+    # counter-flow control from the original foam texture and score each
+    # half away from the artificial seam and image boundaries.
+    texture = clips['foam'][0].clone()
+    split = w // 2
+    crossed = texture.clone()
+    crossed[:, :, :split] = torch.roll(texture[:, :, :split], 4, dims=-1)
+    crossed[:, :, split:] = torch.roll(texture[:, :, split:], -4, dims=-1)
+    cf = net(torch.stack([texture, crossed]), torch.stack([crossed, texture]))[-1][0]
+    crossing = {}
+    for name, region, expected in (
+            ('left_moves_right', (slice(24,h-24), slice(24,split-24)), 4),
+            ('right_moves_left', (slice(24,h-24), slice(split+24,w-24)), -4)):
+        dy, dx = cf[1][region], cf[0][region]
+        crossing[name] = dict(median_dx=float(dx.median()), median_dy=float(dy.median()),
+                              expected_dx=expected,
+                              p95_endpoint_error_px=float(torch.hypot(dx-expected,dy).quantile(.95)))
+    crossing['separate_directions_recovered'] = bool(
+        crossing['left_moves_right']['median_dx'] > 2 and
+        crossing['right_moves_left']['median_dx'] < -2)
+    rows['crossing'] = crossing
     # Compare interior fluid pixels against the inverse of the two integer
     # source-sampling paths in the demo. Avoid mixed materials at the banks.
     source = np.asarray(Image.open(Path(__file__).resolve().parents[1]/'demo.png').convert('RGB'))
@@ -133,7 +155,7 @@ def flow(models, clips, out):
     rows['foam'].update(interior_count=int(err.size), median_authored_error_px=float(np.median(err)),
                         p95_authored_error_px=float(np.quantile(err,.95)))
     return dict(ticks=[0,24], regions=rows,
-                action='Review bright roundtrip errors near the reported pixels. The glass only changes colour.')
+                action='Review bright roundtrip errors near the reported pixels. Crossing is a synthetic opposite-flow control; retain separate authored lanes.')
 
 
 def perceptual(models, clips, ticks):
