@@ -8,7 +8,7 @@ from falls_edges import grades
 from falls_review import interfaces
 
 
-def tables(source, edges, palettes):
+def tables(source, edges, palettes, *, peak=False):
     # Every candidate stays inside the pixel's existing support. A matrix
     # expresses the mean price of a pair of inks across all daylight grades.
     ref = source.reshape(len(source), -1, 3)
@@ -34,7 +34,7 @@ def tables(source, edges, palettes):
                 loss = (
                     (over > 0) * 350 + (over > 5) * 10000 + 4 * np.maximum(over, 0) ** 2
                 )
-                price[start : start + span] = loss.mean(-1)
+                price[start : start + span] = over.max(-1) if peak else loss.mean(-1)
             yield x, y, price
 
 

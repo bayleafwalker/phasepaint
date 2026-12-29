@@ -370,6 +370,7 @@ def trial(
     shared_cuts=None,
     follow=None,
     join_guard=False,
+    join_treatment=None,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -442,6 +443,20 @@ def trial(
             layers,
             protected,
         )
+        if join_treatment:
+            from falls_bank import repair
+
+            joins[join_treatment] = repair(
+                frames[: min(lengths)],
+                capture,
+                routes,
+                shared_cuts,
+                regions,
+                base,
+                layers,
+                protected,
+                join_treatment,
+            )
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
         mask = (regions == i) & moving
@@ -598,7 +613,13 @@ def compile_shot(
     detail_mask=None,
     crest_paths=False,
     join_guard=False,
+    join_treatment=None,
 ):
+    check(
+        join_treatment is None
+        or (join_guard and join_treatment in ("retime", "relight", "feather")),
+        "--join-treatment needs --join-guard and retime, relight or feather",
+    )
     check(
         not join_guard or (fit_shared and edge_dwell),
         "--join-guard needs --fit-shared and --edge-dwell",
@@ -788,6 +809,7 @@ def compile_shot(
             shared_cuts=shared_cuts,
             follow=follow,
             join_guard=join_guard,
+            join_treatment=join_treatment,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -832,6 +854,11 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
+    )
+    parser.add_argument(
+        "--join-treatment",
+        choices=("retime", "relight", "feather"),
+        help="repair adjacent severe sides by changing timing or light",
     )
     parser.add_argument(
         "--join-guard",

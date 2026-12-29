@@ -92,3 +92,5 @@ and editions top to bottom. The improved sheet selects the largest
 excess drop among resolved joins. The remaining sheet selects the
 largest surviving excess. A third sheet appears for newly joined sides
 if any occur on the reference replay.
+
+[Compare retiming and repainting on the shadowed bank](falls_bank.md).

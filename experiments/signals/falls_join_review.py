@@ -33,6 +33,7 @@ def review(source, folders, output, player, reference):
     links, _ = lattice(p, q, 320)
     clip = read(source, 320, reports[0]["braidSamples"], 12, 0)
     local = []
+    motion = {}
     held = np.asarray(Image.open(folders[0] / "hold.png")) > 0
     for folder, info in zip(folders, reports, strict=True):
         if any(
@@ -49,6 +50,11 @@ def review(source, folders, output, player, reference):
         if folder == folders[0]:
             control = raw
         else:
+            guard = info["trials"][info["selected"]]["joinGuard"]
+            mode = next(
+                (m for m in ("retime", "relight", "feather") if m in guard), None
+            )
+            activity = []
             points = changed = 0
             before, after = [], []
             if ((control != raw).any(3) & held).any():
@@ -69,10 +75,31 @@ def review(source, folders, output, player, reference):
                 before.append((a[:, ids] - camera_rgb).ravel())
                 after.append((b[:, ids] - camera_rgb).ravel())
                 for x in ids:
-                    if not set(map(tuple, b[:, x])).issubset(set(map(tuple, a[:, x]))):
+                    if mode:
+                        old, new = (v[:, x].astype(float) for v in (a, b))
+                        if mode == "retime" and sorted(map(tuple, old)) != sorted(
+                            map(tuple, new)
+                        ):
+                            raise ValueError("retimed palette histogram changed")
+                        u, v = (z - np.roll(z, 1, axis=0) for z in (old, new))
+                        ratio = np.linalg.norm(v) / np.linalg.norm(u)
+                        agreement = (
+                            np.sum(u * v) / np.linalg.norm(u) / np.linalg.norm(v)
+                        )
+                        events = int(np.any(v, 1).sum() - np.any(u, 1).sum())
+                        if not (
+                            0.96 <= ratio <= 1.05 and agreement >= 0.88 and events >= 0
+                        ):
+                            raise ValueError("motion lost")
+                        activity.append((ratio, agreement, events))
+                    if mode not in ("relight", "feather") and not set(
+                        map(tuple, b[:, x])
+                    ).issubset(set(map(tuple, a[:, x]))):
                         raise ValueError("new ink outside pixel support")
             if not points:
                 raise ValueError("no edits to review")
+            if activity:
+                motion[folder.name] = np.min(activity, axis=0).tolist()
             local.append(
                 [
                     folder.name,
@@ -128,6 +155,15 @@ def review(source, folders, output, player, reference):
             round(float(old[0][t, k]), 3),
             round(float(now[0][t, k]), 3),
         ]
+    if motion:
+        k = np.flatnonzero((p == 139 * 320 + 151) & (q == 138 * 320 + 151))
+        if len(k):
+            witnesses["shadow"] = [
+                1375,
+                151,
+                139,
+                *[float(e[1375, k[0]]) for e, _ in samples],
+            ]
     frames = {}
 
     def capture(t, rgb, diff):
@@ -152,7 +188,15 @@ def review(source, folders, output, player, reference):
             (image.width * 12, image.height * 12), Image.Resampling.NEAREST
         ).save(output / f"{key}.png")
     print(
-        json.dumps({"samples": rows, "witnesses": witnesses, "local": local}, indent=2)
+        json.dumps(
+            {
+                "samples": rows,
+                "witnesses": witnesses,
+                "local": local,
+                "motionMinima": motion,
+            },
+            indent=2,
+        )
     )
 
 
