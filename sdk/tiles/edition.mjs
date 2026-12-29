@@ -55,7 +55,7 @@ function plan(print,backend){
     decoder=9*4096
     frames=2*frame // native renderer frames plus strided host output
     temporary=largest // load() frees the input after the scene copies it
-  }else if(backend==='web'){
+  }else if(backend==='web'||backend==='gallery'){
     // The pinned Wasm starts at 17 pages, then grows for program + tables
     // and separately for the frame + optional retained ground. Count raw
     // media and inspect()'s snapshot in addition to the linear memory.
@@ -63,7 +63,7 @@ function plan(print,backend){
       pages(Math.ceil(size/8)*8+129*8+8+64*8)+pages(plate+(ground?plate:0)),0)
     const boxes=sizes.reduce((n,size)=>n+Math.min(64*4096*8,2*size),0)
     decoder=linear+programs+boxes+9*MiB
-    frames=2*frame // returned RGBA arrays and one presentation canvas
+    frames=(backend==='gallery'?3:2)*frame // output arrays, presentation and optional worker frame
     // One tile opens at a time. Input chunks, Blob and contiguous bytes
     // can overlap. Decoding also holds a private wire copy and gzip Blob.
     const tileScratch=3*36*MiB+largest+(ground?plate:0)
@@ -141,19 +141,22 @@ export async function openTiles(wire,{canvas,get,open,pool=sharedMemory,signal})
   }
   try{
     if(canvas.width!==3840||canvas.height!==2160)throw Error('Incorrect tile canvas')
-    if(print.ground!==canvas.hasAttribute('data-ground'))throw Error('Different print edition')
-    const ctx=canvas.getContext('2d',{alpha:false})
+    if(canvas.hasAttribute&&print.ground!==canvas.hasAttribute('data-ground'))throw Error('Different print edition')
+    const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:!canvas.hasAttribute})
     if(!ctx)throw Error('Canvas unavailable')
     if(print.ground)await readGround(ctx,print,get,signal)
+    signal?.throwIfAborted()
     const life=await get('life.wasm',signal,1024*1024)
     // Limit peak decompression memory. One drawing turn presents all nine tiles.
     for(const [i,entry] of print.tiles.entries()){
       signal?.throwIfAborted()
       const data=await get(i+'.pp',signal,36*MiB)
+      signal?.throwIfAborted()
       if(crc(data)!==entry.packed)throw Error('Mixed print at plate '+i)
       const ground=print.ground?ctx.getImageData(i%3*1280,Math.floor(i/3)*720,1280,720).data:undefined
       const scene=await open(data,{life,ground,limits:{maxDecodedBytes:entry.size,maxWidth:1280,maxHeight:720}})
       try{
+        signal?.throwIfAborted()
         const {profile,width,height,hz,cost}=scene.info
         if(profile!=='layers'||width!==1280||height!==720||hz!==60||cost.programBytes!==entry.size)
           throw Error('Incorrect plate '+i)

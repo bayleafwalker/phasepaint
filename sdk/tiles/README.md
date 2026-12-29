@@ -105,5 +105,6 @@ Linear memory matched the calculation on each of two open copies per
 print in local Chromium with life.wasm digest prefix 1b54b323d87f.
 Native peak RSS is one Linux observation per print, using a fresh
 Python parent and `resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss`
-after rendering sample zero to /dev/null. Browser process RSS and physical
-display memory remain unmeasured.
+after rendering sample zero to /dev/null. The [gallery measurements](GALLERY.md) cover browser processes,
+including repeated opens and cancellation. Physical display memory remains
+unmeasured.
