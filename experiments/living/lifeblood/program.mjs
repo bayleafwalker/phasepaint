@@ -144,3 +144,4 @@ export async function openProgram(wasmBytes,decoded,ground){
     }
   })
 }
+export {encode as encodePhases}

@@ -13,6 +13,7 @@ node sdk/limits/schedule.test.mjs
 node sdk/limits/native.test.mjs
 node sdk/limits/ensemble.test.mjs
 node sdk/limits/group.test.mjs
+node sdk/limits/clocked.test.mjs
 node sdk/limits/stress.mjs
 ```
 
@@ -127,3 +128,33 @@ Run `sh sdk/limits/build.sh`, then `node sdk/limits/compare.mjs "$forest/4.lfb" 
 | Wasm cached | 558 | 927 | 1540 | 1712 |
 
 Native measures process CPU time and Node measures elapsed draw time, including lazy opens and writing the supplied target. Both exclude initial group parsing and pixel comparison. These short routes show lower tail costs. Native fireplace median increased slightly. Caching reduced fireplace transfers from 11,640,752 to 2,653,432 bytes at the cost of 531,064 bytes of scratch instead of 65,304. The reference loaded 45,943,136 bytes across nine opens. Shared scratch had a lower median on both paintings. The Wasm module grew from 16,208 to 17,142 bytes. These are isolated ink tiles over a solid ground. Whole-scene compositing, presentation and device energy require separate measurements.
+
+### Preserve authored turns and event identities
+
+Use `splitClocked(source, life)` for a raw LFB1 with arbitrary legal steps, held clocks, named events or external controls. The older `splitPlate` is a sample-grid optimisation for unit-step plates. A pose skipped at every sampled instant can still be selected by an external phase. Dropping it would change the painting.
+
+```js
+import {splitClocked, openClocked} from './clocked.mjs'
+const pair = await splitClocked(source, life)
+const plate = await openClocked(pair, life, {pageKeys: 128})
+const view = plate.renderer()
+const request = {sample: 617n, phases: {'clock-0': [2, 5]}}
+const {events, next} = plate.inspect(request)
+await view.draw(request, rgba)
+view.close()
+```
+
+The two byte arrays use existing readers. The 1 × 1 LFB1 control retains clock triples, event names and rational windows, layer order, colours and pose counts. All its poses have empty geometry. The SPG1 body has a group per ink in layer order, no events and one consecutive key per pose. Each group period equals that ink's pose count. Both readers validate the bindings and cap the combined input at 64 MiB. Matching structure alone cannot establish provenance. Keep the two files together and check asset identity when distributing them.
+
+The original clock determines each layer's turn, including offset and step. Explicit phases replace that turn. Only the final pose selection rounds down. Clock 64 always selects pose zero. Blood evaluates event membership on the original turn, preserving wraparound and clocks used exclusively by events. JS names clocks by their original index. Native `spt_clocked_draw` accepts a prefix of canonical unsigned ratios with (0,0) for default clocks. `spt_clocked_event_name` maps membership bits to names. See [clocked.h](clocked.h).
+
+The earliest possible forward boundary determines the next absolute wake sample, with masks for simultaneous layer and event edges. A step can skip over a short event or land on an equivalent pose, so an early wake is possible. Held inputs stay fixed until the host supplies a new request. No wake before u64 exhaustion is null in JS and zero in C. The control file is a driver for the body. Drawing either component alone does not reconstruct the work.
+
+Run `node sdk/limits/clocked-plates.mjs "$forest"/?.lfb "$fire"/?.lfb` after the native build. Across all 18 plates, both paths matched the original pixels on 72 requests including sample zero, 3599, the u64 maximum and a different supplied fraction per clock. Both also agreed on the next deadline and masks. Source and converted sizes below are decoded bytes for nine plates, excluding the retained ground.
+
+| Painting | Original LFB1 | Control | SPG1 body |
+|---|---:|---:|---:|
+| After the Rain | 83,515,792 | 470,816 | 84,447,684 |
+| The Cobalt Hour | 72,752,292 | 86,164 | 72,921,320 |
+
+The extra bytes preserve access to every authored pose. The deployment still uses compressed plates. The separate tests cover named events on North Mole, a wrapping window on a clock with no painted layer, held and skipped poses, static scenes, 32-bit denominators and all 64 membership bits.

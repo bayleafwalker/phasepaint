@@ -45,6 +45,16 @@ pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64
 pp_result pp_next_change(const pp_scene *, const pp_request *, uint64_t *delta);
 /* Skip event boundaries when the host only needs the selected picture. */
 pp_result pp_next_visual_change(const pp_scene *, const pp_request *, uint64_t *delta);
+/* Evaluate ordered layer poses and event membership without drawing.
+   Only sample and the optional phase prefix are read from the request.
+   Omitted clocks and {0,0} follow the sample clock. Other fractions are
+   held. Poses are {selected index, count}. next is an absolute conservative
+   wake sample (zero if none). layers and edges mark simultaneous deadlines. */
+typedef struct {
+    pp_phase poses[64];
+    uint64_t events, next, layers, edges;
+} pp_control_state;
+pp_result pp_control(const pp_scene *, const pp_request *, pp_control_state *);
 void pp_destroy_renderer(pp_renderer *);
 void pp_close(pp_scene *);
 #ifdef __cplusplus

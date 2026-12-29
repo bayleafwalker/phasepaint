@@ -237,3 +237,70 @@ pp_result pp_ink(uint32_t *frame,size_t area,uint32_t width,uint32_t clear,
     if(!frame || !runs || area>MAX_PIXELS || words>2*area)return PP_INVALID;
     return program_ink(frame,area,width,clear,ink,runs,words)?PP_OK:PP_INVALID;
 }
+
+// Unlike next_change(), an empty control layer can select an external
+// picture. Its pose boundaries still participate in the deadline.
+static void control_wake(pp_control_state *state, uint64_t time, const uint32_t *clock,
+                         uint64_t now, uint64_t b, uint64_t den,
+                         uint64_t layer, uint64_t event_bit) {
+    // Match the plate host's forward sweep even for a large positive step.
+    uint64_t mod=clock[0], step=clock[1];
+    if (!step) return;
+    uint64_t threshold=(b*mod+den-1)/den;
+    uint64_t distance=threshold>now ? threshold-now : threshold+mod-now;
+    uint64_t dt=(distance+step-1)/step;
+    if (dt>UINT64_MAX-time) return;
+    uint64_t next=time+dt;
+    if (!state->next || next<state->next) {
+        state->next=next;
+        state->layers=state->edges=0;
+    }
+    if (next==state->next) {
+        state->layers|=layer;
+        state->edges|=event_bit;
+    }
+}
+
+pp_result pp_control(const pp_scene *s, const pp_request *q, pp_control_state *out) {
+    if (!s || !q || !out || q->phase_count>s->data[4] ||
+        (q->phase_count && !q->phases)) return PP_INVALID;
+    const uint32_t *d=s->data;
+    pp_control_state state={0};
+    uint32_t pairs[128]={0};
+    uint64_t held=0;
+    for (uint32_t i=0; i<d[4]; ++i) {
+        pp_phase p=i<q->phase_count ? q->phases[i] : (pp_phase){0,0};
+        if (!p.denominator && !p.numerator) {
+            const uint32_t *clock=d+8+3*i;
+            p=(pp_phase){phase(q->sample,clock[0],clock[1],clock[2]),clock[0]};
+            if (p.numerator>=p.denominator) return PP_INTERNAL;
+        } else {
+            if (p.numerator>=p.denominator) return PP_INVALID;
+            held|=UINT64_C(1)<<i;
+        }
+        pairs[2*i]=p.numerator;
+        pairs[2*i+1]=p.denominator;
+    }
+    if (d[6] && !program_events_phases(d,s->words,pairs,2*d[4],&state.events,1))
+        return PP_INTERNAL;
+    for (uint32_t i=0; i<d[5]; ++i) {
+        const uint32_t *layer=d+s->index[i];
+        uint32_t c=layer[1], count=layer[2];
+        state.poses[i]=(pp_phase){0,count};
+        if (count==1) continue; // includes static clock 64
+        uint32_t pick=slot(pairs[2*c],pairs[2*c+1],count);
+        if (pick>=count) return PP_INTERNAL;
+        state.poses[i].numerator=pick;
+        if (held & (UINT64_C(1)<<c)) continue;
+        const uint32_t *clock=d+8+3*c;
+        control_wake(&state,q->sample,clock,pairs[2*c],pick+1,count,UINT64_C(1)<<i,0);
+    }
+    for (uint32_t i=0; i<d[6]; ++i) {
+        const uint32_t *e=event(s,i), *clock=d+8+3*e[0];
+        if (held & (UINT64_C(1)<<e[0])) continue;
+        control_wake(&state,q->sample,clock,pairs[2*e[0]],e[1],e[2],0,UINT64_C(1)<<i);
+        control_wake(&state,q->sample,clock,pairs[2*e[0]],e[3],e[4],0,UINT64_C(1)<<i);
+    }
+    *out=state;
+    return PP_OK;
+}
