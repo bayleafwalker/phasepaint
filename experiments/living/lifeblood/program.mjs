@@ -63,8 +63,12 @@ export async function openProgram(wasmBytes,decoded,ground){
     for(let i=3;i<ground.length;i+=4)if(ground[i]!==255)throw RangeError('Expected opaque ground')
     if(!e.program_over)throw Error('Ground requires program_over')
   }
-  const pixels=e.memory.grow(Math.ceil(area*(ground?2:1)/16384))*65536
-  const under=pixels+area*4
+  // Drawing and tracing share scratch space. A full trace block can be
+  // larger than the frame, so keep the retained ground beyond both.
+  const traceBlock=4096
+  const scratchWords=Math.max(area,4*traceBlock)
+  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0))/16384))*65536
+  const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
   const rgba=new Uint8ClampedArray(area*4)
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
@@ -94,8 +98,8 @@ export async function openProgram(wasmBytes,decoded,ground){
         throw RangeError('Invalid trace range')
       // Reuse the private pixel page. Returned frames are held in a separate array.
       const trace=new BigUint64Array(2*count)
-      for(let i=0;i<count;i+=4096){
-        const n=Math.min(4096,count-i)
+      for(let i=0;i<count;i+=traceBlock){
+        const n=Math.min(traceBlock,count-i)
         if(!e.program_trace(base,words,table,129,x,y,first+BigInt(i),pixels,4*n))
           throw Error('Trace failed')
         trace.set(new BigUint64Array(e.memory.buffer,pixels,2*n),2*i)

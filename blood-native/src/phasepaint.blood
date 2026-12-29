@@ -450,7 +450,7 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --trace demo X Y START COUNT | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
@@ -511,6 +511,24 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if id >= Platform.pack_count() { return usage() }
     let before = Platform.now()
     if !load(mut source, id, mut data, mut table) { return 1 }
+    if args[0] == "--trace" {
+        if data[0] != LFB || args.len() != 6 { return usage() }
+        let x = std.num.parse_u64(args[2]) ?? WIDTH
+        let y = std.num.parse_u64(args[3]) ?? HEIGHT
+        // Both endpoints are legal. Distinct parse fallbacks distinguish a failure.
+        let start = std.num.parse_u64(args[4]) ?? 0
+        let count = std.num.parse_u64(args[5]) ?? 0
+        if (std.num.parse_u64(args[4]) ?? 1) != start || count == 0 || count > 1000000 ||
+           start > 18446744073709551615u64-(count-1) { return usage() }
+        let done: u64 = 0
+        while done < count {
+            let n = if count-done > 4096 { 4096u64 } else { count-done }
+            if !life_trace(data,mut table,x,y,start+done,mut pixels[0..4*n]) { return usage() }
+            if Platform.write(pixels[0..4*n]) == 0 { return 1 }
+            done += n
+        }
+        return 0
+    }
     let stack = args[0] == "--stack-phases"
     if stack || args[0] == "--draw-phases" || args[0] == "--events-phases" {
         if data[0] != LFB { return usage() }

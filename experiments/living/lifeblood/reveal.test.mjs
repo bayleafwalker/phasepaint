@@ -174,3 +174,76 @@ test('compare exported crossings to a free performance, including zero duration'
   assert.equal(result.comparison,null)
   assert.equal(result.runs.length,1)
 })
+
+test('scheduled trace covers wraps, event edges, all bits and exact u64 limits',async()=>{
+  const p=await program(gunzipSync(pack))
+  const frame=p.draw(0),saved=frame.slice(),before=p.copyProgram()
+  const t0=(1n<<64n)-4101n
+  const samples=p.trace(17,12,t0,4101)
+  assert.deepEqual(frame,saved)
+  assert.deepEqual(p.copyProgram(),before)
+  assert.equal(samples.length,8202)
+  for(let i=0;i<4101;i++){
+    const t=t0+BigInt(i)
+    const turns=p.schedule.map(([m,s,o])=>[(t*BigInt(s)+BigInt(o))%BigInt(m),m])
+    assert.equal(samples[2*i],p.stackAtPhases(turns,17,12))
+    assert.deepEqual(p.eventNames.filter((_,k)=>samples[2*i+1]&(1n<<BigInt(k))),p.eventsAtPhases(turns))
+  }
+  for(const args of [[64,0,0,1],[0,32,0,1],[0,0,0,0],[0,0,0,1000001],[0,0,0,.5],
+    [0,0,-1,1],[0,0,2**53,1],[0,0,(1n<<64n)-1n,2]])assert.throws(()=>p.trace(...args),RangeError)
+  const q=await program(fixture(Array.from({length:64},()=>[64,[1]]),0))
+  assert.deepEqual([...q.trace(0,0,0,1)],[(1n<<64n)-1n,0n])
+  assert.deepEqual([...q.trace(1,0,0,1)],[0n,0n])
+})
+test('trace scratch space preserves the retained ground across calls',async()=>{
+  for(const [w,h] of [[1,1],[2,1],[128,64],[128,65],[128,128]]){
+    const raw=fixture([[64,[0]]],0)
+    const words=new Uint32Array(raw.buffer)
+    words[1]=w
+    words[2]=h
+    const ground=new Uint8Array(words[1]*words[2]*4).fill(255)
+    const p=await openProgram(wasm,raw,ground)
+    p.trace(0,0,0,4101)
+    assert.deepEqual(p.draw(0),new Uint8ClampedArray(ground))
+  }
+})
+
+// Verify the matching native and Wasm kernels from the repository root.
+// out=$(nix build .#blood --offline --no-link --print-out-paths)
+// PLAYER="$out/bin/phasepaint" node experiments/living/lifeblood/reveal.test.mjs
+// Each --trace demo X Y START COUNT record holds a little-endian layer mask
+// and event mask, both u64, for successive samples beginning at START.
+test('native trace is identical to Wasm through block boundaries and rejects before writing',{skip:!player},async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'life-trace-'))
+  try{
+    const p=await program(gunzipSync(pack))
+    writeFileSync(join(dir,'demo.qfp.gz'),pack)
+    const run=(...args)=>spawnSync(player,['--trace','demo',...args.map(String)],{
+      env:{...process.env,PP_PACK_DIR:dir,PP_EVENT_LOG:''},timeout:5000})
+    for(const start of [0n,123456789123456789n,(1n<<64n)-4101n]){
+      const r=run(17,12,start,4101)
+      assert.equal(r.status,0,String(r.stderr))
+      assert.deepEqual(r.stdout,Buffer.from(p.trace(17,12,start,4101).buffer))
+    }
+    // Preflight even a range that only overflows in the second output block.
+    for(const args of [[0,0,(1n<<64n)-4096n,4097],['bad',0,0,1],[0,'bad',0,1],[0,0,0,1,2],
+      [64,0,0,1],[0,32,0,1],[0,0,'bad',1],[0,0,1n<<64n,1],[0,0,(1n<<64n)-1n,2],
+      [0,0,0,0],[0,0,0,1000001],[0,0,-1,1],[0,0,0]]){
+      const r=run(...args)
+      assert.equal(r.status,2,String(args))
+      assert.equal(r.stdout.length,0)
+    }
+    // Alternate all events on and off while the static stack stays full.
+    // Check both 64-bit masks directly, independently of Wasm.
+    const words=[0x3142464c,1,1,12,1,64,64,0xff123456,2,1,0]
+    for(let i=0;i<64;i++){
+      const name='event'+i
+      words.push(0,0,1,1,2,name.length,...Buffer.from(name),...Array(48-name.length).fill(0))
+    }
+    for(let i=0;i<64;i++)words.push(0xff123456,64,1,words.length+5,words.length+7,0,1)
+    writeFileSync(join(dir,'demo.qfp.gz'),gzipSync(new Uint32Array(words)))
+    const last=run(0,0,(1n<<64n)-2n,2)
+    assert.equal(last.status,0,String(last.stderr))
+    assert.deepEqual(last.stdout,Buffer.concat([Buffer.alloc(24,255),Buffer.alloc(8)]))
+  }finally{rmSync(dir,{recursive:true,force:true})}
+})
