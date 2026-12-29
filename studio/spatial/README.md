@@ -167,3 +167,79 @@ snowy comparisons per stop matched the full stage across 49 stops.
 The coverage calculation includes independent poses beyond these samples.
 This authoring cache assumes unchanged paint, unlimited retention within
 one stage and an ordered route. Live Blood camera editions still bake views.
+
+## Price camera and motion pages together
+
+Use the snow export from **Give the viewer the camera** and the native
+`PLAYER` above. Run these commands from the repository root with a fresh
+pages directory. The offline viewer itself still embeds the complete pack.
+
+```sh
+python3 blood-native/transport/pages.py "$work/lean/demo.qfp.gz" "$work/pages" --step 3
+node studio/spatial/rehearse.mjs "$work/lean" "$work/pages" 210000
+node studio/spatial/rehearse.mjs "$work/lean" "$work/pages" 410000
+node --test studio/spatial/glide.test.mjs studio/spatial/shots.test.mjs
+```
+
+Append a saved shot JSON path to the rehearsal command to sample 120
+positions from its saved playhead at the painting rate, then scrub back.
+The shot gives an exact next view. Focus and zoom remain local crops of
+that frame. Without a shot, the camera changes direction both mid-pan
+and at the ends. It predicts one more step in the current direction and
+advances motion once every four views. No future turn is disclosed.
+
+The [rehearsal](rehearse.mjs) compares every native Blood pose with the
+painted RGB digest and every paged Wasm draw with the full native RGBA
+digest. It uses local files through the production [page reader](../../blood-native/transport/PAGES.md).
+A separate check interrupts half-delivered pages during prediction and
+then during a requested seek. It rejects a corrupted retry, redraws the
+previous view and retries from the intact pages. A fully resident grid
+has no cold page for these checks.
+
+The 25 × 12 snow grid matched on all 300 views. On the 181-view route
+with three poses per group, the measured transfers include startup.
+
+| Decoded budget | Strategy | Cold seeks | Transfer B | Refetch B | Peak resident B | Model wait ms |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 210,000 | Demand | 115 | 1,608,309 | 804,666 | 209,904 | 3,578 |
+| 210,000 | Predict | 25 | 1,649,530 | 845,887 | 209,904 | 792 |
+| 410,000 | Demand | 108 | 1,467,077 | 663,434 | 409,288 | 3,346 |
+| 410,000 | Predict | 4 | 1,518,891 | 703,251 | 409,288 | 92 |
+
+At 210,000 bytes, 1,048,182 predicted bytes went to the exact next
+view. Another 26,511 went to other predictions that may still have been
+reused. The two deliberately interrupted requests consumed 11,518 bytes
+each in the separate stress check. A 120,000-byte budget could not fit
+every single view. Even the smaller successful route transferred more
+than the 563,645-byte complete gzip. Prefer the embedded pack for this
+small painting when visitors are likely to explore the whole scene.
+
+Wait is a model. Each cold demand pays 20 ms plus the largest parallel
+page at 1 MiB/s. It assumes predictions finish between visits and omits
+startup, contention, assembly and drawing. The budget limits committed
+decoded pages shared by both clocks. Previous and pending programs,
+Wasm memory, transient downloads and framebuffers cost extra.
+
+### Drive the page reader
+
+Give [cameraDelivery](glide.mjs) a dedicated `openPages` reader and the
+matching trusted camera profile. Bind the manifest digest to this export
+when publishing. The clock checks alone cannot identify artwork.
+
+```js
+const view = cameraDelivery(reader, spec)
+async function show(pose, next) {
+  const rgba = await view.seek(pose)
+  if (!rgba) return
+  ctx.putImageData(new ImageData(rgba, spec.width, spec.height), 0, 0)
+  if (next) view.anticipate(next).catch(console.warn)
+}
+```
+
+Each pose supplies zero-based `slot` and `t`. Issue another seek to turn,
+or call `view.cancel()` on hide. Superseded seeks return null. Catch
+rejections from `show` and keep the last displayed image. A matching
+request promotes an in-flight prediction. At most one batch runs and
+one replacement waits. An oversized prediction is skipped before
+fetching. Inspect `view.stats` for traffic, failures, hits on pending
+predictions, cancellations and skipped windows.
