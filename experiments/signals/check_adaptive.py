@@ -73,12 +73,41 @@ def spatial_motion_check():
     return blob, report, out
 
 
+def scene_cut_fallback_check():
+    # One tile has two incompatible temporal behaviours separated by a hard
+    # cut: a translating bar, then a different held image. A cycle dictionary
+    # smears the two halves, while the exact history candidate preserves both.
+    rng = np.random.default_rng(411)
+    n = 32
+    t, y, x = np.indices((n, 16, 16))
+    cut = np.zeros((n, 16, 16, 3), dtype=np.uint8)
+    cut[:16] = ((x[:16] == t[:16] % 16) * 255)[..., None]
+    cut[16:] = rng.integers(256, size=(16, 16, 16, 3), dtype=np.uint8)
+    best, candidates = choose(cut, 4096, 2, 1, report_candidates=True)
+    rows = {row['method']: row for row in candidates}
+    assert rows['exact']['rmse'] == 0, rows
+    assert rows['cycle']['rmse'] > 50, rows
+    assert best[1] == 'exact', (best[1], rows)
+
+    # Negative cut control: coherent low-contrast periodic motion is cheaper
+    # as a shared cycle and must not trigger an unconditional exact fallback.
+    phase = (y[0] * 3 + x[0] * 5) % 16
+    pulse = (128 + 8 * np.sin(2 * np.pi * (t + phase) / 16)).round().astype(np.uint8)
+    pulse = np.repeat(pulse[..., None], 3, axis=-1)
+    periodic, periodic_candidates = choose(pulse, 256, 16, 1, report_candidates=True)
+    cycle = next(row for row in periodic_candidates if row['method'] == 'cycle')
+    assert cycle['rmse'] == 0 and periodic[1] == 'cycle', (periodic[1], periodic_candidates)
+    return {'cut': rows, 'periodic_best': periodic[1], 'periodic_cycle': cycle}
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('--player')
     args=p.parse_args()
     rank2_assignment_check()
     motion_blob, motion_report, motion_out = spatial_motion_check()
+    cut_report = scene_cut_fallback_check()
+    print(json.dumps({'scene_cut_and_fallback': cut_report}), flush=True)
     frames=example()
     # Compare exact histories and learned cycles on the same changing tile.
     # This avoids attributing the whole-pack rank2 result to the cycle model.

@@ -59,6 +59,27 @@ def integration(player, traces, inject):
         print("Lossless video, short-input rejection, native seeks and still pack passed")
 
 
+def fallback_check():
+    # Quantised low-amplitude motion remains a real curve when the byte-rounded
+    # prediction improves on the static mean. This specifically guards against
+    # a cut/fallback change that treats small changes as noise.
+    t = np.arange(T)[:, None, None]
+    y, x = np.indices((32, 32))
+    phase = (3*y + 5*x) % 16
+    pulse = np.rint(128 + 8*np.sin(2*np.pi*(t + phase)/16)).clip(0, 255).astype(np.uint8)
+    pulse = np.repeat(pulse[..., None], 3, axis=-1).reshape(T, -1, 3).transpose(1, 0, 2)
+    model = fit(pulse, 16)
+    stats = measure(pulse, model)
+    assert np.all(model[1] >= 0) and stats['rmse'] == 0, stats
+
+    # Deliberately negative fallback control: truly static pixels remain on
+    # their plate, rather than consuming curve assignments.
+    still = np.broadcast_to(np.array([37, 91, 143], np.uint8), (32*32, T, 3)).copy()
+    static_model = fit(still, 16)
+    assert not np.any(static_model[1] >= 0), measure(still, static_model)
+    return {'low_amplitude': stats, 'static_tracked': int((static_model[1] >= 0).sum())}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--player", type=Path)
@@ -68,6 +89,7 @@ if __name__ == "__main__":
         parser.error("--inject requires --player")
     if args.player:
         integration(args.player, next(examples())[1], args.inject)
+    print('fallback controls', fallback_check(), flush=True)
     for name, traces in examples():
         for rotate in [False, True]:
             model = fit(traces, 2, rotate)

@@ -82,6 +82,8 @@ Each candidate pays RGB mean squared error plus one quarter of change mean squar
 
 The [32-frame control](check_adaptive.py) uses five original 32 × 32 regions. Its still pattern, three exact histories, phase pattern and translated texture reconstructed exactly at both settings. Only the changing light varied. The Rank2 assignment regression also checks a deterministic quantization edge case, an exactly representable pair of phase-offset pulses, and a one-centre noise control that must retain nonzero residual error. A separate motion check covers a diagonal translated texture and unrelated random frames.
 
+The same check now covers cut fallback and static fallback directly. A generated 32-frame tile cuts from a translating bar to unrelated random frames. With a two-curve budget, Exact has zero RMSE, Cycle has 65.89 RGB RMSE, and the chooser selects Exact even though its local estimate is 13,769 bytes versus 217 for Cycle. A no-cut 128 ± 8 periodic light control selects Cycle at 167 bytes (zero RMSE), instead of Exact at 235 bytes. In the 384-tick fitter, the same low-amplitude motion with per-cell phases tracks all 1,024 cells using eight curves at zero RGB and change RMSE; a static control tracks none. These controls check that a cut can retain exact histories when they materially improve the reconstruction, while small real motion survives the static-mean fallback and regular motion still gets the compact representation. They are generated fixtures, not a general scene-cut detector or a claim about all footage.
+
 | Penalty | Light method | Whole pack bytes | RGB RMSE | Change RMSE |
 | ---: | --- | ---: | ---: | ---: |
 | 1 | Exact | 50,286 | 0 | 0 |
