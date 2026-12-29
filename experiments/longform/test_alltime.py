@@ -60,6 +60,25 @@ class ExactMaximumTests(unittest.TestCase):
         tables = [np.array([0, 5, 1]), np.array([2, 0, 4, 1, 0])]
         self.check(tables, limit=5)
 
+    def test_large_pack_bounded_split_matches_exhaustive_period(self):
+        # Exercise the deterministic >20-clock partition path, not just the
+        # exhaustive small-component partition search. The joint period is 30,
+        # while each exact side fits the ten-tick enumeration budget.
+        rng = np.random.default_rng(20261230)
+        periods = [6 if i % 2 == 0 else 10 for i in range(21)]
+        tables = [rng.integers(0, 9, size=p, dtype=np.int64) for p in periods]
+        got = all_time_maximum(tables, limit=10, chunk_size=3)
+        values = [sum(int(d[t % len(d)]) for d in tables) for t in range(30)]
+        self.assertEqual((got.changes, got.period), (max(values), 30))
+        self.assertEqual(got.changes, values[got.tick])
+
+    def test_large_pack_rejects_when_greedy_sides_cannot_fit(self):
+        # The bounded heuristic must fail closed instead of returning a partial
+        # score when no valid two-side split is within the budget.
+        tables = [np.ones(p, dtype=np.int64) for p in [6, 10, 14] * 7]
+        with self.assertRaisesRegex(ValueError, "no bounded two-side exact split found"):
+            all_time_maximum(tables, limit=20)
+
     def test_rejects_unbounded_unsplittable_component(self):
         with self.assertRaisesRegex(ValueError, "no bounded two-side exact split found"):
             all_time_maximum([np.ones(6, dtype=int), np.ones(10, dtype=int),

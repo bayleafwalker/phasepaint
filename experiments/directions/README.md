@@ -29,7 +29,7 @@ Ordered phase dithering is checked on a synthetic 4 × 4 tile at a constant quar
 
 ### 2. A frame beyond the opening loop
 
-[The all-time analysis](../longform/alltime.py) obtains the exact busiest transition for the shipped seven-clock study. Each owned pixel follows one clock. Count local changes, group clocks with common factors, and retain only compatible residues when combining scores. The solver rejects a problem it cannot split within its enumeration budget. It returns a witness and makes no earliest-tick guarantee.
+[The all-time analysis](../longform/alltime.py) obtains exact upper bounds and witnesses for the shipped seven-clock study. Each owned pixel follows one clock. Count local changes, group clocks with common factors, and retain only compatible residues when combining scores. A component is either enumerated over its full period or split into two fully enumerated sides; generalized CRT combines only compatible residues. For packs over 20 clocks, a bounded deterministic split is tried. If no split fits the budget, the solver raises instead of returning a partial bound. A seeded 21-clock split is checked against all 30 joint ticks, and an unsplittable 21-clock case is required to fail. The witness need not be the earliest maximizing tick.
 
 | Quantity | Maximum | Witness tick |
 | --- | ---: | ---: |
