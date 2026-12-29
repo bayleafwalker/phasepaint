@@ -231,13 +231,51 @@ class Camera(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exposes"):
             live(stage, out, 1, 3)
         stage.fill()
-        for frames, views in [(1, 4), (0, 3), (129, 3), (24, 17), (1, 19)]:
+        for frames, views in [(1, 4), (0, 3), (1366, 3), (241, 17), (1, 19)]:
             with self.assertRaises(ValueError):
                 live(stage, out, frames, views)
         self.assertFalse(out.exists())
         live(stage, out, 1, 3)
         with self.assertRaises(FileExistsError):
             live(stage, out, 1, 3)
+
+    def test_full_take_and_last_odd_camera_grid(self):
+        if __package__:
+            from .stream import camera_files
+        else:
+            from stream import camera_files
+        stage = self.branch()
+        stage.fill()
+        with self.assertRaisesRegex(ValueError, "4096"):
+            bake(stage, [{}]*4097)
+        pack, hashes = bake(stage, [{}]*4096)
+        self.assertEqual(len(hashes), 4096)
+        self.assertTrue(pack)
+        if os.getenv("PLAYER"):
+            (self.root / "demo.qfp.gz").write_bytes(pack)
+            raw = subprocess.check_output(
+                [os.environ["PLAYER"], "--draw-phases", "demo", "4095", "4096"],
+                env=dict(os.environ, PP_PACK_DIR=str(self.root)))
+            pixels = np.frombuffer(raw, np.uint8).reshape(-1,4)
+            self.assertEqual(paint.digest(pixels[:,:3].tobytes()), hashes[-1])
+        out = self.root / "long"
+        live(stage, out, 1365, 3, "snow", 4)
+        files = camera_files(out)
+        manifest = json.loads(next(v[1] for k,v in files.items() if k.endswith("/pages.json")))
+        self.assertEqual(manifest["step"], 11)
+        self.assertEqual(len(manifest["groups"]), 373)
+        self.assertNotIn("/demo.qfp.gz", files)
+        with self.assertRaisesRegex(ValueError, "Too many groups"):
+            camera_files(out, step=10)
+        with self.assertRaisesRegex(ValueError, "budget"):
+            camera_files(out, budget=1)
+        path = out / "camera.json"
+        profile = json.loads(path.read_text())
+        for fields, message in [({"frames":1366},"profile"), ({"cameras":[0,0,1]},"profile"),
+                                ({"pack":"0"*64},"edition")]:
+            path.write_text(json.dumps({**profile,**fields}))
+            with self.assertRaisesRegex(ValueError, message):
+                camera_files(out)
 
     def test_stationary_runs_fit_layer_budget(self):
         # Shared spans get their own layer if worthwhile and there is room.
@@ -301,6 +339,11 @@ class Camera(unittest.TestCase):
         root.update()
         self.assertEqual(desk.track[0]["camera"], -8)
         self.assertEqual(desk.track[0]["zoom"], 3)
+        desk.track *= 4095
+        desk.append()
+        desk.append()
+        self.assertEqual(len(desk.track), 4096)
+        self.assertIn("full", desk.count.get())
 
 
 if __name__ == "__main__":

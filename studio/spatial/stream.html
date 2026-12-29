@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dusk · Camera delivery</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/blood-native/transport/viewer.css">
+<link rel="stylesheet" href="/studio/spatial/stream.css">
+<script type="module" src="/studio/spatial/stream.mjs"></script>
+<body data-url="__URL__" data-pin="__PIN__" data-cache="__CACHE__">
+<header><h1>Through the boughs</h1><button id="full">Fullscreen</button></header>
+<main><section>
+<div id="stage"><canvas id="view" width="192" height="108" aria-label="Camera painting"></canvas></div>
+<div class="row"><output id="status" role="status">Opening the camera…</output><button hidden id="retry">Retry</button></div>
+<fieldset id="controls" disabled>
+<div class="row"><button id="play">Play</button><button id="home">Centre</button>
+<label><input id="ahead" type="checkbox" checked> Predict next view</label></div>
+<div class="row"><label for="slot">Camera</label><output id="position"></output></div>
+<input type="range" min="0" id="slot">
+<div class="row"><label for="t">Motion</label><output id="sample"></output></div>
+<input type="range" min="0" id="t">
+<div class="row"><label for="zoom">Zoom</label><output id="scale"></output></div>
+<input type="range" min="1" max="8" value="1" id="zoom">
+<div class="row"><button id="openShot">Open shot</button><input id="shotFile" type="file" accept=".json" hidden>
+<button id="manual" hidden>Leave shot</button></div>
+<label id="shotSeek" hidden>Shot time in ms <input type="number" id="at" min="0" step="1"></label>
+<output id="shotStatus" role="status"></output>
+</fieldset>
+</section>
+<aside><h2>Motion cache</h2><p>Click the painting to focus the zoom. Move the camera with the slider or arrow keys. The last picture stays visible during a fetch.</p>
+<p id="traffic"></p><p id="calls"></p><p id="timing"></p>
+<p>Time runs from the request to the canvas write. It includes local fetch and drawing. Display latency is separate.</p>
+</aside></main>
+<footer><span id="counts"></span><span id="groups" aria-label="Pages in the displayed view"></span></footer>
+</body></html>

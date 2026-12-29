@@ -52,9 +52,9 @@ node studio/maps/check.mjs "$work/lean" 13
 
 Press **Play**, drag horizontally to lean and tap the lantern to focus. The **Lean** slider controls the viewing position while **Time** scrubs a separate animation. **Centre** resets the view without changing time. With the canvas focused, use ←/→, +/−, Home and Space. Save a frame at any zoom. The viewer pauses on tab hide.
 
-The compiler samples each camera position with full occlusion, weather, turning faces and reflected light. It checks every exposed pixel. Each set of poses uses one weather choice. The default 48 frames at 12 Hz favour motion and allow seven viewpoints on this stage. The command above prioritises all 25 camera positions. Each of the 12 time poses advances the source by four samples, so gestures run four times faster. The loop restarts at sample zero even when some source clocks have longer periods. Inspect the seam before sharing. Zoom crops and enlarges the selected Blood frame with nearest sampling.
+The compiler samples each camera position with full occlusion, weather, turning faces and reflected light. It checks every exposed pixel. Each set of poses uses one weather choice. The default 48 frames at 12 Hz permit all 25 positions on this stage within the pose and viewport budgets. Use fewer positions to reduce the size of the take. Each of the 12 time poses advances the source by four samples, so gestures run four times faster. The loop restarts at sample zero even when some source clocks have longer periods. Inspect the seam before sharing. Zoom crops and enlarges the selected Blood frame with nearest sampling.
 
-Use `--views` to choose an odd number of positions including both endpoints and the centre. The automatic setting selects the largest odd count fitting the radius, 384 poses and 64 million viewport pixels. A live export needs at least three positions. Shorten the sequence for a large painting. The take's decoded byte and colour limits below apply before run factoring. Camera-only runs are shared across time where this saves space and fits the 64-layer budget. On this snow export the gzip file fell from 690,511 to 563,645 bytes.
+Use `--views` to choose an odd number of positions including both endpoints and the centre. The automatic setting selects the largest odd count fitting the radius, 4,096 poses and 64 million viewport pixels. A centred grid needs an odd camera count from 3 to 65, so the largest grid has 4,095 cells, for example 3 cameras × 1,365 motion samples. A live export needs at least three positions. Shorten the sequence for a large painting. The take's decoded byte and colour limits below apply before run factoring. Camera-only runs are shared across time where this saves space and fits the 64-layer budget. On this snow export the gzip file fell from 690,511 to 563,645 bytes.
 
 `camera.json` records the ordered offsets, time stride, source hashes and RGB digest for every pose. For camera slot C, sample T, N views and F frames, supply the two exact phases **[(T×N+C)/(F×N), C/N]**. Update them together. Native timed playback keeps the centre position. To read sample 6 at slot 11 on the example, use the same LFB1 on the native Blood player.
 
@@ -124,7 +124,7 @@ Motion, cloud, shelter, depth and settle maps describe the rear, including the n
 
 ## Portable take and checks
 
-A take is an array of 1–240 snapshots. Each plays for one 12 Hz sample. Omitted values default to sample 0, centred camera and focus, 1× zoom, clear weather and clock-driven sway and turn. For example, hold the light and turn the object while leaning in.
+A take is an array of 1–4,096 snapshots. Each plays for one 12 Hz sample. Omitted values default to sample 0, centred camera and focus, 1× zoom, clear weather and clock-driven sway and turn. For example, hold the light and turn the object while leaning in.
 
 ```json
 [
@@ -219,6 +219,48 @@ page at 1 MiB/s. It assumes predictions finish between visits and omits
 startup, contention, assembly and drawing. The budget limits committed
 decoded pages shared by both clocks. Previous and pending programs,
 Wasm memory, transient downloads and framebuffers cost extra.
+
+### Replay the camera over loopback
+
+The paged viewer serves a live export from the previous section. Run
+from the repository root and open the printed loopback address.
+
+```sh
+python3 studio/spatial/stream.py "$work/lean"
+node studio/spatial/check-stream.mjs "$work/lean"
+```
+
+Use **Camera** to lean and **Motion** to scrub. Click the canvas to focus
+the zoom. **Open shot** loads a shot JSON saved from the embedded viewer
+for this exact export. It starts at the saved playhead. Seek by whole
+milliseconds, then press **Play** to follow the shot. Predictions use
+the next shot pose, including reverse motion. A manual camera or zoom
+adjustment returns control to you. Hiding the tab pauses playback.
+
+The server checks the pack digest and camera grid before binding to
+127.0.0.1. It serves a pinned manifest, requested groups and player files.
+The original project, reference hashes and complete gzip stay off the
+HTTP routes. This is a local review tool. Anyone with access to the page
+can fetch every group and reconstruct the compiled painting.
+
+By default, the server uses at least three poses per group and widens
+groups to keep the manifest within 384 pages. The decoded cache starts
+at 210,000 bytes or the index group plus the two largest other groups,
+whichever is larger. That fits a single view even when its motion and
+camera require separate pages. Override these choices with `--step`
+and `--cache-bytes`. A tighter budget can skip predictions or prevent
+a particular view. Failed requests retain the last complete frame.
+**Retry** requests the failed view again.
+
+The browser check uses an animated export with multiple groups. It
+compares every displayed RGB frame against the source hashes, damages
+a cold request, retries, checks shot recovery, playback and zoom, and
+checks the layout at 375 CSS pixels. A 60 × 8 branch fixture with
+three cameras and 1,365 motion samples produced 373 groups at step 11.
+All 4,095 cells matched in the paged browser, embedded browser and
+native Blood rehearsal. The native test also checks the last pose of
+a 4,096-frame single-camera take. These are pixel checks, not display
+throughput measurements.
 
 ### Drive the page reader
 

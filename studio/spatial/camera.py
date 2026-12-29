@@ -54,7 +54,7 @@ def split_layers(streams, views):
 
 
 def bake(stage, track, *, views=1):
-    limit = 384 if views > 1 else 240
+    limit = 4096
     check(isinstance(track, list) and 1 <= len(track) <= limit, f"expected 1..{limit} snapshots")
     check(type(views) is int and views > 0 and views % 2 and len(track) % views == 0,
           "expected complete rows of an odd number of camera views")
@@ -137,9 +137,9 @@ def export(stage, track, output):
 
 def live(stage, output, frames=48, views=None, weather="clear", stride=1):
     """Compile the camera and local time into one addressable Blood program."""
-    check(type(frames) is int and 1 <= frames <= 128, "expected 1..128 samples")
+    check(type(frames) is int and 1 <= frames <= 4096//3, "expected 1..1365 samples")
     check(type(stride) is int and 1 <= stride <= 65535, "expected stride 1..65535")
-    limit = min(2*stage.radius+1, 384//frames, 64000000//(stage.w*stage.h*frames))
+    limit = min(2*stage.radius+1, 4096//frames, 64000000//(stage.w*stage.h*frames))
     if views is None:
         views = limit if limit % 2 else limit-1
     check(type(views) is int and 3 <= views <= limit and views % 2,
@@ -222,7 +222,7 @@ def main():
         if args.action == "live":
             live(stage, args.output, args.frames, args.views, args.weather, args.stride)
         if args.action == "bake":
-            check(1 <= args.frames <= 240, "expected 1..240 frames")
+            check(1 <= args.frames <= 4096, "expected 1..4096 frames")
             track = read_json(args.track, 1 << 20) if args.track else [
                 dict(sample=i, camera=args.camera, weather=args.weather) for i in range(args.frames)]
             export(stage, track, args.output)

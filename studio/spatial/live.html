@@ -81,7 +81,7 @@ async function start(){
   const program=await openProgram(wasm,new Uint8Array(await new Response(stream).arrayBuffer()))
   const {width:w,height:h,hz,frames,cameras}=spec, n=cameras.length, home=n>>1
   if(program.width!==w||program.height!==h||program.clockCount!==2||program.hz!==hz||
-      frames*n>384||n<3||!(n%2)||cameras[home]!==0)throw Error('Camera profile mismatch')
+      frames*n>4096||n<3||!(n%2)||cameras[home]!==0)throw Error('Camera profile mismatch')
   const view=$('view'),plate=document.createElement('canvas')
   view.width=plate.width=w
   view.height=plate.height=h

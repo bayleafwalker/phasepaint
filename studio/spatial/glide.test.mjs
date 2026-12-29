@@ -69,3 +69,17 @@ test('budget and invalid inputs fail before disturbing work',async()=>{
   await assert.rejects(bad,/grid/)
   assert.equal(calls.length,1)
 })
+test('last camera cell, unsupported grid and invalid offsets',async()=>{
+  const {pages,calls}=setup()
+  pages.clocks[0].period=4095
+  const view=cameraDelivery(pages,{...spec,frames:1365})
+  const last=view.seek({slot:2,t:1364})
+  assert.deepEqual(calls[0].phases,[[[4094,4095],[2,3]]])
+  calls[0].release()
+  await last
+  pages.clocks[0].period=4098
+  assert.throws(()=>cameraDelivery(pages,{...spec,frames:1366}),/clocks/)
+  pages.clocks[0].period=6
+  for(const cameras of [[1,0,-1],[-1,0,0],[-1,1,2],[-33,0,1]])
+    assert.throws(()=>cameraDelivery(pages,{...spec,cameras}),/clocks/)
+})

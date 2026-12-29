@@ -22,7 +22,7 @@ const {width:w,height:h,cameras,frames,hz}=spec
 if(raw.toString('ascii',0,4)!=='LFB1'||w!==raw.readUInt32LE(4)||h!==raw.readUInt32LE(8)||
   w<1||w>1720||h<1||h>720||hz!==raw.readUInt32LE(12)||hz<1||hz>1000||
   !Array.isArray(cameras)||cameras.length<3||!Number.isInteger(frames)||frames<1||
-  frames*cameras.length>384||raw.readUInt32LE(16)!==2||
+  frames*cameras.length>4096||raw.readUInt32LE(16)!==2||
   raw.readUInt32LE(32)!==frames*cameras.length||raw.readUInt32LE(44)!==cameras.length)
   throw Error('Invalid camera profile')
 const {line}=await readShot(read(shot,128*1024).toString('utf8'),spec)

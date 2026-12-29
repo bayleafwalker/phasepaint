@@ -211,7 +211,10 @@ class Desk:
             self.timer = self.root.after(83, self.tick)
 
     def append(self):
-        if len(self.track) < 240:
+        limit = min(4096, 64000000 // (self.stage.w*self.stage.h))
+        if len(self.track) >= limit:
+            self.count.set(f"{limit} frames · take full")
+        else:
             self.track.append(self.state())
             self.count.set(f"{len(self.track)} frames · unsaved take")
 

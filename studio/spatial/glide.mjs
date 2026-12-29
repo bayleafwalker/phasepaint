@@ -2,7 +2,9 @@
 // A displayed pose always wins. One speculative pose at most.
 export function cameraDelivery(reader,spec){
   const n=spec.cameras?.length,f=spec.frames
-  if(!Number.isInteger(n)||n<3||!Number.isInteger(f)||f<1||n*f>384||
+  if(!Array.isArray(spec.cameras)||n<3||n>65||!(n%2)||spec.cameras[n>>1]!==0||
+     spec.cameras.some((v,i)=>!Number.isInteger(v)||Math.abs(v)>32||i&&v<=spec.cameras[i-1])||
+     !Number.isInteger(f)||f<1||n*f>4096||
      reader.clocks.length!==2||reader.clocks[0].period!==n*f||
      reader.clocks[1].period!==n||reader.hz!==spec.hz)throw Error('Mismatched camera clocks')
   function vector({slot,t}){
@@ -91,6 +93,6 @@ export function cameraDelivery(reader,spec){
     abandon()
   }
   return {seek,anticipate,cancel,get stats(){
-    return {...metrics,bytes:reader.bytes,resident:reader.residentBytes,refetch:reader.refetchBytes,evictions:reader.evictions}
+    return {...metrics,groups:program?.groups??[],bytes:reader.bytes,resident:reader.residentBytes,refetch:reader.refetchBytes,evictions:reader.evictions}
   }}
 }

@@ -29,7 +29,7 @@ const layout=JSON.parse(manifest)
 assert.equal(layout.raw.sha256,hash(raw),'Wrong page set')
 assert.equal(raw.readUInt32LE(4),spec.width)
 assert.equal(raw.readUInt32LE(8),spec.height)
-assert(n>=3&&Number.isInteger(f)&&f>=1&&n*f<=384&&spec.rgb.length===n*f)
+assert(n>=3&&Number.isInteger(f)&&f>=1&&n*f<=4096&&spec.rgb.length===n*f)
 const wasm=readFileSync(new URL('../../experiments/living/lifeblood/life.wasm',import.meta.url))
 const id=({slot,t})=>t*n+slot
 const poses=Array.from({length:n*f},(_,i)=>({slot:i%n,t:Math.floor(i/n)}))

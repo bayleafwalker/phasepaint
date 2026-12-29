@@ -1,0 +1,3 @@
+/* A full 4,095-pose grid can have 384 independently fetched groups. */
+#groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(4px,1fr));gap:2px}
+#groups span{height:6px}
