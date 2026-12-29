@@ -88,7 +88,7 @@ def spans(h, w, dy, dx):
             yield y, int(l), int(r-l), (vertical+(l+dx)%w-l).astype('<i4')
 
 
-def choose(frames, cap, curves, penalty, phases=16, bank_limit=256, *, report_candidates=False):
+def choose(frames, cap, curves, penalty, phases=16, bank_limit=256, *, report_candidates=False, collect=None):
     n, h, w, _ = frames.shape
     data = frames.transpose(1,2,0,3).reshape(-1,n,3)
     still = data.mean(1).round().astype(np.uint8)
@@ -100,6 +100,8 @@ def choose(frames, cap, curves, penalty, phases=16, bank_limit=256, *, report_ca
     def offer(method, predicted, stream, payload):
         nonlocal best
         cost = len(zlib.compress(stream, 3))
+        if collect is not None:
+            collect(method, predicted, payload)
         err = predicted.astype(np.float32)-frames
         score = mse(err)+0.25*mse(err-np.roll(err, 1, axis=0))+penalty*cost/(h*w)
         if report_candidates:
@@ -164,7 +166,7 @@ def words(*v):
     return struct.pack('<'+'I'*len(v), *v)
 
 
-def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0, phases=16):
+def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0, phases=16, *, selections=None):
     check(frames.dtype==np.uint8 and frames.ndim==4, 'expected uint8 frames')
     n,h,w,c = frames.shape
     validate(n,h,w,seconds,tile,curves,penalty)
@@ -187,14 +189,22 @@ def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0, phases=16):
         for x in range(0,w,tile):
             region = frames[:,y:y+tile,x:x+tile]
             _,rh,rw,_ = region.shape
-            _,method,predicted,payload,cost = choose(region,cap,curves,penalty,phases,min(256,62*256//regions))
+            if selections is None:
+                local_clock = clock
+                _,method,predicted,payload,cost = choose(region,cap,curves,penalty,phases,min(256,62*256//regions))
+            else:
+                method,predicted,payload,cost,order = selections[x,y]
+                local_clock = order[clock]
             out[:,y:y+rh,x:x+rw] = predicted
             ty,tx = y+top,x+left
             plate = canvas[ty:ty+rh,tx:tx+rw]
             plate[:] = predicted[0]
             if method == 'motion':
+                if selections is not None:
+                    plate[:] = payload[2]
+                    payload = payload[:2]
                 for row,col,count,path in spans(rh,rw,*payload):
-                    idx = paths.setdefault(path[clock].tobytes(),len(paths))
+                    idx = paths.setdefault(path[local_clock].tobytes(),len(paths))
                     runs.append(((ty+row)*W+tx+col,count,idx))
             elif method != 'still':
                 base, active, keys, colors = payload
@@ -204,7 +214,7 @@ def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0, phases=16):
                 if method in ('cycle','fine'):
                     banks = n//16
                     ramps = colors.reshape(-1,16,banks,3).transpose(2,0,1,3)
-                    steps = clock%banks*16+clock//banks
+                    steps = local_clock%banks*16+local_clock//banks
                     width = len(colors)*16
                 else:
                     banks = math.ceil(n/pages)
@@ -215,7 +225,7 @@ def compile_clip(frames, seconds, tile=64, curves=16, penalty=1.0, phases=16):
                     keys = cols[keys]
                     for i in range(n):
                         ramps[i%banks,cols+i//banks*cells] = colors[:,i]
-                    steps = clock%banks*16+clock//banks*cells
+                    steps = local_clock%banks*16+local_clock//banks*cells
                 # Regions with a common clock share a native track. Bank
                 # widths are multiples of 16, preserving phase-local rotation.
                 signature = banks,steps.astype('<u4').tobytes()

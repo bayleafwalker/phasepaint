@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasepaint · Loop desk</title>
+<style>
+*{box-sizing:border-box}
+body{background:#151923;color:#e5e9f2;font:16px/1.5 system-ui;margin:auto;padding:3vw;max-width:1480px;--ice:#9ce3eb;--rule:#3a4659;accent-color:var(--ice)}
+header,nav,.line{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+h1{font:italic 34px Georgia,serif;margin:0 auto 0 0}
+h2,summary{font:600 17px system-ui;margin:.6rem 0}
+small,p,caption{color:#b4c1d6;font-size:14px}
+button,input,select{font:inherit;color:inherit;background:#262f40;border:1px solid #49566a;padding:.35rem .65rem;border-radius:4px}
+button,select,summary{cursor:pointer}
+button:hover,select:hover{border-color:var(--ice)}
+strong,output{color:var(--ice)}
+.primary,[aria-pressed=true]{background:var(--ice);color:#152331}
+:focus-visible{outline:3px solid #ffbc89}
+:disabled{opacity:.55}
+input[type=range]{padding:0;flex:1;min-width:120px}
+input[type=text]{width:10rem;font-variant-numeric:tabular-nums}
+section,nav,header{padding:1rem 0;border-bottom:1px solid var(--rule)}
+.pair,#tools{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:crosshair;touch-action:none}
+.stage{position:relative;background:black}
+#border{position:absolute;pointer-events:none;outline:2px solid #ffbc89;box-shadow:0 0 0 1px #111 inset}
+table{width:100%;text-align:right;font:14px/1.4 monospace;border-collapse:collapse}
+caption{text-align:left;font-family:system-ui;margin-bottom:.6rem}
+td,th{padding:.2rem;border-bottom:1px solid var(--rule)}
+td:first-child,th:first-child{text-align:left}
+td button{width:100%;text-align:left}
+[hidden]{display:none!important}
+body.view .edit{display:none}
+body.view .pair{display:block;max-width:960px;margin:auto}
+body.view canvas{cursor:default}
+body.view #border{display:none}
+@media(max-width:800px){#tools,.pair{grid-template-columns:1fr;gap:1rem}body{font-size:14px}table{font-size:12px}}
+</style>
+<header><h1>Loop desk</h1><small id="info"></small>
+<button class="edit" id="undo" disabled>Undo</button>
+<button class="edit" id="save">Save revision</button>
+<button class="edit primary" id="send">Export player</button></header>
+<p id="status" role="status">Opening regions…</p>
+<main hidden>
+<section class="pair">
+<div class="edit"><h2>Source <small id="origin"></small></h2><canvas id="source"></canvas></div>
+<div><h2 id="title">Revision</h2><div class="stage"><canvas id="edit"></canvas><div id="border"></div></div></div>
+</section>
+<nav><button class="primary" id="play">Play</button>
+<button id="back" aria-label="Previous frame">−1</button><button id="next" aria-label="Next frame">+1</button>
+<input id="scrub" type="range" min="0" value="0" aria-label="Frame">
+<output id="pose"></output>
+<form id="seek"><label><input id="time" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="40" required value="0"> ms</label> <button>Seek</button></form></nav>
+<section id="tools" class="edit">
+<div>
+<div class="line"><label>Region <select id="region"></select></label>
+<label><input id="diff" type="checkbox"> Error ×4</label></div>
+<p>Select a region on either image. Compare fits at the original timing.</p>
+<table><caption>RGB and frame change RMSE · lower is closer</caption>
+<thead><tr><th>Fit</th><th>RGB</th><th>Change</th><th>Payload B</th></tr></thead><tbody></tbody></table>
+<p id="size"></p>
+</div>
+<div>
+<h2>Direct this region</h2>
+<div class="line"><label>Speed <select id="rate"></select></label>
+<label for="phase">Start frame</label><input type="range" id="phase" min="0"><output id="offset"></output></div>
+<p id="quality"></p>
+<div class="line"><label>Brush <select id="brush"><option value="pick">Select region</option><option value="hold">Hold frame 0</option><option value="move">Restore motion</option></select></label>
+<label>Radius <select id="radius"><option>0</option><option selected>2</option><option>5</option><option>10</option></select></label>
+<label><input id="show" type="checkbox"> Show mask</label><button id="clear">Clear mask</button></div>
+<p>Paint on the revision to keep edges still. The brush stays inside the selected region.</p>
+<h2>Check the loop</h2>
+<p id="review"></p><div class="line"><button id="jump">Largest source change</button><button id="worst">Worst motion error</button><button id="wrap">Before seam</button></div>
+</div>
+</section>
+</main>
+<script id="reel" type="application/json">REEL_DATA</script>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const template = '<!doctype html>\n'+document.documentElement.outerHTML.replace($('reel').textContent,'REEL'+'_DATA')
+const data = JSON.parse($('reel').textContent)
+const {n,w,h,regions,ms,view} = data
+const names = {still:'Still',exact:'Exact',cycle:'Cycle',rank2:'Rank 2',motion:'Shift',bands:'Bands',footage:'Footage'}
+const cache = new Map(), historyEdits = []
+let r = regions[0], frame = 0, running = false, began, painting = false, timer
+const mod = i => (i%n+n)%n
+const at = (row,t) => mod(row.phase+t*row.rate)
+const rgb = (row,key=row.method) => cache.get(row.options[key])
+const fixed = x => x.toFixed(2)
+const bytes = x => new Blob([x]).size
+
+async function unpack(row,key) {
+  const item=row.options[key], width=row.w, height=row.h, count=width*height
+  const stream=new Blob([Uint8Array.from(atob(item.data),c=>c.charCodeAt(0))]).stream()
+  const raw=new Uint8Array(await new Response(stream.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer())
+  if(key==='footage'||key==='bands') return cache.set(item,raw)
+  const out=new Uint8Array(n*count*3), words=new DataView(raw.buffer)
+  const word=i=>words.getUint16(count*3+i*2,true)
+  for(let t=0;t<n;t++) for(let i=0;i<count;i++){
+    let p=i*3
+    if(key==='motion'){
+      const y=(Math.floor(i/width)+word(t))%height, x=(i%width+word(n+t))%width
+      p=(y*width+x)*3
+    } else if(key!=='still' && word(i)!==65535){
+      const k=word(i), cycle=key==='cycle'
+      const pose=cycle?(t+(k%16)*(n/16))%n:t
+      p=count*5+3*((cycle?Math.floor(k/16):k)*n+pose)
+    }
+    out.set(raw.subarray(p,p+3),3*(t*count+i))
+  }
+  cache.set(item,out)
+}
+
+function draw(){
+  const target=$('edit').getContext('2d'), original=$('source').getContext('2d')
+  const result=target.createImageData(w,h), before=original.createImageData(w,h)
+  for(const row of regions){
+    const src=view?null:rgb(row,'footage'), fit=rgb(row), count=row.w*row.h
+    const hold=new Set(row.hold), step=at(row,frame)
+    for(let i=0;i<count;i++){
+      const p=4*((row.y+Math.floor(i/row.w))*w+row.x+i%row.w)
+      for(let c=0;c<3;c++){
+        const a=src?src[(frame*count+i)*3+c]:0
+        const b=fit[((hold.has(i)?0:step)*count+i)*3+c]
+        before.data[p+c]=a
+        result.data[p+c]=$('diff').checked?4*Math.abs(a-b):b
+      }
+      before.data[p+3]=result.data[p+3]=255
+    }
+  }
+  if(!view) original.putImageData(before,0,0)
+  target.putImageData(result,0,0)
+  if(!view && ($('show').checked || painting)){
+    target.fillStyle='rgba(255,131,75,.7)'
+    for(const i of r.hold)target.fillRect(r.x+i%r.w,r.y+Math.floor(i/r.w),1,1)
+  }
+  $('pose').value=frame+' / '+(n-1)
+  $('scrub').value=frame
+  if(document.activeElement!==$('time')) $('time').value=Math.ceil(frame*ms/n)
+  $('origin').textContent='· '+(data.start+Math.ceil(frame*ms/n))+' ms'
+}
+
+function stop(){cancelAnimationFrame(timer);running=false;$('play').textContent='Play'}
+function go(t){stop();frame=mod(t);draw()}
+function tick(now){
+  if(!running)return
+  const t=Math.floor(Math.max(0,now-began)*n/ms)%n
+  if(t!==frame){frame=t;draw()}
+  timer=requestAnimationFrame(tick)
+}
+$('play').onclick=()=>{
+  if(running)return stop()
+  began=performance.now()-frame*ms/n
+  running=true
+  $('play').textContent='Pause'
+  timer=requestAnimationFrame(tick)
+}
+$('next').onclick=()=>go(frame+1)
+$('back').onclick=()=>go(frame-1)
+$('scrub').oninput=e=>go(+e.target.value)
+$('seek').onsubmit=e=>{
+  e.preventDefault()
+  const t=BigInt($('time').value)
+  go(Number(t%BigInt(ms)*BigInt(n)/BigInt(ms)))
+}
+$('diff').onchange=()=>{ $('title').textContent=$('diff').checked?'Absolute error ×4':'Revision';draw() }
+
+function compare(){
+  const count=r.w*r.h, fit=rgb(r), src=rgb(r,'footage'), hold=new Set(r.hold)
+  let sum=0, motion=0, worst=-1, index=0, seam=0
+  for(let t=0;t<n;t++){
+    let change=0
+    const current=at(r,t), previous=at(r,t-1)
+    for(let i=0;i<count;i++){
+      const a=hold.has(i)?0:current, b=hold.has(i)?0:previous
+      for(let c=0;c<3;c++){
+        const j=3*i+c, stride=count*3
+        const x=fit[a*stride+j], y=fit[b*stride+j]
+        const error=x-src[t*stride+j], last=y-src[mod(t-1)*stride+j]
+        sum+=error**2
+        change+=(error-last)**2
+        if(!t)seam+=Math.abs(x-y)
+      }
+    }
+    if(change>worst){worst=change; index=t}
+    motion+=change
+  }
+  $('quality').textContent='Edited vs source · RGB '+fixed(Math.sqrt(sum/src.length))+
+    ' · change '+fixed(Math.sqrt(motion/src.length))+' · seam MAE '+fixed(seam/(count*3))+' · '+hold.size+' held'
+  $('worst').onclick=()=>go(index)
+}
+
+function remember(){
+  historyEdits.push([r,r.method,r.phase,r.rate,[...r.hold]])
+  if(historyEdits.length>64)historyEdits.shift()
+  $('undo').disabled=false
+}
+$('undo').onclick=()=>{
+  const [row,method,phase,rate,hold]=historyEdits.pop()
+  r=Object.assign(row,{method,phase,rate,hold})
+  $('undo').disabled=!historyEdits.length
+  refresh()
+}
+function refresh(){
+  $('region').value=regions.indexOf(r)
+  $('phase').value=r.phase
+  $('offset').value=r.phase
+  $('rate').value=r.rate
+  Object.assign($('border').style,{left:100*r.x/w+'%',top:100*r.y/h+'%',width:100*r.w/w+'%',height:100*r.h/h+'%'})
+  const body=document.querySelector('tbody')
+  body.replaceChildren()
+  for(const [key,item] of Object.entries(r.options)){
+    const tr=body.insertRow(), b=document.createElement('button')
+    b.textContent=names[key]
+    b.setAttribute('aria-pressed',key===r.method)
+    b.onclick=()=>{
+      const index=tr.sectionRowIndex
+      remember()
+      r.method=key
+      refresh()
+      body.rows[index].cells[0].firstChild.focus()
+    }
+    tr.insertCell().append(b)
+    for(const x of [fixed(item.rmse),fixed(item.delta_rmse),item.data.length])tr.insertCell().textContent=x
+  }
+  const q=r.review
+  $('review').textContent=(q.period?'Possible repeat every '+q.period+' frames':'No confident short repeat')+
+    ' · source seam MAE '+fixed(q.seam)+' · half-to-half drift '+fixed(q.drift)+' · peak change '+fixed(q.peak)+' at frame '+q.jump
+  $('jump').onclick=()=>go(q.jump)
+  $('wrap').onclick=()=>go(n-1)
+  $('size').textContent='Selected payloads '+regions.reduce((s,row)=>s+row.options[row.method].data.length,0)+
+    ' B · masks '+regions.reduce((s,row)=>s+JSON.stringify(row.hold).length,0)+' B. Export reports the complete file size.'
+  compare()
+  draw()
+}
+$('region').onchange=e=>{r=regions[+e.target.value];refresh()}
+$('rate').onchange=e=>{remember();r.rate=+e.target.value;refresh()}
+$('phase').oninput=e=>{remember();r.phase=+e.target.value;refresh()}
+$('clear').onclick=()=>{remember();r.hold=[];refresh()}
+function pointer(e){
+  const box=e.target.getBoundingClientRect()
+  const x=Math.floor((e.clientX-box.left)*w/box.width), y=Math.floor((e.clientY-box.top)*h/box.height)
+  if(!painting){
+    const row=regions.find(a=>x>=a.x&&x<a.x+a.w&&y>=a.y&&y<a.y+a.h)
+    if(row){r=row;refresh()}
+    return
+  }
+  const mask=new Set(r.hold), radius=+$('radius').value
+  for(let j=0;j<r.h;j++)for(let i=0;i<r.w;i++)if((i+r.x-x)**2+(j+r.y-y)**2<=radius**2){
+    const id=j*r.w+i
+    if($('brush').value==='hold')mask.add(id)
+    else mask.delete(id)
+  }
+  r.hold=[...mask].sort((a,b)=>a-b)
+  draw()
+}
+function download(player){
+  const doc=player?{...data,view:true,regions:regions.map(row=>({...row,options:{[row.method]:row.options[row.method]}}))}:data
+  const html=template.replace('REEL'+'_DATA',()=>JSON.stringify(doc))
+  const link=document.createElement('a')
+  link.download=player?'loop.html':'revision.html'
+  link.href=URL.createObjectURL(new Blob([html],{type:'text/html'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  $('status').textContent=link.download+' · '+bytes(html)+' bytes including reader, timing, masks and indexes'
+}
+
+async function openReel(){
+  if(data.version!=='phasepaint.reel/1')throw Error('Unsupported reel')
+  document.body.classList.toggle('view',!!view)
+  $('save').disabled=$('send').disabled=true
+  $('info').textContent=w+' × '+h+' · '+n+' frames · '+ms+' ms'
+  for(const id of ['edit','source']){ $(id).width=w;$(id).height=h }
+  $('phase').max=$('scrub').max=n-1
+  for(const row of regions){
+    $('region').add(new Option((1+$('region').length)+' · '+row.x+', '+row.y,$('region').length))
+    for(const key of Object.keys(row.options))await unpack(row,key)
+  }
+  if(view){$('title').textContent='Loop';draw()}
+  else{
+    for(let i=-4;i<=4;i++)$('rate').add(new Option(i?i+'×':'Freeze',i))
+    $('show').onchange=draw
+    $('source').onpointerdown=pointer
+    $('edit').onpointerdown=e=>{
+      painting=$('brush').value!=='pick'
+      if(painting){remember();e.target.setPointerCapture(e.pointerId)}
+      pointer(e)
+    }
+    $('edit').onpointermove=e=>{if(painting)pointer(e)}
+    $('edit').onlostpointercapture=()=>{painting=false;refresh()}
+    $('save').onclick=()=>download(false)
+    $('send').onclick=()=>download(true)
+    $('save').disabled=$('send').disabled=false
+    refresh()
+  }
+  $('status').textContent='Silent loop · seek from the start in milliseconds'
+  document.querySelector('main').hidden=false
+}
+openReel().catch(e=>{$('status').textContent='Cannot open reel. Reopen a saved revision. '+e.message})
+</script>
+</html>
