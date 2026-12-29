@@ -40,9 +40,11 @@ vec3 crags(vec2 p, vec2 uv, vec3 rock) {
     float faceLight = smoothstep(.40, .78, grain + .16 * sin(w.x * 97.));
     vec3 seamInk = mix(ink(0x20243d), ink(0x52415c), faceLight);
     vec3 shelfLight = mix(ink(0xa88691), ink(0xf0c7a0), faceLight);
-    vec3 c = mix(rock, warmStone, stone * close * .19 * smoothstep(.28, .81, fine));
-    c = mix(c, seamInk, close * fissure * .23);
-    c = mix(c, shelfLight, close * shelf * .22);
+    // Let the ridge's existing painted faces keep their broad value at fit,
+    // then separate the broken seams and shelves as the source pixels enlarge.
+    vec3 c = mix(rock, warmStone, stone * close * .24 * smoothstep(.28, .81, fine));
+    c = mix(c, seamInk, close * fissure * .29);
+    c = mix(c, shelfLight, close * shelf * .27);
 
     // Fine pale scree and snow ribbons break up the large flat snowfields.
     float snowBase = smoothstep(.70, .91, max(plate.r, plate.g))
@@ -51,8 +53,8 @@ vec3 crags(vec2 p, vec2 uv, vec3 rock) {
                 * (1. - smoothstep(.76, .93, broad));
     float snowCut = smoothstep(.54, .74, noise2(p / vec2(82., 31.) + vec2(2., 19.)));
     vec3 snowTone = mix(ink(0xb7b9d1), ink(0xf7d7bb), .48 + .32 * faceLight);
-    c = mix(c, snowTone, close * snowBase * scree * .16);
-    c = mix(c, ink(0xd9c8c8), close * snowBase * snowCut * .10);
+    c = mix(c, snowTone, close * snowBase * scree * .20);
+    c = mix(c, ink(0xd9c8c8), close * snowBase * snowCut * .13);
 
     // Wind-swept stands on the shaded slopes. Group by broken contour
     // and light instead of stamping a repeated crown into every cell.
@@ -72,7 +74,7 @@ vec3 crags(vec2 p, vec2 uv, vec3 rock) {
     float splinter=fb(vec2(fault.x+fine*14.,fault.y)/vec2(21.,58.));
     float facetLight=floor(7.*clamp(.65*strata+.23*splinter+.12*fine,0.,1.))/7.;
     float highland=stone*(1.-smoothstep(.405,.515,p.y/WORLD.y));
-    c+=close*highland*(facetLight-.415)*vec3(.39,.34,.31);
+    c+=close*highland*(facetLight-.415)*vec3(.45,.40,.37);
     float lip=strata+.085*(splinter-.5)+.055*(fine-.5);
     float drift=smoothstep(.56,.63,lip)*smoothstep(.32,.68,grain);
     c=mix(c,ink(0xe4c6b8),close*highland*drift*(.46+.33*snow));
