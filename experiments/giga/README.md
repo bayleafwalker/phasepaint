@@ -44,6 +44,13 @@ waterline and verifies each sample after moving it within the viewport. This use
 SwiftShader and does not measure performance. Add `--cut-sail` to confirm the
 check rejects the clipped-sail mutation.
 
+For bounded passenger and room checks, run
+`node bench.cjs --software --inhabited-only`. It reads 64 × 64 windows around a
+tracked carriage passenger and a town room, verifies repeated seeks and overlapping
+viewport origins match exactly, and checks that dark figure silhouettes change over
+several animation times. Add `--freeze` to confirm it rejects frozen room animation.
+This also uses SwiftShader and does not measure performance.
+
 The benchmark tests navigation, all 5,761 palette states through wrap on Blood, Rust and JS, a 64 × 64 overlap at two origins across wrap, moving silhouettes, water, carriages and sail colour above and below the shoreline. The stress check taps Play and Pause in a 320-pixel reduced-motion viewport, cancels an eight-pass run with Fit and lets drifting static finish. For intentional failures use `--inject` for a bad tile pixel, `--cut-sail` for clipping, `--freeze` for stalled gestures, `--skip` to omit a timed draw or `--stall` to freeze the measured view. Use `--uncapped` to remove Chromium frame throttling for a separate experiment.
 
 Before timing, the benchmark renders the expected sample of each frame through a one-pixel scissor at native scale. Timed frames clear to an unused colour and must overwrite it with the expected pixel. The clear and synchronous readback count toward draw time. The skipped draw left the clear colour visible and the frozen sequence diverged at frame 1. This catches missing draws and stalled animation without comparing entire frames.

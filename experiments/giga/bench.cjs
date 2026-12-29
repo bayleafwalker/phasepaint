@@ -2,7 +2,9 @@ const {chromium}=require('playwright')
 const assert=require('node:assert/strict')
 ;(async()=>{
  const software=process.argv.includes('--software')
- if(software&&!process.argv.includes('--art-only'))throw Error('--software is only valid with --art-only; use hardware for timing checks')
+ const artOnly=process.argv.includes('--art-only'),inhabitedOnly=process.argv.includes('--inhabited-only')
+ if(software&&!artOnly&&!inhabitedOnly)throw Error('--software is only valid with --art-only or --inhabited-only; use hardware for timing checks')
+ if(artOnly&&inhabitedOnly)throw Error('choose one focused check')
  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:!process.env.HEADED,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl','--ozone-platform=wayland',...(software?['--enable-unsafe-swiftshader']:[]),...(process.argv.includes('--uncapped')?['--disable-frame-rate-limit','--disable-gpu-vsync']:[])]})
  try{
    const page=await browser.newPage({hasTouch:true,viewport:{width:3440,height:1440}})
@@ -87,7 +89,7 @@ const assert=require('node:assert/strict')
      console.log(await page.locator('#note').textContent())
      return
    }
-   const result=await page.evaluate(async ({inject,skip,frozen,artOnly})=>{
+   const result=await page.evaluate(async ({inject,skip,frozen,artOnly,inhabitedOnly})=>{
      const {gl,render}=probe
      const sample=new Uint8Array(4)
      function sync(x=0,y=0){
@@ -112,6 +114,34 @@ const assert=require('node:assert/strict')
        const bytes=new Uint8Array(64*64*4)
        gl.readPixels(u,1440-v-64,64,64,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
        return new Uint32Array(bytes.buffer)
+     }
+     if(inhabitedOnly){
+       const scenes=[
+         {name:'train passenger',x:992.3,y:341.7,follow:true},
+         {name:'town room',x:357.3,y:417.5,follow:false}
+       ]
+       const results=[]
+       for(const scene of scenes){
+         const originX=Math.round(scene.x*40),originY=Math.round(scene.y*40)
+         const base=read(0,originX,originY,1,0,0)
+         const replay=read(0,originX,originY,1,0,0)
+         if(base.some((value,i)=>value!==replay[i]))throw Error('non-deterministic seek in '+scene.name)
+         const movedX=scene.follow?Math.round((scene.x+2320*900/5760)*40):originX
+         const moved=read(900,movedX,originY,1,0,0)
+         const changes=base.reduce((count,value,i)=>count+(value!==moved[i]),0)
+         if(changes<40)throw Error('no visible passenger or room animation in '+scene.name+' ('+changes+' pixels)')
+         let silhouetteChanges=0
+         for(const tick of [180,360,540,720,900]){
+           const x=scene.follow?Math.round((scene.x+2320*tick/5760)*40):originX
+           const frame=read(tick,x,originY,1,0,0)
+           silhouetteChanges=Math.max(silhouetteChanges,base.reduce((count,value,i)=>count+(((value&255)<66)!==((frame[i]&255)<66)?1:0),0))
+         }
+         if(silhouetteChanges<40)throw Error('no visible passenger or room gesture in '+scene.name+' ('+silhouetteChanges+' silhouette pixels)')
+         const shifted=read(0,originX-7,originY-11,1,7,11)
+         if(base.some((value,i)=>value!==shifted[i]))throw Error('room drift across viewport in '+scene.name)
+         results.push({scene:scene.name,changedPixels:changes,silhouetteChanges,deterministic:true,overlap:true})
+       }
+       return {window:'64 × 64',scenes:results}
      }
      if(artOnly){
        const sail=[]
@@ -224,7 +254,7 @@ const assert=require('node:assert/strict')
        render(Math.floor(now*.24)%5760)
      }
      return {overview,roaming,grid:{elapsed,tiles:summarize(tiles),distinctCentres:samples.size},callbackHz:120000/callback.reduce((a,b)=>a+b),callbacks:summarize(callback)}
-   },{inject:process.argv.includes('--inject'),skip:process.argv.includes('--skip'),frozen:process.argv.includes('--stall'),artOnly:process.argv.includes('--art-only')})
+   },{inject:process.argv.includes('--inject'),skip:process.argv.includes('--skip'),frozen:process.argv.includes('--stall'),artOnly,inhabitedOnly})
    console.log(JSON.stringify(result,null,2))
  }finally{await browser.close()}
 })()
