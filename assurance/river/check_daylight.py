@@ -15,6 +15,7 @@ from daylight import (
     ROOT,
     digest,
     grade,
+    individual,
     interfaces,
     ownership,
     read,
@@ -54,7 +55,29 @@ class Checks(unittest.TestCase):
             np.unravel_index(score.argmax(), score.shape),
         )
         self.assertAlmostEqual(worst["margin"], float(score.max()))
+        detail = individual(x,y,u,v,MODULE)
+        direct = ((c.reshape(1024,4,1,7,3)-d.reshape(1024,1,5,7,3))**2).sum(-1)
+        original = ((a-b).reshape(1024,3,7,3)**2).sum(-1).max(1)
+        delta = np.sqrt(direct.max((1,2))/3)-np.sqrt(original/3)
+        self.assertEqual(detail["edgesAbove"],int((delta>0).any(0).sum()))
+        self.assertEqual(detail["gradesAbove"],int((delta>0).sum()))
+        self.assertAlmostEqual(detail["worst"]["margin"],float(delta.max()))
         self.assertEqual(scan(x, y, x[:1], y[:1], MODULE)["above"], 0)
+
+    def test_individual(self):
+        # The second edge lowers the aggregate while the first becomes sharper.
+        def rgb(r):
+            return np.array([[[r, r, r], [100, 100, 100]]], dtype=np.uint8)
+
+        left = rgb(100)
+        right = np.array([[[100] * 3, [0] * 3]], dtype=np.uint8)
+        output = np.concatenate((left, rgb(105)))
+        self.assertEqual(scan(left, right, left, output, MODULE)["above"], 0)
+        local = individual(left, right, left, output, MODULE)
+        self.assertEqual(local["edgesAbove"], 1)
+        self.assertEqual(local["worst"]["edge"], 0)
+        self.assertEqual(local["worst"]["b"], 1)
+        self.assertEqual(individual(left, right, left, left, MODULE)["edgesAbove"], 0)
 
     def test_ownership(self):
         # The endpoints of a span agree, its interior is an island.

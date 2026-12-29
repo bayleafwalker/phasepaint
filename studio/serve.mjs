@@ -17,6 +17,7 @@ const routes=[
   ['/current/','River hours','PP_CURRENT_HTML'],
   ['/compact/','Short currents','PP_COMPACT_HTML'],
   ['/brush/','Current brush','PP_BRUSH_HTML'],
+  ['/island-brush/','Island brush','PP_ISLAND_BRUSH_HTML'],
   ['/islands/','Islands','PP_ISLANDS_HTML'],
   ['/islands-day/','Islands in daylight','PP_ISLANDS_DAY_HTML']
 ]

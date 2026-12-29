@@ -43,7 +43,9 @@ p{margin:.8rem 0 0}#status{color:var(--gold);margin:10px 0}
 <input id="time" type="range" min="0" value="0" aria-label="Sample">
 <button id="next" aria-label="Next sample">+1</button><output id="frame"></output></nav>
 <nav><button id="original" aria-pressed="false">Original</button><button id="mask" aria-pressed="false">Show strokes</button><button id="ownership" aria-pressed="false">Show currents</button></nav>
-<section><button id="review">Check stroke edges</button>
+<section><div id="audit" hidden><h2>Camera comparison</h2>
+<p>Inspect the strongest recorded excess for each boundary. After a stroke, revisit the same poses to compare the edit.</p>
+<div id="reports" class="line"></div></div><button id="review">Check stroke edges</button>
 <p id="seams" role="status">Compare the strongest contrast across each edited edge at all 1,024 light settings.</p>
 <div id="witness" hidden><div class="line"><figure>Original<canvas width="170" height="170" id="prior"></canvas></figure><figure>Edited<canvas width="170" height="170" id="after"></canvas></figure></div>
 <button id="locate">Locate edge</button></div></section>
@@ -167,6 +169,48 @@ async function startDesk(){
     $('clocks').append(button)
   }
   let revision=0
+  function showPair(changed,ink,a,b,slot,phases){
+      const x=a%w,y=Math.floor(a/w)
+      for(const [p,id] of [[program,'prior'],[changed,'after']]){
+        const source=document.createElement('canvas')
+        source.width=w;source.height=h
+        source.getContext('2d').putImageData(new ImageData(p.drawPhases(phases,p.palette.map(c=>ink(c,slot)>>>0)),w,h),0,0)
+        const z=$(id).getContext('2d')
+        z.imageSmoothingEnabled=false
+        z.fillStyle='#101820';z.fillRect(0,0,170,170)
+        z.drawImage(source,x-8,y-8,17,17,0,0,170,170)
+        z.strokeStyle='#ffcb73'
+        z.strokeRect(79.5,79.5,b===a+1?21:11,b===a+1?11:21)
+      }
+      $('locate').onclick=()=>{
+        xy=[x,y];$('cursor').hidden=false;cursor()
+        canvas.focus()
+      }
+      $('witness').hidden=false
+  }
+  if(assets.witnesses){
+    $('audit').hidden=false
+    const {ink}=(await WebAssembly.instantiate(driver)).instance.exports
+    for(const {a,b,slot,source,peak,phases,streams} of assets.witnesses){
+      const button=document.createElement('button')
+      button.textContent=streams.join(' ↔ ')
+      button.onclick=async()=>{
+        stop()
+        const version=++revision
+        try{
+          const changed=await openProgram(life,edit.rewrite(map))
+          if(version!==revision)return
+          const rgba=changed.drawPhases(phases,changed.palette.map(c=>ink(c,slot)>>>0))
+          const now=Math.sqrt([0,1,2].reduce((s,c)=>s+(rgba[4*a+c]-rgba[4*b+c])**2,0)/3)
+          $('seams').textContent='Camera peak '+source.toFixed(2)+' · original '+peak.toFixed(2)+
+            ' · edit '+now.toFixed(2)+' at ('+a%w+', '+Math.floor(a/w)+') '+(b===a+1?'right':'down')+
+            ', light '+slot+'/1024. Poses '+phases.map(v=>v[0]).join(', ')+'.'
+          showPair(changed,ink,a,b,slot,phases)
+        }catch(error){$('seams').textContent=error.message}
+      }
+      $('reports').append(button)
+    }
+  }
   $('review').onclick=async()=>{
     stop()
     const version=revision
@@ -184,22 +228,7 @@ async function startDesk(){
       const x=a%w,y=Math.floor(a/w)
       $('seams').textContent=intro+' Largest rise at ('+x+', '+y+') '+(b===a+1?'right':'down')+
         ', light '+slot+'/1024. Peak '+previous.toFixed(2)+' → '+peak.toFixed(2)+' RGB levels. Poses '+phases.map(v=>v[0]).join(', ')+'.'
-      for(const [p,id] of [[program,'prior'],[changed,'after']]){
-        const source=document.createElement('canvas')
-        source.width=w;source.height=h
-        source.getContext('2d').putImageData(new ImageData(p.drawPhases(phases,p.palette.map(c=>ink(c,slot)>>>0)),w,h),0,0)
-        const z=$(id).getContext('2d')
-        z.imageSmoothingEnabled=false
-        z.fillStyle='#101820';z.fillRect(0,0,170,170)
-        z.drawImage(source,x-8,y-8,17,17,0,0,170,170)
-        z.strokeStyle='#ffcb73'
-        z.strokeRect(79.5,79.5,b===a+1?21:11,b===a+1?11:21)
-      }
-      $('locate').onclick=()=>{
-        xy=[x,y];$('cursor').hidden=false;cursor()
-        canvas.focus()
-      }
-      $('witness').hidden=false
+      showPair(changed,ink,a,b,slot,phases)
     }catch(error){$('seams').textContent=error.message}
     finally{$('review').disabled=false}
   }

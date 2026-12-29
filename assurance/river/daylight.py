@@ -138,6 +138,59 @@ def ownership(folder, info, clip):
     return clip[at : at + min(primary)], regions
 
 
+def individual(left, right, a, b, module):
+    """Peak contrast of each edge at each light for independently held poses."""
+    sizes = [len(v) for v in (left, right, a, b)]
+    table, ids = grade(np.concatenate((left, right, a, b)), module)
+    x, y, u, v = np.split(ids.reshape(sum(sizes), -1), np.cumsum(sizes)[:-1])
+    worst = None
+    affected = slots = 0
+    for edge in range(x.shape[1]):
+
+        def energy(i, j):
+            diff = table[:, i].astype(np.int32) - table[:, j]
+            return np.einsum("ijk,ijk->ij", diff, diff)
+
+        source = energy(x[:, edge], y[:, edge])
+        l, li = np.unique(u[:, edge], return_index=True)
+        r, ri = np.unique(v[:, edge], return_index=True)
+        # One instance of each colour is enough for the peak. Chunk the
+        # product so dense palettes do not multiply peak working memory.
+        peak = np.full(1024, -1, np.int32)
+        choice = np.zeros(1024, np.int32)
+        for start in range(0, len(l) * len(r), 256):
+            pairs = np.arange(start, min(start + 256, len(l) * len(r)))
+            values = energy(l[pairs // len(r)], r[pairs % len(r)])
+            best = values.max(axis=1)
+            change = best > peak
+            choice[change] = start + values.argmax(axis=1)[change]
+            peak[change] = best[change]
+        limit = source.max(axis=1)
+        over = peak > limit
+        affected += int(over.any())
+        slots += int(over.sum())
+        margin = np.sqrt(peak / 3) - np.sqrt(limit / 3)
+        slot = int(margin.argmax())
+        if worst is None or margin[slot] > worst["margin"]:
+            i, j = divmod(int(choice[slot]), len(r))
+            worst = {
+                "edge": edge,
+                "margin": float(margin[slot]),
+                "slot": slot,
+                "a": int(li[i]),
+                "b": int(ri[j]),
+                "camera": int(source[slot].argmax()),
+                "output": float(np.sqrt(peak[slot] / 3)),
+                "source": float(np.sqrt(limit[slot] / 3)),
+            }
+    return {
+        "edges": x.shape[1],
+        "edgesAbove": affected,
+        "gradesAbove": slots,
+        "worst": worst,
+    }
+
+
 def main(args):
     info = json.loads((args.folder / "report.json").read_text())
     blob = (args.folder / "demo.qfp.gz").read_bytes()
@@ -177,7 +230,7 @@ def main(args):
     camera = ref.reshape(len(ref), -1, 3)
     results = []
     for i, j, p, q in borders:
-        row = scan(
+        row = (individual if args.individual else scan)(
             camera[:, p],
             camera[:, q],
             actual[: periods[i], p],
@@ -197,11 +250,27 @@ def main(args):
             and np.array_equal(pixels[q], actual[ticks[j], q]),
             "independent native pose disagrees",
         )
+        if args.individual:
+            e = row["worst"]["edge"]
+            row["worst"]["pixels"] = [
+                [int(k % 320), int(k // 320)] for k in (p[e], q[e])
+            ]
         results.append(row)
-    if sum(r["pairs"] for r in results) != sum(r["allPairs"] for r in reported) * 1024:
+    if (
+        not args.individual
+        and sum(r["pairs"] for r in results)
+        != sum(r["allPairs"] for r in reported) * 1024
+    ):
         raise AssertionError("missing boundary or light")
+    if args.witness:
+        require(args.individual, "witness requires --individual")
+        with args.witness.open("x") as output:
+            json.dump({"pack": info["packSHA256"],"driver": digest(args.module.read_bytes()),
+                       "capture": info["captureSHA256"], "interfaces": results},output,indent=2)
     print(json.dumps(results))
-    if args.strict and any(r["above"] for r in results):
+    if args.strict and any(
+        r["edgesAbove" if args.individual else "above"] for r in results
+    ):
         raise SystemExit("daylight boundary exceeds reference")
 
 
@@ -210,6 +279,8 @@ if __name__ == "__main__":
     parser.add_argument("source", type=Path)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--player", required=True)
+    parser.add_argument("--witness",type=Path)
+    parser.add_argument("--individual", action="store_true")
     parser.add_argument("--strict", action="store_true")
     parser.add_argument(
         "--module", type=Path, default=ROOT / "studio/current/current.wasm"

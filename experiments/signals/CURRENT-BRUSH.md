@@ -71,3 +71,20 @@ On the sunlight control a mixed edit touched 1,581 edges. Of 499 requiring
 comparison, 167 exceeded a previous maximum. The largest increase was
 43.24 to 202.78 levels below (118,150) at light 16/1024. The resulting
 918,463-byte export preserved all 8,416,168 exterior samples over 148 poses.
+
+## Revisit a camera edge after painting
+
+The [individual daylight check](../../assurance/river/#find-a-single-hard-edge-inside-a-passing-join)
+writes a JSON witness file for the exact capture, pack and ink driver.
+Supply that file as the final argument when building the desk. The builder
+verifies the asset digests, neighbouring coordinates, current ownership
+and reproduced original RGB separation. Use a trusted camera report.
+Verifying the recorded camera peak itself requires the source clip.
+
+Choose a current pair in **Camera comparison**. The strongest increase is
+listed first. **Locate edge** centres the brush on the upper or left pixel.
+Paint, then choose the pair again to see the same independent pose vector
+and grade. The two magnified views show the unedited and edited program.
+The full canvas keeps its running timeline. Rechecking a saved witness
+does not find the new maximum. Use **Check stroke edges** to search the
+entire affected neighbourhood for newly increased peaks.

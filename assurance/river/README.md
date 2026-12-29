@@ -109,3 +109,40 @@ python3 blood-native/transport/revision.py make "$runs/islands/demo.qfp.gz" \
 island runs and three earlier five-current runs to their exact capture,
 pack and daylight driver digests. The five-current runs reproduced
 81,951, 393 and zero failures respectively. The scan records no footage.
+
+## Find a single hard edge inside a passing join
+
+Each camera edge has its own strongest RGB separation at each of 1,024
+grades. Compare that peak with the highest possible separation of the two
+independently held pixels at the same grade. Duplicate source colours
+on either side can be collapsed because grading depends only on the ink
+and light slot. Keep an actual pose on each side so the selected maximum
+can be replayed. Each interface's strongest witness is drawn by native
+Blood at the supplied phase vector and compared to the pose sweep.
+The synthetic check compares the implementation with direct enumeration.
+
+| Painting | Edges above their own peak at least once | Edge and grade combinations above peak | Largest increase in RGB levels |
+| --- | ---: | ---: | ---: |
+| Islands | 444 / 640 | 398,393 | 54.043 |
+| Islands with daylight margins | 441 / 640 | 395,095 | 54.043 |
+| Sunlight | 320 / 430 | 291,754 | 58.458 |
+
+The whole-border measure passed for both tuned layouts. At (128,91)
+and (128,92) in tuned Islands, currents one and three held at poses 71
+and 6 produce 83.403 levels of separation against 29.360 in camera
+sample 42 at light slot 977. That pair can be examined even if the
+timeline rarely places those poses together. A local increase is a
+review target. A bright fleck of spray may be worth keeping.
+
+```sh
+out=$(mktemp -d)
+python3 assurance/river/daylight.py "$source" "$runs/islands-day" \
+  --player "$player" --individual --witness "$out/edges.json"
+node experiments/signals/current-desk.mjs "$runs/islands-day" "$out/brush.html" "$out/edges.json"
+node experiments/signals/check-witness.mjs "$runs/islands-day" "$out/edges.json"
+```
+
+Append `--strict` to exit unsuccessfully if any edge exceeds its own
+peak. Without `--individual`, strict mode retains its whole-interface
+meaning. The report contains positions and contrast values. The generated
+desk embeds the painting. Keep both local for restricted inputs.
