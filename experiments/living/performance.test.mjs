@@ -6,7 +6,7 @@ import {initial,encode} from './treetuber/driver.mjs'
 import {ferry} from './ferry/scene.mjs'
 import {performanceSource,adapt,phaseRecords} from './performance.mjs'
 import {transition} from './transition.mjs'
-import {identity,readTake,frameAt} from './direction.mjs'
+import {identity,readTake,frameAt,insertHold} from './direction.mjs'
 import {openProgram} from './lifeblood/program.mjs'
 const scene=ferry()
 const source=performanceSource(encode([initial(),{...initial(),time:.25,voice:1,sway:-1}]))
@@ -55,5 +55,19 @@ test('native stream replays a mapped performance and rejects mismatched compiled
   const run=report.trace.runs.findLast(r=>r.start<=250)
   assert.equal(run.visible,report.trace.owners[0].id)
   assert.equal(run.under,report.trace.owners[1]?.id??null)
+  const take=await adapt(source,scene,map)
+  take.frames=[take.frames[0],[900,...take.frames[0].slice(1)]]
+  writeFileSync(record,JSON.stringify(take))
+  const pack=file('ferry/last-ferry.qfp.gz')
+  const baseline=await replay(src,pack,record,[400,70,43])
+  const missing=baseline.trace.comparison.missed
+  assert.ok(missing.earliest)
+  const edited=insertHold(take,scene,await identity(scene),400,250,missing.ratios)
+  writeFileSync(record,JSON.stringify(edited))
+  const retake=await replay(src,pack,record,[400,70,43])
+  assert.equal(retake.durationMs,1150)
+  assert.deepEqual(retake.trace.runs.map(r=>[r.start,r.end]),[[0,400],[400,650],[650,1150]])
+  assert.equal(retake.trace.pairs.length,2)
+  assert.equal(retake.trace.comparison.rows.filter(r=>!r.observed).length,1)
   await assert.rejects(replay(src,file('lifeblood/programs/north-mole.qfp.gz'),record),/differs/)
 })

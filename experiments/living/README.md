@@ -307,3 +307,19 @@ omission. Beyond that search it labels an exact example without claiming
 it came first. If solving the export exceeds its inspection budget, the
 take remains available without the comparison. The CLI includes these
 same results under `trace.comparison` with numeric layer indices.
+
+### Retake a missing crossing
+
+In **Compare with exported timing**, select a missing pair. The preview
+shows its exported frame and the exact fraction of a turn on each clock.
+Scrub the take to the desired cue, enter a positive number of milliseconds
+and choose **Insert at cue**. This inserts a held pose for the whole scene.
+The original recording resumes at the same instant, even inside a hold.
+Leave any intentional omissions untouched. A cut can introduce abrupt
+motion, so replay both ends of the hold before saving.
+
+The comparison now shows time per pair in the previous and edited takes
+when both use the same painting revision. **Previous take** swaps the two.
+Save a copy before another edit to retain more than one earlier take.
+The recording stays within the existing duration, frame and byte limits.
+Preview and insertion never deliver recorded events to the journal.

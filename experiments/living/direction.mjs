@@ -111,3 +111,22 @@ export function frameAt(take,ms){
   const row=take.frames[lo]
   return Object.fromEntries(take.clocks.map((id,i)=>[id,[BigInt(row[1+2*i]),BigInt(row[2+2*i])]]))
 }
+
+// Insert a held phase vector at the playhead. If the cut splits a hold,
+// resume that same vector until the next original key. Never overwrite it.
+export function insertHold(take,scene,hash,at,duration,ratios){
+  const copy=readTake(JSON.stringify(take),scene,hash)
+  const {frames,clocks}=copy
+  if(!Number.isSafeInteger(at)||at<0||at>frames.at(-1)[0]||
+     !Number.isSafeInteger(duration)||duration<1||duration>MAX_MS-frames.at(-1)[0])
+    throw RangeError('Choose an integer hold within the one-hour take limit')
+  if(!Array.isArray(ratios)||ratios.length!==clocks.length||
+    ratios.some(r=>!Array.isArray(r)||r.length!==2||!r.every(Number.isSafeInteger)))
+    throw RangeError('Expected one exact ratio per clock')
+  const cut=frames.findIndex(([ms])=>ms>=at)
+  const keys=[[at,...ratios.flat()]]
+  if(frames[cut][0]!==at)keys.push([at+duration,...frames[cut-1].slice(1)])
+  for(let i=cut;i<frames.length;i++)frames[i][0]+=duration
+  frames.splice(cut,0,...keys)
+  return readTake(JSON.stringify(copy),scene,hash)
+}

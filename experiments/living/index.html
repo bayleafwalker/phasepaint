@@ -21,7 +21,14 @@
 <div id="take-path" hidden><label>Crossing <input type="range" min="0" value="0" id="run-index"></label><output id="run-summary"></output>
 <details id="take-compare"><summary>Compare with exported timing</summary>
 <p id="take-coverage"></p><div id="crossings"></div>
+<div id="retake" hidden>
+<label>Missing crossing <select id="missing-choice"></select></label>
+<p id="retake-settings"></p>
 <img hidden id="missed-view" alt="Exported scene at a crossing missing from this take">
+<p>Insert this pose at the current cue. All clocks hold together, then the original take resumes. Leave the take unchanged to keep the omission.</p>
+<div class="row"><label>Hold (ms) <input id="hold-ms" type="number" min="1" max="3600000" value="250"></label>
+<button id="insert-crossing">Insert at cue</button></div></div>
+<output id="retake-status" role="status"></output>
 </details></div>
 <button id="peak">Inspect busiest transition</button>
 <div id="change-row" hidden><label>Changed pixel <input type="range" min="1" id="change"></label><output id="delta"></output></div>
@@ -91,7 +98,7 @@ import {sample,profileFor,activeEvents,adjacentPose,hostHz} from './drivers.mjs'
 import {lifeProfile} from './lifeblood.mjs'
 import {compilePainting} from './lifeblood/painting.mjs'
 import {createRuntime} from './lifeblood/runtime.mjs'
-import {director,owners,identity,recorder,frameAt,readTake,MAX_TAKE_BYTES} from './direction.mjs'
+import {director,owners,identity,recorder,frameAt,insertHold,readTake,MAX_TAKE_BYTES} from './direction.mjs'
 import {loadProgram} from './library.mjs'
 import {ferry} from './ferry/scene.mjs'
 import {driversFor,poseCount} from './drivers.mjs'
@@ -239,7 +246,7 @@ function cue(ms){
   show()
 }
 import {performanceSource,adapt,phaseRecords} from './performance.mjs'
-import {compareTake} from './lifeblood/reveal.mjs'
+import {compareTake,takeReveals} from './lifeblood/reveal.mjs'
 let pathReview
 function seekRun(i){
   if(!pathReview)return
@@ -259,6 +266,8 @@ function describeRun(i){
 function showComparison(program,comparison){
   const list=$('crossings'),preview=$('missed-view')
   preview.hidden=true
+  $('retake').hidden=true
+  $('retake-status').textContent=''
   list.replaceChildren()
   if(!comparison){
     $('take-coverage').textContent='Export exceeds the inspection budget. Recorded crossings are still available.'
@@ -272,7 +281,12 @@ function showComparison(program,comparison){
     ' Hz. Take durations include held poses. Select a duration to visit the take.'
   const table=document.createElement('table')
   const header=table.createTHead().insertRow()
-  for(const name of ['Front / behind','Export samples','Take']){
+  const previous=previousTake?.take
+  const prior=previous?.hash===take.hash&&previous.scene===take.scene?
+    takeReveals(program,...point,previous).pairs:null
+  const key=p=>p.visible+','+p.under
+  const before=new Map(prior?.map(p=>[key(p),p]))
+  for(const name of ['Front / behind','Export samples',...(prior?['Previous']:[]),'Take']){
     const th=document.createElement('th')
     th.textContent=name;header.append(th)
   }
@@ -281,6 +295,11 @@ function showComparison(program,comparison){
     const row=body.insertRow()
     row.insertCell().textContent=label(pair.visible)+' / '+(pair.visible<0?'—':label(pair.under))
     row.insertCell().textContent=count
+    if(prior){
+      const old=before.get(key(pair))
+      row.insertCell().textContent=old?old.ms+' ms':'Absent'
+      before.delete(key(pair))
+    }
     const cell=row.insertCell()
     if(!seen){cell.textContent='Absent';return}
     const visit=document.createElement('button')
@@ -290,16 +309,50 @@ function showComparison(program,comparison){
   }
   for(const pair of rows)append(pair,pair.samples,pair.observed)
   for(const pair of extra)append(pair,'Absent',pair)
+  for(const pair of [...before.values()])append(pair,'Absent',null)
   list.append(table)
   if(missed){
-    const frame=document.createElement('canvas')
-    frame.width=program.width;frame.height=program.height
-    const pixels=program.drawPhases(missed.ratios)
-    frame.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),frame.width,frame.height),0,0)
-    preview.src=frame.toDataURL();preview.hidden=false
+    const select=$('missing-choice')
+    const candidates=rows.filter(p=>!p.observed)
+    const bits=program.stackAtPhases(missed.ratios,...point)
+    const front=mask=>mask?mask.toString(2).length-1:-1
+    const visible=front(bits),under=visible<0?-1:front(bits^(1n<<BigInt(visible)))
+    const first=candidates.find(p=>p.visible===visible&&p.under===under)
+    const choices=[{...first,...missed},...candidates.filter(p=>p!==first)]
+    select.replaceChildren(...choices.map((p,i)=>new Option(
+      label(p.visible)+' / '+(p.visible<0?'—':label(p.under))+' · sample '+p.sample,i)))
+    const selected=()=>choices[select.selectedIndex]
+    select.onchange=()=>{
+      const frame=document.createElement('canvas')
+      frame.width=program.width;frame.height=program.height
+      const {ratios}=selected()
+      $('retake-settings').textContent=take.clocks.map((name,i)=>name+' '+ratios[i].join('/')).join(' · ')
+      const pixels=program.drawPhases(ratios)
+      frame.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),frame.width,frame.height),0,0)
+      preview.src=frame.toDataURL();preview.hidden=false
+    }
+    $('retake').hidden=false
+    select.onchange()
+    $('insert-crossing').onclick=async()=>{
+      if(!pathReview||recording||takeTime===null)return
+      stop()
+      const currentReview=pathReview,scene=history.scene,at=takeTime
+      const {ratios}=selected(),length=$('hold-ms').valueAsNumber
+      const version=++request
+      try{
+        const hash=await identity(scene)
+        if(version!==request||pathReview!==currentReview||scene!==history.scene||
+           takeTime!==at||recording||take!==currentReview.take)return
+        const next=insertHold(take,scene,hash,at,length,ratios)
+        replaceTake(next,scene)
+        traceTake(at)
+        $('retake-status').textContent='Inserted '+length+' ms at '+at+' ms. Previous take restores the earlier version.'
+      }catch(error){$('retake-status').textContent=error.message}
+    }
   }
 }
-$('take-trace').onclick=()=>{
+$('take-trace').onclick=()=>traceTake(0)
+function traceTake(at){
   const [x,y]=point
   const program=builtins.get(history.scene)
   const report=compareTake(program,x,y,take)
@@ -307,7 +360,7 @@ $('take-trace').onclick=()=>{
   pathReview={...report,take,point}
   $('run-index').max=report.runs.length-1
   $('take-path').hidden=false
-  seekRun(0)
+  stop();cue(at)
 }
 $('run-index').oninput=()=>seekRun(Number($('run-index').value))
 import {transition} from './transition.mjs'
