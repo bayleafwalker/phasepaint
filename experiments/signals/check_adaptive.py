@@ -49,11 +49,36 @@ def rank2_assignment_check():
     assert rank2['rmse'] > 20, rank2
 
 
+def spatial_motion_check():
+    rng = np.random.default_rng(20261229)
+    base = rng.integers(256, size=(64,64,3), dtype=np.uint8)
+    y, x = np.indices((64,64))
+    shifts = [(t, (7*t)%64) for t in range(32)]
+    diagonal = np.stack([base[(y-dy)%64, (x-dx)%64] for dx,dy in shifts])
+    _, candidates = choose(diagonal, 256, 16, 0, report_candidates=True)
+    motion = next((row for row in candidates if row['method'] == 'motion'), None)
+    assert motion is not None, 'diagonal translation was skipped'
+    assert motion['rmse'] == 0 and motion['delta_rmse'] == 0, motion
+    blob, report, out = compile_clip(diagonal, 3.2, tile=64, curves=16)
+    assert report['methods'].get('motion') == 1, report['methods']
+    np.testing.assert_array_equal(out, diagonal)
+
+    # Negative control: unrelated frames can have a spurious FFT peak, but
+    # the translation must remain worse than a non-motion candidate.
+    noise = rng.integers(256, size=(32,32,32,3), dtype=np.uint8)
+    best, candidates = choose(noise, 256, 16, 0, report_candidates=True)
+    motion = next((row for row in candidates if row['method'] == 'motion'), None)
+    assert motion is not None and motion['rmse'] > 60, motion
+    assert best[1] != 'motion', best[1]
+    return blob, report, out
+
+
 if __name__=='__main__':
     p=argparse.ArgumentParser()
     p.add_argument('--player')
     args=p.parse_args()
     rank2_assignment_check()
+    motion_blob, motion_report, motion_out = spatial_motion_check()
     frames=example()
     # Compare exact histories and learned cycles on the same changing tile.
     # This avoids attributing the whole-pack rank2 result to the cycle model.
@@ -98,6 +123,7 @@ if __name__=='__main__':
     if args.player:
         verify(args.player,cheap,preview,lossy['repeats'])
         verify(args.player,merged,sample,stats['repeats'])
+        verify(args.player,motion_blob,motion_out,motion_report['repeats'])
         preview[0,0,0,0]^=1
         try:
             verify(args.player,cheap,preview,lossy['repeats'])

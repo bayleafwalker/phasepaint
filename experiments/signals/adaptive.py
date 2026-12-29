@@ -146,7 +146,10 @@ def choose(frames, cap, curves, penalty, phases=16, bank_limit=256, *, report_ca
         ids, colors = low_rank(rows, min(cap, curves*2))
         palette('rank2', ids, colors)
     moved, dy, dx = translate(frames)
-    if (dx.any() or dy.any()) and len(np.unique(dx))*len(np.unique(dy))<=128:
+    # Each row splits into at most two spans at the horizontal wrap, so a
+    # diagonal translation does not create the Cartesian product of its x/y
+    # offsets. Let the encoded distinct paths and native limit decide instead.
+    if dx.any() or dy.any():
         # Count each distinct trajectory once, even across many rows.
         paths = {}
         runs = bytearray()
