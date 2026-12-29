@@ -9,6 +9,32 @@ const root=fileURLToPath(new URL('../',import.meta.url))
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.mjs':'text/javascript',
   '.json':'application/json','.wasm':'application/wasm','.gz':'application/gzip',
   '.living':'application/octet-stream','.png':'image/png'}
+const routes=[
+  ['/camera/','Camera','PP_CAMERA_HTML','camera/index.html'],
+  ['/gallery/','Gallery','PP_GALLERY_HTML','edition/index.html'],
+  ['/loops/','Loop desk','PP_LOOP_HTML','loop.html'],
+  ['/reveal/','Glasswater','PP_REVEAL_HTML','glasswater.html'],
+  ['/current/','River hours','PP_CURRENT_HTML'],
+  ['/compact/','Short currents','PP_COMPACT_HTML'],
+  ['/brush/','Current brush','PP_BRUSH_HTML'],
+  ['/islands/','Islands','PP_ISLANDS_HTML'],
+  ['/islands-day/','Islands in daylight','PP_ISLANDS_DAY_HTML']
+]
+
+// Load only the known viewer files. The workshop can also contain
+// personal takes, source artwork and recovery archives.
+export async function localExports(env){
+  const pages=new Map()
+  for(const [route,,key,asset] of routes){
+    const path=env[key]||(env.PP_WORKSHOP&&asset&&join(env.PP_WORKSHOP,asset))
+    if(!path)continue
+    const stat=await lstat(path)
+    if(!stat.isFile()||stat.size>64*1024*1024||!path.endsWith('.html'))throw Error('Expected local HTML export under 64 MiB')
+    pages.set(route,await readFile(path))
+  }
+  return pages
+}
+
 export function studio(exports=new Map()){
   const files=new Set(execFileSync('git',['ls-files','-z','--','experiments/living/','studio/light/','experiments/applications/hosts/','experiments/applications/tasks/','experiments/applications/game/gate/','experiments/applications/change/results.json','blood.wasm'],
     {cwd:root,encoding:'utf8'}).split('\0').filter(f=>Object.hasOwn(types,extname(f))&&!f.endsWith('.test.mjs')))
@@ -38,7 +64,7 @@ export function studio(exports=new Map()){
       if(await realpath(path)!==path)return end(404)
       let bytes=await readFile(path)
       if(file==='experiments/living/index.html'){
-        const links=[['/camera/','Camera'],['/gallery/','Gallery'],['/loops/','Loop desk'],['/current/','River hours'],['/compact/','Short currents'],['/reveal/','Glasswater'],['/brush/','Current brush'],['/islands/','Islands'],['/islands-day/','Islands in daylight']]
+        const links=routes
           .filter(([route])=>exports.has(route))
           .map(([route,name])=>'<a href="'+route+'">'+name+'</a> · ').join('')
         bytes=Buffer.from(bytes.toString().replace('<!--local-exports-->',links+
@@ -52,12 +78,6 @@ export function studio(exports=new Map()){
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const port=Number(process.argv[2]??8765)
   if(!Number.isInteger(port)||port<1||port>65535)throw Error('Usage: node studio/serve.mjs [port]')
-  const exports=new Map()
-  for(const [route,path] of [['/camera/',process.env.PP_CAMERA_HTML],['/gallery/',process.env.PP_GALLERY_HTML],['/loops/',process.env.PP_LOOP_HTML],['/current/',process.env.PP_CURRENT_HTML],['/compact/',process.env.PP_COMPACT_HTML],['/reveal/',process.env.PP_REVEAL_HTML],['/brush/',process.env.PP_BRUSH_HTML],['/islands/',process.env.PP_ISLANDS_HTML],['/islands-day/',process.env.PP_ISLANDS_DAY_HTML]]){
-    if(!path)continue
-    const stat=await lstat(path)
-    if(!stat.isFile()||stat.size>64*1024*1024||!path.endsWith('.html'))throw Error('Expected local HTML export under 64 MiB')
-    exports.set(route,await readFile(path))
-  }
+  const exports=await localExports(process.env)
   studio(exports).listen(port,'127.0.0.1',()=>console.log('Phasepaint at http://127.0.0.1:'+port+'/'))
 }

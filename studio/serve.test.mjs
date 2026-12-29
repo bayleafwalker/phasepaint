@@ -2,7 +2,10 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {request} from 'node:http'
 import {once} from 'node:events'
-import {studio} from './serve.mjs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {mkdtemp,rm,writeFile,mkdir} from 'node:fs/promises'
+import {studio,localExports} from './serve.mjs'
 
 test('editor launcher serves browser assets only on the local origin',async t=>{
   const server=studio(new Map([['/camera/',Buffer.from('test')],['/loops/',Buffer.from('loop')],['/current/',Buffer.from('current')],...['brush','reveal','islands','islands-day'].map(k=>['/'+k+'/',Buffer.from(k)])])).listen(0,'127.0.0.1')
@@ -21,7 +24,7 @@ test('editor launcher serves browser assets only on the local origin',async t=>{
   assert.match((await get('/current/')).headers['content-security-policy'],/sandbox allow-scripts allow-downloads;/)
   for(const name of ['brush','reveal','islands','islands-day'])assert.match((await get('/'+name+'/')).headers['content-security-policy'],/sandbox allow-scripts allow-downloads;/)
   assert.equal((await get('/gallery/')).statusCode,404)
-  for(const path of ['/studio/light/','/experiments/applications/tasks/study.html','/experiments/applications/hosts/dashboard.html','/experiments/living/','/experiments/living/rig/',
+  for(const path of ['/experiments/applications/game/gate/','/studio/light/','/experiments/applications/tasks/study.html','/experiments/applications/hosts/dashboard.html','/experiments/living/','/experiments/living/rig/',
       '/experiments/living/treetuber/','/experiments/living/programs.json','/blood.wasm'])
     assert.equal((await get(path)).statusCode,200,path)
   for(const path of ['/.git/config','/README.md','/experiments/living/../living/index.html',
@@ -29,4 +32,21 @@ test('editor launcher serves browser assets only on the local origin',async t=>{
     assert.equal((await get(path)).statusCode,404,path)
   assert.equal((await get('/',{headers:{host:'example.org'}})).statusCode,403)
   assert.equal((await get('/',{method:'POST'})).statusCode,405)
+})
+
+
+test('a workshop contributes four public views and keeps the archive and take private',async t=>{
+  const root=await mkdtemp(join(tmpdir(),'phasepaint-serve-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const env={PP_WORKSHOP:root}
+  await assert.rejects(localExports(env),/ENOENT/)
+  for(const name of ['edition','camera'])await mkdir(join(root,name))
+  for(const name of ['camera/index.html','edition/index.html','loop.html','glasswater.html',
+    'artist.ppa','last-ferry.take.json','extra.html'])await writeFile(join(root,name),name)
+  const pages=await localExports(env)
+  assert.deepEqual([...pages.keys()],['/camera/','/gallery/','/loops/','/reveal/'])
+  assert.equal(pages.get('/gallery/').toString(),'edition/index.html')
+  await assert.rejects(localExports({...env,PP_CAMERA_HTML:join(root,'artist.ppa')}),/Expected local HTML/)
+  const override=await localExports({...env,PP_CAMERA_HTML:join(root,'extra.html')})
+  assert.equal(override.get('/camera/').toString(),'extra.html')
 })

@@ -15,12 +15,12 @@ export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
 export PY=python3
 out="$(mktemp -d)/workshop"
 node studio/workshop.mjs "$out"
-PP_REVEAL_HTML="$out/glasswater.html" PP_LOOP_HTML="$out/loop.html" PP_CAMERA_HTML="$out/camera/index.html" PP_GALLERY_HTML="$out/edition/index.html" node studio/serve.mjs
+PP_WORKSHOP="$out" node studio/serve.mjs
 ```
 
 Open [the scene editor](http://127.0.0.1:8765/). The server binds to loopback
 and reads the exported pages once at startup. Supply only trusted local
-exports. Use a fresh output directory for each build. Copy working files
+exports. Only the four standalone viewer pages are loaded from PP_WORKSHOP. The source project, artist archive and takes stay on disk. Use a fresh output directory for each build. Copy working files
 out of temporary storage to keep them.
 
 1. Choose **Last Ferry** and open `last-ferry.take.json`. Scrub to 3000 ms

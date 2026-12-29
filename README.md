@@ -2,7 +2,7 @@
 
 A small landscape player for the browser and Wayland. Paint one indexed PNG, pick the pixels that should move, and give them a colour cycle. The same scene function runs on both hosts.
 
-[Build the workshop](studio/WORKSHOP.md) for a four-painting gallery, a live camera and native replay checks. Run `node studio/serve.mjs` with Node 24 to [direct Last Ferry locally](http://127.0.0.1:8765/). [Record a performance](experiments/living/) or [build an offline gallery](experiments/applications/collection/).
+[Build the workshop](studio/WORKSHOP.md) for a five-painting gallery, a live camera, a crossing inspector and native replay checks. Run `node studio/serve.mjs` with Node 24 to [direct Last Ferry locally](http://127.0.0.1:8765/). [Record a performance](experiments/living/) or [build an offline gallery](experiments/applications/collection/).
 
 ![The Passing Light, a blue lighthouse above jade surf](demo.png)
 
@@ -14,7 +14,7 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [The colour of a day](https://bayleafwalker.github.io/phasepaint/experiments/directions/orchard.html) · [Keyed palette study](experiments/directions/#the-colour-of-a-day)
 
-[Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md) · [Scene format and editor](experiments/living/)
+[Evolution and evidence](EVOLUTION.md) · [Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md) · [Scene format and editor](experiments/living/)
 
 [Play the phase studies](https://bayleafwalker.github.io/phasepaint/experiments/directions/) · [Measurements and reproduction](experiments/directions/)
 
