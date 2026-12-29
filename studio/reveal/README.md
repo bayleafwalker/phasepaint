@@ -152,3 +152,37 @@ Run the archive and schedule checks with PLAYER set.
 ```sh
 node --test --test-isolation=none studio/reveal/{recover,retime}.test.mjs
 ```
+
+## What one brush mark costs
+
+Save a source envelope before and after a mask stroke. Build the offline
+review with both files. To place a precise mark from the command line,
+`mark.mjs` toggles the listed mask-local pixels once each, starting at
+(0, 0) in the top left. It writes a new source file. For example, to
+toggle two pixels on a gate mask in Glasswater, run
+
+```sh
+node studio/reveal/mark.mjs earlier.json painted.json gate-0 0 0 1 0
+node studio/reveal/editions.mjs cost.html earlier.json painted.json
+```
+
+Open **Compare at zero phase** or a saved crossing. The cost panel appears
+when exactly one mask or masked pose changed coverage and every other
+source field and driver stayed fixed. All coverage differences between the
+two saves count as one mark. Save after each stroke for individual costs.
+
+* **Changed colour** counts differences in the complete rendered frame.
+  **Same colour** counts exposed edits that match the ink below. **Covered**
+  counts edits under later layers. Two extra Blood draws isolate the layer
+  against a contrasting palette. Seek to see the split change with motion.
+  Both sides use the earlier phases for this count even if the lens has
+  different assignments.
+* **Spans** compares compiled run endpoints within each pose. Changing an
+  endpoint removes one span and introduces another. Added ink can reduce
+  storage by joining runs. In the shutter fixture a single dot joins two
+  spans in each of three poses, saving 24 expanded bytes. It starts hidden,
+  matches the background at sample 48 and changes colour at sample 96.
+* **Bytes** compares the entire expanded LFB1 and the actual gzip files
+  produced by the native Blood compiler. These sizes exclude the viewer.
+  Compression can change elsewhere in the file. Neither count measures
+  frame time or energy.

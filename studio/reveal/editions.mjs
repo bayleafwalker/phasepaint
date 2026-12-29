@@ -1,3 +1,4 @@
+import {isolateMark,markSpans,countSpans} from './mark.mjs'
 import {anchors} from './anchors.mjs'
 import {createHash} from 'node:crypto'
 import {readFileSync,writeFileSync,mkdtempSync,openSync,closeSync,rmSync,statSync} from 'node:fs'
@@ -34,7 +35,7 @@ function read(path){
   return JSON.parse(readFileSync(path,'utf8'))
 }
 const shapes=new Map()
-async function compile(input,groups){
+async function compile(input,groups,measure){
   const {scene,drivers}=input
   prepare(scene)
   assert.deepEqual(drivers.map(d=>d.id),scene.clocks.map(c=>c.id),'Supply drivers in clock order')
@@ -44,21 +45,32 @@ async function compile(input,groups){
   let pack
   try{pack=execFileSync(player,['--compile','144'],{stdio:[fd,'pipe','pipe'],maxBuffer:34000000,timeout:60000})}
   finally{closeSync(fd)}
-  const program=await openProgram(wasm,gunzipSync(pack))
+  const expanded=gunzipSync(pack)
+  const program=await openProgram(wasm,expanded)
   assert.equal(program.layers.length,scene.layers.length)
   const ratios=drivers.map(()=>[0,1])
   assert.deepEqual(program.drawPhases(ratios),renderValidated(scene,Object.fromEntries(drivers.map(({id},i)=>[id,ratios[i]]))))
+  measure(program,pack.length,expanded.length)
   return {anchors:anchors(program,shapes),pack:pack.toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
 }
 try{
   const inputs=old?[read(old),read(next)]:example()
   const groups=correspondences(...inputs.map(i=>i.scene))
   const editions=[]
-  for(const [i,input] of inputs.entries())editions.push(await compile(input,groups[i]))
+  const mark=isolateMark(...inputs)
+  const spans=[],raw=[],gzip=[]
+  for(const [i,input] of inputs.entries())editions.push(await compile(input,groups[i],(program,length,bytes)=>{
+    if(!mark)return
+    const runs=markSpans(program,mark.layer)
+    spans.push(runs)
+    raw.push(bytes)
+    gzip.push(length)
+  }))
+  if(mark)Object.assign(mark,{...countSpans(...spans),raw,gzip})
   const {scene,drivers:revised}=inputs[1]
   const source={scene,drivers:revised}
   const sourceHash=createHash('sha256').update(JSON.stringify(source)).digest('hex')
-  const data=JSON.stringify({editions,example:!old,sourceHash,source:old?null:source,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
+  const data=JSON.stringify({editions,mark,example:!old,sourceHash,source:old?null:source,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
   const html=local('editions.html').toString()
     .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs'),local('retime.mjs')].join('\n'))
     .replace('/*DATA*/',()=>data)

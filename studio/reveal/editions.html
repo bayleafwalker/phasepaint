@@ -30,6 +30,11 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 <article><h2>Earlier painting</h2><canvas id="before"></canvas><output id="oldStack"></output><p id="oldTime"></p><button id="old">Save original view</button></article>
 <article><h2>Revision</h2><canvas id="after"></canvas><output id="newStack"></output><p id="newTime"></p><nav><button id="save">Save revised view</button><button id="pack">Save revised pack</button></nav></article>
 </section>
+<aside id="brush" hidden>
+<h2>What this brush mark costs</h2>
+<p id="ink"></p><output id="visibility"></output><p id="cost"></p>
+<p>The mark includes all coverage edits on this mask between saves. The whole painting is measured with the same phases on both sides. A later layer can cover a mark until it moves. Byte counts include the compiled painting alone.</p>
+</aside>
 <aside><h2>Through the lens</h2>
 <label>Follow <select id="track"></select></label>
 <p id="tracking"></p>
@@ -91,8 +96,37 @@ function display(meta,view,side,stackId,timeId){
   }
   return mask
 }
+function compareInk(from,to,turns,sample){
+  const m=data.mark
+  if(!m)return
+  const p=from.program,q=to.program
+  const phase=sample===null?turns.map(t=>t.slice(0,2)):p.schedule.map(entry=>{
+    const [period,step,offset]=entry.map(BigInt)
+    return [(sample*step+offset)%period,period]
+  })
+  // Count actual colour differences before the renderer reuses its buffers.
+  // A second draw isolates ownership even for identical foreground ink.
+  function differences(palette){
+    const a=p.drawPhases(phase,palette),b=q.drawPhases(phase,palette)
+    let count=0
+    for(let i=0;i<a.length;i+=4)
+      if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2])count++
+    return count
+  }
+  const changed=differences()
+  const exposed=differences(p.palette.map((_,i)=>i===m.layer+1?0xffffffff:0xff000000))
+  const signed=d=>(d>0?'+':'')+d
+  const size=([a,b])=>a+' → '+b+' bytes ('+signed(b-a)+')'
+  ui('ink').textContent=m.id+' · '+m.added+' added and '+m.removed+' erased mask pixels · '+
+    m.before+' → '+m.after+' spans across '+m.poses+' poses ('+m.retired+' removed, '+m.introduced+' introduced)'
+  ui('cost').textContent='Expanded LFB1 '+size(m.raw)+' · gzip '+size(m.gzip)
+  ui('visibility').textContent=(sample===null?'Earlier pose':'Sample '+sample)+' · '+changed+
+    ' changed colour · '+(exposed-changed)+' same colour · '+(m.added+m.removed-exposed)+' covered'
+  ui('brush').hidden=false
+}
 function lens(from,to,old,next,follow){
   function draw(sample){
+    compareInk(from,to,old.turns,sample)
     const read=(id,meta,state,layer)=>{
       const ctx=ui(id).getContext('2d')
       ctx.clearRect(0,0,170,170)
@@ -348,7 +382,7 @@ async function startReview(){
         if(!count)first=i/4
         count++
       }
-      const x=count?first%width:Math.floor(width/2),y=count?Math.floor(first/width):Math.floor(height/2)
+      const x=count?first%width:data.mark?.x??Math.floor(width/2),y=count?Math.floor(first/width):data.mark?.y??Math.floor(height/2)
       review(from,to,{version:1,identity:from.identity,x,y,turns:from.drivers.map(()=>[0,1,false])})
       ui('initialDifference').textContent=count?
         count+' pixels differ at zero phase. First change at ('+x+', '+y+').':

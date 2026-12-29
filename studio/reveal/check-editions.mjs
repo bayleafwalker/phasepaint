@@ -1,3 +1,4 @@
+import {stroke,isolateMark} from './mark.mjs'
 import {glasswater,drivers} from '../../experiments/living/crossing/glasswater.mjs'
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
@@ -40,6 +41,7 @@ try{
   }
   await tab.goto(pathToFileURL(file).href)
   await tab.waitForSelector('#changes li')
+  assert(await el('brush').isHidden())
   assert.match(await el('changes').innerText(),/egret · possible rename · heron/)
   assert.match(await el('oldTime').innerText(),/96 of 5184/)
   assert.match(await el('newTime').innerText(),/never/)
@@ -175,6 +177,42 @@ try{
   await el('state').setInputFiles({name:'revised.json',mimeType:'application/json',buffer:revised})
   await tab.waitForFunction(()=>document.querySelector('#position').textContent.includes('43'))
   assert.equal(await tab.locator('#clocks input[type=checkbox]').last().isChecked(),true)
+  // One dot joins a split row in each of three poses. At first a shutter
+  // covers it, then the background matches it, then the dot becomes visible.
+  const markSource={scene:{version:2,id:'shutter',width:8,height:4,events:[],
+    clocks:[{id:'motion'}],layers:[
+      {id:'field',kind:'plate',rect:[0,0,8,4],color:'#232324'},
+      {id:'back',kind:'plate',rect:[2,1,1,1],color:'#00ff00'},
+      {id:'leaf',kind:'pose',rect:[0,1,3,1],clock:'motion',path:[[0,0],[1,0],[2,0]],
+        coverage:btoa('\xff\x00\xff'),color:'#00ff00'},
+      {id:'screen',kind:'plate',rect:[1,1,1,1],color:'#ffffff'}]},
+    drivers:[{id:'motion',seconds:[1,1],offset:[0,1]}]}
+  assert.throws(()=>stroke(markSource,'leaf',[3,0]),/outside/)
+  assert.throws(()=>stroke(markSource,'leaf',[0,0,2,0]),/at least one/)
+  const mixed=structuredClone(stroke(markSource,'leaf',[1,0]))
+  mixed.scene.layers.at(-1).color='#aabbcc'
+  assert.equal(isolateMark(markSource,mixed),null)
+  const markFile=join(temp,'stroke.html'),painted=join(temp,'painted.json')
+  writeFileSync(earlier,JSON.stringify(markSource))
+  run('mark.mjs',earlier,painted,'leaf','1','0','1','0')
+  run('editions.mjs',markFile,earlier,painted)
+  await tab.goto(pathToFileURL(markFile).href)
+  await el('inspect').click()
+  assert.match(await el('ink').innerText(),/1 added and 0 erased mask pixels · 6 → 3 spans across 3 poses .*6 removed, 3 introduced/)
+  assert.match(await el('cost').innerText(),/bytes \(-24\) · gzip/)
+  const compiled=await download('pack')
+  const sizes=(await el('cost').innerText()).match(/→ (\d+) bytes/g)
+  assert.deepEqual(sizes,[gunzipSync(compiled).length,compiled.length].map(n=>'→ '+n+' bytes'))
+  assert.match(await el('visibility').innerText(),/0 changed colour · 0 same colour · 1 covered/)
+  assert.equal(JSON.parse(await download('old')).x,1)
+  await el('seek').fill('48')
+  await el('go').click()
+  assert.match(await el('visibility').innerText(),/0 changed colour · 1 same colour · 0 covered/)
+  await el('seek').fill('96')
+  await el('go').click()
+  assert.match(await el('visibility').innerText(),/1 changed colour · 0 same colour · 0 covered/)
+  assert.match(await el('difference').innerText(),/1 of 32 pixels differ/)
+  assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(errors,[])
-  console.log('Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, adjusted source recompilation, changed events, offline save and reload passed')
+  console.log('Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, adjusted source recompilation, changed events, offline save and reload, covered and exposed brush cost passed')
 }finally{await browser.close();rmSync(temp,{recursive:true,force:true})}
