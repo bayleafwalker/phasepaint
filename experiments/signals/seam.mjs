@@ -2,7 +2,7 @@
 // clock or where a hold reveals the plate. Distinct clocks already range
 // over every relative offset, so advancing either preserves their support.
 export function checkSeams(program,edited,edit,map,ink){
-  const {w,h,periods,owners}=edit
+  const {w,periods,owners}=edit
   edit.save(map)
   const edges=[],sites=new Map()
   const index=i=>{if(!sites.has(i))sites.set(i,sites.size);return sites.get(i)}

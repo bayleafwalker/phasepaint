@@ -88,3 +88,13 @@ and grade. The two magnified views show the unedited and edited program.
 The full canvas keeps its running timeline. Rechecking a saved witness
 does not find the new maximum. Use **Check stroke edges** to search the
 entire affected neighbourhood for newly increased peaks.
+
+### Serve a reviewed edition
+
+`node experiments/signals/current-web.mjs MAPS NEW_DIRECTORY [WITNESS]`
+builds a static editor with separate, digest-checked painting, ownership
+and Blood assets. Serve over HTTPS or loopback. Keep the module, style
+sheet and HTML together. Source footage and saved strokes are excluded.
+The owners and painting are recoverable by visitors. Only distribute
+cleared editions and include appropriate attribution and licence text
+in the host page. The offline single-file desk remains useful for private work.
