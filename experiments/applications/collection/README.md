@@ -148,3 +148,35 @@ offline browser recovery including a wrong repair file, racing selections,
 a 64-bit seek, a narrow viewport and reopening. The native frame probe
 requires the literal name `demo`, so the builder uses a temporary copy
 outside the final pack catalogue.
+
+## Keep a separate artist backup
+
+A gallery can be small because it leaves working relationships out of the viewer.
+Keep those in a private archive alongside a copy of the exact scene sources
+and drivers. From the repository root with `PLAYER` set, supply the directory
+of a verified edition, a fresh archive path and optionally the original rig
+projects and phase takes used with those revisions.
+
+```sh
+tool=experiments/applications/collection/archive.mjs
+node "$tool" save "$work/first" "$work/studio.ppa"
+node "$tool" restore "$work/studio.ppa" "$work/recovered"
+```
+
+Append any matching rig and take JSON filenames to the save command. The
+restored `work/` folder holds editable inputs, named by scene. Open a rig
+in the joint editor to keep the attachment links. The `edition/` folder
+contains the rebuilt gallery. Keep the original compiler and project
+revision available. Restore checks the rebuilt catalogue against the
+archived digest before placing anything at the requested destination.
+
+The archive contains sources, bindings, rigs and takes. Keep original
+footage, map ZIPs and layered camera projects separately. There is no
+encryption. Integrity checks catch damage and stale relationships. Use
+trusted backups. Limits are eight scenes, 64 edit files, 8 MiB per edit,
+24 MiB combined edits and 32 MiB decoded archive.
+
+If a changed viewer or compiler prevents an exact rebuild, use
+`node "$tool" recover-work "$work/studio.ppa" "$work/sources"`.
+This checks the archive and revision links, then recovers just the editable
+files under `sources/work/` without requiring a player or recreating a viewer.

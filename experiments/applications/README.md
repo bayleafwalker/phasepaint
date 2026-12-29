@@ -10,7 +10,7 @@ demand, power savings, novelty or commercial freedom to operate.
 
 | Study | Evidence from this build | Open question |
 | --- | --- | --- |
-| [Wallpaper and dashboard](hosts/) | Two browser surfaces load the same native North Mole program and take their sample from UTC. | Will anyone keep using them outside a test? |
+| [Wallpaper and dashboard](hosts/) | Both browser hosts switch between three verified Blood programs and mix UTC with external phase inputs. | Will anyone keep using them outside a test? |
 | [Disconnected lights](hosts/) | Model two independent 32 × 32 RGB displays with controllable clock skew. | What drift and colour differences appear on physical displays on separate networks? |
 | [Agent authoring](tasks/#one-run-with-three-authoring-tools) | Ten tasks per route, three routes and 19 passing entries reproduced on native Blood. | Would an independent human rank the motion the same way? |
 | [Teaching](tasks/#five-reader-teaching-pilot) | A wave plate and a clock puzzle test phase slope and joint periods. | Can five readers transfer the ideas to a fresh example? |

@@ -58,17 +58,17 @@ Follow the work into wallpaper, dashboards, installations, game backgrounds, tea
 
 ## Implementation queue
 
-The most connected work today is the path from an artist's edit to a frame on both players.
+The [integrated workshop](studio/WORKSHOP.md) exercises the path from an edit to both players. Follow the remaining gaps in the [feature evidence](ROADMAP.md#where-to-work-today).
 
-- **Independent control and replay.** Connect the [native evaluator](blood-native/life/) and [Wasm ABI](experiments/living/lifeblood/abi.blood) to the clock inspector. Carry a recorded gesture through playback, seek, interruption and return to live input.
+- **Independent control and replay.** The [native evaluator](blood-native/life/) and [Wasm ABI](experiments/living/lifeblood/abi.blood) now accept the same inputs. Measure the path from performer motion to physical display, including interruption and return to live control.
 - **Editable surface relationships.** Keep coverage, depth and colour-pattern anchors attached to their owners. Show the effect of a change at the seam, during a crossing and in the full picture. Use [independent dimensions](studio/maps/DIMENSIONS.md) to share only the relationships that actually matter.
 - **An independently authored painting.** Work with an artist adding a new painting to the existing collection. Follow creation, correction, export, playback and later revision. Fix the points where they have to understand player internals or ask for an undocumented workaround.
 
 ## Current baseline
 
-The [Blood compiler](blood-native/life/) accepts v2 scenes and verified collections. Native and Wasm readers accept sample numbers or exact phase vectors. The [scene editor](experiments/living/) binds named clocks to these positional inputs, records takes and traces pixel ownership. The [change report](experiments/applications/change/) covers 209,892 matching samples from three paintings.
+The [Blood compiler](blood-native/life/) accepts v2 scenes and verified collections. Native and Wasm readers accept sample numbers or exact phase vectors. The [scene editor](experiments/living/) binds named clocks to these positional inputs, records takes and traces pixel ownership. The [change report](experiments/applications/change/) covers 209,892 matching samples and 7,036 independent phase cells from three paintings.
 
-Artists can [rig a figure](experiments/living/rig/), [direct a layered camera](studio/spatial/), [grade material lighting](studio/light/), [retime a recurring shot](experiments/signals/) and [ship an offline collection](experiments/applications/collection/). The next integration work is to keep those edits together across revisions. Preserve the editable [surface maps](studio/maps/) and camera backing when a layer changes, bind lighting to its moving parts, and explain which output choices bake those controls into SDR. The portable LFB1 program still delivers opaque SDR pixels. Wide-gamut and high-precision exports need review on calibrated displays.
+Artists can [rig a figure](experiments/living/rig/), [direct a layered camera](studio/spatial/), [grade material lighting](studio/light/), [retime a recurring shot](experiments/signals/) and [ship an offline collection](experiments/applications/collection/). The [artist archive](experiments/applications/collection/) preserves scenes, bindings, rigs and takes across recovery. Preserve the editable [surface maps](studio/maps/) and camera backing when a layer changes, bind lighting to its moving parts, and explain which output choices bake those controls into SDR. The portable LFB1 program still delivers opaque SDR pixels. Wide-gamut and high-precision exports need review on calibrated displays.
 
 The [Orchard](experiments/tidebook/) and [Night Mail](experiments/giga/) use separate shaders. Their virtual canvases exceed the portable compiler's 1720 × 720 limit. The [application results](experiments/applications/) document software behaviour. Real display timing, power, physical clock drift and audience response need their own observations.
 

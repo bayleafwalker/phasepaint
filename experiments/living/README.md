@@ -18,6 +18,43 @@ clock order. Recording stops at one hour or the frame budget, at most
 36,000 frames. Directed playback, recording and replay leave the timed
 event journal alone.
 
+### Reuse a performance
+
+Use **Open take** for exact playback of the same revision. For a different
+revision or painting, expand **Adapt a performance**. Load a take or
+TreeTuber recording, or choose **Use last take**. Clocks with matching names
+start linked. Assign other signals explicitly, leaving **Timeline** on any
+clock that should keep moving on its own. During a hold, free clocks are sampled at 60 Hz. Create the replacement take and
+save it separately. The original file stays untouched. **Previous take** swaps between the last two takes in this tab.
+
+TreeTuber time is rounded to milliseconds. The last sample at each
+millisecond wins. Signed signals span the turn from −1 to +1, wind wraps
+once per unit, and held intensities select the final pose at full strength.
+Signal conversion uses 65,536 positions. Existing phase pairs retain their
+exact ratios. No audio, camera frames or viewer names enter the take.
+
+### Check the delivered painting with native Blood
+
+Save the JSON take, and use the matching bundle or the edition's source
+JSON with its actual pack. From the repository root, run
+
+```sh
+export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+node experiments/living/replay.mjs edition/source/last-ferry.json \
+  edition/packs/last-ferry.qfp.gz last-ferry.take.json 0 40 40
+```
+
+The optional final arguments select elapsed milliseconds and pixel x and y.
+The tool rebuilds the exact LFB1 program, traces the layer stack and checks
+all recorded pixels and events against native Blood streams, Wasm and the
+source. It reports a digest of the concatenated RGBA frames. The check
+processes each recorded sample once, with a 2 GB output work limit.
+For a host that already knows clock order, **Save Blood inputs** downloads
+the raw vector stream for [the native reader](../../blood-native/life/).
+The filename includes its frame count. Keep the JSON for timing and
+revision checks. [Artist backups](../applications/collection/#keep-a-separate-artist-backup)
+can preserve related files with the edition.
+
 The built-in LFB1 reader checks both source and program digests before using
 positional clock inputs. A missing or stale program falls back to the editable
 renderer. North Mole has articulated joints and a moving beam. Reed Light

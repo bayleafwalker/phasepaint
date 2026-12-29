@@ -5,5 +5,5 @@ try {
   await mountPlayer(root, { node: true });
 } catch (error) {
   root.dataset.ready = 'error';
-  root.querySelector('[data-status]').textContent = `North Mole unavailable: ${error.message}`;
+  root.querySelector('[data-status]').textContent = `Painting unavailable · ${error.message}`;
 }

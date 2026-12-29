@@ -42,3 +42,37 @@ export function wallFrame(host, milliseconds) {
   const rgba = new Uint8ClampedArray(host.paint(phases));
   return { sample, phases, rgba, hash: frameHash(rgba) };
 }
+
+// External drivers replace only the requested slots. Unbound clocks retain
+// the exact modulus, increment and initial residue from the compiled pack.
+export function phaseInputs(names, overrides) {
+  if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides) ||
+      ![null, Object.prototype].includes(Object.getPrototypeOf(overrides)))
+    throw TypeError('Expected named phases');
+  const result = {};
+  for (const [id,pair] of Object.entries(overrides)) {
+    if (!names.includes(id)) throw Error('Unknown clock '+id);
+    if (!Array.isArray(pair) || pair.length !== 2 ||
+        ![pair[0],pair[1]].every(v => typeof v === 'bigint' || Number.isSafeInteger(v)))
+      throw TypeError(id+' requires two exact integers');
+    let [n,d] = pair.map(BigInt);
+    if (d <= 0n) throw RangeError(id+' needs a positive denominator');
+    n = (n%d+d)%d;
+    let a=n,b=d;
+    while(b) [a,b]=[b,a%b];
+    if (d/a>0xffffffffn) throw RangeError(id+' denominator exceeds u32 after reduction');
+    result[id]=[n/a,d/a];
+  }
+  return result;
+}
+
+export function parseInputs(text) {
+  const values = {};
+  if (!text.trim()) return values;
+  for (const item of text.trim().split(/[,\s]+/)) {
+    const m=/^([a-z][a-z0-9-]{0,47}):(-?\d{1,40})\/(\d{1,40})$/.exec(item);
+    if (!m || Object.hasOwn(values,m[1])) throw Error('Use clock:numerator/denominator once per clock');
+    values[m[1]]=[BigInt(m[2]),BigInt(m[3])];
+  }
+  return values;
+}

@@ -69,10 +69,11 @@ function browserStorage() {
 }
 
 /** Open a scene-local event journal. Persistence failure degrades to tab memory. */
-export function openJournal(sceneId, storage = undefined, rate = null) {
+export function openJournal(sceneId, storage = undefined, rate = null, scope = '') {
   checkSceneId(sceneId);
   if (rate !== null && (!Number.isInteger(rate) || rate < 1 || rate > 1000)) throw Error('Invalid journal rate');
-  const key = journalKey(sceneId) + (rate === null ? '' : '.' + rate);
+  if (typeof scope !== 'string') throw Error('Invalid event scope');
+  const key = journalKey(sceneId) + (rate === null ? '' : '.' + rate) + (scope ? '.events.' + scope : '');
   const target = storage === undefined ? browserStorage() : storage;
   let persistent = Boolean(target && typeof target.getItem === 'function' && typeof target.setItem === 'function');
   let error = persistent ? '' : 'Storage unavailable. Event deliveries are for this tab.';

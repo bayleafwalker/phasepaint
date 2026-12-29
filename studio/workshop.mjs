@@ -1,0 +1,52 @@
+// Rebuild the original workshop without downloading any footage or model.
+import {execFileSync} from 'node:child_process'
+import {existsSync,mkdtempSync,renameSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {join,resolve} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {advance,initial,demo,encode} from '../experiments/living/treetuber/driver.mjs'
+import {adapt,performanceSource} from '../experiments/living/performance.mjs'
+import {replay} from '../experiments/living/replay.mjs'
+
+const root=fileURLToPath(new URL('../',import.meta.url))
+const run=(bin,...args)=>execFileSync(bin,args,{cwd:root,stdio:['ignore','inherit','inherit']})
+const node=(...args)=>run(process.execPath,...args)
+const python=(...args)=>run(process.env.PY||'python3',...args)
+const build='experiments/applications/collection/deliver.mjs'
+const archive='experiments/applications/collection/archive.mjs'
+const camera='studio/spatial/camera.py'
+if(!process.env.PLAYER||process.argv.length!==3)throw Error('Use PLAYER=... node studio/workshop.mjs NEW_FOLDER')
+const dest=resolve(process.argv[2])
+if(existsSync(dest))throw Error('Choose a new workshop directory')
+const stage=mkdtempSync(dest+'.building-')
+const path=(...names)=>join(stage,...names)
+try{
+  node('experiments/predict/repair.mjs','--dusk','willow','lamp','--slip',path('bell'))
+  node(build,'build',path('edition'),'144','experiments/living/paintings.living',path('bell','scene.json'))
+  const id='last-ferry'
+  const source=path('edition','source',id+'.json')
+  const {scene}=JSON.parse(readFileSync(source))
+  let p=initial()
+  const signals=[p]
+  for(let i=1;i<=360;i++){
+    p=advance(p,demo(i/60),1/60)
+    signals.push(p)
+  }
+  const input=encode(signals)
+  writeFileSync(path('willow.json'),input)
+  const take=await adapt(performanceSource(input),scene,['shimmer',null,'sway'])
+  const file=path(id+'.take.json')
+  writeFileSync(file,JSON.stringify(take))
+  const report=await replay(source,path('edition','packs',id+'.qfp.gz'),file,[3000,70,43])
+  writeFileSync(path('trace.json'),JSON.stringify(report,null,2)+'\n')
+  node(archive,'save',path('edition'),path('artist.ppa'),path('bell','repaired.rig.json'),file)
+  node(archive,'restore',path('artist.ppa'),path('restored'))
+  const geometry=path('dusk','stage')
+  python('studio/spatial/example.py',path('dusk'))
+  python(camera,'fill',geometry,'--plate',path('dusk','rear.png'))
+  python(camera,'check',geometry)
+  python(camera,'live',geometry,path('camera'),'--weather','snow','--frames','12','--stride','4')
+  node('studio/maps/check.mjs',path('camera'),'13')
+  if(process.env.CHROME)node('studio/spatial/check-live.cjs',path('camera'))
+  renameSync(stage,dest)
+  console.log('Workshop ready in',dest)
+}finally{rmSync(stage,{recursive:true,force:true})}

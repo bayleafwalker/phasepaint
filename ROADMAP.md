@@ -8,20 +8,22 @@ These twelve features describe what we want people to be able to do. The example
 
 The tools below cover different parts of a painting. Keep the editable sources alongside exports. A player file may contain only the decisions needed to draw the result.
 
-| Feature | Available workflow | Next connection to make |
+[Build the integrated workshop](studio/WORKSHOP.md) to follow a corrected joint, a recorded gesture, an independently controlled camera and an artist backup through delivery.
+
+| Feature | Working route | Where the evidence ends |
 | --- | --- | --- |
-| 1 · Inspect | [Trace a pixel](experiments/living/) through covering layers and edit the selected contributor. | Carry the trace back through a compiled collection to source assets. |
-| 2 · Maps | [Map room](studio/maps/) protects corrections during regeneration and shows depth edges. | Let an artist compare depth proposals at occlusions. |
-| 3 · Phases | [Direct Last Ferry](experiments/living/ferry/) with independent holds, phase offsets and saved takes. | Reuse named bindings when a painting is revised. |
-| 4 · Attachment | [Joint editor](experiments/living/rig/) links poses, attachments and reflections. | Preserve editable links across changes to the rig. |
-| 5 · Weather | [Surface maps](studio/maps/) control precipitation, light and coverage. | Carry weather choices into the material light desk. |
-| 6 · Depth | [Spatial editor](studio/spatial/) reveals repaired backing and exports camera paths. | Let the viewer direct a bounded camera inside the portable player. |
-| 7 · Light | [Light desk](studio/light/) previews keyed inks and exports display grades. | Validate output against calibrated displays. |
-| 8 · Performance | [TreeTuber](experiments/living/treetuber/) recovers local takes and supports transparent capture. | Reuse performer signals across paintings. |
-| 9 · Footage | [Regional editor](experiments/signals/REEL.md) separates recurring motion and retimes it. | Compare edited loops with hand-labelled real footage. |
-| 10 · Repair | [Change report](experiments/applications/change/) checks supplied phases and sampled playback. Rillpaint keeps undo history and repairs grayscale maps. | Open a reported transition on its owning layer. |
-| 11 · Navigation | [Night Mail](experiments/giga/) preserves framing through resize and graphics recovery. | Measure hardware presentation under load. |
-| 12 · Delivery | [Offline collections](experiments/applications/collection/) ship browser playback, editable scenes and native packs. | Preserve authoring relationships when recovering a damaged edition. |
+| 1 · Inspect | [Trace a delivered pack](experiments/living/) by rebuilding its source and comparing native pixels and events. | Requires the editable scene and correct compiler. |
+| 2 · Maps | [Compare depth proposals](studio/maps/) around edges and retain protected corrections. | Artists still resolve ambiguous occlusions. |
+| 3 · Phases | [Map named signals](experiments/living/performance.mjs) across paintings and [stream exact inputs](blood-native/life/) into Blood. | Free clocks in adapted takes use 60 Hz fills between source samples. |
+| 4 · Attachment | [Reconcile rigs by ID](experiments/living/rig/) and [repair missing pins](experiments/predict/) in parent coordinates. | One bough and simulated trajectories cannot establish general prediction quality. |
+| 5 · Weather | [Export Map room geometry](studio/maps/) and named material responses to the light desk. | A pack carries a selected weather geometry. |
+| 6 · Depth | [Direct the camera](studio/spatial/) in a self-contained Blood viewer. | Finite viewpoints and cropped zoom. |
+| 7 · Light | [Grade mapped materials](studio/light/) and export SDR, P3 and PQ. | Calibrated luminance and physical HDR output remain unmeasured. |
+| 8 · Performance | [Reuse a TreeTuber recording](experiments/living/) with different scene clocks, then save native inputs. | Timing and names stay with the JSON take. |
+| 9 · Footage | [Measure a labelled waterfall](experiments/signals/REEL.md), repair one region and compare all poses on native Blood. | One natural shot, without an authored seamless wrap. |
+| 10 · Repair | [Seek a change witness](experiments/applications/change/) and step through departing and arriving owners. | Peak links cover the three registered paintings at 144 Hz. |
+| 11 · Navigation | [Measure Night Mail](experiments/limits/) on hardware through a virtual Wayland output. | Compositor feedback excludes physical scanout and energy consumption. |
+| 12 · Delivery | [Recover an artist archive](experiments/applications/collection/) and [drive two hosts](experiments/applications/hosts/) by UTC or external inputs. | Source recovery covers rig and take files. Physical matrices and independent audiences remain untested. |
 
 ## Author a painting
 

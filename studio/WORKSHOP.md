@@ -1,0 +1,53 @@
+# A painting from repair to replay
+
+Build four paintings, a viewer-controlled winter scene and an editable artist
+backup from the repository. No third-party footage, remote services or
+downloaded model weights are used. Playback uses native Blood and its Wasm
+build. Python and Node run the authoring and verification steps.
+
+Use Node 24, the studio [Python packages](requirements.txt), CPU PyTorch
+(tested with 2.8), Git and the Blood player. Set `PY` to the Python executable
+with these packages. With Playwright installed, set `CHROME` to Chromium for
+the additional 300-view camera test. From the repository root run
+
+```sh
+export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+export PY=python3
+out="$(mktemp -d)/workshop"
+node studio/workshop.mjs "$out"
+PP_CAMERA_HTML="$out/camera/index.html" PP_GALLERY_HTML="$out/edition/index.html" node studio/serve.mjs
+```
+
+Open [the scene editor](http://127.0.0.1:8765/). The server binds to loopback
+and reads both exported pages once at startup. Supply only trusted local
+exports. Use a fresh output directory for each build. Copy working files
+out of temporary storage to keep them.
+
+1. Choose **Last Ferry** and open `last-ferry.take.json`. Scrub to 3000 ms
+   and inspect pixel (70, 43). The saloon is at zero-based pose 24. Compare
+   the source stack with `trace.json`. The build checked all 361 samples
+   through native Blood, Wasm and the scene renderer. To redirect the same
+   motion, choose **Adapt a performance** and load `willow.json`. The
+   example assigns shimmer to crossing and sway to wind, leaving current
+   on its own timeline.
+2. Open the [gallery](http://127.0.0.1:8765/gallery/). The repaired lantern
+   and its reflection share a joint in Evening Bell. In the [joint
+   editor](http://127.0.0.1:8765/experiments/living/rig/) compare the
+   deliberately slipped fifth pose with `bell/repaired.rig.json`.
+   [Repair scores](../experiments/predict/) explain why simpler fits can win.
+3. At the [winter window](http://127.0.0.1:8765/camera/), press Play, drag
+   to lean and tap the window to focus. The example uses 25 positions and
+   12 time poses. The native pack keeps one weather choice. Keep the
+   `dusk/` source for a new path or different snow.
+4. [Hold the ferry](http://127.0.0.1:8765/experiments/applications/hosts/dashboard.html?scene=last-ferry&phase=crossing:1/4)
+   and vary clock skew on the simulated LED display. Watch which surfaces
+   agree after the tab sleeps.
+5. The build reopens `artist.ppa` into `restored/` and verifies the rebuilt
+   gallery. This [artist archive](../experiments/applications/collection/)
+   includes original scene inputs, clock bindings, the rig and the adapted
+   take. Retain the camera stage and original performer file separately.
+
+Run the four-scene catalogue on the desktop with
+`PP_PACK_DIR="$out/edition/packs" "$PLAYER"`. Open either exported
+`index.html` directly for offline playback. The gallery runs authored clocks.
+The scene editor plays the supplied performance.

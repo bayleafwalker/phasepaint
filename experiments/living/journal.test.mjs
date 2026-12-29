@@ -111,3 +111,13 @@ test('different sampling rates keep independent delivery frontiers',()=>{
   assert.equal(openJournal('bay',storage,144).throughTick,252)
   assert.throws(()=>openJournal('bay',storage,0),/rate/)
 })
+
+test('revised event windows cannot consume each other’s entries', () => {
+  const storage = memoryStorage();
+  const old = openJournal('same', storage, 144, 'old');
+  old.deliver([{id:'arrival',tick:40}]);
+  const next = openJournal('same', storage, 144, 'new');
+  assert.equal(next.count, 0);
+  assert.equal(next.deliver([{id:'arrival',tick:10}]).length, 1);
+  assert.equal(openJournal('same', storage, 144, 'old').throughTick, 40);
+});

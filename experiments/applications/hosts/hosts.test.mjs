@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { gunzipSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { openProgram } from '../../living/lifeblood/program.mjs';
-import { offsetWallSample, wallSample } from './hosts.mjs';
+import { offsetWallSample, wallSample, phaseInputs, parseInputs } from './hosts.mjs';
 import { mapToLed } from './led.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -179,6 +179,73 @@ test('independent wallpaper and dashboard surfaces match native crop-stream at f
         if (index === 3) assert.equal(jumped.fingerprint, pixelFingerprint(jumped.bytes), 'fingerprint follows a backward sample jump within one wall second');
       }
     }
+    if (fixture.surface==='wallpaper' || fixture.surface==='dashboard') {
+      const current=()=>page.locator('[data-painting]').evaluate(c=>Array.from(
+        c.getContext('2d').getImageData(0,0,c.width,c.height).data));
+      const original=await current();
+      const choose=id=>page.selectOption('[data-scene]',id);
+      await page.route('**/last-ferry.qfp.gz',r=>r.fulfill({body:compressed}),{times:1});
+      await choose('last-ferry');
+      await page.waitForSelector('[data-retry]:visible');
+      assert.match(await page.textContent('[data-message]'),/Stale program/);
+      assert.equal(await page.inputValue('[data-scene]'),'north-mole');
+      assert.deepEqual(await current(),original);
+      await page.click('[data-retry]');
+      await page.waitForSelector('[data-current="last-ferry"]');
+      const text=page.locator('[data-phases]');
+      await text.fill('crossing:1/4 wind:-1/3 current:2/7');
+      await text.press('Enter');
+      assert.equal(await text.inputValue(),'crossing:1/4 wind:2/3 current:2/7');
+      const ferryDir=join(temp,'ferry-'+fixture.surface);
+      await mkdir(ferryDir);
+      await symlink(join(project,'experiments/living/ferry/last-ferry.qfp.gz'),join(ferryDir,'demo.qfp.gz'));
+      const pose=spawnSync(nativePath,['--draw-phases','demo','1','4','2','7','2','3'],{
+        env:{...process.env,PP_PACK_DIR:ferryDir},timeout:5000});
+      assert.equal(pose.status,0,String(pose.stderr));
+      assert.equal(digest(Buffer.from(await current())),digest(pose.stdout));
+      await text.fill('absent:1/4');
+      await text.press('Enter');
+      assert.match(await page.textContent('[data-message]'),/Unknown clock/);
+      assert.equal(digest(Buffer.from(await current())),digest(pose.stdout));
+      await surface.evaluate(root=>root.phasepaint.drive({crossing:[1n,4n]}));
+      await page.evaluate(()=>{window.dispatchEvent(new Event('pagehide'));__setWallNow(7654321)});
+      const frozen=await page.textContent('[data-sample]');
+      await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+      assert.equal(await page.textContent('[data-sample]'),frozen);
+      await page.evaluate(()=>window.dispatchEvent(new Event('pageshow')));
+      const tick=wallSample(7654321,144);
+      assert.equal(await page.textContent('[data-sample]'),String(tick));
+      const partial=spawnSync(nativePath,['--draw-phases','demo','1','4',String(tick%240n),'240',String(tick%432n),'432'],{
+        env:{...process.env,PP_PACK_DIR:ferryDir},timeout:5000});
+      assert.equal(partial.status,0,String(partial.stderr));
+      assert.equal(digest(Buffer.from(await current())),digest(partial.stdout));
+      await page.reload();
+      await page.evaluate(()=>__setWallNow(7654321));
+      await page.waitForFunction(t=>document.querySelector('[data-sample]').textContent===t,String(tick));
+      await page.waitForSelector('[data-ready="true"]');
+      assert.equal(await text.inputValue(),'crossing:1/4');
+      assert.equal(digest(Buffer.from(await current())),digest(partial.stdout));
+      const url=page.url();
+      await surface.evaluate(async root=>{
+        root.phasepaint.drive({wind:[1,3]}, {live:true});
+        root.phasepaint.drive({crossing:[1,4],wind:[-1,3],current:[2,7]}, {live:true});
+        await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      });
+      assert.equal(page.url(),url);
+      assert.equal(digest(Buffer.from(await current())),digest(pose.stdout));
+      await page.click('[data-pause]');
+      await page.evaluate(()=>__setWallNow(7655000));
+      assert.equal(await page.textContent('[data-sample]'),String(tick));
+      await page.click('[data-pause]');
+      assert.equal(await page.textContent('[data-sample]'),String(wallSample(7655000,144)));
+      const switched=await surface.evaluate(root=>Promise.all([
+        root.phasepaint.select('north-mole'),root.phasepaint.select('reed-light')]));
+      assert.deepEqual(switched,[false,true]);
+      assert.equal(await page.inputValue('[data-scene]'),'reed-light');
+      assert.equal(await text.inputValue(),'');
+      assert.equal(await page.locator('[data-painting]').evaluate(c=>c.width),64);
+      assert.deepEqual(pageErrors,[]);
+    }
   }
   assert.equal(hashes.get('wallpaper@0'), hashes.get('dashboard@0'), 'both surfaces agree at the same frozen UTC');
 });
@@ -208,4 +275,16 @@ test('LED matrix mapping remains centered, gamma-adjusted, and bounded', () => {
   assert.throws(() => mapToLed(source, 4, 2, 65, 65), /4096/);
   assert.throws(() => mapToLed(source, 4, 2, 0, 4), /dimensions/);
   assert.throws(() => mapToLed(source, 4, 2, 4, 4, 4), /gamma/);
+});
+
+test('named phase holds normalize exactly, reject unsafe values and release omitted clocks',()=>{
+  const keys=['wind','current'];
+  const phases=phaseInputs(keys,parseInputs('wind:-1/3 current:4294967296/8589934592'));
+  assert.deepEqual(phases,{wind:[2n,3n],current:[1n,2n]});
+  assert.deepEqual(phaseInputs(keys,parseInputs('')),{});
+  assert.throws(()=>phaseInputs(keys,{wind:[1,0]}),/positive/);
+  assert.throws(()=>phaseInputs(keys,{wind:[1,4294967296]}),/u32/);
+  assert.throws(()=>phaseInputs(keys,{wind:[.2,1]}),/exact/);
+  assert.throws(()=>phaseInputs(keys,{tide:[0,1]}),/Unknown/);
+  assert.throws(()=>parseInputs('wind:1/2 wind:1/3'),/once/);
 });

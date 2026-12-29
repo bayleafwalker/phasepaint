@@ -5,12 +5,21 @@
 <meta name="color-scheme" content="dark">
 <title>North Mole · wallpaper surface</title>
 <style>
-*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:grid;place-items:center;overflow:hidden;background:radial-gradient(ellipse at 50% 62%,#26363a 0,#111d25 52%,#090f16 100%);color:#e2eee8;font:14px/1.45 system-ui,sans-serif}.stage{width:min(94vw,calc(92vh * 2));display:grid;gap:1rem}.frame{position:relative;padding:clamp(10px,2vw,28px);background:linear-gradient(145deg,#34414a,#111b23 65%);border:1px solid #53605e;border-radius:10px;box-shadow:0 28px 80px #0009,inset 0 1px #ffffff18}.frame:before{content:"";position:absolute;inset:5px;border:1px solid #b6aa8a22;border-radius:6px;pointer-events:none}canvas{display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:contain;image-rendering:pixelated;background:#101920}.caption{display:flex;justify-content:space-between;gap:1rem;align-items:center;color:#aebeb8}.caption strong{font:400 1rem Georgia,serif;color:#e4d1ac}.caption a{color:#abd5c8;text-decoration:none}.status{font-variant-numeric:tabular-nums}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}@media(max-aspect-ratio:1/1){.stage{width:96vw}.caption{font-size:.8rem}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{display:grid;place-items:center;overflow:auto;background:radial-gradient(ellipse at 50% 62%,#26363a 0,#111d25 52%,#090f16 100%);color:#e2eee8;font:14px/1.45 system-ui,sans-serif}.stage{width:min(94vw,max(320px,calc((100vh - 220px) * 2)));display:grid;gap:1rem}.frame{position:relative;padding:clamp(10px,2vw,28px);background:linear-gradient(145deg,#34414a,#111b23 65%);border:1px solid #53605e;border-radius:10px;box-shadow:0 28px 80px #0009,inset 0 1px #ffffff18}.frame:before{content:"";position:absolute;inset:5px;border:1px solid #b6aa8a22;border-radius:6px;pointer-events:none}canvas{display:block;width:100%;height:auto;aspect-ratio:2/1;object-fit:contain;image-rendering:pixelated;background:#101920}.caption{display:flex;justify-content:space-between;gap:1rem;align-items:center;color:#aebeb8}.caption strong{font:400 1rem Georgia,serif;color:#e4d1ac}.caption a{color:#abd5c8;text-decoration:none}.status{font-variant-numeric:tabular-nums}.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}@media(max-aspect-ratio:1/1){.stage{width:96vw}.caption{font-size:.8rem}}
+.controls{display:flex;flex-wrap:wrap;gap:.55rem;align-items:center;margin:.45rem 0}.controls input,.controls button,.controls select,button[data-retry]{padding:.45rem .6rem;border-radius:.42rem;border:1px solid #536a69;background:#14232a;color:#c9eee1;font:inherit}.controls button,.controls select{cursor:pointer}.controls input{min-width:0;width:12rem;max-width:100%}.controls small{color:#abdcca}[data-message]{color:#ffcf97;overflow-wrap:anywhere}
 </style>
 <main class="stage" data-player data-surface="wallpaper">
   <div class="frame"><canvas data-painting aria-label="North Mole animated wallpaper"></canvas></div>
-  <div class="caption"><strong>North Mole</strong><span class="status" data-status>Loading the compiled Lifeblood program…</span><a href="dashboard.html">Clock dashboard ↗</a></div>
+  <div class="caption"><span class="status" data-status>Loading the compiled Lifeblood program…</span><a data-other href="dashboard.html">Clock dashboard ↗</a></div>
   <span class="visually-hidden">UTC <span data-utc></span>; Lifeblood sample <span data-sample></span>; frame fingerprint <span data-fingerprint></span></span>
+  <form class="controls" data-drive>
+    <select data-scene aria-label="Painting"><option value="north-mole">North Mole</option><option value="last-ferry">Last Ferry</option><option value="reed-light">Reed Light</option></select>
+    <button type="button" data-pause>Pause</button>
+    <input data-phases aria-label="Named phases" maxlength="360" autocomplete="off">
+    <button>Hold</button><button type="button" data-reset>Follow UTC</button>
+    <small data-clocks></small>
+  </form>
+  <div role="status"><span data-message></span> <button data-retry hidden>Retry</button></div>
 </main>
 <script type="module" src="wallpaper.mjs"></script>
 </html>

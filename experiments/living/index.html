@@ -17,6 +17,8 @@
 <div class="row"><label>X <input type="number" id="px" min="0" value="0"></label>
 <label>Y <input type="number" id="py" min="0" value="0"></label>
 <button id="trace">Inspect</button><button id="clear-trace" hidden>Clear</button></div>
+<button id="peak">Inspect busiest transition</button>
+<div id="change-row" hidden><label>Changed pixel <input type="range" min="1" id="change"></label><output id="delta"></output></div>
 <div id="owners" aria-live="polite"></div></section>
 </section>
 <aside>
@@ -29,9 +31,14 @@
 <p id="source"></p></section>
 <section><h2>Record a take</h2>
 <div class="row"><button id="record">Record</button><button id="replay" disabled>Replay</button>
-<button id="download" disabled>Save take</button><label class="file">Open take<input id="take" type="file" accept=".json"></label></div>
+<button id="download" disabled>Save take</button><button hidden id="swap">Previous take</button><button id="binary" disabled>Save Blood inputs</button><label class="file">Open take<input id="take" type="file" accept=".json"></label></div>
 <input type="range" id="cue" min="0" max="0" value="0" aria-label="Take time in milliseconds" disabled>
-<output id="take-info">Local only · records phases, no media</output></section>
+<output id="take-info">Local only · records phases, no media</output>
+<details id="mapping"><summary>Adapt a performance</summary>
+<p>Choose a TreeTuber recording or a phase take. Map signals to clocks. Timeline keeps the painting’s own motion.</p>
+<div class="row"><label class="file">Choose recording<input id="signals" type="file" accept=".json"></label><button id="reuse">Use last take</button></div>
+<output id="signal-name"></output><div id="channels"></div><button id="adapt" disabled>Create replacement take</button>
+</details></section>
 <section><h2>Layer</h2>
 <div class="row"><select id="layer" aria-label="Selected layer"></select><label>Ink <input type="color" id="color"></label></div>
 <div class="row"><label><input type="checkbox" id="solo">Solo</label><label><input type="checkbox" id="onion">Onion skin</label>
@@ -49,7 +56,7 @@
 </nav></section></aside></main>
 <output id="notice" role="status"></output>
 <footer>
-<nav class="row"><a href="rig/">Joint editor</a> · <a href="../../studio/light/">Light desk</a> · <a href="treetuber/">TreeTuber</a> · <a href="paintings.living" download>Original collection</a></nav>
+<nav class="row"><!--local-exports--><a href="rig/">Joint editor</a> · <a href="../../studio/light/">Light desk</a> · <a href="treetuber/">TreeTuber</a> · <a href="../applications/hosts/">Display hosts</a> · <a href="paintings.living" download>Original collection</a></nav>
 <nav class="row"><button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button>
 <button id="reset-journal">Reset event journal</button><output id="journal"></output></nav>
 <nav class="row"><button id="album">Save collection</button><button id="save">Save bundle</button><label class="file">Open bundle<input id="load" type="file"></label></nav>
@@ -152,12 +159,31 @@ function stopReplay(){
   cancelAnimationFrame(replayTimer);replayTimer=0
   $('replay').textContent='Replay'
 }
+let previousTake=null
+function replaceTake(next,scene){
+  if(take)previousTake={take,scene:takeScene}
+  take=next;takeScene=scene
+}
+const checkedTakes=new WeakMap()
 function updateTake(){
+  if(takeScene&&takeScene!==history.scene&&checkedTakes.get(history.scene)!==takeScene){
+    checkedTakes.set(history.scene,takeScene)
+    if(takeScene.id===history.scene.id&&
+      JSON.stringify(takeScene)===JSON.stringify(history.scene))takeScene=history.scene
+  }
+  $('take').disabled=$('signals').disabled=!!recording
+  $('swap').hidden=!previousTake||!!recording
+  $('adapt').disabled=!!recording||!source||!history.scene.clocks.length
+  $('reuse').disabled=!take||!!recording
+  $('peak').disabled=!builtins.has(history.scene)
+  if(review&&(timer||detached()||history.scene!==review.scene||rate!==review.hz||Number($('tick').value)!==review.tick)){
+    review=null;$('change-row').hidden=true
+  }
   const ready=!!take&&takeScene===history.scene&&!recording
   $('record').textContent=recording?'Finish take':'Record'
   $('record').classList.toggle('active',!!recording)
   $('replay').disabled=$('cue').disabled=!ready
-  $('download').disabled=!take||!!recording
+  $('binary').disabled=$('download').disabled=!take||!!recording
   $('cue').max=take?.frames.at(-1)[0]??0
   $('cue').value=takeTime??0
   $('take-info').textContent=recording?'Recording · '+recording.length+' samples':
@@ -173,7 +199,7 @@ function endTake(hold=true){
   if(!recording)return
   if(hold)capture(current())
   if(!recording)return
-  if(recording.length){take=recording.finish();takeScene=history.scene}
+  if(recording.length)replaceTake(recording.finish(),history.scene)
   recording=null;updateTake()
 }
 function cue(ms){
@@ -181,7 +207,82 @@ function cue(ms){
   manual=frameAt(take,ms)
   show()
 }
+import {performanceSource,adapt,phaseRecords} from './performance.mjs'
+import {transition} from './transition.mjs'
+const digests=new WeakMap()
+let source=null,review=null
+function routes(){
+  const target=history.scene
+  $('channels').replaceChildren()
+  $('adapt').disabled=!source||!target.clocks.length
+  $('signal-name').textContent=source?source.name+' · '+source.frames.length+' samples':''
+  if(!source)return
+  for(const {id} of target.clocks){
+    const row=document.createElement('label'),select=document.createElement('select')
+    select.append(new Option('Timeline',''),...source.channels.map(c=>new Option(c,c)))
+    if(source.channels.includes(id))select.value=id
+    row.append(id+' ← ',select)
+    $('channels').append(row)
+  }
+}
+function useSignal(text){
+  source=performanceSource(text)
+  routes()
+  $('notice').textContent=''
+}
 function connect(){
+  $('swap').onclick=()=>{
+    if(recording||!previousTake)return
+    request++;stop(true);replaceTake(previousTake.take,previousTake.scene)
+    if(takeScene===history.scene)cue(0)
+    else show()
+  }
+  $('reuse').onclick=()=>{if(take)useSignal(JSON.stringify(take))}
+  $('signals').onchange=async e=>{
+    const file=e.target.files[0],version=++request
+    if(!file)return
+    try{
+      if(file.size>MAX_TAKE_BYTES)throw Error('Performance exceeds 8 MiB')
+      const text=await file.text()
+      if(version===request)useSignal(text)
+    }catch(err){$('notice').textContent=err.message}finally{e.target.value=''}
+  }
+  $('adapt').onclick=async()=>{
+    if(recording)return
+    const scene=history.scene,version=++request,from=source
+    try{
+      const next=await adapt(from,scene,[...document.querySelectorAll('#channels select')].map(e=>e.value||null))
+      if(version!==request||history.scene!==scene||source!==from)return
+      if(recording)return
+      stop();replaceTake(next,scene);cue(0)
+      $('notice').textContent='New take for '+scene.id+' · Save take to keep this version.'
+    }catch(err){$('notice').textContent=err.message}
+  }
+  function inspectChange(){
+    const i=Number($('change').value)-1,{x,y,layers}=review.at(i)
+    $('delta').textContent=(i+1)+' / '+review.count+' · '+(layers[0][0]?.id??'clear')+' → '+(layers[1][0]?.id??'clear')
+    pick(x,y)
+  }
+  $('change').oninput=inspectChange
+  $('peak').onclick=async()=>{
+    const scene=history.scene,program=builtins.get(scene),version=++request
+    try{
+      const {paintings}=await fetch('../applications/change/results.json').then(r=>r.json())
+      if(version!==request||scene!==history.scene)return
+      const row=paintings.find(p=>p.id===scene.id)
+      if(!program||row?.packSha256!==digests.get(scene)||row.hz!==program.hz)throw Error('No report for this painting revision')
+      const {tick,count}=row.maxima.changed
+      const next=transition(scene,program,tick)
+      if(!count||next.count!==count)throw Error('Change count differs from report')
+      endTake();stop(true);control.reset()
+      $('rate').value=String(row.hz);configureRate(scene);$('tick').value=tick
+      for(const id of ['onion','solo','outline'])$(id).checked=false
+      review={...next,scene,tick,hz:row.hz}
+      $('change').max=count;$('change').value=1;$('change-row').hidden=false
+      inspectChange()
+    }catch(err){$('notice').textContent=err.message}
+  }
+
   canvas.onclick=e=>{
     const box=canvas.getBoundingClientRect()
     pick(Math.floor((e.clientX-box.left)*canvas.width/box.width),Math.floor((e.clientY-box.top)*canvas.height/box.height))
@@ -227,20 +328,23 @@ function connect(){
     }
     replayTimer=requestAnimationFrame(advance)
   }
-  $('download').onclick=()=>{
+  for(const id of ['download','binary'])$(id).onclick=()=>{
     const a=document.createElement('a')
-    a.download=take.scene+'.take.json'
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(take)],{type:'application/json'}))
+    const raw=id==='binary'
+    a.download=take.scene+(raw?'.'+take.frames.length+'.phases':'.take.json')
+    a.href=URL.createObjectURL(new Blob([raw?phaseRecords(take):JSON.stringify(take)],{type:raw?'application/octet-stream':'application/json'}))
     a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   }
   $('take').onchange=async e=>{
+    if(recording)return
     const file=e.target.files[0],scene=history.scene,version=++request
     if(!file)return
     try{
       if(file.size>MAX_TAKE_BYTES)throw Error('Take exceeds 8 MiB')
       const next=readTake(await file.text(),scene,await identity(scene))
       if(version!==request||history.scene!==scene)return
-      stop();endTake();take=next;takeScene=scene;$('notice').textContent='';cue(0)
+      if(recording)return
+      stop();replaceTake(next,scene);$('notice').textContent='';cue(0)
     }catch(err){$('notice').textContent=err.message}finally{e.target.value=''}
   }
 }
@@ -305,7 +409,7 @@ function bookmark(op){
       const base=phasesAtTick(data.tick), restored=director()
       if(data.inputs!==undefined){
         if(!Array.isArray(data.inputs)||data.inputs.length!==history.scene.clocks.length||
-          !Object.hasOwn(base,data.clock))throw Error()
+          (data.inputs.length?!Object.hasOwn(base,data.clock):data.clock!==''))throw Error()
         data.inputs.forEach((row,i)=>{
           if(!Array.isArray(row)||row.length!==4)throw Error()
           const [id,n,d,pin]=row
@@ -333,6 +437,10 @@ function show(){
     $('ratio').textContent=n+'/'+d
   }
   if(prepared!==scene){
+    const original=library.find(s=>s.id===scene.id)
+    if(original&&original!==scene&&builtins.has(original)&&JSON.stringify(original)===JSON.stringify(scene)){
+      builtins.set(scene,builtins.get(original));digests.set(scene,digests.get(original))
+    }
     paint=life&&profile.exact?compilePainting(scene,life.module):null
     prepared=prepare(scene)
     $('runtime').textContent=paint?'Lifeblood · Wasm':life&&profile.exact?'Lifeblood · clocks only':'BigInt reference'
@@ -376,7 +484,8 @@ function stop(resetCursor=false){stopReplay();cancelAnimationFrame(timer);timer=
 function install(scenes){
   const next=scenes.map(scene=>{
       if(!scene.layers.length||scene.width*scene.height*scene.layers.length>2000000)throw Error('Use 1–64 layers and at most two million layer pixels for this interactive preview.')
-    return createHistory(scene)
+    const original=library.find(s=>s.id===scene.id)
+    return createHistory(original&&original!==scene&&JSON.stringify(original)===JSON.stringify(scene)?original:scene)
   })
   endTake();books=next
   $('scene').replaceChildren(...books.map(b=>new Option(b.scene.id.replace(/-/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase()),b.scene.id)))
@@ -395,7 +504,7 @@ function selectBook(){
   $('input').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   $('track').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   pinned=null;$('crop').disabled=true
-  stop(true);history=next;canvas.width=scene.width;canvas.height=scene.height
+  stop(true);history=next;routes();canvas.width=scene.width;canvas.height=scene.height
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
 }
@@ -404,7 +513,10 @@ function configureRate(scene){
   profile=scene.version===2?lifeProfile(scene,undefined,rate):profileFor(scene)
   period=profile.exact?Number(BigInt(profile.loop)>1000000n?1000000n:BigInt(profile.loop)):windowTicks(scene)
   $('tick').max=period-1
-  journal=openJournal(scene.id,undefined,rate===(scene.hz??hostHz)?null:rate)
+  const signature=s=>JSON.stringify([s.events,driversFor(s)])
+  const builtin=library.find(s=>s.id===scene.id)
+  const scope=builtin&&signature(builtin)===signature(scene)?'':signature(scene)
+  journal=openJournal(scene.id,undefined,rate===(scene.hz??hostHz)?null:rate,scope)
 }
 $('rate').onchange=()=>{
   const tick=baseTime(),oldRate=rate,keep=detached()?current():null
@@ -533,7 +645,7 @@ const library=[await (await fetch('scene.json')).json(),beacon(),ferry()]
 if(life&&typeof DecompressionStream==='function'){
   const registry=await fetch('programs.json').then(r=>r.json()).catch(()=>null)
   if(registry)await Promise.all(library.map(async scene=>{
-    try{builtins.set(scene,await loadProgram(scene,wasmBytes,registry))}
+    try{builtins.set(scene,await loadProgram(scene,wasmBytes,registry));digests.set(scene,registry[scene.id][1])}
     catch{ /* Missing or stale packs use the editable scene renderer. */ }
   }))
 }
