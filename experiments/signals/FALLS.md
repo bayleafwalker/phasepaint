@@ -141,6 +141,8 @@ The camera control in `check_falls.py --source` checks the four independent maxi
 
 ## Correct the current map
 
+For a local timing change after fitting, [open Current brush](CURRENT-BRUSH.md). It works offline from the saved painting and maps. It can hold or shift one crest without changing neighbouring pixels.
+
 Install Pillow for the map workflow and synthetic checks. Add `--save-maps` to the compile command. The new directory includes an RGB ownership image, a black hold mask and a binding to the sampled source. The maps are authoring inputs and add no bytes to the delivered program.
 
 Copy the three files to a working directory. Paint `owners.png` with its existing colours, using a one-pixel pencil with smoothing off. Each colour names one independent current. Paint white on `hold.png` wherever the quantised static plate should remain visible through every pose. Keep other pixels black. A hold fixes motion, so a later daylight grade still reaches that pixel.

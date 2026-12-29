@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Current brush · River hours</title>
+<style>
+*{box-sizing:border-box}
+body{margin:auto;max-width:1480px;padding:clamp(14px,3vw,48px);background:#0c1818;color:#f0efe2;font:15px/1.45 system-ui;--rule:#39504e;--gold:#ffda8b;--foam:#b3dfcf;accent-color:var(--gold)}
+h1,h2{font:normal 28px Georgia,serif;letter-spacing:-.02em;margin:0 auto 0 0}
+h1{font-size:clamp(32px,3.8vw,52px)}
+header,nav,.line,label{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header{margin-bottom:20px}
+header span{color:var(--foam);font:italic 21px Georgia,serif}
+main{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:clamp(16px,2.4vw,36px)}
+button,input,select{font:inherit;color:inherit;background:#182a2a;border:1px solid var(--rule);border-radius:5px;padding:7px 12px}
+button{cursor:pointer}button:hover,:focus-visible{outline:2px solid var(--foam);outline-offset:1px}
+button:disabled{opacity:.5;cursor:default}
+.primary,[aria-pressed=true]{background:var(--gold);color:#182a2a;border-color:transparent}
+input[type=range]{padding:0;min-width:80px;flex:1}
+#stage{position:relative;background:#050d0c;overflow:hidden}
+canvas{display:block;width:100%;image-rendering:pixelated;touch-action:none;cursor:crosshair}
+#cursor{pointer-events:none;position:absolute;border:1px solid white;box-shadow:0 0 0 1px #182a2a;border-radius:50%;transform:translate(-50%,-50%)}
+#tools button{padding:7px 10px}
+nav,aside section{padding:15px 0;border-bottom:1px solid var(--rule)}
+aside section:first-child{padding-top:0}
+label{margin-top:11px}
+output{font-variant-numeric:tabular-nums;color:var(--gold)}
+p,small{color:var(--foam);max-width:72ch;font-size:14px}
+p{margin:.8rem 0 0}#status{color:var(--gold);margin:10px 0}
+#clocks{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+#clocks button{flex:1;padding:7px 9px;border-bottom:4px solid var(--swatch,var(--foam))}
+#frame{min-width:7ch}#play{min-width:5rem}
+[hidden]{display:none!important}
+@media(max-width:850px){main{grid-template-columns:1fr}header span{display:none}header h1{width:100%}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}aside section{padding-top:0}button{padding:6px 9px}}
+</style>
+<header><span>River hours</span><h1>Current brush</h1>
+<button id="load">Open edits</button><input id="file" type="file" accept=".json" hidden>
+<button id="save">Save edits</button><button id="export" class="primary">Export painting</button></header>
+<p id="status" role="status">Opening the painting…</p>
+<main hidden>
+<div>
+<div id="stage"><canvas id="canvas" tabindex="0" aria-label="Paint motion. Move with arrow keys and press Enter to stamp."></canvas><div id="cursor" hidden></div></div>
+<nav><button id="play">Play</button><button id="prev" aria-label="Previous sample">−1</button>
+<input id="time" type="range" min="0" value="0" aria-label="Sample">
+<button id="next" aria-label="Next sample">+1</button><output id="frame"></output></nav>
+<nav><button id="original" aria-pressed="false">Original</button><button id="mask" aria-pressed="false">Show strokes</button><button id="ownership" aria-pressed="false">Show currents</button></nav>
+<p id="facts"></p>
+</div>
+<aside>
+<section><h2>Timing</h2>
+<p>Brush over moving water to advance or delay a crest. Hold reveals the still plate. Erase restores the original movement.</p>
+<div id="tools" class="line" style="margin-top:14px"><button aria-pressed="true" id="shift">Shift</button><button id="hold" aria-pressed="false">Hold</button><button id="erase" aria-pressed="false">Erase</button></div>
+<label>Shift <input type="range" id="offset" min="-12" max="12" value="2"><output id="amount"></output></label>
+<label>Radius <input type="range" id="radius" min="0" max="24" value="5"><output id="size"></output></label>
+</section>
+<section>
+<h2>Current</h2><div id="clocks"></div>
+<p id="target"></p><p id="count"></p>
+</section>
+<section><div class="line"><button id="undo" disabled>Undo</button><button id="redo" disabled>Redo</button><button id="reset">Clear</button></div>
+<p>Save edits to keep working on this copy. Export a painting for the native player or River hours.</p></section>
+</aside>
+</main>
+<script type="module">
+/*READER*/
+/*EDIT*/
+const assets=/*ASSETS*/
+const $=id=>document.getElementById(id)
+const status=text=>$('status').textContent=text
+const toggle=(button,on)=>button.setAttribute('aria-pressed',String(on))
+const pressed=button=>button.getAttribute('aria-pressed')==='true'
+async function transform(data,stream) {
+  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stream)).arrayBuffer())
+}
+function download(name,data,type) {
+  const link=document.createElement('a')
+  link.download=name
+  link.href=URL.createObjectURL(new Blob([data],{type}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+async function startDesk(){
+  const [pack,life,owners]=assets.bytes.map(t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0)))
+  const program=await openProgram(life,await transform(pack,new DecompressionStream('gzip')))
+  const edit=currentEdit(program,owners,assets.identity)
+  const {w,h,periods}=edit
+  const canvas=$('canvas'),ctx=canvas.getContext('2d')
+  canvas.width=w;canvas.height=h
+  const image=ctx.createImageData(w,h),pixels=new Uint32Array(image.data.buffer)
+  const history=[],future=[]
+  let map=edit.blank(),ids=new Map(),mode='shift',target=-1,tick=0,timer=0
+  let xy=[Math.floor(w/2),Math.floor(h/2)],pointer=null,last=null,dirty=false
+  const radius=()=>Number($('radius').value)
+  $('time').max=Math.max(...periods)*2
+  $('facts').textContent=w+' × '+h+' at '+program.hz+' samples per second. Scroll through two turns of the longest current or play continuously.'
+  function draw(){
+    edit.preview(tick,pressed($('original'))?new Map():ids,pixels)
+    ctx.putImageData(image,0,0)
+    if(pressed($('ownership'))){
+      ctx.globalAlpha=.44
+      const colors=assets.swatches.map(n=>'#'+n.toString(16).padStart(6,'0'))
+      for(let i=0;i<owners.length;i++){
+        if(target>=0 && owners[i]!==target)continue
+        ctx.fillStyle=colors[owners[i]]
+        ctx.fillRect(i%w,Math.floor(i/w),1,1)
+      }
+      ctx.globalAlpha=1
+    }
+    if(pressed($('mask'))) for(const [code,list] of ids){
+      ctx.fillStyle=code===0?'#ffad78c9':code<128?'#b59ffec9':'#7cf2dfc9'
+      for(const i of list)ctx.fillRect(i%w,Math.floor(i/w),1,1)
+    }
+    $('time').value=tick%(Number($('time').max)+1)
+    $('frame').value=tick+' / '+(tick/program.hz).toFixed(2)+' s'
+  }
+  function stop(){cancelAnimationFrame(timer);timer=0;$('play').textContent='Play'}
+  $('play').onclick=()=>{
+    if(timer){stop();return}
+    const start=performance.now(),from=tick
+    $('play').textContent='Pause'
+    function update(now){
+      const next=from+Math.floor(Math.max(0,now-start)*program.hz/1000)
+      if(next!==tick){tick=next;draw()}
+      timer=requestAnimationFrame(update)
+    }
+    timer=requestAnimationFrame(update)
+  }
+  $('time').oninput=e=>{stop();tick=Number(e.target.value);draw()}
+  $('next').onclick=()=>{stop();tick++;draw()}
+  $('prev').onclick=()=>{stop();tick=Math.max(0,tick-1);draw()}
+  for(const name of ['original','mask','ownership'])$(name).onclick=()=>{
+    toggle($(name),!pressed($(name)))
+    if(name==='original')for(const id of ['mask','ownership'])toggle($(id),false)
+    draw()
+  }
+  function selectTool(name){
+    mode=name
+    for(const id of ['shift','hold','erase'])toggle($(id),id===mode)
+  }
+  for(const id of ['shift','hold','erase'])$(id).onclick=()=>selectTool(id)
+  function cursor(){
+    Object.assign($('cursor').style,{left:(xy[0]+.5)/w*100+'%',top:(xy[1]+.5)/h*100+'%',
+      width:(radius()*2+1)/w*100+'%',height:(radius()*2+1)/h*100+'%'})
+  }
+  $('offset').oninput=()=>{
+    const n=Number($('offset').value)
+    $('amount').value=n===0?'Reset':(n>0?'+':'')+n
+    selectTool('shift')
+  }
+  $('radius').oninput=()=>{$('size').value=radius()+' px';cursor()}
+  $('offset').oninput();$('radius').oninput()
+  function selectClock(i) {
+    target=i
+    Array.from($('clocks').children).forEach((el,k)=>toggle(el,i===k-1))
+    $('target').textContent=i===-1?'All moving pixels accept strokes.':('Current '+(i+1)+' takes '+(periods[i]/program.hz).toFixed(2)+' s per turn. Strokes stay inside it.')
+    draw()
+  }
+  for(let i=-1;i<periods.length;i++){
+    const button=document.createElement('button')
+    button.textContent=i<0?'All':String(i+1)
+    if(i>=0)button.style.setProperty('--swatch','#'+assets.swatches[i].toString(16).padStart(6,'0'))
+    button.onclick=()=>selectClock(i)
+    $('clocks').append(button)
+  }
+  function refresh(){
+    ids=edit.groups(map)
+    const total=Array.from(ids.values()).reduce((v,a)=>v+a.length,0)
+    $('count').textContent=total+' pixels edited, '+(ids.get(0)?.length??0)+' held.'
+    $('undo').disabled=!history.length;$('redo').disabled=!future.length
+    draw()
+  }
+  function remember(){
+    history.push(map.slice())
+    if(history.length>32)history.shift()
+    future.length=0
+    dirty=true
+  }
+  function stamp(x,y){
+    const code=mode==='erase'?128:mode==='hold'?0:128+Number($('offset').value),r=radius()
+    for(let j=Math.max(0,y-r);j<=Math.min(h-1,y+r);j++)
+    for(let i=Math.max(0,x-r);i<=Math.min(w-1,x+r);i++){
+      const k=j*w+i
+      if((j-y)**2+(i-x)**2>r*r||!edit.active[k]||(target!==-1&&owners[k]!==target)||code===map[k])continue
+      if(!dirty)remember()
+      map[k]=code
+    }
+  }
+  function move(e) {
+    const box=canvas.getBoundingClientRect()
+    xy=[Math.max(0,Math.min(w-1,Math.floor((e.clientX-box.left)*w/box.width))),
+        Math.max(0,Math.min(h-1,Math.floor((e.clientY-box.top)*h/box.height)))]
+    $('cursor').hidden=false;cursor()
+    if(pointer!==e.pointerId)return
+    const [x,y]=xy,[u,v]=last??xy
+    const steps=Math.max(1,Math.abs(x-u),Math.abs(y-v))
+    for(let s=1;s<=steps;s++)stamp(Math.round(u+(x-u)*s/steps),Math.round(v+(y-v)*s/steps))
+    last=xy;refresh()
+  }
+  canvas.onpointerdown=e=>{
+    if(pointer!==null||e.button!==0)return
+    pointer=e.pointerId;canvas.setPointerCapture(pointer);dirty=false;last=null
+    toggle($('original'),false);move(e)
+  }
+  canvas.onpointermove=move
+  canvas.onpointerup=e=>{if(pointer===e.pointerId)move(e)}
+  canvas.onlostpointercapture=()=>{pointer=null;last=null}
+  canvas.onpointerleave=()=>{$('cursor').hidden=true}
+  canvas.onkeydown=e=>{
+    const vectors={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowRight:[1,0],ArrowLeft:[-1,0]}
+    if(e.key==='Enter'){dirty=false;toggle($('original'),false);stamp(...xy);refresh()}
+    else if(vectors[e.key]){
+      e.preventDefault()
+      xy=xy.map((v,i)=>Math.min((i?h:w)-1,Math.max(0,v+vectors[e.key][i])))
+      $('cursor').hidden=false;cursor()
+    }
+  }
+  function travel(a,b){
+    if(!a.length)return
+    b.push(map);map=a.pop();refresh()
+  }
+  $('undo').onclick=()=>travel(history,future)
+  $('redo').onclick=()=>travel(future,history)
+  $('reset').onclick=()=>{remember();map=edit.blank();refresh()}
+  $('save').onclick=()=>download('currents.json',JSON.stringify(edit.save(map)),'application/json')
+  $('load').onclick=()=>$('file').click()
+  $('file').onchange=async e=>{
+    const file=e.target.files[0];e.target.value=''
+    if(!file)return
+    try{
+      if(file.size>32*w*h+512)throw Error('Edit file too large')
+      const next=edit.load(JSON.parse(await file.text()))
+      remember();map=next;toggle($('original'),false);refresh()
+      status('Edits restored.')
+    }catch(error){status('Unable to open edits. '+error.message)}
+  }
+  $('export').onclick=async()=>{
+    stop()
+    document.querySelector('main').inert=document.querySelector('header').inert=true
+    status('Checking the new painting in Blood…')
+    try{
+      const data=edit.rewrite(map),compact=edit.transport(data)
+      const check=await openProgram(life,compact)
+      const decoded=check.copyProgram()
+      if(decoded.length!==data.length||!decoded.every((v,i)=>v===data[i]))throw Error('Packed span mismatch')
+      for(const t of [0,tick,Math.max(...periods),1000007]){
+        const test=new Uint32Array(w*h)
+        edit.preview(t,ids,test)
+        const actual=new Uint32Array(check.draw(t).buffer)
+        if(!actual.every((v,i)=>v===test[i]))throw Error('Preview mismatch at '+t)
+      }
+      const result=ids.size ? await transform(compact,new CompressionStream('gzip')) : pack
+      download('demo.qfp.gz',result,'application/gzip')
+      status('Exported '+result.length.toLocaleString()+' bytes. Save edits separately to revise the painting.')
+    }catch(error){status('Unable to export. '+error.message)}
+    finally{document.querySelector('main').inert=document.querySelector('header').inert=false}
+  }
+  selectClock(-1);refresh()
+  document.querySelector('main').hidden=false
+  status('Paint a detail, then play to check its timing.')
+}
+startDesk().catch(e=>status('Cannot open this painting. '+e.message))
+</script>
+</html>
