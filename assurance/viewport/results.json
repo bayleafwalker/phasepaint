@@ -1,0 +1,266 @@
+{
+  "sha256": "a4a93d86f9c72da181e5a11f9ffd63205830df7e27ba988e6b40c13f651e0204",
+  "checks": {
+    "freshSeeks": 79,
+    "randomFrames": 504,
+    "malformed": 11,
+    "injected": 2
+  },
+  "width": 960,
+  "height": 540,
+  "frames": 192,
+  "trials": {
+    "stationary": [
+      {
+        "drawNs": 40.0,
+        "fullNs": 47505.0,
+        "ringNs": 140.0,
+        "pairedNs": 47360.0,
+        "copied": 0,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49260.5,
+        "ringNs": 150.0,
+        "pairedNs": 49110.0,
+        "copied": 0,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49465.0,
+        "ringNs": 150.0,
+        "pairedNs": 49300.0,
+        "copied": 0,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 40.0,
+        "fullNs": 50100.0,
+        "ringNs": 150.0,
+        "pairedNs": 49920.0,
+        "copied": 0,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 47960.0,
+        "ringNs": 150.0,
+        "pairedNs": 47805.0,
+        "copied": 0,
+        "fullFrames": 0
+      }
+    ],
+    "pan": [
+      {
+        "drawNs": 50.0,
+        "fullNs": 51415.0,
+        "ringNs": 3290.0,
+        "pairedNs": 48120.0,
+        "copied": 287808,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 50090.0,
+        "ringNs": 3250.0,
+        "pairedNs": 46845.0,
+        "copied": 287808,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49710.0,
+        "ringNs": 3340.0,
+        "pairedNs": 46260.0,
+        "copied": 287808,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49765.0,
+        "ringNs": 3350.0,
+        "pairedNs": 46305.0,
+        "copied": 287808,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 40.0,
+        "fullNs": 51005.0,
+        "ringNs": 3170.0,
+        "pairedNs": 47815.0,
+        "copied": 287808,
+        "fullFrames": 0
+      }
+    ],
+    "sparse": [
+      {
+        "drawNs": 11375.0,
+        "fullNs": 50915.0,
+        "ringNs": 6245.0,
+        "pairedNs": 44760.0,
+        "copied": 1983552,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 11945.0,
+        "fullNs": 49940.5,
+        "ringNs": 6370.0,
+        "pairedNs": 43600.0,
+        "copied": 1983552,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 12185.0,
+        "fullNs": 53440.0,
+        "ringNs": 6520.0,
+        "pairedNs": 46820.0,
+        "copied": 1983552,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 11480.0,
+        "fullNs": 50450.0,
+        "ringNs": 6300.0,
+        "pairedNs": 44275.0,
+        "copied": 1983552,
+        "fullFrames": 0
+      },
+      {
+        "drawNs": 11810.0,
+        "fullNs": 49865.0,
+        "ringNs": 6340.0,
+        "pairedNs": 43665.0,
+        "copied": 1983552,
+        "fullFrames": 0
+      }
+    ],
+    "demo": [
+      {
+        "drawNs": 920581.0,
+        "fullNs": 49035.5,
+        "ringNs": 47410.0,
+        "pairedNs": 18705.0,
+        "copied": 55217139,
+        "fullFrames": 52
+      },
+      {
+        "drawNs": 877901.5,
+        "fullNs": 51500.0,
+        "ringNs": 50180.0,
+        "pairedNs": 4125.0,
+        "copied": 55217139,
+        "fullFrames": 52
+      },
+      {
+        "drawNs": 879666.0,
+        "fullNs": 52045.0,
+        "ringNs": 49875.0,
+        "pairedNs": 3810.0,
+        "copied": 55217139,
+        "fullFrames": 52
+      },
+      {
+        "drawNs": 884841.5,
+        "fullNs": 52270.0,
+        "ringNs": 49335.0,
+        "pairedNs": 6665.0,
+        "copied": 55217139,
+        "fullFrames": 52
+      },
+      {
+        "drawNs": 947101.0,
+        "fullNs": 49260.0,
+        "ringNs": 46380.0,
+        "pairedNs": 3335.0,
+        "copied": 55217139,
+        "fullFrames": 52
+      }
+    ],
+    "dense": [
+      {
+        "drawNs": 1429757.0,
+        "fullNs": 49835.0,
+        "ringNs": 50290.0,
+        "pairedNs": -445.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 1385092.0,
+        "fullNs": 51730.0,
+        "ringNs": 52160.0,
+        "pairedNs": -374.5,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 1378787.0,
+        "fullNs": 51625.0,
+        "ringNs": 52190.0,
+        "pairedNs": -610.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 1383457.0,
+        "fullNs": 51230.0,
+        "ringNs": 52025.0,
+        "pairedNs": -955.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 2429123.5,
+        "fullNs": 63405.0,
+        "ringNs": 62830.0,
+        "pairedNs": 600.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      }
+    ],
+    "jump": [
+      {
+        "drawNs": 50.0,
+        "fullNs": 50270.5,
+        "ringNs": 48790.0,
+        "pairedNs": 1480.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49170.0,
+        "ringNs": 47570.0,
+        "pairedNs": 1635.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49705.5,
+        "ringNs": 48075.0,
+        "pairedNs": 1556.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49800.0,
+        "ringNs": 48195.0,
+        "pairedNs": 1615.0,
+        "copied": 99532800,
+        "fullFrames": 192
+      },
+      {
+        "drawNs": 50.0,
+        "fullNs": 49150.0,
+        "ringNs": 47700.0,
+        "pairedNs": 1420.5,
+        "copied": 99532800,
+        "fullFrames": 192
+      }
+    ]
+  }
+}

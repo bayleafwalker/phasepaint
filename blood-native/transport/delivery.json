@@ -1,0 +1,392 @@
+{
+  "Last Ferry": {
+    "browser": "159.0.8154.107",
+    "events": {
+      "cold": {
+        "mode": "full",
+        "bytes": 4885,
+        "requests": [
+          [
+            "edition.json",
+            243
+          ],
+          [
+            "demo.qfp.gz",
+            4642
+          ]
+        ]
+      },
+      "warm": {
+        "mode": "cache",
+        "bytes": 0,
+        "requests": []
+      },
+      "upgrade": {
+        "mode": "patch",
+        "bytes": 632,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ],
+          [
+            "909a66ed0d0edfa28c7092fd876f5e9e125a2a5e511918e7675e2acd24534c7e.lfr",
+            149
+          ]
+        ]
+      },
+      "newHit": {
+        "mode": "cache",
+        "bytes": 0,
+        "requests": []
+      },
+      "rollback": {
+        "mode": "cache",
+        "bytes": 0,
+        "requests": []
+      },
+      "repair": {
+        "mode": "patch",
+        "bytes": 149,
+        "requests": [
+          [
+            "909a66ed0d0edfa28c7092fd876f5e9e125a2a5e511918e7675e2acd24534c7e.lfr",
+            149
+          ]
+        ]
+      },
+      "missingBase": {
+        "mode": "full",
+        "bytes": 5126,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ],
+          [
+            "demo.qfp.gz",
+            4643
+          ]
+        ]
+      },
+      "unrelatedBase": {
+        "mode": "full",
+        "bytes": 5126,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ],
+          [
+            "demo.qfp.gz",
+            4643
+          ]
+        ]
+      },
+      "badBase": {
+        "mode": "full",
+        "bytes": 5126,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ],
+          [
+            "demo.qfp.gz",
+            4643
+          ]
+        ]
+      },
+      "badPatch": {
+        "mode": "full",
+        "bytes": 5275,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ],
+          [
+            "909a66ed0d0edfa28c7092fd876f5e9e125a2a5e511918e7675e2acd24534c7e.lfr",
+            149
+          ],
+          [
+            "demo.qfp.gz",
+            4643
+          ]
+        ]
+      },
+      "absentPatch": {
+        "mode": "full",
+        "bytes": 5126,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ],
+          [
+            "909a66ed0d0edfa28c7092fd876f5e9e125a2a5e511918e7675e2acd24534c7e.lfr",
+            0
+          ],
+          [
+            "demo.qfp.gz",
+            4643
+          ]
+        ]
+      },
+      "badBoth": {
+        "mode": "rejected",
+        "bytes": 5275,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ],
+          [
+            "909a66ed0d0edfa28c7092fd876f5e9e125a2a5e511918e7675e2acd24534c7e.lfr",
+            149
+          ],
+          [
+            "demo.qfp.gz",
+            4643
+          ]
+        ]
+      },
+      "badManifest": {
+        "mode": "rejected",
+        "bytes": 483,
+        "requests": [
+          [
+            "edition.json",
+            483
+          ]
+        ]
+      },
+      "invalidProgram": {
+        "mode": "rejected",
+        "bytes": 4899,
+        "requests": [
+          [
+            "edition.json",
+            258
+          ],
+          [
+            "demo.qfp.gz",
+            4641
+          ]
+        ]
+      },
+      "invalidLength": {
+        "mode": "rejected",
+        "bytes": 264,
+        "requests": [
+          [
+            "edition.json",
+            264
+          ]
+        ]
+      }
+    },
+    "pins": {
+      "other": "d94c93c3ff108c0df046b2e8251d1629820ec5a9a1b2bce4576644d197b52af1",
+      "old": "04c533116c14057e8d8754022c975f58e57e589e0b7afb71dae8faab967b53ec",
+      "new": "b54d18cbb81488e653af4914fba4981352c7ae102666884d3fb92e0af27cd513",
+      "bad": "5f04d9e695e4bd8d86058045f89884ddb08f19deb1bf7ee501a70d621ba53cf0",
+      "unsafe": "4351ab5305b15524b24c8a195ad935fca8b5896a82f124fd5805a5f0e29e361e"
+    }
+  },
+  "River hours": {
+    "browser": "159.0.8154.107",
+    "events": {
+      "cold": {
+        "mode": "full",
+        "bytes": 888510,
+        "requests": [
+          [
+            "edition.json",
+            247
+          ],
+          [
+            "demo.qfp.gz",
+            888263
+          ]
+        ]
+      },
+      "warm": {
+        "mode": "cache",
+        "bytes": 0,
+        "requests": []
+      },
+      "upgrade": {
+        "mode": "patch",
+        "bytes": 22853,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ],
+          [
+            "90cb566f4636eb99f9d8a3d0d5f3d2558917f25d5e80527ca37f5514623bbbb5.lfr",
+            22364
+          ]
+        ]
+      },
+      "newHit": {
+        "mode": "cache",
+        "bytes": 0,
+        "requests": []
+      },
+      "rollback": {
+        "mode": "cache",
+        "bytes": 0,
+        "requests": []
+      },
+      "repair": {
+        "mode": "patch",
+        "bytes": 22364,
+        "requests": [
+          [
+            "90cb566f4636eb99f9d8a3d0d5f3d2558917f25d5e80527ca37f5514623bbbb5.lfr",
+            22364
+          ]
+        ]
+      },
+      "missingBase": {
+        "mode": "full",
+        "bytes": 888802,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ],
+          [
+            "demo.qfp.gz",
+            888313
+          ]
+        ]
+      },
+      "unrelatedBase": {
+        "mode": "full",
+        "bytes": 888802,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ],
+          [
+            "demo.qfp.gz",
+            888313
+          ]
+        ]
+      },
+      "badBase": {
+        "mode": "full",
+        "bytes": 888802,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ],
+          [
+            "demo.qfp.gz",
+            888313
+          ]
+        ]
+      },
+      "badPatch": {
+        "mode": "full",
+        "bytes": 911166,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ],
+          [
+            "90cb566f4636eb99f9d8a3d0d5f3d2558917f25d5e80527ca37f5514623bbbb5.lfr",
+            22364
+          ],
+          [
+            "demo.qfp.gz",
+            888313
+          ]
+        ]
+      },
+      "absentPatch": {
+        "mode": "full",
+        "bytes": 888802,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ],
+          [
+            "90cb566f4636eb99f9d8a3d0d5f3d2558917f25d5e80527ca37f5514623bbbb5.lfr",
+            0
+          ],
+          [
+            "demo.qfp.gz",
+            888313
+          ]
+        ]
+      },
+      "badBoth": {
+        "mode": "rejected",
+        "bytes": 911166,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ],
+          [
+            "90cb566f4636eb99f9d8a3d0d5f3d2558917f25d5e80527ca37f5514623bbbb5.lfr",
+            22364
+          ],
+          [
+            "demo.qfp.gz",
+            888313
+          ]
+        ]
+      },
+      "badManifest": {
+        "mode": "rejected",
+        "bytes": 489,
+        "requests": [
+          [
+            "edition.json",
+            489
+          ]
+        ]
+      },
+      "invalidProgram": {
+        "mode": "rejected",
+        "bytes": 936020,
+        "requests": [
+          [
+            "edition.json",
+            262
+          ],
+          [
+            "demo.qfp.gz",
+            935758
+          ]
+        ]
+      },
+      "invalidLength": {
+        "mode": "rejected",
+        "bytes": 266,
+        "requests": [
+          [
+            "edition.json",
+            266
+          ]
+        ]
+      }
+    },
+    "pins": {
+      "other": "d94c93c3ff108c0df046b2e8251d1629820ec5a9a1b2bce4576644d197b52af1",
+      "old": "e3954fa0e5a421f538eb67c411c2bb644d931a0cd45ca143955425d84412abf5",
+      "new": "abd9431ca7023941c75cb2fbb3d085164fb92565765be0f77eae6a63a8c6d25d",
+      "bad": "cd56786fc4210872136661e7b73320312e84bd74835168ec4768e6ef70768dbf",
+      "unsafe": "36e7cbcac6a898b6a1c536fe46df5c25d9558ba24086da3a1617b5141bd4e4bb"
+    }
+  }
+}

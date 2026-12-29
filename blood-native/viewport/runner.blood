@@ -1,0 +1,84 @@
+priv fn viewport_run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
+    if args.len() != 5 { return 2 }
+    let w = std.num.parse_u64(args[1]) ?? 0
+    let h = std.num.parse_u64(args[2]) ?? 0
+    let n = std.num.parse_u64(args[3]) ?? 0
+    let ring = args[4] == "ring"
+    let bench = args[4] == "bench"
+    if n < 1 || n > 65536 || w < 1 || w > WIDTH || h < 1 || h > HEIGHT ||
+        (!ring && !bench && args[4] != "check" && args[4] != "inject" && args[4] != "stale") { return 2 }
+    let scene = scene_number(args[0])
+    if scene >= Platform.pack_count() { return 2 }
+    let plan = Vec.filled<u32>(n*4,0)
+    if Platform.read(mut plan) == 0 || Platform.eof() == 0 { return 2 }
+    let data = Vec.filled<u32>(8388608,0)
+    let source = Vec.filled<u32>(SIZE,0)
+    let pixels = Vec.filled<u32>(SIZE,0)
+    let table = Vec.filled<u64>(TABLE,0)
+    if !load(mut source,scene,mut data,mut table) { return 1 }
+    let width = if data[0] == LFB { data[1].to_u64() } else { WIDTH }
+    let height = if data[0] == LFB { data[2].to_u64() } else { HEIGHT }
+    for i in 0..n {
+        if plan[4*i+1] >= 2097152 || plan[4*i+2].to_u64()+w > width ||
+            plan[4*i+3].to_u64()+h > height { return 2 }
+    }
+    let view = Vec.filled<u32>(w*h,0)
+    let full = Vec.filled<u32>(if ring { 0u64 } else { w*h },0)
+    let packet = Vec.filled<u32>(3,0)
+    let state = Vec.filled<u64>(7,0)
+    let prior: u64 = 0
+    let times = Vec.filled<u64>(n*4,0)
+    for i in 0..n {
+        let tick = plan[4*i].to_u64() + (plan[4*i+1].to_u64() << 32)
+        let x = plan[4*i+2].to_u64()
+        let y = plan[4*i+3].to_u64()
+        let t = Platform.now()
+        if i == 0 || prior != tick {
+            draw_from(mut source,mut pixels,data,mut table,tick,i != 0,prior)
+        } else {
+            for j in 0..BANDS { table[ACTIVE+j] = 0 }
+        }
+        if args[4] == "stale" && i == 1 { for j in 0..BANDS { table[ACTIVE+j] = 0 } }
+        times[4*i] = Platform.now()-t
+        prior = tick
+        for pass in 0..2 {
+            if ring && pass == i%2 { continue }
+            let start = Platform.now()
+            if pass == i%2 {
+                view_full(mut full,pixels,x,y,w,h)
+                times[4*i+1] = Platform.now()-start
+            } else {
+                let copied = view_update(mut view,pixels,table[ACTIVE..ACTIVE+BANDS],mut state,x,y,w,h)
+                times[4*i+2] = Platform.now()-start
+                times[4*i+3] = copied
+                if copied > w*h { return 1 }
+            }
+        }
+        let start = (x+w-state[2])%w
+        let row = (y+h-state[3])%h
+        if ring {
+            packet[0] = start.to_u32()
+            packet[1] = row.to_u32()
+            packet[2] = times[4*i+3].to_u32()
+            if Platform.write(packet) == 0 || Platform.write(view) == 0 { return 1 }
+            continue
+        }
+        if args[4] == "inject" && i == 1 { view[row*w+start] = view[row*w+start] ^ 1 }
+        for line in 0..h {
+            let a = line*w
+            let b = row*w
+            if !std.slice.eq(full[a..a+w-start],view[b+start..b+w]) ||
+               !std.slice.eq(full[a+w-start..a+w],view[b..b+start]) {
+                std.sys.Stdio.eprintln("mismatch $i $line")
+                return 1
+            }
+            row += 1
+            if row == h { row = 0 }
+        }
+        if !bench && Platform.write(full) == 0 { return 1 }
+    }
+    for i in 0..n {
+        std.sys.Stdio.eprintln("view ${times[4*i]} ${times[4*i+1]} ${times[4*i+2]} ${times[4*i+3]}")
+    }
+    0
+}

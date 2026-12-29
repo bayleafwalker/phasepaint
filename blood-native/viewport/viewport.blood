@@ -1,0 +1,93 @@
+// Fixed-size circular viewport in world coordinates. Seven state words:
+// left, top, anchor X, anchor Y, width, height, valid. A full update
+// resets the anchor, so a dense frame is a single ordinary linear crop.
+priv fn view_full(mut dst: [u32], pixels: [u32], x: u64, y: u64, w: u64, h: u64) {
+    for row in 0..h {
+        let start = (y+row)*WIDTH+x
+        let out = row*w
+        for i in 0..w { dst[out+i] = pixels[start+i] }
+    }
+}
+
+// One world rectangle may cross both circular seams. Physical rows are
+// contiguous except at the horizontal seam, independent of camera delta.
+priv fn view_rect(mut dst: [u32], pixels: [u32], state: [u64], x: u64, y: u64, right: u64, bottom: u64) -> u64 {
+    if right <= x || bottom <= y { return 0 }
+    let w = state[4]
+    let h = state[5]
+    let col = (x+w-state[2])%w
+    let row = (y+h-state[3])%h
+    let size = right-x
+    let first = std.num.min(size,w-col)
+    for line in y..bottom {
+        let start = line*WIDTH+x
+        let out = row*w
+        for i in 0..first { dst[out+col+i] = pixels[start+i] }
+        for i in first..size { dst[out+(i-first)] = pixels[start+i] }
+        row += 1
+        if row == h { row = 0 }
+    }
+    size*(bottom-y)
+}
+
+// Inputs come from draw_from's final plate and damage relative to the
+// last displayed frame. Reset state[6] on a scene or surface change.
+// Returns copied pixels, including zero on a hold. SIZE+1 means invalid.
+priv fn view_update(mut dst: [u32], pixels: [u32], damage: [u64], mut state: [u64], x: u64, y: u64, w: u64, h: u64) -> u64 {
+    if w == 0 || w > WIDTH || h == 0 || h > HEIGHT || x > WIDTH-w || y > HEIGHT-h ||
+        dst.len() < w*h || pixels.len() < SIZE || damage.len() < BANDS || state.len() < 7 { return SIZE+1 }
+    let dense = state[6] == 0 || state[4] != w || state[5] != h
+    let left = std.num.max(x,state[0])
+    let top = std.num.max(y,state[1])
+    let right = std.num.min(x+w,state[0]+w)
+    let bottom = std.num.min(y+h,state[1]+h)
+    if left >= right || top >= bottom || (right-left)*(bottom-top)*2 <= w*h { dense = true }
+    let bits = if dense { 0u64 } else { columns(left,right) }
+    if !dense {
+        // Count only bands that actually intersect this crop. Dense rows
+        // short-circuit rather than visiting each cell of a full mask.
+        let budget = (right-left)*(bottom-top)*2-w*h
+        let changed: u64 = 0
+        for band in (top/24)..((bottom+23)/24) {
+            let mask = damage[band] & bits
+            if mask == 0 { continue }
+            let rows = std.num.min(bottom,band*24+24)-std.num.max(top,band*24)
+            if mask == bits { changed += (right-left)*rows }
+            else {
+                while mask != 0 { changed += 32*rows; mask = mask & (mask-1) }
+            }
+            if changed*2 >= budget { dense = true; break }
+        }
+    }
+    state[0] = x
+    state[1] = y
+    if dense {
+        view_full(mut dst,pixels,x,y,w,h)
+        state[2] = x%w
+        state[3] = y%h
+        state[4] = w
+        state[5] = h
+        state[6] = 1
+        return w*h
+    }
+    // Newly exposed sides exclude the top and bottom strips. Only the
+    // intersection can need tile repairs. No pixel is written twice.
+    let copied = view_rect(mut dst,pixels,state,x,y,x+w,top)
+    copied += view_rect(mut dst,pixels,state,x,bottom,x+w,y+h)
+    copied += view_rect(mut dst,pixels,state,x,top,left,bottom)
+    copied += view_rect(mut dst,pixels,state,right,top,x+w,bottom)
+    for band in (top/24)..((bottom+23)/24) {
+        let mask = damage[band] & bits
+        if mask == 0 { continue }
+        let start = std.num.max(top,band*24)
+        let end = std.num.min(bottom,band*24+24)
+        let col = left/32
+        while col*32 < right {
+            if ((mask >> col) & 1) == 0 { col += 1; continue }
+            let begin = std.num.max(left,col*32)
+            while ((mask >> col) & 1) != 0 { col += 1 }
+            copied += view_rect(mut dst,pixels,state,begin,start,std.num.min(right,col*32),end)
+        }
+    }
+    copied
+}
