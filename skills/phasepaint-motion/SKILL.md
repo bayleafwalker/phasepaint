@@ -73,15 +73,16 @@ substitute for the other.
 
 ### Review colour and value together
 
-A phase offset moves through the supplied palette; it does not make the moving
-band brighter. Before using it for travelling light, identify which entries are
-shadow, body colour and highlight, then inspect an ordered palette strip and a
-short frame strip at the painted scale. Follow one crest across adjacent ticks
-and the wrap. Confirm it stays in the intended light family and does not dip
-through a shadow entry or flash when the phase rolls over. If the material needs
-a moving highlight, author a palette row whose value order supports that motion
-or split the highlight into its own controlled band. Keep the underlying
-material value as a protected reference.
+A phase offset selects different entries from the supplied palette; it does not
+independently adjust their brightness. If the ramp changes in luminance, the
+moving band changes in luminance too. Before using it for travelling light,
+identify which entries are shadow, body colour and highlight, then inspect an
+ordered palette strip and a short frame strip at the painted scale. Follow one
+crest across adjacent ticks and the wrap. Confirm it stays in the intended light
+family and does not dip through a shadow entry or flash when the phase rolls
+over. If the material needs a moving highlight, author a palette row whose value
+order supports that motion or split the highlight into its own controlled band.
+Keep the underlying material value as a protected reference.
 
 For reflected light, choose reflection colours against the actual water or
 ground colours. A dedicated, hand-authored reflection ramp usually keeps the
