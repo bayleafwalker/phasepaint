@@ -148,3 +148,13 @@ For three alternating headless runs on the same host, the median of per-loop med
 With a selected PP_PACK_DIR, `phasepaint --check demo TICK` checks one positive absolute transition. It draws its predecessor, applies sequential updates, checks tile coverage and compares with a fresh draw. The [offline solver](../experiments/directions/) finds a worst-case witness for the long-form fixture.
 
 QFP2 transport kind 6 has decoded length N > 384 words and two little-endian u32 arguments. They are a source word address in the decoded prefix and a rotation R in 0..383. The entire N-word source must precede the destination. Copy its first N−384 words unchanged, then read the last 384 in order starting at R with wrap. The normal Blood validator checks the expanded data. This transport reuses ramp bytes on disk and retains separate expanded tracks in memory.
+
+## Scrub and vary a local painting
+
+Use `PP_PACK_DIR` with a local `demo.qfp.gz`. The [LFD1 transport](transport/) expands into the original LFB1 before indexing. Both representations support identical samples.
+
+* `--sample-stream demo COUNT X Y WIDTH HEIGHT` reads absolute sample numbers and returns the selected rectangle for each. QFP1 and QFP2 use display coordinates. LFB uses the authored extent.
+* `--flow demo SEED STRENGTH [DAY_SECONDS]` plays an event-free LFB painting under the [River hours](../studio/current/) driver. Seed is 0–4294967295, strength is 0–100 and day length is 60–86400 seconds. Omit day length or pass zero to keep captured light.
+* `--flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS]` takes absolute **milliseconds** and returns the whole authored extent at each time.
+
+For either stream, send exactly COUNT little-endian unsigned 64-bit integers followed by EOF. Use 1–65,536 values below 2^53. The player validates the entire schedule before writing headerless RGBA8 frames in request order. Repeats and backwards jumps are valid. These queries do not deliver events. Run `python3 blood-native/samples.py "$PLAYER"` for independent seeks and malformed schedules.

@@ -2,6 +2,7 @@ namespace phasepaint
 
 extern service Platform {
     fn record(data: [u32], name: u64, sample: u64) -> u32 = "pp_record";
+    fn identify(data: [u32]) -> u32 = "pp_identify";
     fn logging() -> u32 = "pp_logging";
     fn input(mut bytes: [u8]) -> u64 = "pp_input";
     fn pack(words: [u32], count: u64) -> u32 = "pp_pack";
@@ -314,7 +315,7 @@ priv fn draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64]
 // Retained pixels and source must come from the same previous presentation.
 priv fn draw_from(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool, previous: u64) {
     if data[0] == LFB {
-        life_draw(mut source, mut pixels, data, mut table, time, sequential)
+        life_draw(mut source, mut pixels, data, mut table, time, sequential, data[0..0],false)
         return
     }
     let tick = time % PERIOD
@@ -339,7 +340,7 @@ priv fn draw_from(mut source: [u32], mut pixels: [u32], data: [u32], mut table: 
         let steps = ramps + words * banks
         let duration = table[CLOCKS+track]
         let phase = data[steps+track_pose(table,track,time,duration)]
-        let prior = if time == 0 { duration-1 } else { previous }
+        let prior = if time == 0 && !sequential { duration-1 } else { previous }
         let changed = phase != data[steps+track_pose(table,track,prior,duration)]
         if changed {
             for row in 0..BANDS {
@@ -390,11 +391,16 @@ priv fn draw_from(mut source: [u32], mut pixels: [u32], data: [u32], mut table: 
 
 priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -> bool needs { Platform, std.sys.Stdio } {
     let n = Platform.load(scene, mut data)
+    if n >= 8 && data[0] == 0x3144464c && !life_expand(mut data,n) {
+        std.sys.Stdio.eprintln("Invalid span transport")
+        return false
+    }
     if n >= 8 && data[0] == LFB {
         if !life_index(data, n, mut table) {
             std.sys.Stdio.eprintln("Invalid Lifeblood program")
             return false
         }
+        if Platform.logging() != 0 && Platform.identify(data[0..n]) == 0 { return false }
         Platform.view(data[1],data[2])
         return Platform.set_scene(scene) != 0
     }
@@ -566,9 +572,67 @@ priv fn life_wait(data: [u32], table: [u64], time: u64, logging: bool) -> u64 {
     delay
 }
 
-priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64], start: u32, limit: u64, requested: u64) -> u8 needs { Platform, std.sys.Stdio } {
+// Each layer belongs to one named stream. Derive the exact phase from
+// absolute time, then solve for the next possibly visible change. The
+// search interval is bounded by the maximum slip, even after long holds.
+priv fn flow_inputs(data: [u32], table: [u64], mut inputs: [u32], ms: u64, seed: u64, strength: u64, schedule: bool) -> u64 {
+    let hz = data[3].to_u64()
+    for clock in 0..data[4].to_u64() {
+        let t = flow_tick(ms,clock,seed,strength,hz)
+        let (n,d) = life_turn(data,clock,t,data[0..0])
+        inputs[2*clock] = n.to_u32()
+        inputs[2*clock+1] = d.to_u32()
+    }
+    if !schedule { return 0 }
+    let next: u64 = 0
+    for layer in 0..data[5].to_u64() {
+        let at = table[layer]
+        let poses = data[at+2].to_u64()
+        if poses == 1 { continue }
+        let clock = data[at+1].to_u64()
+        let n = inputs[2*clock].to_u64()
+        let d = inputs[2*clock+1].to_u64()
+        let slot = life_slot(n,d,poses)
+        let gap = edge_wait(n,d,data[9+3*clock].to_u64(),(slot*d+poses-1)/poses,((slot+1)*d+poses-1)/poses)
+        if gap == 0 { continue }
+        let target = flow_tick(ms,clock,seed,strength,hz)+gap
+        let hi = (target*1000+hz-1)/hz
+        let lo = if hi > 1500 { std.num.max(ms+1,hi-1500) } else { ms+1 }
+        if next != 0 && lo >= next { continue }
+        while lo < hi {
+            let mid = lo+(hi-lo)/2
+            if flow_tick(mid,clock,seed,strength,hz) >= target { hi = mid }
+            else { lo = mid+1 }
+        }
+        if next == 0 || hi < next { next = hi }
+    }
+    if next == 0 { 0 } else { next-ms }
+}
+
+// Keep original inks once in the unused QFP metadata area. Always grade
+// from that palette, never from a previous key or a previously seen frame.
+priv fn flow_light(mut data: [u32], mut table: [u64], ms: u64, day: u64) -> bool {
+    if day == 0 { return false }
+    let slot = (ms%day)*1024/day
+    if table[256] == slot+1 { return false }
+    let changed = false
+    for i in 0..(data[5].to_u64()+1) {
+        let at = if i == 0 { 7u64 } else { table[i-1] }
+        if table[256] == 0 { table[257+i] = data[at].to_u64() }
+        let ink = flow_ink(table[257+i].to_u32(),slot)
+        if ink != data[at] { changed = true }
+        data[at] = ink
+    }
+    table[256] = slot+1
+    changed
+}
+
+priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64], start: u32, limit: u64, requested: u64, seed: u64, strength: u64, day: u64) -> u8 needs { Platform, std.sys.Stdio } {
     if Platform.open_window() == 0 { return 1 }
     defer Platform.close_window()
+    let flowing = strength <= 100
+    let vector = Vec.filled<u32>(128,0)
+    let delay: u64 = 0
     let scene = start
     let tick: u64 = 0
     let logging = Platform.logging() != 0
@@ -597,7 +661,11 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             full = true
             anchored = false
         }
-        hz = if requested != 0 { requested } else if table[RATE] != 0 { table[RATE] } else { 12 }
+        if flowing && (data[0] != LFB || data[6] != 0) {
+            std.sys.Stdio.eprintln("Current playback requires an ambient LFB1 program without events")
+            return 2
+        }
+        hz = if flowing { 1000 } else if requested != 0 { requested } else if table[RATE] != 0 { table[RATE] } else { 12 }
         let visible = Platform.visible() != 0
         let now = Platform.now()
         let scaled: u64 = 0
@@ -636,7 +704,18 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
                 else if tick > prior+1 { skipped += tick-prior-1 }
             }
             if previous != tick || full {
-                draw_from(mut source, mut pixels, data, mut table, tick, !full, previous)
+                if flowing {
+                    delay = flow_inputs(data,table,mut vector,tick,seed,strength,true)
+                    let relit = flow_light(mut data,mut table,tick,day)
+                    if day != 0 {
+                        let pos = tick%day
+                        let until = ((pos*1024/day+1)*day+1023)/1024-pos
+                        if delay == 0 || until < delay { delay = until }
+                    }
+                    life_draw(mut source,mut pixels,data,mut table,tick,!full,vector,relit)
+                } else {
+                    draw_from(mut source, mut pixels, data, mut table, tick, !full, previous)
+                }
                 if logging && data[0] == LFB && data[6] != 0 && (full || (wake != 0 && tick >= wake)) {
                     let first = if full { tick } else { wake }
                     for sample in first..tick+1 {
@@ -650,13 +729,13 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
                 full = false
             }
             for row in 0..BANDS { damage[row] = table[ACTIVE+row] }
-            let target: u64 = if paused { 0 } else { hz }
+            let target: u64 = if paused { 0 } else if flowing { data[3].to_u64() } else { hz }
             let start: u64 = if stats { now } else { 0 }
             if Platform.present(pixels, damage, start, tick, target, prior) == 0 { return 1 }
             shown += 1
             if shown == 1 { began = Platform.now() }
             if shown == limit { break }
-            let gap = if data[0] == LFB && limit == 0 && !stats {
+            let gap = if flowing { delay } else if data[0] == LFB && limit == 0 && !stats {
                 life_wait(data,table,tick,logging)
             } else { 1u64 }
             wake = if gap == 0 { 0 } else { tick+gap }
@@ -684,7 +763,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             stats = !stats
             dirty = true
         }
-        if event == 9 || event == 10 {
+        if !flowing && (event == 9 || event == 10) {
             let count = Platform.pack_count().to_u64()
             if count > 1 {
                 let target = if event == 9 { (scene.to_u64()+count-1)%count } else { (scene.to_u64()+1)%count }
@@ -718,7 +797,7 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
@@ -735,13 +814,13 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let source = Vec.filled<u32>(SIZE, 0)
     let pixels = Vec.filled<u32>(SIZE, 0)
     let table = Vec.filled<u64>(TABLE, 0)
-    if args.len() == 0 { return play(mut source, mut pixels, mut data, mut table, 0, 0, 0) }
+    if args.len() == 0 { return play(mut source, mut pixels, mut data, mut table, 0, 0, 0, 0, 101, 0) }
     if args.len() == 1 {
         if args[0] == "--check" { return check(mut source, mut pixels, mut data, mut table) }
         if args[0] == "--help" { let _ = usage(); return 0 }
         let id = scene_number(args[0])
         if id >= Platform.pack_count() { return usage() }
-        return play(mut source, mut pixels, mut data, mut table, id, 0, 0)
+        return play(mut source, mut pixels, mut data, mut table, id, 0, 0, 0, 101, 0)
     }
     if args.len() == 3 && args[0] == "--switch-check" {
         let first = std.num.parse_u64(args[1]) ?? 18446744073709551615
@@ -752,19 +831,28 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if args.len() == 2 && args[0] == "--hz" {
         let hz = std.num.parse_u64(args[1]) ?? 0
         if hz == 0 || hz > 1000 { return usage() }
-        return play(mut source, mut pixels, mut data, mut table, 0, 0, hz)
+        return play(mut source, mut pixels, mut data, mut table, 0, 0, hz, 0, 101, 0)
     }
     if args.len() == 2 && args[0] == "--frames" {
         let n = std.num.parse_u64(args[1]) ?? 0
         if n == 0 || n > 1000000 { return usage() }
-        return play(mut source, mut pixels, mut data, mut table, 0, n, 0)
+        return play(mut source, mut pixels, mut data, mut table, 0, n, 0, 0, 101, 0)
+    }
+    if (args.len() == 4 || args.len() == 5) && args[0] == "--flow" {
+        let scene = scene_number(args[1])
+        let seed = std.num.parse_u64(args[2]) ?? 4294967296
+        let strength = std.num.parse_u64(args[3]) ?? 101
+        let day = if args.len() == 5 { std.num.parse_u64(args[4]) ?? 86401 } else { 0u64 }
+        if day > 86400 || (day != 0 && day < 60) { return usage() }
+        if scene >= Platform.pack_count() || seed > 4294967295 || strength > 100 { return usage() }
+        return play(mut source,mut pixels,mut data,mut table,scene,0,0,seed,strength,day*1000)
     }
     if args.len() == 4 && args[0] == "--stress" {
         let scene = scene_number(args[1])
         let hz = std.num.parse_u64(args[2]) ?? 0
         let n = std.num.parse_u64(args[3]) ?? 0
         if scene >= Platform.pack_count() || hz == 0 || hz > 1000 || n < 2 || n > 1000000 { return usage() }
-        return play(mut source, mut pixels, mut data, mut table, scene, n, hz)
+        return play(mut source, mut pixels, mut data, mut table, scene, n, hz, 0, 101, 0)
     }
     let id = scene_number(args[1])
     if id >= Platform.pack_count() { return usage() }
@@ -830,6 +918,53 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
                 std.sys.Stdio.eprintln("Event journal write failed. Check PP_EVENT_LOG.")
                 return 1
             }
+        }
+        return 0
+    }
+    let flowing = (args.len() == 5 || args.len() == 6) && args[0] == "--flow-stream"
+    if flowing || (args.len() == 7 && args[0] == "--sample-stream") {
+        let count = std.num.parse_u64(args[2]) ?? 0
+        let right = if data[0] == LFB { data[1].to_u64() } else { WIDTH }
+        let bottom = if data[0] == LFB { data[2].to_u64() } else { HEIGHT }
+        let seed = std.num.parse_u64(args[3]) ?? 4294967296
+        let strength = std.num.parse_u64(args[4]) ?? 101
+        let day = if flowing && args.len() == 6 { std.num.parse_u64(args[5]) ?? 86401 } else { 0u64 }
+        if day > 86400 || (day != 0 && day < 60) { return usage() }
+        if flowing && (data[0] != LFB || data[6] != 0 || seed > 4294967295 || strength > 100) { return usage() }
+        let x = if flowing { 0u64 } else { std.num.parse_u64(args[3]) ?? WIDTH }
+        let y = if flowing { 0u64 } else { std.num.parse_u64(args[4]) ?? HEIGHT }
+        let w = if flowing { right } else { std.num.parse_u64(args[5]) ?? 0 }
+        let h = if flowing { bottom } else { std.num.parse_u64(args[6]) ?? 0 }
+        let vector = Vec.filled<u32>(128,0)
+        if count == 0 || count > 65536 || x >= right || y >= bottom ||
+           w == 0 || h == 0 || w > right-x || h > bottom-y { return usage() }
+        // Validate the entire schedule before emitting any pixels. Input
+        // is little-endian pairs of low and high words, in request order.
+        let schedule = Vec.filled<u32>(count*2,0)
+        if Platform.read(mut schedule) == 0 || Platform.eof() == 0 {
+            std.sys.Stdio.eprintln("Expected exactly $count little-endian sample numbers")
+            return 2
+        }
+        for i in 0..count {
+            if schedule[2*i+1] >= 2097152 {
+                std.sys.Stdio.eprintln("Sample $i exceeds 53 bits")
+                return 2
+            }
+        }
+        let previous: u64 = 0
+        for i in 0..count {
+            let time = (schedule[2*i+1].to_u64() << 32) | schedule[2*i].to_u64()
+            if i == 0 || time != previous {
+                if flowing {
+                    let _ = flow_inputs(data,table,mut vector,time,seed,strength,false)
+                    let relit = flow_light(mut data,mut table,time,day*1000)
+                    life_draw(mut source,mut pixels,data,mut table,time,i != 0,vector,relit)
+                } else {
+                    draw_from(mut source,mut pixels,data,mut table,time,i != 0,previous)
+                }
+                previous = time
+            }
+            if Platform.crop(pixels[y*WIDTH+x..SIZE],w.to_u32(),h.to_u32()) == 0 { return 1 }
         }
         return 0
     }

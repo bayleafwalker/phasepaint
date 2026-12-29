@@ -1,0 +1,56 @@
+// LFD1 preserves every word offset. Each pose has a suffix of positive
+// base-128 gap, length pairs. Expand toward unread bytes, never over them.
+priv fn span_number(data: [u32], pos: u64, limit: u64) -> (u64,u64) {
+    let v: u64 = 0
+    for i in 0..3 {
+        let p = pos+i
+        if p >= limit { return (0,pos) }
+        let b = (data[p/4].to_u64() >> (8*(p%4))) & 255
+        v = v | ((b & 127) << (7*i))
+        if b < 128 {
+            if b == 0 { return (0,pos) }
+            return (v,p+1)
+        }
+    }
+    (0,pos)
+}
+
+priv fn life_expand(mut data: [u32], n: u64) -> bool {
+    if n < 8 || n > data.len() || n > 8388608 || data[0] != 0x3144464c { return false }
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    if w == 0 || w > WIDTH || h == 0 || h > HEIGHT ||
+       data[4] > 64 || data[5] == 0 || data[5] > 64 || data[6] > 64 { return false }
+    let at = 8+3*data[4].to_u64()+EVENT_WORDS*data[6].to_u64()
+    for _ in 0..data[5].to_u64() {
+        if at+5 > n { return false }
+        let count = data[at+2].to_u64()
+        let base = at+3
+        at = base+count+1
+        if count == 0 || count > PERIOD || at > n || data[base].to_u64() != at { return false }
+        for j in 0..count {
+            let end = data[base+j+1].to_u64()
+            if end < at || end > n || (end-at)%2 != 0 { return false }
+            let pos = 4*at
+            while pos < 4*end && ((data[pos/4].to_u64() >> (8*(pos%4))) & 255) == 0 { pos += 1 }
+            let prior: u64 = 0
+            while at < end {
+                let (delta,next) = span_number(data,pos,4*end)
+                let (len,after) = span_number(data,next,4*end)
+                if delta == 0 || len == 0 || after < 4*(at+2) { return false }
+                let left = prior+delta-1
+                prior = left+len
+                if prior > w*h || left%w+len > w { return false }
+                let a = (left/w)*WIDTH+left%w
+                data[at] = a.to_u32()
+                data[at+1] = (a+len).to_u32()
+                at += 2
+                pos = after
+            }
+            if pos != 4*end { return false }
+        }
+    }
+    if at != n { return false }
+    data[0] = LFB
+    true
+}

@@ -222,13 +222,15 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
     true
 }
 
-priv fn life_draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool) {
+priv fn life_draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool, inputs: [u32], relit: bool) {
     for i in 0..BANDS { table[ACTIVE+i] = 0 }
     if sequential {
         for i in 0..data[5].to_u64() { table[128+i] = table[64+i] }
     }
-    if !life_choose(data,mut table,time,data[0..0],sequential) { return }
-    if sequential && life_patch(mut source,mut pixels,data,mut table) { return }
+    // A changed palette invalidates every ink inside the crop. Preserve
+    // the padding around it and compare the result against the held plate.
+    if !life_choose(data,mut table,time,inputs,sequential && !relit) { return }
+    if sequential && !relit && life_patch(mut source,mut pixels,data,mut table) { return }
     let w = data[1].to_u64()
     let h = data[2].to_u64()
     if !sequential { for i in 0..SIZE { pixels[i] = data[7] } }

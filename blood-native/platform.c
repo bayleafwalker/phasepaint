@@ -183,7 +183,7 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
 static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
     uint32_t table[256], planes[8192], header[2];
     if (capacity < 2 || gzread(input, header, 8) != 8) return 0;
-    if (header[0] == 0x31504651 || header[0] == 0x3142464c) {
+    if (header[0] == 0x31504651 || header[0] == 0x3142464c || header[0] == 0x3144464c) {
         buffer[0] = header[0];
         buffer[1] = header[1];
         int bytes = gzread(input, buffer + 2, (unsigned)(4 * (capacity - 2)));
@@ -250,12 +250,15 @@ uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     int ok = words && end == -1 && status == Z_OK && gzeof(input) && !gzdirect(input);
     if (gzclose(input) != Z_OK || !ok) return 0;
     uploaded = UINT64_MAX;
-    if (pp_logging() && buffer[0] == 0x3142464c) {
-        unsigned char digest[32];
-        if (!SHA256((const unsigned char *)buffer,words*4,digest)) return 0;
-        for (int i=0;i<32;i++) snprintf(program_id+2*i,3,"%02x",(unsigned)digest[i]);
-    }
     return words;
+}
+
+// Journal identity follows the validated painting, independent of transport.
+uint32_t pp_identify(const uint32_t *buffer, size_t words) {
+    unsigned char digest[32];
+    if (!SHA256((const unsigned char *)buffer,words*4,digest)) return 0;
+    for (int i=0;i<32;i++) snprintf(program_id+2*i,3,"%02x",(unsigned)digest[i]);
+    return 1;
 }
 
 uint32_t pp_pack_count(void) { return catalogue(); }
@@ -271,7 +274,7 @@ uint32_t pp_set_scene(uint32_t scene) {
 }
 
 uint32_t pp_crop(const uint32_t *p, size_t n, uint32_t w, uint32_t h) {
-    if (w > WIDTH || h > HEIGHT || n != WIDTH*HEIGHT) return 0;
+    if (!w || !h || w > WIDTH || h > HEIGHT || n < (h-1)*WIDTH+w) return 0;
     for (uint32_t y=0;y<h;y++) if (fwrite(p+WIDTH*y,4,w,stdout)!=w) return 0;
     return fflush(stdout)==0;
 }

@@ -78,7 +78,8 @@ pub fn paint(mut pixels: [u32], layers: [u32], offsets: [u32], runs: [u32], inpu
 // The JS host keeps the verified input and its private index inaccessible
 // outside the closure. The public output view is copied out of Wasm memory.
 @export("program_index")
-pub fn program_index(data: [u32], mut table: [u64]) -> u32 {
+pub fn program_index(mut data: [u32], mut table: [u64]) -> u32 {
+    if data.len() >= 8 && data[0] == 0x3144464c && !life_expand(mut data,data.len()) { return 0 }
     if table.len() < TABLE || !life_index(data,data.len(),mut table) { return 0 }
     1
 }

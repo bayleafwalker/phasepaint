@@ -1,0 +1,65 @@
+
+// A seekable clock driver for independently looping ambient materials.
+// The first five seconds retain the original timing. Between subsequent
+// 17-second knots, cubic interpolation moves a clock by at most 1.5 s.
+// Its derivative stays in [1 - 2.25/17, 1 + 2.25/17] before rounding.
+priv fn flow_knot(index: u64, clock: u64, seed: u64) -> u64 {
+    if index == 0 { return 0 }
+    let mask: u64 = 4294967295
+    let x = ((index & mask) + (index >> 32)*65537 + seed*65521 + clock*104729) & mask
+    x = ((x ^ (x >> 16))*2246822507) & mask
+    x = ((x ^ (x >> 13))*3266489909) & mask
+    (x ^ (x >> 16)) % 1501
+}
+
+// ms <= 2^53-1, clock < 64, seed <= 2^32-1, strength <= 100, hz <= 1000.
+// One rounding after interpolation keeps each integer schedule monotone.
+priv fn flow_tick(ms: u64, clock: u64, seed: u64, strength: u64, hz: u64) -> u64 {
+    if ms <= 5000 || strength == 0 { return ms*hz/1000 }
+    let t = ms-5000
+    let segment = t/17000
+    let u = t%17000
+    let weight = u*u*(51000-2*u)
+    let scale: u64 = 4913000000000
+    let a = flow_knot(segment,clock,seed)
+    let b = flow_knot(segment+1,clock,seed)
+    let slip = ((scale-weight)*a+weight*b)*strength/(scale*100)
+    (ms+slip)*hz/1000
+}
+
+// Eight keyed grades start at solar noon. Scale and lift are in sRGB
+// code values. Identity at noon keeps the captured palette available.
+priv fn daylight_key(key: u64) -> (u64,u64) {
+    if key == 1 { return (0xe7f7ff,0x000102) }
+    if key == 2 { return (0x839be9,0x08091a) }
+    if key == 3 { return (0x826348,0x180e09) }
+    if key == 4 { return (0x705238,0x100904) }
+    if key == 5 { return (0x886553,0x1d100b) }
+    if key == 6 { return (0xa5bcfb,0x140e04) }
+    if key == 7 { return (0xf9fcff,0x010000) }
+    (0xffffff,0)
+}
+
+priv fn flow_ink(ink: u32, slot: u64) -> u32 {
+    let key = slot/128
+    let (a,b) = daylight_key(key)
+    let (c,d) = daylight_key((slot/128+1)%8)
+    let t = slot%128
+    let weight = t*t*(384-2*t)
+    let scale: u64 = 2097152
+    // Keep foam and wet highlights readable after the rocks go dark.
+    let light = ((ink.to_u64()&255)*2 + ((ink.to_u64() >> 8)&255)*5 + ((ink.to_u64() >> 16)&255))/8
+    let high = if light > 128 { (light-128)*(light-128)/256 } else { 0u64 }
+    let moon = if key == 2 { weight } else if key == 3 || key == 4 { scale }
+        else if key == 5 { scale-weight } else { 0u64 }
+    let result: u64 = 0xff000000
+    for ch in 0..3 {
+        let shift = ch*8
+        let v = (ink.to_u64() >> shift) & 255
+        let left = ((a >> shift)&255)*v+((b >> shift)&255)*255
+        let right = ((c >> shift)&255)*v+((d >> shift)&255)*255
+        let code = (left*(scale-weight)+right*weight+scale*255/2)/(scale*255)
+        result = result | (std.num.min(code+moon*high/scale,255u64) << shift)
+    }
+    result.to_u32()
+}

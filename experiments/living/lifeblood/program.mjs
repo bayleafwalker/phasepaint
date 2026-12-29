@@ -62,8 +62,16 @@ export async function openProgram(wasmBytes,decoded){
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
   const result=new BigUint64Array(e.memory.buffer,mask,1)
+  // Layer offsets are validated by the Blood index. Slot zero is the
+  // background. A palette may replace ink for one draw, including on LFD1.
+  const header=new Uint32Array(e.memory.buffer,base,words)
+  const offsets=new BigUint64Array(e.memory.buffer,table,header[5])
+  const addresses=[7,...Array.from(offsets,Number)]
+  const palette=Object.freeze(addresses.map(i=>header[i]))
+  const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
-  return Object.freeze({width,height,hz,clockCount:clocks,
+  return Object.freeze({width,height,hz,clockCount:clocks,palette,
+    copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       if(!e.program_draw(base,words,table,129,pixels,area,sample(t)))throw Error('Drawing failed')
       rgba.set(bytes)
@@ -72,11 +80,19 @@ export async function openProgram(wasmBytes,decoded){
     events(t){
       return active(e.program_events(base,words,sample(t)))
     },
-    drawPhases(ratios){
+    drawPhases(ratios,inks){
       phases.set(encode(ratios,clocks))
-      if(!e.program_draw_phases(base,words,table,129,pixels,area,inputs,phases.length))throw Error('Invalid phase vector')
-      rgba.set(bytes)
-      return rgba
+      if(inks!==undefined){
+        if(!Array.isArray(inks)||inks.length!==palette.length)throw Error('Expected one opaque ink per palette entry')
+        inks=Array.from(inks)
+        if(inks.some(c=>!Number.isInteger(c)||c<0xff000000||c>0xffffffff))throw Error('Invalid opaque ink')
+      }
+      try{
+        if(inks)apply(inks)
+        if(!e.program_draw_phases(base,words,table,129,pixels,area,inputs,phases.length))throw Error('Invalid phase vector')
+        rgba.set(bytes)
+        return rgba
+      }finally{if(inks)apply(palette)}
     },
     eventsAtPhases(ratios){
       phases.set(encode(ratios,clocks))

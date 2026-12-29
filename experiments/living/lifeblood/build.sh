@@ -31,6 +31,7 @@ priv const RATE: u64 = 128
 priv const TABLE: u64 = 129
 CONSTANTS
 sed '/^\/\/ End portable program\./,$d' ../../../blood-native/life/program.blood >> "$work/src/life.blood"
+cat ../../../blood-native/life/transport.blood >> "$work/src/life.blood"
 cat abi.blood >> "$work/src/life.blood"
 (cd "$work"; blood build life --target wasm32 --release --emit cdylib --opt z -o life.wasm)
 install -m 644 "$work/life.wasm" life.wasm
