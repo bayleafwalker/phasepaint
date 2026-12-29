@@ -120,3 +120,176 @@ pp_result spt_render(spt_track *t, const pp_request *request, const pp_target *t
     q.sample=pos.slot;
     return pp_render(t->renderer,&q,target,NULL);
 }
+
+struct spt_set {
+    uint32_t count,groups,events,limit;
+    uint32_t id[64],period[64],pages[64];
+    spt_track *tracks[64];
+    spt_event windows[64];
+    pp_scene *scene;
+    pp_renderer *renderer;
+};
+
+void spt_set_close(spt_set *s) {
+    if (!s) return;
+    pp_destroy_renderer(s->renderer);
+    pp_close(s->scene);
+    for(uint32_t i=0;i<s->count;i++) spt_close(s->tracks[i]);
+    free(s);
+}
+
+pp_result spt_set_open(const spt_input *in,uint32_t count,const uint32_t *periods,uint32_t groups,
+                       const spt_event *windows,uint32_t events,const spt_limits *policy,spt_set **out) {
+    if(!out) return PP_INVALID;
+    *out=NULL;
+    if(!in || !count || count>64 || !periods || !groups || groups>count ||
+       events>64 || (events&&!windows)) return PP_INVALID;
+    spt_limits limits=policy?*policy:spt_defaults();
+    if(!policy) limits.page_bytes=33554432;
+    if(limits.page_bytes>33554432 || limits.page_bytes<64 ||
+       limits.max_writes>64000000 || limits.max_bytes>67108864) return PP_INVALID;
+    size_t remaining=limits.max_bytes;
+    unsigned seen[64]={0};
+    for(uint32_t i=0;i<count;i++){
+        if(in[i].group>=groups) return PP_INVALID;
+        seen[in[i].group]=1;
+        if(in[i].size>remaining) return PP_LIMIT;
+        remaining-=in[i].size;
+    }
+    for(uint32_t i=0;i<groups;i++) if(!seen[i]) return PP_INVALID;
+    for(uint32_t i=0;i<events;i++){
+        spt_event e=windows[i];
+        if(e.group>=groups || e.start>=e.end || (periods[e.group]&&e.end>periods[e.group])) return PP_INVALID;
+    }
+    spt_set *s=calloc(1,sizeof *s);
+    if(!s) return PP_NOMEM;
+    s->count=count;s->groups=groups;s->events=events;s->limit=limits.page_bytes;
+    memcpy(s->period,periods,groups*sizeof *periods);
+    if(events) memcpy(s->windows,windows,events*sizeof *windows);
+    limits.page_bytes=33554432/count;
+    limits.max_writes/=count;
+    for(uint32_t i=0;i<count;i++){
+        pp_result rc=spt_open(in[i].bytes,in[i].size,&limits,&s->tracks[i]);
+        if(rc!=PP_OK){spt_set_close(s);return rc;}
+        spt_track *t=s->tracks[i];
+        s->id[i]=in[i].group;
+        uint32_t period=periods[s->id[i]];
+        spt_position pos;
+        if(memcmp(t->data+1,s->tracks[0]->data+1,16) ||
+           (period && (spt_seek(t,period-1,&pos)!=PP_OK || pos.index+1!=t->info.count))){
+            spt_set_close(s);return PP_INVALID;
+        }
+    }
+    *out=s;
+    return PP_OK;
+}
+
+static void wake(spt_observation *o,uint64_t sample,uint64_t delta,uint64_t layer,uint64_t edge) {
+    if(!delta || delta>UINT64_MAX-sample) return;
+    uint64_t when=sample+delta;
+    if(!o->next || when<o->next){o->next=when;o->layers=o->edges=0;}
+    if(when==o->next){o->layers|=layer;o->edges|=edge;}
+}
+
+static pp_result compose(spt_set *s,const uint32_t *page,size_t bytes) {
+    pp_destroy_renderer(s->renderer);s->renderer=NULL;
+    pp_close(s->scene);s->scene=NULL;
+    uint32_t *dst=malloc(bytes);
+    if(!dst) return PP_NOMEM;
+    const uint32_t *src=s->tracks[0]->data;
+    uint32_t header[]={0x3142464c,src[1],src[2],src[3],s->count,s->count,0,src[4]};
+    memcpy(dst,header,sizeof header);
+    uint32_t pos=8+3*s->count;
+    for(uint32_t i=0;i<s->count;i++){
+        const spt_track *t=s->tracks[i];
+        pos=spt_layer(t->data,t->info.storage_bytes/4,t->offsets[page[i]],t->offsets[page[i]+1],
+                      i,pos,dst,bytes/4);
+        if(!pos){free(dst);return PP_INTERNAL;}
+    }
+    pp_result rc=pos==bytes/4?pp_open((uint8_t*)dst,bytes,NULL,&s->scene):PP_INTERNAL;
+    free(dst);
+    if(rc!=PP_OK) return rc;
+    rc=pp_create_renderer(s->scene,&s->renderer);
+    if(rc==PP_OK) memcpy(s->pages,page,s->count*sizeof *page);
+    return rc;
+}
+
+pp_result spt_set_draw(spt_set *s,const pp_request *q,const pp_target *target,spt_observation *result) {
+    if(!s || !q || !target || !result || q->phase_count>s->groups || (q->phase_count&&!q->phases)) return PP_INVALID;
+    spt_observation obs={.resident_bytes=32};
+    uint64_t time[64];
+    uint32_t page[64],held[64];
+    pp_phase slots[64];
+    for(uint32_t i=0;i<s->groups;i++){
+        pp_phase phase=i<q->phase_count?q->phases[i]:(pp_phase){0,0};
+        held[i]=phase.denominator;
+        if(!spt_local(q->sample,s->period[i],phase.numerator,phase.denominator,&time[i],1))return PP_INVALID;
+    }
+    for(uint32_t i=0;i<s->events;i++){
+        spt_event e=s->windows[i];
+        uint64_t answer[2],bit=UINT64_C(1)<<i;
+        if(!spt_window(time[e.group],s->period[e.group],e.start,e.end,answer,2))return PP_INTERNAL;
+        if(answer[0])obs.events|=bit;
+        if(!held[e.group])wake(&obs,q->sample,answer[1],0,bit);
+    }
+    for(uint32_t i=0;i<s->count;i++){
+        spt_track *t=s->tracks[i];
+        uint32_t g=s->id[i];
+        spt_position pos;
+        pp_result rc=spt_seek(t,time[g],&pos);
+        if(rc!=PP_OK)return rc;
+        page[i]=pos.page;
+        uint32_t first=t->offsets[pos.page],last=t->offsets[pos.page+1];
+        slots[i]=(pp_phase){pos.slot,last-first};
+        obs.resident_bytes+=4*(7+last-first+start(t,last)-start(t,first));
+        uint64_t next=pos.next?pos.next:s->period[g];
+        if(next && !held[g] && t->info.count>1)wake(&obs,q->sample,next-time[g],UINT64_C(1)<<i,0);
+    }
+    if(obs.resident_bytes>s->limit)return PP_LIMIT;
+    if(!s->renderer || memcmp(s->pages,page,s->count*sizeof *page)){
+        pp_result rc=compose(s,page,obs.resident_bytes);
+        if(rc!=PP_OK)return rc;
+    }
+    pp_request request=*q;
+    request.phases=slots;request.phase_count=s->count;
+    pp_result rc=pp_render(s->renderer,&request,target,NULL);
+    if(rc==PP_OK)*result=obs;
+    return rc;
+}
+
+// SPG1 directories may be unaligned, including the two u64 timestamps.
+static uint32_t word(const uint8_t *p){
+    uint32_t value;
+    memcpy(&value,p,sizeof value);
+    return value;
+}
+static uint64_t stamp64(const uint8_t *p){
+    uint64_t value;
+    memcpy(&value,p,sizeof value);
+    return value;
+}
+pp_result spt_group_open(const uint8_t *data,size_t size,const spt_limits *policy,spt_set **out){
+    if(!out) return PP_INVALID;
+    *out=NULL;
+    if(!data || size<16 || size%4)return PP_INVALID;
+    if(size>67108864 || (policy && size>policy->max_bytes))return PP_LIMIT;
+    if(memcmp(data,"SPG1",4))return PP_UNSUPPORTED;
+    uint32_t n=word(data+4),g=word(data+8),e=word(data+12);
+    if(!n || n>64 || !g || g>n || e>64)return PP_INVALID;
+    size_t at=16+4*g+20*e+8*n;
+    if(at>size)return PP_INVALID;
+    const uint8_t *p=data+16;
+    uint32_t periods[64];
+    spt_event events[64];
+    spt_input inputs[64];
+    for(uint32_t i=0;i<g;i++,p+=4)periods[i]=word(p);
+    for(uint32_t i=0;i<e;i++,p+=20)events[i]=(spt_event){word(p),stamp64(p+4),stamp64(p+12)};
+    for(uint32_t i=0;i<n;i++,p+=8){
+        uint32_t end=word(p+4);
+        if(end<=at || end>size || end%4)return PP_INVALID;
+        inputs[i]=(spt_input){data+at,end-at,word(p)};
+        at=end;
+    }
+    if(at!=size)return PP_INVALID;
+    return spt_set_open(inputs,n,periods,g,events,e,policy,out);
+}

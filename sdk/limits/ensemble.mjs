@@ -1,10 +1,13 @@
 // Merge the active SPT1 pages into a single ordered Blood program. The
 // selected address on each track is a phase, so seek order is immaterial.
+import {timeline} from './timeline.mjs'
 import {openTrack} from './schedule.mjs'
 import {open} from '../core.mjs'
 const MiB=1024**2
 function check(value,message){if(!value)throw RangeError(message)}
-export function ensemble(inputs,{maxBytes=64*MiB,maxWrites=64000000,pageKeys=4096}={}){
+export function ensemble(inputs,options={}){
+  const {maxBytes=64*MiB,maxWrites=64000000,pageKeys=4096,maxResidentBytes=32*MiB}=options
+  check(Number.isSafeInteger(maxResidentBytes)&&maxResidentBytes>0&&maxResidentBytes<=32*MiB,'resident limit')
   check(Array.isArray(inputs)&&inputs.length>0&&inputs.length<=64,'layer count')
   check(Number.isSafeInteger(maxBytes)&&maxBytes>0&&maxBytes<=64*MiB,'storage')
   check(Number.isSafeInteger(maxWrites)&&maxWrites>0&&maxWrites<=64000000,'work')
@@ -23,6 +26,8 @@ export function ensemble(inputs,{maxBytes=64*MiB,maxWrites=64000000,pageKeys=409
     check(t.info.width===width&&t.info.height===height&&t.info.hz===hz&&
       new DataView(b.buffer,b.byteOffset).getUint32(16,true)===background,'inconsistent track')
   }
+  const resolve=timeline(tracks,options)
+  let resident=0
   function compile(pages){
     const src=pages.map((page,i)=>tracks[i].program(page))
     // Each input page has an 8-word header, one clock and one layer.
@@ -44,40 +49,46 @@ export function ensemble(inputs,{maxBytes=64*MiB,maxWrites=64000000,pageKeys=409
   }
   function renderer(life){
     let current=[],lengths=[],active=null,closed=false,busy=false
+    let held=0
+    function release(){
+      active?.close();active=null;current=[]
+      resident-=held;held=0
+    }
     return {
-      async draw(sample,target){
+      async draw(sample,target,phases=[]){
         if(closed||busy)throw Error(closed?'closed':'busy')
         busy=true
         try{
-          const slots=tracks.map(t=>t.locate(sample))
+          const {slots}=resolve(sample,phases)
           if(slots.some((s,i)=>s.page!==current[i])){
             const pages=slots.map(s=>s.page)
-            const program=compile(pages)
-            active?.close();active=null;current=[]
-            const scene=await open(program,{life})
-            try{active=await scene.createRenderer()}finally{scene.close()}
-            if(closed){active.close();active=null;throw Error('closed')}
+            const bytes=pages.reduce((v,p,i)=>v+tracks[i].pageSize(p)-32,32)
+            check(resident-held+bytes<=maxResidentBytes,'resident page budget')
+            release()
+            held=bytes;resident+=bytes
+            let program
+            try{
+              program=compile(pages)
+              const scene=await open(program,{life})
+              try{active=await scene.createRenderer()}finally{scene.close()}
+              if(closed)throw Error('closed')
+            }catch(e){release();throw e}
             lengths=pages.map((_,i)=>new DataView(program.buffer).getUint32(32+12*i,true))
             current=pages
           }
           // Page clocks map a slot to its exact held pose.
-          const phases={}
+          const local={}
           for(const [i,s] of slots.entries()){
             const n=lengths[i]
-            phases['clock-'+i]=[s.slot,n]
+            local['clock-'+i]=[s.slot,n]
           }
-          return active.draw({phases},target)
+          return active.draw({phases:local},target)
         }finally{busy=false}
       },
-      close(){closed=true;active?.close();active=null}
+      close(){closed=true;if(!busy)release()}
     }
   }
-  return Object.freeze({renderer,nextChange(t){
-    let earliest=null
-    for(const track of tracks){
-      const edge=track.nextChange(t)
-      if(edge!==null&&(earliest===null||edge<earliest))earliest=edge
-    }
-    return earliest
-  }})
+  return Object.freeze({renderer,inspect:resolve,get residentBytes(){return resident},
+    nextChange(t,phases){return resolve(t,phases).next}
+  })
 }

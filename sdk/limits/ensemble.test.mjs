@@ -40,3 +40,89 @@ test('a short final page uses its actual pose count',async()=>{
   assert.equal((await r.draw(4))[0],9)
   r.close()
 })
+
+const trio=[
+  run(1,[[0,[0,3]],[2,[0,1]],[4,[2,3]]]),
+  run(2,[[0,[]],[2,[1,3]],[4,[]]]),
+  run(3,[[0,[1,2]],[3,[]],[5,[0,1]]])
+]
+const options={groups:[0,0,1],periods:[6,7],pageKeys:2,
+  events:[{group:0,start:2,end:4},{group:1,start:0,end:3},{group:1,start:0,end:7}]}
+test('scene reservations cover pending opens, failed replacement, close and retries',async()=>{
+  const scene=ensemble(trio,{...options,maxResidentBytes:264})
+  const a=scene.renderer(life),b=scene.renderer(life)
+  const pending=a.draw(0)
+  assert.equal(scene.residentBytes,172)
+  await assert.rejects(b.draw(0),/resident/)
+  await pending
+  await a.draw(5)
+  assert.equal(scene.residentBytes,144)
+  await assert.rejects(b.draw(5),/resident/)
+  a.close()
+  assert.equal(scene.residentBytes,0)
+  const loading=b.draw(5)
+  b.close()
+  await assert.rejects(loading,/closed/)
+  assert.equal(scene.residentBytes,0)
+  await assert.rejects(scene.renderer(new Uint8Array(1)).draw(0))
+  assert.equal(scene.residentBytes,0)
+  const tight=ensemble(trio,{...options,maxResidentBytes:171})
+  const r=tight.renderer(life)
+  await r.draw(5)
+  await assert.rejects(r.draw(0),/resident/)
+  assert.equal(tight.residentBytes,144)
+  await r.draw(5)
+  r.close()
+})
+test('unreachable keys, invalid intervals and partial clocks',()=>{
+  for(const opt of [{groups:[0,0,3]},{periods:[4,7]},{events:[{group:0,start:4,end:7}]},
+    {events:[{group:0,start:1,end:1}]},{periods:[0,2**32]},{maxResidentBytes:2**26}]){
+    assert.throws(()=>ensemble(trio,{...options,...opt}))
+  }
+  const s=ensemble(trio,options)
+  for(const p of [[[1,1]],[[0,0]],[[-1,3]],[[1,2**32]],[null,null,null]])assert.throws(()=>s.inspect(0,p))
+  assert.throws(()=>ensemble(trio).inspect(0,[[1,2]]))
+  const max=2n**64n-1n
+  const t=ensemble([run(4,[[0,[]],[max,[0,1]]])],{events:[{group:0,start:0,end:max}]})
+  assert.equal(t.nextChange(0),max)
+  assert.equal(t.inspect(0).edges,1n)
+  assert.equal(t.inspect(max).bits,0n)
+  assert.equal(t.nextChange(max),null)
+})
+test('all group positions, exact overrides, event edges and pixels against fresh native and Wasm draws',async()=>{
+  const {spawnSync}=await import('node:child_process')
+  const {fileURLToPath}=await import('node:url')
+  const proc=spawnSync(fileURLToPath(new URL('./out/ensemble-check',import.meta.url)),[],{encoding:'utf8'})
+  assert.equal(proc.status,0,proc.stderr)
+  const lines=proc.stdout.trim().split('\n')
+  const s=ensemble(trio,{...options,maxResidentBytes:172})
+  const max=2n**64n-1n
+  for(const phases of [[],[[1,3]],[[1,3],[4294967294,4294967295]]]){
+    function model(t){
+      const a=phases.length?2:Number(t%6n),b=phases.length===2?6:Number(t%7n)
+      const pixels=a<2?[1,1,1]:a<4?[1,2,2]:[0,0,1]
+      if(b<3)pixels[1]=3
+      if(b>=5)pixels[0]=3
+      return {pixels,first:Math.floor(a/2),last:b<3?0:b<5?1:2,bits:4+(a>=2&&a<4?1:0)+(b<3?2:0)}
+    }
+    for(let i=42;i>=0;i--){
+      const t=i===42?max:BigInt(i*13%42)
+      const expected=model(t)
+      let next=null,layers=0,edges=0
+      for(let j=t+1n;j<=max&&j<=t+42n;j++){
+        const future=model(j)
+        layers=(future.first!==expected.first?3:0)|(future.last!==expected.last?4:0)
+        edges=expected.bits^future.bits
+        if(layers||edges){next=j;break}
+      }
+      const obs=s.inspect(t,phases)
+      assert.deepEqual([obs.bits,obs.next,obs.layers,obs.edges],[BigInt(expected.bits),next,BigInt(layers),BigInt(edges)])
+      const r=s.renderer(life)
+      const pixels=[...await r.draw(t,undefined,phases)].filter((_,j)=>!(j%4))
+      assert.deepEqual(pixels,expected.pixels)
+      assert.equal(lines.shift(),[obs.bits,next??0,layers,edges,s.residentBytes,...pixels].join(' '))
+      r.close()
+    }
+  }
+  assert.equal(lines.length,0)
+})

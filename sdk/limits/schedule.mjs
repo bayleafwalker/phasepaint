@@ -110,6 +110,11 @@ function index(bytes,limits){
     const page=floorIndex(pageCount,i=>pages[i],index)
     return {index,page,slot:index-pages[page]}
   }
+  function pageSize(page){
+    integer(page,0,pageCount-1,'page')
+    const first=pages[page],last=pages[page+1]
+    return (15+last-first+end(last-1)-end(first-1))*4
+  }
   function program(page){
     integer(page,0,pageCount-1,'page')
     const first=pages[page],last=pages[page+1],n=last-first
@@ -144,7 +149,7 @@ function index(bytes,limits){
   }
   const info=Object.freeze({width,height,hz,count,pages:pageCount,largestPageBytes:largest,
     busiestPageWrites:busiest,storageBytes:bytes.length,indexBytes:pages.byteLength})
-  return Object.freeze({info,locate,program,renderer,nextChange(t){
+  return Object.freeze({info,locate,pageSize,program,renderer,nextChange(t){
     const i=locate(t).index+1
     return i<count?stamp(i):null
   }})

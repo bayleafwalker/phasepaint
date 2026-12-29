@@ -12,8 +12,12 @@ cc=${CC:-clang}
 "$cc" -nostdlib -r -o out/combined.o out/schedule.o out/libsparse.a
 objcopy --keep-global-symbol=spt_defaults --keep-global-symbol=spt_open --keep-global-symbol=spt_describe \
     --keep-global-symbol=spt_seek --keep-global-symbol=spt_render --keep-global-symbol=spt_close \
+    --keep-global-symbol=spt_group_open --keep-global-symbol=spt_set_open --keep-global-symbol=spt_set_draw --keep-global-symbol=spt_set_close \
     out/combined.o out/spt.o
 ar rcs out/libspt.a out/spt.o
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native sample.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/sample
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native check.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/check
 out/check
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native ensemble-check.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/ensemble-check
+out/ensemble-check > /dev/null
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -I../native group-sample.c out/libspt.a -L../native/out -lphasepaint -Wl,-rpath,'$ORIGIN/../../native/out' -pthread -o out/group-sample

@@ -11,6 +11,8 @@ sdk/native/build.sh
 sdk/limits/build.sh
 node sdk/limits/schedule.test.mjs
 node sdk/limits/native.test.mjs
+node sdk/limits/ensemble.test.mjs
+node sdk/limits/group.test.mjs
 node sdk/limits/stress.mjs
 ```
 
@@ -80,4 +82,25 @@ The build checks ownership after the caller overwrites the input, reduced budget
 
 `ensemble(inputs, options)` in [ensemble.mjs](ensemble.mjs) accepts 1–64 SPT1 byte arrays in paint order. They share dimensions, background and sample rate. Each layer retains its own key times and page boundaries. The host resolves all current pages into one ordered LFB1 program, rebuilt when any page changes. Each pose is addressed by its slot divided by the actual count on its page. Using the configured maximum here skipped the final key of a partial page. The regression uses five keys and a page size of three.
 
-The host caps aggregate input at 64 MiB by default, shares 32 MiB of program space and 64 million page writes evenly among tracks and can lower the input or work ceiling. The equal split may reject a heavy single layer even when others are cheap. Transient decoder storage and old pages during replacement need separate accounting. The multi-ink host is JavaScript calling the Blood Wasm renderer. The native SPT1 reader currently handles one track. Run `node sdk/limits/ensemble.test.mjs` for overlap, erasure, all 64 clocks, aggregate limits and last-page seeking.
+The native host accepts a set through `spt_set_open` or a contiguous SPG1 file through `spt_group_open`. Blood evaluates group phases and events, finds pages and writes their layers directly into one LFB1 program. The native C adapter owns the page cache and combines simultaneous deadlines. Both hosts budget 64 MiB total input, divide 32 MiB page capacity and 64 million writes equally across the layers, and check the actual merged page length before replacement. The equal split can reject a heavy layer while others are cheap.
+
+In JS, `maxResidentBytes` bounds merged program bytes across all views of one set, including pending opens. Closing a renderer releases its reservation. The native set holds one view, with `page_bytes` bounding its merged program (32 MiB for NULL policy). Source tracks, temporary buffers, allocator overhead, indexes and renderer copies are additional. This measures a defined representation cost, not process RSS.
+
+### SPG1 stored ensemble
+
+Little endian throughout. No trailing data, padding, scripts or external reads. Reject the entire file before use if any track or relationship is invalid.
+
+1. Four u32 words hold ASCII SPG1, track count N (1–64), group count G (1–N) and interval count E (0–64).
+2. G u32 periods in samples. Zero means the ordinary absolute SPT1 timeline. Otherwise sample t selects t modulo the period. Every key must start before its group wraps.
+3. E packed records, each a u32 group ID followed by u64 start and end. Intervals include start and exclude end, require start less than end and stay within their period if cyclic. Index i owns bit i. For a window crossing zero use two records.
+4. N pairs of u32 group ID and absolute exclusive byte end, then N complete SPT1 tracks in drawing order. The first track begins immediately after the directory. All groups from zero through G−1 must be used. Dimensions, rate and background must agree.
+
+`packGroup(inputs,{groups,periods,events})` and `openGroup(bytes,limits)` write and read this representation. A group override [n,d] requires u32 values with 0 ≤ n < d and selects floor(n × period / d). Use null in JS or {0,0} in C to keep a group running. Omitted trailing groups keep running. Nonrepeating groups accept no override. A held group contributes membership but no wakeup.
+
+`inspect(sample,phases)` returns current event bits, slots and the next possible absolute change with two masks, layers and event edges. Coincident changes share one deadline. No later representable change yields null (zero in C). `renderer.draw(sample,target,phases)` uses the same lookup. Native `spt_set_draw` writes observations alongside the image. A key may change without a visible pixel changing.
+
+### Checked paintings
+
+Run `node sdk/limits/plate-check.mjs "$FOREST"/?.lfb "$FIRE"/?.lfb` against the local UHD builds. The importer accepts validated LFB1 plates with unit-step or held clocks and no events. It shifts boundaries by each original offset and exports the poses reachable on the sample grid. External phases then address that grid. Retained grounds are supplied separately by the host. This check compares the spans on the plate's solid background.
+
+All 18 plates matched their original Wasm draws and an independent fresh native process per plate at nine seeks each. The 58-track forest centre had 24 groups and 28,990,464 bytes of SPT1 inputs. The largest sampled merged program there occupied 6,330,540 bytes at 128 keys per page. This is a working-set result. The input tracks themselves exceed the 28,391,296-byte LFB1 plate. A separate three-track oracle checks all 42 joint sample positions and the u64 maximum with three combinations of held and advancing groups.

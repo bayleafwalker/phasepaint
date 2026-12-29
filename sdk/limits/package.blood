@@ -2,6 +2,6 @@ Package {
     name: "sparse",
     caps: [],
     ffi: Ffi {
-        symbols: ["spt_index", "spt_locate"],
+        symbols: ["spt_index", "spt_locate", "spt_local", "spt_window", "spt_layer"],
     },
 }

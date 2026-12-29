@@ -100,3 +100,72 @@ pub fn spt_locate(data: [u32], pages: [u32], time: u64, mut position: [u64]) -> 
     if key+1<count { position[3]=stamp(data,key+1) }
     1
 }
+
+// A zero denominator selects the ordinary driver. Explicit phases are
+// canonical ratios on a named turn. Products of u32s fit exactly in u64.
+@export("spt_local")
+pub fn spt_local(sample: u64, period: u32, numerator: u32, denominator: u32, mut result: [u64]) -> u32 {
+    if result.len()!=1 { return 0 }
+    result[0]=sample
+    if denominator!=0 {
+        if period==0 || numerator>=denominator { return 0 }
+        result[0]=period.to_u64()*numerator.to_u64()/denominator.to_u64()
+    } else {
+        if numerator!=0 { return 0 }
+        if period!=0 { result[0]=sample%period.to_u64() }
+    }
+    1
+}
+
+// Evaluate interval membership and the next possible membership transition.
+// The final interval of a nonrepeating clock may finish at the u64 maximum.
+@export("spt_window")
+pub fn spt_window(local: u64, period: u32, a: u64, b: u64, mut result: [u64]) -> u32 {
+    let p=period.to_u64()
+    if result.len()!=2 || a>=b || (p!=0 && (b>p || local>=p)) { return 0 }
+    result[0]=0
+    result[1]=0
+    if local<a {
+        result[1]=a-local
+    } else if local<b {
+        result[0]=1
+        if a!=0 || b!=p { result[1]=b-local }
+    } else if p!=0 {
+        result[1]=p-local+a
+    }
+    1
+}
+
+// Write a validated SPT1 page directly into its final LFB1 layer.
+// No intermediate single-ink programs or replay of intervening poses.
+@export("spt_layer")
+pub fn spt_layer(data: [u32], first: u32, last: u32, layer: u32, offset: u32, mut dst: [u32]) -> u32 {
+    if data.len()<11 || dst.len()>8388608 || layer>=64 || first>=last || last>data[6] { return 0 }
+    let count=data[6].to_u64()
+    let lo=first.to_u64()
+    let hi=last.to_u64()
+    let n=hi-lo
+    let pos=offset.to_u64()
+    let clock=8+3*layer.to_u64()
+    if n>4096 || 8+3*count>data.len() || clock+3>pos || pos+4+n>dst.len() { return 0 }
+    let start=8+3*count
+    if lo!=0 { start=data[7+3*lo].to_u64() }
+    let stop=data[7+3*hi].to_u64()
+    let body=pos+4+n
+    if stop<start || stop>data.len() || body+stop-start>dst.len() { return 0 }
+    dst[clock]=n.to_u32()
+    dst[clock+1]=0
+    if n>1 { dst[clock+1]=1 }
+    dst[clock+2]=0
+    dst[pos]=data[5]
+    dst[pos+1]=layer
+    dst[pos+2]=n.to_u32()
+    dst[pos+3]=body.to_u32()
+    for i in lo..hi {
+        let end=data[10+3*i].to_u64()
+        if end<start || end>stop { return 0 }
+        dst[pos+4+i-lo]=(body+end-start).to_u32()
+    }
+    for i in start..stop { dst[body+i-start]=data[i] }
+    (body+stop-start).to_u32()
+}
