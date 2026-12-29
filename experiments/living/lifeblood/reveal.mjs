@@ -148,3 +148,39 @@ export function takeReveals(program,x,y,take){
   }
   return {duration:take.frames.at(-1)[0],runs,pairs:[...summary.values()]}
 }
+
+// Compare membership, not synchrony. A performer can pause, reverse or
+// choose independent phases. A residue witness need not be the earliest.
+export function compareTake(program,x,y,take){
+  const observed=takeReveals(program,x,y,take)
+  let scheduled
+  try{scheduled=scheduledReveals(program,x,y)}
+  catch(error){
+    if(error instanceof RangeError&&error.message.includes('inspection budget'))
+      return {...observed,comparison:null}
+    throw error
+  }
+  const key=p=>p.visible+','+p.under
+  const seen=new Map(observed.pairs.map(row=>[key(row),row]))
+  const rows=scheduled.pairs.map(p=>({...p,observed:seen.get(key(p))??null}))
+  const possible=new Set(rows.map(key))
+  const extra=observed.pairs.filter(p=>!possible.has(key(p)))
+  const absent=rows.filter(p=>!p.observed)
+  let missed=null
+  if(absent.length){
+    const mask=i=>i<0?0n:1n<<BigInt(i)
+    const missing=new Set(absent.map(p=>mask(p.visible)|mask(p.under)))
+    const witness=absent.reduce((a,b)=>BigInt(a.sample)<BigInt(b.sample)?a:b)
+    missed={sample:witness.sample,ratios:witness.ratios,earliest:false}
+    // Bound the extra interactive work even for centuries-long exports.
+    const end=Math.min(Number(witness.sample),8192)
+    for(let t=0;t<=end;t++){
+      const ratios=program.schedule.map(([m,s,o])=>[(t*s+o)%m,m])
+      if(missing.has(firstTwo(program.stackAtPhases(ratios,x,y)))){
+        missed={sample:String(t),ratios,earliest:true}
+        break
+      }
+    }
+  }
+  return {...observed,comparison:{period:scheduled.period,rows,extra,missed}}
+}

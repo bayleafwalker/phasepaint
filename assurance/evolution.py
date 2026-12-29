@@ -149,6 +149,7 @@ def main():
         "experiments/applications/*/*.test.mjs",
         "experiments/applications/game/gate/*.test.mjs",
         "experiments/predict/selective.test.mjs",
+        "experiments/predict/pin-guide.test.mjs",
         "experiments/signals/current-edit.test.mjs",
         "studio/light/*.test.mjs",
         "studio/spatial/*.test.mjs",

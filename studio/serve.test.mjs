@@ -43,6 +43,8 @@ test('a workshop contributes four public views and keeps the archive and take pr
   for(const name of ['edition','camera'])await mkdir(join(root,name))
   for(const name of ['camera/index.html','edition/index.html','loop.html','glasswater.html',
     'artist.ppa','last-ferry.take.json','extra.html'])await writeFile(join(root,name),name)
+  const guide=await localExports({...env,PP_PIN_HTML:join(root,'extra.html')})
+  assert.equal(guide.get('/pin-guide/').toString(),'extra.html')
   const pages=await localExports(env)
   assert.deepEqual([...pages.keys()],['/camera/','/gallery/','/loops/','/reveal/'])
   assert.equal(pages.get('/gallery/').toString(),'edition/index.html')

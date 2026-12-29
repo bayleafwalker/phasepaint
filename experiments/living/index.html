@@ -18,7 +18,11 @@
 <label>Y <input type="number" id="py" min="0" value="0"></label>
 <button id="trace">Inspect</button><button id="clear-trace" hidden>Clear</button></div>
 <button id="take-trace" hidden>Trace pixel through take</button>
-<div id="take-path" hidden><label>Crossing <input type="range" min="0" value="0" id="run-index"></label><output id="run-summary"></output></div>
+<div id="take-path" hidden><label>Crossing <input type="range" min="0" value="0" id="run-index"></label><output id="run-summary"></output>
+<details id="take-compare"><summary>Compare with exported timing</summary>
+<p id="take-coverage"></p><div id="crossings"></div>
+<img hidden id="missed-view" alt="Exported scene at a crossing missing from this take">
+</details></div>
 <button id="peak">Inspect busiest transition</button>
 <div id="change-row" hidden><label>Changed pixel <input type="range" min="1" id="change"></label><output id="delta"></output></div>
 <div id="owners" aria-live="polite"></div></section>
@@ -235,7 +239,7 @@ function cue(ms){
   show()
 }
 import {performanceSource,adapt,phaseRecords} from './performance.mjs'
-import {takeReveals} from './lifeblood/reveal.mjs'
+import {compareTake} from './lifeblood/reveal.mjs'
 let pathReview
 function seekRun(i){
   if(!pathReview)return
@@ -252,9 +256,54 @@ function describeRun(i){
     (run.visible<0?'nothing':name(run.under))+' · '+run.start+'–'+run.end+' ms · '+
     pair.ms+' ms total · longest '+pair.longest+' ms'
 }
+function showComparison(program,comparison){
+  const list=$('crossings'),preview=$('missed-view')
+  preview.hidden=true
+  list.replaceChildren()
+  if(!comparison){
+    $('take-coverage').textContent='Export exceeds the inspection budget. Recorded crossings are still available.'
+    return
+  }
+  const {period,rows,extra,missed}=comparison
+  const label=i=>history.scene.layers[i]?.id??'base'
+  const summary=missed?(missed.earliest?'First missing crossing':'A missing crossing')+
+    ' at sample '+missed.sample+'.':'Every exported crossing appears in this take.'
+  $('take-coverage').textContent=summary+' Export spans '+period+' samples at '+program.hz+
+    ' Hz. Take durations include held poses. Select a duration to visit the take.'
+  const table=document.createElement('table')
+  const header=table.createTHead().insertRow()
+  for(const name of ['Front / behind','Export samples','Take']){
+    const th=document.createElement('th')
+    th.textContent=name;header.append(th)
+  }
+  const body=table.createTBody()
+  function append(pair,count,seen){
+    const row=body.insertRow()
+    row.insertCell().textContent=label(pair.visible)+' / '+(pair.visible<0?'—':label(pair.under))
+    row.insertCell().textContent=count
+    const cell=row.insertCell()
+    if(!seen){cell.textContent='Absent';return}
+    const visit=document.createElement('button')
+    visit.textContent=seen.ms+' ms'
+    visit.onclick=()=>{stop();cue(seen.witness)}
+    cell.append(visit)
+  }
+  for(const pair of rows)append(pair,pair.samples,pair.observed)
+  for(const pair of extra)append(pair,'Absent',pair)
+  list.append(table)
+  if(missed){
+    const frame=document.createElement('canvas')
+    frame.width=program.width;frame.height=program.height
+    const pixels=program.drawPhases(missed.ratios)
+    frame.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(pixels),frame.width,frame.height),0,0)
+    preview.src=frame.toDataURL();preview.hidden=false
+  }
+}
 $('take-trace').onclick=()=>{
   const [x,y]=point
-  const report=takeReveals(builtins.get(history.scene),x,y,take)
+  const program=builtins.get(history.scene)
+  const report=compareTake(program,x,y,take)
+  showComparison(program,report.comparison)
   pathReview={...report,take,point}
   $('run-index').max=report.runs.length-1
   $('take-path').hidden=false

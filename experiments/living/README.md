@@ -292,3 +292,18 @@ ordered intervals and a timestamp witnessing the longest visit for each
 pair. The [workshop](../../studio/WORKSHOP.md) take gives 23 intervals at
 (70,43) over six seconds. The passengers are above the saloon eight times
 for 1,267 ms in total. The longest visit begins at 5,517 ms.
+
+**Compare with exported timing** lists the front and hidden layers at
+that pixel. The table keeps exported sample counts separate from recorded
+milliseconds. Select a duration to visit the longest hold. An instantaneous
+final position reads 0 ms. An absent pair never occurs in that column.
+A performer can reach a combination outside the export by moving clocks
+independently. The six-second workshop recording visits all three pairs
+at (70,43) in the 17,280-sample export.
+
+If the take misses a pair, the editor renders an example from the export.
+The verifier searches in order through sample 8,192 for the earliest
+omission. Beyond that search it labels an exact example without claiming
+it came first. If solving the export exceeds its inspection budget, the
+take remains available without the comparison. The CLI includes these
+same results under `trace.comparison` with numeric layer indices.

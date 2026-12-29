@@ -80,3 +80,13 @@ possible crossings with eight reached by the export at (80,43).
 [scene editor](http://127.0.0.1:8765/experiments/living/?scene=glasswater)
 save a checkpoint before editing. A checkpoint belongs to a particular
 source revision. If another tab saves a conflicting edit, the editor pauses automatic saves and retains your open work.
+
+### Direct a missing branch
+
+The workshop also hides four bough positions in Evening Bell. Open
+`bough/pin-guide.html` or add `PP_PIN_HTML="$out/bough/pin-guide.html"`
+alongside `PP_WORKSHOP="$out"` when starting the launcher. The guide
+shows where the finished pictures disagree. Place an observed joint,
+save the sparse track and [repeat the repair](../experiments/predict/#which-pin-should-i-add).
+The guide contains observations, so the server only exposes it when
+explicitly selected.

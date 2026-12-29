@@ -6,7 +6,7 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {openProgram} from './program.mjs'
-import {reveals,scheduledReveals,takeReveals} from './reveal.mjs'
+import {reveals,scheduledReveals,takeReveals,compareTake} from './reveal.mjs'
 import reed from '../scene.json' with {type:'json'}
 import {prepare,renderValidated} from '../render.mjs'
 
@@ -155,4 +155,22 @@ test('take durations use actual holds, include hidden changes and retain a final
   assert.equal(review.duration,31)
   assert.throws(()=>takeReveals(p,0,0,{...take,frames:take.frames.slice(1)}),/timeline/)
   assert.throws(()=>takeReveals(p,0,0,{...take,clocks:[]}),/clocks/)
+})
+
+test('compare exported crossings to a free performance, including zero duration',async()=>{
+  const p=await program(fixture([[0,[0,1]],[1,[0,1]]],2))
+  const take={clocks:['a','b'],frames:[[0,0,2,0,2],[9,1,2,0,2]]}
+  const {comparison:c}=compareTake(p,0,0,take)
+  assert.equal(c.period,'3')
+  assert.equal(c.rows.length,2)
+  assert.equal(c.extra.length,1)
+  assert.equal(c.extra[0].ms,0)
+  assert.deepEqual(c.missed,{sample:'2',ratios:[[2,3],[2,3]],earliest:true})
+  take.frames.push([10,1,2,1,2])
+  assert.equal(compareTake(p,0,0,take).comparison.missed,null)
+  const raw=fixture([[0,[0,1]]],1)
+  new Uint32Array(raw.buffer)[8]=100001
+  const result=compareTake(await program(raw),0,0,{clocks:['x'],frames:[[0,0,1]]})
+  assert.equal(result.comparison,null)
+  assert.equal(result.runs.length,1)
 })
