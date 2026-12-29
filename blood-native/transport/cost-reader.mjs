@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {gunzipSync} from 'node:zlib'
 import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 import {openPages} from './pages.mjs'
+import {observe,replay} from './route.mjs'
 import {hash} from './delivery.mjs'
 import assert from 'node:assert/strict'
 
@@ -13,6 +14,9 @@ const wasm=readFileSync(new URL('../../experiments/living/lifeblood/life.wasm',i
 const plan=JSON.parse(readFileSync(join(root,'plan.json')))
 const raw=gunzipSync(readFileSync(join(root,'target.gz')),{maxOutputLength:33554432})
 const full=await openProgram(wasm,raw)
+const base=plan.baseline?await openProgram(wasm,gunzipSync(readFileSync(join(root,'base.gz')),
+  {maxOutputLength:33554432})):null
+const work=plan.route&&observe(full,base,plan.route)
 globalThis.location=new URL('https://cost.invalid/')
 globalThis.fetch=async url=>{
   assert.equal(url.origin,location.origin)
@@ -24,6 +28,9 @@ const result=[]
 for(const [step,pin] of plan.pages){
   const path='/'+step+'/pages.json'
   const reader=await openPages(wasm,path,pin)
+  const routes=[]
+  if(plan.route)for(const cacheBytes of plan.budgets.length?plan.budgets:[32<<20])
+    routes.push(await replay(wasm,path,pin,reader,full,plan.route,work,cacheBytes))
   const limits=[]
   for(const cacheBytes of plan.budgets){
     const entry={cacheBytes}
@@ -66,6 +73,6 @@ for(const [step,pin] of plan.pages){
   }
   const all=await reader.prepare({complete:true})
   assert.equal(await hash(all.copyTransport()),await hash(raw))
-  result.push({step,...(limits.length?{limits}:{}),windows,viewed:bytes,requests:files,complete:reader.bytes,groups:reader.groupCount})
+  result.push({step,...(routes.length?{routes}:{}),...(limits.length?{limits}:{}),windows,viewed:bytes,requests:files,complete:reader.bytes,groups:reader.groupCount})
 }
 console.log(JSON.stringify(result))

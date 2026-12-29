@@ -114,7 +114,8 @@ export async function openPages(wasm,url,expected,{signal,cacheBytes=LIMIT}={}){
   require(uint(cacheBytes,LIMIT) && cacheBytes>0,'Invalid cache budget')
   const manifest=new URL(url,location.href),requests=[]
   let total=0,attempts=0,refetchBytes=0,evictions=0
-  const seen=new Set()
+  let decodedBytes=0,repeatDecodedBytes=0
+  const seen=new Set(),inflated=new Set()
   // Keep the summary exact even on a long-running host. Receipts folded out
   // of the diagnostic tail can still be in flight when a seek supersedes them.
   async function fetchPart(name,id,max,abort){
@@ -142,6 +143,9 @@ export async function openPages(wasm,url,expected,{signal,cacheBytes=LIMIT}={}){
     require(gzip.length===entry.bytes,'Group size mismatch')
     const raw=await bounded(new Blob([gzip]).stream().pipeThrough(new DecompressionStream('gzip')),entry.rawBytes)
     require(raw.length===entry.rawBytes,'Group inflation mismatch')
+    decodedBytes+=raw.length
+    if(inflated.has(i))repeatDecodedBytes+=raw.length
+    inflated.add(i)
     return raw
   }
   require(m.groups[0].rawBytes<=cacheBytes,'Index exceeds cache budget')
@@ -229,6 +233,8 @@ export async function openPages(wasm,url,expected,{signal,cacheBytes=LIMIT}={}){
     cacheBytes,requiredBytes:options=>size(plan(options)),
     get residentBytes(){return size(stored.keys())},
     get evictions(){return evictions},
+    get decodedBytes(){return decodedBytes},
+    get repeatDecodedBytes(){return repeatDecodedBytes},
     get refetchBytes(){return refetchBytes},
     get requestCount(){return attempts},
     get receipts(){return requests.map(r=>({...r}))},

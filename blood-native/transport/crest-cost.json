@@ -1,0 +1,2100 @@
+{
+  "sha256": "ed2cbaceb04f5d788623d7f5a2d749039ecb5142f21f643dbd839e97519ef079",
+  "full": 905739,
+  "hz": 12,
+  "decoded": 5326656,
+  "window": 1,
+  "pages": [
+    {
+      "step": 4,
+      "routes": [
+        {
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 8901680,
+            "sourceWrites": 1219240,
+            "drawSpans": 314963,
+            "upload": 793220,
+            "changedSpans": 38,
+            "editPixels": 21,
+            "visibleEditPixels": 18,
+            "bytes": 652725,
+            "requests": 25,
+            "repeated": 227795,
+            "decoded": 3758728,
+            "repeatDecoded": 1323264,
+            "evictions": 17
+          },
+          "peak": 1264792,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 376184,
+              "bytes": 70149,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 376184,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 970448,
+              "bytes": 102014,
+              "requests": 4,
+              "repeated": 0,
+              "decoded": 594264,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 1255008,
+              "bytes": 100358,
+              "requests": 4,
+              "repeated": 0,
+              "decoded": 580504,
+              "repeatDecoded": 0,
+              "evictions": 2
+            },
+            {
+              "sample": "720",
+              "rect": [
+                143,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 1260528,
+              "bytes": 77523,
+              "requests": 3,
+              "repeated": 0,
+              "decoded": 452160,
+              "repeatDecoded": 0,
+              "evictions": 3
+            },
+            {
+              "sample": "1440",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 122066,
+              "drawSpans": 31491,
+              "upload": 230400,
+              "changedSpans": 4,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 1260520,
+              "bytes": 100464,
+              "requests": 4,
+              "repeated": 25578,
+              "decoded": 580672,
+              "repeatDecoded": 148320,
+              "evictions": 4
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 1264792,
+              "bytes": 50629,
+              "requests": 2,
+              "repeated": 50629,
+              "decoded": 294024,
+              "repeatDecoded": 294024,
+              "evictions": 2
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 1257096,
+              "bytes": 49574,
+              "requests": 2,
+              "repeated": 49574,
+              "decoded": 286656,
+              "repeatDecoded": 286656,
+              "evictions": 2
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 1257104,
+              "bytes": 102014,
+              "requests": 4,
+              "repeated": 102014,
+              "decoded": 594264,
+              "repeatDecoded": 594264,
+              "evictions": 4
+            },
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ]
+        },
+        {
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 7336160,
+            "sourceWrites": 1219240,
+            "drawSpans": 314963,
+            "upload": 793220,
+            "changedSpans": 38,
+            "editPixels": 21,
+            "visibleEditPixels": 18,
+            "bytes": 424930,
+            "requests": 16,
+            "repeated": 0,
+            "decoded": 2435464,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2435464,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 376184,
+              "bytes": 70149,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 376184,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 970448,
+              "bytes": 102014,
+              "requests": 4,
+              "repeated": 0,
+              "decoded": 594264,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 1550952,
+              "bytes": 100358,
+              "requests": 4,
+              "repeated": 0,
+              "decoded": 580504,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                143,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 2003112,
+              "bytes": 77523,
+              "requests": 3,
+              "repeated": 0,
+              "decoded": 452160,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1440",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 122066,
+              "drawSpans": 31491,
+              "upload": 230400,
+              "changedSpans": 4,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 2435464,
+              "bytes": 74886,
+              "requests": 3,
+              "repeated": 0,
+              "decoded": 432352,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ]
+        },
+        {
+          "cacheBytes": 4200000,
+          "totals": {
+            "assembled": 7336160,
+            "sourceWrites": 1219240,
+            "drawSpans": 314963,
+            "upload": 793220,
+            "changedSpans": 38,
+            "editPixels": 21,
+            "visibleEditPixels": 18,
+            "bytes": 424930,
+            "requests": 16,
+            "repeated": 0,
+            "decoded": 2435464,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 2435464,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 376184,
+              "bytes": 70149,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 376184,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 970448,
+              "bytes": 102014,
+              "requests": 4,
+              "repeated": 0,
+              "decoded": 594264,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 1550952,
+              "bytes": 100358,
+              "requests": 4,
+              "repeated": 0,
+              "decoded": 580504,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                143,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 2003112,
+              "bytes": 77523,
+              "requests": 3,
+              "repeated": 0,
+              "decoded": 452160,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1440",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 122066,
+              "drawSpans": 31491,
+              "upload": 230400,
+              "changedSpans": 4,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 2435464,
+              "bytes": 74886,
+              "requests": 3,
+              "repeated": 0,
+              "decoded": 432352,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ]
+        }
+      ],
+      "limits": [
+        {
+          "cacheBytes": 1400000,
+          "peak": 1387568,
+          "evictions": 1,
+          "bytes": 270154,
+          "repeated": 0,
+          "requests": 10
+        },
+        {
+          "cacheBytes": 3200000,
+          "peak": 1535888,
+          "evictions": 0,
+          "bytes": 270154,
+          "repeated": 0,
+          "requests": 10
+        },
+        {
+          "cacheBytes": 4200000,
+          "peak": 1535888,
+          "evictions": 0,
+          "bytes": 270154,
+          "repeated": 0,
+          "requests": 10
+        }
+      ],
+      "windows": [
+        {
+          "sample": "0",
+          "bytes": 70149,
+          "requests": 2
+        },
+        {
+          "sample": "720",
+          "bytes": 100358,
+          "requests": 4
+        },
+        {
+          "sample": "46656000",
+          "bytes": 99647,
+          "requests": 4
+        },
+        {
+          "sample": "0",
+          "bytes": 0,
+          "requests": 0
+        }
+      ],
+      "viewed": 270154,
+      "requests": 10,
+      "complete": 924652,
+      "groups": 36
+    },
+    {
+      "step": 12,
+      "routes": [
+        {
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 659904,
+            "sourceWrites": 121775,
+            "drawSpans": 31347,
+            "upload": 230400,
+            "changedSpans": 3,
+            "editPixels": 3,
+            "visibleEditPixels": 3,
+            "bytes": 115293,
+            "requests": 2,
+            "repeated": 0,
+            "decoded": 659904,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 659904,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 659904,
+              "bytes": 115293,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 659904,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ],
+          "minimum": 1999520,
+          "stoppedAt": "360",
+          "stage": "pose"
+        },
+        {
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 19913632,
+            "sourceWrites": 1219240,
+            "drawSpans": 314963,
+            "upload": 793220,
+            "changedSpans": 38,
+            "editPixels": 21,
+            "visibleEditPixels": 18,
+            "bytes": 1016510,
+            "requests": 14,
+            "repeated": 299500,
+            "decoded": 5954888,
+            "repeatDecoded": 1759904,
+            "evictions": 7
+          },
+          "peak": 2881664,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 659904,
+              "bytes": 115293,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 659904,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 1999520,
+              "bytes": 227487,
+              "requests": 3,
+              "repeated": 0,
+              "decoded": 1339616,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 2870408,
+              "bytes": 148680,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 870888,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                143,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 2881664,
+              "bytes": 76942,
+              "requests": 1,
+              "repeated": 0,
+              "decoded": 454960,
+              "repeatDecoded": 0,
+              "evictions": 1
+            },
+            {
+              "sample": "1440",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 122066,
+              "drawSpans": 31491,
+              "upload": 230400,
+              "changedSpans": 4,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 2872840,
+              "bytes": 148608,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 869616,
+              "repeatDecoded": 0,
+              "evictions": 2
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 2877224,
+              "bytes": 149686,
+              "requests": 2,
+              "repeated": 149686,
+              "decoded": 878440,
+              "repeatDecoded": 878440,
+              "evictions": 2
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 2881664,
+              "bytes": 74548,
+              "requests": 1,
+              "repeated": 74548,
+              "decoded": 437760,
+              "repeatDecoded": 437760,
+              "evictions": 1
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 2870408,
+              "bytes": 75266,
+              "requests": 1,
+              "repeated": 75266,
+              "decoded": 443704,
+              "repeatDecoded": 443704,
+              "evictions": 1
+            },
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ]
+        },
+        {
+          "cacheBytes": 4200000,
+          "totals": {
+            "assembled": 13050184,
+            "sourceWrites": 1219240,
+            "drawSpans": 314963,
+            "upload": 793220,
+            "changedSpans": 38,
+            "editPixels": 21,
+            "visibleEditPixels": 18,
+            "bytes": 717010,
+            "requests": 10,
+            "repeated": 0,
+            "decoded": 4194984,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 4194984,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 659904,
+              "bytes": 115293,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 659904,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 1999520,
+              "bytes": 227487,
+              "requests": 3,
+              "repeated": 0,
+              "decoded": 1339616,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 2870408,
+              "bytes": 148680,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 870888,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                143,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 3325368,
+              "bytes": 76942,
+              "requests": 1,
+              "repeated": 0,
+              "decoded": 454960,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1440",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 122066,
+              "drawSpans": 31491,
+              "upload": 230400,
+              "changedSpans": 4,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 4194984,
+              "bytes": 148608,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 869616,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ]
+        }
+      ],
+      "limits": [
+        {
+          "cacheBytes": 1400000,
+          "minimum": 1530792,
+          "stoppedAt": "720"
+        },
+        {
+          "cacheBytes": 3200000,
+          "peak": 3138792,
+          "evictions": 0,
+          "bytes": 537720,
+          "repeated": 0,
+          "requests": 8
+        },
+        {
+          "cacheBytes": 4200000,
+          "peak": 3138792,
+          "evictions": 0,
+          "bytes": 537720,
+          "repeated": 0,
+          "requests": 8
+        }
+      ],
+      "windows": [
+        {
+          "sample": "0",
+          "bytes": 115293,
+          "requests": 2
+        },
+        {
+          "sample": "720",
+          "bytes": 148680,
+          "requests": 2
+        },
+        {
+          "sample": "46656000",
+          "bytes": 273747,
+          "requests": 4
+        },
+        {
+          "sample": "0",
+          "bytes": 0,
+          "requests": 0
+        }
+      ],
+      "viewed": 537720,
+      "requests": 8,
+      "complete": 910959,
+      "groups": 12
+    },
+    {
+      "step": 24,
+      "routes": [
+        {
+          "cacheBytes": 1400000,
+          "totals": {
+            "assembled": 1088080,
+            "sourceWrites": 121775,
+            "drawSpans": 31347,
+            "upload": 230400,
+            "changedSpans": 3,
+            "editPixels": 3,
+            "visibleEditPixels": 3,
+            "bytes": 187353,
+            "requests": 2,
+            "repeated": 0,
+            "decoded": 1088080,
+            "repeatDecoded": 0,
+            "evictions": 0
+          },
+          "peak": 1088080,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 1088080,
+              "bytes": 187353,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 1088080,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ],
+          "minimum": 2882656,
+          "stoppedAt": "360",
+          "stage": "pose"
+        },
+        {
+          "cacheBytes": 3200000,
+          "totals": {
+            "assembled": 6798136,
+            "sourceWrites": 488040,
+            "drawSpans": 126091,
+            "upload": 261080,
+            "changedSpans": 9,
+            "editPixels": 8,
+            "visibleEditPixels": 6,
+            "bytes": 782807,
+            "requests": 6,
+            "repeated": 0,
+            "decoded": 4621976,
+            "repeatDecoded": 0,
+            "evictions": 2
+          },
+          "peak": 2882656,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 1088080,
+              "bytes": 187353,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 1088080,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 2882656,
+              "bytes": 302238,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 1794576,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 2827400,
+              "bytes": 293216,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 1739320,
+              "repeatDecoded": 0,
+              "evictions": 2
+            },
+            {
+              "sample": "720",
+              "rect": [
+                143,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ],
+          "minimum": 3750896,
+          "stoppedAt": "1080",
+          "stage": "pose"
+        },
+        {
+          "cacheBytes": 4200000,
+          "totals": {
+            "assembled": 26228496,
+            "sourceWrites": 1219240,
+            "drawSpans": 314963,
+            "upload": 793220,
+            "changedSpans": 38,
+            "editPixels": 21,
+            "visibleEditPixels": 18,
+            "bytes": 1797669,
+            "requests": 13,
+            "repeated": 894818,
+            "decoded": 10637192,
+            "repeatDecoded": 5310536,
+            "evictions": 8
+          },
+          "peak": 3753736,
+          "stops": [
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 1088080,
+              "bytes": 187353,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 1088080,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "180",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": false,
+              "sourceWrites": 0,
+              "drawSpans": 0,
+              "upload": 0,
+              "changedSpans": 0,
+              "editPixels": 0,
+              "visibleEditPixels": 0,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 2882656,
+              "bytes": 302238,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 1794576,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 3716416,
+              "bytes": 293216,
+              "requests": 2,
+              "repeated": 0,
+              "decoded": 1739320,
+              "repeatDecoded": 0,
+              "evictions": 1
+            },
+            {
+              "sample": "720",
+              "rect": [
+                143,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 3750896,
+              "bytes": 152725,
+              "requests": 1,
+              "repeated": 152725,
+              "decoded": 905560,
+              "repeatDecoded": 905560,
+              "evictions": 1
+            },
+            {
+              "sample": "1440",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 122066,
+              "drawSpans": 31491,
+              "upload": 230400,
+              "changedSpans": 4,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 3569400,
+              "bytes": 266683,
+              "requests": 2,
+              "repeated": 146639,
+              "decoded": 1575760,
+              "repeatDecoded": 871080,
+              "evictions": 2
+            },
+            {
+              "sample": "1080",
+              "rect": [
+                130,
+                105,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 121537,
+              "drawSpans": 31370,
+              "upload": 22400,
+              "changedSpans": 9,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 3750896,
+              "bytes": 296090,
+              "requests": 2,
+              "repeated": 296090,
+              "decoded": 1757256,
+              "repeatDecoded": 1757256,
+              "evictions": 2
+            },
+            {
+              "sample": "720",
+              "rect": [
+                140,
+                120,
+                23,
+                45
+              ],
+              "visible": true,
+              "sourceWrites": 121980,
+              "drawSpans": 31450,
+              "upload": 4140,
+              "changedSpans": 2,
+              "editPixels": 2,
+              "visibleEditPixels": 1,
+              "assembled": 3716416,
+              "bytes": 146639,
+              "requests": 1,
+              "repeated": 146639,
+              "decoded": 871080,
+              "repeatDecoded": 871080,
+              "evictions": 1
+            },
+            {
+              "sample": "360",
+              "rect": [
+                120,
+                100,
+                80,
+                70
+              ],
+              "visible": true,
+              "sourceWrites": 122305,
+              "drawSpans": 31844,
+              "upload": 22400,
+              "changedSpans": 2,
+              "editPixels": 1,
+              "visibleEditPixels": 1,
+              "assembled": 3753736,
+              "bytes": 152725,
+              "requests": 1,
+              "repeated": 152725,
+              "decoded": 905560,
+              "repeatDecoded": 905560,
+              "evictions": 1
+            },
+            {
+              "sample": "0",
+              "rect": [
+                0,
+                0,
+                320,
+                180
+              ],
+              "visible": true,
+              "sourceWrites": 121775,
+              "drawSpans": 31347,
+              "upload": 230400,
+              "changedSpans": 3,
+              "editPixels": 3,
+              "visibleEditPixels": 3,
+              "assembled": 0,
+              "bytes": 0,
+              "requests": 0,
+              "repeated": 0,
+              "decoded": 0,
+              "repeatDecoded": 0,
+              "evictions": 0
+            }
+          ]
+        }
+      ],
+      "limits": [
+        {
+          "cacheBytes": 1400000,
+          "minimum": 2827400,
+          "stoppedAt": "720"
+        },
+        {
+          "cacheBytes": 3200000,
+          "minimum": 3587336,
+          "stoppedAt": "46656000"
+        },
+        {
+          "cacheBytes": 4200000,
+          "peak": 3587336,
+          "evictions": 2,
+          "bytes": 902851,
+          "repeated": 0,
+          "requests": 7
+        }
+      ],
+      "windows": [
+        {
+          "sample": "0",
+          "bytes": 187353,
+          "requests": 2
+        },
+        {
+          "sample": "720",
+          "bytes": 293216,
+          "requests": 2
+        },
+        {
+          "sample": "46656000",
+          "bytes": 422282,
+          "requests": 3
+        },
+        {
+          "sample": "0",
+          "bytes": 0,
+          "requests": 0
+        }
+      ],
+      "viewed": 902851,
+      "requests": 7,
+      "complete": 902851,
+      "groups": 6
+    }
+  ],
+  "update": {
+    "base": "e3b3ff6d48a4daed5eda27bece5c0662ef5355d900efe77f145084a1cb555b14",
+    "bytes": 23598,
+    "via": "patch",
+    "patch": 23598
+  }
+}

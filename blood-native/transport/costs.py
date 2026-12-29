@@ -13,7 +13,30 @@ HERE = Path(__file__).resolve().parent
 LIMIT = 2**64 - 1
 
 
-def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budgets=()):
+def itinerary(route, raw):
+    require(type(route) is list and 1 <= len(route) <= 128, 'Expected 1 to 128 stops')
+    w, h = memoryview(raw).cast('I')[1:3]
+    result = []
+    for stop in route:
+        require(type(stop) is dict and stop.keys() <= {'rect','sample','visible'}, 'Invalid stop')
+        t = stop.get('sample')
+        if type(t) is str:
+            require(1 <= len(t) <= 20 and t.isascii() and t.isdigit() and str(int(t)) == t,
+                    'Expected decimal sample')
+            t = int(t)
+        require(type(t) is int and 0 <= t <= LIMIT, 'Invalid sample')
+        visible = stop.get('visible', True)
+        require(type(visible) is bool, 'Invalid visibility')
+        rect = stop.get('rect', [0,0,w,h])
+        require(type(rect) is list and len(rect) == 4 and all(type(n) is int for n in rect),
+                'Invalid crop')
+        x,y,a,b = rect
+        require(0 <= x < x+a <= w and 0 <= y < y+b <= h, 'Crop outside painting')
+        result.append(dict(sample=str(t),rect=rect,visible=visible))
+    return result
+
+
+def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budgets=(), route=None):
     target = read(path)
     raw = inflate(target)
     transform(raw, decode=raw[:4] == b'LFD1')
@@ -26,12 +49,23 @@ def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budge
             and all(type(step) is int and 1 <= step <= 384 for step in steps), 'Invalid group sizes')
     require(len(budgets) <= 8 and len(set(budgets)) == len(budgets) and
             all(type(n) is int and 0 < n <= 32 << 20 for n in budgets), 'Invalid cache budgets')
+    if route is not None:
+        route = itinerary(route, raw)
+    if base:
+        old = read(base)
+        prior = inflate(old)
+        transform(prior, decode=prior[:4] == b'LFD1')
+        require(not route or prior[4:16] == raw[4:16], 'Route requires matching dimensions and rate')
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         source = root / 'target.gz'
         source.write_bytes(target)
         pages = [(s,publish_pages(source,root/str(s),s)) for s in steps]
         plan = dict(pages=pages,budgets=budgets, window=window, seeks=list(map(str,seeks)))
+        if route:
+            plan.update(route=route,baseline=bool(base))
+            if base:
+                (root/'base.gz').write_bytes(old)
         (root/'plan.json').write_text(json.dumps(plan))
         rows = json.loads(subprocess.check_output(
             ['node', HERE/'cost-reader.mjs', root], timeout=300))
@@ -42,9 +76,6 @@ def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budge
     result = dict(sha256=digest(target).hex(), full=len(target), hz=hz,
                   decoded=len(raw), window=window, pages=rows)
     if base:
-        old = read(base)
-        prior = inflate(old)
-        transform(prior, decode=prior[:4] == b'LFD1')
         update = dict(base=digest(old).hex(), bytes=len(target), via='full')
         if old == target:
             update.update(bytes=0,via='cached')
@@ -71,9 +102,11 @@ if __name__ == '__main__':
     parser.add_argument('--seek',type=int,action='append')
     parser.add_argument('--cache-bytes', type=int, action='append', default=[])
     parser.add_argument('--recovery', type=Path)
+    parser.add_argument('--route', type=Path, help='JSON stops with sample, optional rect and visible')
     parser.add_argument('--html', type=Path)
     args=parser.parse_args()
-    data = measure(args.painting,args.base,args.step or (4,12,24,48),args.window,args.seek,args.cache_bytes)
+    data = measure(args.painting,args.base,args.step or (4,12,24,48),args.window,args.seek,args.cache_bytes,
+                   json.loads(args.route.read_text()) if args.route else None)
     if args.recovery:
         require(args.recovery.is_file(), 'Expected one recovery file')
         data['recovery'] = dict(bytes=args.recovery.stat().st_size)

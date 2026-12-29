@@ -26,6 +26,15 @@ div{overflow:auto}p{color:#bbd3cf}code{overflow-wrap:anywhere}small{color:#91bfb
 <p>Same route with limited space for decoded groups. A stop needs the entire requested window. Limits exclude other program and display memory. Repeat bytes count compressed groups fetched again during the visit.</p>
 <div><table><thead><tr><th>Decoded budget</th><th>Poses</th><th>Peak</th><th>Evictions</th><th>Repeat bytes</th><th>Tour bytes</th></tr></thead><tbody id="limits"></tbody></table></div>
 </section>
+<section id="camera" hidden>
+<h2>Follow the edit</h2>
+<p>Choose a cache and a group size to see what the camera reveals. Each visible stop draws one full sample. A hidden stop leaves the cache and display untouched.</p>
+<label>Route <select id="route"></select></label>
+<output id="summary"></output>
+<div><table id="work"></table></div>
+<p>Repeat bytes are included in fetched bytes. Decoded counts inflated groups. Assembled counts the program bytes rebuilt after cache changes. Upload estimates one tightly bounded RGBA rectangle per changed crop.</p>
+<p id="compare">A replaced span counts once for removal and once for insertion. Pixel differences compare final colours after overpainting. The last column counts only differences inside the crop.</p>
+</section>
 <h2>Revision and recovery</h2><p id="update"></p><p id="archive"></p>
 <small>Painting SHA-256</small><br><code id="digest"></code>
 <script>
@@ -51,6 +60,33 @@ for(const p of data.pages)for(const test of p.limits||[]){
     const stop=test.stoppedAt===undefined?'Index':'Sample '+test.stoppedAt
     row(ui('limits'),[...cells,stop+' needs '+fmt(test.minimum)+' bytes']).cells[2].colSpan=4
   }else row(ui('limits'),[...cells,...[test.peak,test.evictions,test.repeated,test.bytes].map(fmt)])
+}
+const tours=[]
+for(const p of data.pages)for(const test of p.routes||[]){
+  const label=layout(p)+' · '+fmt(test.cacheBytes)+' bytes'+(test.minimum?' · incomplete':'')
+  ui('route').add(new Option(label,tours.length))
+  tours.push(test)
+}
+if(tours.length){
+  ui('camera').hidden=false
+  ui('compare').hidden=!data.update
+  function report(){
+    const test=tours[ui('route').value]
+    ui('summary').textContent=test.minimum?
+      'Stopped before sample '+test.stoppedAt+' · '+test.stage+' needs '+fmt(test.minimum)+' bytes':
+      fmt(test.peak)+' peak decoded group bytes · '+fmt(test.totals.evictions)+' evictions'
+    const table=ui('work')
+    table.replaceChildren()
+    const cols={requests:'Requests',bytes:'Fetched',repeated:'Repeat',decoded:'Decoded',
+      repeatDecoded:'Decoded again',assembled:'Assembled',upload:'Upload',drawSpans:'Drawn spans',sourceWrites:'Pixel writes'}
+    if(data.update)Object.assign(cols,{changedSpans:'Changed spans',editPixels:'Changed pixels',visibleEditPixels:'In view'})
+    row(table,['Sample','Crop',...Object.values(cols)])
+    const values=stop=>Object.keys(cols).map(k=>fmt(stop[k]))
+    for(const s of test.stops)row(table,[s.sample,s.visible?s.rect.join(','):'Hidden',...values(s)])
+    row(table,[test.minimum?'Partial':'Total','',...values(test.totals)]).className='best'
+  }
+  ui('route').onchange=report
+  report()
 }
 function refresh(){
   ui('rows').replaceChildren()
