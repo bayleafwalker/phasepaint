@@ -248,3 +248,5 @@ reports the final gzip difference from retiming separately. The review
 allows up to 128 gestures and 16,384 coordinate pairs, with a 256 MiB
 cumulative expanded budget for the original and gesture versions. These
 are authoring work limits. Playback uses the ordinary final pack.
+
+For a clocked water edge, [direct the water](../current/README.md#direct-the-water) to inspect pose ownership, carry edits into a recut and export a Blood painting.

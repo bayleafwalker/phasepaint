@@ -42,7 +42,7 @@ try{
     expected.set([255,218,139,255],i);count++
   }
   assert((await pixels(c)).equals(expected))
-  assert.equal(await c.locator('#changed').innerText(),count+' changed pixels')
+  assert.equal(await c.locator('#changed').innerText(),count+(count===1?' changed pixel':' changed pixels'))
   const [w,h]=await c.locator('#water').evaluate(el=>[el.width,el.height])
   const contrast=(bytes,i,j)=>Math.hypot(...[0,1,2].map(k=>bytes[i*4+k]-bytes[j*4+k]))/Math.sqrt(3)
   for(const [button,sign] of [['stronger',1],['softer',-1]]){

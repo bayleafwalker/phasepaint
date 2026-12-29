@@ -1,0 +1,100 @@
+<style>
+  #direct {
+    display: block;
+  }
+  #direct .line {
+    margin: 8px 0;
+  }
+  #direct h2 {
+    font:
+      normal 26px Georgia,
+      serif;
+    margin: 0;
+  }
+  #direct input[type='number'] {
+    width: 5.5em;
+  }
+  #direct output {
+    overflow-wrap: anywhere;
+  }
+  #directList {
+    max-height: 16em;
+    overflow: auto;
+    padding-left: 28px;
+  }
+  #directList li {
+    margin: 6px 0;
+  }
+  #directList button {
+    padding: 3px 7px;
+    margin-left: 6px;
+  }
+  #directList output {
+    color: var(--gold);
+  }
+  #applyInk {
+    background: var(--gold);
+    color: #182a2a;
+  }
+  #direct i {
+    display: inline-block;
+    width: 22px;
+    height: 22px;
+    vertical-align: middle;
+    border: 1px solid #6f887f;
+    border-radius: 4px;
+  }
+  #direct select {
+    max-width: 100%;
+  }
+</style>
+<section id="direct">
+  <h2>Direct the water</h2>
+  <p>
+    Pick a pixel in the painting or enter its coordinates. Edit one pose of the
+    selected current. The left crop keeps the source. Hold a pose to work on it
+    while other currents run.
+  </p>
+  <fieldset id="tools" style="border: 0; padding: 0; min-width: 0; margin: 0">
+    <div class="line">
+      <label>Sample <input id="edgeSample" type="number" min="0" value="0" /></label>
+      <button id="goSample">Seek</button>
+      <label>X <input id="editX" type="number" min="0" /></label>
+      <label>Y <input id="editY" type="number" min="0" /></label>
+      <button id="pickCell">Locate</button>
+      <button id="backPose">Previous pose</button
+      ><button id="forwardPose">Next pose</button>
+    </div>
+    <output id="editTarget"></output>
+    <span id="chips"
+      ><i id="sourceChip"></i> <i id="editedChip"></i>
+      <output id="colorsAtPoint"></output
+    ></span>
+    <div class="line">
+      <label
+        >Ink <i id="brushChip"></i>
+        <select id="brushInk"></select
+      ></label>
+      <button id="applyInk">Paint pose</button
+      ><button id="ground">Reveal ground</button
+      ><button id="swap">Swap with next</button> <button id="undo">Undo</button
+      ><button id="redo">Redo</button>
+    </div>
+    <div class="line">
+      <button id="saveStrokes">Save edits</button
+      ><button id="loadStrokes">Open edits</button>
+      <input type="file" id="strokes" hidden accept=".json" /><button
+        id="exportInk"
+      >
+        Export painting
+      </button>
+    </div>
+    <output id="editSummary" role="status"></output>
+    <ol id="directList"></ol>
+    <p>
+      Save edits keeps the gesture order. To replace a source segment, open
+      those edits in the new source edition. Check the named current and passage
+      before export. Save view only keeps playback settings.
+    </p>
+  </fieldset>
+</section>

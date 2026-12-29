@@ -59,6 +59,7 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 <div><output id="edge"></output><p>Pick a pixel above to pause. Play to watch the same two pixels. Larger changes can indicate spray or an unwanted seam.</p>
 <button id="stronger">Largest increase</button> <button id="softer">Largest decrease</button> <button id="otherAxis">Turn edge</button></div>
 </section>
+<!--DIRECT-->
 <section><button id="release">Release all</button><span id="status" role="status"></span></section>
 <div id="phases"></div>
 <p>Hold fixes a stream at its current pose. Solo lets one stream follow the clock and freezes the others. Tap Solo again to restore your holds. Released streams rejoin the current time. Light always follows the sky.</p>
@@ -74,10 +75,11 @@ const warn=message=>{$('warning').hidden=!message;$('warning').textContent=messa
 async function open(){
   const [pack,life,driver,prior]=(/*BUNDLE*/).map(bytes)
   const raw=new Uint8Array(await new Response(new Blob([pack]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
-  const p=await openProgram(life,raw)
-  const previous=prior?await openProgram(life,new Uint8Array(await new Response(
+  let p=await openProgram(life,raw)
+  const editable=/*EDITABLE*/false
+  const previous=editable?p:prior?await openProgram(life,new Uint8Array(await new Response(
     new Blob([prior]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())):null
-  let diff=false
+  let diff=false,feedback=null
   if(previous){
     $('diff').hidden=false
     $('left-label').textContent='Earlier edition'
@@ -145,6 +147,7 @@ async function open(){
     if(!force&&key===last)return
     last=key
     out.data.set(p.drawPhases(ratios,light?p.palette.map(c=>ink(c,slot)>>>0):undefined))
+    feedback?.(ratios,slot)
     if(compare){
       const other=previous?previous.drawPhases(ratios,light?previous.palette.map(c=>ink(c,slot)>>>0):undefined):p.draw(base)
       const cut=diff?0:Math.round(split*w/100)
@@ -156,7 +159,7 @@ async function open(){
           count++
           if(diff)out.data.set([255,218,139,255],i*4)
         }
-        $('changed').value=count+' changed pixels'
+        $('changed').value=count+(count===1?' changed pixel':' changed pixels')
         $('part').disabled=diff
       }
       for(let y=0;y<h;y++)out.data.set(other.subarray(y*w*4,(y*w+cut)*4),y*w*4)
@@ -273,10 +276,11 @@ async function open(){
       restore(JSON.parse(decodeURIComponent(location.hash.slice(1))))
     }catch{warn('Invalid view link for this painting.')}
   }
+  /*DIRECT*/
   window.addEventListener('hashchange',follow)
   show()
   if(location.hash)return follow()
-  play(!matchMedia('(prefers-reduced-motion: reduce)').matches)
+  play(!editable&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
 }
 open().catch(error=>warn(error.message))
 </script></html>

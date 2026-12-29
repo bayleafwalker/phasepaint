@@ -107,3 +107,89 @@ PP_COLLAR_HTML="$PWD/collar.html" PP_PATCH_HTML="$PWD/patch.html" node studio/se
 
 Open `/collar/` or `/patch/` locally. These comparisons preserve
 the same driver schedule. Bridge has a different clock count.
+
+## Direct the water
+
+Build a standalone editor from a named, braided Falls directory. Use
+the directory containing the matching compiler report and pack. The
+builder checks their association, validates the Blood program and
+embeds the current names and passage cuts. No source footage is needed.
+
+```sh
+node studio/current/direct.mjs "$work/union" "$work/water-director.html"
+node studio/current/direct.mjs "$work/retake" "$work/water-replacement.html"
+```
+
+Open the first page offline. For the [shadowed bank](../../experiments/signals/falls_bank.md)
+choose seed 71, variation 100 and **2 min day**. Enter sample 1375,
+choose **Seek**, then locate X 151 and Y 138. **Turn edge** selects
+the contact below. The crops compare the untouched and edited
+versions with identical phase and lighting. Seek keeps existing holds.
+Use **Release all** to resume the live timing on every current.
+
+**Paint pose** selects an ink from the owning stream for one pixel.
+**Reveal ground** clears the current at that location and pose.
+**Swap with next** exchanges this pose with its cyclic successor,
+including across a passage or loop boundary. The pose buttons hold
+the selected stream, leaving other streams free to play. The controls
+label poses from one. The phase meters and sample field start at zero.
+
+Each change rebuilds the edited span tables and validates them in
+Blood before replacing the preview. The list records which gestures
+still own a change at any pose and whether it is visible under the
+current light. A repeated assignment to the same ink gives no new
+credit. Returning to the original ink cancels the previous change.
+The last effective assignment owns a surviving pose. A swap can own
+two. **Visit** holds the recorded pose. **Undo** and **Redo** include
+loading another draft and moving or removing an edit.
+
+**Save edits** keeps up to 128 gestures as JSON. **Save view** keeps
+playback settings separately. **Export painting** downloads the
+result as a normal gzip-compressed LFB1 pack playable without the
+editor. Keep the edit file and compiler directory for further work.
+Playback and the exported pack do not contain the editing history.
+
+### Replace a passage
+
+Recompile the shot, build a second page and use **Open edits** there.
+Only edits at the same resolution can be applied. For each edit the
+director checks the current's name at the same pixel, selects the
+same passage number and maps the centre of its old pose interval
+into the new passage. The closest available sRGB ink replaces a
+missing colour. Review carried, remapped and recoloured entries,
+especially where shortening a passage makes edits coincide. If
+the owner changes, the passage disappears, or the pixel no longer
+has a single unambiguous moving owner, the gesture remains in the
+draft. Select a replacement point and pose and choose **Move here**,
+or remove it. Unresolved gestures block export.
+
+This is positional transfer. A reused name or reordered passage
+can still change artistic meaning. The director does not infer a
+new spatial position for a moving camera. It supports non-overlapping
+current masks over a static ground, one pose per local sample and
+unit-step clocks with zero offset. It edits individual points only.
+The [gesture inspector](../reveal/) handles layered mask artwork.
+
+### Verification with a recut
+
+For the local River Hours check, build the Union control in the
+[joint fit workflow](../../experiments/signals/falls_join.md).
+Build a second edition with the same source, anchors and options
+through the crest fit, changing `--frames 49` to `--frames 46` and
+omitting `--join-guard`. Save this second directory as `$work/retake`.
+
+```sh
+node --test studio/current/direction.test.mjs
+node studio/current/direct-check.mjs "$work/union" "$work/retake"
+```
+
+The third passage of Main sheet changed from samples [7,46) to
+[7,53). The edit at (151,139) moved from zero-based pose 132 to 131.
+The offline Chromium check compared exported pixels with the native
+Blood renderer before and after transfer, then repaired a conflicting
+binding. It also checked overlap, history and rejection of an
+incompatible draft at a 390-pixel viewport width. The model tests
+compare 128 overlapping updates with a dense oracle across every
+pose of a two-row fixture. These checks cover one recorded source
+and synthetic replacements. Mobile energy and dropped samples on
+physical displays still require device measurements.
