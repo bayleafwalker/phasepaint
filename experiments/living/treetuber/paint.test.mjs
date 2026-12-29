@@ -47,6 +47,32 @@ test('independent held smile, shock, visitor, shimmer and landing',()=>{
   assert.ok(diff(paint({...base,bird:2}),paint({...base,bird:2,landing:.7}))>60)
 })
 
+test('wind and asynchronous leaf fall make smooth reproducible strips',()=>{
+  const gusts=Array.from({length:30},(_,i)=>{
+    const f=i/29
+    return paint({...base,sway:f,yaw:.4*Math.sin(f*3),tilt:.35,wind:f*2.9,drop:1},
+      {overlay:true,water:false,effects:false})
+  })
+  for(let i=0;i<gusts.length;i++){
+    const f=i/29
+    assert.deepEqual(paint({...base,sway:f,yaw:.4*Math.sin(f*3),tilt:.35,wind:f*2.9,drop:1},
+      {overlay:true,water:false,effects:false}),gusts[i])
+  }
+  const swayChanges=gusts.slice(1).map((frame,i)=>diff(frame,gusts[i]))
+  assert.ok(swayChanges.every(n=>n>0&&n<20_000),'gust should move without a full-frame jump')
+
+  const steps=Array.from({length:30},(_,i)=>paint({
+    ...base,drop:i/30,wind:2,shock:1,sway:.65,yaw:.3,tilt:.2
+  },{overlay:true,water:false,effects:true}))
+  for(let i=0;i<steps.length;i++)
+    assert.deepEqual(paint({...base,drop:i/30,wind:2,shock:1,sway:.65,yaw:.3,tilt:.2},
+      {overlay:true,water:false,effects:true}),steps[i])
+  const changes=steps.slice(1).map((frame,i)=>diff(frame,steps[i]))
+  assert.ok(changes.some(n=>n>20),'fall should advance through the strip')
+  assert.ok(changes.every(n=>n<600),'fall should not jump across the portrait')
+  assert.ok(new Set(changes).size>4,'leaves should release and descend at different rates')
+})
+
 // A single isolated dry tree should form one eight-connected pixel island.
 // This catches both detached winter blossom clusters and misplaced perches.
 function connected(pixels){

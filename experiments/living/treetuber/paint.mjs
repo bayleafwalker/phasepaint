@@ -22,6 +22,13 @@ const seasons=[
 ]
 const bark=ramp('161a30 262034 402839 633641 874944 b56349 e08c58 ffb967')
 const snow=rgb('fff1da'),gold=rgb('ffdd7c')
+const fallSeed=seed(98)
+const fallers=Array.from({length:24},()=>({
+  release:.04+fallSeed()*.48,
+  speed:.74+fallSeed()*.48,
+  gust:fallSeed()*6.28,
+  spin:fallSeed()*6.28
+}))
 function palette(mood){
   const i=mood<.5?0:1
   return seasons[i].map((c,k)=>mix(c,seasons[i+1][k],2*mood-i))
@@ -200,7 +207,14 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
         continue
       }
       const light=level+tone-1.6*u
-      const pos=(f)=>[X+side*sin(f*2.7)+f*(6*p.sway+2.7*sin(t*1.1+phase+f*3)+2*sin(t*.71+x*.035))+sin(f*9+phase)*1.5,Y+len*f]
+      const pos=(f)=>{
+        const depth=f**1.55
+        // About four frames of extra phase delay at 30 fps near the tips.
+        const lag=f*.14
+        return [X+side*sin(f*2.7)+6*p.sway*depth+
+          f*(2.7*sin(t*1.1+phase-lag+f*3)+2*sin(t*.71+x*.035-lag*.62))+
+          sin(f*9+phase)*1.5,Y+len*f]
+      }
       let [lx,ly]=[X,Y]
       for(let j=0;j<=len;j+=2){
         const f=j/len,[xx,yy]=pos(f)
@@ -301,13 +315,16 @@ export function paint(p,{overlay=false,water=true,effects=true,cycle}={}){
     const rng=seed(98)
     for(let i=0;i<24;i++){
       const tip=tips[floor(rng()*tips.length)]
-      const f=p.drop*1.35-rng()*.35
+      const fall=fallers[i]
+      const f=max(0,(p.drop-fall.release)/(1-fall.release))*fall.speed
       if(!tip)continue
       const [x,y]=tip
-      const xx=x+f*16+sin(f*13+i)*f*13,yy=y+f**1.18*(lake-y)
-      if(f<0||f>1)continue
-      line(xx-2*cos(i+f*22),yy,xx+2*cos(i+f*22),yy+3,leaves[7])
-      dot(xx,yy,gold)
+      const turbulence=sin(t*1.07+fall.gust)+.55*sin(t*.61+fall.gust*1.73)
+      const xx=x+f*9+turbulence*f*8,yy=y+f**1.18*(lake-y)
+      if(f>1)continue
+      const spin=fall.spin+t*1.8+f*8
+      line(xx-2*cos(spin),yy-sin(spin),xx+2*cos(spin),yy+3*cos(spin),leaves[7])
+      dot(xx+sin(spin),yy+cos(spin),gold)
     }
   }
   if(p.bird){
