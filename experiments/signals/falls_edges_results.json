@@ -1,0 +1,1051 @@
+{
+  "islands-day": {
+    "motion": 18.097,
+    "changeRMSE": 6.945,
+    "rgbRMSE": 7.182,
+    "bytes": 900854,
+    "staticPixels": 40275,
+    "packSHA256": "fde5c97f22075b3c1bfe958fb7242655b2a6959b7382ad237a4aeda6e36b483e",
+    "individual": [
+      {
+        "edges": 97,
+        "edgesAbove": 64,
+        "gradesAbove": 56878,
+        "worst": {
+          "edge": 76,
+          "margin": 43.67683642297155,
+          "slot": 891,
+          "a": 95,
+          "b": 21,
+          "camera": 23,
+          "output": 128.7219225048062,
+          "source": 85.04508608183465,
+          "pixels": [
+            [
+              92,
+              95
+            ],
+            [
+              91,
+              95
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          2
+        ]
+      },
+      {
+        "edges": 163,
+        "edgesAbove": 131,
+        "gradesAbove": 117247,
+        "worst": {
+          "edge": 76,
+          "margin": 54.04280133616578,
+          "slot": 977,
+          "a": 71,
+          "b": 6,
+          "camera": 42,
+          "output": 83.40263784797217,
+          "source": 29.359836511806396,
+          "pixels": [
+            [
+              128,
+              91
+            ],
+            [
+              128,
+              92
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          3
+        ]
+      },
+      {
+        "edges": 196,
+        "edgesAbove": 130,
+        "gradesAbove": 116309,
+        "worst": {
+          "edge": 126,
+          "margin": 51.87375730271674,
+          "slot": 0,
+          "a": 34,
+          "b": 20,
+          "camera": 42,
+          "output": 106.87375730271674,
+          "source": 55.0,
+          "pixels": [
+            [
+              106,
+              145
+            ],
+            [
+              107,
+              145
+            ]
+          ]
+        },
+        "streams": [
+          2,
+          3
+        ]
+      },
+      {
+        "edges": 184,
+        "edgesAbove": 116,
+        "gradesAbove": 104661,
+        "worst": {
+          "edge": 65,
+          "margin": 48.387695966961914,
+          "slot": 956,
+          "a": 31,
+          "b": 6,
+          "camera": 44,
+          "output": 63.387695966961914,
+          "source": 15.0,
+          "pixels": [
+            [
+              170,
+              154
+            ],
+            [
+              170,
+              153
+            ]
+          ]
+        },
+        "streams": [
+          3,
+          4
+        ]
+      }
+    ],
+    "aggregate": [
+      {
+        "pairs": 19329024,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -0.2457216595899112,
+          "slot": 242,
+          "a": 22,
+          "b": 94,
+          "output": 25.637574443923075,
+          "source": 25.883296103512986
+        },
+        "streams": [
+          1,
+          2
+        ],
+        "edges": 97
+      },
+      {
+        "pairs": 18788352,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -0.2264063415125257,
+          "slot": 532,
+          "a": 10,
+          "b": 104,
+          "output": 25.40329109316366,
+          "source": 25.629697434676185
+        },
+        "streams": [
+          1,
+          3
+        ],
+        "edges": 163
+      },
+      {
+        "pairs": 20354048,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -0.3285042270702796,
+          "slot": 475,
+          "a": 130,
+          "b": 56,
+          "output": 17.12965761677761,
+          "source": 17.45816184384789
+        },
+        "streams": [
+          2,
+          3
+        ],
+        "edges": 196
+      },
+      {
+        "pairs": 19642368,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -0.4960363843162128,
+          "slot": 28,
+          "a": 48,
+          "b": 96,
+          "output": 34.17887728076967,
+          "source": 34.67491366508588
+        },
+        "streams": [
+          3,
+          4
+        ],
+        "edges": 184
+      }
+    ],
+    "solver": null
+  },
+  "islands-local": {
+    "motion": 18.083,
+    "changeRMSE": 7.002,
+    "rgbRMSE": 7.219,
+    "bytes": 902835,
+    "staticPixels": 40275,
+    "packSHA256": "62b6f04541df0643a579228f04c17c36b76862921b948ec1c4badefc1aba2ad7",
+    "individual": [
+      {
+        "edges": 97,
+        "edgesAbove": 33,
+        "gradesAbove": 23084,
+        "worst": {
+          "edge": 6,
+          "margin": 27.38895431397283,
+          "slot": 50,
+          "a": 10,
+          "b": 23,
+          "camera": 32,
+          "output": 63.39821238278989,
+          "source": 36.00925806881706,
+          "pixels": [
+            [
+              233,
+              89
+            ],
+            [
+              233,
+              90
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          2
+        ]
+      },
+      {
+        "edges": 163,
+        "edgesAbove": 70,
+        "gradesAbove": 49437,
+        "worst": {
+          "edge": 15,
+          "margin": 28.069161637039272,
+          "slot": 604,
+          "a": 0,
+          "b": 12,
+          "camera": 30,
+          "output": 70.37755323965163,
+          "source": 42.30839160261236,
+          "pixels": [
+            [
+              167,
+              89
+            ],
+            [
+              167,
+              90
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          3
+        ]
+      },
+      {
+        "edges": 196,
+        "edgesAbove": 61,
+        "gradesAbove": 41676,
+        "worst": {
+          "edge": 30,
+          "margin": 30.578439419375847,
+          "slot": 30,
+          "a": 28,
+          "b": 16,
+          "camera": 20,
+          "output": 49.25105751825707,
+          "source": 18.672618098881223,
+          "pixels": [
+            [
+              105,
+              143
+            ],
+            [
+              105,
+              142
+            ]
+          ]
+        },
+        "streams": [
+          2,
+          3
+        ]
+      },
+      {
+        "edges": 184,
+        "edgesAbove": 62,
+        "gradesAbove": 46609,
+        "worst": {
+          "edge": 36,
+          "margin": 26.479607463951304,
+          "slot": 30,
+          "a": 1,
+          "b": 37,
+          "camera": 4,
+          "output": 46.151923036857305,
+          "source": 19.672315572906,
+          "pixels": [
+            [
+              183,
+              131
+            ],
+            [
+              183,
+              130
+            ]
+          ]
+        },
+        "streams": [
+          3,
+          4
+        ]
+      }
+    ],
+    "aggregate": [
+      {
+        "pairs": 19329024,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.1769798694875249,
+          "slot": 242,
+          "a": 24,
+          "b": 8,
+          "output": 24.70631623402546,
+          "source": 25.883296103512986
+        },
+        "streams": [
+          1,
+          2
+        ],
+        "edges": 97
+      },
+      {
+        "pairs": 18788352,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -2.520195498143643,
+          "slot": 532,
+          "a": 85,
+          "b": 101,
+          "output": 23.109501936532542,
+          "source": 25.629697434676185
+        },
+        "streams": [
+          1,
+          3
+        ],
+        "edges": 163
+      },
+      {
+        "pairs": 20354048,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.0029556912708415,
+          "slot": 475,
+          "a": 142,
+          "b": 59,
+          "output": 16.45520615257705,
+          "source": 17.45816184384789
+        },
+        "streams": [
+          2,
+          3
+        ],
+        "edges": 196
+      },
+      {
+        "pairs": 19642368,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.5943997349307395,
+          "slot": 231,
+          "a": 48,
+          "b": 96,
+          "output": 23.45207879911715,
+          "source": 25.04647853404789
+        },
+        "streams": [
+          3,
+          4
+        ],
+        "edges": 184
+      }
+    ],
+    "solver": {
+      "edges": 640,
+      "fixedCyclePixels": 0,
+      "varyingPixels": 889,
+      "motionBefore": 16.8635,
+      "motionAfter": 15.9739,
+      "changes": 3632,
+      "aboveBefore": 441,
+      "aboveAfter": 226,
+      "peakBefore": 54.04280133616578,
+      "peakAfter": 30.578439419375847
+    }
+  },
+  "islands-ink": {
+    "motion": 18.082,
+    "changeRMSE": 7.005,
+    "rgbRMSE": 7.222,
+    "bytes": 907326,
+    "staticPixels": 40275,
+    "packSHA256": "e155e873b929510c9ed3d4c00c4ce11914dda675077d79e715edf864fbe3c7a2",
+    "individual": [
+      {
+        "edges": 97,
+        "edgesAbove": 30,
+        "gradesAbove": 18993,
+        "worst": {
+          "edge": 6,
+          "margin": 27.38895431397283,
+          "slot": 50,
+          "a": 10,
+          "b": 23,
+          "camera": 32,
+          "output": 63.39821238278989,
+          "source": 36.00925806881706,
+          "pixels": [
+            [
+              233,
+              89
+            ],
+            [
+              233,
+              90
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          2
+        ]
+      },
+      {
+        "edges": 163,
+        "edgesAbove": 65,
+        "gradesAbove": 44009,
+        "worst": {
+          "edge": 15,
+          "margin": 28.069161637039272,
+          "slot": 604,
+          "a": 0,
+          "b": 12,
+          "camera": 30,
+          "output": 70.37755323965163,
+          "source": 42.30839160261236,
+          "pixels": [
+            [
+              167,
+              89
+            ],
+            [
+              167,
+              90
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          3
+        ]
+      },
+      {
+        "edges": 196,
+        "edgesAbove": 58,
+        "gradesAbove": 38899,
+        "worst": {
+          "edge": 30,
+          "margin": 30.578439419375847,
+          "slot": 30,
+          "a": 28,
+          "b": 16,
+          "camera": 20,
+          "output": 49.25105751825707,
+          "source": 18.672618098881223,
+          "pixels": [
+            [
+              105,
+              143
+            ],
+            [
+              105,
+              142
+            ]
+          ]
+        },
+        "streams": [
+          2,
+          3
+        ]
+      },
+      {
+        "edges": 184,
+        "edgesAbove": 61,
+        "gradesAbove": 44399,
+        "worst": {
+          "edge": 36,
+          "margin": 26.479607463951304,
+          "slot": 30,
+          "a": 1,
+          "b": 37,
+          "camera": 4,
+          "output": 46.151923036857305,
+          "source": 19.672315572906,
+          "pixels": [
+            [
+              183,
+              131
+            ],
+            [
+              183,
+              130
+            ]
+          ]
+        },
+        "streams": [
+          3,
+          4
+        ]
+      }
+    ],
+    "aggregate": [
+      {
+        "pairs": 19329024,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.2154024444517937,
+          "slot": 279,
+          "a": 24,
+          "b": 8,
+          "output": 23.843634377830124,
+          "source": 25.059036822281918
+        },
+        "streams": [
+          1,
+          2
+        ],
+        "edges": 97
+      },
+      {
+        "pairs": 18788352,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -2.4569705426673707,
+          "slot": 526,
+          "a": 11,
+          "b": 101,
+          "output": 23.048672603719634,
+          "source": 25.505643146387005
+        },
+        "streams": [
+          1,
+          3
+        ],
+        "edges": 163
+      },
+      {
+        "pairs": 20354048,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.2306656521040367,
+          "slot": 475,
+          "a": 142,
+          "b": 59,
+          "output": 16.227496191743853,
+          "source": 17.45816184384789
+        },
+        "streams": [
+          2,
+          3
+        ],
+        "edges": 196
+      },
+      {
+        "pairs": 19642368,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.6219543482008412,
+          "slot": 231,
+          "a": 48,
+          "b": 96,
+          "output": 23.424524185847048,
+          "source": 25.04647853404789
+        },
+        "streams": [
+          3,
+          4
+        ],
+        "edges": 184
+      }
+    ],
+    "solver": {
+      "edges": 640,
+      "fixedCyclePixels": 0,
+      "varyingPixels": 889,
+      "motionBefore": 16.8635,
+      "motionAfter": 15.935,
+      "changes": 9303,
+      "aboveBefore": 441,
+      "aboveAfter": 214,
+      "peakBefore": 54.04280133616578,
+      "peakAfter": 30.578439419375847
+    }
+  },
+  "islands-pair": {
+    "motion": 18.079,
+    "changeRMSE": 7.019,
+    "rgbRMSE": 7.233,
+    "bytes": 907916,
+    "staticPixels": 40275,
+    "packSHA256": "a3bbd156bb4e31e0c01cc32f1413b69c006fe10bb53bf2c4b25c024e1269f9e4",
+    "individual": [
+      {
+        "edges": 97,
+        "edgesAbove": 21,
+        "gradesAbove": 13249,
+        "worst": {
+          "edge": 12,
+          "margin": 12.815518755786162,
+          "slot": 58,
+          "a": 57,
+          "b": 0,
+          "camera": 17,
+          "output": 35.48708685329543,
+          "source": 22.67156809750927,
+          "pixels": [
+            [
+              238,
+              90
+            ],
+            [
+              238,
+              91
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          2
+        ]
+      },
+      {
+        "edges": 163,
+        "edgesAbove": 52,
+        "gradesAbove": 36245,
+        "worst": {
+          "edge": 15,
+          "margin": 28.069161637039272,
+          "slot": 604,
+          "a": 0,
+          "b": 12,
+          "camera": 30,
+          "output": 70.37755323965163,
+          "source": 42.30839160261236,
+          "pixels": [
+            [
+              167,
+              89
+            ],
+            [
+              167,
+              90
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          3
+        ]
+      },
+      {
+        "edges": 196,
+        "edgesAbove": 36,
+        "gradesAbove": 25437,
+        "worst": {
+          "edge": 123,
+          "margin": 25.374832590950668,
+          "slot": 15,
+          "a": 3,
+          "b": 2,
+          "camera": 2,
+          "output": 68.044103344816,
+          "source": 42.66927075386533,
+          "pixels": [
+            [
+              225,
+              143
+            ],
+            [
+              224,
+              143
+            ]
+          ]
+        },
+        "streams": [
+          2,
+          3
+        ]
+      },
+      {
+        "edges": 184,
+        "edgesAbove": 43,
+        "gradesAbove": 33890,
+        "worst": {
+          "edge": 36,
+          "margin": 26.479607463951304,
+          "slot": 30,
+          "a": 1,
+          "b": 37,
+          "camera": 4,
+          "output": 46.151923036857305,
+          "source": 19.672315572906,
+          "pixels": [
+            [
+              183,
+              131
+            ],
+            [
+              183,
+              130
+            ]
+          ]
+        },
+        "streams": [
+          3,
+          4
+        ]
+      }
+    ],
+    "aggregate": [
+      {
+        "pairs": 19329024,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.3399621835399351,
+          "slot": 279,
+          "a": 24,
+          "b": 8,
+          "output": 23.719074638741983,
+          "source": 25.059036822281918
+        },
+        "streams": [
+          1,
+          2
+        ],
+        "edges": 97
+      },
+      {
+        "pairs": 18788352,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -2.532189181066613,
+          "slot": 532,
+          "a": 11,
+          "b": 101,
+          "output": 23.097508253609572,
+          "source": 25.629697434676185
+        },
+        "streams": [
+          1,
+          3
+        ],
+        "edges": 163
+      },
+      {
+        "pairs": 20354048,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.2751628701621733,
+          "slot": 475,
+          "a": 142,
+          "b": 59,
+          "output": 16.182998973685716,
+          "source": 17.45816184384789
+        },
+        "streams": [
+          2,
+          3
+        ],
+        "edges": 196
+      },
+      {
+        "pairs": 19642368,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.7708381608463668,
+          "slot": 231,
+          "a": 48,
+          "b": 96,
+          "output": 23.275640373201522,
+          "source": 25.04647853404789
+        },
+        "streams": [
+          3,
+          4
+        ],
+        "edges": 184
+      }
+    ],
+    "solver": {
+      "edges": 640,
+      "fixedCyclePixels": 0,
+      "varyingPixels": 889,
+      "motionBefore": 16.8635,
+      "motionAfter": 15.6899,
+      "changes": 11118,
+      "aboveBefore": 441,
+      "aboveAfter": 152,
+      "peakBefore": 54.04280133616578,
+      "peakAfter": 28.069161637039272
+    }
+  },
+  "islands-shoulder": {
+    "motion": 18.079,
+    "changeRMSE": 7.02,
+    "rgbRMSE": 7.248,
+    "bytes": 908858,
+    "staticPixels": 40275,
+    "packSHA256": "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
+    "individual": [
+      {
+        "edges": 97,
+        "edgesAbove": 21,
+        "gradesAbove": 11553,
+        "worst": {
+          "edge": 15,
+          "margin": 9.528436507609214,
+          "slot": 77,
+          "a": 16,
+          "b": 0,
+          "camera": 16,
+          "output": 35.199431813596085,
+          "source": 25.67099530598687,
+          "pixels": [
+            [
+              240,
+              91
+            ],
+            [
+              240,
+              92
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          2
+        ]
+      },
+      {
+        "edges": 163,
+        "edgesAbove": 47,
+        "gradesAbove": 31036,
+        "worst": {
+          "edge": 17,
+          "margin": 23.1350077607621,
+          "slot": 656,
+          "a": 2,
+          "b": 1,
+          "camera": 15,
+          "output": 71.64961037344632,
+          "source": 48.51460261268422,
+          "pixels": [
+            [
+              169,
+              89
+            ],
+            [
+              169,
+              90
+            ]
+          ]
+        },
+        "streams": [
+          1,
+          3
+        ]
+      },
+      {
+        "edges": 196,
+        "edgesAbove": 35,
+        "gradesAbove": 24199,
+        "worst": {
+          "edge": 6,
+          "margin": 16.38025845773069,
+          "slot": 660,
+          "a": 5,
+          "b": 3,
+          "camera": 36,
+          "output": 44.46346815083142,
+          "source": 28.083209693100727,
+          "pixels": [
+            [
+              212,
+              106
+            ],
+            [
+              212,
+              107
+            ]
+          ]
+        },
+        "streams": [
+          2,
+          3
+        ]
+      },
+      {
+        "edges": 184,
+        "edgesAbove": 41,
+        "gradesAbove": 31901,
+        "worst": {
+          "edge": 65,
+          "margin": 20.66978179542641,
+          "slot": 956,
+          "a": 7,
+          "b": 6,
+          "camera": 44,
+          "output": 35.66978179542641,
+          "source": 15.0,
+          "pixels": [
+            [
+              170,
+              154
+            ],
+            [
+              170,
+              153
+            ]
+          ]
+        },
+        "streams": [
+          3,
+          4
+        ]
+      }
+    ],
+    "aggregate": [
+      {
+        "pairs": 19329024,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.2404209833818847,
+          "slot": 279,
+          "a": 24,
+          "b": 8,
+          "output": 23.818615838900033,
+          "source": 25.059036822281918
+        },
+        "streams": [
+          1,
+          2
+        ],
+        "edges": 97
+      },
+      {
+        "pairs": 18788352,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -2.6811019044522055,
+          "slot": 532,
+          "a": 11,
+          "b": 101,
+          "output": 22.94859553022398,
+          "source": 25.629697434676185
+        },
+        "streams": [
+          1,
+          3
+        ],
+        "edges": 163
+      },
+      {
+        "pairs": 20354048,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.7606177661917712,
+          "slot": 318,
+          "a": 107,
+          "b": 112,
+          "output": 17.122706410784833,
+          "source": 18.883324176976604
+        },
+        "streams": [
+          2,
+          3
+        ],
+        "edges": 196
+      },
+      {
+        "pairs": 19642368,
+        "above": 0,
+        "slots": 0,
+        "worst": {
+          "margin": -1.2683274881057471,
+          "slot": 28,
+          "a": 48,
+          "b": 96,
+          "output": 33.406586176980134,
+          "source": 34.67491366508588
+        },
+        "streams": [
+          3,
+          4
+        ],
+        "edges": 184
+      }
+    ],
+    "solver": {
+      "edges": 640,
+      "fixedCyclePixels": 0,
+      "varyingPixels": 889,
+      "motionBefore": 16.8635,
+      "motionAfter": 15.6564,
+      "changes": 14053,
+      "aboveBefore": 441,
+      "aboveAfter": 144,
+      "peakBefore": 54.04280133616578,
+      "peakAfter": 23.1350077607621
+    }
+  }
+}

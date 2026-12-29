@@ -13,13 +13,12 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from scipy.ndimage import gaussian_filter, maximum_filter
-from scipy.spatial import cKDTree
-
 from falls_boundaries import limit_edges
 from falls_braid import braid, crest
 from falls_review import crossings, materialize, palette_reference, recurrence
 from reel import check, validate_marks
+from scipy.ndimage import gaussian_filter, maximum_filter
+from scipy.spatial import cKDTree
 
 
 def read(path, width, count, hz, start):
@@ -365,6 +364,7 @@ def trial(
     balance_edges=False,
     held=None,
     margins=None,
+    individual_edges=False,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -392,6 +392,15 @@ def trial(
     correction = None
     if balance_edges:
         correction = limit_edges(frames[: min(lengths)], regions, base, layers, margins)
+    local = None
+    if individual_edges:
+        check(correction is not None, "individual edges require aggregate correction")
+        from falls_edges import balance_individual
+
+        checked = crossings(frames[: min(lengths)], regions, base, layers)
+        for edit, actual in zip(correction, checked, strict=True):
+            check(edit["final"] == actual["allPeak"], "aggregate correction mismatch")
+        local = balance_individual(frames[: min(lengths)], regions, base, layers, held)
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
         mask = (regions == i) & moving
@@ -447,11 +456,20 @@ def trial(
         interfaces=crossings(frames[:n], regions, base, layers),
         recurrence=recurrence(motions, hz),
     )
+    if local is not None:
+        stats["individualEdges"] = local
     if correction is not None:
         stats["edgeEdits"] = correction
         for edit, after in zip(correction, stats["interfaces"], strict=True):
+            if local is not None:
+                edit["beforeIndividual"] = edit["final"]
+                edit["final"] = after["allPeak"]
+            else:
+                check(
+                    edit["final"] == after["allPeak"], "aggregate correction mismatch"
+                )
             check(
-                edit["final"] == after["allPeak"] and edit["final"] <= edit["initial"],
+                edit["final"] <= edit["initial"],
                 "boundary peak failed independent check",
             )
     for mark in marks:
@@ -526,6 +544,7 @@ def compile_shot(
     anchors=None,
     only_selected=False,
     margins=None,
+    individual_edges=False,
 ):
     check(not output.exists(), "output directory already exists")
     check(not (maps and anchors), "choose anchors or finished maps")
@@ -543,6 +562,10 @@ def compile_shot(
         "invalid stream count, poses or search length",
     )
     check(selected in profiles(streams), "unknown profile")
+    check(
+        not individual_edges or (balance_edges and streams > 1),
+        "--individual-edges requires multiple streams and --balance-edges",
+    )
     if margins is not None:
         check(
             balance_edges
@@ -639,6 +662,7 @@ def compile_shot(
             balance_edges=balance_edges,
             held=held,
             margins=margins,
+            individual_edges=individual_edges,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -701,6 +725,11 @@ if __name__ == "__main__":
         "--balance-edges",
         action="store_true",
         help="limit exceptional contrast across independent currents",
+    )
+    parser.add_argument(
+        "--individual-edges",
+        action="store_true",
+        help="reduce individual daylight peaks after --balance-edges",
     )
     parser.add_argument(
         "--transport", choices=["lfb1", "lfd1", "small"], default="lfb1"
