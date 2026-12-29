@@ -366,6 +366,8 @@ def trial(
     margins=None,
     individual_edges=False,
     edge_dwell=False,
+    ink_weights=None,
+    shared_cuts=None,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -382,7 +384,9 @@ def trial(
     for i, size in enumerate(lengths):
         mask = (regions == i) & moving
         check(mask.any(), "no moving signal in stream")
-        colors = palette(frames[:size, mask], inks)
+        colors = palette(
+            frames[:size, mask], inks if ink_weights is None else inks * ink_weights[i]
+        )
         path = None if routes is None else routes[i]
         route = target[:size]
         if path is not None:
@@ -403,6 +407,19 @@ def trial(
             check(edit["final"] == actual["allPeak"], "aggregate correction mismatch")
         local = balance_individual(
             frames[: min(lengths)], regions, base, layers, held, edge_dwell
+        )
+    if shared_cuts is not None:
+        from falls_share import fit
+
+        shared_stats = fit(
+            frames[: min(lengths)],
+            capture,
+            routes,
+            shared_cuts,
+            regions,
+            base,
+            layers,
+            held,
         )
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
@@ -433,7 +450,7 @@ def trial(
     stats.update(measure(frames[:n], out))
     stats.update(
         static=static,
-        inksPerStream=inks,
+        inksPerStream=inks if ink_weights is None else [inks * w for w in ink_weights],
         threshold=threshold,
         runCost=penalty,
         seams=seams,
@@ -459,6 +476,8 @@ def trial(
         interfaces=crossings(frames[:n], regions, base, layers),
         recurrence=recurrence(motions, hz),
     )
+    if shared_cuts is not None:
+        stats["sharedEdges"] = shared_stats
     if local is not None:
         stats["individualEdges"] = local
     if correction is not None:
@@ -549,8 +568,17 @@ def compile_shot(
     margins=None,
     individual_edges=False,
     edge_dwell=False,
+    share_paths=None,
+    fit_shared=False,
 ):
     check(not output.exists(), "output directory already exists")
+    check(
+        not fit_shared or share_paths is not None, "--fit-shared requires --share-paths"
+    )
+    check(
+        share_paths is None or (braid_samples is not None and streams > 1),
+        "shared paths need multiple regions and --braid-samples",
+    )
     check(not (maps and anchors), "choose anchors or finished maps")
     check(transport in ("lfb1", "lfd1", "small"), "unsupported transport")
     if transport != "lfb1":
@@ -596,7 +624,7 @@ def compile_shot(
         marks = validate_marks(json.loads(marks.read_text()), width, height)
     regions = held = None
     files = {}
-    if maps is not None or save_maps or anchors is not None:
+    if maps is not None or save_maps or anchors is not None or share_paths is not None:
         from falls_maps import prepare
 
         try:
@@ -649,6 +677,27 @@ def compile_shot(
             captureSHA256=hashlib.sha256(clip.tobytes()).hexdigest(),
             loopTicks=math.lcm(*map(len, paths)),
         )
+    ink_weights = None
+    shared_cuts = regions if fit_shared else None
+    if share_paths is not None:
+        from falls_share import merge
+
+        regions, periods, paths, ink_weights, margins = merge(
+            share_paths, regions, periods, paths, report, margins
+        )
+        report["loopTicks"] = math.lcm(*report["periods"])
+        files["paths.json"] = (
+            json.dumps(
+                {
+                    "version": 1,
+                    "paths": [
+                        report["sharedPaths"]["leaders"][i - 1]
+                        for i in report["sharedPaths"]["regionClocks"]
+                    ],
+                }
+            )
+            + "\n"
+        ).encode()
     reference = samples[: min(periods)]
     inks256 = palette(reference, 256)
     indexed256 = palette_reference(reference, inks256)
@@ -672,6 +721,8 @@ def compile_shot(
             margins=margins,
             individual_edges=individual_edges,
             edge_dwell=edge_dwell,
+            ink_weights=ink_weights,
+            shared_cuts=shared_cuts,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -714,6 +765,16 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
+    )
+    parser.add_argument(
+        "--fit-shared",
+        action="store_true",
+        help="fit synchronous boundary pairs on the selected shared motion path",
+    )
+    parser.add_argument(
+        "--share-paths",
+        type=Path,
+        help="JSON region links for shared motion paths and ink budgets",
     )
     parser.add_argument("--width", type=int, default=320)
     parser.add_argument("--hz", type=int, default=12)

@@ -17,6 +17,7 @@ from daylight import digest, grade, interfaces, ownership, read
 from dwell import summarize
 from lfd import inflate, require
 from pages import compile_pages
+from path_profile import projection
 from revision import make, restore
 
 
@@ -104,6 +105,11 @@ def measure(args):
     for key in ["periods", "captureSHA256", "startSample", "maps"]:
         require(reports[0][key] == reports[1][key], "not the same painting")
     limits, borders, regions = camera(args.source, old, reports[0])
+    clocks = projection(reports[0], old)
+    require(
+        np.array_equal(clocks, projection(reports[1], new)), "clock mapping changed"
+    )
+    regions = clocks[regions]
     payloads = []
     before_after = []
     output = {}

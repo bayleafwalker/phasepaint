@@ -16,6 +16,7 @@ from dwell import schedule, summarize
 from falls import read, window
 from falls_maps import prepare
 from falls_review import interfaces
+from path_profile import projection
 
 sys.path.insert(0, str(ROOT / "blood-native/transport"))
 from lfd import inflate, require, transform
@@ -40,7 +41,7 @@ def grade(values, module):
     return table, inverse.ravel()
 
 
-def scan(left, right, a, b, module):
+def scan(left, right, a, b, module, *, shared=False):
     sizes = [len(v) for v in (left, right, a, b)]
     table, ids = grade(np.concatenate((left, right, a, b)), module)
     ids = ids.reshape(sum(sizes), -1)
@@ -51,17 +52,24 @@ def scan(left, right, a, b, module):
         )
         cap = np.square(x - y).sum(axis=1).max()
         # Integer sums and products remain exact in double precision at this size.
-        energy = (u * u).sum(1)[:, None] + (v * v).sum(1) - 2 * (u @ v.T)
+        if shared:
+            require(len(u) == len(v), "shared periods differ")
+            energy = np.square(u - v).sum(1)
+        else:
+            energy = (u * u).sum(1)[:, None] + (v * v).sum(1) - 2 * (u @ v.T)
         over = int((energy > cap).sum())
         failures += over
         slots += bool(over)
         seen += energy.size
-        i, j = np.unravel_index(energy.argmax(), energy.shape)
-        top = float(np.sqrt(energy[i, j] / u.shape[1]))
+        if shared:
+            i = j = energy.argmax()
+        else:
+            i, j = np.unravel_index(energy.argmax(), energy.shape)
+        top = float(np.sqrt(energy.max() / u.shape[1]))
         src = float(np.sqrt(cap / u.shape[1]))
         if peak is None or top - src > peak[0]:
             peak = (top - src, slot, int(i), int(j), top, src)
-            if np.square(u[i] - v[j]).sum() != energy[i, j]:
+            if np.square(u[i] - v[j]).sum() != energy.max():
                 raise AssertionError("cross-product disagreement")
     return {
         "pairs": seen,
@@ -139,7 +147,7 @@ def ownership(folder, info, clip):
     return clip[at : at + min(primary)], regions
 
 
-def individual(left, right, a, b, module, playback=None):
+def individual(left, right, a, b, module, playback=None, *, shared=False):
     """Peak contrast of each edge at each light for independently held poses."""
     if playback is not None:
         slots_at, first, second = playback.T
@@ -156,23 +164,34 @@ def individual(left, right, a, b, module, playback=None):
             return np.einsum("ijk,ijk->ij", diff, diff)
 
         source = energy(x[:, edge], y[:, edge])
-        l, li = np.unique(u[:, edge], return_index=True)
-        r, ri = np.unique(v[:, edge], return_index=True)
+        if shared:
+            require(len(u) == len(v), "shared periods differ")
+            l, r = u[:, edge], v[:, edge]
+        else:
+            l, li = np.unique(u[:, edge], return_index=True)
+            r, ri = np.unique(v[:, edge], return_index=True)
         # One instance of each colour is enough for the peak. Chunk the
         # product so dense palettes do not multiply peak working memory.
         peak = np.full(1024, -1, np.int32)
         choice = np.zeros(1024, np.int32)
-        for start in range(0, len(l) * len(r), 256):
-            pairs = np.arange(start, min(start + 256, len(l) * len(r)))
-            values = energy(l[pairs // len(r)], r[pairs % len(r)])
+        total = len(l) if shared else len(l) * len(r)
+        for start in range(0, total, 256):
+            pairs = np.arange(start, min(start + 256, total))
+            values = (
+                energy(l[pairs], r[pairs])
+                if shared
+                else energy(l[pairs // len(r)], r[pairs % len(r)])
+            )
             best = values.max(axis=1)
             change = best > peak
             choice[change] = start + values.argmax(axis=1)[change]
             peak[change] = best[change]
         limit = source.max(axis=1)
         if playback is not None:
-            diff = (table[slots_at, u[first, edge]].astype(np.int32)
-                    - table[slots_at, v[second, edge]])
+            diff = (
+                table[slots_at, u[first, edge]].astype(np.int32)
+                - table[slots_at, v[second, edge]]
+            )
             energy_at = np.einsum("ij,ij->i", diff, diff)
             excess[:, edge] = np.sqrt(energy_at / 3) - np.sqrt(limit[slots_at] / 3)
         over = peak > limit
@@ -181,13 +200,17 @@ def individual(left, right, a, b, module, playback=None):
         margin = np.sqrt(peak / 3) - np.sqrt(limit / 3)
         slot = int(margin.argmax())
         if worst is None or margin[slot] > worst["margin"]:
-            i, j = divmod(int(choice[slot]), len(r))
+            if shared:
+                a_pose = b_pose = int(choice[slot])
+            else:
+                i, j = divmod(int(choice[slot]), len(r))
+                a_pose, b_pose = int(li[i]), int(ri[j])
             worst = {
                 "edge": edge,
                 "margin": float(margin[slot]),
                 "slot": slot,
-                "a": int(li[i]),
-                "b": int(ri[j]),
+                "a": a_pose,
+                "b": b_pose,
                 "camera": int(source[slot].argmax()),
                 "output": float(np.sqrt(peak[slot] / 3)),
                 "source": float(np.sqrt(limit[slot] / 3)),
@@ -214,7 +237,7 @@ def main(args):
     require(
         [info["width"], info["height"], info["hz"], info["startMs"]]
         == [320, 180, 12, 0]
-        and 2 <= len(primary) == len(periods) <= 5
+        and 2 <= len(primary) <= 5
         and all(type(n) is int and 1 <= n <= 384 for n in periods + primary)
         and 1 <= info["braidSamples"] <= 384,
         "unexpected River hours profile",
@@ -222,12 +245,16 @@ def main(args):
     clip = read(args.source, 320, info["braidSamples"], 12, 0)
     require(digest(clip) == info["captureSHA256"], "wrong capture")
     ref, regions = ownership(args.folder, info, clip)
-    validate_ownership(blob, periods, regions)
+    clocks = projection(info, args.folder)
+    validate_ownership(blob, periods, clocks[regions])
     borders = list(interfaces(ref, regions))
     reported = info["trials"][info["selected"]]["interfaces"]
     require(
         borders
-        and [(i + 1, j + 1, len(p), periods[i] * periods[j]) for i, j, p, q in borders]
+        and [
+            (i + 1, j + 1, len(p), periods[i] * periods[j])
+            for i, j, p, q in interfaces(ref, clocks[regions])
+        ]
         == [(*r["streams"], r["edges"], r["allPairs"]) for r in reported],
         "missing or incorrect moving interfaces",
     )
@@ -246,7 +273,10 @@ def main(args):
     require(not args.dwell or args.individual, "dwell requires --individual")
     timeline = schedule(periods, args.module) if args.dwell else None
     results = []
-    for i, j, p, q in borders:
+    expected = 0
+    for first, second, p, q in borders:
+        i, j = map(int, (clocks[first], clocks[second]))
+        expected += periods[i] * (1 if i == j else periods[j])
         row = (individual if args.individual else scan)(
             camera[:, p],
             camera[:, q],
@@ -254,8 +284,11 @@ def main(args):
             actual[: periods[j], q],
             args.module,
             *([timeline[:, [0, i + 1, j + 1]]] if timeline is not None else []),
+            shared=i == j,
         )
-        row.update(streams=[i + 1, j + 1], edges=len(p))
+        row.update(streams=[int(first) + 1, int(second) + 1], edges=len(p))
+        if "sharedPaths" in info:
+            row["clocks"] = [i + 1, j + 1]
         # Reconstruct the worst unaligned pair in one real player frame.
         # All other clocks take their last pose to exercise independence.
         ticks = [n - 1 for n in periods]
@@ -271,18 +304,16 @@ def main(args):
         if args.individual:
             if args.dwell and (run := row["playback"]["longest"]):
                 index = run["edge"]
-                run["pixels"] = [[int(k % 320), int(k // 320)] for k in (p[index], q[index])]
+                run["pixels"] = [
+                    [int(k % 320), int(k // 320)] for k in (p[index], q[index])
+                ]
                 run["slotAndPoses"] = timeline[run["start"], [0, i + 1, j + 1]].tolist()
             e = row["worst"]["edge"]
             row["worst"]["pixels"] = [
                 [int(k % 320), int(k // 320)] for k in (p[e], q[e])
             ]
         results.append(row)
-    if (
-        not args.individual
-        and sum(r["pairs"] for r in results)
-        != sum(r["allPairs"] for r in reported) * 1024
-    ):
+    if not args.individual and sum(r["pairs"] for r in results) != expected * 1024:
         raise AssertionError("missing boundary or light")
     if args.witness:
         require(args.individual, "witness requires --individual")

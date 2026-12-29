@@ -106,3 +106,5 @@ three-side, three-frame masks. JSON editions follow input order and
 include digests, the largest group's pixel corners, the first and last
 sides of a longest track and its zero-based start sample. Coordinates
 are at 320 × 180 before display scaling.
+
+[Shared path results](../../experiments/signals/falls_share.md) cover the same original boundaries after multiple regions move to one physical clock.

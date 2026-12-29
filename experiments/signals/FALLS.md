@@ -205,3 +205,7 @@ Run `python3 experiments/signals/check_anchors.py "$player"` for the one-column 
 Use the optional [individual edge repair](falls_edges.md) to reduce
 single-pixel peaks that a whole-interface average can hide. Inspect
 the output at equal phases with [Compare editions](../../studio/current/#compare-two-revisions-at-the-same-instant).
+
+## Connected structures
+
+[Share a motion path and fit its contacts](falls_share.md) when a painted boundary cuts through a continuous structure.

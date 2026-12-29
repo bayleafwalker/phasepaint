@@ -93,7 +93,16 @@ def compare(paths, player):
     reports = [json.loads((d / "report.json").read_text()) for d in paths]
     check(reports[0]["maps"] == reports[1]["maps"], "maps changed")
     check(reports[0]["periods"] == reports[1]["periods"], "periods changed")
+    check(
+        reports[0].get("sharedPaths") == reports[1].get("sharedPaths"),
+        "path assignment changed",
+    )
     periods = reports[0]["periods"]
+    clocks = (
+        reports[0]
+        .get("sharedPaths", {})
+        .get("regionClocks", list(range(1, len(periods) + 1)))
+    )
     owners = np.asarray(Image.open(a / "owners.png").convert("RGB")).reshape(-1, 3)
     count = max(periods)
 
@@ -106,7 +115,8 @@ def compare(paths, player):
 
     x, y = map(render_frames, paths)
     moving = 0
-    for i, n in enumerate(periods):
+    for i, clock in enumerate(clocks):
+        n = periods[clock - 1]
         mask = (owners == SWATCHES[i]).all(1)
         moving += movement(x[:n, mask], y[:n, mask])
     print(f"{moving} varying pixels retained. Every per-pixel motion guard passed.")

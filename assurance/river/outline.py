@@ -11,6 +11,7 @@ import numpy as np
 from daylight import ROOT, digest, grade, require, schedule, validate_ownership
 from falls_dwell_check import camera, native
 from falls_edges_test import movement
+from path_profile import projection
 
 
 def lattice(p, q, width):
@@ -130,7 +131,7 @@ def measure(source, folders, player):
     require(
         [info["width"], info["height"], info["hz"], info["startMs"]]
         == [320, 180, 12, 0]
-        and 2 <= len(periods) <= 5
+        and 1 <= len(periods) <= 5
         and all(type(n) is int and 1 <= n <= 384 for n in periods)
         and 1 <= info["braidSamples"] <= 384,
         "unexpected profile",
@@ -139,9 +140,7 @@ def measure(source, folders, player):
     p, q = (np.concatenate([row[index] for row in borders]) for index in (2, 3))
     links, ends = lattice(p, q, 320)
     module = ROOT / "studio/current/current.wasm"
-    timeline = schedule(periods, module)
     pixels = np.unique(np.r_[p, q])
-    clocks = regions.ravel()[pixels] + 1
     answer = {
         "capture": info["captureSHA256"],
         "edges": len(p),
@@ -149,7 +148,7 @@ def measure(source, folders, player):
         "periods": periods,
         "editions": [],
     }
-    prior = None
+    before = prior_target = prior = None
     for folder, row in zip(folders, reports, strict=True):
         for key in [
             "width",
@@ -157,7 +156,6 @@ def measure(source, folders, player):
             "hz",
             "startMs",
             "primary",
-            "periods",
             "captureSHA256",
             "startSample",
             "maps",
@@ -167,7 +165,12 @@ def measure(source, folders, player):
             require(info.get(key) == row.get(key), "not the same shot or ownership")
         blob = (folder / "demo.qfp.gz").read_bytes()
         require(digest(blob) == row["packSHA256"], "pack mismatch")
-        validate_ownership(blob, periods, regions)
+        mapping = projection(row, folder)
+        periods = row["periods"]
+        target = mapping[regions]
+        validate_ownership(blob, periods, target)
+        clocks = target.ravel()[pixels] + 1
+        timeline = schedule(periods, module)
         raw = subprocess.check_output(
             [player, "--crop-stream", "demo", str(max(periods))],
             env=dict(os.environ, PP_PACK_DIR=str(folder.resolve()), PP_EVENT_LOG=""),
@@ -179,7 +182,16 @@ def measure(source, folders, player):
         ids = ids.reshape(max(periods), len(pixels))
         excess = np.empty((len(timeline), len(p)))
 
-        def observe(t, rgb, diff, ids=ids, table=table, excess=excess):
+        def observe(
+            t,
+            rgb,
+            diff,
+            clocks=clocks,
+            timeline=timeline,
+            ids=ids,
+            table=table,
+            excess=excess,
+        ):
             slot = timeline[t, 0]
             key = ids[timeline[t, clocks], np.arange(len(pixels))]
             compare_frame(rgb[pixels], table[slot, key])
@@ -197,14 +209,34 @@ def measure(source, folders, player):
             and report["severe"]["edgeTicks"] == fixed["aboveFive"]["edgeTicks"],
             "wrong count",
         )
-        if prior is not None:
+        if "sharedPaths" in row:
+            report["regionClocks"] = row["sharedPaths"]["regionClocks"]
+            report["periods"] = periods
+        if prior is not None and not np.array_equal(target, prior_target):
+
+            def moving(render, owners, cycles):
+                change = np.zeros(render.shape[1], bool)
+                for k, period in enumerate(cycles):
+                    use = owners.ravel() == k
+                    change[use] = (render[:period, use] != render[0, use]).any((0, 2))
+                return change
+
+            a = moving(prior, prior_target, before["periods"])
+            b = moving(crop, target, periods)
+            report["motionChange"] = {
+                "kept": int((a & b).sum()),
+                "lost": int((a & ~b).sum()),
+                "gained": int((~a & b).sum()),
+            }
+        elif prior is not None:
+            require(before["periods"] == periods, "periods changed")
             report["motionRetained"] = sum(
-                movement(
-                    prior[:n, regions.ravel() == i], crop[:n, regions.ravel() == i]
-                )
+                movement(prior[:n, target.ravel() == i], crop[:n, target.ravel() == i])
                 for i, n in enumerate(periods)
             )
         prior = crop
+        before = row
+        prior_target = target
         answer["editions"].append(report)
     return answer
 
