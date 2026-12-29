@@ -95,6 +95,50 @@ crop in the window. `--seek demo N` still writes the full 1720 × 720 RGBA
 reference canvas. `--crop-stream demo COUNT` writes just the authored RGBA
 rectangle at samples zero through COUNT−1, up to a million frames.
 
+## Native phase-selection profile
+
+On 2026-12-29, I compared `life_choose` as written with a temporary
+per-draw cache of 64 `u64` clock turns. The cache used
+`Vec.filled<u64>(64, 0xffffffffffffffffu64)` and computed a turn only when
+its clock entry still held the sentinel. Both native and Wasm pixel-oracle
+checks passed for the cache candidate: Wasm frames matched the scalar oracle,
+and native incremental output matched a full repaint. It was not retained: the
+Wasm module grew from 8,417 to 10,338 bytes, and the same Wasm benchmark became
+slower.
+
+| Fixture | Baseline Wasm µs/frame | Cache Wasm µs/frame | Baseline native ns/draw | Cache native ns/draw |
+| --- | ---: | ---: | ---: | ---: |
+| Reed Light | 3.19 | 3.42 | 60 | 70 |
+| North Mole | 7.87 | 8.51 | 150 | 140 |
+
+The Wasm values are the medians printed by
+[`bench.mjs`](../../experiments/living/lifeblood/bench.mjs) in paired
+baseline and candidate builds. The native values are the median of seven
+384-draw `--bench demo` runs on each fixture. SDL's nanosecond timer quantizes
+these very short calls, so the 10 ns native differences are not strong evidence
+of a win; the Wasm runs consistently favored the baseline. Both native
+executables were 285,056 bytes. These small fixtures have two or three animated
+layers, so the measurements do not establish behavior for a 64-layer scene.
+
+To repeat the baseline measurements from the repository root:
+
+```sh
+player="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+for scene in reed-light north-mole; do
+  packdir="$(mktemp -d)"
+  cp "experiments/living/lifeblood/programs/$scene.qfp.gz" "$packdir/demo.qfp.gz"
+  PP_PACK_DIR="$packdir" "$player" --bench demo
+  rm -rf "$packdir"
+done
+node experiments/living/lifeblood/bench.mjs
+```
+
+The native benchmark prints one timer sample per pose after warmup. The Wasm
+benchmark times the scalar and Wasm renderers and checks a sampled-pixel sum
+before reporting runtime. Keep the simpler phase-selection loop until a
+workload with many shared clocks shows a repeatable gain large enough to
+justify cache storage and initialization.
+
 The JSON reader accepts unescaped printable ASCII strings, signed integers,
 arrays, objects and null. It rejects duplicate keys, fractions, exponents
 and trailing input. Limits include 1 MiB source, depth 32, 8,192 nodes,
