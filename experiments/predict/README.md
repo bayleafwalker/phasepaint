@@ -109,3 +109,18 @@ The example also hides every cyclic window of one through four poses in the hand
 | Graph | 0.577 | 0.577 | 1.269 | 1.581 |
 
 The graph models' simulator advantage did not transfer to longer gaps on this bough. A single harmonic captured the longer swing better. Linear interpolation recovered every isolated pin. This comparison does not address automatic tracking, hidden rotation, actual camera occlusion or other artists' rigs.
+
+## Transfer beyond the willow
+
+Run `node check_transfer.mjs` with `PY` and `PLAYER` set as above. The test removes offsets from selected keys before repair. It retains quarter turns because those are authored inputs. It compares all observed pins and pixels, checks live links, and verifies Blood against the repaired source at every pose plus wrap.
+
+The transfer set includes the original North Mole signal, its moving beam converted to a rig, and a new three-link gauge with a moving base, a turning elbow, a rotating sliding tip and a mirrored copy. Pose numbers in this table start at one as in the editor.
+
+| Hidden detail | Poses concealed | Automatic choice | Pin RMS px | Changed pixels across loop | Peak spread px |
+| --- | --- | --- | ---: | ---: | ---: |
+| Signal arm | 6, 1 | Interpolate | 0 | 0 | 0 |
+| Beam | 10, 1, 2 | Harmonic | 1 | 16 | 4 |
+| Gauge tip | 12, 1, 2 | Harmonic | 0.577 | 4 | 2 |
+| Gauge tip | 4–7 | Harmonic | 0 | 0 | 2 |
+
+All 44 native phase queries reproduced the repaired sources. Two repairs still differed from the original artist keys. Check `review.json` under `inspect` for the hidden pins ordered by disagreement among methods. Each row has a one-based editor pose, every proposed canvas point, and the maximum distance between any pair of proposals. Large spread suggests a place to look. It does not estimate probability or guarantee an error. For example, the last two rows have the same maximum disagreement and different actual errors. Automatic choices reflect cross-validation on the supplied path and may vary with numerical libraries.

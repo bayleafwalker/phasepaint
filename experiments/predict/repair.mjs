@@ -48,13 +48,23 @@ const reply=JSON.parse(execFileSync(process.env.PY||'python3',[fileURLToPath(new
   {input:JSON.stringify(request),timeout:120000,maxBuffer:16*1024**2}))
 const method=choice==='auto'?reply.recommended:choice
 if(!Object.hasOwn(reply.candidates,method))throw Error('Unknown prediction method')
-const points=reply.candidates[method].map(([x,y],i)=>{
+function canvasPin([x,y],i){
   const p=pose(i),[u,v]=p.anchor
   const [dx,dy]=rotate(p.parentTurn,x,y)
   return [u+dx,v+dy]
-})
+}
+const points=reply.candidates[method].map(canvasPin)
 for(let i=0;i<n;i++)if(observed[i])deepStrictEqual(points[i],observed[i])
 const report={method,heldOutRMS:reply.heldOutRMS,heldWidth:reply.heldWidth,heldWindows:reply.heldWindows,filled:path.flatMap((p,i)=>p?[]:[i])}
+// Sort uncertain positions before coincident proposals. Coordinates remain
+// in the editor's canvas system even when a parent makes a quarter turn.
+report.inspect=report.filled.map(i=>{
+  const proposals=Object.fromEntries(Object.entries(reply.candidates).map(([name,path])=>
+    [name,canvasPin(path[i],i)]))
+  const pins=Object.values(proposals)
+  const spread=Math.max(...pins.flatMap(([x,y])=>pins.map(([u,v])=>Math.hypot(x-u,y-v))))
+  return {pose:i+1,spread,proposals}
+}).sort((a,b)=>b.spread-a.spread||a.pose-b.pose)
 if(demo){
   const bough=layer.joints[0]
   report.boughRMS={}

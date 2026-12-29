@@ -90,3 +90,15 @@ Motion RMS measures successive channel changes, in 8-bit RGB levels. Change RMSE
 | One tile restored at frame 8 | 275,122 | 3 | 43.82 | 26.42 |
 
 The native Blood player matched all 32 edited poses for each delivery. The compact settings held all three labelled rock and moss patches still. Source motion there was under one RMS level. Replacing a single tile improved the falling water while leaving the other five scores unchanged. These observations describe one 3.2-second excerpt. The test does not establish a natural loop period, general camera compression performance or perceptual quality.
+
+### Transfer to other time windows
+
+Use `python3 experiments/signals/check_waterfall.py "$source" "$player" --windows` to repeat the workflow at 0, 4 and 9 seconds. All three 3.2-second windows use the original six rectangles with identical settings. Each independently locates and restores one tile. No frame appears in two windows.
+
+| Start | Transition selected | Change RMSE before → after | Native bytes before → after |
+| --- | ---: | ---: | ---: |
+| 0 s | 8 | 34.951 → 26.422 | 192,962 → 275,122 |
+| 4 s | 12 | 37.004 → 28.132 | 194,666 → 276,675 |
+| 9 s | 3 | 34.955 → 26.048 | 191,933 → 273,601 |
+
+The other five rectangles kept their scores. Each default fit reproduced changes in the falling water exactly, so the JSON report leaves the worst transition null. Native verification checked 288 poses across the nine deliveries. All windows are from one locked-off camera. The test leaves camera motion, new locations, zoom and geometry changes open.

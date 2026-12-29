@@ -210,7 +210,7 @@ def review(doc, frames):
         scores.append(dict(**mark, rgbRMSE=rms(edit-src), changeRMSE=rms(result-motion),
                            sourceMotion=rms(motion), editedMotion=rms(result),
                            seamMAE=round(float(np.abs(edit[0]-edit[-1]).mean()),3),
-                           worst=int(error.argmax()+1)))
+                           worst=int(error.argmax()+1) if error.any() else None))
     return dict(rgbSHA256=doc['rgbSHA256'], marks=scores)
 
 
