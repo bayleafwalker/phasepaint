@@ -2,6 +2,8 @@
 
 A small landscape player for the browser and Wayland. Paint one indexed PNG, pick the pixels that should move, and give them a colour cycle. The same scene function runs on both hosts.
 
+Run `node studio/serve.mjs` with Node 24 to [direct Last Ferry locally](http://127.0.0.1:8765/). [Record a performance](experiments/living/) or [build an offline gallery](experiments/applications/collection/).
+
 ![The Passing Light, a blue lighthouse above jade surf](demo.png)
 
 *The Passing Light* sends a sweep of lemon light through the lantern panes. Three rhythms meet in the cove. Surf rolls toward shore, foam moves twice as fast and the sunset reflection breaks into short strokes. The dark lines of the lighthouse stay still.

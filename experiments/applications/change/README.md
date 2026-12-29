@@ -10,30 +10,35 @@ many can change together, brighten, darken or reverse direction?
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Reed Light | 64 × 32 | 189,732 | 29 | 136,188 | 18 | 17 | 0 |
 | North Mole | 96 × 48 | 2,880 | 40 | 600 | 22 | 22 | 25 |
+| Last Ferry | 160 × 80 | 17,280 | 1,466 | 4,320 | 740 | 726 | 1,070 |
 
-Each column has its own maximum. “Max simultaneous reversals” counts pixels
-reversing on one transition: zero for Reed Light and 25 for North Mole. A
-separate rolling measure adds local reversal events across 144 consecutive
-transitions; it peaked at 0 for Reed Light and 186 for North Mole (sample
-1,380). The direction of total luminance reversed up to nine times in one
-second in each painting. Changes in different pixels can drive that total
-even when each pixel takes a long time to reverse.
+Each column has its own maximum. A separate rolling measure counts local
+reversals over 144 consecutive transitions. It peaked at zero for Reed Light,
+186 for North Mole (sample 1,380) and 3,167 for Last Ferry (sample 15,960).
+Total luminance reversed up to nine times in one second in the first two
+paintings and twelve times in Last Ferry. Different pixels can drive each turn.
 
-The native Blood player, Blood WebAssembly player and JavaScript reference
-agreed byte for byte on all 192,612 authored frames. WebAssembly event
-membership matched the reference at every sample. These checks cover one
-complete joint loop of each sample profile, including the last-to-first
-transition. They exclude player padding, overlays, arbitrary scrubs and
-display interpolation. Native event output has separate selected-sample
-tests in [the compiler suite](../../living/blood-compiler.test.mjs).
+The native Blood player, both WebAssembly paths (sample and supplied phases)
+and JavaScript reference agreed byte for byte on all 209,892 authored frames.
+Both WebAssembly paths matched reference event membership at every sample.
+These checks cover one complete joint loop of each sampling profile, including
+the last-to-first transition. They exclude player padding, overlays, arbitrary
+scrubs and display interpolation. Native event queries have separate
+[selected-vector tests](../../living/direction.test.mjs).
 
 ## Method
 
-The [finite phase enumerator](../../living/phase-proof.mjs) renders one
-reference image per combination of pose and event boundaries. The checker
-indexes those images by held pose, computes the exact sample loop from the
-rational drivers and streams the matching native crop at each sample. It
-rejects short output or mismatches. It uses two seconds of cyclic history
+The [phase enumerator](../../living/phase-proof.mjs) streams the Cartesian
+product of pose and event boundaries. Each combination selects one constant
+region of phase space. For every region the checker compares supplied-phase
+Wasm pixels and event membership against the source scene. This covers
+652 cells for Reed Light, 240 for North Mole and 6,144 for Last Ferry.
+An event can change without altering a pixel.
+
+The sampled check separately caches only the pose combinations visited at
+144 Hz (652, 192 and 1,680 respectively). It computes the exact sample
+loop from the rational drivers and streams the matching native crop at
+each sample. It rejects short output or mismatches. It uses two seconds of cyclic history
 before sample zero to initialise the moving window and its direction state.
 
 - Changed area counts unequal opaque RGBA pixels.
@@ -52,8 +57,8 @@ before sample zero to initialise the moving window and its direction state.
 FFmpeg 9.0.2 processed the **first 20 seconds** of each native crop after
 conversion to RGB24. The filter used
 `photosensitivity=frames=144:threshold=1:skip=1`. Its metadata reported no
-frames with a factor below one in either excerpt. Reed Light's peak occurs
-outside its excerpt. This comparison measures the filter's response, using
+frames with a factor below one in any excerpt. Both Reed Light and Last Ferry
+reach peak area outside those excerpts. This comparison measures the filter's response, using
 its own state, thresholds and sampling. It does not duplicate the counts.
 
 Three generated 64 × 32 controls stay in memory and are never displayed.
@@ -63,7 +68,7 @@ four-pixel stripes produced 2,048 local reversals on every cyclic step and
 zero aggregate reversals. The filter attenuated zero frames of that control.
 Neither the total nor a quiet filter result rules out strong local changes.
 
-This pilot cannot establish safety or compliance. It does not classify
+This comparison cannot establish safety or compliance. It does not classify
 moving or reversing stripe patterns, red transitions, viewing angle, screen
 brightness, presentation cadence or physical display response. IRIS was
 unavailable on this host. A separate pattern review and pause control remain

@@ -66,7 +66,9 @@ The most connected work today is the path from an artist's edit to a frame on bo
 
 ## Current baseline
 
-The [Blood compiler](blood-native/life/) accepts v2 scenes and verified collections. The compiled reader takes a sample number today. The [change report](experiments/applications/change/) covers 192,612 matching samples from two small paintings. The [map compiler](studio/maps/) exports fixed weather choices, a moving foreground and attached snow. It uses a reduced palette for larger source palettes. Live camera movement, high-precision output and independently controlled compiled phases remain future work.
+The [Blood compiler](blood-native/life/) accepts v2 scenes and verified collections. Native and Wasm readers accept sample numbers or exact phase vectors. The [scene editor](experiments/living/) binds named clocks to these positional inputs, records takes and traces pixel ownership. The [change report](experiments/applications/change/) covers 209,892 matching samples from three paintings.
+
+Artists can [rig a figure](experiments/living/rig/), [direct a layered camera](studio/spatial/), [grade material lighting](studio/light/), [retime a recurring shot](experiments/signals/) and [ship an offline collection](experiments/applications/collection/). The next integration work is to keep those edits together across revisions. Preserve the editable [surface maps](studio/maps/) and camera backing when a layer changes, bind lighting to its moving parts, and explain which output choices bake those controls into SDR. The portable LFB1 program still delivers opaque SDR pixels. Wide-gamut and high-precision exports need review on calibrated displays.
 
 The [Orchard](experiments/tidebook/) and [Night Mail](experiments/giga/) use separate shaders. Their virtual canvases exceed the portable compiler's 1720 × 720 limit. The [application results](experiments/applications/) document software behaviour. Real display timing, power, physical clock drift and audience response need their own observations.
 

@@ -1,3 +1,4 @@
+import {ferry} from '../../living/ferry/scene.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {controls} from './controls.mjs'
@@ -43,9 +44,11 @@ test('an opposite change exactly one second later counts, a later one expires',(
 
 test('all native samples match the authored plate through each wrap',{skip:!process.env.PLAYER},async()=>{
   const reed=JSON.parse(readFileSync(new URL('../../living/scene.json',import.meta.url)))
-  for(const [scene,n,peak,tick] of [[reed,189732,29,136188],[beacon(),2880,40,600]]){
+  for(const [scene,n,peak,tick,cells] of [[reed,189732,29,136188,652],[beacon(),2880,40,600,240],[ferry(),17280,1466,4320,6144]]){
     const report=await inspect(scene)
     assert.equal(report.matchedNativeFrames,n)
+    assert.equal(report.combinations,cells)
+    assert.equal(report.matchedPhaseVectors,n)
     assert.equal(report.matchedWasmFramesAndEvents,n)
     assert.deepEqual(report.maxima.changed,{count:peak,tick})
     assert.equal(report.ffmpegPrefix.frames,2880)
@@ -56,4 +59,10 @@ test('the replay check detects a one-channel change in the reference',{skip:!pro
   const edited=beacon()
   edited.layers[0].color='#303964'
   await assert.rejects(inspect(edited),/north-mole native mismatch at 0/)
+})
+
+test('independent phase checks detect an event shift between sampled frames',{skip:!process.env.PLAYER},async()=>{
+  const edited=beacon()
+  edited.events[0].start=[39999,100000]
+  await assert.rejects(inspect(edited),/north-mole independent phase mismatch at cell/)
 })

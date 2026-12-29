@@ -1,38 +1,43 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Reed Light · Scene lab</title>
-<style>
-*{box-sizing:border-box}body{max-width:900px;margin:6vh auto;padding:0 20px;background:#0a1422;color:#c5e1df;font:16px/1.6 system-ui}
-h1{font:2rem Georgia;color:#ffd299}canvas{width:100%;image-rendering:pixelated;background:#192739}
-nav[hidden]{display:none}nav{display:flex;align-items:center;gap:.6em;flex-wrap:wrap;margin:1em 0}
-input,button,select,textarea{font:inherit;background:#20384a;color:inherit;border:1px solid #6c989c;padding:.25em .6em;border-radius:4px;max-width:100%}
-input[type=color]{height:38px;padding:2px;vertical-align:middle}input[type=range]{flex:1;accent-color:#ffc37e}
-textarea{display:block;width:min(100%,42em);font:13px/1.35 ui-monospace,monospace}
-button{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere}#notice{color:#ffcb90}
-</style>
-<h1>Reed Light · Scene lab</h1>
-<nav><label>Painting <select id="scene"></select></label>
-<button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button>
-<button id="reset-journal">Reset event journal</button></nav>
-<canvas aria-label="Animated scene preview"></canvas>
-<nav><output id="runtime"></output>
-<label>Sample rate <select id="rate"><option>12</option><option>60</option><option>144</option></select> Hz</label>
-<details id="native"><summary>Native packs · 144 Hz</summary>
-<a style="color:#ffd299" href="lifeblood/packs/reed-light.qfp.gz" download>Reed Light</a> ·
-<a style="color:#ffd299" href="lifeblood/packs/north-mole.qfp.gz" download>North Mole</a>
-<p>Save both in one folder. Set PP_PACK_DIR to that folder and run the latest Blood player.
-Use Left and Right to switch. These are the original paintings.</p></details></nav>
-<nav><button id="run">Play</button><button id="prev">−1</button><button id="next">+1</button>
+<title>Phasepaint · Scene editor</title>
+<link rel="stylesheet" href="editor.css">
+<header><div class="brand"><svg width="26" height="24" viewBox="0 0 26 24" fill="currentColor" aria-hidden="true"><path d="M1 1h16v3h5v4h3v7h-3v4h-5v3H1v-5h14v-3h4v-5h-4V6H6v6H1z"/></svg>Phasepaint</div>
+<h1>Scene editor</h1><label>Painting <select id="scene"></select></label></header>
+<main><section class="view">
+<canvas aria-label="Animated scene preview" tabindex="0" aria-describedby="hint"></canvas>
+<div class="transport"><button id="run">Play</button><button id="prev" aria-label="Previous sample">−1</button><button id="next" aria-label="Next sample">+1</button>
 <input type="range" min="0" max="15810" step="1" value="0" aria-label="Tick" id="tick">
-<output id="time"></output><output id="event"></output><output id="journal" aria-live="polite"></output></nav>
-<nav id="scrub"><label>Clock <select id="input"></select></label>
-<button id="back-pose">Previous pose</button><button id="next-pose">Next pose</button>
+<output id="time"></output></div>
+<div class="row"><output id="runtime"></output>
+<label>Sample rate <select id="rate"><option>12</option><option>60</option><option>144</option></select> Hz</label>
+<output id="event"></output></div>
+<section class="pixel"><h2>Pixel inspector</h2>
+<p id="hint">Pick a pixel to trace its layers. Use arrow keys on the painting for fine steps.</p>
+<div class="row"><label>X <input type="number" id="px" min="0" value="0"></label>
+<label>Y <input type="number" id="py" min="0" value="0"></label>
+<button id="trace">Inspect</button><button id="clear-trace" hidden>Clear</button></div>
+<div id="owners" aria-live="polite"></div></section>
+</section>
+<aside>
+<section id="scrub"><h2>Direct the clocks</h2>
+<div class="row"><select id="input" aria-label="Clock"></select><output id="ratio"></output>
+<label><input id="hold" type="checkbox">Pin</label></div>
 <input type="range" min="0" max="9999" step="1" id="phase" aria-label="Clock phase">
-<output id="ratio"></output></nav>
-<nav><select id="layer" aria-label="Selected layer"></select><label>Ink <input type="color" id="color"></label>
-<label><input type="checkbox" id="solo">Solo</label><label><input type="checkbox" id="onion">Onion skin</label>
-<button id="undo">Undo</button><button id="redo">Redo</button></nav>
-<details><summary>Edit layer</summary>
+<div class="row"><button id="back-pose">Previous pose</button><button id="next-pose">Next pose</button></div>
+<div id="clocks"></div><button id="sync">Reset to timeline</button>
+<p id="source"></p></section>
+<section><h2>Record a take</h2>
+<div class="row"><button id="record">Record</button><button id="replay" disabled>Replay</button>
+<button id="download" disabled>Save take</button><label class="file">Open take<input id="take" type="file" accept=".json"></label></div>
+<input type="range" id="cue" min="0" max="0" value="0" aria-label="Take time in milliseconds" disabled>
+<output id="take-info">Local only · records phases, no media</output></section>
+<section><h2>Layer</h2>
+<div class="row"><select id="layer" aria-label="Selected layer"></select><label>Ink <input type="color" id="color"></label></div>
+<div class="row"><label><input type="checkbox" id="solo">Solo</label><label><input type="checkbox" id="onion">Onion skin</label>
+<label><input type="checkbox" id="outline">Bounds</label></div>
+<div class="row"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+<details id="edit-layer"><summary>Edit layer</summary>
 <label>Bounds <input id="bounds" maxlength="64"></label>
 <div id="motion"><label id="recipe-field">Path or seed <input id="recipe" maxlength="6144"></label>
 <label>Clock <select id="track"></select></label></div>
@@ -40,10 +45,21 @@ Use Left and Right to switch. These are the original paintings.</p></details></n
 <section id="articulated-fields" hidden><label>Joints JSON<textarea id="joints" rows="6" spellcheck="false"></textarea></label>
 <label>Parts JSON<textarea id="parts" rows="8" spellcheck="false"></textarea></label></section>
 <button id="apply">Apply</button></details>
-<nav><button id="pin">Pin frame</button><button id="crop" disabled>Save comparison</button>
-<label><input type="checkbox" id="outline">Show bounds</label></nav>
-<nav><button id="album">Save collection</button><button id="save">Save bundle</button><label>Open bundle <input id="load" type="file"></label></nav>
-<output id="notice"></output><pre id="inspect"></pre>
+<nav class="row"><button id="pin">Pin frame</button><button id="crop" disabled>Save comparison</button>
+</nav></section></aside></main>
+<output id="notice" role="status"></output>
+<footer>
+<nav class="row"><a href="rig/">Joint editor</a> · <a href="../../studio/light/">Light desk</a> · <a href="treetuber/">TreeTuber</a> · <a href="paintings.living" download>Original collection</a></nav>
+<nav class="row"><button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button>
+<button id="reset-journal">Reset event journal</button><output id="journal"></output></nav>
+<nav class="row"><button id="album">Save collection</button><button id="save">Save bundle</button><label class="file">Open bundle<input id="load" type="file"></label></nav>
+<details id="native"><summary>Native programs · 144 Hz</summary>
+<a href="lifeblood/programs/reed-light.qfp.gz" download>Reed Light</a> ·
+<a href="lifeblood/programs/north-mole.qfp.gz" download>North Mole</a> ·
+<a href="ferry/last-ferry.qfp.gz" download>Last Ferry</a>
+<p>Save these originals together. Set PP_PACK_DIR to that folder and run the Blood player. Use Left and Right to switch.</p></details>
+<details id="metadata"><summary>Scene data</summary><pre id="inspect"></pre></details>
+</footer>
 <script type="module">
 import {render,renderOnion,prepare,renderValidated} from './render.mjs'
 import {beacon} from './beacon.mjs'
@@ -54,17 +70,192 @@ import {sample,profileFor,activeEvents,adjacentPose,hostHz} from './drivers.mjs'
 import {lifeProfile} from './lifeblood.mjs'
 import {compilePainting} from './lifeblood/painting.mjs'
 import {createRuntime} from './lifeblood/runtime.mjs'
+import {director,owners,identity,recorder,frameAt,readTake,MAX_TAKE_BYTES} from './direction.mjs'
+import {loadProgram} from './library.mjs'
+import {ferry} from './ferry/scene.mjs'
+import {driversFor,poseCount} from './drivers.mjs'
+import {phaseIndex} from './phases.mjs'
+let control=director()
+let recording=null,recordStart,take=null,takeScene=null,takeTime=null,replayTimer=0,request=0
+let point=null,wasmBytes
+const builtins=new WeakMap()
+const baseTime=()=>playCursor??Number($('tick').value)
+const detached=()=>control.active||manual!==null||takeTime!==null||recording!==null
+function resumeFrom(phases){
+  const base=phasesAtTick(baseTime())
+  for(const [id,value] of Object.entries(phases))control.set(id,value,base,control.mode(id)==='Pinned')
+  manual=null;takeTime=null
+}
+function panel(scene,phases){
+  const id=$('input').value
+  $('hold').checked=control.mode(id)==='Pinned'
+  const clocks=$('clocks')
+  for(const [i,{id:name}] of scene.clocks.entries()){
+    const item=clocks.children[i],mode=control.mode(name)
+    const source=takeTime!==null?'Take':mode==='Clock'&&manual?'Preview':mode
+    item.setAttribute('aria-pressed',String(name===id))
+    const [n,d]=phases[name]
+    item.lastChild.textContent=source+' · '+n+'/'+d
+  }
+  const moving=scene.layers.filter(l=>l.clock===id)
+  const l=moving.find(l=>l.id===$('layer').value)??moving[0]
+  if(l){
+    const count=poseCount(l)??scene.clocks.find(c=>c.id===id).period
+    const driver=driversFor(scene).find(c=>c.id===id)
+    const [s,d]=driver.seconds
+    $('source').textContent=l.id+' · pose '+(phaseIndex(phases[id],count)+1)+' of '+count+
+      ' · '+s+(d==1?'':'/'+d)+' s per turn · next '+adjacentPose(scene,phases,id,1)[id].join('/')
+  }else $('source').textContent='Event clock'
+  if(point&&!timer&&!replayTimer)trace()
+}
+function setupPanel(scene){
+  point=null
+  $('owners').replaceChildren()
+  $('clear-trace').hidden=true
+  $('px').max=scene.width-1;$('py').max=scene.height-1
+  $('px').value=Math.floor(scene.width/2);$('py').value=Math.floor(scene.height/2)
+  $('clocks').replaceChildren(...scene.clocks.map(({id})=>{
+    const b=document.createElement('button')
+    b.append(id,document.createElement('span'))
+    b.onclick=()=>{$('input').value=id;show()}
+    return b
+  }))
+}
+function trace(){
+  const [x,y]=point
+  const stack=owners(history.scene,current(),x,y)
+  $('owners').replaceChildren(...stack.map(({id,color,clock,pose,count},i)=>{
+    const b=document.createElement('button'),ink=document.createElement('i'),label=document.createElement('span')
+    ink.style.background=color;label.textContent=(i?'':'Visible · ')+id
+    b.append(ink,label,clock?clock+' · '+(pose+1)+'/'+count:color)
+    b.onclick=()=>{
+      $('layer').value=id
+      if(clock)$('input').value=clock
+      show();$('layer').focus()
+    }
+    return b
+  }))
+  if(!stack.length)$('owners').textContent='Transparent pixel'
+}
+function pick(x,y){
+  stop()
+  const scene=history.scene
+  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=scene.width||y<0||y>=scene.height){
+    $('notice').textContent='Pick a pixel inside the painting.';return
+  }
+  $('notice').textContent=''
+  point=[x,y];$('px').value=x;$('py').value=y;$('clear-trace').hidden=false
+  show()
+}
+function clearPoint(){point=null;$('owners').replaceChildren();$('clear-trace').hidden=true}
+function stopReplay(){
+  cancelAnimationFrame(replayTimer);replayTimer=0
+  $('replay').textContent='Replay'
+}
+function updateTake(){
+  const ready=!!take&&takeScene===history.scene&&!recording
+  $('record').textContent=recording?'Finish take':'Record'
+  $('record').classList.toggle('active',!!recording)
+  $('replay').disabled=$('cue').disabled=!ready
+  $('download').disabled=!take||!!recording
+  $('cue').max=take?.frames.at(-1)[0]??0
+  $('cue').value=takeTime??0
+  $('take-info').textContent=recording?'Recording · '+recording.length+' samples':
+    ready?take.frames.length+' samples · '+(takeTime??0)+' / '+$('cue').max+' ms':
+    take?'Open the matching scene revision to replay.':'Local only · records phases, no media'
+}
+function capture(phases){
+  if(!recording)return
+  try{recording.append(Math.floor(performance.now()-recordStart),phases)}
+  catch(e){$('notice').textContent=e.message;endTake(false)}
+}
+function endTake(hold=true){
+  if(!recording)return
+  if(hold)capture(current())
+  if(!recording)return
+  if(recording.length){take=recording.finish();takeScene=history.scene}
+  recording=null;updateTake()
+}
+function cue(ms){
+  takeTime=ms
+  manual=frameAt(take,ms)
+  show()
+}
+function connect(){
+  canvas.onclick=e=>{
+    const box=canvas.getBoundingClientRect()
+    pick(Math.floor((e.clientX-box.left)*canvas.width/box.width),Math.floor((e.clientY-box.top)*canvas.height/box.height))
+  }
+  canvas.onkeydown=e=>{
+    const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key]
+    if(!delta)return
+    e.preventDefault()
+    pick(Math.min(canvas.width-1,Math.max(0,+$('px').value+delta[0])),Math.min(canvas.height-1,Math.max(0,+$('py').value+delta[1])))
+  }
+  $('trace').onclick=()=>pick($('px').valueAsNumber,$('py').valueAsNumber)
+  $('clear-trace').onclick=clearPoint
+  $('hold').onchange=()=>{
+    stopReplay()
+    const id=$('input').value,phases=current(),pin=$('hold').checked
+    resumeFrom(phases)
+    control.set(id,phases[id],phasesAtTick(baseTime()),pin)
+    show()
+  }
+  $('sync').onclick=()=>{stop(true);control.reset();show()}
+  $('record').onclick=async()=>{
+    if(recording){endTake();return}
+    const scene=history.scene,version=++request
+    try{
+      const hash=await identity(scene)
+      if(version!==request||scene!==history.scene)return
+      stopReplay();takeTime=null
+      recording=recorder(scene,hash);recordStart=performance.now()
+      recording.append(0,current());updateTake()
+    }catch(e){recording=null;$('notice').textContent=e.message;updateTake()}
+  }
+  $('cue').oninput=()=>{stop();cue(+$('cue').value)}
+  $('replay').onclick=()=>{
+    if(replayTimer){stopReplay();show();return}
+    stop();clearPoint()
+    const last=take.frames.at(-1)[0]
+    const start=performance.now()-(takeTime!==null&&takeTime<last?takeTime:0)
+    function advance(now){
+      const ms=Math.min(last,Math.max(0,Math.floor(now-start)))
+      if(ms===last)stopReplay()
+      cue(ms)
+      if(ms<last)replayTimer=requestAnimationFrame(advance)
+    }
+    replayTimer=requestAnimationFrame(advance)
+  }
+  $('download').onclick=()=>{
+    const a=document.createElement('a')
+    a.download=take.scene+'.take.json'
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(take)],{type:'application/json'}))
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  }
+  $('take').onchange=async e=>{
+    const file=e.target.files[0],scene=history.scene,version=++request
+    if(!file)return
+    try{
+      if(file.size>MAX_TAKE_BYTES)throw Error('Take exceeds 8 MiB')
+      const next=readTake(await file.text(),scene,await identity(scene))
+      if(version!==request||history.scene!==scene)return
+      stop();endTake();take=next;takeScene=scene;$('notice').textContent='';cue(0)
+    }catch(err){$('notice').textContent=err.message}finally{e.target.value=''}
+  }
+}
 let life=null,profile,rate,manual=null,prepared=null,paint=null
 try{
   const response=await fetch('lifeblood/life.wasm')
-  if(response.ok)life=await createRuntime(await response.arrayBuffer())
+  if(response.ok){wasmBytes=await response.arrayBuffer();life=await createRuntime(wasmBytes)}
 }catch{ /* The BigInt driver remains available when Wasm is disabled. */ }
 function phasesAtTick(t){
   if(life&&profile.exact&&t>=0)return life.sample(profile.clocks,t)
   return sample(history.scene,t,undefined,rate)
 }
-function current(){return manual??phasesAtTick(playCursor??Number($('tick').value))}
+function current(){return manual??control.at(phasesAtTick(baseTime()))}
 function deliver(t){
+  if(detached())return
   const scene=history.scene
   if(!scene.events.length)return
   const previous=new Set(t>0?activeEvents(scene,phasesAtTick(t-1)):[])
@@ -74,8 +265,10 @@ function deliver(t){
 function move(direction){
   stop()
   const phases=current(),id=$('input').value
+  takeTime=null
   manual=direction?adjacentPose(history.scene,phases,id,direction):
     {...phases,[id]:[BigInt($('phase').value),10000n]}
+  if(control.mode(id)==='Pinned')control.set(id,manual[id],phasesAtTick(baseTime()),true)
   show()
 }
 
@@ -93,7 +286,9 @@ function bookmark(op){
   const key='phasepaint.lab.view.1.'+history.scene.id+(rate===(history.scene.hz??hostHz)?'':'.'+rate)
   let value=session.get(key)
   if(op==='mark'){
-    value=JSON.stringify({tick:Number($('tick').value),layer:$('layer').value})
+    const phases=current()
+    const inputs=history.scene.clocks.map(({id})=>[id,...phases[id].map(String),control.mode(id)==='Pinned'])
+    value=JSON.stringify({tick:Number($('tick').value),layer:$('layer').value,inputs,clock:$('input').value})
     session.set(key,value)
   }else if(op==='forget')session.delete(key)
   $('notice').textContent=''
@@ -107,7 +302,22 @@ function bookmark(op){
       const data=JSON.parse(value)
       if(!Number.isInteger(data.tick)||data.tick<0||data.tick>=period||
         !history.scene.layers.some(l=>l.id===data.layer))throw Error()
-      stop(true);$('layer').value=data.layer;$('tick').value=data.tick;show()
+      const base=phasesAtTick(data.tick), restored=director()
+      if(data.inputs!==undefined){
+        if(!Array.isArray(data.inputs)||data.inputs.length!==history.scene.clocks.length||
+          !Object.hasOwn(base,data.clock))throw Error()
+        data.inputs.forEach((row,i)=>{
+          if(!Array.isArray(row)||row.length!==4)throw Error()
+          const [id,n,d,pin]=row
+          if(id!==history.scene.clocks[i].id||typeof pin!=='boolean'||
+             ![n,d].every(v=>typeof v==='string'&&/^[0-9]{1,64}$/.test(v))||
+             BigInt(n)>=BigInt(d))throw Error()
+          restored.set(id,[BigInt(n),BigInt(d)],base,pin)
+        })
+      }
+      stop(true);control=restored
+      if(data.inputs)$('input').value=data.clock
+      $('layer').value=data.layer;$('tick').value=data.tick;show()
     }catch{$('notice').textContent='No matching bookmark.'}
   }
 }
@@ -127,12 +337,18 @@ function show(){
     prepared=prepare(scene)
     $('runtime').textContent=paint?'Lifeblood · Wasm':life&&profile.exact?'Lifeblood · clocks only':'BigInt reference'
   }
-  const pixels=$('onion').checked?renderOnion(scene,phases,solo,
-    manual&&canStep?adjacentPose(scene,phases,key,-1):phasesAtTick((playCursor??t)-1)):paint?paint(phases,solo):renderValidated(scene,phases,solo,profile.exact?life?.slot:undefined)
+  const fits=Object.values(phases).every(([,d])=>d<=0xffffffffn)
+  const program=(!solo&&!$('onion').checked&&fits)?builtins.get(scene):null
+  const vector=program?scene.clocks.map(c=>phases[c.id]):null
+  $('runtime').textContent=program?'Lifeblood · LFB1':paint&&fits?'Lifeblood · Wasm':life&&profile.exact&&fits?'Lifeblood · clocks only':'BigInt reference'
+  const pixels=program?program.drawPhases(vector):$('onion').checked?renderOnion(scene,phases,solo,
+    manual&&canStep?adjacentPose(scene,phases,key,-1):control.at(phasesAtTick((playCursor??t)-1))):paint&&fits?paint(phases,solo):renderValidated(scene,phases,solo,profile.exact&&fits?life?.slot:undefined)
   ctx.putImageData(new ImageData(pixels,scene.width,scene.height),0,0)
   $('time').textContent='Tick '+t
-  $('event').textContent=activeEvents(scene,phases).join(' · ')
+  $('event').textContent=(program?program.eventsAtPhases(vector):activeEvents(scene,phases)).join(' · ')
+  panel(scene,phases);capture(phases);updateTake()
   $('journal').textContent=journal?`${journal.count} delivered · through ${journal.throughTick<0?'none':journal.throughTick} · ${journal.persistent?'saved':'session only'}`:''
+  if(detached())$('journal').textContent+=' · preview only'
   const layer=scene.layers.find(l=>l.id===id)
   $('color').value=layer.color
   $('motion').hidden=!layer.clock
@@ -156,18 +372,21 @@ function show(){
   }
   $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:scene.events,export:profile},(_,v)=>typeof v==='bigint'?String(v):v,2)
 }
-function stop(resetCursor=false){cancelAnimationFrame(timer);timer=null;if(resetCursor){playCursor=null;manual=null}$('run').textContent='Play'}
+function stop(resetCursor=false){stopReplay();cancelAnimationFrame(timer);timer=null;if(resetCursor){playCursor=null;manual=null;takeTime=null}$('run').textContent='Play'}
 function install(scenes){
   const next=scenes.map(scene=>{
       if(!scene.layers.length||scene.width*scene.height*scene.layers.length>2000000)throw Error('Use 1–64 layers and at most two million layer pixels for this interactive preview.')
     return createHistory(scene)
   })
-  books=next
-  $('scene').replaceChildren(...books.map(b=>new Option(b.scene.id,b.scene.id)))
+  endTake();books=next
+  $('scene').replaceChildren(...books.map(b=>new Option(b.scene.id.replace(/-/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase()),b.scene.id)))
   selectBook()
 }
 function selectBook(){
+  endTake();control.reset();request++
   const next=books[$('scene').selectedIndex],scene=next.scene
+  document.title=scene.id+' · Phasepaint'
+  setupPanel(scene)
   $('rate').disabled=scene.version===1
   $('rate').replaceChildren(...(scene.version===1?[scene.hz]:[12,60,144]).map(h=>new Option(h,h)))
   configureRate(scene)
@@ -188,15 +407,16 @@ function configureRate(scene){
   journal=openJournal(scene.id,undefined,rate===(scene.hz??hostHz)?null:rate)
 }
 $('rate').onchange=()=>{
-  const tick=Number($('tick').value),oldRate=rate
+  const tick=baseTime(),oldRate=rate,keep=detached()?current():null
   stop(true)
   configureRate(history.scene)
-  $('tick').value=Math.floor(tick*rate/oldRate)%period
+  playCursor=Math.floor(tick*rate/oldRate);$('tick').value=playCursor%period
+  if(keep)resumeFrom(keep)
   show()
 }
 $('scene').onchange=selectBook
 $('apply').onclick=()=>{
-  stop(true)
+  endTake();stop(true)
   try{
     const id=$('layer').value,layer=history.scene.layers.find(l=>l.id===id)
     const patch={rect:JSON.parse($('bounds').value)}
@@ -214,7 +434,7 @@ $('apply').onclick=()=>{
     show()
   }catch(e){$('notice').textContent=e.message}
 }
-document.querySelector('details:not(#native)').ontoggle=e=>{if(e.target.open)stop()}
+document.querySelector('#edit-layer').ontoggle=e=>{if(e.target.open)stop()}
 function step(n){stop(true);$('tick').value=(Number($('tick').value)+n+period)%period;show()}
 $('next').onclick=()=>step(1)
 $('prev').onclick=()=>step(-1)
@@ -236,8 +456,9 @@ function playFrom(origin,start){
   timer=requestAnimationFrame(advance)
 }
 $('run').onclick=()=>{
-  if(timer)return stop()
-  manual=null
+  if(timer){stop();show();return}
+  stopReplay();clearPoint()
+  if(manual)resumeFrom(manual)
   if(playCursor===null){
     playCursor=Number($('tick').value)
     try{deliver(playCursor)}
@@ -250,10 +471,10 @@ $('run').onclick=()=>{
 $('reset-journal').onclick=()=>{
   stop(true);journal.reset();$('notice').textContent=journal.error;show()
 }
-document.onvisibilitychange=()=>{if(document.hidden)stop()}
+document.onvisibilitychange=()=>{if(document.hidden){stop();endTake()}}
 for(const key of ['layer','solo','onion','outline'])$(key).onchange=show
-$('color').onchange=()=>{stop(true);history.apply($('layer').value,{color:$('color').value});show()}
-for(const op of ['undo','redo'])$(op).onclick=()=>{stop(true);history[op]();show()}
+$('color').onchange=()=>{endTake();stop(true);history.apply($('layer').value,{color:$('color').value});show()}
+for(const op of ['undo','redo'])$(op).onclick=()=>{endTake();stop(true);history[op]();show()}
 // Capture full composites without diagnostic overlays. Use a union of
 // authored poses so a moving subject never disappears from its crop.
 function snapshotFrame(){
@@ -307,5 +528,16 @@ $('load').onchange=async e=>{
     install(await readCollection(new Uint8Array(await f.arrayBuffer())))
   }catch(err){$('notice').textContent=err.message}finally{e.target.value=''}
 }
-install([await (await fetch('scene.json')).json(),beacon()])
+connect()
+const library=[await (await fetch('scene.json')).json(),beacon(),ferry()]
+if(life&&typeof DecompressionStream==='function'){
+  const registry=await fetch('programs.json').then(r=>r.json()).catch(()=>null)
+  if(registry)await Promise.all(library.map(async scene=>{
+    try{builtins.set(scene,await loadProgram(scene,wasmBytes,registry))}
+    catch{ /* Missing or stale packs use the editable scene renderer. */ }
+  }))
+}
+install(library)
+const initial=new URLSearchParams(location.search).get('scene')
+if(library.some(s=>s.id===initial)){$('scene').value=initial;selectBook()}
 </script></html>

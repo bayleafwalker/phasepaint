@@ -198,3 +198,23 @@ export function enumerateTransitions(scene, drivers, hz, options = {}) {
     }))
   };
 }
+
+/** Iterate one pose/event cell at a time without retaining frame buffers.
+ * Bounds are for phase lookup only. Consumers must budget rendering separately.
+ */
+export function* boundaryInputs(scene, maxCells = 65536) {
+  const count = frameLimit(maxCells, 'maxCells', 65536);
+  const boundaries = boundariesFor(validate(scene), count);
+  const entries = Object.entries(boundaries);
+  const total = Number(combinationCount(boundaries));
+  for (let i = 0; i < total; i++) {
+    let k = i;
+    const phases = {};
+    for (let j = entries.length - 1; j >= 0; j--) {
+      const [id, values] = entries[j];
+      phases[id] = [...values[k % values.length]];
+      k = Math.floor(k / values.length);
+    }
+    yield phases;
+  }
+}

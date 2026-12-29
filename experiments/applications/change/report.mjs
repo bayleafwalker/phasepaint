@@ -6,10 +6,12 @@ import {tmpdir} from 'node:os'
 import {resolve,join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {gunzipSync} from 'node:zlib'
+import {ferry} from '../../living/ferry/scene.mjs'
 import {beacon} from '../../living/beacon.mjs'
 import {openProgram} from '../../living/lifeblood/program.mjs'
 import {sample,driversFor,poseCount,activeEvents} from '../../living/drivers.mjs'
-import {enumerateBoundaryFrames,sampleLoop} from '../../living/phase-proof.mjs'
+import {boundaryInputs,sampleLoop} from '../../living/phase-proof.mjs'
+import {prepare,renderValidated} from '../../living/render.mjs'
 import {phaseIndex} from '../../living/phases.mjs'
 import {meter,ffmpeg} from './measure.mjs'
 
@@ -23,11 +25,32 @@ const reed=JSON.parse(file('../../living/scene.json'))
 function oracle(scene,drivers){
   const tracks=scene.layers.filter(l=>l.clock).map(l=>[l.clock,poseCount(l)])
   const key=p=>tracks.map(([clock,n])=>phaseIndex(p[clock],n)).join(',')
-  const {frames,combinations}=enumerateBoundaryFrames(scene)
   const index=new Map()
-  for(const f of frames)index.set(key(f.phases),Buffer.from(f.pixels))
-  const at=t=>index.get(key(sample(scene,t,drivers,hz)))
-  return {at,combinations}
+  prepare(scene)
+  // Retain only poses reached in this sampling profile.
+  function at(t){
+    const phases=sample(scene,t,drivers,hz),k=key(phases)
+    if(!index.has(k)){
+      if(index.size>=4096||(index.size+1)*scene.width*scene.height>64_000_000)
+        throw RangeError('Reference cache exceeds frame or pixel budget')
+      index.set(k,Buffer.from(renderValidated(scene,phases)))
+    }
+    return index.get(k)
+  }
+  function verifyInputs(program){
+    const limit=Math.min(65536,Math.floor(100_000_000/(scene.width*scene.height)))
+    let combinations=0
+    for(const phases of boundaryInputs(scene,limit)){
+      const vector=scene.clocks.map(c=>phases[c.id])
+      const expected=Buffer.from(renderValidated(scene,phases))
+      if(!expected.equals(Buffer.from(program.drawPhases(vector)))||
+         activeEvents(scene,phases).join()!==program.eventsAtPhases(vector).join())
+        throw Error(scene.id+' independent phase mismatch at cell '+combinations)
+      combinations++
+    }
+    return combinations
+  }
+  return {at,index,verifyInputs}
 }
 
 async function stream(dir,count,bytes,accept){
@@ -58,7 +81,7 @@ async function stream(dir,count,bytes,accept){
 
 export async function inspect(scene){
   const {id,width,height}=scene,drivers=driversFor(scene)
-  const pack=file('../../living/lifeblood/programs/'+id+'.qfp.gz')
+  const pack=file('../../living/'+(id==='last-ferry'?'ferry/':'lifeblood/programs/')+id+'.qfp.gz')
   const decoded=gunzipSync(pack,{maxOutputLength:32*1024*1024})
   if(decoded.toString('ascii',0,4)!=='LFB1'||decoded.readUInt32LE(4)!==width||
     decoded.readUInt32LE(8)!==height||decoded.readUInt32LE(12)!==hz)throw Error('Wrong LFB1 profile')
@@ -68,7 +91,7 @@ export async function inspect(scene){
   const loop=Number(sampleLoop(scene,drivers,hz))
   const bytes=4*width*height
   if(loop>1000000||loop*bytes>2e9)throw Error('Stream exceeds pilot budget')
-  const {at,combinations}=oracle(scene,drivers)
+  const {at,index,verifyInputs}=oracle(scene,drivers)
   const {push,maxima}=meter(width*height,hz)
   let previous=at(-2*hz-1)
   for(let t=-2*hz;t<0;t++){
@@ -87,14 +110,21 @@ export async function inspect(scene){
       const pixels=program.draw(tick)
       if(!frame.equals(Buffer.from(pixels.buffer,pixels.byteOffset,pixels.byteLength)))
         throw Error(id+' Wasm mismatch at '+tick)
-      const events=activeEvents(scene,sample(scene,tick,drivers,hz))
+      const phases=sample(scene,tick,drivers,hz)
+      const events=activeEvents(scene,phases)
+      const vector=scene.clocks.map(c=>phases[c.id])
+      const supplied=program.drawPhases(vector)
+      if(!frame.equals(Buffer.from(supplied.buffer,supplied.byteOffset,supplied.byteLength)))
+        throw Error(id+' supplied phase mismatch at '+tick)
+      if(events.join()!==program.eventsAtPhases(vector).join())throw Error(id+' supplied event mismatch at '+tick)
       if(events.join()!==program.events(tick).join())throw Error(id+' Wasm event mismatch at '+tick)
       push(previous,reference,tick)
       previous=reference
       if(tick<ffCount)frame.copy(excerpt,tick*bytes)
     })
   }finally{rmSync(dir,{recursive:true,force:true})}
-  return {id,width,height,hz,packSha256:hash(pack),wasmSha256:hash(wasm),combinations,matchedNativeFrames:loop,matchedWasmFramesAndEvents:loop,maxima,
+  const combinations=verifyInputs(program)
+  return {id,width,height,hz,packSha256:hash(pack),wasmSha256:hash(wasm),combinations,sampledPoses:index.size,matchedNativeFrames:loop,matchedWasmFramesAndEvents:loop,matchedPhaseVectors:loop,maxima,
     ffmpegPrefix:ffmpeg(excerpt,width,height,hz)}
 }
 
@@ -102,6 +132,6 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   if(!process.env.PLAYER)throw Error('Set PLAYER to the native Blood player')
   const ffmpegVersion=execFileSync(process.env.FFMPEG||'ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0]
   const paintings=[]
-  for(const scene of [reed,beacon()])paintings.push(await inspect(scene))
+  for(const scene of [reed,beacon(),ferry()])paintings.push(await inspect(scene))
   console.log(JSON.stringify({ffmpegVersion,paintings,controls:controls()},null,2))
 }

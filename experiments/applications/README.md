@@ -14,7 +14,7 @@ demand, power savings, novelty or commercial freedom to operate.
 | [Disconnected lights](hosts/) | Model two independent 32 × 32 RGB displays with controllable clock skew. | What drift and colour differences appear on physical displays on separate networks? |
 | [Agent authoring](tasks/#one-run-with-three-authoring-tools) | Ten tasks per route, three routes and 19 passing entries reproduced on native Blood. | Would an independent human rank the motion the same way? |
 | [Teaching](tasks/#five-reader-teaching-pilot) | A wave plate and a clock puzzle test phase slope and joint periods. | Can five readers transfer the ideas to a fresh example? |
-| [Change report](change/) | Two full sampled loops, 192,612 matching frames across native Blood, Wasm and the JS reference. FFmpeg attenuation compared on excerpts and controls. | How would an independent specialist analyser handle moving stripes, spatial extent and display conditions? |
+| [Change report](change/) | Three full sampled loops, 209,892 matching frames across native Blood, Wasm and the JS reference. FFmpeg attenuation compared on excerpts and controls. | How would an independent specialist analyser handle moving stripes, spatial extent and display conditions? |
 | [SVG](svg/) | The two small scenes render as script-free animated images. The larger Orchard took substantially more CPU in the tested browser. | Does a given README host actually preserve the result at reasonable cost? |
 | [Godot](game/) | A drop-in background reads the same compiled layer program. Fifteen tested crops and event sets matched the native player. | Would three developers use it in a real project? |
 

@@ -1,14 +1,42 @@
-# Reed Light and North Mole
+# Direct a living painting
 
-[Native Blood compiler](../../blood-native/life/) · [Independent clocks in two hosts](../applications/hosts/)
+[Open Last Ferry](./?scene=last-ferry) · [Editable paintings](paintings.living) · [Native Blood compiler](../../blood-native/life/) · [Offline delivery](../applications/collection/)
 
-[Open the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Download both paintings](collection.living) · [Roadmap](../../ROADMAP.md)
+From the repository root run `node studio/serve.mjs` and open
+[the local editor](http://127.0.0.1:8765/). Choose **Last Ferry**, drag
+**crossing** to one quarter and pin it. Press **Play**. The boat holds its
+turn as the water and wind continue. Release the pin and it resumes there.
+**Reset to timeline** restores all three clock relationships.
 
-Both paintings use named phases. The original Reed Light is preserved in
-[legacy.json](legacy.json) for v1 comparisons. North Mole joins a rooted pier signal, exact masks, a moving beam,
-and seven water glints in one painting. Use the host tick controls to play and
-seek all clocks together. The selected-clock phase control can scrub one clock
-independently. Previous/next pose steps to the adjacent authored pose boundary.
+Click the painting to follow a pixel through the layers under it. Use the
+arrow keys for a one-pixel step and click a contributor to edit it. A bookmark
+keeps the sample, selected layer, clock, exact phases and pins at that rate.
+It lives in this browser. A take saves the visible phase changes with elapsed
+milliseconds. Replay holds each recorded sample until the next. Save the
+painting too, since opening a take requires the matching scene digest and
+clock order. Recording stops at one hour or the frame budget, at most
+36,000 frames. Directed playback, recording and replay leave the timed
+event journal alone.
+
+The built-in LFB1 reader checks both source and program digests before using
+positional clock inputs. A missing or stale program falls back to the editable
+renderer. North Mole has articulated joints and a moving beam. Reed Light
+retains a [v1 source](legacy.json) for comparisons. The older two-scene
+[collection](collection.living) remains available for existing consumers.
+
+Rebuild the library and compare the checked-in files from this directory.
+
+```sh
+out=$(mktemp -d)
+node publish-library.mjs "$out/library"
+cmp paintings.living "$out/library/paintings.living"
+cmp programs.json "$out/library/programs.json"
+node --test direction.test.mjs
+node direct-check.cjs
+```
+
+The browser check uses Playwright and Chromium. Set `CHROME` to an existing
+browser executable and `PLAYER` to the native Blood player for native checks.
 
 Choose a layer to inspect its bounds and clock. The editor supports color,
 path, seed, mask coverage and articulated joint/part JSON edits, with undo and

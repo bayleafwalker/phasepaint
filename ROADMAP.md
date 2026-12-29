@@ -4,6 +4,25 @@
 
 These twelve features describe what we want people to be able to do. The examples give us something concrete to build and use. The best implementation may combine features, follow a different route or grow beyond the examples. The [delivery sequence](NEXT.md#delivery-sequence) can move with the work.
 
+## Where to work today
+
+The tools below cover different parts of a painting. Keep the editable sources alongside exports. A player file may contain only the decisions needed to draw the result.
+
+| Feature | Available workflow | Next connection to make |
+| --- | --- | --- |
+| 1 · Inspect | [Trace a pixel](experiments/living/) through covering layers and edit the selected contributor. | Carry the trace back through a compiled collection to source assets. |
+| 2 · Maps | [Map room](studio/maps/) protects corrections during regeneration and shows depth edges. | Let an artist compare depth proposals at occlusions. |
+| 3 · Phases | [Direct Last Ferry](experiments/living/ferry/) with independent holds, phase offsets and saved takes. | Reuse named bindings when a painting is revised. |
+| 4 · Attachment | [Joint editor](experiments/living/rig/) links poses, attachments and reflections. | Preserve editable links across changes to the rig. |
+| 5 · Weather | [Surface maps](studio/maps/) control precipitation, light and coverage. | Carry weather choices into the material light desk. |
+| 6 · Depth | [Spatial editor](studio/spatial/) reveals repaired backing and exports camera paths. | Let the viewer direct a bounded camera inside the portable player. |
+| 7 · Light | [Light desk](studio/light/) previews keyed inks and exports display grades. | Validate output against calibrated displays. |
+| 8 · Performance | [TreeTuber](experiments/living/treetuber/) recovers local takes and supports transparent capture. | Reuse performer signals across paintings. |
+| 9 · Footage | [Regional editor](experiments/signals/REEL.md) separates recurring motion and retimes it. | Compare edited loops with hand-labelled real footage. |
+| 10 · Repair | [Change report](experiments/applications/change/) checks supplied phases and sampled playback. Rillpaint keeps undo history and repairs grayscale maps. | Open a reported transition on its owning layer. |
+| 11 · Navigation | [Night Mail](experiments/giga/) preserves framing through resize and graphics recovery. | Measure hardware presentation under load. |
+| 12 · Delivery | [Offline collections](experiments/applications/collection/) ship browser playback, editable scenes and native packs. | Preserve authoring relationships when recovering a damaged edition. |
+
 ## Author a painting
 
 ### 1. Open a painting and understand how it works
