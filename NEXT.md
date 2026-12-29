@@ -90,3 +90,11 @@ PLAYER="$player" node --test --test-isolation=none \
   experiments/living/lifeblood/program.test.mjs
 python3 blood-native/negative.py "$player"
 ```
+
+## Questions opened by the December workshop
+
+- When a performer misses an exported crossing, offer the exact clock settings for a retake. Compare the edited take against the old one and keep deliberate omissions.
+- Use the [pin guide](experiments/predict/#which-pin-should-i-add) to compare a second and third observation. Track joint accuracy, visible mistakes and lost reversals separately. Include the time an artist spends placing the pin.
+- Extend [Gate Watch](experiments/applications/game/gate/) with an authoring view for edition compatibility. Preview the effect of a renamed light, a changed meaning or a retired choice on a saved visit.
+
+Keep footage and transport in a parallel track. The [duration study](experiments/signals/falls_dwell.md) motivates following connected outlines through time on a second cleared shot. Record whether a correction changes opening cost, revision size or the number of local edits an artist has to redo.

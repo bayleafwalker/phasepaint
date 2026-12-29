@@ -20,6 +20,7 @@ const routes=[
   ['/brush/','Current brush','PP_BRUSH_HTML'],
   ['/island-brush/','Island brush','PP_ISLAND_BRUSH_HTML'],
   ['/compare/','Compare editions','PP_COMPARE_HTML'],
+  ['/drift/','Compare duration repair','PP_DRIFT_HTML'],
   ['/revised-brush/','Revised brush','PP_REVISED_BRUSH_HTML'],
   ['/islands/','Islands','PP_ISLANDS_HTML'],
   ['/islands-day/','Islands in daylight','PP_ISLANDS_DAY_HTML']
