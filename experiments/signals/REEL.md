@@ -24,6 +24,16 @@ Use **Largest source change** to inspect a possible cut, **Worst motion error** 
 
 **Save revision** downloads `revision.html` including the alternative fits and source samples. Reopen it directly to continue. Undo history is session-local. **Export player** downloads `loop.html` with the selected packets, clocks and masks. Treat it as visible source material even when it omits unused fits. Both files play without a server or model. Retain the original clip separately for a different crop, cadence or audio. The project records the excerpt start and duration in ms and a SHA-256 digest of the decoded RGB samples.
 
+## Recover motion across tile boundaries
+
+Choose **Draw on source**, then drag a rectangle over missing motion in the left canvas. The editor adds a **Detail** landmark and selects it. **Find largest change error** seeks to the worst transition. Choose a **Source detail** percentage and click **Restore in landmark**. Use **Before detail** to see all repairs switched off with the same clocks and holds. **Show detail** marks restored pixels in turquoise. The motion reading always describes the saved edit. The player size comparison includes the embedded reader, base fits, all repair packets and their indexes.
+
+Each rectangle starts its own 4 × 4 grid, clipped to its edges. For each pixel the editor sums squared differences between source and fitted RGB changes across successive samples, excluding wrap and ignoring local timing. It ranks patches by that total and takes the requested fraction of nonzero patches rounded up. Only pixels with lost motion receive the original RGB history. A constant colour bias alone receives no repair. The percentage controls patch count. Pixel counts and byte sizes vary with texture.
+
+Applying another percentage replaces earlier restorations inside that rectangle, including overlaps. **0%** removes them. Held pixels are protected from both operations. **Undo** restores all affected tiles in one step. The landmark stays available in the revision. On playback the detail layer is applied before local speed, offset and frame-zero holds. Changing the fitted method retains the layer until you reapply or clear it. A deliberate retime can still have high measured change error.
+
+The revision stores selected pixel indexes and reuses the source already present. The player includes DEFLATE-compressed RGB for just those indexes in addition to the chosen fit. Use a current browser with CompressionStream for this export. The player size comparison is measured for that browser. Native delivery compiles touched tiles into exact histories for varying pixels, so its cost depends on how many tiles are touched and how many histories can be shared.
+
 ## Seek or deliver the revision
 
 Set `edit` to the downloaded revision or player. For an immediate test use the unmodified study.
@@ -39,7 +49,7 @@ PP_PACK_DIR="$work" "$player"
 
 A timestamp is elapsed time from the excerpt start. Browser and CLI select `floor((ms % duration) × frames / duration)` with integer arithmetic. Playback uses the browser clock and can drop presentation frames. The editor decompresses every alternative on open. The CLI assembles the selected loops in memory before indexing the pose. Neither plays through intervening timestamps. FFV1 stores one lossless RGB loop at the requested rational rate with Matroska timestamp precision. All outputs are silent. Keep audio on the host timeline starting at the excerpt offset. Regional clocks never retime audio.
 
-Native export uses the existing 1720 × 720 black plate, centred source grid and 12 Hz clock. It reports signed speed error as a percentage, positive for faster playback. The closest feasible whole number of repeats fits into 384 ticks. Holds can be uneven. The optional player check compares one native seek for each source pose against the edited grid including padding. **Shift** uses the original plate with retimed LIFT paths. Palette fits reuse their banks with retimed steps. Held regions, footage and directional synthesis use exact histories of the edited pixels. Large regions or many independent clocks can exhaust the native palette, track, path or decoded size budgets. Use the HTML player or FFV1 in that case, or reimport with smaller tiles for a palette overflow.
+Native export uses the existing 1720 × 720 black plate, centred source grid and 12 Hz clock. It reports signed speed error as a percentage, positive for faster playback. The closest feasible whole number of repeats fits into 384 ticks. Holds can be uneven. The optional player check compares one native seek for each source pose against the edited grid including padding. **Shift** uses the original plate with retimed LIFT paths. Palette fits reuse their banks with retimed steps. Held or repaired regions, footage and directional synthesis use exact histories of the edited pixels. Large regions or many independent clocks can exhaust the native palette, track, path or decoded size budgets. Use the HTML player or FFV1 in that case, or reimport with smaller tiles for a palette overflow.
 
 ## Reading the comparison
 
@@ -47,7 +57,7 @@ The table measures channel RMSE and successive RGB difference RMSE including wra
 
 The [adaptive methods](README.md#choose-a-representation-per-region) supply still, exact, cycle, rank and shift candidates where applicable. **Bands** separates two directional Fourier wedges according to the larger absolute spatial frequency axis. Each wedge uses independent circular correlation to find its phase ramp relative to frame zero. The reconstructed sum is rounded, clipped and stored as RGB. This can move texture inside a painted boundary. It cannot reveal hidden paint. **Footage** stores the complete resampled RGB sequence for that tile. Neither retains the input codec stream.
 
-Payload bytes count the actual base64 text of DEFLATE packets, including dense palette indexes or translation paths. There is no separate residual layer. Hold index lists are counted separately. The download reports the complete standalone size, including metadata, all masks and reader code. Native reports actual gzip bytes. Defaults minimize RGB MSE plus ¼ change MSE plus `--penalty` times payload bytes per pixel. This predicts regional choices for the browser. Shared native costs differ.
+Payload bytes count the actual base64 text of DEFLATE packets, including dense palette indexes or translation paths. The base fit table excludes optional source detail. Hold index lists are counted separately. The download reports the complete standalone size, including metadata, all masks and reader code. Native reports actual gzip bytes. Defaults minimize RGB MSE plus ¼ change MSE plus `--penalty` times payload bytes per pixel. This predicts regional choices for the browser. Shared native costs differ.
 
 Use 16–96 frames in steps of 16, 8–128 pixel square tiles, up to 4096 regions, 4 million pixel samples, 1720 × 720 maximum and at least one millisecond per pose. Defaults are 32 frames, 32-pixel tiles, four curves and penalty 1. FFmpeg samples the first video stream without autorotation. The reported errors exclude resizing or cadence losses upstream. Clock times are sample positions, independent of original variable frame timestamps.
 
@@ -60,7 +70,7 @@ CHROME="$(command -v chromium)" python3 experiments/signals/check_reel.py --play
 python3 experiments/signals/check_adaptive.py --player "$player"
 ```
 
-The [synthetic control](check_reel.py) imports after two lead-in frames. [Chromium](check_reel.cjs) reverses and offsets a translation, paints a hold, selects footage, directional bands and rank fits, undoes an edit and downloads both documents offline. All 32 browser poses matched the reopened files, the Python assembly and decoded FFV1. Native seeks matched the same assembly. One run produced a 212,223-byte revision, 23,550-byte standalone player, 328,764-byte FFV1 and 15,152-byte QFP2. The 256 × 112 test card above yielded a 133,838-byte native pack. Sizes depend on tooling and the embedded editor revision.
+The [synthetic control](check_reel.py) imports after two lead-in frames. [Chromium](check_reel.cjs) reverses and offsets a translation, paints a hold, selects footage, directional bands and rank fits, undoes an edit and downloads both documents offline. All 32 browser poses matched the reopened files, the Python assembly and decoded FFV1. Native seeks matched the same assembly. One run produced a 223,235-byte revision, 34,562-byte standalone player, 328,764-byte FFV1 and 15,090-byte QFP2. The 256 × 112 test card above yielded a 133,838-byte native pack. Sizes depend on tooling and the embedded editor revision.
 
 The original adjacent-frame heuristic called a steady fade a one-frame repeat. The folded variance test now rejects it and random noise while recognizing a 16-frame wave. Other controls cover cuts, a painted diagonal on a clipped tile, short input, invalid edits, existing output, distant timestamps and an injected pixel error. These synthetic controls complement the camera check below. Artist preference, audio sync and real display cadence remain unmeasured.
 
@@ -102,3 +112,17 @@ Use `python3 experiments/signals/check_waterfall.py "$source" "$player" --window
 | 9 s | 3 | 34.955 → 26.048 | 191,933 → 273,601 |
 
 The other five rectangles kept their scores. Each default fit reproduced changes in the falling water exactly, so the JSON report leaves the worst transition null. Native verification checked 288 poses across the nine deliveries. All windows are from one locked-off camera. The test leaves camera motion, new locations, zoom and geometry changes open.
+
+### Cost of restoring a rectangle
+
+Run `CHROME="$(command -v chromium)" python3 experiments/signals/check_detail.py "$source" "$player"` with the same local control. The script checks the source digest and keeps the generated camera studies in a temporary directory. It compares the first compact window above at five budgets for the 35 × 78 **Falling water** landmark.
+
+| Patches | Restored pixels | Change RMSE | Native gzip bytes | Offline HTML bytes |
+| ---: | ---: | ---: | ---: | ---: |
+| 0% | 0 | 34.951 | 192,962 | 252,790 |
+| 10% | 288 | 31.717 | 228,570 | 288,018 |
+| 25% | 720 | 27.263 | 271,724 | 339,383 |
+| 50% | 1,436 | 19.744 | 333,113 | 423,140 |
+| 100% | 2,730 | 0.000 | 431,574 | 564,913 |
+
+Every pixel outside the rectangle matched the compact fit across all poses. Even at 100%, the recovery applies only to the 32 decoded samples at working resolution. At 25% the repair saved 3,398 native bytes over restoring the whole worst tile but had slightly higher change error inside the landmark. The controls compare downloaded HTML bytes with the editor reading, reopen both documents offline, compare browser RGBA digests against Python, and verify 160 seeks in the native Blood player. Damage controls exercise repeated indexes, malformed packets and missing or excess samples.

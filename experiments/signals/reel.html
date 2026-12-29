@@ -23,6 +23,7 @@ section,nav,header{padding:1rem 0;border-bottom:1px solid var(--rule)}
 .pair,#tools{display:grid;grid-template-columns:1fr 1fr;gap:2rem}
 canvas{display:block;width:100%;height:auto;image-rendering:pixelated;cursor:crosshair;touch-action:none}
 .stage{position:relative;background:black}
+#mark{max-width:80vw}
 #landmark{position:absolute;pointer-events:none;outline:2px dashed var(--ice)}
 #border{position:absolute;pointer-events:none;outline:2px solid #ffbc89;box-shadow:0 0 0 1px #111 inset}
 table{width:100%;text-align:right;font:14px/1.4 monospace;border-collapse:collapse}
@@ -52,10 +53,22 @@ body.view #border{display:none}
 <input id="scrub" type="range" min="0" value="0" aria-label="Frame">
 <output id="pose"></output>
 <form id="seek"><label><input id="time" type="text" inputmode="numeric" pattern="[0-9]+" maxlength="40" required value="0"> ms</label> <button>Seek</button></form></nav>
-<section class="edit" id="landmarks" hidden>
+<section class="edit" id="landmarks">
 <div class="line"><label>Landmark <select id="mark"><option value="">Select a detail</option></select></label>
 <button id="locate" disabled>Find largest change error</button></div>
-<p id="reading" role="status"></p></section>
+<button id="box" aria-pressed="false">Draw on source</button>
+<p id="reading" role="status"></p>
+<div class="line" id="detailBar" hidden>
+<label>Source detail <select id="fraction">
+<option value="0">0%</option><option value="10">10%</option><option selected value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="100">100%</option>
+</select></label>
+<button id="recover" class="primary">Restore in landmark</button>
+<label><input id="before" type="checkbox"> Before detail</label>
+<label><input id="highlight" type="checkbox"> Show detail</label>
+</div>
+<p id="detailCost"></p>
+<small>Draw a box on the source or choose a landmark. Restore the most changed 4 × 4 patches first. Holds and timing stay in place. Zero removes restorations in the box.</small>
+</section>
 <section id="tools" class="edit">
 <div>
 <div class="line"><label>Region <select id="region"></select></label>
@@ -91,7 +104,21 @@ const cache = new Map(), historyEdits = []
 let r = regions[0], frame = 0, running = false, began, painting = false, timer
 const mod = i => (i%n+n)%n
 const at = (row,t) => mod(row.phase+t*row.rate)
-const rgb = (row,key=row.method) => cache.get(row.options[key])
+const revised=new WeakMap()
+function rgb(row,key){
+  const base=cache.get(row.options[key??row.method])
+  if(key||!row.detail?.length)return base
+  const last=revised.get(row)
+  if(last?.base===base&&last.ids===row.detail)return last.pixels
+  const pixels=base.slice(),count=row.w*row.h
+  const source=view?cache.get(row):cache.get(row.options.footage)
+  for(let t=0;t<n;t++)row.detail.forEach((i,j)=>{
+    const at=3*(view?t*row.detail.length+j:t*count+i)
+    pixels.set(source.subarray(at,at+3),3*(t*count+i))
+  })
+  revised.set(row,{base,ids:row.detail,pixels})
+  return pixels
+}
 const fixed = x => x.toFixed(2)
 const bytes = x => new Blob([x]).size
 
@@ -119,9 +146,10 @@ async function unpack(row,key) {
 
 function draw(){
   const target=$('edit').getContext('2d'), original=$('source').getContext('2d')
+  if(!view)$('title').textContent=$('diff').checked?'Absolute error ×4':$('before').checked?'Before source detail':'Revision'
   const result=target.createImageData(w,h), before=original.createImageData(w,h)
   for(const row of regions){
-    const src=view?null:rgb(row,'footage'), fit=rgb(row), count=row.w*row.h
+    const src=view?null:rgb(row,'footage'), fit=rgb(row,$('before').checked?row.method:null), count=row.w*row.h
     const hold=new Set(row.hold), step=at(row,frame)
     for(let i=0;i<count;i++){
       const p=4*((row.y+Math.floor(i/row.w))*w+row.x+i%row.w)
@@ -139,6 +167,10 @@ function draw(){
   if(!view && ($('show').checked || painting)){
     target.fillStyle='rgba(255,131,75,.7)'
     for(const i of r.hold)target.fillRect(r.x+i%r.w,r.y+Math.floor(i/r.w),1,1)
+  }
+  if(!view&&$('highlight').checked){
+    target.fillStyle='rgba(70,250,220,.5)'
+    for(const row of regions)for(const i of row.detail??[])target.fillRect(row.x+i%row.w,row.y+Math.floor(i/row.w),1,1)
   }
   $('pose').value=frame+' / '+(n-1)
   $('scrub').value=frame
@@ -169,7 +201,7 @@ $('seek').onsubmit=e=>{
   const t=BigInt($('time').value)
   go(Number(t%BigInt(ms)*BigInt(n)/BigInt(ms)))
 }
-$('diff').onchange=()=>{ $('title').textContent=$('diff').checked?'Absolute error ×4':'Revision';draw() }
+$('diff').onchange=()=>{ $('before').checked=false;draw() }
 
 function compare(){
   const count=r.w*r.h, fit=rgb(r), src=rgb(r,'footage'), hold=new Set(r.hold)
@@ -199,21 +231,25 @@ function compare(){
 // Accumulate change errors across every tile intersecting the marked detail.
 // A non-looping camera shot has no measured transition across its seam.
 function landmark(){
-  if(!data.marks)return
-  const mark=data.marks[$('mark').value]
-  $('landmark').hidden=!mark
+  const mark=data.marks?.[$('mark').value]
+  $('detailBar').hidden=$('landmark').hidden=!mark
+  if(!mark)$('before').checked=$('highlight').checked=false
   $('locate').disabled=true
   $('reading').textContent=''
   if(!mark)return
   const [x,y,a,b]=mark.rect
   Object.assign($('landmark').style,{left:100*x/w+'%',top:100*y/h+'%',width:100*a/w+'%',height:100*b/h+'%'})
   const errors=new Float64Array(n), peaks=new Float64Array(n), owners=[]
-  let before=0,after=0
+  let before=0,after=0,baseError=0,modified=0
   for(const row of regions){
     const l=Math.max(x,row.x),right=Math.min(x+a,row.x+row.w)
     const top=Math.max(y,row.y),bottom=Math.min(y+b,row.y+row.h)
     if(l>=right||top>=bottom)continue
-    const src=rgb(row,'footage'),dest=rgb(row),step=3*row.w*row.h,holds=new Set(row.hold)
+    const src=rgb(row,'footage'),dest=rgb(row),base=rgb(row,row.method),step=3*row.w*row.h,holds=new Set(row.hold)
+    for(const i of row.detail??[]){
+      const u=row.x+i%row.w,v=row.y+Math.floor(i/row.w)
+      if(u>=l&&u<right&&v>=top&&v<bottom)modified++
+    }
     for(let t=1;t<n;t++){
       const now=step*at(row,t),last=step*at(row,t-1)
       for(let j=top;j<bottom;j++)for(let i=l;i<right;i++){
@@ -222,6 +258,7 @@ function landmark(){
         for(let c=3*cell;c<3*cell+3;c++){
           const u=src[t*step+c]-src[(t-1)*step+c]
           const v=held?0:dest[now+c]-dest[last+c]
+          baseError+=(u-(held?0:base[now+c]-base[last+c]))**2
           before+=u*u;after+=v*v;local+=(u-v)**2
         }
         errors[t]+=local
@@ -232,20 +269,23 @@ function landmark(){
   const rms=q=>fixed(Math.sqrt(q/(3*a*b*(n-1))))
   const worst=errors.indexOf(Math.max(...errors))
   $('reading').textContent=mark.intent+' · motion RMS '+rms(before)+' → '+rms(after)+
-    ' · change RMSE '+rms(errors.reduce((s,v)=>s+v,0))+' · '+(worst?'largest error at '+worst:'exact changes')
+    ' · change RMSE '+rms(errors.reduce((s,v)=>s+v,0))+' · '+(worst?'largest error at '+worst:'exact changes')+
+    ' · before detail '+rms(baseError)+' · '+modified+' restored pixels'
   $('locate').disabled=!worst
   $('locate').onclick=()=>{r=owners[worst];go(worst);refresh()}
 }
-$('mark').onchange=landmark
+$('mark').onchange=()=>{landmark();draw()}
 
-function remember(){
-  historyEdits.push([r,r.method,r.phase,r.rate,[...r.hold]])
+function remember(rows=[r]){
+  historyEdits.push(rows.map(row=>[row,row.method,row.phase,row.rate,row.hold,row.detail]))
   if(historyEdits.length>64)historyEdits.shift()
   $('undo').disabled=false
 }
 $('undo').onclick=()=>{
-  const [row,method,phase,rate,hold]=historyEdits.pop()
-  r=Object.assign(row,{method,phase,rate,hold})
+  const saved=historyEdits.pop()
+  for(const [row,method,phase,rate,hold,detail] of saved)Object.assign(row,{method,phase,rate,hold,detail})
+  if(saved.length===1)r=saved[0][0]
+  $('before').checked=false
   $('undo').disabled=!historyEdits.length
   refresh()
 }
@@ -279,6 +319,7 @@ function refresh(){
   $('size').textContent='Selected payloads '+regions.reduce((s,row)=>s+row.options[row.method].data.length,0)+
     ' B · masks '+regions.reduce((s,row)=>s+JSON.stringify(row.hold).length,0)+' B. Export reports the complete file size.'
   compare()
+  detailCost()
   landmark()
   draw()
 }
@@ -303,8 +344,179 @@ function pointer(e){
   r.hold=[...mask].sort((a,b)=>a-b)
   draw()
 }
-function download(player){
-  const doc=player?{...data,view:true,regions:regions.map(row=>({...row,options:{[row.method]:row.options[row.method]}}))}:data
+function sourceBoxes(){
+  const source=$('source')
+  let anchor=null
+  function point(e){
+    const box=source.getBoundingClientRect()
+    return [Math.max(0,Math.min(w-1,Math.floor(w*(e.clientX-box.left)/box.width))),
+      Math.max(0,Math.min(h-1,Math.floor(h*(e.clientY-box.top)/box.height)))]
+  }
+  function box(e){
+    const [x,y]=anchor,[i,j]=point(e)
+    return [Math.min(i,x),Math.min(j,y),Math.abs(i-x)+1,Math.abs(j-y)+1]
+  }
+  $('box').onclick=()=>{
+    stop()
+    $('box').setAttribute('aria-pressed',String($('box').getAttribute('aria-pressed')!=='true'))
+  }
+  source.onpointerdown=e=>{
+    if($('box').getAttribute('aria-pressed')!=='true')return pointer(e)
+    if(anchor||e.button!==0)return
+    if(data.marks?.length>=64){$('status').textContent='Maximum of 64 landmarks.';return}
+    anchor=point(e)
+    source.setPointerCapture(e.pointerId)
+  }
+  source.onpointermove=e=>{
+    if(!anchor||!source.hasPointerCapture(e.pointerId))return
+    draw()
+    const ctx=source.getContext('2d')
+    ctx.strokeStyle='#9ce3eb'
+    ctx.strokeRect(...box(e))
+  }
+  source.onpointerup=e=>{
+    if(!anchor||!source.hasPointerCapture(e.pointerId))return
+    const rect=box(e)
+    data.marks??=[]
+    let k=1
+    while(data.marks.some(m=>m.name==='Detail '+k))k++
+    const name='Detail '+k,index=data.marks.length
+    data.marks.push({name,rect,intent:'motion'})
+    $('mark').add(new Option(name,index))
+    $('mark').value=index
+    $('box').setAttribute('aria-pressed','false')
+    anchor=null
+    landmark()
+    draw()
+  }
+  source.onlostpointercapture=()=>{anchor=null;draw()}
+}
+$('before').onchange=()=>{
+  $('diff').checked=false
+  draw()
+}
+$('highlight').onchange=draw
+
+// Rank the lost temporal signal in small contiguous patches. Never touch
+// a neighbouring subject merely because it shares a tile with the crop.
+$('recover').onclick=()=>{
+  stop()
+  const [x,y,a,b]=data.marks[$('mark').value].rect
+  const groups=new Map(), selections=new Map(),budget=+$('fraction').value
+  for(const row of regions){
+    const l=Math.max(x,row.x),right=Math.min(x+a,row.x+row.w)
+    const top=Math.max(y,row.y),bottom=Math.min(y+b,row.y+row.h)
+    if(l>=right||top>=bottom)continue
+    const ids=new Set(row.detail),holds=new Set(row.hold)
+    selections.set(row,ids)
+    const src=rgb(row,'footage'),fit=rgb(row,row.method),stride=3*row.w*row.h
+    for(let j=top;j<bottom;j++)for(let i=l;i<right;i++){
+      const k=(j-row.y)*row.w+i-row.x
+      if(holds.has(k))continue
+      ids.delete(k)
+      if(!budget||row.method==='footage')continue
+      let loss=0
+      for(let c=k*3;c<k*3+3;c++){
+        let previous=0
+        for(let t=0;t<n;t++){
+          const q=stride*t+c,error=src[q]-fit[q]
+          if(t)loss+=(error-previous)**2
+          previous=error
+        }
+      }
+      if(!loss)continue
+      const cell=Math.floor((j-y)/4)*w+Math.floor((i-x)/4)
+      if(!groups.has(cell))groups.set(cell,{loss:0,locations:[]})
+      const group=groups.get(cell)
+      group.loss+=loss
+      group.locations.push([ids,k])
+    }
+  }
+  const sorted=[...groups.values()].sort((a,b)=>b.loss-a.loss)
+  for(const g of sorted.slice(0,Math.ceil(sorted.length*budget/100)))
+    for(const [ids,k] of g.locations)ids.add(k)
+  const changes=[]
+  for(const [row,ids] of selections){
+    const next=[...ids].sort((a,b)=>a-b)
+    if(JSON.stringify(next)!==JSON.stringify(row.detail??[]))changes.push([row,next])
+  }
+  if(changes.length){
+    remember(changes.map(([row])=>row))
+    for(const [row,ids] of changes)row.detail=ids.length?ids:undefined
+  }
+  $('before').checked=false
+  $('before').onchange()
+  refresh()
+}
+
+const packets=new WeakMap()
+function packet(row){
+  const ids=row.detail
+  if(packets.has(ids))return packets.get(ids)
+  const src=rgb(row,'footage'),count=row.w*row.h
+  const data=new Uint8Array(3*n*ids.length)
+  for(let t=0;t<n;t++)ids.forEach((i,k)=>{
+    const j=3*(t*count+i)
+    data.set(src.subarray(j,j+3),3*(t*ids.length+k))
+  })
+  const stream=new Blob([data]).stream().pipeThrough(new CompressionStream('deflate'))
+  const compressed=new Response(stream).arrayBuffer().then(buffer=>{
+    const bytes=new Uint8Array(buffer)
+    let binary=''
+    for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
+    return btoa(binary)
+  })
+  packets.set(ids,compressed)
+  return compressed
+}
+async function loadPatch(row){
+  const ids=row.detail??[],count=row.w*row.h
+  if(!Array.isArray(ids)||ids.length>count||ids.some((v,i)=>!Number.isInteger(v)||v<0||v>=count||(i&&v<=ids[i-1])))
+    throw Error('Invalid source detail selection')
+  if((row.repair!==undefined)!==!!(view&&ids.length))throw Error('Missing or unexpected detail packet')
+  if(!view||!ids.length)return
+  const size=ids.length*3*n
+  if(typeof row.repair!=='string'||row.repair.length>2*size+128)throw Error('Oversized detail packet')
+  const raw=Uint8Array.from(atob(row.repair),c=>c.charCodeAt(0))
+  const reader=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate')).getReader()
+  const out=new Uint8Array(size)
+  let at=0
+  for(;;){
+    const {value,done}=await reader.read()
+    if(done)break
+    if(at+value.length>size){await reader.cancel();throw Error('Excess detail samples')}
+    out.set(value,at);at+=value.length
+  }
+  if(at!==size)throw Error('Missing detail samples')
+  cache.set(row,out)
+}
+async function playerDoc(){
+  const result={...data,view:true,regions:[]}
+  for(const row of regions){
+    const entry={...row,options:{[row.method]:row.options[row.method]}}
+    if(row.detail?.length)entry.repair=await packet(row)
+    result.regions.push(entry)
+  }
+  return result
+}
+let reading=0
+async function detailCost(){
+  const id=++reading,target=$('detailCost')
+  target.textContent=''
+  if(!regions.some(row=>row.detail?.length))return
+  target.textContent='Measuring player size…'
+  try{
+    const doc=await playerDoc()
+    if(id!==reading)return
+    const length=bytes(template.replace('REEL'+'_DATA',()=>JSON.stringify(doc)))
+    for(const entry of doc.regions){delete entry.detail;delete entry.repair}
+    const base=bytes(template.replace('REEL'+'_DATA',()=>JSON.stringify(doc)))
+    target.textContent='Player · '+base+' → '+length+' bytes · '+(length-base)+' B for detail and indexes'
+  }catch(e){if(id===reading)target.textContent=e.message}
+}
+
+async function download(player){
+  const doc=player?await playerDoc():data
   const html=template.replace('REEL'+'_DATA',()=>JSON.stringify(doc))
   const link=document.createElement('a')
   link.download=player?'loop.html':'revision.html'
@@ -322,6 +534,7 @@ async function openReel(){
   for(const id of ['edit','source']){ $(id).width=w;$(id).height=h }
   $('phase').max=$('scrub').max=n-1
   for(const row of regions){
+    await loadPatch(row)
     $('region').add(new Option((1+$('region').length)+' · '+row.x+', '+row.y,$('region').length))
     for(const key of Object.keys(row.options))await unpack(row,key)
   }
@@ -333,7 +546,7 @@ async function openReel(){
     }
     for(let i=-4;i<=4;i++)$('rate').add(new Option(i?i+'×':'Freeze',i))
     $('show').onchange=draw
-    $('source').onpointerdown=pointer
+    sourceBoxes()
     $('edit').onpointerdown=e=>{
       painting=$('brush').value!=='pick'
       if(painting){remember();e.target.setPointerCapture(e.pointerId)}
@@ -342,7 +555,12 @@ async function openReel(){
     $('edit').onpointermove=e=>{if(painting)pointer(e)}
     $('edit').onlostpointercapture=()=>{painting=false;refresh()}
     $('save').onclick=()=>download(false)
-    $('send').onclick=()=>download(true)
+    $('send').onclick=async()=>{
+      stop()
+      document.querySelector('main').inert=$('send').disabled=true
+      try{await download(true)}catch(e){$('status').textContent=e.message}
+      finally{document.querySelector('main').inert=$('send').disabled=false}
+    }
     $('save').disabled=$('send').disabled=false
     refresh()
   }

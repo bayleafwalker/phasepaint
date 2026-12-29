@@ -37,6 +37,15 @@ def controls():
     for i in range(13):
         expected[:,i,16+i] = waves[0,i,16+i]
     np.testing.assert_array_equal(expected,second)
+    row.update(method='still', rate=-3)
+    unrepaired,_ = assemble(doc)
+    row['detail'] = [0,1,207]
+    repaired,_ = assemble(doc)
+    # First pixel is held, last pixel sits on two tile boundaries.
+    unrepaired[:,0,16] = waves[0,0,16]
+    for i,j in [(0,17),(15,28)]:
+        unrepaired[:,i,j] = waves[(7-3*np.arange(32))%32,i,j]
+    np.testing.assert_array_equal(repaired,unrepaired)
     for key,bad in [('phase',32),('hold',[208]),('method','unknown'),('x',15),('rate',5)]:
         old = row[key]
         row[key] = bad

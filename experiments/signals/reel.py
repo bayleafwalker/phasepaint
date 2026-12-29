@@ -137,6 +137,39 @@ def decode(row, n):
     return pred, payload, len(packet)
 
 
+def details(row, src, n, view):
+    """Replace only marked histories, before a local clock or hold is applied."""
+    ids = row.get('detail', [])
+    count = row['w'] * row['h']
+    check(isinstance(ids, list) and len(ids) <= count and
+          all(type(i) is int and 0 <= i < count for i in ids) and
+          ids == sorted(set(ids)), 'invalid detail selection')
+    check(('repair' in row) == bool(view and ids), 'unexpected or missing detail payload')
+    if not ids:
+        return src, 0
+    if view:
+        packet = row['repair']
+        check(isinstance(packet, str), 'invalid detail payload')
+        length = n*len(ids)*3
+        check(len(packet) <= 2*length+128, 'oversized detail packet')
+        decoder = zlib.decompressobj()
+        try:
+            raw = decoder.decompress(base64.b64decode(packet, validate=True), length+1)
+        except zlib.error as exc:
+            raise ValueError('invalid compressed detail payload') from exc
+        check(len(raw)==length and decoder.eof and not decoder.unused_data,
+              'wrong detail payload length')
+        patch = np.frombuffer(raw, np.uint8).reshape(n,len(ids),3)
+        cost = len(packet)
+    else:
+        reference = decode(dict(row,method='footage'),n)[0]
+        patch = reference.reshape(n,count,3)[:,ids]
+        cost = len(base64.b64encode(zlib.compress(patch.tobytes(),6)))
+    result = src.copy(order='C')
+    result.reshape(n,count,3)[:,ids] = patch
+    return result, cost
+
+
 def assemble(doc, native=True):
     check(doc['version']==VERSION, 'unsupported reel')
     w, h, tile, n, ms = (doc[k] for k in ('w','h','tile','n','ms'))
@@ -153,14 +186,21 @@ def assemble(doc, native=True):
               and all(type(i) is int and 0<=i<rw*rh for i in hold), 'invalid edit')
         order = (np.arange(n)*rate+phase)%n
         src, payload, cost = decode(row,n)
+        src, extra = details(row, src, n, doc.get('view',False))
+        cost += extra
         pred = src[order]
         pred.reshape(n,-1,3)[:,hold] = src[0].reshape(-1,3)[hold]
         out[:,y:y+rh,x:x+rw] = pred
         method = row['method']
-        if native and (hold or method in ('footage','bands')):
-            colors, ids = unique(pred.reshape(n,-1,3).transpose(1,0,2))
-            payload = np.zeros((rw*rh,3), np.uint8), np.arange(rw*rh), ids, colors
-            method, order = 'exact', np.arange(n)
+        if native and (hold or extra or method in ('footage','bands')):
+            histories = pred.reshape(n,-1,3).transpose(1,0,2)
+            active = np.flatnonzero(np.any(histories != histories[:, :1], axis=(1,2)))
+            if active.size:
+                colors, ids = unique(histories[active])
+                payload = histories[:,0], active, ids, colors
+                method, order = 'exact', np.arange(n)
+            else:
+                method = 'still'
         if native and method in ('exact','rank2'):
             pages = next(p for p in (1,2,4,8,16) if 24*p>=n)
             check(len(payload[3])<=4096//pages, f'region {x},{y} exceeds native palette, use FFV1 or smaller tiles')

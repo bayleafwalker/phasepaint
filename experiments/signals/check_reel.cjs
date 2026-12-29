@@ -54,6 +54,7 @@ async function test(browser, dir) {
   await page.selectOption('#region','1')
   await page.getByRole('button',{name:'Footage'}).click()
   await page.selectOption('#brush','hold')
+  await page.locator('#edit').scrollIntoViewIfNeeded()
   const box=await page.locator('#edit').boundingBox()
   await page.mouse.click(box.x+box.width*.3,box.y+box.height*.5)
   await page.waitForFunction(()=>document.querySelector('#quality').textContent.includes('13 held'))
