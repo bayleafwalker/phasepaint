@@ -9,6 +9,7 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 FF = ['ffmpeg', '-nostdin', '-hide_banner', '-y', '-loglevel', 'error']
 TAG = 'setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709'
+REFERENCE = ['-c:v','libx264','-threads','5','-preset','ultrafast','-qp','0']
 PROFILES = {
     'h264': ('mp4', ['-c:v','libx264','-preset','medium','-threads','6'], [20,26]),
     'av1': ('mp4', ['-c:v','libsvtav1','-preset','8','-svtav1-params','lp=4'], [30,39]),
@@ -23,7 +24,7 @@ def digest(path):
         return hashlib.file_digest(f,'sha256').hexdigest()
 
 
-def inspect(path,codec):
+def inspect(path,codec,*,packet_sizes=None):
     raw = json.loads(sp.check_output(['ffprobe','-v','error','-show_packets','-show_streams',
         '-show_entries','stream=codec_name,codec_type,width,height,pix_fmt,color_range,color_space,color_transfer,color_primaries:packet=pts_time,size',
         '-of','json',path]))
@@ -35,6 +36,8 @@ def inspect(path,codec):
     pts = sorted((float(p['pts_time']),int(p['size'])) for p in raw['packets'])
     if len(pts)!=N or any(abs(t-i/60)>.00051 for i,(t,_) in enumerate(pts)):
         raise ValueError(f'Expected {N} distinct 60 Hz samples, found {len(pts)}')
+    if packet_sizes is not None:
+        packet_sizes.extend(size for _,size in pts)
     return dict(bytes=path.stat().st_size,sha256=digest(path),
                 packets={str(s):sum(size for t,size in pts if t<s) for s in [5,15,30,60]})
 
@@ -83,7 +86,7 @@ def main():
         dst.mkdir(parents=True,exist_ok=True)
         if not (dst/'CREDIT.txt').exists():
             (dst/'CREDIT.txt').write_bytes((src/'site/CREDIT.txt').read_bytes())
-        encode(src,dst,'reference.mp4','h264',['-c:v','libx264','-threads','5','-preset','ultrafast','-qp','0'])
+        encode(src,dst,'reference.mp4','h264',REFERENCE)
     for i in [0,1]:
         for codec in args.codecs:
             ext,options,levels=PROFILES[codec]

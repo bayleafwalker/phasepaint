@@ -74,3 +74,21 @@ FFmpeg 9.1 produced 220,404,829 bytes of rain and 81,904,685 bytes of fire. The 
 For the fire the 3,600 frame SSIM mean was 0.994920, with a minimum of 0.993269 at zero-based frame 223. Median luma XPSNR was 44.92 dB and its fifth percentile was 43.71 dB. These scores compare video with the converted reference. They do not measure chroma loss from the painting, viewer preference or the behaviour of other codec settings.
 
 For the rain the full-minute mean SSIM was 0.985592, reaching 0.982349 at frame 239. Median luma XPSNR was 41.01 dB and its fifth percentile was 40.33 dB. Both CRF 20 H.264 files gave 3,600 matching NV12 frame checksums apiece between RTX 3090 hardware decode and FFmpeg software decode. This checks decoding of the same encoded stream. It says nothing about display energy or whether the viewer prefers that encoding.
+
+## Short visits and packet budgets
+
+The report adds a `delivery` object to each rendition. `first_packet_over_print_frame` is the first zero-based video sample for which cumulative packet bytes in presentation order strictly exceed the direct painting's 60-second response-body count. Divide the frame number by 60 for the packet's presentation time. The value stays null if the whole minute fits. A decoder can need future packets to decode an earlier frame. This budget comparison cannot tell us when a browser actually requested those bytes.
+
+The four `checkpoints` keep packet counts beside both observed cold visits. Signed deltas subtract the painting from the video. A negative `first_motion_delta_ms` means the video callback observed motion earlier. A positive `body_delta_bytes` means the video visit received more bytes by that checkpoint. Missing video visits leave those deltas null. The report checks both visits used the same browser build and poster. It rejects mislabelled encoder options and inconsistent playback counters.
+
+These single local runs show why the distinction matters. In five seconds of fire, every tested video below contains fewer packet bytes than the 12.01 MB painting visit. Chromium had already downloaded more for each video by five seconds. The arrival order could differ on a slower connection.
+
+| Print | Rendition | First packet over budget, frame | Video packets before 5 s | Video visit by 5 s | Print visit by 5 s |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Fire | H.264 CRF 20 | 508 | 7.19 MB | 25.25 MB | 12.01 MB |
+| Fire | AV1 CRF 30 | 369 | 9.93 MB | 32.72 MB | 12.01 MB |
+| Fire | VP9 CRF 28 | 422 | 8.83 MB | 29.25 MB | 12.01 MB |
+| Rain | H.264 CRF 20 | 248 | 19.56 MB | 71.55 MB | 16.78 MB |
+| Rain | AV1 CRF 30 | 143 | 34.03 MB | 100.91 MB | 16.78 MB |
+
+Sizes are decimal MB. Settings across encoders do not imply equal visual quality. This is a partial set of the planned twelve comparisons.
