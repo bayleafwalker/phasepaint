@@ -64,3 +64,23 @@ test('preflight work bounds and narrow target limits',async()=>{
   assert.throws(()=>r.draw(q,new Uint8Array(4095)))
   assert.throws(()=>r.draw({...q,viewport:{x:1,y:0,width:96,height:48}}))
 })
+test('damage covers erased and newly painted spans on arbitrary seeks',async()=>{
+  const r=await (await open(input,{life})).createRenderer()
+  let prev=0n
+  const retained=r.draw({sample:prev}).slice()
+  assert.equal(r.damage(0,0),null)
+  assert.throws(()=>r.damage(-1,0))
+  for(const sample of [120n,144n,88n,3n,2n**64n-1n,0n]){
+    const rect=r.damage(prev,sample)
+    const full=r.draw({sample})
+    if(rect){
+      const {x,y,width,height}=rect
+      for(let j=y;j<y+height;j++){
+        const a=4*(96*j+x)
+        retained.set(full.subarray(a,a+4*width),a)
+      }
+    }
+    assert.deepEqual(retained,full)
+    prev=sample
+  }
+})

@@ -1,0 +1,90 @@
+"""One fixed camera. Heat is extracted at every native pixel, then tiled."""
+from pathlib import Path
+import numpy as np
+from scipy.ndimage import gaussian_filter as blur
+import sys, subprocess, json
+
+W,H=3840,2160
+PERIODS=[225,240,180,200,720]
+INK='080d1a 10152b 191c35 251e3b 35203b 4a243b 642e39 823b38 9b523a bc6439 d98744 f2a34b ffd36a ffedab'.split()
+COBALT='131933 222657 27397c 2953ab 387bd5 64b9ee 9edbeb 9d95d4 b35494 da5382'.split()
+FIRE='c63629 e44927 fc7726 ffaf36 ffd75b ffee91 fffcd0'.split()
+COLORS=INK+COBALT+FIRE
+CUTS=[102,126,153,181,205,224]
+
+
+def choose(out,band):
+    # Score the repeated first pose *against* the next real exposure.
+    # Also compare the adjacent samples on both sides to reject reversals.
+    low=np.fromfile(out/'reduced','u1').reshape(720,90,160).astype('f')
+    windows=[]
+    for c,n in enumerate(PERIODS[:4]):
+        active=(band[12::24,12::24]==c)&(low.max(0)>96)
+        heat=low[:,active].clip(78)
+        errors=np.abs(heat[n:]-heat[:-n]).mean(1)
+        score=errors[1:-1]+.45*(errors[:-2]+errors[2:])
+        windows.append(int(score.argmin())+1)
+    return windows
+
+
+def print_plate(out):
+    exposures=np.memmap(out/'plates','u1','r',shape=(20,H,W))
+    base=exposures.min(0).astype('f')
+    mean=exposures.mean(0,dtype='f')
+    first=np.memmap(out/'first.rgb','u1','r',shape=(H,W,3))
+    cobalt=blur(first[:,:,2].astype('f')-first[:,:,0],6)
+    y,x=np.ogrid[0:H,0:W]
+    # The static print is cut below the flame envelope. Lift the charred
+    # bark and ember bed, leaving the edges of the hearth in indigo.
+    value=blur(base,2.4)
+    detail=value-blur(base,13)
+    vignette=((x-1800)/1830)**2+((y-1240)/1370)**2
+    lum=value+1.9*detail+blur(base,8)-blur(mean,52)*.50-15*vignette
+    hatch=((x+y*2)%10==0)*3-((x+y*2)%10==1)*3
+    rock=np.digitize(lum+hatch,[23,32,41,49,57,65,75,85,96,110,128,154,180])
+    blue=np.digitize(cobalt+0.28*value,[20,35,47,63,79,105,143])
+    plate=np.where((cobalt>5)&(base>30),len(INK)+blue,rock)
+    # Move the principal silhouettes with the measured flame. Let the
+    # dark bases stay blue and lift red-hot cracks into the surface.
+    embers=blur(first[:,:,0].astype('f')-first[:,:,1],3)
+    plate=np.where((embers>45)&(value>52),len(INK)+len(COBALT)+np.digitize(value,[68,80,95,115,137]),plate)
+    # Follow the least luminous corridor between adjacent flames. The
+    # middle cut curves far left over the flaring tips, then slips between
+    # the blue logs. Optimise on all source frames, before splitting tiles.
+    low=np.memmap(out/'reduced','u1','r',shape=(720,90,160))
+    energy=(np.maximum(low.astype('f')-75,0)**2).mean(0)
+    band=np.zeros((H,W),dtype='u1')
+    for lower,upper,anchor in [(545,708,658),(740,1070,920),(1450,1790,1670)]:
+        cols=np.arange(lower//24,upper//24)
+        cost=energy[:,cols]+0.001*(24*cols+12-anchor)**2
+        jump=cols[:,None]-cols
+        penalty=np.where(abs(jump)>1,np.inf,6*jump**2)
+        paths=[]
+        for j in range(1,len(cost)):
+            cand=cost[j-1]+penalty
+            paths.append(cand.argmin(1))
+            cost[j]+=cand.min(1)
+        route=[cost[-1].argmin()]
+        for row in reversed(paths):route.append(row[route[-1]])
+        seam=np.interp(y,np.arange(90)*24+12,24*cols[route[::-1]]+12)
+        band+=(x>blur(seam,(24,0)))
+    floor=np.full((H,W),82,dtype='u1')
+    # Exclude stable heated masonry before the animated wash.
+    delta=exposures.max(0).astype('f')-base
+    quiet=blur(delta,6)<12
+    floor[quiet]=255
+    static=np.where((base>82)&~quiet,1+np.digitize(base,CUTS),0).astype('u1')
+    plate=np.where(static>0,len(INK)+len(COBALT)+static-1,plate).astype('u1')
+    np.save(out/'plate.npy',plate)
+    with (out/'masks').open('wb') as f:
+        for a in (floor,static,band):a.tofile(f)
+    return choose(out,band)
+
+
+if __name__=='__main__':
+    out=Path(sys.argv[1])
+    starts=print_plate(out)
+    print('Selected starts',starts,flush=True)
+    (out/'starts.json').write_text(json.dumps(starts))
+    with (out/'heat.raw').open('rb') as f,(out/'streams').open('wb') as g:
+        subprocess.run([out/'current',out/'masks',*map(str,starts)],stdin=f,stdout=g,check=True)

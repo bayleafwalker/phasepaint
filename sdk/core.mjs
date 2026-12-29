@@ -33,22 +33,26 @@ function inspect(p){
   let at=8+3*p.clockCount+54*words[6],maxSpans=0,maxPainted=0
   const layers=p.layers.map(({clock,poses})=>{
     const base=at+3
+    const boxes=poses>1&&poses<=4096?new Uint16Array(poses*4):null
     let x0=p.width,x1=0,y0=p.height,y1=0,spans=0,pixels=0
     for(let i=0;i<poses;i++){
       const end=words[base+i+1]
       spans=Math.max(spans,(end-words[base+i])/2)
-      let count=0
+      let count=0,l=p.width,t=p.height,r=0,b=0
       for(let j=words[base+i];j<end;j+=2){
         const x=words[j]%1720,y=Math.floor(words[j]/1720),length=words[j+1]-words[j]
         count+=length
-        x0=Math.min(x0,x);y0=Math.min(y0,y)
-        x1=Math.max(x1,x+length);y1=Math.max(y1,y+1)
+        l=Math.min(l,x);t=Math.min(t,y)
+        r=Math.max(r,x+length);b=Math.max(b,y+1)
       }
+      x0=Math.min(l,x0);y0=Math.min(t,y0)
+      x1=Math.max(r,x1);y1=Math.max(b,y1)
+      if(boxes)boxes.set([l,t,r,b],4*i)
       pixels=Math.max(pixels,count)
     }
     at=words[base+poses]
     maxSpans+=spans;maxPainted+=pixels
-    return {clock,poses,x0,x1,y0,y1,start:words[base],end:at}
+    return {clock,poses,boxes,x0,x1,y0,y1,start:words[base],end:at}
   })
   const cost=Object.freeze({maxSpans,maxSourceWrites:p.width*p.height+maxPainted,
     sourceBytes:p.width*p.height*4,programBytes:words.byteLength})
@@ -61,6 +65,29 @@ function inspect(p){
     }
   }
   return {layers,cost,events:edges,words}
+}
+// Damage in world pixels between two default-clock draws. Both the old
+// and new pose can expose lower layers. Occlusion only enlarges this bound.
+function damage(index,p,a,b){
+  let left=p.width,top=p.height,right=0,bottom=0
+  for(const {clock,poses,boxes,x0,y0,x1,y1} of index.layers){
+    if(clock===null||poses===1)continue
+    const [d,s,o]=p.schedule[clock].map(BigInt)
+    const from=Number(((a*s+o)%d)*BigInt(poses)/d)
+    const to=Number(((b*s+o)%d)*BigInt(poses)/d)
+    if(from===to)continue
+    // Large pose tables fall back to their all-time extent.
+    if(!boxes){
+      left=Math.min(left,x0);top=Math.min(top,y0)
+      right=Math.max(right,x1);bottom=Math.max(bottom,y1)
+      continue
+    }
+    for(const i of [from*4,to*4]){
+      left=Math.min(left,boxes[i]);top=Math.min(top,boxes[i+1])
+      right=Math.max(right,boxes[i+2]);bottom=Math.max(bottom,boxes[i+3])
+    }
+  }
+  return right?{x:left,y:top,width:right-left,height:bottom-top}:null
 }
 function boundaries(p,index,v,includeEvents){
   const edges=index.events.map(set=>includeEvents?new Set(set):new Set())
@@ -109,9 +136,14 @@ function transfer(src,stride,{x,y,width,height,w,h},dst){
 export async function open(input,{limits={},life,backend}={}){
   const maxPixels=limits.maxPixels??3440*1440
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
-  const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,...policy}=limits
+  const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
   const media=await openMedia(input,policy)
+  if(media.format==='PN01'){
+    const {openPanorama}=await import('./panorama/index.mjs')
+    return openPanorama(media.bytes,{maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges})
+  }
+  if(maxEdges!==undefined)throw RangeError('Edge limit requires PN01')
   const {bytes,...details}=media
   const clocks=Object.freeze([...details.clocks])
   const layers=details.profile==='layers'
@@ -135,6 +167,11 @@ export async function open(input,{limits={},life,backend}={}){
       function live(){if(!p)throw Error('Renderer closed')}
       return Object.freeze({
         close(){p?.close?.();p=null;image=null;borrowed=null},
+        damage(from,to){
+          live()
+          if(!layers)throw Error('Damage requires a layered scene')
+          return damage(index,p,sample(from),sample(to))
+        },
         nextChange(r={},includeEvents=true){
           live()
           const v=checkedView(info,r,canvas,maxPixels)
@@ -158,7 +195,10 @@ export async function open(input,{limits={},life,backend}={}){
         draw(r={},target){
           live()
           const t=sample(r.sample),v=checkedView(info,r,canvas,maxPixels)
+          if(r.dusk!==undefined&&(info.renderer!=='mail'||!Number.isInteger(r.dusk)||r.dusk<0||r.dusk>65535))
+            throw RangeError('Dusk requires the mail profile and an unsigned 16-bit value')
           if(!layers){
+            v.dusk=r.dusk??0
             if(target||r.phases||r.palette)throw Error('Unsupported GPU target or inputs')
             return p.draw(t,v)
           }

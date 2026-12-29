@@ -1,0 +1,348 @@
+{
+  "browser": [
+    {
+      "key": "av1",
+      "s": 5,
+      "bytes": 16777626,
+      "requests": 2,
+      "codec": "Dav1dVideoDecoder",
+      "errors": [],
+      "first": 283.9000000022352,
+      "motion": 426.4000000022352,
+      "position": 4.8006,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "high",
+      "s": 5,
+      "bytes": 24445339,
+      "requests": 2,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 257.80000000074506,
+      "motion": 407.19999999925494,
+      "position": 4.869,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "hls",
+      "s": 5,
+      "bytes": 44782003,
+      "requests": 15,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 305.6000000014901,
+      "motion": 450.30000000074506,
+      "position": 4.8419,
+      "dropped": 3,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "phase",
+      "s": 5,
+      "bytes": 62616,
+      "requests": 12,
+      "codec": null,
+      "errors": [],
+      "first": 1082.3999999985099,
+      "motion": 1243.5,
+      "position": 3.5833333333333335,
+      "size": [
+        null,
+        null
+      ]
+    },
+    {
+      "key": "phase",
+      "s": 15,
+      "bytes": 62616,
+      "requests": 12,
+      "codec": null,
+      "errors": [],
+      "first": 1082.3999999985099,
+      "motion": 1243.5,
+      "position": 13.416666666666666,
+      "size": [
+        null,
+        null
+      ]
+    },
+    {
+      "key": "hls",
+      "s": 15,
+      "bytes": 67186151,
+      "requests": 18,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 305.6000000014901,
+      "motion": 450.30000000074506,
+      "position": 14.8266,
+      "dropped": 3,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "high",
+      "s": 15,
+      "bytes": 41222555,
+      "requests": 2,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 257.80000000074506,
+      "motion": 407.19999999925494,
+      "position": 14.855,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "av1",
+      "s": 15,
+      "bytes": 30409114,
+      "requests": 2,
+      "codec": "Dav1dVideoDecoder",
+      "errors": [],
+      "first": 283.9000000022352,
+      "motion": 426.4000000022352,
+      "position": 14.795,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "phase",
+      "s": 30,
+      "bytes": 62616,
+      "requests": 12,
+      "codec": null,
+      "errors": [],
+      "first": 1082.3999999985099,
+      "motion": 1243.5,
+      "position": 28.583333333333332,
+      "size": [
+        null,
+        null
+      ]
+    },
+    {
+      "key": "av1",
+      "s": 30,
+      "bytes": 40894874,
+      "requests": 2,
+      "codec": "Dav1dVideoDecoder",
+      "errors": [],
+      "first": 283.9000000022352,
+      "motion": 426.4000000022352,
+      "position": 29.7951,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "high",
+      "s": 30,
+      "bytes": 57999771,
+      "requests": 2,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 257.80000000074506,
+      "motion": 407.19999999925494,
+      "position": 29.8555,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "hls",
+      "s": 30,
+      "bytes": 82126135,
+      "requests": 21,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 305.6000000014901,
+      "motion": 450.30000000074506,
+      "position": 29.8275,
+      "dropped": 3,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "phase",
+      "s": 120,
+      "bytes": 62616,
+      "requests": 12,
+      "codec": null,
+      "errors": [],
+      "first": 1082.3999999985099,
+      "motion": 1243.5,
+      "position": 118.33333333333333,
+      "size": [
+        null,
+        null
+      ]
+    },
+    {
+      "key": "av1",
+      "s": 120,
+      "bytes": 97053822,
+      "requests": 2,
+      "codec": "Dav1dVideoDecoder",
+      "errors": [],
+      "first": 283.9000000022352,
+      "motion": 426.4000000022352,
+      "position": 119.7971,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "hls",
+      "s": 120,
+      "bytes": 151640827,
+      "requests": 36,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 305.6000000014901,
+      "motion": 450.30000000074506,
+      "position": 119.8295,
+      "dropped": 3,
+      "size": [
+        3440,
+        1440
+      ]
+    },
+    {
+      "key": "high",
+      "s": 120,
+      "bytes": 150473267,
+      "requests": 2,
+      "codec": "FFmpegVideoDecoder",
+      "errors": [],
+      "first": 257.80000000074506,
+      "motion": 407.19999999925494,
+      "position": 119.8585,
+      "dropped": 2,
+      "size": [
+        3440,
+        1440
+      ]
+    }
+  ],
+  "board": [
+    {
+      "mode": "idle",
+      "board_W": 36.76,
+      "seconds": 5.911,
+      "child_cpu": 0.0
+    },
+    {
+      "mode": "phase",
+      "board_W": 66.33,
+      "seconds": 5.935,
+      "child_cpu": 0.578
+    },
+    {
+      "mode": "av1",
+      "board_W": 113.9,
+      "seconds": 5.924,
+      "child_cpu": 0.327
+    },
+    {
+      "mode": "h264",
+      "board_W": 112.59,
+      "seconds": 5.917,
+      "child_cpu": 0.371
+    },
+    {
+      "mode": "h264",
+      "board_W": 112.54,
+      "seconds": 5.917,
+      "child_cpu": 0.362
+    },
+    {
+      "mode": "av1",
+      "board_W": 114.32,
+      "seconds": 5.917,
+      "child_cpu": 0.266
+    },
+    {
+      "mode": "phase",
+      "board_W": 62.8,
+      "seconds": 5.936,
+      "child_cpu": 0.541
+    },
+    {
+      "mode": "idle",
+      "board_W": 36.88,
+      "seconds": 5.916,
+      "child_cpu": 0.0
+    }
+  ],
+  "quality": {
+    "h264": {
+      "bytes": 150472856,
+      "ssim": 0.9495036777777778,
+      "worst": 0.933639,
+      "worst_frame": 574,
+      "encoded_packet_bytes": {
+        "5": 5744485,
+        "15": 23773754,
+        "30": 35901071,
+        "120": 150452993
+      }
+    },
+    "av1": {
+      "bytes": 97053412,
+      "ssim": 0.9452808159722222,
+      "worst": 0.91822,
+      "worst_frame": 531,
+      "encoded_packet_bytes": {
+        "5": 4978391,
+        "15": 20033737,
+        "30": 25484676,
+        "120": 97043703
+      }
+    },
+    "hls0": {
+      "segment_bytes": {
+        "5": 10728032,
+        "15": 25006444,
+        "30": 39757112,
+        "120": 153923120
+      }
+    },
+    "hls1": {
+      "segment_bytes": {
+        "5": 2604176,
+        "15": 6201744,
+        "30": 9493812,
+        "120": 36369164
+      }
+    }
+  }
+}

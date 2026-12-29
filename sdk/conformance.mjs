@@ -20,6 +20,13 @@ try{
     const file=url.pathname.slice(1)||'index.html'
     return route.fulfill({path:join(root,file)})
   })
+  await page.goto(origin+'fjord.html')
+  await page.waitForSelector('phase-paint canvas',{timeout:5000})
+  const fjord=page.locator('canvas')
+  const still=await fjord.screenshot()
+  await page.getByText('Play',{exact:true}).click()
+  await page.waitForTimeout(500)
+  assert(!still.equals(await fjord.screenshot()))
   await page.goto(origin)
   await page.waitForSelector('phase-paint canvas',{timeout:5000})
   assert.equal(await page.textContent('button'),'Play')

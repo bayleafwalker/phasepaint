@@ -43,7 +43,7 @@ function renderer(gl,source,rotate){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
   gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,16,16)
-  const time=pass.location('time'),drift=pass.location('drift')
+  const time=pass.location('time'),drift=pass.location('drift'),evening=pass.location('dusk')
   const palette=gl.getParameter(gl.TEXTURE_BINDING_2D)
   const limit=Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE),...gl.getParameter(gl.MAX_VIEWPORT_DIMS))
   let cache=null
@@ -64,7 +64,8 @@ function renderer(gl,source,rotate){
     if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)discard()
     gl.bindFramebuffer(gl.FRAMEBUFFER,null)
   }
-  function draw(t,x,y,s,offset,w,h,pad,stats,width=Math.round(3440*s),height=Math.round(1440*s)){
+  function draw(t,x,y,s,offset,w,h,pad,stats,width=Math.round(3440*s),height=Math.round(1440*s),dusk=0){
+    gl.uniform1f(evening,dusk/65535)
     pass.view(x,y,width,height,w,h,pad)
     gl.uniform1i(drift,offset)
     gl.uniform1f(time,(t%5760)/5760)
@@ -112,8 +113,8 @@ function renderer(gl,source,rotate){
   function render(t,x=0,y=0,s=20,offset=0,w=3440,h=1440){
     draw(t,x,y,s,offset,w,h,0,null)
   }
-  function region(t,{x,y,width,height,w,h},offset){
-    draw(t,x,y,0,offset,w,h,0,null,width,height)
+  function region(t,{x,y,width,height,w,h,dusk=0},offset){
+    draw(t,x,y,0,offset,w,h,0,null,width,height,dusk)
   }
   return {paint,render,region,discard,get bytes(){return cache?cache.w*cache.h*4:0}}
 }

@@ -46,7 +46,7 @@ export class PhasePaint extends HTMLElement {
       scene=await load(src,{signal})
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
-      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,3440/width,1440/height):1
+      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'?1720:3440)/width,1440/height):1
       canvas.width=Math.max(1,Math.round(width*scale))
       canvas.height=Math.max(1,Math.round(height*scale))
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'

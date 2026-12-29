@@ -1,6 +1,7 @@
 # Phasepaint
 
 [Embed a painting](sdk/) · [Build the static gallery](web/exhibit/) · [Living image research](LIVING-IMAGE.md)
+[The rainy trail](studio/trail/) · [4K firelight](studio/ember/) · [A painted fjord](sdk/panorama/) · [Two-minute ultrawide study](sdk/study/)
 
 A small landscape player for the browser and Wayland. Paint one indexed PNG, pick the pixels that should move, and give them a colour cycle. The same scene function runs on both hosts.
 

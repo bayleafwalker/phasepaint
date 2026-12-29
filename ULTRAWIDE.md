@@ -3,6 +3,8 @@
 [The living image](LIVING-IMAGE.md) · [SDK](sdk/) · [Static gallery](web/exhibit/) · [Hosting measurements](MEDIA.md)
 
 A publisher should be able to copy an artwork and poster into a static directory, reference a shared player and leave. The browser supplies the display and the artist supplies the choices. Keep codec ladders, an application backend, third-party accounts and per-viewer infrastructure optional.
+See [the measured harbour cut](sdk/study/) for local browser delivery, native render, software decoding and separate board measurements. The full-day extension and external review remain open.
+
 
 ## The two-minute ultrawide challenge
 

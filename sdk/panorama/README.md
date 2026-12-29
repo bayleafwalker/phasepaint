@@ -1,0 +1,72 @@
+# The Bells of Hestvik
+
+A boat passes the headland as the village windows light up beneath a copper spire. The sail and its broken reflection move together. Follow the pennant, the smoke behind the roofs or a single lit window. Move the boat while holding the surface ripples still.
+
+This original panoramic landscape uses **PN01**, a bounded list of shapes, materials and clocked translations. [The authoring script](painting.mjs) generates the painting deterministically. Only the resulting data and [the reader](index.mjs) are needed to draw it. The scene supplies no functions, external references, shaders or code. This is a separate representation from The Night Mail's reviewed shader. It does not import arbitrary panoramas or imply photographic detail at every zoom.
+
+Run these from the repository root with Node 24. Sharp is needed only for PNG previews.
+
+```sh
+node sdk/panorama/panorama.test.mjs
+node sdk/panorama/preview.mjs /tmp/fjord.png 0 fit
+node sdk/panorama/preview.mjs /tmp/chapel.png 555 town
+node sdk/panorama/preview.mjs /tmp/boat.png 331 boat
+```
+
+```js
+import {painting} from './sdk/panorama/painting.mjs'
+import {openPanorama} from './sdk/panorama/index.mjs'
+
+const scene = openPanorama(painting())
+const renderer = await scene.createRenderer()
+const request = {
+  sample: 555n,
+  phases: {boat: [1, 2]},
+  viewport: {x: 44400, y: 8880, width: 20640, height: 8640},
+  outputWidth: 1720, outputHeight: 720
+}
+console.log(renderer.estimate(request))
+const output = new Uint8Array(1720 * 720 * 4)
+renderer.draw(request, output)
+renderer.close()
+scene.close()
+```
+
+Without a destination the returned RGBA8 view can be overwritten by the next draw. A canvas renderer requires a dedicated opaque 2D context. Each renderer owns one output-sized scratch buffer or ImageData, plus bounded scan conversion and command storage. No world-sized raster or tile server is required.
+
+## Wire contract
+
+The first four bytes are ASCII PN01. The rest is one UTF-8 JSON array. Integers only for numeric data. All coordinates use authored world units. Lists have fixed arity except paths and polygon vertices.
+
+```text
+scene   [title,width,height,hz,clocks,paints,before,mirror,after]
+clock   [name,periodInSamples]
+paint   [rgb0,rgb1,top,bottom,opacity,clock,offset]
+group   [clock,offset,[x0,y0,x1,y1,...],shapes]
+shape   [paint,0,left,top,right,bottom]     rectangle
+        [paint,1,left,top,right,bottom]     ellipse
+        [paint,2,x0,y0,x1,y1,x2,y2,...]    even-odd polygon
+mirror  null or [waterline,clock,amplitude,rowPitch]
+```
+
+Clocks and paints are zero-indexed. Clock −1 holds a group at its first position. Otherwise sample the closed translation path uniformly over a turn, with the offset measured in samples. Round translation components down. Externally supplied signed rational turns wrap before quantization to each clock's period. The default sample accepts a safe integer or unsigned 64-bit BigInt.
+
+RGB values are packed 0xRRGGBB numbers. Opacity is 1–255. A static material interpolates along local y from top to bottom, holding endpoint colours outside. Equal endpoints in y select rgb0. A clocked material cycles between colours with a triangular weight over its period. RGB interpolation and opacity blending round to the nearest byte in encoded colour space. The opaque output starts black.
+
+A pixel on each axis samples `origin + floor((2*i + 1)*extent/(2*output))`. Rectangles and intersection intervals include the low edge and exclude the high edge. Polygons pair sorted intersections, rounding each crossing upward. Ellipses test cell centres in their enclosing box. Transcendental-free path and polygon operations use integer inputs. Ellipse edges use the host's double precision square root.
+
+The before groups draw in order. When enabled, a second pass draws those groups below the waterline in reflected coordinates. For receiver row y, sample source row `2*waterline - 1 - y`. Let k be the integer number of row pitches below the waterline. For modulus n and active phase s, evaluate two triangle waves at s plus the low unsigned 32 bits of k times 31237 and 571 respectively. A triangle at q is `n - abs(2*(q mod n) - n)`. Add `floor(amplitude*(2*a + b - 1.5*n)/n)` to the source x. The after groups then draw normally. This single mirror pass has no recursive dependencies. A camera showing only reflected sails can evaluate the source outside its viewport.
+
+## Costs and tests
+
+The parser permits up to 3 MiB of data, four million units per axis, 32 clocks, 2,048 materials, 2,048 groups, 20,000 shapes, 64 vertices per polygon and 300,000 coordinate components. Output is capped at 3,440 × 1,440. Before drawing, charge the clear and each projected shape's bounding rectangle to the write budget. Count each polygon edge once per intersected row. Reflected work counts separately. A failed estimate leaves the destination intact. These counts exclude parsing, sorting, presentation and storage overhead. Hosts can lower maxBytes, maxDecodedBytes, maxWidth, maxHeight, maxPixels, maxSourceWrites and maxEdges. The latter two default to 320 million and 12 million. Unsupported views can exceed these ceilings even for valid input. Scheduling remains conservative at one possible change per sample until all clocks are held.
+
+The 68,800 × 28,800 scene contains 8,121 shapes, 61 translation groups and 11 clocks at 24 samples/s. Its 361,207 bytes compressed to 130,340 bytes with gzip level 9. This excludes the reader. Deliver plain PN01 bytes to the reader after any HTTP decompression.
+
+At sample zero the maximum-size overview estimate was 65,590,113 writes and 1,674,703 edge visits. One local Node 24 software run recorded median draw times of 14.2, 24.2 and 57.7 ms at 860 × 360, 1720 × 720 and 3440 × 1440. Each used three warmups and eleven timed draws stepping by 57 samples. These measurements omit display and energy. Full-resolution playback did not sustain 24 draws/s in that run.
+
+The tests cover malformed commands, limits, independent views, a maximum-time seek, four exact overlap checks, phase override and a changed sail visible only through its reflection. A second independent decoder and broader hardware testing remain open.
+
+## Static delivery
+
+Run `node sdk/build.mjs /tmp/paint` and serve that directory over HTTP. Open `fjord.html` to play the 130,530-byte PP01 edition through the shared element. Its browser host caps the backing width at 1,720 pixels. The standalone reader accepts PN01, while the SDK also handles gzip and PP01 discovery. This reader currently runs in JavaScript.

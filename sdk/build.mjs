@@ -1,5 +1,7 @@
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
+import {gzipSync} from 'node:zlib'
 import {join} from 'node:path'
+import {painting} from './panorama/painting.mjs'
 import {basicMole} from './edition.mjs'
 import {packMedia,spatialMedia} from './media/index.mjs'
 
@@ -7,6 +9,11 @@ const read=path=>readFileSync(new URL(path,import.meta.url))
 export async function build(out){
   mkdirSync(join(out,'media'),{recursive:true})
   const put=(name,data)=>writeFileSync(join(out,name),data)
+  mkdirSync(join(out,'panorama'),{recursive:true})
+  put('panorama/index.mjs',read('panorama/index.mjs'))
+  put('fjord.pp',await packMedia(gzipSync(painting(),{level:9})))
+  put('fjord.html',read('fjord.html'))
+  put('fjord.css',read('fjord.css'))
   const life='../experiments/living/lifeblood/'
   for(const name of ['core.mjs','media/index.mjs','host.mjs','element.mjs','index.html'])
     put(name,read(name))

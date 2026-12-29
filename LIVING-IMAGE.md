@@ -88,3 +88,9 @@ Track provisional budgets for 32 KiB core Wasm, 12 KiB compressed core JS, 25 Ki
 - **A reason to return.** Invite people to keep a painting. Ask which moments they sought out again and which changes they noticed unprompted. Distinguish artistic interest from technical curiosity. Keep feedback voluntary.
 
 Use the evidence to choose the next improvement. A stronger existing format may become a useful import, export or execution path. Preserve the long-term promise that a future decoder can reconstruct a work from its published specification, media and declared capabilities alone.
+
+## Evidence from the embedding work
+
+A [specification-only reader](sdk/independent/) matched the Blood renderer on 384 requested views and their event lists, including Last Ferry, held back from the implementer. This was an agent in the same project. External implementation remains an independent test. [Hestvik](sdk/panorama/) demonstrates panoramic data with a bounded interpreter. Its author still used code to draw the scene. [The Last Crossing](sdk/study/) measures one static deployment against three video deliveries. [The Cobalt Hour](studio/ember/) tests whether native-detail firelight can cross the original player's spatial limits using synchronized tiles.
+
+Next, measure tile residency and redraw work beside an artist's timeline, test the portable panorama on an independently written native reader and compare a full day of authored change on mobile hardware. Retain the single-package experience for a viewer even when the offline compiler divides a work across multiple surfaces.

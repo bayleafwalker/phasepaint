@@ -71,3 +71,12 @@ node sdk/conformance.mjs
 ```
 
 The last check needs Playwright, Chromium and the two native builds. It interrupts an optional upgrade, retries, restores WebGL offline and compares browser frames against fresh processes. North Mole matched exactly for five requests including the largest sample and event names. On Chromium SwiftShader and Mesa llvmpipe the three train views and one field view had mean absolute RGB differences of 0.025–0.032 levels and a maximum of one level. These tolerances describe the selected fixtures and drivers. Native and browser hosts share source. Independent decoding, broader GPU qualification, mobile energy and a stable release remain open.
+
+## More ways to embed a painting
+
+- Open `fjord.html` in the generated site for [The Bells of Hestvik](panorama/), a declarative, navigable landscape with an offscreen reflection dependency.
+- [The Last Crossing](study/) composes a timed camera and dusk controls with the trusted Night Mail renderer.
+- [The Cobalt Hour](tiles/) uses a tiled 4K surface driven by the existing layered player.
+- [An independent Python decoder](independent/) reads raw LFB1. Run `node sdk/cross-reader.mjs` to check Blood output and event membership over 384 requests.
+
+For layered content, `renderer.damage(previousSample, nextSample)` returns a conservative rectangle in source pixels or null if no pixel can change. It includes both disappearing and appearing spans. Use it only between default-clock draws on the same retained surface. After changing phases, palette, destination or viewport, redraw the whole view. It excludes event changes.

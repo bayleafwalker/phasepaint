@@ -155,16 +155,23 @@ export async function openMedia(input,limits={}){
   const packaged=tag(wire)==='PP01'
   const [meta,data]=packaged?sections(wire):[null,wire]
   const bytes=await inflate(data,policy.maxDecodedBytes)
-  const info=describe(bytes,policy.maxDecodedBytes)
+  const panoramic=tag(bytes)==='PN01'
+  const info=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes).info:describe(bytes,policy.maxDecodedBytes)
   check(info.width<=policy.maxWidth&&info.height<=policy.maxHeight,'World exceeds limits')
-  const names=metadata(meta?JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(meta)):{},info.clockCount)
+  const names=panoramic&&!meta?{}:metadata(meta?JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(meta)):{},info.clockCount)
+  if(panoramic&&meta)check(info.title===names.title&&info.clocks.every((name,i)=>name===names.clocks[i]),
+    'Conflicting panorama metadata')
   return Object.freeze({...info,...names,bytes,packaged})
 }
 
 export async function packMedia(input,options={}){
   const data=copy(input,bounds.maxBytes)
   check(tag(data)!=='PP01','Nested packages are unsupported')
-  const {clockCount}=await openMedia(data)
+  const {clockCount,format,clocks,title}=await openMedia(data)
+  if(format==='PN01'){
+    check(!Object.keys(options).length,'Panorama already declares title and clocks')
+    options={title,clocks}
+  }
   const meta=text.encode(JSON.stringify(metadata(options,clockCount)))
   const size=directoryBytes+meta.length+data.length
   check(size<=bounds.maxBytes,'Package exceeds wire limit')

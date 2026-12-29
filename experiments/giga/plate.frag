@@ -5,6 +5,7 @@ uniform ivec2 extent;
 uniform ivec2 resolution;
 uniform int margin;
 uniform float time;
+uniform float dusk;
 uniform int drift;
 uniform sampler2D inks;
 out vec4 pixel;
@@ -41,10 +42,11 @@ vec3 sky(vec2 p){
   if(length(s)<73.)c=mix(sun,brass,smoothstep(-48.,78.,s.y));
   // Long bands of cloud, with a second layer of moving copper rims.
   for(int j=0;j<2;j++){
-    float q=x*.003+float(j)*23.;
+    float cloudX=x-dusk*(63.+float(j)*41.);
+    float q=cloudX*.003+float(j)*23.;
     float crest=64.+103.*float(j)+220.*(ridge(q)-.5);
     float v=y-crest;
-    float f=hash(vec2(floor(x/22.)+floor(y/.77),floor(y/.77)));
+    float f=hash(vec2(floor(cloudX/22.)+floor(y/.77),floor(y/.77)));
     if(v>0. && v<40.+f*4. && f>.05+.012*v){
       vec3 vapour=mix(vec3(.15,.16,.32),vec3(.69,.31,.38),smoothstep(50.,245.,y));
       if(v<2.)vapour=light(15,9.*q);
@@ -349,5 +351,8 @@ void main(){
       if(tri(cell)<.042+a*(.52+.32*tri(p.y/16.)+.16*needle))c=ink*(1.21-.26*float(i));
     }
   }
+  // Keep the lamp cores amber as the cool evening closes over the bay.
+  float lamp=smoothstep(.71,.97,c.r)*smoothstep(.48,.83,c.g);
+  c=mix(c,c*vec3(.39,.55,.81)+vec3(.018,.012,.055),dusk*(1.-.86*lamp));
   pixel=vec4(c+.036*grain,1.);
 }
