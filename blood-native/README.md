@@ -9,7 +9,7 @@ A checked-in pack lets the normal build and playback skip JavaScript, Node, Quic
 
 Press **F3** while playing or paused. To start with the overlay visible, run `PP_STATS=1 nix run .` or `PP_STATS=1 nix run . -- --stress demo 60 180`. The overlay is off by default. When off, the player skips the extra timing calls, formatting and text drawing.
 
-The first FPS measurement appears after about half a second of playback. FPS counts completed SDL submissions per second. Target shows the requested cadence. Draw measures average time spent composing the painting, and SDL measures average time to upload, draw the overlay and present. Both use elapsed milliseconds. The compositor may display fewer frames. Tick is the current pose, numbered 0–383. Pausing shows the held tick and clears the timing sample. F3 only affects the display. Dumps, comparisons and benchmarks use the original pixels.
+The first FPS measurement appears after about half a second of playback. FPS counts completed SDL submissions per second. Target shows the requested cadence. Draw measures average time spent composing the painting and delivering enabled journal events, and SDL measures average time to upload, draw the overlay and present. Both use elapsed milliseconds. The compositor may display fewer frames. Tick displays the absolute sample modulo 384. Independent clocks can show different paintings at the same displayed tick. Pausing shows the held tick and clears the timing sample. F3 only affects the display. Dumps, comparisons and benchmarks use the original pixels.
 
 ## Frame contract
 
@@ -18,9 +18,11 @@ The decoded scene uses little-endian 32-bit words. The QFP1 header describes the
 1. Load a working copy of the plate once per scene. For consecutive poses update changed palette tracks and copy the affected bands for composition. A 64-bit mask marks each track that intersects any earlier one. Those later tracks always replay in order, even while their colours hold. A seek or a new destination starts from a full composition.
 2. Where motion is defined, sample the newly coloured image into the destination using integer coordinates. The source stays frozen throughout this step. This keeps a moving highlight attached to its material.
 3. Draw clipped sprites in recorded order. Each takes the colour beneath it into account with integer source-over blending. The art author owns occlusion masks and the order of crossings.
-4. Present once. When hidden or paused the loop waits for an event. Late frames slow playback.
+4. Sample elapsed active time at the requested rate using integer nanoseconds. A late presentation advances directly to the current sample. Exposure, resizing and F3 preserve the schedule. Pause and loss of visibility hold the pose and resume with a fresh interval. With event logging enabled, Blood visits each intervening LFB event sample in order, draining at most 1,024 samples per pass through the event loop.
 
-Blood builds a 384 × 30 table of 64-bit masks for sprites and LIFT and up to 64 × 30 masks for palette tracks. Each draw merges the masks of tracks whose phase changed. Each bit covers one 32 × 24 tile, clipped at the right edge. Each transition covers every changed track, every LIFT destination, and both the old and new clipped sprite footprints. A stationary span can still sample a cycling colour. The SDL bridge combines adjoining bands into horizontal runs and switches to one full upload at 80% area or more than 24 rectangles. It refreshes the whole texture on a new pack, a reset or a seek. Repeated poses redraw the held texture and overlay without uploading the painting again.
+Bounded runs such as `--stress demo 144 145` count presentations. The final `last_tick` is the absolute sample within the active scene. The `skipped` counter totals intervening samples omitted from presentation and `repeated` counts redraws of the same pose. For a single uninterrupted scene starting at zero, `last_tick = present_intervals + skipped - repeated`.
+
+Blood builds a 384 × 30 table of 64-bit masks for sprites and LIFT and up to 64 × 30 masks for palette tracks. Each draw merges the masks of tracks whose phase changed. Each bit covers one 32 × 24 tile, clipped at the right edge. Each transition covers every changed track, every LIFT destination, and both the old and new clipped sprite footprints. A stationary span can still sample a cycling colour. The SDL bridge combines adjoining bands into horizontal runs and switches to one full upload at 80% area or more than 24 rectangles. On a jump Blood compares the palette against the last displayed sample and includes its sprite footprints. SDL refreshes the whole texture on a new pack, reset or mismatched prior sample. Repeated poses redraw the held texture and overlay without uploading the painting again.
 
 The sprite and LIFT schedule takes 92,160 bytes. Palette footprints add 15,360 bytes. During loading a temporary 154,800-byte bitmap detects intersecting tracks. The renderer reuses its frame and sampling buffers. To load another trusted QFP1 or QFP2 gzip, put `demo.qfp.gz` in a directory and set `PP_PACK_DIR` to that directory.
 
@@ -63,10 +65,12 @@ bash blood-native/check.sh
 
 To exercise a compiled multi-scene collection against a built native player, run `PHASEPAINT_PLAYER=/path/to/phasepaint node --test engine/collection-native.test.mjs`.
 
-With SDL3 and zlib development files available, test the overlay without opening a window. This uses synthetic timestamps, SDL key events and a software rendering surface.
+With Blood 0.0.25 and the same compiler and libraries as the player, run `python3 blood-native/pacing.py`. It compiles the desktop loop against a scripted clock, compares frame checksums with direct seeks, checks retained pixels against the tile masks and compares a stalled journal with continuous delivery. The 12, 60, 144, 351 and 1,000 Hz profiles include early wakeups, long stalls, jumps of 384 and 385, pauses, visibility changes and large timestamps.
+
+With SDL3, OpenSSL and zlib development files available, test the overlay without opening a window. This uses synthetic timestamps, SDL key events and a software rendering surface.
 
 ```sh
-cc -O2 blood-native/hud-test.c $(pkg-config --cflags --libs sdl3 zlib) -o /tmp/phasepaint-hud-test
+cc -O2 blood-native/hud-test.c $(pkg-config --cflags --libs sdl3 zlib libcrypto) -lm -o /tmp/phasepaint-hud-test
 /tmp/phasepaint-hud-test
 ```
 

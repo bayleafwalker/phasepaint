@@ -15,6 +15,19 @@
 | Does the repair recover the artist’s motion? | [Four hidden-pin repairs](../experiments/predict/) matched native playback at 44 poses and wraps. Two disagreed with the concealed originals. | Inspect predicted pins at reversals and seams. Correct playback can still show the wrong gesture. |
 | Does an edit transfer across footage? | [Three waterfall windows](../experiments/signals/REEL.md) showed lower motion error in the target rectangle without changing five control rectangles. All 288 native seeks matched. | One fixed camera and one shot. Keeping more motion increased the pack size. |
 
+## Native playback under load
+
+The [scripted desktop host](../blood-native/pacing.py) drove the Blood play loop at 12, 60, 144, 351 and 1,000 Hz. It checked the wait deadline, direct-seek frame checksum and every pixel retained across a jump. Last Ferry’s stalled 144 Hz journal matched continuous delivery byte for byte. Restoring the old expose reset in a temporary build failed the timing check.
+
+Three paired runs of `PP_UPLOAD_REPORT=1 phasepaint --stress demo 144 145` used SDL software rendering on a private 1720 × 720, 144 Hz Weston headless output with Pixman. Both builds sampled elapsed time. The comparison build uploaded the entire texture after a jump. The retained build computed damage relative to the actual preceding sample. Run order was full then retained, retained then full, full then retained.
+
+| Measure per 145 presentations | Full upload on jump | Retained on jump |
+| --- | --- | --- |
+| Transferred MB, decimal | 679.7, 617.5, 586.9 | 505.4, 521.4, 493.1 |
+| Time over 144 intervals, seconds | 2.031, 2.035, 1.687 | 2.106, 2.504, 2.001 |
+
+Median transfer fell 18%. Median elapsed time increased 3.7%. The two runs in a pair can select different poses under load. These measurements establish neither a throughput advantage nor physical display cadence. The final build reports skipped samples and repeated presentations separately. At a requested 1,000 Hz it reached sample 702 in 144 intervals with 558 skipped and zero repeated on this virtual host.
+
 ## Independent evidence still needed
 
 - **Display.** Pair absolute XYZ readings from a calibrated meter with the [patch kit](../studio/light/MEASUREMENT.md). The workstation colour service found no supported sensor. Physical input-to-light latency also needs a common time reference for the input and an optical measurement at the panel.

@@ -115,8 +115,8 @@ static uint32_t catalogue(void) {
     return pack_count;
 }
 
-// The texture persists across presents. Changes are relative to the preceding
-// pose only. Losing the texture, loading a pack or seeking invalidates it.
+// Damage is relative to the last composed absolute sample, even after a stall.
+// A reset, pack load or mismatched baseline requires a full transfer.
 enum { WIDTH = 1720, HEIGHT = 720, BANDS = 30, MAX_RECTS = 24 };
 static uint64_t uploaded = UINT64_MAX;
 static bool force_full, report;
@@ -130,10 +130,10 @@ static bool transfer(const uint32_t *pixels, SDL_Rect *rect) {
     return true;
 }
 
-static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick) {
+static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick, uint64_t prior) {
     if (force_full || uploaded == UINT64_MAX) return transfer(pixels,NULL);
     if (uploaded == tick) return true;
-    if ((uploaded+1)%384 != tick) return transfer(pixels,NULL);
+    if (uploaded != prior) return transfer(pixels,NULL);
 
     // Combine neighbouring bands vertically and adjacent tiles horizontally.
     // Decide before issuing any calls, so fallback never transfers twice.
@@ -355,10 +355,10 @@ static bool overlay(uint64_t tick, uint64_t hz) {
         && SDL_SetRenderScale(renderer, 1, 1);
 }
 
-uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, size_t bands, uint64_t start, uint64_t tick, uint64_t hz) {
+uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, size_t bands, uint64_t start, uint64_t tick, uint64_t hz, uint64_t prior) {
     uint64_t submitted = start ? SDL_GetTicksNS() : 0;
     uint64_t before = report ? SDL_GetTicksNS() : 0;
-    if (n == WIDTH*HEIGHT && bands == BANDS && tick < 384 && upload(pixels,damage,tick)) {
+    if (n == WIDTH*HEIGHT && bands == BANDS && upload(pixels,damage,tick,prior)) {
         if (report) upload_ns += SDL_GetTicksNS() - before;
         uploaded = tick;
     } else {
@@ -367,7 +367,7 @@ uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, si
     }
     if (SDL_RenderClear(renderer)
         && SDL_RenderTexture(renderer, texture, &view, &target)
-        && (!start || overlay(tick, hz)) && SDL_RenderPresent(renderer)) {
+        && (!start || overlay(tick % 384, hz)) && SDL_RenderPresent(renderer)) {
         if (start && hz) sample(start, submitted, SDL_GetTicksNS());
         return 1;
     }

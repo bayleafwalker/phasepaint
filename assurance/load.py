@@ -24,6 +24,9 @@ def sample(binary, args):
         if line.startswith('present_intervals '):
             _,count,_,ns=line.split()
             result['presentCallsPerSec']=round(1e9*int(count)/int(ns),2)
+        if line.startswith('last_tick '):
+            _,tick,_,skipped,_,repeated=line.split()
+            result.update(lastTick=int(tick), skippedSamples=int(skipped), repeatedSamples=int(repeated))
     if args[0] == '--bench':
         times = [int(x[5:])/1e6 for x in lines if x.startswith('draw ')]
         if len(times) != 384 or min(times) <= 0 or not lines[0].startswith('load '):
