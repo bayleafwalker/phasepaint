@@ -133,3 +133,34 @@ The full local review set (seed 76429, run `55c93432b42623a1`) contains
 The browser matched the second frame of both sides in all 40 trials and
 exercised stepping, playback, missing media and export. These synthetic
 actions supply no human scores. Serve only the pairs directory on loopback.
+
+## Complete technical matrix
+
+The [local measurement record](minute-results.json) contains all 12 encodes,
+12 scores, 12 decoder comparisons and 14 cold visits. The final report
+rechecked the media identities, packet sizes, reference settings and frame
+scores against the logs. All 43,200 decoded NV12 frames from the RTX 3090
+matched their software counterpart. This compares two decoders reading the
+same lossy video. It says nothing about fidelity to the source by itself.
+
+| Print | Codec and CRF | Mean SSIM | Median luma XPSNR (dB) |
+| --- | --- | ---: | ---: |
+| Fire | H.264 20 | 0.994920 | 44.92 |
+| Fire | H.264 26 | 0.987619 | 40.02 |
+| Fire | AV1 30 | 0.994675 | 44.26 |
+| Fire | AV1 39 | 0.990365 | 41.05 |
+| Fire | VP9 28 | 0.994765 | 43.66 |
+| Fire | VP9 37 | 0.988975 | 39.99 |
+| Rain | H.264 20 | 0.985592 | 41.01 |
+| Rain | H.264 26 | 0.971479 | 36.67 |
+| Rain | AV1 30 | 0.979062 | 36.84 |
+| Rain | AV1 39 | 0.971336 | 34.78 |
+| Rain | VP9 28 | 0.985871 | 40.77 |
+| Rain | VP9 37 | 0.975669 | 37.38 |
+
+The forest lost more measured detail than fire at each corresponding
+setting. Review canopy texture and moving drops separately before trying
+to match perceived quality. The browser reported FFmpegVideoDecoder,
+Dav1dVideoDecoder and VpxVideoDecoder. The separate CUDA check downloaded
+every frame for verification. Neither experiment measures energy during
+hardware-accelerated browser presentation.

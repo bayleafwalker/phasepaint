@@ -1,0 +1,2074 @@
+{
+  "complete_technical_matrix": true,
+  "missing": [],
+  "prints": {
+    "coalglow": {
+      "edition": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+      "reference": "548734fc3d5277a7229665593538f50eeed52234d6949e4f7f2da7ccf9f454ff",
+      "print_visit": {
+        "browser": "159.0.8154.107",
+        "file": "print",
+        "sha256": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+        "poster": "e2f11cd1bf76139a3b534e0ec4e6005d43133c7e7acf4e80c0a308cecba24df3",
+        "samples": [
+          {
+            "s": 5,
+            "bytes": 12012767,
+            "requests": 20,
+            "callbacks": 176,
+            "first": 788.1,
+            "motion": 888.1,
+            "now": 5045.79999999702,
+            "seconds": 4.15,
+            "width": 3840
+          },
+          {
+            "s": 15,
+            "bytes": 12012767,
+            "requests": 20,
+            "callbacks": 574,
+            "first": 788.1,
+            "motion": 888.1,
+            "now": 15023.29999999702,
+            "seconds": 14.133333333333333,
+            "width": 3840
+          },
+          {
+            "s": 30,
+            "bytes": 12012767,
+            "requests": 20,
+            "callbacks": 1171,
+            "first": 788.1,
+            "motion": 888.1,
+            "now": 29994,
+            "seconds": 29.116666666666667,
+            "width": 3840
+          },
+          {
+            "s": 60,
+            "bytes": 12012767,
+            "requests": 20,
+            "callbacks": 2378,
+            "first": 788.1,
+            "motion": 888.1,
+            "now": 59994,
+            "seconds": 59.1,
+            "width": 3840
+          }
+        ]
+      },
+      "renditions": {
+        "h264-20": {
+          "encode": {
+            "inputs": {
+              "edition": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-threads",
+                "6",
+                "-crf",
+                "20"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "548734fc3d5277a7229665593538f50eeed52234d6949e4f7f2da7ccf9f454ff"
+            },
+            "seconds": 93.591,
+            "media": {
+              "bytes": 81904685,
+              "sha256": "f0ec3782bb8a77e5b2da6372c0fe6b039ac9db05b4d5ae7e1af0cbdbff45f880",
+              "packets": {
+                "5": 7193579,
+                "15": 20511593,
+                "30": 41188177,
+                "60": 81859451
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9949196650000001,
+            "worst_ssim": 0.993269,
+            "worst_ssim_frame": 223,
+            "seam_ssim": [
+              0.994353,
+              0.993985
+            ],
+            "median_xpsnr_db": [
+              44.9164,
+              48.0395,
+              46.9468
+            ],
+            "p05_y_db": 43.7105,
+            "worst_y_frame": 239
+          },
+          "decode": {
+            "media": "f0ec3782bb8a77e5b2da6372c0fe6b039ac9db05b4d5ae7e1af0cbdbff45f880",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 59.155,
+            "software_seconds_with_conversion_and_md5": 56.207,
+            "decoded": "f665cc72e3770906ee7206f4f35dca3390e182245c36c70afc60ed3437671162"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "h264-20.mp4",
+            "sha256": "f0ec3782bb8a77e5b2da6372c0fe6b039ac9db05b4d5ae7e1af0cbdbff45f880",
+            "poster": "e2f11cd1bf76139a3b534e0ec4e6005d43133c7e7acf4e80c0a308cecba24df3",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 25249111,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 225,
+                "first": 150.7,
+                "motion": 200.7,
+                "now": 4998,
+                "seconds": 4.8122,
+                "width": 3840,
+                "dropped": 4,
+                "decoded": 294
+              },
+              {
+                "s": 15,
+                "bytes": 37832023,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 684,
+                "first": 150.7,
+                "motion": 200.7,
+                "now": 14992.89999999851,
+                "seconds": 14.8071,
+                "width": 3840,
+                "dropped": 8,
+                "decoded": 893
+              },
+              {
+                "s": 30,
+                "bytes": 62997847,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1384,
+                "first": 150.7,
+                "motion": 200.7,
+                "now": 29992.80000000447,
+                "seconds": 29.807,
+                "width": 3840,
+                "dropped": 13,
+                "decoded": 1792
+              },
+              {
+                "s": 60,
+                "bytes": 81987972,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2763,
+                "first": 150.7,
+                "motion": 200.7,
+                "now": 59991.39999999851,
+                "seconds": 59.8031,
+                "width": 3840,
+                "dropped": 58,
+                "decoded": 3594
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 508,
+            "first_motion_delta_ms": -687.4,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 7193579,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 25249111,
+                "body_delta_bytes": 13236344
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 20511593,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 37832023,
+                "body_delta_bytes": 25819256
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 41188177,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 62997847,
+                "body_delta_bytes": 50985080
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 81859451,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 81987972,
+                "body_delta_bytes": 69975205
+              }
+            ]
+          }
+        },
+        "h264-26": {
+          "encode": {
+            "inputs": {
+              "edition": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-threads",
+                "6",
+                "-crf",
+                "26"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "548734fc3d5277a7229665593538f50eeed52234d6949e4f7f2da7ccf9f454ff"
+            },
+            "seconds": 113.299,
+            "media": {
+              "bytes": 42952071,
+              "sha256": "1b2c0805fab7f2e00179a818cf93da4eb8cf35b269eeead762e897bbcc611051",
+              "packets": {
+                "5": 3794360,
+                "15": 10777494,
+                "30": 21605352,
+                "60": 42907350
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9876187005555556,
+            "worst_ssim": 0.983925,
+            "worst_ssim_frame": 223,
+            "seam_ssim": [
+              0.98666,
+              0.984968
+            ],
+            "median_xpsnr_db": [
+              40.0233,
+              45.276,
+              44.2867
+            ],
+            "p05_y_db": 38.7077,
+            "worst_y_frame": 239
+          },
+          "decode": {
+            "media": "1b2c0805fab7f2e00179a818cf93da4eb8cf35b269eeead762e897bbcc611051",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 57.005,
+            "software_seconds_with_conversion_and_md5": 55.597,
+            "decoded": "e3adec5d73e5b7be32505220d6f1f28af551dcce138f124b6dadfd573fbc2e66"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "h264-26.mp4",
+            "sha256": "1b2c0805fab7f2e00179a818cf93da4eb8cf35b269eeead762e897bbcc611051",
+            "poster": "e2f11cd1bf76139a3b534e0ec4e6005d43133c7e7acf4e80c0a308cecba24df3",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 12666199,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 219,
+                "first": 218.7,
+                "motion": 318.7,
+                "now": 4999.5,
+                "seconds": 4.7011,
+                "width": 3840,
+                "dropped": 37,
+                "decoded": 287
+              },
+              {
+                "s": 15,
+                "bytes": 21054807,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 681,
+                "first": 218.7,
+                "motion": 318.7,
+                "now": 15015.89999999851,
+                "seconds": 14.7175,
+                "width": 3840,
+                "dropped": 71,
+                "decoded": 887
+              },
+              {
+                "s": 30,
+                "bytes": 33637719,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1343,
+                "first": 218.7,
+                "motion": 318.7,
+                "now": 29999,
+                "seconds": 29.6712,
+                "width": 3840,
+                "dropped": 227,
+                "decoded": 1787
+              },
+              {
+                "s": 60,
+                "bytes": 43035358,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2566,
+                "first": 218.7,
+                "motion": 318.7,
+                "now": 59996.29999999702,
+                "seconds": 59.4125,
+                "width": 3840,
+                "dropped": 646,
+                "decoded": 3573
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 983,
+            "first_motion_delta_ms": -569.4,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 3794360,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 12666199,
+                "body_delta_bytes": 653432
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 10777494,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 21054807,
+                "body_delta_bytes": 9042040
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 21605352,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 33637719,
+                "body_delta_bytes": 21624952
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 42907350,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 43035358,
+                "body_delta_bytes": 31022591
+              }
+            ]
+          }
+        },
+        "av1-30": {
+          "encode": {
+            "inputs": {
+              "edition": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libsvtav1",
+                "-preset",
+                "8",
+                "-svtav1-params",
+                "lp=4",
+                "-crf",
+                "30"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "548734fc3d5277a7229665593538f50eeed52234d6949e4f7f2da7ccf9f454ff"
+            },
+            "seconds": 117.36,
+            "media": {
+              "bytes": 108955636,
+              "sha256": "c7a9c0893073bfaf85a37c9b7ffcee2d1efcb0ecd05544908acd40d0ab80d66f",
+              "packets": {
+                "5": 9925516,
+                "15": 28273220,
+                "30": 55388630,
+                "60": 108935369
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9946752586111111,
+            "worst_ssim": 0.99212,
+            "worst_ssim_frame": 1523,
+            "seam_ssim": [
+              0.994621,
+              0.998014
+            ],
+            "median_xpsnr_db": [
+              44.2601,
+              48.9193,
+              47.9759
+            ],
+            "p05_y_db": 42.745,
+            "worst_y_frame": 29
+          },
+          "decode": {
+            "media": "c7a9c0893073bfaf85a37c9b7ffcee2d1efcb0ecd05544908acd40d0ab80d66f",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 49.226,
+            "software_seconds_with_conversion_and_md5": 47.766,
+            "decoded": "3541919de826749c3716597eb371a3598f0187d1fb99dc529c9d33c3089a9435"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "av1-30.mp4",
+            "sha256": "c7a9c0893073bfaf85a37c9b7ffcee2d1efcb0ecd05544908acd40d0ab80d66f",
+            "poster": "e2f11cd1bf76139a3b534e0ec4e6005d43133c7e7acf4e80c0a308cecba24df3",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 32720215,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 209,
+                "first": 273.6,
+                "motion": 390.4,
+                "now": 5002.10000000149,
+                "seconds": 4.6291,
+                "width": 3840,
+                "dropped": 23,
+                "decoded": 283
+              },
+              {
+                "s": 15,
+                "bytes": 53691735,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 685,
+                "first": 273.6,
+                "motion": 390.4,
+                "now": 14998.70000000298,
+                "seconds": 14.5539,
+                "width": 3840,
+                "dropped": 64,
+                "decoded": 881
+              },
+              {
+                "s": 30,
+                "bytes": 83051863,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1400,
+                "first": 273.6,
+                "motion": 390.4,
+                "now": 29998.10000000149,
+                "seconds": 29.4923,
+                "width": 3840,
+                "dropped": 83,
+                "decoded": 1777
+              },
+              {
+                "s": 60,
+                "bytes": 109038923,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2809,
+                "first": 273.6,
+                "motion": 390.4,
+                "now": 59997.70000000298,
+                "seconds": 59.4918,
+                "width": 3840,
+                "dropped": 107,
+                "decoded": 3577
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 369,
+            "first_motion_delta_ms": -497.7,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 9925516,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 32720215,
+                "body_delta_bytes": 20707448
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 28273220,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 53691735,
+                "body_delta_bytes": 41678968
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 55388630,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 83051863,
+                "body_delta_bytes": 71039096
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 108935369,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 109038923,
+                "body_delta_bytes": 97026156
+              }
+            ]
+          }
+        },
+        "av1-39": {
+          "encode": {
+            "inputs": {
+              "edition": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libsvtav1",
+                "-preset",
+                "8",
+                "-svtav1-params",
+                "lp=4",
+                "-crf",
+                "39"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "548734fc3d5277a7229665593538f50eeed52234d6949e4f7f2da7ccf9f454ff"
+            },
+            "seconds": 122.518,
+            "media": {
+              "bytes": 50416210,
+              "sha256": "c2f6c833677e0d51ecbec7cbcdc171d458bfea41938787242a71ac072d1499e5",
+              "packets": {
+                "5": 4669213,
+                "15": 13036978,
+                "30": 25640179,
+                "60": 50396587
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.99036491,
+            "worst_ssim": 0.986615,
+            "worst_ssim_frame": 3323,
+            "seam_ssim": [
+              0.990611,
+              0.995228
+            ],
+            "median_xpsnr_db": [
+              41.0532,
+              46.788,
+              45.8781
+            ],
+            "p05_y_db": 40.0397,
+            "worst_y_frame": 2523
+          },
+          "decode": {
+            "media": "c2f6c833677e0d51ecbec7cbcdc171d458bfea41938787242a71ac072d1499e5",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 51.526,
+            "software_seconds_with_conversion_and_md5": 50.536,
+            "decoded": "5ed02fe7a906e0daf8084f8cc0b3493519d0835f7840ec79d44ed6df39f89412"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "av1-39.mp4",
+            "sha256": "c2f6c833677e0d51ecbec7cbcdc171d458bfea41938787242a71ac072d1499e5",
+            "poster": "e2f11cd1bf76139a3b534e0ec4e6005d43133c7e7acf4e80c0a308cecba24df3",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 16008535,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 174,
+                "first": 245.9,
+                "motion": 362.5,
+                "now": 5005.20000000298,
+                "seconds": 4.2223,
+                "width": 3840,
+                "dropped": 78,
+                "decoded": 262
+              },
+              {
+                "s": 15,
+                "bytes": 24397143,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 563,
+                "first": 245.9,
+                "motion": 362.5,
+                "now": 14991.80000000447,
+                "seconds": 13.8751,
+                "width": 3840,
+                "dropped": 234,
+                "decoded": 842
+              },
+              {
+                "s": 30,
+                "bytes": 36980055,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1181,
+                "first": 245.9,
+                "motion": 362.5,
+                "now": 29990.70000000298,
+                "seconds": 28.4984,
+                "width": 3840,
+                "dropped": 477,
+                "decoded": 1717
+              },
+              {
+                "s": 60,
+                "bytes": 50499497,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2481,
+                "first": 245.9,
+                "motion": 362.5,
+                "now": 59990.60000000149,
+                "seconds": 57.8277,
+                "width": 3840,
+                "dropped": 837,
+                "decoded": 3477
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 817,
+            "first_motion_delta_ms": -525.6,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 4669213,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 16008535,
+                "body_delta_bytes": 3995768
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 13036978,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 24397143,
+                "body_delta_bytes": 12384376
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 25640179,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 36980055,
+                "body_delta_bytes": 24967288
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 50396587,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 50499497,
+                "body_delta_bytes": 38486730
+              }
+            ]
+          }
+        },
+        "vp9-28": {
+          "encode": {
+            "inputs": {
+              "edition": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libvpx-vp9",
+                "-threads",
+                "6",
+                "-row-mt",
+                "1",
+                "-tile-columns",
+                "2",
+                "-deadline",
+                "good",
+                "-cpu-used",
+                "4",
+                "-b:v",
+                "0",
+                "-crf",
+                "28"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "548734fc3d5277a7229665593538f50eeed52234d6949e4f7f2da7ccf9f454ff"
+            },
+            "seconds": 471.894,
+            "media": {
+              "bytes": 101070711,
+              "sha256": "1cd7cfa51aa1a28f226fc6e4d15312c08cb7aed26710804300ef13718620908d",
+              "packets": {
+                "5": 8833484,
+                "15": 25435871,
+                "30": 50796854,
+                "60": 101040935
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9947649638888889,
+            "worst_ssim": 0.993694,
+            "worst_ssim_frame": 3125,
+            "seam_ssim": [
+              0.994561,
+              0.996526
+            ],
+            "median_xpsnr_db": [
+              43.6571,
+              47.7922,
+              47.5215
+            ],
+            "p05_y_db": 43.3763,
+            "worst_y_frame": 3127
+          },
+          "decode": {
+            "media": "1cd7cfa51aa1a28f226fc6e4d15312c08cb7aed26710804300ef13718620908d",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 51.444,
+            "software_seconds_with_conversion_and_md5": 52.834,
+            "decoded": "3cee03a591354cc9d1ed2f63774d398b8a1f3824ad222e478482d1b20cd53901"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "vp9-28.webm",
+            "sha256": "1cd7cfa51aa1a28f226fc6e4d15312c08cb7aed26710804300ef13718620908d",
+            "poster": "e2f11cd1bf76139a3b534e0ec4e6005d43133c7e7acf4e80c0a308cecba24df3",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 29246807,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 223,
+                "first": 118.6,
+                "motion": 168.6,
+                "now": 5000.60000000149,
+                "seconds": 4.8469,
+                "width": 3840,
+                "dropped": 1,
+                "decoded": 296
+              },
+              {
+                "s": 15,
+                "bytes": 50218327,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 688,
+                "first": 118.6,
+                "motion": 168.6,
+                "now": 14996.60000000149,
+                "seconds": 14.843,
+                "width": 3840,
+                "dropped": 2,
+                "decoded": 896
+              },
+              {
+                "s": 30,
+                "bytes": 77481303,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1383,
+                "first": 118.6,
+                "motion": 168.6,
+                "now": 29996.89999999851,
+                "seconds": 29.8432,
+                "width": 3840,
+                "dropped": 3,
+                "decoded": 1796
+              },
+              {
+                "s": 60,
+                "bytes": 101153998,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2821,
+                "first": 118.6,
+                "motion": 168.6,
+                "now": 59996.79999999702,
+                "seconds": 59.7942,
+                "width": 3840,
+                "dropped": 7,
+                "decoded": 3594
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 422,
+            "first_motion_delta_ms": -719.5,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 8833484,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 29246807,
+                "body_delta_bytes": 17234040
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 25435871,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 50218327,
+                "body_delta_bytes": 38205560
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 50796854,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 77481303,
+                "body_delta_bytes": 65468536
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 101040935,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 101153998,
+                "body_delta_bytes": 89141231
+              }
+            ]
+          }
+        },
+        "vp9-37": {
+          "encode": {
+            "inputs": {
+              "edition": "6be007639c57383e9cc04ca07eebe5b1f7a8611efefceebdb63e558420ab69d6",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libvpx-vp9",
+                "-threads",
+                "6",
+                "-row-mt",
+                "1",
+                "-tile-columns",
+                "2",
+                "-deadline",
+                "good",
+                "-cpu-used",
+                "4",
+                "-b:v",
+                "0",
+                "-crf",
+                "37"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "548734fc3d5277a7229665593538f50eeed52234d6949e4f7f2da7ccf9f454ff"
+            },
+            "seconds": 528.428,
+            "media": {
+              "bytes": 55714539,
+              "sha256": "45b494a9d1f32a81f81d2a1932fadc5cde183b7d93ed1bc2184c63a3f1332d21",
+              "packets": {
+                "5": 4877634,
+                "15": 14013115,
+                "30": 28007178,
+                "60": 55687493
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9889750519444445,
+            "worst_ssim": 0.987404,
+            "worst_ssim_frame": 3125,
+            "seam_ssim": [
+              0.988682,
+              0.991712
+            ],
+            "median_xpsnr_db": [
+              39.9898,
+              44.6445,
+              44.488
+            ],
+            "p05_y_db": 39.7716,
+            "worst_y_frame": 783
+          },
+          "decode": {
+            "media": "45b494a9d1f32a81f81d2a1932fadc5cde183b7d93ed1bc2184c63a3f1332d21",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 48.963,
+            "software_seconds_with_conversion_and_md5": 47.989,
+            "decoded": "56baaee11a025033f2d855fa77bc1a79416b70d88d3a92c70a2d6b1f1fa2bc8d"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "vp9-37.webm",
+            "sha256": "45b494a9d1f32a81f81d2a1932fadc5cde183b7d93ed1bc2184c63a3f1332d21",
+            "poster": "e2f11cd1bf76139a3b534e0ec4e6005d43133c7e7acf4e80c0a308cecba24df3",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 16532823,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 161,
+                "first": 175,
+                "motion": 325,
+                "now": 5048.60000000149,
+                "seconds": 3.6662,
+                "width": 3840,
+                "dropped": 44,
+                "decoded": 229
+              },
+              {
+                "s": 15,
+                "bytes": 24921431,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 542,
+                "first": 175,
+                "motion": 325,
+                "now": 15002.30000000447,
+                "seconds": 12.2025,
+                "width": 3840,
+                "dropped": 102,
+                "decoded": 741
+              },
+              {
+                "s": 30,
+                "bytes": 39601495,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1201,
+                "first": 175,
+                "motion": 325,
+                "now": 30003.40000000596,
+                "seconds": 26.5253,
+                "width": 3840,
+                "dropped": 141,
+                "decoded": 1596
+              },
+              {
+                "s": 60,
+                "bytes": 55797826,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2576,
+                "first": 175,
+                "motion": 325,
+                "now": 60000.30000000447,
+                "seconds": 55.7985,
+                "width": 3840,
+                "dropped": 215,
+                "decoded": 3356
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 760,
+            "first_motion_delta_ms": -563.1,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 4877634,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 16532823,
+                "body_delta_bytes": 4520056
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 14013115,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 24921431,
+                "body_delta_bytes": 12908664
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 28007178,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 39601495,
+                "body_delta_bytes": 27588728
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 55687493,
+                "print_body_bytes": 12012767,
+                "video_body_bytes": 55797826,
+                "body_delta_bytes": 43785059
+              }
+            ]
+          }
+        }
+      }
+    },
+    "rainlight": {
+      "edition": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+      "reference": "09b2e883dcaad495d999b8203f79e0be18c7c209616bfc569c09e74ad784c4ae",
+      "print_visit": {
+        "browser": "159.0.8154.107",
+        "file": "print",
+        "sha256": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+        "poster": "03c8d9887364ba6810258277e7912832f5c2ef6289970b2d5a98548ee9d7fe6b",
+        "samples": [
+          {
+            "s": 5,
+            "bytes": 16782139,
+            "requests": 21,
+            "callbacks": 149,
+            "first": 1893.8,
+            "motion": 1993.8,
+            "now": 5034.5,
+            "seconds": 3.05,
+            "width": 3840
+          },
+          {
+            "s": 15,
+            "bytes": 16782139,
+            "requests": 21,
+            "callbacks": 656,
+            "first": 1893.8,
+            "motion": 1993.8,
+            "now": 15016.29999999702,
+            "seconds": 13.033333333333333,
+            "width": 3840
+          },
+          {
+            "s": 30,
+            "bytes": 16782139,
+            "requests": 21,
+            "callbacks": 1425,
+            "first": 1893.8,
+            "motion": 1993.8,
+            "now": 30005.19999999553,
+            "seconds": 28,
+            "width": 3840
+          },
+          {
+            "s": 60,
+            "bytes": 16782139,
+            "requests": 21,
+            "callbacks": 2970,
+            "first": 1893.8,
+            "motion": 1993.8,
+            "now": 60003.39999999851,
+            "seconds": 58.016666666666666,
+            "width": 3840
+          }
+        ]
+      },
+      "renditions": {
+        "h264-20": {
+          "encode": {
+            "inputs": {
+              "edition": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-threads",
+                "6",
+                "-crf",
+                "20"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "09b2e883dcaad495d999b8203f79e0be18c7c209616bfc569c09e74ad784c4ae"
+            },
+            "seconds": 149.331,
+            "media": {
+              "bytes": 220404829,
+              "sha256": "145c535a59e1feb96ff009c9ce8c2c7fa3f2c8b5914cb51ebbf445eb27a9b050",
+              "packets": {
+                "5": 19559594,
+                "15": 55690651,
+                "30": 111039195,
+                "60": 220358131
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9855917102777778,
+            "worst_ssim": 0.982349,
+            "worst_ssim_frame": 239,
+            "seam_ssim": [
+              0.983984,
+              0.984273
+            ],
+            "median_xpsnr_db": [
+              41.0141,
+              44.7853,
+              44.0879
+            ],
+            "p05_y_db": 40.3322,
+            "worst_y_frame": 239
+          },
+          "decode": {
+            "media": "145c535a59e1feb96ff009c9ce8c2c7fa3f2c8b5914cb51ebbf445eb27a9b050",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 50.553,
+            "software_seconds_with_conversion_and_md5": 51.603,
+            "decoded": "965871d1e933579a454ab4f4ac01ed6056491472ea15cb419fd8f50467b0036a"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "h264-20.mp4",
+            "sha256": "145c535a59e1feb96ff009c9ce8c2c7fa3f2c8b5914cb51ebbf445eb27a9b050",
+            "poster": "03c8d9887364ba6810258277e7912832f5c2ef6289970b2d5a98548ee9d7fe6b",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 71552567,
+                "requests": 7,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 214,
+                "first": 142.4,
+                "motion": 209,
+                "now": 5008.70000000298,
+                "seconds": 4.8196,
+                "width": 3840,
+                "dropped": 18,
+                "decoded": 293
+              },
+              {
+                "s": 15,
+                "bytes": 113298999,
+                "requests": 7,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 678,
+                "first": 142.4,
+                "motion": 209,
+                "now": 14999.89999999851,
+                "seconds": 14.8107,
+                "width": 3840,
+                "dropped": 40,
+                "decoded": 893
+              },
+              {
+                "s": 30,
+                "bytes": 174313015,
+                "requests": 7,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1371,
+                "first": 142.4,
+                "motion": 209,
+                "now": 29996.30000000447,
+                "seconds": 29.8072,
+                "width": 3840,
+                "dropped": 53,
+                "decoded": 1794
+              },
+              {
+                "s": 60,
+                "bytes": 225962644,
+                "requests": 7,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2744,
+                "first": 142.4,
+                "motion": 209,
+                "now": 60001.39999999851,
+                "seconds": 59.7898,
+                "width": 3840,
+                "dropped": 88,
+                "decoded": 3593
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 248,
+            "first_motion_delta_ms": -1784.8,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 19559594,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 71552567,
+                "body_delta_bytes": 54770428
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 55690651,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 113298999,
+                "body_delta_bytes": 96516860
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 111039195,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 174313015,
+                "body_delta_bytes": 157530876
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 220358131,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 225962644,
+                "body_delta_bytes": 209180505
+              }
+            ]
+          }
+        },
+        "h264-26": {
+          "encode": {
+            "inputs": {
+              "edition": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-threads",
+                "6",
+                "-crf",
+                "26"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "09b2e883dcaad495d999b8203f79e0be18c7c209616bfc569c09e74ad784c4ae"
+            },
+            "seconds": 137.632,
+            "media": {
+              "bytes": 115779552,
+              "sha256": "708ed4f4b880916f234547343213986f62e79c048fe35cd2d5b852d99ae3ee96",
+              "packets": {
+                "5": 10248586,
+                "15": 29229453,
+                "30": 58295363,
+                "60": 115733907
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9714788352777778,
+            "worst_ssim": 0.966324,
+            "worst_ssim_frame": 239,
+            "seam_ssim": [
+              0.968624,
+              0.97103
+            ],
+            "median_xpsnr_db": [
+              36.6686,
+              41.9903,
+              41.0701
+            ],
+            "p05_y_db": 36.3528,
+            "worst_y_frame": 239
+          },
+          "decode": {
+            "media": "708ed4f4b880916f234547343213986f62e79c048fe35cd2d5b852d99ae3ee96",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 54.745,
+            "software_seconds_with_conversion_and_md5": 57.084,
+            "decoded": "b181d56d42e20701348b5d35bbcb1310a347e4386628c5fad6bcffef7b41b13e"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "h264-26.mp4",
+            "sha256": "708ed4f4b880916f234547343213986f62e79c048fe35cd2d5b852d99ae3ee96",
+            "poster": "03c8d9887364ba6810258277e7912832f5c2ef6289970b2d5a98548ee9d7fe6b",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 34852407,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 210,
+                "first": 275.7,
+                "motion": 308.9,
+                "now": 5007.10000000149,
+                "seconds": 4.7007,
+                "width": 3840,
+                "dropped": 35,
+                "decoded": 287
+              },
+              {
+                "s": 15,
+                "bytes": 57921079,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 676,
+                "first": 275.7,
+                "motion": 308.9,
+                "now": 14999.69999999553,
+                "seconds": 14.6933,
+                "width": 3840,
+                "dropped": 86,
+                "decoded": 887
+              },
+              {
+                "s": 30,
+                "bytes": 89378359,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1355,
+                "first": 275.7,
+                "motion": 308.9,
+                "now": 30006.79999999702,
+                "seconds": 29.7004,
+                "width": 3840,
+                "dropped": 181,
+                "decoded": 1785
+              },
+              {
+                "s": 60,
+                "bytes": 116028951,
+                "requests": 3,
+                "kVideoDecoderName": "FFmpegVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2672,
+                "first": 275.7,
+                "motion": 308.9,
+                "now": 60004.89999999851,
+                "seconds": 59.6773,
+                "width": 3840,
+                "dropped": 403,
+                "decoded": 3587
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 496,
+            "first_motion_delta_ms": -1684.9,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 10248586,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 34852407,
+                "body_delta_bytes": 18070268
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 29229453,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 57921079,
+                "body_delta_bytes": 41138940
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 58295363,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 89378359,
+                "body_delta_bytes": 72596220
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 115733907,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 116028951,
+                "body_delta_bytes": 99246812
+              }
+            ]
+          }
+        },
+        "av1-30": {
+          "encode": {
+            "inputs": {
+              "edition": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libsvtav1",
+                "-preset",
+                "8",
+                "-svtav1-params",
+                "lp=4",
+                "-crf",
+                "30"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "09b2e883dcaad495d999b8203f79e0be18c7c209616bfc569c09e74ad784c4ae"
+            },
+            "seconds": 131.968,
+            "media": {
+              "bytes": 383140439,
+              "sha256": "fb1cc9d6efbf3a23a344ab79036afda6d2cb8b0b892af11faf1405ba592b77bf",
+              "packets": {
+                "5": 34028881,
+                "15": 97583147,
+                "30": 193178336,
+                "60": 383118352
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9790624697222222,
+            "worst_ssim": 0.974281,
+            "worst_ssim_frame": 1933,
+            "seam_ssim": [
+              0.978314,
+              0.990987
+            ],
+            "median_xpsnr_db": [
+              36.842,
+              45.4061,
+              44.1126
+            ],
+            "p05_y_db": 36.3495,
+            "worst_y_frame": 1919
+          },
+          "decode": {
+            "media": "fb1cc9d6efbf3a23a344ab79036afda6d2cb8b0b892af11faf1405ba592b77bf",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 50.142,
+            "software_seconds_with_conversion_and_md5": 53.442,
+            "decoded": "9021c83f50d3664b6e213e8eec45c375ddc82d3a7b29405f0ab483fbcf0b17ae"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "av1-30.mp4",
+            "sha256": "fb1cc9d6efbf3a23a344ab79036afda6d2cb8b0b892af11faf1405ba592b77bf",
+            "poster": "03c8d9887364ba6810258277e7912832f5c2ef6289970b2d5a98548ee9d7fe6b",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 100912695,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 217,
+                "first": 229.7,
+                "motion": 446.4,
+                "now": 5003.29999999702,
+                "seconds": 4.477,
+                "width": 3840,
+                "dropped": 4,
+                "decoded": 275
+              },
+              {
+                "s": 15,
+                "bytes": 171167287,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 676,
+                "first": 229.7,
+                "motion": 446.4,
+                "now": 14999,
+                "seconds": 14.2528,
+                "width": 3840,
+                "dropped": 8,
+                "decoded": 864
+              },
+              {
+                "s": 30,
+                "bytes": 272879159,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1379,
+                "first": 229.7,
+                "motion": 446.4,
+                "now": 29999.29999999702,
+                "seconds": 28.9617,
+                "width": 3840,
+                "dropped": 14,
+                "decoded": 1747
+              },
+              {
+                "s": 60,
+                "bytes": 383389838,
+                "requests": 3,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2769,
+                "first": 229.7,
+                "motion": 446.4,
+                "now": 59998.89999999851,
+                "seconds": 58.4402,
+                "width": 3840,
+                "dropped": 28,
+                "decoded": 3516
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 143,
+            "first_motion_delta_ms": -1547.4,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 34028881,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 100912695,
+                "body_delta_bytes": 84130556
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 97583147,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 171167287,
+                "body_delta_bytes": 154385148
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 193178336,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 272879159,
+                "body_delta_bytes": 256097020
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 383118352,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 383389838,
+                "body_delta_bytes": 366607699
+              }
+            ]
+          }
+        },
+        "av1-39": {
+          "encode": {
+            "inputs": {
+              "edition": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libsvtav1",
+                "-preset",
+                "8",
+                "-svtav1-params",
+                "lp=4",
+                "-crf",
+                "39"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "09b2e883dcaad495d999b8203f79e0be18c7c209616bfc569c09e74ad784c4ae"
+            },
+            "seconds": 170.503,
+            "media": {
+              "bytes": 157161531,
+              "sha256": "7ca150b79cddf0b5ea711a452b17afc956f0f42ce1ff54a957967f71f1ed3941",
+              "packets": {
+                "5": 14303108,
+                "15": 40160796,
+                "30": 79415953,
+                "60": 157140416
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9713360330555555,
+            "worst_ssim": 0.966465,
+            "worst_ssim_frame": 3189,
+            "seam_ssim": [
+              0.971204,
+              0.985864
+            ],
+            "median_xpsnr_db": [
+              34.7768,
+              43.9136,
+              42.4654
+            ],
+            "p05_y_db": 34.2051,
+            "worst_y_frame": 1919
+          },
+          "decode": {
+            "media": "7ca150b79cddf0b5ea711a452b17afc956f0f42ce1ff54a957967f71f1ed3941",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 53.248,
+            "software_seconds_with_conversion_and_md5": 60.184,
+            "decoded": "44cc3a54dc112c78087c02c54e7e4a0547a8b418333a67bf86852869c894914e"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "av1-39.mp4",
+            "sha256": "7ca150b79cddf0b5ea711a452b17afc956f0f42ce1ff54a957967f71f1ed3941",
+            "poster": "03c8d9887364ba6810258277e7912832f5c2ef6289970b2d5a98548ee9d7fe6b",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 54307895,
+                "requests": 11,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 197,
+                "first": 249.9,
+                "motion": 416.5,
+                "now": 5008.20000000298,
+                "seconds": 4.3703,
+                "width": 3840,
+                "dropped": 30,
+                "decoded": 269
+              },
+              {
+                "s": 15,
+                "bytes": 81570871,
+                "requests": 11,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 639,
+                "first": 249.9,
+                "motion": 416.5,
+                "now": 14997.70000000298,
+                "seconds": 13.938,
+                "width": 3840,
+                "dropped": 79,
+                "decoded": 843
+              },
+              {
+                "s": 30,
+                "bytes": 120171575,
+                "requests": 11,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1263,
+                "first": 249.9,
+                "motion": 416.5,
+                "now": 30002.29999999702,
+                "seconds": 27.4667,
+                "width": 3840,
+                "dropped": 187,
+                "decoded": 1653
+              },
+              {
+                "s": 60,
+                "bytes": 164938866,
+                "requests": 11,
+                "kVideoDecoderName": "Dav1dVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2487,
+                "first": 249.9,
+                "motion": 416.5,
+                "now": 59997.5,
+                "seconds": 54.3855,
+                "width": 3840,
+                "dropped": 398,
+                "decoded": 3271
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 361,
+            "first_motion_delta_ms": -1577.3,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 14303108,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 54307895,
+                "body_delta_bytes": 37525756
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 40160796,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 81570871,
+                "body_delta_bytes": 64788732
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 79415953,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 120171575,
+                "body_delta_bytes": 103389436
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 157140416,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 164938866,
+                "body_delta_bytes": 148156727
+              }
+            ]
+          }
+        },
+        "vp9-28": {
+          "encode": {
+            "inputs": {
+              "edition": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libvpx-vp9",
+                "-threads",
+                "6",
+                "-row-mt",
+                "1",
+                "-tile-columns",
+                "2",
+                "-deadline",
+                "good",
+                "-cpu-used",
+                "4",
+                "-b:v",
+                "0",
+                "-crf",
+                "28"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "09b2e883dcaad495d999b8203f79e0be18c7c209616bfc569c09e74ad784c4ae"
+            },
+            "seconds": 719.141,
+            "media": {
+              "bytes": 352450110,
+              "sha256": "dbf9a13a0d542df6a242eb3149238b75666e2dfa87aa1822434d271e9baadfe2",
+              "packets": {
+                "5": 30883882,
+                "15": 89225487,
+                "30": 177338411,
+                "60": 352419571
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9858706583333334,
+            "worst_ssim": 0.984261,
+            "worst_ssim_frame": 3207,
+            "seam_ssim": [
+              0.985303,
+              0.990022
+            ],
+            "median_xpsnr_db": [
+              40.7718,
+              45.0762,
+              44.2446
+            ],
+            "p05_y_db": 40.3918,
+            "worst_y_frame": 3207
+          },
+          "decode": {
+            "media": "dbf9a13a0d542df6a242eb3149238b75666e2dfa87aa1822434d271e9baadfe2",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 62.772,
+            "software_seconds_with_conversion_and_md5": 80.637,
+            "decoded": "e690243732210fe744446b024e47ace3b0aae738c19ab387e059969204273b51"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "vp9-28.webm",
+            "sha256": "dbf9a13a0d542df6a242eb3149238b75666e2dfa87aa1822434d271e9baadfe2",
+            "poster": "03c8d9887364ba6810258277e7912832f5c2ef6289970b2d5a98548ee9d7fe6b",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 98815543,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 243,
+                "first": 125.9,
+                "motion": 192.6,
+                "now": 5004.10000000149,
+                "seconds": 4.7369,
+                "width": 3840,
+                "dropped": 6,
+                "decoded": 290
+              },
+              {
+                "s": 15,
+                "bytes": 155438647,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 665,
+                "first": 125.9,
+                "motion": 192.6,
+                "now": 14998.70000000298,
+                "seconds": 13.6556,
+                "width": 3840,
+                "dropped": 36,
+                "decoded": 823
+              },
+              {
+                "s": 30,
+                "bytes": 234081847,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1213,
+                "first": 125.9,
+                "motion": 192.6,
+                "now": 30027.70000000298,
+                "seconds": 25.7352,
+                "width": 3840,
+                "dropped": 94,
+                "decoded": 1552
+              },
+              {
+                "s": 60,
+                "bytes": 352699509,
+                "requests": 3,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2188,
+                "first": 125.9,
+                "motion": 192.6,
+                "now": 60000.79999999702,
+                "seconds": 46.9358,
+                "width": 3840,
+                "dropped": 237,
+                "decoded": 2823
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 160,
+            "first_motion_delta_ms": -1801.2,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 30883882,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 98815543,
+                "body_delta_bytes": 82033404
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 89225487,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 155438647,
+                "body_delta_bytes": 138656508
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 177338411,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 234081847,
+                "body_delta_bytes": 217299708
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 352419571,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 352699509,
+                "body_delta_bytes": 335917370
+              }
+            ]
+          }
+        },
+        "vp9-37": {
+          "encode": {
+            "inputs": {
+              "edition": "9f26a8063211dd209af7887ce47f1dbe3053dcadf3558ac4ebb17aae8ce98a83",
+              "tag": "setparams=range=tv:color_primaries=bt709:color_trc=bt709:colorspace=bt709",
+              "options": [
+                "-c:v",
+                "libvpx-vp9",
+                "-threads",
+                "6",
+                "-row-mt",
+                "1",
+                "-tile-columns",
+                "2",
+                "-deadline",
+                "good",
+                "-cpu-used",
+                "4",
+                "-b:v",
+                "0",
+                "-crf",
+                "37"
+              ],
+              "version": "ffmpeg version 9.1 Copyright (c) 2000-2026 the FFmpeg developers",
+              "source": "09b2e883dcaad495d999b8203f79e0be18c7c209616bfc569c09e74ad784c4ae"
+            },
+            "seconds": 715.671,
+            "media": {
+              "bytes": 205854959,
+              "sha256": "46a3ad87dbf21423f00919e789ea9104fc5dc255f312f43696f3c1fad9d8f203",
+              "packets": {
+                "5": 18000468,
+                "15": 52103078,
+                "30": 103577373,
+                "60": 205824777
+              }
+            }
+          },
+          "score": {
+            "frames": 3600,
+            "mean_ssim": 0.9756688408333334,
+            "worst_ssim": 0.973055,
+            "worst_ssim_frame": 3207,
+            "seam_ssim": [
+              0.974879,
+              0.982924
+            ],
+            "median_xpsnr_db": [
+              37.382,
+              42.5822,
+              41.7086
+            ],
+            "p05_y_db": 36.9668,
+            "worst_y_frame": 3207
+          },
+          "decode": {
+            "media": "46a3ad87dbf21423f00919e789ea9104fc5dc255f312f43696f3c1fad9d8f203",
+            "device": "NVIDIA GeForce RTX 3090, 620.85.02",
+            "frames": 3600,
+            "mismatches": 0,
+            "first_mismatch": [],
+            "cuda_seconds_with_download_and_md5": 48.379,
+            "software_seconds_with_conversion_and_md5": 48.228,
+            "decoded": "1709c78120c8305ae4d91615952cc3f0893a4b676ef4a772b391e6270b7c5cf1"
+          },
+          "visit": {
+            "browser": "159.0.8154.107",
+            "file": "vp9-37.webm",
+            "sha256": "46a3ad87dbf21423f00919e789ea9104fc5dc255f312f43696f3c1fad9d8f203",
+            "poster": "03c8d9887364ba6810258277e7912832f5c2ef6289970b2d5a98548ee9d7fe6b",
+            "samples": [
+              {
+                "s": 5,
+                "bytes": 62574135,
+                "requests": 7,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 268,
+                "first": 84.4,
+                "motion": 167.7,
+                "now": 5000.80000000447,
+                "seconds": 4.8656,
+                "width": 3840,
+                "dropped": 1,
+                "decoded": 296
+              },
+              {
+                "s": 15,
+                "bytes": 100322871,
+                "requests": 7,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 766,
+                "first": 84.4,
+                "motion": 167.7,
+                "now": 14999.20000000298,
+                "seconds": 14.864,
+                "width": 3840,
+                "dropped": 4,
+                "decoded": 896
+              },
+              {
+                "s": 30,
+                "bytes": 156945975,
+                "requests": 7,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 1483,
+                "first": 84.4,
+                "motion": 167.7,
+                "now": 30000.10000000149,
+                "seconds": 29.6612,
+                "width": 3840,
+                "dropped": 8,
+                "decoded": 1787
+              },
+              {
+                "s": 60,
+                "bytes": 207611686,
+                "requests": 7,
+                "kVideoDecoderName": "VpxVideoDecoder",
+                "kIsPlatformVideoDecoder": "false",
+                "callbacks": 2794,
+                "first": 84.4,
+                "motion": 167.7,
+                "now": 60001.20000000298,
+                "seconds": 57.8622,
+                "width": 3840,
+                "dropped": 43,
+                "decoded": 3482
+              }
+            ]
+          },
+          "delivery": {
+            "first_packet_over_print_frame": 276,
+            "first_motion_delta_ms": -1826.1,
+            "checkpoints": [
+              {
+                "seconds": 5,
+                "packet_bytes": 18000468,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 62574135,
+                "body_delta_bytes": 45791996
+              },
+              {
+                "seconds": 15,
+                "packet_bytes": 52103078,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 100322871,
+                "body_delta_bytes": 83540732
+              },
+              {
+                "seconds": 30,
+                "packet_bytes": 103577373,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 156945975,
+                "body_delta_bytes": 140163836
+              },
+              {
+                "seconds": 60,
+                "packet_bytes": 205824777,
+                "print_body_bytes": 16782139,
+                "video_body_bytes": 207611686,
+                "body_delta_bytes": 190829547
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}
