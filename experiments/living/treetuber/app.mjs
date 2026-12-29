@@ -14,7 +14,7 @@ if(!automatic){
   for(const k of ['voice','smile','mood'])manual[k]=Math.max(0,Math.min(1,Number(query.get(k))||0))
   p.mood=p.target=manual.mood
 }
-let cycle,recording=false,frames=[],playhead=-1,elapsed=0
+let cycle,recording=false,frames=[],recordLayout,playhead=-1,elapsed=0
 let mic,request=0,localURL
 const notice=s=>$('status').textContent=s
 blood().then(fn=>{cycle=fn;canvas.dataset.engine=fn?'Blood':'JS';draw()})
@@ -237,21 +237,32 @@ function input(){
   return signals
 }
 function record(on){
+  const wasRecording=recording
   recording=on
-  if(on){playhead=-1;frames=[];run(true)}
+  if(on){playhead=-1;frames=[];recordLayout={scale:+$('scale').value,anchor:$('anchor').value,
+    water:$('water').checked,effects:$('fx').checked};run(true)}
+  else if(wasRecording&&frames.length)Object.defineProperty(frames,'layout',{value:recordLayout})
   $('record').textContent=on?'Stop log':'Record phases'
   notice(on?'Recording numeric phases locally.':frames.length+' frames in memory.')
 }
 $('record').onclick=()=>record(!recording)
 $('replay').onclick=()=>{
   if(!frames.length){notice('Record or load a phase log first.');return}
-  stopMic();takeOver();record(false);playhead=0;elapsed=null
+  stopMic();takeOver();record(false)
+  if(frames.layout){
+    $('scale').value=frames.layout.scale
+    $('anchor').value=frames.layout.anchor
+    $('water').checked=frames.layout.water
+    $('fx').checked=frames.layout.effects
+    configure()
+  }
+  playhead=0;elapsed=null
   notice('Replaying '+frames.length+' frames.')
 }
 $('save').onclick=()=>{
   if(!frames.length){notice('No log yet.');return}
   const a=document.createElement('a')
-  const url=a.href=URL.createObjectURL(new Blob([encode(frames)],{type:'application/json'}))
+  const url=a.href=URL.createObjectURL(new Blob([encode(frames,frames.layout)],{type:'application/json'}))
   a.download='willow.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 }
 $('load').onchange=async()=>{

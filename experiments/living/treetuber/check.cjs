@@ -102,12 +102,50 @@ const path=require('node:path')
   await p.click('#record')
   await p.waitForTimeout(330)
   await p.click('#record')
+  await p.fill('#scale','1')
+  await p.selectOption('#anchor','left')
+  await p.uncheck('#water')
   await p.click('#replay')
+  assert.equal(Number(await p.inputValue('#scale')),.65)
+  assert.equal(await p.inputValue('#anchor'),'right')
+  assert.equal(await p.isChecked('#water'),true)
   await p.waitForFunction(()=>document.querySelector('#status').textContent==='Replay complete.',null,{timeout:5000})
   const link=await p.getAttribute('#open','href')
   assert.match(link,/anchor=right/)
   await visit(link)
   assert.equal(await p.isVisible('aside'),false)
+  const alpha=await p.evaluate(async()=>{
+    const {paint}=await import('./paint.mjs')
+    const {initial}=await import('./driver.mjs')
+    const pixels=paint({...initial(),voice:.8,glow:.7,shimmer:.5},{overlay:true,water:true,effects:true})
+    const probe=document.createElement('canvas')
+    probe.width=384;probe.height=288
+    const g=probe.getContext('2d',{willReadFrequently:true})
+    const image=new ImageData(new Uint8ClampedArray(pixels.buffer),384,288)
+    const plates=[]
+    for(const color of ['#fff','#000']){
+      g.fillStyle=color;g.fillRect(0,0,384,288)
+      g.putImageData(image,0,0)
+      plates.push(g.getImageData(0,0,384,288).data)
+    }
+    let edge=-1
+    for(let i=3;i<plates[0].length;i+=4)if(image.data[i]>0&&image.data[i]<255){edge=i-3;break}
+    if(edge<0)throw Error('root reflection supplies an antialiased alpha sample')
+    const rawSame=plates[0].every((v,i)=>v===plates[1][i])
+    const composites=[]
+    for(const color of ['#fff','#000']){
+      const plate=document.createElement('canvas');plate.width=384;plate.height=288
+      const c=plate.getContext('2d',{willReadFrequently:true})
+      c.fillStyle=color;c.fillRect(0,0,384,288);c.drawImage(probe,0,0)
+      composites.push(c.getImageData(edge/4%384,Math.floor(edge/4/384),1,1).data)
+    }
+    return {rawSame,alpha:image.data[edge+3],light:Array.from(composites[0]),dark:Array.from(composites[1])}
+  })
+  assert.equal(alpha.rawSame,true)
+  assert.ok(alpha.alpha>0&&alpha.alpha<255)
+  assert.equal(alpha.light[3],255)
+  assert.equal(alpha.dark[3],255)
+  assert.ok(alpha.light[0]>alpha.dark[0])
   await shot('alpha')
   const measure=()=>p.evaluate(async()=>{
     const c=document.querySelector('canvas'),ctx=c.getContext('2d')

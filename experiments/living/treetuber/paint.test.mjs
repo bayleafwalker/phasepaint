@@ -29,6 +29,28 @@ test('alpha, pinned root band and silhouette across extremes',()=>{
     }
   }
 })
+test('isolated water alpha carries its own color across backing plates',()=>{
+  const pose={...base,voice:.8,glow:.7,shimmer:.5}
+  const first=paint(pose,{overlay:true,water:true,effects:true})
+  const second=paint(pose,{overlay:true,water:true,effects:true})
+  assert.deepEqual(first,second)
+  let partial=0
+  for(let i=0;i<first.length;i++){
+    const alpha=first[i]>>>24
+    if(alpha>0&&alpha<255){
+      partial++
+      assert.ok(i%W>=100&&i%W<270&&Math.floor(i/W)>=218,
+        'partial alpha belongs to the root reflection')
+      const r=first[i]&255,g=first[i]>>>8&255,b=first[i]>>>16&255
+      for(const plate of [0,255]){
+        const out=[r,g,b].map(channel=>Math.round(channel*alpha/255+plate*(1-alpha/255)))
+        assert.ok(out.every(channel=>channel>=0&&channel<=255))
+      }
+    }
+  }
+  assert.ok(partial>100,'water reflection has real fractional coverage')
+  assert.equal(first[0],0,'portrait corners stay transparent')
+})
 test('out-of-order replay paints identical pixels for the same phase',()=>{
   const frames=[]
   let p=base

@@ -93,17 +93,34 @@ function verified(frames) {
   }
   return frames
 }
-export function encode(frames) {
-  return JSON.stringify({version:1,fields,rows:verified(frames).map(p=>fields.map(k=>p[k]))})
+const layoutFields = ['scale','anchor','water','effects']
+function validLayout(layout) {
+  return layout && typeof layout === 'object' && !Array.isArray(layout) &&
+    Object.keys(layout).length === layoutFields.length &&
+    Number.isFinite(layout.scale) && layout.scale >= .25 && layout.scale <= 1 &&
+    ['center','left','right','bottom'].includes(layout.anchor) &&
+    typeof layout.water === 'boolean' && typeof layout.effects === 'boolean'
+}
+export function encode(frames, layout) {
+  const data = {version:layout === undefined ? 1 : 2,fields,
+    rows:verified(frames).map(p=>fields.map(k=>p[k]))}
+  if (layout !== undefined) {
+    if (!validLayout(layout)) throw Error('Invalid replay layout')
+    data.layout = layout
+  }
+  return JSON.stringify(data)
 }
 export function decode(text) {
   if (typeof text !== 'string' || text.length > 10_000_000) throw Error('Expected a replay under 10 MB')
   const data = JSON.parse(text)
-  if (data?.version !== 1 || JSON.stringify(data.fields) !== JSON.stringify(fields))
+  if (![1,2].includes(data?.version) || JSON.stringify(data.fields) !== JSON.stringify(fields) ||
+      (data.version === 2 && !validLayout(data.layout)))
     throw Error('Unknown TreeTuber replay')
   check(data.rows)
-  return verified(data.rows.map(row=>{
+  const frames = verified(data.rows.map(row=>{
     if (!Array.isArray(row) || row.length !== fields.length) throw Error('Invalid phase row')
     return Object.fromEntries(fields.map((k,i)=>[k,row[i]]))
   }))
+  if (data.version === 2) Object.defineProperty(frames,'layout',{value:data.layout})
+  return frames
 }

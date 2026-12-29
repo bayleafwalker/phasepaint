@@ -76,6 +76,17 @@ test('demo covers all seasons and exact replay can resume mid-motion', () => {
   assert.deepEqual(advance(replay[200],demo(200/60),1/60),frames[201])
 })
 
+test('saved phase replay restores its captured overlay layout',()=>{
+  const frames=[initial(),advance(initial(),{voice:.8,smile:1,bird:visitor('Reed')},1/60)]
+  const layout={scale:.55,anchor:'right',water:false,effects:false}
+  const restored=decode(encode(frames,layout))
+  assert.deepEqual(restored,frames)
+  assert.deepEqual(restored.layout,layout)
+  for(const bad of [{...layout,scale:2},{...layout,anchor:'floating'},
+    {...layout,water:0},{...layout,extra:true}])assert.throws(()=>encode(frames,bad))
+  assert.equal(decode(encode(frames)).layout,undefined)
+})
+
 test('reject out of range, extra data, schema drift and reversed replay', () => {
   const p = initial()
   for (const bad of [null, [], {}, {...p,voice:-1}, {...p,wind:Infinity},
