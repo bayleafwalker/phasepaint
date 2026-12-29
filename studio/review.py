@@ -54,6 +54,22 @@ def export(mask, file):
     Image.fromarray(mask.astype(np.uint8)*255).save(file)
 
 
+def track_regions(mask, observed=None):
+    """Label four-connected mask regions and summarize their motion coverage."""
+    labels, count = ndimage.label(mask, structure=np.array([[0, 1, 0], [1, 1, 1], [0, 1, 0]]))
+    regions = []
+    for region_id in range(1, count + 1):
+        ys, xs = np.nonzero(labels == region_id)
+        region = dict(id=region_id, pixels=int(len(xs)),
+                      bounds_xyxy=[int(xs.min()), int(ys.min()), int(xs.max()+1), int(ys.max()+1)])
+        if observed is not None:
+            overlap = int(np.count_nonzero((labels == region_id) & observed))
+            region.update(observed_pixels=overlap,
+                          mask_coverage=float(overlap / len(xs)))
+        regions.append(region)
+    return labels, regions
+
+
 def edited(path):
     with Image.open(path) as im:
         if im.mode != 'L' or im.size != (W, H):
@@ -158,6 +174,9 @@ def main():
     variants['mask'] = mask
     for name, selection in variants.items():
         export(selection, out/(name+'.png'))
+    labels, regions = track_regions(mask)
+    Image.fromarray(labels.astype(np.uint16)).save(out/'region_labels.png')
+    report['regions'] = regions
     if args.models:
         # A proposed region can rescue unseeded panes. Quantify that
         # separately from previewing the hand-seeded selection.
@@ -172,6 +191,7 @@ def main():
             video[2, 90, 1470] ^= 255
             video[:, 528:, 500:692] = video[0, 528:, 500:692]
         glass, findings = audit(rgb, video, mask)
+        _, report['regions'] = track_regions(mask, glass)
         export(glass, out/'observed.png')
         report.update(ticks=TICKS, findings=findings, injected=args.inject_fault,
                       sampled_rgb_sha256=hashlib.sha256(video).hexdigest(),

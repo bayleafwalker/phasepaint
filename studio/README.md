@@ -14,6 +14,8 @@ python studio/review.py --mask-only --point 1460 93 --box 1441 80 1501 111 --out
 
 Open `mask.png` in a pixel editor. The original 1720 × 720 grid is preserved. White selects a pixel, black leaves it alone. Paint without antialiasing and save a separate 8-bit grayscale PNG. Reuse it with `--edit corrected.png`. A full review checks the complete lantern, so use all four panes for that comparison.
 
+`region_labels.png` assigns each four-connected region in the final mask a stable ID for that review. `review.json` lists each ID, pixel area and bounds. A full playback review also reports how many changed pixels each region covers and its per-region mask coverage, so a missing pane stays visible in the diagnostics instead of disappearing into one union score. IDs are local to the exported mask; rerun after editing to get a fresh labeling.
+
 Repeat `--point X Y` to replace the four default seeds. The box excludes the right and bottom edges. Each fill follows four-connected pixels within `--tolerance` of the seed in every RGB channel (default 60). With SAM 2 enabled, the same prompts also yield a raw proposal. Snapping adds disconnected matching colour components when a majority lies in the proposal, capped at the larger of 2,048 pixels or four times the largest explicitly seeded component. This keeps small disconnected material while preventing a broad proposal from pulling in an entire large background region. Compare `connected.png`, `sam2.png` and `snapped.png` before using the final `mask.png`. The latter includes any explicit edit.
 
 ## Check the animation

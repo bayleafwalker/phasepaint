@@ -8,7 +8,7 @@ import unittest
 import numpy as np
 from PIL import Image
 
-from review import ROOT, BOX, W, H, POINTS, audit, connected, edited, export, frames
+from review import ROOT, BOX, W, H, POINTS, audit, connected, edited, export, frames, track_regions
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--player', type=Path)
@@ -32,6 +32,29 @@ class Review(unittest.TestCase):
             connected(self.rgb, BOX, [(0,0)], 60)
         with self.assertRaisesRegex(ValueError,'invalid box'):
             connected(self.rgb, [-1,0,10,10], [(1,1)], 60)
+
+    def test_tracked_regions(self):
+        labels, regions = track_regions(self.mask)
+        self.assertEqual(len(regions), 4)
+        self.assertEqual([r['id'] for r in regions], [1, 2, 3, 4])
+        self.assertEqual(sum(r['pixels'] for r in regions), int(self.mask.sum()))
+        observed = np.zeros_like(self.mask)
+        observed[labels == 2] = True
+        _, tracked = track_regions(self.mask, observed)
+        self.assertEqual(tracked[1]['observed_pixels'], tracked[1]['pixels'])
+        self.assertEqual(tracked[1]['mask_coverage'], 1.0)
+        self.assertEqual(tracked[0]['observed_pixels'], 0)
+
+    def test_connected_boundary_can_merge_when_tolerance_includes_divider(self):
+        rgb = np.zeros((H, W, 3), dtype=np.uint8)
+        rgb[20:30, 1420:1430] = 100
+        rgb[20:30, 1430:1432] = 50  # divider is within tolerance of either pane
+        rgb[20:30, 1432:1442] = 100
+        separated = connected(rgb, (1400, 0, 1460, 40), [(1425, 25), (1436, 25)], 40)
+        leaked = connected(rgb, (1400, 0, 1460, 40), [(1425, 25)], 50)
+        self.assertEqual(len(track_regions(separated)[1]), 2)
+        self.assertTrue(leaked[25, 1436])
+        self.assertEqual(len(track_regions(leaked)[1]), 1)
 
     def test_proposal_does_not_absorb_large_matching_region(self):
         rgb = np.zeros((H, W, 3), dtype=np.uint8)
