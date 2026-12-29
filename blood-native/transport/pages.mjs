@@ -105,7 +105,9 @@ function layout(m,first){
     require(out===data.length,'Incomplete assembly')
     return raw
   }
-  return {assemble,needed}
+  const drivers=Object.freeze(Array.from({length:clocks},(_,i)=>
+    Object.freeze({period:words[8+3*i],step:words[9+3*i],offset:words[10+3*i]})))
+  return {assemble,needed,drivers,hz:words[3]}
 }
 
 export async function openPages(wasm,url,expected,{signal}={}){
@@ -123,7 +125,7 @@ export async function openPages(wasm,url,expected,{signal}={}){
     return raw
   }
   const first=await load(0,signal)
-  const {assemble,needed}=layout(m,first)
+  const {assemble,needed,drivers,hz}=layout(m,first)
   let stored=new Map([[0,first]]),current,active
 
   async function prepare({ticks=[],phases=[],complete=false,signal:stop}={}){
@@ -173,7 +175,7 @@ export async function openPages(wasm,url,expected,{signal}={}){
     stored=next
     return current
   }
-  return Object.freeze({prepare,step:m.step,groupCount:m.groups.length,
+  return Object.freeze({prepare,clocks:drivers,hz,step:m.step,groupCount:m.groups.length,
     get receipts(){return requests.map(r=>({...r}))},
     get bytes(){return requests.reduce((n,r)=>n+r.bytes,0)}})
 }

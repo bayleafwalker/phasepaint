@@ -1,0 +1,66 @@
+{
+  "sunlight": {
+    "version": "159.0.8154.107",
+    "width": 320,
+    "height": 180,
+    "paintingBytes": 111020,
+    "initialBodyBytes": 162424,
+    "firstFrame": "712fc0de105e4cbb17dc2a11e612e47f731c4351e86b42421f71eef501726e59",
+    "firstRequests": [
+      "",
+      "viewer.css",
+      "viewer.mjs",
+      "pages.mjs",
+      "program.mjs",
+      "delivery.mjs",
+      "revision.mjs",
+      "life.wasm",
+      "current.wasm",
+      "pages.json",
+      "0.gz"
+    ],
+    "checks": [
+      "native crop",
+      "mobile",
+      "cancel",
+      "hold",
+      "solo",
+      "retry",
+      "light",
+      "45 days",
+      "playback"
+    ]
+  },
+  "islands": {
+    "version": "159.0.8154.107",
+    "width": 320,
+    "height": 180,
+    "paintingBytes": 114560,
+    "initialBodyBytes": 165964,
+    "firstFrame": "22b220b7b8085f645fe2a0ff760744f26071339aae1cfe3ba26086f240b18f7d",
+    "firstRequests": [
+      "",
+      "viewer.css",
+      "viewer.mjs",
+      "pages.mjs",
+      "program.mjs",
+      "delivery.mjs",
+      "revision.mjs",
+      "life.wasm",
+      "current.wasm",
+      "pages.json",
+      "0.gz"
+    ],
+    "checks": [
+      "native crop",
+      "mobile",
+      "cancel",
+      "hold",
+      "solo",
+      "retry",
+      "light",
+      "45 days",
+      "playback"
+    ]
+  }
+}

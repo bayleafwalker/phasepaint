@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>River hours · Phasepaint</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/blood-native/transport/viewer.css">
+<script type="module" src="/blood-native/transport/viewer.mjs"></script>
+</head>
+<body data-pin="__PIN__" data-url="/__TOKEN__/pages.json">
+<header>
+  <h1>River hours</h1>
+  <p id="dimensions"></p>
+  <button id="full">Fullscreen</button>
+</header>
+<main>
+<section>
+  <div id="stage"><canvas id="water" aria-label="Animated river painting" width="320" height="180"></canvas></div>
+  <div class="row"><span id="status" role="status">Opening the painting…</span><button id="retry" hidden>Retry</button></div>
+  <fieldset id="timeline" disabled>
+    <div class="row">
+      <button id="play">Play</button>
+      <button id="prev" aria-label="Previous frame">−1</button>
+      <button id="next" aria-label="Next frame">+1</button>
+      <output id="time"></output>
+    </div>
+    <input id="scrub" aria-label="Time in the current minute" type="range" min="0" value="0">
+    <div class="row">
+      <button id="reset">Start</button>
+      <button id="hour">+1 hour</button><button id="day">+1 day</button><button id="later">+45 days</button>
+      <label>Frame <input type="number" step="1" id="sample" min="0" value="0"></label>
+    </div>
+  </fieldset>
+</section>
+<aside>
+  <fieldset id="mix" disabled>
+    <div class="row"><h2>Currents</h2><button id="release">Release all</button></div>
+    <p>Drag a current to hold its pose. Solo lets only that current move.</p>
+    <div id="tracks"></div>
+    <div class="row"><label for="variation">Flow variation</label><output id="strength"></output></div>
+    <input id="variation" type="range" min="0" max="100" value="0">
+    <div class="row"><label for="light">Light</label>
+      <select id="light"><option value="0">Captured</option><option value="120">2 min day</option>
+      <option value="3600">1 hour day</option><option value="86400">24 hour day</option></select>
+    </div>
+  </fieldset>
+</aside>
+</main>
+<footer><span id="transfer"></span><span id="groups" aria-label="Loaded pose groups"></span></footer>
+</body></html>

@@ -11,6 +11,9 @@ pack for tiny scenes. Prefer [versioned delivery](DELIVERY.md) if the
 reader already has a matching edition or a patch base. The normal
 player and the video compiler keep their existing formats.
 
+[Try the local River hours viewer](VIEWER.md) to pan through time, hold
+individual currents and inspect transfer costs using an existing pack.
+
 ## Compile from a waterfall export
 
 Set `pack` to an existing [waterfall compiler](../../experiments/signals/FALLS.md)
