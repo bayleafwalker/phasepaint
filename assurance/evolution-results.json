@@ -6,7 +6,9 @@
     "fde5c97f22075b3c1bfe958fb7242655b2a6959b7382ad237a4aeda6e36b483e",
     "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
     "8c02c341824d3cdb1b41045b0118c73bb5da462e48edd3bb5c5491aea4459156",
-    "ee5edd55c85ab81d1cb794c25ea255552e463504e48dd6309e46b3239bd64fd3"
+    "ee5edd55c85ab81d1cb794c25ea255552e463504e48dd6309e46b3239bd64fd3",
+    "8938f6843e821f090eb5a64ff4bb488ddd6836ed537a35175bd6d3f7dfb76401",
+    "9cf5fefc4f5f8c5615aaf17fce372787c39ccd5bb64539063063908dcecdd241"
   ],
   "compare": [
     "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
@@ -21,122 +23,128 @@
   "results": [
     {
       "name": "Editor, clocks, light, applications and motion",
-      "tests": 292,
-      "seconds": 109.682,
-      "evidence": 292
+      "tests": 298,
+      "seconds": 75.57,
+      "evidence": 298
     },
     {
       "name": "studio/maps",
       "tests": 17,
-      "seconds": 0.73,
+      "seconds": 0.822,
       "evidence": 17
     },
     {
       "name": "studio/spatial",
       "tests": 14,
-      "seconds": 2.066,
+      "seconds": 2.295,
       "evidence": 14
     },
     {
       "name": "blood-native/transport",
-      "tests": 14,
-      "seconds": 0.673,
-      "evidence": 14
+      "tests": 15,
+      "seconds": 1.161,
+      "evidence": 15
     },
     {
       "name": "assurance/display",
       "tests": 5,
-      "seconds": 0.044,
+      "seconds": 0.048,
       "evidence": 5
     },
     {
       "name": "Daylight oracle",
       "tests": 6,
-      "seconds": 0.563,
+      "seconds": 0.561,
       "evidence": 6
     },
     {
       "name": "Outline oracle",
       "tests": 5,
-      "seconds": 0.271,
+      "seconds": 0.286,
       "evidence": 5
+    },
+    {
+      "name": "Contact paths",
+      "tests": 4,
+      "seconds": 0.238,
+      "evidence": 4
     },
     {
       "name": "Boundary solver",
       "tests": 3,
-      "seconds": 0.346,
+      "seconds": 0.375,
       "evidence": 3
     },
     {
       "name": "Duration solver",
       "tests": 5,
-      "seconds": 0.273,
+      "seconds": 0.282,
       "evidence": 5
     },
     {
       "name": "Native rejection controls",
       "tests": null,
-      "seconds": 1.101,
+      "seconds": 1.084,
       "evidence": "74 native loader and CLI checks passed"
     },
     {
       "name": "experiments/living/check.cjs",
       "tests": null,
-      "seconds": 4.571,
+      "seconds": 3.742,
       "evidence": "Scene lab Blood, 144 Hz events, native parity, edits and BigInt fallback passed"
     },
     {
       "name": "experiments/living/direct-check.cjs",
       "tests": null,
-      "seconds": 4.359,
+      "seconds": 3.09,
       "evidence": "Compiled scene, independent hold/resume, take import and replay, lockstep journal isolation, pixel stack and mobile layout passed"
     },
     {
       "name": "experiments/living/journal-check.mjs",
       "tests": null,
-      "seconds": 1.001,
+      "seconds": 0.837,
       "evidence": "32 paired writes, duplicate, remote reset, migration, transaction denial passed"
     },
     {
       "name": "experiments/living/recovery-check.cjs",
       "tests": null,
-      "seconds": 3.365,
-      "evidence": "Glasswater local checkpoint, auto-save, hidden redo, corruption, discard and quota recovery passed"
+      "seconds": 3.49,
+      "evidence": "Explicit ancestor, retained conflict, keep, dismiss and undo passed\nGlasswater local checkpoint, auto-save, hidden redo, corruption, discard and quota recovery passed"
     },
     {
       "name": "experiments/applications/game/gate/check.mjs",
       "tests": null,
-      "seconds": 40.731,
+      "seconds": 34.283,
       "evidence": "Both visitors ready\nConcurrent lamp states agree\nUndo and redo across tabs passed\nBackup, reset and import passed\nCompatible, stale and changed-meaning transfers passed\nOffline lamps, native RGB, concurrent tabs, preview, reload, history, reset, import, bad storage and damaged art passed"
     },
     {
       "name": "studio/reveal/check.mjs",
       "tests": null,
-      "seconds": 2.874,
+      "seconds": 2.747,
       "evidence": "{\n  checks: [\n    { x: 80, y: 43, cells: '5184', queries: 74, pairs: 10 },\n    { x: 80, y: 71, cells: '5184', queries: 74, pairs: 6 },\n    { x: 0, y: 0, cells: '5184', queries: 74, pairs: 1 },\n    { x: 159, y: 95, cells: '5184', queries: 74, pairs: 1 }\n  ],\n  bytes: 90580\n}\nOffline crossing, mirror, repeated hold/resume, file recovery and mobile passed"
     },
     {
       "name": "studio/reveal/check-editions.mjs",
       "tests": null,
-      "seconds": 2.305,
+      "seconds": 2.629,
       "evidence": "Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, offline save and reload passed"
     },
     {
       "name": "studio/maps/check_editor.cjs",
       "tests": null,
-      "seconds": 23.002,
+      "seconds": 21.606,
       "evidence": "Map room tilt, history, ZIP and Light desk passed"
     },
     {
       "name": "experiments/applications/game/gate/check-author.mjs",
       "tests": null,
-      "seconds": 0.92,
+      "seconds": 0.91,
       "evidence": "Offline rehearsal, storage isolation, native parity and damaged inputs passed"
     },
     {
       "name": "Native viewport",
       "tests": null,
-      "seconds": 2.103,
+      "seconds": 2.066,
       "evidence": {
         "sha256": "49e0085ec3a73bf1d4914601fb90df7678a2651df96b9a6e1bc9a2ee8836d10e",
         "checks": {
@@ -150,49 +158,49 @@
     {
       "name": "Software texture",
       "tests": null,
-      "seconds": 1.674,
+      "seconds": 1.605,
       "evidence": "{\n  mode: 'delta',\n  backend: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',\n  frames: 64,\n  hold: 16,\n  max: 9,\n  failures: 5,\n  full: 2243328,\n  delta: 627112\n}\n{\n  mode: 'short',\n  backend: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',\n  frames: 64,\n  hold: 16,\n  max: 1,\n  failures: 5,\n  full: 2243328,\n  delta: 2001652\n}"
     },
     {
       "name": "Upload budgets",
       "tests": null,
-      "seconds": 1.596,
+      "seconds": 1.376,
       "evidence": "{\"width\": 127, \"height\": 69, \"frames\": 87, \"costs\": {\"delta\": {\"calls\": 117, \"pixels\": 607767}, \"join\": {\"calls\": 101, \"pixels\": 608775}, \"wide\": {\"calls\": 101, \"pixels\": 608775}}}\n{\"width\": 523, \"height\": 269, \"frames\": 87, \"costs\": {\"delta\": {\"calls\": 225, \"pixels\": 9126275}, \"join\": {\"calls\": 195, \"pixels\": 9128312}, \"wide\": {\"calls\": 170, \"pixels\": 9163727}}}\n{\"width\": 960, \"height\": 540, \"frames\": 87, \"costs\": {\"delta\": {\"calls\": 344, \"pixels\": 37734963}, \"join\": {\"calls\": 307, \"pixels\": 37737146}, \"wide\": {\"calls\": 216, \"pixels\": 37862786}}}"
     },
     {
       "name": "Software joins",
       "tests": null,
-      "seconds": 1.455,
+      "seconds": 1.397,
       "evidence": "{\n  mode: 'join',\n  backend: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',\n  frames: 64,\n  hold: 16,\n  max: 5,\n  failures: 5,\n  full: 2243328,\n  delta: 639480\n}\n{\n  mode: 'wide',\n  backend: 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)',\n  frames: 64,\n  hold: 16,\n  max: 5,\n  failures: 5,\n  full: 2243328,\n  delta: 722276\n}"
     },
     {
       "name": "Hardware joins",
       "tests": null,
-      "seconds": 1.657,
+      "seconds": 1.384,
       "evidence": "{\n  mode: 'join',\n  backend: 'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)',\n  frames: 64,\n  hold: 16,\n  max: 5,\n  failures: 5,\n  full: 2243328,\n  delta: 639480\n}\n{\n  mode: 'wide',\n  backend: 'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)',\n  frames: 64,\n  hold: 16,\n  max: 5,\n  failures: 5,\n  full: 2243328,\n  delta: 722276\n}"
     },
     {
       "name": "Hardware texture",
       "tests": null,
-      "seconds": 1.944,
+      "seconds": 1.905,
       "evidence": "{\n  mode: 'delta',\n  backend: 'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)',\n  frames: 64,\n  hold: 16,\n  max: 9,\n  failures: 5,\n  full: 2243328,\n  delta: 627112\n}\n{\n  mode: 'short',\n  backend: 'ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)',\n  frames: 64,\n  hold: 16,\n  max: 1,\n  failures: 5,\n  full: 2243328,\n  delta: 2001652\n}"
     },
     {
       "name": "River timing 1",
       "tests": null,
-      "seconds": 3.161,
+      "seconds": 3.526,
       "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
     },
     {
       "name": "Local river 1",
       "tests": null,
-      "seconds": 3.674,
+      "seconds": 4.113,
       "evidence": {
         "version": "159.0.8154.107",
         "width": 320,
         "height": 180,
         "paintingBytes": 111020,
-        "initialBodyBytes": 162424,
+        "initialBodyBytes": 165325,
         "firstFrame": "712fc0de105e4cbb17dc2a11e612e47f731c4351e86b42421f71eef501726e59",
         "firstRequests": [
           "",
@@ -207,6 +215,7 @@
           "pages.json",
           "0.gz"
         ],
+        "cache": "3,638,604 / 33,554,432 decoded group bytes \u00b7 0 evictions \u00b7 141,070 repeat bytes",
         "checks": [
           "native crop",
           "mobile",
@@ -223,19 +232,19 @@
     {
       "name": "River timing 2",
       "tests": null,
-      "seconds": 2.869,
+      "seconds": 3.049,
       "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
     },
     {
       "name": "Local river 2",
       "tests": null,
-      "seconds": 3.747,
+      "seconds": 3.865,
       "evidence": {
         "version": "159.0.8154.107",
         "width": 320,
         "height": 180,
         "paintingBytes": 114578,
-        "initialBodyBytes": 165982,
+        "initialBodyBytes": 168883,
         "firstFrame": "7a43167533582fea782c3915e894bb93a65b9996ab3f42090e02762a9186b93c",
         "firstRequests": [
           "",
@@ -250,6 +259,7 @@
           "pages.json",
           "0.gz"
         ],
+        "cache": "2,775,872 / 33,554,432 decoded group bytes \u00b7 0 evictions \u00b7 147,245 repeat bytes",
         "checks": [
           "native crop",
           "mobile",
@@ -266,19 +276,19 @@
     {
       "name": "River timing 3",
       "tests": null,
-      "seconds": 2.933,
+      "seconds": 2.643,
       "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
     },
     {
       "name": "Local river 3",
       "tests": null,
-      "seconds": 5.745,
+      "seconds": 5.125,
       "evidence": {
         "version": "159.0.8154.107",
         "width": 320,
         "height": 180,
         "paintingBytes": 115525,
-        "initialBodyBytes": 166929,
+        "initialBodyBytes": 169830,
         "firstFrame": "f6818e3dfab3824e415cd50a0cb8efa8373a017d722239d8d25d1c730d1d61d3",
         "firstRequests": [
           "",
@@ -293,6 +303,7 @@
           "pages.json",
           "0.gz"
         ],
+        "cache": "2,807,912 / 33,554,432 decoded group bytes \u00b7 0 evictions \u00b7 148,719 repeat bytes",
         "checks": [
           "native crop",
           "mobile",
@@ -309,19 +320,19 @@
     {
       "name": "River timing 4",
       "tests": null,
-      "seconds": 5.983,
+      "seconds": 3.686,
       "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
     },
     {
       "name": "Local river 4",
       "tests": null,
-      "seconds": 6.345,
+      "seconds": 4.234,
       "evidence": {
         "version": "159.0.8154.107",
         "width": 320,
         "height": 180,
         "paintingBytes": 115629,
-        "initialBodyBytes": 167033,
+        "initialBodyBytes": 169934,
         "firstFrame": "d8e6195774276fdce4b747baa965d3f3cde0dc73dbe9b9613d2754b690c59de8",
         "firstRequests": [
           "",
@@ -336,6 +347,7 @@
           "pages.json",
           "0.gz"
         ],
+        "cache": "2,811,664 / 33,554,432 decoded group bytes \u00b7 0 evictions \u00b7 148,955 repeat bytes",
         "checks": [
           "native crop",
           "mobile",
@@ -352,19 +364,19 @@
     {
       "name": "River timing 5",
       "tests": null,
-      "seconds": 5.907,
+      "seconds": 4.078,
       "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
     },
     {
       "name": "Local river 5",
       "tests": null,
-      "seconds": 6.93,
+      "seconds": 4.435,
       "evidence": {
         "version": "159.0.8154.107",
         "width": 320,
         "height": 180,
         "paintingBytes": 127529,
-        "initialBodyBytes": 178933,
+        "initialBodyBytes": 181834,
         "firstFrame": "2731b9c3139150b23666cee24cd573a04bfcf0239c1c2f076837c8be0e69fe05",
         "firstRequests": [
           "",
@@ -379,6 +391,95 @@
           "pages.json",
           "0.gz"
         ],
+        "cache": "3,100,924 / 33,554,432 decoded group bytes \u00b7 0 evictions \u00b7 172,230 repeat bytes",
+        "checks": [
+          "native crop",
+          "mobile",
+          "cancel",
+          "hold",
+          "solo",
+          "retry",
+          "light",
+          "45 days",
+          "playback"
+        ]
+      }
+    },
+    {
+      "name": "River timing 6",
+      "tests": null,
+      "seconds": 3.501,
+      "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
+    },
+    {
+      "name": "Local river 6",
+      "tests": null,
+      "seconds": 3.746,
+      "evidence": {
+        "version": "159.0.8154.107",
+        "width": 320,
+        "height": 180,
+        "paintingBytes": 115279,
+        "initialBodyBytes": 169584,
+        "firstFrame": "0bfdd7e42abe73a0fac3bf3883367cd16708bb9ecfc9344745aecce7d6409b62",
+        "firstRequests": [
+          "",
+          "viewer.css",
+          "viewer.mjs",
+          "pages.mjs",
+          "program.mjs",
+          "delivery.mjs",
+          "revision.mjs",
+          "life.wasm",
+          "current.wasm",
+          "pages.json",
+          "0.gz"
+        ],
+        "cache": "2,826,208 / 33,554,432 decoded group bytes \u00b7 0 evictions \u00b7 148,295 repeat bytes",
+        "checks": [
+          "native crop",
+          "mobile",
+          "cancel",
+          "hold",
+          "solo",
+          "retry",
+          "light",
+          "45 days",
+          "playback"
+        ]
+      }
+    },
+    {
+      "name": "River timing 7",
+      "tests": null,
+      "seconds": 2.769,
+      "evidence": "900000 timing steps, 76 native/Wasm frames, palette isolation, offline mobile save/reopen, hold/solo native parity and links, damaged inputs passed"
+    },
+    {
+      "name": "Local river 7",
+      "tests": null,
+      "seconds": 3.695,
+      "evidence": {
+        "version": "159.0.8154.107",
+        "width": 320,
+        "height": 180,
+        "paintingBytes": 115851,
+        "initialBodyBytes": 170156,
+        "firstFrame": "a3e7174d4eb5c236082187f0a259a8d0cafb9c12088d983c4c8273ec55ca4d43",
+        "firstRequests": [
+          "",
+          "viewer.css",
+          "viewer.mjs",
+          "pages.mjs",
+          "program.mjs",
+          "delivery.mjs",
+          "revision.mjs",
+          "life.wasm",
+          "current.wasm",
+          "pages.json",
+          "0.gz"
+        ],
+        "cache": "2,833,904 / 33,554,432 decoded group bytes \u00b7 0 evictions \u00b7 149,521 repeat bytes",
         "checks": [
           "native crop",
           "mobile",
@@ -395,25 +496,25 @@
     {
       "name": "Edge witnesses 1",
       "tests": null,
-      "seconds": 3.571,
+      "seconds": 1.491,
       "evidence": "4 interfaces, damaged evidence, offline mobile review, stamp and revisit passed"
     },
     {
       "name": "Edge witnesses 2",
       "tests": null,
-      "seconds": 3.007,
+      "seconds": 1.502,
       "evidence": "4 interfaces, damaged evidence, offline mobile review, stamp and revisit passed"
     },
     {
       "name": "Edge witnesses 3",
       "tests": null,
-      "seconds": 3.151,
+      "seconds": 1.503,
       "evidence": "4 interfaces, damaged evidence, offline mobile review, stamp and revisit passed"
     },
     {
       "name": "Two editions",
       "tests": null,
-      "seconds": 3.337,
+      "seconds": 2.082,
       "evidence": "98 changed pixels, both sides, highlight and mismatch rejection passed"
     }
   ],

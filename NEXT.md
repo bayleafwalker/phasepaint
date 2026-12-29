@@ -98,10 +98,10 @@ raised by their results. Carry them forward through connected authoring tasks.
 
 - **Recover a performance.** Follow the same crossing through a moved object, a changed clock and a retake. Let the artist see where timing changes affect unrelated gestures.
 - **Direct what the viewer cannot see yet.** Use hidden joint alternatives to guide pin placement. Carry surface edits around a moving bank and prefetch the revealed paint together with its motion.
-- **Keep an edition editable.** Bring two revisions back to a common ancestor. Preserve undecided brush marks and explain what a returning visitor would inherit after multiple changes.
+- **Keep an edition editable.** Carry the chosen common ancestor and unresolved brush marks through archive recovery and explain what a returning visitor would inherit after multiple changes.
 - **Measure the delivered painting.** Combine the selected ink and its surrounding scene in the display record. Account for repeated fetches, upload preparation and presentation when following a real camera route.
 
 Keep footage and transport in parallel. [Shared paths](experiments/signals/falls_share.md)
-helped connected edges after fitting but shortened the cycle. Give the
-artist a way to share only the contact and leave the rest of each current
-free. Track the cost of the resulting edits in the [delivery report](blood-native/transport/COSTS.md).
+helped connected edges after fitting but shortened the cycle. [Localized strips](experiments/signals/falls_contact.md) recovered
+the longer cycle. Follow the crest itself when the contact moves.
+Check whether the shifted boundary draws more attention than the original. Track the cost of the resulting edits in the [delivery report](blood-native/transport/COSTS.md).

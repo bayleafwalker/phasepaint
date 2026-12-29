@@ -157,6 +157,7 @@ def main():
         "experiments/predict/pin-guide.test.mjs",
         "experiments/signals/current-edit.test.mjs",
         "studio/light/*.test.mjs",
+        "studio/reveal/*.test.mjs",
         "studio/spatial/*.test.mjs",
         "studio/serve.test.mjs",
     ):
@@ -183,6 +184,7 @@ def main():
             run(folder, command, "python")
     run("Daylight oracle", [python, "assurance/river/check_daylight.py"], "python")
     run("Outline oracle", [python, "assurance/river/check_outline.py"], "python")
+    run("Contact paths", [python, "assurance/river/check_contacts.py"], "python")
     run("Boundary solver", [python, "experiments/signals/falls_edges_test.py"], "python")
     run("Duration solver", [python, "experiments/signals/falls_dwell_test.py"], "python")
     run(

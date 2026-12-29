@@ -3,22 +3,28 @@
 [Roadmap](../ROADMAP.md) · [Rebuild the workshop](../studio/WORKSHOP.md)
 
 [Repeat the connected checks](../EVOLUTION.md#repeat-the-connected-checks)
-or inspect the [machine results](evolution-results.json). The 39 stages cover 292 Node tests, 69 Python tests, 74 native
+or inspect the [machine results](evolution-results.json). The 44 stages cover 298 Node tests, 74 Python tests, 74 native
 loader and CLI controls, the editors and the viewport on software and
-hardware. Five waterfall inputs cover Sunlight, Islands with daylight
+hardware. Seven waterfall inputs cover Sunlight, Islands with daylight
 margins, Islands with individual repair, Drift with duration repair
-and Bridge with fitted shared paths. The comparison uses the two
+and Bridge with fitted shared paths, followed by Collar and Patch with local contacts. The comparison uses the two
 Islands editions and checks that Sunlight is rejected as incompatible.
 The separate [duration study](river/#how-long-does-a-bright-edge-last)
 measures how often the contrast increases survive during playback.
 
-Bridge opened with 127,529 painting bytes and 178,933 total response
+Bridge opened with 127,529 painting bytes and 181,834 total response
 body bytes in the local browser. See the [layout comparison](../blood-native/transport/COSTS.md)
 for later seeks. The [path audit](../experiments/signals/falls_share.md)
 covers the waterfall and a generated crossing. A second independent
-camera shot is still needed.
+camera shot is still needed. [Local contact edits](../experiments/signals/falls_contact.md)
+kept all four current clocks. In the same check, Collar opened with
+115,279 painting bytes and 169,584 total body bytes. The browser
+comparison also checked both localized edits against Drift, including
+the strongest increasing and decreasing edges, an invalid saved edge
+and reopening the exact contact. The [bounded cache](../blood-native/transport/COSTS.md#revisiting-motion-under-pressure)
+has independent tests for interrupted visits and eviction.
 
-Separate checks after the integrated run covered the [meter sample](../studio/light/MEASUREMENT.md)
+Separate checks covered the [meter sample](../studio/light/MEASUREMENT.md)
 and a fresh [workshop](../studio/WORKSHOP.md) build. The workshop compared
 588 sparse stage frames and 300 baked camera views and recovered the
 saved shot. No optical measurements or artist preference scores were collected.
