@@ -5,6 +5,7 @@ precision highp int;
 layout(location=0) in vec2 corner;
 layout(location=1) in uvec2 run;
 uniform vec2 size;
+uniform ivec2 outputSize;
 uniform bool compact;
 uniform bool base;
 void main(){
@@ -12,7 +13,12 @@ void main(){
   if(!base){
     vec2 start=compact?vec2(run.x&2047u,(run.x>>11)&1023u):vec2(run.x%1720u,run.x/1720u);
     uint length=compact?run.x>>21:run.y-run.x;
-    p=(start+corner*vec2(length,1.))/size;
+    ivec2 edge=ivec2(start+corner*vec2(length,1.));
+    // First output centre on or beyond each source edge. A thin span
+    // can collapse entirely. The adjacent span shares the same boundary.
+    ivec2 src=ivec2(size);
+    p=outputSize==src?vec2(edge)/size:
+      vec2((2*edge*outputSize+src-1)/(2*src))/vec2(outputSize);
   }
   gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);
 }`
@@ -21,6 +27,8 @@ precision highp float;
 precision highp int;
 uniform highp sampler2D plate;
 uniform ivec2 top;
+uniform ivec2 outputSize;
+uniform vec2 size;
 uniform bool base;
 uniform uint ink;
 uniform bool indexed;
@@ -28,7 +36,9 @@ uniform uint palette[65];
 out vec4 color;
 void main(){
   if(base){
-    vec4 pixel=texelFetch(plate,ivec2(int(gl_FragCoord.x)-top.x,top.y-1-int(gl_FragCoord.y)),0);
+    ivec2 at=ivec2(int(gl_FragCoord.x)-top.x,top.y-1-int(gl_FragCoord.y));
+    if(outputSize!=ivec2(size))at=((2*at+1)*ivec2(size))/(2*outputSize);
+    vec4 pixel=texelFetch(plate,at,0);
     if(!indexed){color=pixel;return;}
     uint c=palette[int(pixel.r*255.+0.5)];
     color=vec4(uvec4(c,c>>8,c>>16,c>>24)&255u)/255.;
@@ -40,6 +50,8 @@ export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false,i
   const sources=tiles.map(t=>t.renderer.spanSource())
   const {width:w,height:h}=sources[0]
   const width=canvas.width,height=canvas.height
+  const cols=width/w,rows=height/h
+  let dw=w,dh=h
   if(width%w||height%h||width/w*height/h!==tiles.length||
     sources.some(s=>s.width!==w||s.height!==h))throw RangeError('Incorrect resident grid')
   // Reserve before allocating. A cache replaces the leading program
@@ -120,13 +132,31 @@ export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false,i
     }
     if(gl.getError()!==0)throw Error('Resident allocation failed')
   }catch(e){close();throw e}
+  const outputSize=gl.getUniformLocation(program,'outputSize')
+  gl.uniform2i(outputSize,w,h)
   const ink=gl.getUniformLocation(program,'ink'),base=gl.getUniformLocation(program,'base')
   const top=gl.getUniformLocation(program,'top')
   const indexed=gl.getUniformLocation(program,'indexed'),palette=gl.getUniformLocation(program,'palette[0]')
   return {
     bytes,close,
+    resize(targetWidth,targetHeight){
+      if(!Number.isSafeInteger(targetWidth)||!Number.isSafeInteger(targetHeight)||
+        targetWidth<cols||targetHeight<rows||targetWidth>width||targetHeight>height||
+        targetWidth%cols||targetHeight%rows)throw RangeError('Invalid resident output grid')
+      if(closed||gl.isContextLost())throw Error('Recreate the resident destination')
+      if(canvas.width===targetWidth&&canvas.height===targetHeight&&dw*cols===targetWidth&&dh*rows===targetHeight)return false
+      canvas.width=targetWidth
+      canvas.height=targetHeight
+      if(gl.drawingBufferWidth!==targetWidth||gl.drawingBufferHeight!==targetHeight)
+        throw Error('Resident resize failed')
+      dw=targetWidth/cols
+      dh=targetHeight/rows
+      gl.uniform2i(outputSize,dw,dh)
+      for(const view of views)view.background=undefined
+      return true
+    },
     draw(request){
-      if(closed||gl.isContextLost()||canvas.width!==width||canvas.height!==height)
+      if(closed||gl.isContextLost()||canvas.width!==dw*cols||canvas.height!==dh*rows)
         throw Error('Recreate the resident destination')
       // Validate all clocks and palettes before changing the first tile.
       const selected=sources.map(s=>s.select(request))
@@ -135,9 +165,9 @@ export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false,i
         const {commands,background}=selected[i]
         const patch=view.source.groundPatch(view.revision)
         if(!patch&&view.background===background&&commands.every((n,k)=>n===view.last[k]))continue
-        const x=i%(width/w)*w,y=Math.floor(i/(width/w))*h
-        gl.viewport(x,height-y-h,w,h)
-        gl.scissor(x,height-y-h,w,h)
+        const x=i%cols*dw,y=Math.floor(i/cols)*dh
+        gl.viewport(x,canvas.height-y-dh,dw,dh)
+        gl.scissor(x,canvas.height-y-dh,dw,dh)
         if(view.plate){
           gl.bindTexture(gl.TEXTURE_2D,view.plate)
           if(patch){
@@ -153,7 +183,7 @@ export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false,i
             gl.uniform1uiv(palette,view.colors)
           }
           gl.uniform1i(base,1)
-          gl.uniform2i(top,x,height-y)
+          gl.uniform2i(top,x,canvas.height-y)
           gl.disableVertexAttribArray(1)
           gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
         }else{

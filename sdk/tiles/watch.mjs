@@ -4,7 +4,9 @@ import {openTiles,bytes,edition} from './edition.mjs'
 
 const $=q=>document.querySelector(q)
 const canvas=$('canvas')
-const accelerated=new URLSearchParams(location.search).get('gpu')==='resident'
+const backendMode=new URLSearchParams(location.search).get('gpu')
+const fit=backendMode==='fit'
+const accelerated=fit||backendMode==='resident'
 let ctx,view,gpu,layer,createGPU
 let display=canvas
 const scrub=$('input'),play=$('#play'),full=$('#full'),status=$('p')
@@ -54,7 +56,23 @@ function show(next){
   display.style.display=''
   observer.observe(display)
 }
+function fitOutput(){
+  // Three equal tiles per axis, each with integral 16:9 dimensions.
+  // Reserve enough for cover as well as contain when fullscreen.
+  const box=display.getBoundingClientRect()
+  const pixels=Math.max(box.width,document.fullscreenElement?box.height*16/9:0)*devicePixelRatio
+  const units=Math.min(80,Math.max(1,Math.ceil(pixels/48)))
+  return gpu.resize(48*units,27*units)
+}
+function refit(){
+  if(!fit||!gpu||signal.aborted||document.hidden)return
+  try{
+    if(fitOutput())gpu.draw({sample})
+  }catch{fallback();paint(sample)}
+}
+const sizeObserver=fit?new ResizeObserver(refit):null
 function fallback(){
+  sizeObserver?.disconnect()
   gpu?.close()
   gpu=null
   for(const tile of view.tiles)tile.image=null
@@ -78,16 +96,21 @@ function activate(){
       })
       layer.addEventListener('webglcontextrestored',activate)
     }
+    layer.width=canvas.width
+    layer.height=canvas.height
     gpu=createGPU(layer,view.tiles,{compact:true,indexedBase:true,avoidSoftware:true})
+    if(fit)fitOutput()
     gpu.draw({sample})
     layer.dataset.geometry=gpu.bytes
     show(layer)
+    sizeObserver?.observe(layer)
   }catch{
     fallback()
     draw(sample,ctx,view)
   }
 }
-document.addEventListener('visibilitychange',sync)
+document.addEventListener('visibilitychange',()=>{refit();sync()})
+if(fit)window.addEventListener('resize',refit)
 canvas.addEventListener('contextrestored',()=>{
   if(!view||signal.aborted)return
   for(const tile of view.tiles)tile.image=null
@@ -107,6 +130,7 @@ document.addEventListener('keydown',e=>{
 })
 document.addEventListener('fullscreenchange',()=>{
   display.classList.remove('alternate')
+  refit()
   if(!document.fullscreenElement&&!layer)activate()
 })
 full.onclick=()=>display.requestFullscreen().catch(()=>{status.textContent='Fullscreen unavailable.'})
@@ -115,6 +139,7 @@ const {signal}=lifetime
 window.addEventListener('pagehide',event=>{
   if(event.persisted)return
   lifetime.abort()
+  sizeObserver?.disconnect()
   playing=false
   sync()
   gpu?.close()

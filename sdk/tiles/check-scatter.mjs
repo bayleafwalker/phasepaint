@@ -3,6 +3,7 @@ import {chromium} from 'playwright'
 import {resolve} from 'node:path'
 import assert from 'node:assert/strict'
 const fence=process.argv.includes('--sync-each')
+const fit=process.argv.includes('--fit')
 const compact=process.argv.includes('--compact')
 const cache=process.argv.includes('--compare-cache')
 const direct=cache||process.argv.includes('--resident')
@@ -25,7 +26,7 @@ try{
     return route.fulfill({path:resolve(files[f]??src+'/'+f)})
   })
   await page.goto('https://scatter.test/')
-  const result=await page.evaluate(async ([hardware,direct,fence,guard,cache,compact])=>{
+  const result=await page.evaluate(async ([hardware,direct,fence,guard,cache,compact,fit])=>{
     const {openTiles,edition}=await import('./edition.mjs')
     const {open}=await import('./core.mjs')
     const {get}=await import('./host.mjs')
@@ -35,7 +36,7 @@ try{
     const canvas=new OffscreenCanvas(W,H)
     const view=await openTiles(wire,{canvas:new OffscreenCanvas(W,H),get,open,patches:'batch'})
     const {w,h,tiles}=view
-    const dest=cache?null:scatter(canvas,w,h)
+    const dest=cache||fit?null:scatter(canvas,w,h)
     const second=new OffscreenCanvas(W,H)
     const {resident}=await import('./resident.mjs')
     if(direct&&!hardware){
@@ -43,6 +44,40 @@ try{
       try{resident(second,tiles,{avoidSoftware:true}).close()}catch(e){rejected=/Software/.test(e.message)}
       if(!rejected)throw Error('Software backend was not detected')
       if(guard)return {guard:true}
+    }
+    if(fit){
+      const gpu=resident(canvas,tiles,{compact:true,indexedBase:true,avoidSoftware:hardware})
+      const gl=canvas.getContext('webgl2'),pixel=new Uint8Array(4)
+      const renderer=gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL)
+      for(const size of [[0,0],[1,1],[3843,2160],[3840,2163],[960,541],[NaN,540],[960.5,540]]){
+        let refused=false
+        try{gpu.resize(...size)}catch(e){refused=e instanceof RangeError}
+        if(!refused||canvas.width!==W||canvas.height!==H)throw Error('Invalid resize accepted')
+      }
+      const blocks=[]
+      const sync=()=>gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+      for(let b=0;b<8;b++){
+        const start=b*420
+        for(const k of [0,1,3,2].map(n=>(n+b)%4)){
+          const units=[20,27,40,80][k],width=48*units,height=27*units
+          const changed=gpu.resize(width,height)
+          if(gpu.resize(width,height))throw Error('Redundant resize')
+          if(gpu.draw({sample:start}).changed!==9&&changed)throw Error('Missing resize redraw')
+          if(gpu.draw({sample:start}).changed!==0)throw Error('Redundant repaint')
+          for(let i=1;i<=12;i++)gpu.draw({sample:start+i})
+          sync()
+          const time=performance.now()
+          for(let i=13;i<=132;i++){
+            gpu.draw({sample:start+i})
+            sync()
+          }
+          blocks.push({b,width,height,ms:(performance.now()-time)/120})
+          if(gl.getError()||gl.isContextLost())throw Error('GPU failure')
+        }
+      }
+      gpu.close()
+      view.close()
+      return {fit:true,renderer,rain,blocks}
     }
     const setup=[]
     function attach(surface,indexedBase){
@@ -160,8 +195,15 @@ try{
     original?.close()
     view.close()
     return {renderer,rain,stats,setup,residentBytes:geometry?.bytes}
-  },[hardware,direct,fence,process.argv.includes('--guard'),cache,compact])
-  if(result.guard)console.log('Software rejected before geometry upload')
+  },[hardware,direct,fence,process.argv.includes('--guard'),cache,compact,fit])
+  if(result.fit){
+    for(const width of [960,1296,1920,3840]){
+      const rows=result.blocks.filter(r=>r.width===width)
+      assert.equal(rows.length,8)
+      console.log(JSON.stringify({version:browser.version(),renderer:result.renderer,rain:result.rain,width,
+        mean:rows.reduce((s,r)=>s+r.ms,0)/rows.length,rows}))
+    }
+  }else if(result.guard)console.log('Software rejected before geometry upload')
   else for(const full of [true,false]){
     const rows=result.stats.filter(r=>r.full===full)
     const mean=k=>rows.reduce((v,r)=>v+r[k],0)/rows.length

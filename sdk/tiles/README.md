@@ -311,3 +311,52 @@ The progressive player check compares both sites with independent native
 processes across the UHD switch, fullscreen, offline seeks, loss, editing
 during loss, recovery and an unavailable module. Native and browser paths
 share Blood semantics. Independent decoder review remains open.
+
+### Fit the GPU surface to the painting
+
+Use `?gpu=fit` on either staged site. The initial moving edition and
+manual 4K upgrade stay available. Once the full edition is loaded, the
+GPU keeps its source geometry while the visible surface follows the
+display width in device pixels. Round up to a multiple of 48 × 27 so
+each of the nine tiles has an integral 16:9 output. Fullscreen reserves
+enough pixels for cover in either orientation, capped at 3840 × 2160.
+Use `?gpu=resident` for full source resolution at all sizes.
+
+The rendering API accepts `resize(width,height)` after opening the native
+grid. Dimensions must divide evenly among columns and rows, with at
+least one pixel per tile and no upscaling. A change invalidates every
+tile for the next draw. An identical size leaves the retained frame intact.
+For a source axis S and destination D, output coordinate j samples
+floor((2j+1)S/(2D)). A span edge e therefore lands at
+floor((2eD+S−1)/(2S)). This keeps texture fetches and thin strokes aligned
+even at exact ties. A one-pixel highlight can disappear at reduced sizes.
+Review fine rain at native scale before judging an edit.
+
+| Destination | Visible RGBA MB | Rain ms | Fire ms |
+| --- | ---: | ---: | ---: |
+| 960 × 540 | 2.07 | 0.278 | 0.211 |
+| 1296 × 729 | 3.78 | 0.288 | 0.208 |
+| 1920 × 1080 | 8.29 | 0.300 | 0.213 |
+| 3840 × 2160 | 33.18 | 0.327 | 0.255 |
+
+[Eight balanced blocks](fit-results.jsonl) per painting and size on
+Chromium 159 with RTX 3090 Vulkan. Each block warms 12 draws after
+resizing and averages 120 consecutive draws with one pixel read back
+after each. These times exclude resizing, composition and presentation.
+The table counts a single RGBA surface. The fallback canvas, decoded
+tiles and GPU geometry still occupy memory. No energy claim follows.
+
+The browser check compares every output pixel at selected samples to
+an independently sampled native Blood frame, including a paused resize,
+fullscreen, disconnected seeks, context recovery and a missing GPU
+module. Replacing the centre with the left edge in the ground shader
+failed at forest sample 617 at 336 × 189.
+
+~~~sh
+# Use the staged sites and coverage directories described above.
+node sdk/tiles/check-resident.mjs "$COVERAGE" "$RAIN_URL" "$FIRE_URL" fit
+node sdk/tiles/check-resident.mjs "$COVERAGE" "$RAIN_URL" "$FIRE_URL" resident
+for name in rainlight coalglow; do
+  node sdk/tiles/check-scatter.mjs "$COVERAGE/$name" --hardware --fit
+done
+~~~

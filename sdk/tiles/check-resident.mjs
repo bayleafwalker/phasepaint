@@ -3,7 +3,20 @@ import {createHash} from 'node:crypto'
 import {execFileSync} from 'node:child_process'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
-const [coverage,rain,fire]=process.argv.slice(2)
+const [coverage,rain,fire,mode='resident']=process.argv.slice(2)
+assert(['resident','fit'].includes(mode))
+function centreSample(raw,width,height){
+  if(width===3840&&height===2160)return raw
+  const out=Buffer.alloc(width*height*4)
+  for(let y=0;y<height;y++){
+    const sy=Math.floor((2*y+1)*2160/(2*height))
+    for(let x=0;x<width;x++){
+      const sx=Math.floor((2*x+1)*3840/(2*width))
+      out.writeUInt32LE(raw.readUInt32LE(4*(sy*3840+sx)),4*(y*width+x))
+    }
+  }
+  return out
+}
 const browser=await chromium.launch({executablePath:process.env.CHROME,
   args:['--enable-gpu','--use-angle=vulkan','--enable-features=Vulkan','--disable-vulkan-surface','--ignore-gpu-blocklist']})
 try{
@@ -17,15 +30,16 @@ try{
     async function check(n){
       await page.locator('input').fill(String(n))
       const expected=execFileSync('sdk/tiles/render',[join(coverage,name),String(n),'1'],{maxBuffer:34000000})
-      const hash=await visible.evaluate(async canvas=>{
+      const [width,height,hash]=await visible.evaluate(async canvas=>{
         const tmp=new OffscreenCanvas(canvas.width,canvas.height)
         const ctx=tmp.getContext('2d')
         ctx.drawImage(canvas,0,0)
-        return new Uint8Array(await crypto.subtle.digest('SHA-256',ctx.getImageData(0,0,3840,2160).data)).toHex()
+        return [canvas.width,canvas.height,new Uint8Array(await crypto.subtle.digest('SHA-256',ctx.getImageData(0,0,canvas.width,canvas.height).data)).toHex()]
       })
-      assert.equal(hash,createHash('sha256').update(expected).digest('hex'),name+'/'+n)
+      assert.equal(hash,createHash('sha256').update(centreSample(expected,width,height)).digest('hex'),name+'/'+n+' at '+width+'×'+height)
+      if(mode==='resident'||!(await visible.getAttribute('data-backend')))assert.equal(width,3840)
     }
-    await page.goto(url+'?gpu=resident')
+    await page.goto(url+'?gpu='+mode)
     await page.waitForSelector('canvas[data-quality=base]')
     assert(!requests.some(r=>r.endsWith('resident.mjs')))
     await page.locator('input').fill('617')
@@ -36,9 +50,21 @@ try{
     const count=requests.length
     await page.context().setOffline(true)
     await check(617)
+    if(mode==='fit'){
+      for(const [viewport,width] of [[320,336],[1020,960],[1366,1296],[2040,1920],[4200,3840],[320,336]]){
+        await page.setViewportSize({width:viewport,height:Math.max(780,viewport)})
+        await page.waitForFunction(w=>document.querySelector('[data-backend=resident]').width===w,width)
+        await check(617)
+        await check(618)
+      }
+    }
     await check(3599)
     await page.click('#full')
     await page.waitForFunction(()=>!!document.fullscreenElement)
+    if(mode==='fit'){
+      await page.waitForFunction(()=>document.fullscreenElement.width===1392)
+      await check(3599)
+    }
     await page.keyboard.press('f')
     assert(await visible.evaluate(el=>el.classList.contains('alternate')))
     await page.evaluate(()=>document.exitFullscreen())
