@@ -5,6 +5,28 @@ Run `nix run .` from the checkout on x86-64 Linux under Wayland. Space pauses, F
 
 A checked-in pack lets the normal build and playback skip JavaScript, Node, QuickJS, Rust, Wasm and PNG decoding. The [Blood author](../author/) builds packs with up to 64 independent palette tracks directly. For the JavaScript recorder, after changing art or a score, run `npm ci`, then `node blood-native/pack.cjs` and stage the packs before building this Git flake. The recorder expects palette patches, optional full-width drift fields and ordered sprites. It cannot infer arbitrary Canvas operations. Compare the entire result before shipping.
 
+## When the painting can sleep
+
+During ordinary LFB playback, Blood calculates the distance to the next
+held pose boundary in each clock’s shorter direction. The first possible
+change sets the SDL deadline. A frozen painting waits for input. When a
+journal is enabled, the edges of its sampled windows participate too.
+A narrow window that a sample jumps over can cause a conservative wake.
+The journal still checks actual membership. Space, visibility changes
+and window redraws interrupt the wait. F3 and bounded runs keep sampling at the
+requested rate so the counters and frame limits remain meaningful.
+
+An LFB transition uses the leftmost and rightmost changed span endpoints
+on each row, including old paint. Blood replays those intervals in layer
+order and compares the resulting pixels. If they cover more than half
+the plate, it repaints the crop and compares 32-pixel strips instead.
+The scratch rows reuse space allocated for QFP sprite data.
+
+`--crop-stream demo FRAMES [STRIDE]` emits the authored RGBA crop from an
+LFB pack. Set a stride from 1 through 4,294,967,295 to sample directly
+without drawing intervening poses. Omitting it retains unit steps.
+[Loop desk](../experiments/signals/REEL.md) opens a capture as editable regions.
+
 ## Live statistics
 
 Press **F3** while playing or paused. To start with the overlay visible, run `PP_STATS=1 nix run .` or `PP_STATS=1 nix run . -- --stress demo 60 180`. The overlay is off by default. When off, the player skips the extra timing calls, formatting and text drawing.
@@ -22,7 +44,7 @@ The decoded scene uses little-endian 32-bit words. The QFP1 header describes the
 
 Bounded runs such as `--stress demo 144 145` count presentations. The final `last_tick` is the absolute sample within the active scene. The `skipped` counter totals intervening samples omitted from presentation and `repeated` counts redraws of the same pose. For a single uninterrupted scene starting at zero, `last_tick = present_intervals + skipped - repeated`.
 
-Blood builds a 384 × 30 table of 64-bit masks for sprites and LIFT and up to 64 × 30 masks for palette tracks. Each draw merges the masks of tracks whose phase changed. Each bit covers one 32 × 24 tile, clipped at the right edge. Each transition covers every changed track, every LIFT destination, and both the old and new clipped sprite footprints. A stationary span can still sample a cycling colour. The SDL bridge combines adjoining bands into horizontal runs and switches to one full upload at 80% area or more than 24 rectangles. On a jump Blood compares the palette against the last displayed sample and includes its sprite footprints. SDL refreshes the whole texture on a new pack, reset or mismatched prior sample. Repeated poses redraw the held texture and overlay without uploading the painting again.
+Blood builds a 384 × 30 table of 64-bit masks for sprites and LIFT and up to 64 × 30 masks for palette tracks. Each draw merges the masks of tracks whose phase changed. Each bit covers one 32 × 24 tile, clipped at the right edge. Each transition covers every changed track, every LIFT destination, and both the old and new clipped sprite footprints. A stationary span can still sample a cycling colour. The SDL bridge chooses a partition of adjacent dirty bands by minimizing tile count plus a per-call estimate (12 tiles for software and 48 for other renderers) and switches to one full upload at 80% area or more than 24 rectangles. On a jump Blood compares the palette against the last displayed sample and includes its sprite footprints. SDL refreshes the whole texture on a new pack, reset or mismatched prior sample. Repeated poses redraw the held texture and overlay without uploading the painting again.
 
 The sprite and LIFT schedule takes 92,160 bytes. Palette footprints add 15,360 bytes. During loading a temporary 154,800-byte bitmap detects intersecting tracks. The renderer reuses its frame and sampling buffers. To load another trusted QFP1 or QFP2 gzip, put `demo.qfp.gz` in a directory and set `PP_PACK_DIR` to that directory.
 
@@ -76,6 +98,11 @@ cc -O2 blood-native/hud-test.c $(pkg-config --cflags --libs sdl3 zlib libcrypto)
 
 The software SDL test checks the clipped rightmost tile, sparse and dense transfers, seek, wrap, reset, expose and overlay redraws. Pass `--inject` to the test binary to omit the last dirty tile and trigger an assertion. The installed player's `--check` simulates a persistent texture for all 384 transitions including wrap, comparing every pose with a fresh composition. The Python fixtures include a bad CRC, intersecting palette tracks, a clipped sprite that disappears, and a displacement that only becomes invalid on the last tick. The shell check streams all frames through the independent reference host. The timings cover drawing only. The comparison shares the authored paths, so it cannot tell whether a crossing looks right.
 
+Run `python3 blood-native/spans.py OLD_PLAYER NEW_PLAYER` to compare
+sparse, dense and held workloads. `python3 blood-native/upload_trace.py`
+compiles the scripted clock and times SDL software uploads over identical
+steady and stalled sample sequences. Set `BLOOD_CC` as for the native build.
+
 ## Inspect a painting
 
 ```sh
@@ -112,7 +139,7 @@ A Wayland OpenGL run with the bundled demo produced the following totals. Timing
 | Adaptive | 890 | 1,172,654,592 | 72.2 ms | 2.670 s |
 | Full | 385 | 1,907,136,000 | 145.1 ms | 2.645 s |
 
-Payload fell 38.5%. End-to-end submission cadence in this pair was similar. A first version that only merged identical adjacent bands issued 4,954 updates, costing 102.8 ms versus 97.9 ms for its full-upload control. This is why the current planner sometimes sends clean tiles between changed ones. Timing depends on driver and competing work.
+Payload fell 38.5%. End-to-end submission cadence in this pair was similar. A first version that only merged identical adjacent bands issued 4,954 updates, costing 102.8 ms versus 97.9 ms for its full-upload control. This motivated combining clean tiles between changed ones. The current [fixed-trace tests](../assurance/VALIDATION.md) measure that tradeoff separately. Timing depends on driver and competing work.
 
 For three alternating headless runs on the same host, the median of per-loop median draw times fell from 0.739 ms to 0.695 ms. The incremental path pays for mask construction at load. One of the three runs was slightly slower than the original. These are local observations, with no claim about display refresh or other scenes.
 

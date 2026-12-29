@@ -120,6 +120,7 @@ static uint32_t catalogue(void) {
 enum { WIDTH = 1720, HEIGHT = 720, BANDS = 30, MAX_RECTS = 24 };
 static uint64_t uploaded = UINT64_MAX;
 static bool force_full, report;
+static int call_tiles = 48;
 static uint64_t upload_bytes, upload_calls, upload_ns;
 
 static bool transfer(const uint32_t *pixels, SDL_Rect *rect) {
@@ -135,7 +136,24 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
     if (uploaded == tick) return true;
     if (uploaded != prior) return transfer(pixels,NULL);
 
-    // Combine neighbouring bands vertically and adjacent tiles horizontally.
+    // Partition adjacent dirty bands. A union across a whole diagonal can
+    // cost nearly a frame. Price each SDL call in tile equivalents and
+    // find the cheapest suffix for each starting row (at most 465 unions).
+    int cost[BANDS+1] = {0}, end[BANDS];
+    for (int first=BANDS-1; first>=0; first--) {
+        if (damage[first] >> 54) return transfer(pixels,NULL);
+        if (!damage[first]) { cost[first] = cost[first+1]; continue; }
+        uint64_t bits = 0;
+        for (int j=first; j<BANDS && damage[j]; j++) {
+            bits |= damage[j];
+            int runs = __builtin_popcountll(bits & ~(bits << 1));
+            int price = cost[j+1] + (j-first+1)*__builtin_popcountll(bits) + call_tiles*runs;
+            if (j == first || price <= cost[first]) {
+                cost[first] = price;
+                end[first] = j+1;
+            }
+        }
+    }
     // Decide before issuing any calls, so fallback never transfers twice.
     SDL_Rect rects[MAX_RECTS];
     int count = 0, area = 0;
@@ -143,9 +161,9 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
         uint64_t bits = damage[row];
         int first = row++;
         if (!bits) continue;
-        while (row < BANDS && damage[row]) bits |= damage[row++];
+        while (row < end[first]) bits |= damage[row++];
         for (int col = 0; bits; ) {
-            if (count == MAX_RECTS || bits >> 54) return transfer(pixels,NULL);
+            if (count == MAX_RECTS) return transfer(pixels,NULL);
             while (!(bits & 1)) { bits >>= 1; col++; }
             int x = col*32;
             while (bits & 1) { bits >>= 1; col++; }
@@ -267,6 +285,8 @@ uint32_t pp_eof(void) { return fgetc(stdin) == EOF && !ferror(stdin); }
 uint64_t pp_now(void) { return SDL_GetTicksNS(); }
 
 static int new_texture(void) {
+    // Software updates are memory copies. Keep submissions coarser on GPU.
+    call_tiles = SDL_strcmp(SDL_GetRendererName(renderer), "software") == 0 ? 12 : 48;
     uploaded = UINT64_MAX;
     texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, 1720, 720);
     return texture && SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST)

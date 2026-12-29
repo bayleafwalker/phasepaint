@@ -467,10 +467,10 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
         // Simulate a persistent texture using only the marked tiles.
         // Compare with a fresh composition at every step including wrap.
         let texture = Vec.filled<u32>(SIZE, 0)
-        for j in 0..SIZE { texture[j] = first[j] }
+        for j in 0..SIZE { texture[j] = first[j]; pixels[j] = first[j] }
         for step in 1..(PERIOD+1) {
             let tick = step
-            draw(mut source, mut pixels, data, mut table, tick, false)
+            draw(mut source, mut pixels, data, mut table, tick, true)
             for row in 0..BANDS {
                 let bits = table[ACTIVE+row]
                 for col in 0..54 {
@@ -481,6 +481,7 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
                     }
                 }
             }
+            draw(mut source, mut pixels, data, mut table, tick, false)
             if !moved && !std.slice.eq(first,pixels) { moved = true }
             if !std.slice.eq(texture,pixels) {
                 std.sys.Stdio.eprintln("Missing damage at tick $tick")
@@ -514,6 +515,57 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
     0
 }
 
+// Earliest sample that crosses a phase interval boundary. Taking the
+// shorter direction also covers reversed clocks and fractional offsets.
+// The interval is [lo,hi) on the integer lattice and may wrap at d.
+priv fn edge_wait(n: u64, d: u64, step: u64, lo: u64, hi: u64) -> u64 {
+    if step == 0 { return 0 }
+    let inside = if lo < hi { n >= lo && n < hi } else { n >= lo || n < hi }
+    if step <= d-step {
+        let edge = if inside { hi } else { lo }
+        let distance = if edge > n { edge-n } else { edge+d-n }
+        return (distance+step-1)/step
+    }
+    let edge = if inside { lo } else { hi }
+    let distance = if n >= edge { n-edge } else { n+d-edge }
+    distance/(d-step)+1
+}
+
+// Zero means wait for input. A narrow event can be jumped entirely by
+// one sample. Waking at that crossing is conservative and never logs an
+// event unless the sampled membership actually changed.
+priv fn life_wait(data: [u32], table: [u64], time: u64, logging: bool) -> u64 {
+    let delay: u64 = 0
+    for i in 0..data[5].to_u64() {
+        let at = table[i]
+        let poses = data[at+2].to_u64()
+        if poses == 1 { continue }
+        let clock = data[at+1].to_u64()
+        let (n,d) = life_turn(data,clock,time,data[0..0])
+        let slot = life_slot(n,d,poses)
+        let lo = (slot*d+poses-1)/poses
+        let hi = ((slot+1)*d+poses-1)/poses
+        let gap = edge_wait(n,d,data[9+3*clock].to_u64(),lo,hi)
+        if gap == 1 { return 1 }
+        if gap != 0 && (delay == 0 || gap < delay) { delay = gap }
+    }
+    if logging {
+        for i in 0..data[6].to_u64() {
+            let at = 8+3*data[4].to_u64()+EVENT_WORDS*i
+            let clock = data[at].to_u64()
+            let (n,d) = life_turn(data,clock,time,data[0..0])
+            let b = data[at+2].to_u64()
+            let e = data[at+4].to_u64()
+            let lo = (data[at+1].to_u64()*d+b-1)/b
+            let hi = (data[at+3].to_u64()*d+e-1)/e
+            if lo%d == hi%d { continue }
+            let gap = edge_wait(n,d,data[9+3*clock].to_u64(),lo,hi)
+            if gap != 0 && (delay == 0 || gap < delay) { delay = gap }
+        }
+    }
+    delay
+}
+
 priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64], start: u32, limit: u64, requested: u64) -> u8 needs { Platform, std.sys.Stdio } {
     if Platform.open_window() == 0 { return 1 }
     defer Platform.close_window()
@@ -534,6 +586,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     let reload = true
     let full = true
     let previous: u64 = 0
+    let wake: u64 = 0
     let damage = Vec.filled<u64>(BANDS, 0)
     while true {
         if reload {
@@ -547,8 +600,16 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
         hz = if requested != 0 { requested } else if table[RATE] != 0 { table[RATE] } else { 12 }
         let visible = Platform.visible() != 0
         let now = Platform.now()
-        let due = now
+        let scaled: u64 = 0
+        let draining = false
         if !visible || paused {
+            // An input may interrupt a long hold. Freeze at its actual
+            // sample without crossing an unprocessed event boundary.
+            if anchored && (wake == 0 || wake > previous+1) {
+                let elapsed = now-epoch
+                tick = base+(elapsed/1000000000)*hz+(elapsed%1000000000)*hz/1000000000
+                if wake != 0 && tick >= wake { tick = wake-1 }
+            }
             anchored = false
         } else {
             if !anchored {
@@ -559,15 +620,14 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             // Sample elapsed active time. Split whole seconds before multiplying
             // so even very long sessions stay exact at every supported rate.
             let elapsed = now-epoch
-            let scaled = (elapsed%1000000000)*hz
+            scaled = (elapsed%1000000000)*hz
             tick = base+(elapsed/1000000000)*hz+scaled/1000000000
-            due = now+(1000000000-scaled%1000000000+hz-1)/hz
-            // Keep the event pump responsive while draining a long journal gap.
-            if logging && data[0] == LFB && data[6] != 0 && tick > previous+1024 {
-                tick = previous+1024
-                due = now
+            // No journal edges exist between the held pose and wake.
+            if logging && data[0] == LFB && data[6] != 0 && !full && wake != 0 && tick >= wake+1024 {
+                tick = wake+1023
+                draining = true
             }
-            if tick != previous { dirty = true }
+            if wake != 0 && tick >= wake { dirty = true }
         }
         if visible && dirty {
             let prior = previous
@@ -577,8 +637,8 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             }
             if previous != tick || full {
                 draw_from(mut source, mut pixels, data, mut table, tick, !full, previous)
-                if logging && data[0] == LFB && data[6] != 0 {
-                    let first = if full { tick } else { previous+1 }
+                if logging && data[0] == LFB && data[6] != 0 && (full || (wake != 0 && tick >= wake)) {
+                    let first = if full { tick } else { wake }
                     for sample in first..tick+1 {
                         if !life_deliver(data,sample) {
                             std.sys.Stdio.eprintln("Event journal write failed. Check PP_EVENT_LOG.")
@@ -596,16 +656,25 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             shown += 1
             if shown == 1 { began = Platform.now() }
             if shown == limit { break }
+            let gap = if data[0] == LFB && limit == 0 && !stats {
+                life_wait(data,table,tick,logging)
+            } else { 1u64 }
+            wake = if gap == 0 { 0 } else { tick+gap }
             dirty = false
         }
-        let remaining = Platform.now()
-        let timeout: i32 = if paused || !visible { -1 } else if remaining >= due { 0 }
-            else { ((due-remaining+999999)/1000000).to_i32() }
+        let timeout: i32 = -1
+        if visible && !paused && wake != 0 {
+            let due = if draining { now } else {
+                now+((wake-tick)*1000000000-scaled%1000000000+hz-1)/hz
+            }
+            let remaining = Platform.now()
+            let ms = if remaining >= due { 0u64 } else { (due-remaining+999999)/1000000 }
+            timeout = if ms > 2147483647 { 2147483647 } else { ms.to_i32() }
+        }
         let event = Platform.wait(timeout)
         if event == 1 { return 0 }
         if event == 2 {
             paused = !paused
-            anchored = false
             if stats { dirty = true }
         }
         if event == 5 && Platform.fullscreen() == 0 { return 1 }
@@ -649,7 +718,7 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
@@ -764,11 +833,13 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         }
         return 0
     }
-    if args.len() == 3 && args[0] == "--crop-stream" {
+    if (args.len() == 3 || args.len() == 4) && args[0] == "--crop-stream" {
+        let stride = if args.len() == 4 { std.num.parse_u64(args[3]) ?? 0 } else { 1u64 }
+        if stride == 0 || stride > 4294967295 { return usage() }
         let count = std.num.parse_u64(args[2]) ?? 0
         if data[0] != LFB || count == 0 || count > 1000000 { return usage() }
         for tick in 0..count {
-            draw(mut source, mut pixels, data, mut table, tick, tick != 0)
+            draw(mut source, mut pixels, data, mut table, tick*stride, tick != 0)
             if Platform.crop(pixels,data[1],data[2]) == 0 { return 1 }
         }
         return 0

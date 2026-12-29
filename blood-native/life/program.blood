@@ -154,20 +154,96 @@ priv fn life_events(data: [u32], time: u64, inputs: [u32]) -> u8 needs { Platfor
     0
 }
 
+// The QFP sprite-row scratch space is free in LFB programs. Rebuild the
+// union of old and new ink on each affected scanline in layer order, so
+// disappearing paint reveals occluded layers and fixed foreground stays put.
+priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64]) -> bool {
+    let h = data[2].to_u64()
+    let layers = data[5].to_u64()
+    for y in 0..h {
+        table[ROWS+y] = SIZE
+        table[ROWS+HEIGHT+y] = 0
+    }
+    for i in 0..layers {
+        let old = table[128+i]
+        let current = table[64+i]
+        if old == current { continue }
+        for k in 0..2 {
+            let at = table[i]+3+(if k == 0 { old } else { current })
+            let start = data[at].to_u64()
+            let end = data[at+1].to_u64()
+            while start < end {
+                let a = data[start].to_u64()
+                let b = data[start+1].to_u64()
+                let row = ROWS+a/WIDTH
+                table[row] = std.num.min(table[row],a)
+                table[row+HEIGHT] = std.num.max(table[row+HEIGHT],b)
+                start += 2
+            }
+        }
+    }
+    let area: u64 = 0
+    for y in 0..h {
+        let left = table[ROWS+y]
+        if left < SIZE { area += table[ROWS+HEIGHT+y]-left }
+    }
+    if area == 0 { return true }
+    if area*2 > h*data[1].to_u64() { return false }
+    for y in 0..h {
+        if table[ROWS+y] == SIZE { continue }
+        for x in table[ROWS+y]..table[ROWS+HEIGHT+y] { source[x] = data[7] }
+    }
+    for i in 0..layers {
+        let at = table[i]
+        let slot = at+3+table[64+i]
+        let start = data[slot].to_u64()
+        let end = data[slot+1].to_u64()
+        while start < end {
+            let a = data[start].to_u64()
+            let row = ROWS+a/WIDTH
+            let left = std.num.max(a,table[row])
+            let right = std.num.min(data[start+1].to_u64(),table[row+HEIGHT])
+            if left < right {
+                for x in left..right { source[x] = data[at] }
+            }
+            start += 2
+        }
+    }
+    for y in 0..h {
+        if table[ROWS+y] == SIZE { continue }
+        let band = ACTIVE+y/24
+        for x in table[ROWS+y]..table[ROWS+HEIGHT+y] {
+            if pixels[x] != source[x] {
+                table[band] = table[band] | (1u64 << ((x%WIDTH)/32))
+                pixels[x] = source[x]
+            }
+        }
+    }
+    true
+}
+
 priv fn life_draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool) {
     for i in 0..BANDS { table[ACTIVE+i] = 0 }
+    if sequential {
+        for i in 0..data[5].to_u64() { table[128+i] = table[64+i] }
+    }
     if !life_choose(data,mut table,time,data[0..0],sequential) { return }
+    if sequential && life_patch(mut source,mut pixels,data,mut table) { return }
     let w = data[1].to_u64()
     let h = data[2].to_u64()
     if !sequential { for i in 0..SIZE { pixels[i] = data[7] } }
     life_paint(mut source,data,table,WIDTH)
+    // Dense plates often change an entire tile. Compare and copy by
+    // horizontal tile strips, issuing one mask update per strip.
     for y in 0..h {
         let band = ACTIVE+y/24
-        for x in 0..w {
-            let i = y*WIDTH+x
-            if !sequential || pixels[i] != source[i] {
-                table[band] = table[band] | (1u64 << (x/32))
-                pixels[i] = source[i]
+        let base = y*WIDTH
+        for col in 0..((w+31)/32) {
+            let left = base+col*32
+            let right = base+std.num.min(w,(col+1)*32)
+            if !sequential || !std.slice.eq(pixels[left..right],source[left..right]) {
+                table[band] = table[band] | (1u64 << col)
+                for x in left..right { pixels[x] = source[x] }
             }
         }
     }

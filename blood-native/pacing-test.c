@@ -17,8 +17,23 @@ static uint64_t stamp;
 static uint32_t visible = 1;
 uint64_t pp_now(void) { return stamp; }
 uint32_t pp_visible(void) { return visible; }
-uint32_t pp_open(void) { return 1; }
-void pp_close(void) {}
+static SDL_Surface *surface;
+uint32_t pp_open(void) {
+    if (!getenv("PP_TEST_UPLOAD")) return 1;
+    if (!SDL_Init(SDL_INIT_EVENTS)) return 0;
+    surface = SDL_CreateSurface(WIDTH, HEIGHT, SDL_PIXELFORMAT_RGBA32);
+    renderer = surface ? SDL_CreateSoftwareRenderer(surface) : NULL;
+    return renderer && new_texture();
+}
+void pp_close(void) {
+    if (!surface) return;
+    printf("upload %llu %llu %llu\n", (unsigned long long)upload_calls,
+           (unsigned long long)upload_bytes, (unsigned long long)upload_ns);
+    SDL_DestroyTexture(texture);
+    SDL_DestroyRenderer(renderer);
+    SDL_DestroySurface(surface);
+    SDL_Quit();
+}
 uint32_t pp_wait(int32_t timeout) {
     uint32_t event;
     printf("wait %d\n", timeout);
@@ -27,6 +42,14 @@ uint32_t pp_wait(int32_t timeout) {
 }
 uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage,
                     size_t bands, uint64_t start, uint64_t tick, uint64_t hz, uint64_t prior) {
+    if (surface) {
+        uint64_t before = SDL_GetTicksNS();
+        if (!upload(pixels,damage,tick,prior)) return 0;
+        upload_ns += SDL_GetTicksNS()-before;
+        uploaded = tick;
+        printf("sample %" PRIu64 "\n", tick);
+        return 1;
+    }
     static uint32_t held[WIDTH*HEIGHT];
     static uint64_t last = UINT64_MAX;
     for (size_t i=0; i<n; i++) {

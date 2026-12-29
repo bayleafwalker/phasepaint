@@ -46,7 +46,7 @@ def check(path, pack, hz, journal=False):
     else:
         events.append((10**18+50*NS, 0, 1, 10**18))
     script = ''.join(f'{t} {e} {v}\n' for t, e, v, _ in events).encode()
-    got = run('--hz', hz, script=script).decode().splitlines()
+    got = run('--stress', 'demo', hz, 100, script=script).decode().splitlines()
     expected = []
     tick = base = 0
     for t, e, v, elapsed in [(0, 6, 1, 0), *events]:
@@ -80,4 +80,7 @@ if __name__ == '__main__':
         build(path)
         for rate in (12, 60, 144, 351, 1000):
             check(path, ROOT / 'packs/demo.qfp.gz', rate)
-        check(path, ROOT.parent / 'experiments/living/ferry/last-ferry.qfp.gz', 144, True)
+        ferry = ROOT.parent / 'experiments/living/ferry/last-ferry.qfp.gz'
+        check(path, ferry, 144, True)
+        from holds import verify
+        verify(path, ferry)
