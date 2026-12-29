@@ -17,7 +17,7 @@ async function open(){
     binary('/studio/current/current.wasm')
   ])
   const {current_phase:phase,ink}=(await WebAssembly.instantiate(flow)).instance.exports
-  const pages=await openPages(wasm,document.body.dataset.url,document.body.dataset.pin)
+  const pages=await openPages(wasm,document.body.dataset.url,document.body.dataset.pin,{cacheBytes:Number(document.body.dataset.cache)})
   const {clocks,hz}=pages
   if(!clocks.length || hz<1 || hz>1000)throw Error('Expected a painting with current clocks')
   const minute=60*hz,day=1440*minute,max=100000*day-1
@@ -54,19 +54,32 @@ async function open(){
       position.value=ratios[i].join('/')
     })
     $('transfer').textContent=count(pages.bytes)+' painting bytes · '+current.groups.length+' of '+pages.groupCount+' groups'
+    $('residency').textContent=count(current.programBytes)+' / '+count(pages.cacheBytes)+
+      ' decoded group bytes · '+count(pages.evictions)+' evictions · '+count(pages.refetchBytes)+' repeat bytes'
     bars.forEach((bar,i)=>bar.classList.toggle('loaded',current.groups.includes(i)))
     $('groups').title='Loaded groups '+current.groups.map(n=>n+1).join(', ')
+  }
+  function fit(window){
+    let low=1,high=window.length
+    if(pages.requiredBytes({phases:window})<=pages.cacheBytes)return window
+    while(low<high){
+      const mid=Math.ceil((low+high)/2)
+      if(pages.requiredBytes({phases:window.slice(0,mid)})<=pages.cacheBytes)low=mid
+      else high=mid-1
+    }
+    return window.slice(0,low)
   }
   function prefetch(){
     if(!playing || ahead || current.complete)return
     const window=[]
     for(let i=1;i<=Math.min(max-desired.tick,Math.ceil(hz/2));i++)
       window.push(phases({...desired,tick:desired.tick+i}))
-    if(window.every(p=>current.coversPhases(p)))return
+    const predicted=fit(window)
+    if(predicted.every(p=>current.coversPhases(p)))return
     const abort=new AbortController()
     // Only the foreground request may present. A failed prediction
     // retries on demand without replacing the displayed view.
-    const ready=pages.prepare({phases:window,signal:abort.signal}).catch(()=>null)
+    const ready=pages.prepare({phases:predicted,signal:abort.signal}).catch(()=>null)
     ahead={abort,ready}
   }
   function stop(){
@@ -104,7 +117,7 @@ async function open(){
         // During playback include the next half-second of the same drivers.
         if(playing)for(let i=1;i<=Math.min(max-state.tick,Math.ceil(hz/2));i++)
           window.push(phases({...state,tick:state.tick+i}))
-        view=await pages.prepare({phases:window,signal:intent.signal})
+        view=await pages.prepare({phases:fit(window),signal:intent.signal})
       }
       intent.signal.throwIfAborted()
       const period=state.light*1000
@@ -132,6 +145,7 @@ async function open(){
       stop()
       failed=state
       if(displayed){desired=displayed;sync(displayed,phases(displayed))}
+      if(error.message.includes('cache budget'))return status('This pose needs more decoded group space. Increase --cache-bytes or choose a different pose.')
       status(displayed?'Could not load this view. The last frame is still visible.':'The painting could not open.',true)
     }
   }
@@ -210,7 +224,8 @@ async function open(){
 }
 $('full').hidden=!document.fullscreenEnabled
 $('full').onclick=()=>$('stage').requestFullscreen().catch(()=>{$('full').hidden=true})
-open().catch(()=>{
+open().catch(error=>{
+  if(error.message.includes('cache budget'))return status('Increase --cache-bytes to fit the painting index.')
   status('Could not open the local painting. Check the server and retry.',true)
   $('retry').onclick=()=>location.reload()
 })

@@ -21,6 +21,11 @@ div{overflow:auto}p{color:#bbd3cf}code{overflow-wrap:anywhere}small{color:#91bfb
 <h2>Follow the seeks</h2>
 <p>Additional body bytes per stop, keeping earlier groups in memory. Sample numbers run across the top.</p>
 <div><table id="stops"></table></div>
+<section id="retention" hidden>
+<h2>What happens on a return visit?</h2>
+<p>Same route with limited space for decoded groups. A stop needs the entire requested window. Limits exclude other program and display memory. Repeat bytes count compressed groups fetched again during the visit.</p>
+<div><table><thead><tr><th>Decoded budget</th><th>Poses</th><th>Peak</th><th>Evictions</th><th>Repeat bytes</th><th>Tour bytes</th></tr></thead><tbody id="limits"></tbody></table></div>
+</section>
 <h2>Revision and recovery</h2><p id="update"></p><p id="archive"></p>
 <small>Painting SHA-256</small><br><code id="digest"></code>
 <script>
@@ -39,6 +44,14 @@ function row(table,cells){
 const layout=p=>p.step+' poses per group'
 row(ui('stops'),['Sample',...data.pages[0].windows.map(w=>w.sample)])
 for(const p of data.pages)row(ui('stops'),[layout(p),...p.windows.map(w=>fmt(w.bytes))])
+for(const p of data.pages)for(const test of p.limits||[]){
+  ui('retention').hidden=false
+  const cells=[fmt(test.cacheBytes),p.step]
+  if(test.minimum){
+    const stop=test.stoppedAt===undefined?'Index':'Sample '+test.stoppedAt
+    row(ui('limits'),[...cells,stop+' needs '+fmt(test.minimum)+' bytes']).cells[2].colSpan=4
+  }else row(ui('limits'),[...cells,...[test.peak,test.evictions,test.repeated,test.bytes].map(fmt)])
+}
 function refresh(){
   ui('rows').replaceChildren()
   if(!ui('extra').checkValidity()||!ui('extra').value){

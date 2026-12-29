@@ -1,0 +1,329 @@
+{
+  "sha256": "ee5edd55c85ab81d1cb794c25ea255552e463504e48dd6309e46b3239bd64fd3",
+  "full": 1050806,
+  "hz": 12,
+  "decoded": 5862236,
+  "window": 1,
+  "pages": [
+    {
+      "step": 4,
+      "limits": [
+        {
+          "cacheBytes": 2220000,
+          "peak": 1185692,
+          "evictions": 0,
+          "bytes": 218393,
+          "repeated": 0,
+          "requests": 7
+        },
+        {
+          "cacheBytes": 3200000,
+          "peak": 1185692,
+          "evictions": 0,
+          "bytes": 218393,
+          "repeated": 0,
+          "requests": 7
+        },
+        {
+          "cacheBytes": 4200000,
+          "peak": 1185692,
+          "evictions": 0,
+          "bytes": 218393,
+          "repeated": 0,
+          "requests": 7
+        }
+      ],
+      "windows": [
+        {
+          "sample": "0",
+          "bytes": 74188,
+          "requests": 2
+        },
+        {
+          "sample": "24",
+          "bytes": 29321,
+          "requests": 1
+        },
+        {
+          "sample": "48",
+          "bytes": 28792,
+          "requests": 1
+        },
+        {
+          "sample": "71",
+          "bytes": 28980,
+          "requests": 1
+        },
+        {
+          "sample": "46656071",
+          "bytes": 57112,
+          "requests": 2
+        },
+        {
+          "sample": "71",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "48",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "24",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "0",
+          "bytes": 0,
+          "requests": 0
+        }
+      ],
+      "viewed": 218393,
+      "requests": 7,
+      "complete": 1064472,
+      "groups": 36
+    },
+    {
+      "step": 12,
+      "limits": [
+        {
+          "cacheBytes": 2220000,
+          "peak": 2145692,
+          "evictions": 0,
+          "bytes": 386501,
+          "repeated": 0,
+          "requests": 5
+        },
+        {
+          "cacheBytes": 3200000,
+          "peak": 2145692,
+          "evictions": 0,
+          "bytes": 386501,
+          "repeated": 0,
+          "requests": 5
+        },
+        {
+          "cacheBytes": 4200000,
+          "peak": 2145692,
+          "evictions": 0,
+          "bytes": 386501,
+          "repeated": 0,
+          "requests": 5
+        }
+      ],
+      "windows": [
+        {
+          "sample": "0",
+          "bytes": 127529,
+          "requests": 2
+        },
+        {
+          "sample": "24",
+          "bytes": 86095,
+          "requests": 1
+        },
+        {
+          "sample": "48",
+          "bytes": 86135,
+          "requests": 1
+        },
+        {
+          "sample": "71",
+          "bytes": 86742,
+          "requests": 1
+        },
+        {
+          "sample": "46656071",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "71",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "48",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "24",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "0",
+          "bytes": 0,
+          "requests": 0
+        }
+      ],
+      "viewed": 386501,
+      "requests": 5,
+      "complete": 1052730,
+      "groups": 12
+    },
+    {
+      "step": 24,
+      "limits": [
+        {
+          "cacheBytes": 2220000,
+          "peak": 2142988,
+          "evictions": 4,
+          "bytes": 1067206,
+          "repeated": 513143,
+          "requests": 7
+        },
+        {
+          "cacheBytes": 3200000,
+          "peak": 3100924,
+          "evictions": 0,
+          "bytes": 554063,
+          "repeated": 0,
+          "requests": 4
+        },
+        {
+          "cacheBytes": 4200000,
+          "peak": 3100924,
+          "evictions": 0,
+          "bytes": 554063,
+          "repeated": 0,
+          "requests": 4
+        }
+      ],
+      "windows": [
+        {
+          "sample": "0",
+          "bytes": 211831,
+          "requests": 2
+        },
+        {
+          "sample": "24",
+          "bytes": 170911,
+          "requests": 1
+        },
+        {
+          "sample": "48",
+          "bytes": 171321,
+          "requests": 1
+        },
+        {
+          "sample": "71",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "46656071",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "71",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "48",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "24",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "0",
+          "bytes": 0,
+          "requests": 0
+        }
+      ],
+      "viewed": 554063,
+      "requests": 4,
+      "complete": 1046144,
+      "groups": 6
+    },
+    {
+      "step": 48,
+      "limits": [
+        {
+          "cacheBytes": 2220000,
+          "minimum": 4082092,
+          "stoppedAt": "48"
+        },
+        {
+          "cacheBytes": 3200000,
+          "minimum": 4082092,
+          "stoppedAt": "48"
+        },
+        {
+          "cacheBytes": 4200000,
+          "peak": 4082092,
+          "evictions": 0,
+          "bytes": 725848,
+          "repeated": 0,
+          "requests": 3
+        }
+      ],
+      "windows": [
+        {
+          "sample": "0",
+          "bytes": 381377,
+          "requests": 2
+        },
+        {
+          "sample": "24",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "48",
+          "bytes": 344471,
+          "requests": 1
+        },
+        {
+          "sample": "71",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "46656071",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "71",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "48",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "24",
+          "bytes": 0,
+          "requests": 0
+        },
+        {
+          "sample": "0",
+          "bytes": 0,
+          "requests": 0
+        }
+      ],
+      "viewed": 725848,
+      "requests": 3,
+      "complete": 1042164,
+      "groups": 3
+    }
+  ],
+  "update": {
+    "base": "8c02c341824d3cdb1b41045b0118c73bb5da462e48edd3bb5c5491aea4459156",
+    "bytes": 789890,
+    "via": "patch",
+    "patch": 789890
+  }
+}

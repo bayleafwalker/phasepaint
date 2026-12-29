@@ -110,43 +110,92 @@ function layout(m,first){
   return {assemble,needed,drivers,hz:words[3]}
 }
 
-export async function openPages(wasm,url,expected,{signal}={}){
+export async function openPages(wasm,url,expected,{signal,cacheBytes=LIMIT}={}){
+  require(uint(cacheBytes,LIMIT) && cacheBytes>0,'Invalid cache budget')
   const manifest=new URL(url,location.href),requests=[]
+  let total=0,attempts=0,refetchBytes=0,evictions=0
+  const seen=new Set()
+  // Keep the summary exact even on a long-running host. Receipts folded out
+  // of the diagnostic tail can still be in flight when a seek supersedes them.
+  async function fetchPart(name,id,max,abort){
+    const repeat=seen.has(name)
+    seen.add(name)
+    attempts++
+    const log=[]
+    const transfer=fetchAsset(manifest,name,id,max,abort,log)
+    const receipt=log[0]
+    requests.push(receipt)
+    if(requests.length>512)requests.shift()
+    try{return await transfer}
+    finally{
+      total+=receipt.bytes
+      if(repeat)refetchBytes+=receipt.bytes
+    }
+  }
   require(manifest.origin===location.origin && pin(expected),'Invalid publication')
-  const bytes=await fetchAsset(manifest,'',expected,65536,signal,requests)
+  const bytes=await fetchPart('',expected,65536,signal)
   const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
   validate(m)
   async function load(i,abort){
     const entry=m.groups[i]
-    const gzip=await fetchAsset(manifest,i+'.gz',entry.sha256,entry.bytes,abort,requests)
+    const gzip=await fetchPart(i+'.gz',entry.sha256,entry.bytes,abort)
     require(gzip.length===entry.bytes,'Group size mismatch')
     const raw=await bounded(new Blob([gzip]).stream().pipeThrough(new DecompressionStream('gzip')),entry.rawBytes)
     require(raw.length===entry.rawBytes,'Group inflation mismatch')
     return raw
   }
+  require(m.groups[0].rawBytes<=cacheBytes,'Index exceeds cache budget')
   const first=await load(0,signal)
   const {assemble,needed,drivers,hz}=layout(m,first)
   let stored=new Map([[0,first]]),current,active
 
-  async function prepare({ticks=[],phases=[],complete=false,signal:stop}={}){
+  const size=ids=>Array.from(ids).reduce((n,i)=>n+m.groups[i].rawBytes,0)
+  function plan({ticks=[],phases=[],complete=false}={}){
     require(Array.isArray(ticks) && Array.isArray(phases) &&
       ticks.length+phases.length<=4096,'Invalid viewing window')
-    stop?.throwIfAborted()
     const wanted=new Set([0])
     for(const t of ticks)for(const g of needed(t))wanted.add(g)
     for(const p of phases)for(const g of needed(0,p))wanted.add(g)
     if(complete)for(let i=0;i<m.groups.length;i++)wanted.add(i)
+    return wanted
+  }
+  async function prepare(options={}){
+    const {signal:stop}=options
+    stop?.throwIfAborted()
+    const wanted=plan(options)
+    require(size(wanted)<=cacheBytes,'Viewing window exceeds cache budget')
     active?.abort()
-    active=new AbortController()
-    const abort=stop?AbortSignal.any([stop,active.signal]):active.signal
+    const pending=active=new AbortController()
+    const abort=stop?AbortSignal.any([stop,pending.signal]):pending.signal
     const todo=[...wanted].filter(i=>!stored.has(i))
-    if(!todo.length && current)return current
     const next=new Map(stored)
+    // Keep group zero and the whole requested window. Reorder hits only
+    // on commit, so a failed load cannot disturb the next eviction.
+    for(const id of wanted)if(next.has(id)){
+      const chunk=next.get(id)
+      next.delete(id)
+      next.set(id,chunk)
+    }
+    if(!todo.length && current){stored=next;return current}
+    let bytes=size(next.keys())+size(todo),dropped=0
+    for(const id of next.keys()){
+      if(bytes<=cacheBytes)break
+      if(wanted.has(id))continue
+      bytes-=m.groups[id].rawBytes
+      next.delete(id)
+      dropped++
+    }
     // Four concurrent downloads maximum. Do not retain partial failures.
     for(let start=0;start<todo.length;start+=4){
       const ids=todo.slice(start,start+4)
-      const chunks=await Promise.all(ids.map(i=>load(i,abort)))
-      ids.forEach((id,j)=>next.set(id,chunks[j]))
+      abort.throwIfAborted()
+      try{
+        const chunks=await Promise.all(ids.map(i=>load(i,abort)))
+        ids.forEach((id,j)=>next.set(id,chunks[j]))
+      }catch(error){
+        pending.abort()
+        throw error
+      }
     }
     abort.throwIfAborted()
     const raw=assemble(next)
@@ -172,10 +221,16 @@ export async function openPages(wasm,url,expected,{signal}={}){
         await cache.put(key,new Response(assemble(next)))
       }
     })
+    evictions+=dropped
     stored=next
     return current
   }
   return Object.freeze({prepare,clocks:drivers,hz,step:m.step,groupCount:m.groups.length,
+    cacheBytes,requiredBytes:options=>size(plan(options)),
+    get residentBytes(){return size(stored.keys())},
+    get evictions(){return evictions},
+    get refetchBytes(){return refetchBytes},
+    get requestCount(){return attempts},
     get receipts(){return requests.map(r=>({...r}))},
-    get bytes(){return requests.reduce((n,r)=>n+r.bytes,0)}})
+    get bytes(){return total}})
 }

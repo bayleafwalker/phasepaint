@@ -13,7 +13,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 
 
-def resources(path,step=12):
+def resources(path,step=12,cache_bytes=32<<20):
+    if type(cache_bytes) is not int or not 1<=cache_bytes<=32<<20:
+        raise ValueError('Expected 1..33554432 cache bytes')
     info,groups = compile_pages(read(path),step)
     token=secrets.token_urlsafe(24)
     files={}
@@ -22,7 +24,7 @@ def resources(path,step=12):
             ROOT/'experiments/living/lifeblood/life.wasm']:
         mime = {'.mjs':'text/javascript','.wasm':'application/wasm','.css':'text/css'}[source.suffix]
         files['/'+str(source.relative_to(ROOT))]=(mime,source.read_bytes())
-    html=(HERE/'viewer.html').read_text().replace('__PIN__',digest(info).hex()).replace('__TOKEN__',token)
+    html=(HERE/'viewer.html').read_text().replace('__PIN__',digest(info).hex()).replace('__TOKEN__',token).replace('__CACHE__',str(cache_bytes))
     files['/']=('text/html',html.encode())
     files['/'+token+'/pages.json']=('application/json',info)
     for i,chunk in enumerate(groups):
@@ -67,11 +69,12 @@ if __name__=='__main__':
     parser.add_argument('pack',type=Path)
     parser.add_argument('--port',type=int,default=0)
     parser.add_argument('--step',type=int,default=12)
+    parser.add_argument('--cache-bytes',type=int,default=32<<20,help='Maximum decoded group bytes retained by the reader')
     args=parser.parse_args()
     if not 0<=args.port<=65535:
         parser.error('Invalid local port')
     try:
-        files=resources(args.pack,args.step)
+        files=resources(args.pack,args.step,args.cache_bytes)
         with ThreadingHTTPServer(('127.0.0.1',args.port),Viewer) as server:
             server.files=files
             print(f'http://127.0.0.1:{server.server_port}/',flush=True)

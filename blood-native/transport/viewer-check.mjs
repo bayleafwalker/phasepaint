@@ -101,9 +101,10 @@ try{
   await click('next')
   await exact(24)
   assert.deepEqual(errors,[])
+  const cache=await page.locator("#residency").textContent()
   const total=initial.reduce((n,k)=>n+assets[k],0)
   assert(Number.isFinite(total))
   console.log(JSON.stringify({version:browser.version(),width,height,
     paintingBytes:assets['pages.json']+assets['0.gz'],initialBodyBytes:total,firstFrame:pixels[0],
-    firstRequests:initial,checks:['native crop','mobile','cancel','hold','solo','retry','light','45 days','playback']},null,2))
+    firstRequests:initial,cache,checks:['native crop','mobile','cancel','hold','solo','retry','light','45 days','playback']},null,2))
 }finally{await browser.close()}

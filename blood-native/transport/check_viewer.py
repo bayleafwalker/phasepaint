@@ -42,7 +42,7 @@ def references(pack,player):
 
 def exercise(args):
     with ThreadingHTTPServer(('127.0.0.1',0),Viewer) as server:
-        server.files=resources(args.pack)
+        server.files=resources(args.pack,cache_bytes=args.cache_bytes)
         refs=references(args.pack,args.player)
         refs['assets']={key.rsplit('/',1)[1]:len(body) for key,(_,body) in server.files.items()}
         threading.Thread(target=server.serve_forever,daemon=True).start()
@@ -68,4 +68,5 @@ if __name__=='__main__':
     parser.add_argument('pack',type=Path)
     parser.add_argument('--player',default=os.getenv('PLAYER','phasepaint'))
     parser.add_argument('--screenshot',help='Optional path prefix for local desktop and mobile captures')
+    parser.add_argument('--cache-bytes',type=int,default=32<<20)
     exercise(parser.parse_args())

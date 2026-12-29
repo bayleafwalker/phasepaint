@@ -150,3 +150,29 @@ size, malformed pose offset, wrong final digest and deliberately
 corrupted group must all fail. The previous window remains usable and a
 retry succeeds. Other controls cover superseded requests, cancellation,
 empty groups, incomplete export, out-of-range time and missing poses.
+
+## Keep motion inside a decoded group budget
+
+Pass `{cacheBytes:2220000}` as the fourth argument to `openPages`.
+The default is the 32 MiB program limit. Group zero includes the index
+and stays resident. `reader.requiredBytes({ticks})` and
+`reader.requiredBytes({phases})` price a window before fetching it.
+A window that cannot fit fails before requesting its missing groups.
+The same applies to a complete download. Use a separate full reader
+for explicit cache promotion when the budget is smaller than the pack.
+
+When a new group arrives, the reader evicts the least recently prepared
+groups outside the requested window until the whole window fits.
+A cache hit refreshes its position on prepare. Drawing a retained view
+does not change that order. Failed or superseded preparations leave the
+committed map and old frames intact. Release old views after presenting.
+The cap covers decoded chunks in the committed map only. Assembly,
+the old and pending views, decompression buffers, Wasm and display
+surfaces all use additional memory.
+
+Use `residentBytes`, `evictions`, `requestCount`, `bytes` and
+`refetchBytes` for the whole session. Bytes count response bodies
+observed by the reader as requests settle, including failed transfers.
+A repeated request includes retries after a cancellation. The diagnostic
+`receipts` list retains the latest 512 starts. The [cache test](cache-check.mjs)
+checks both the byte totals and history limit over 520 further seeks.

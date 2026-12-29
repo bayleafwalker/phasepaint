@@ -13,7 +13,7 @@ HERE = Path(__file__).resolve().parent
 LIMIT = 2**64 - 1
 
 
-def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None):
+def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None, budgets=()):
     target = read(path)
     raw = inflate(target)
     transform(raw, decode=raw[:4] == b'LFD1')
@@ -24,12 +24,14 @@ def measure(path, base=None, steps=(4, 12, 24, 48), window=12, seeks=None):
             all(type(t) is int and 0 <= t <= LIMIT - window + 1 for t in seeks), 'Invalid seek window')
     require(1 <= len(steps) <= 32 and len(set(steps)) == len(steps)
             and all(type(step) is int and 1 <= step <= 384 for step in steps), 'Invalid group sizes')
+    require(len(budgets) <= 8 and len(set(budgets)) == len(budgets) and
+            all(type(n) is int and 0 < n <= 32 << 20 for n in budgets), 'Invalid cache budgets')
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         source = root / 'target.gz'
         source.write_bytes(target)
         pages = [(s,publish_pages(source,root/str(s),s)) for s in steps]
-        plan = dict(pages=pages, window=window, seeks=list(map(str,seeks)))
+        plan = dict(pages=pages,budgets=budgets, window=window, seeks=list(map(str,seeks)))
         (root/'plan.json').write_text(json.dumps(plan))
         rows = json.loads(subprocess.check_output(
             ['node', HERE/'cost-reader.mjs', root], timeout=300))
@@ -67,10 +69,11 @@ if __name__ == '__main__':
     parser.add_argument('--step', type=int, action='append')
     parser.add_argument('--window',type=int,default=12)
     parser.add_argument('--seek',type=int,action='append')
+    parser.add_argument('--cache-bytes', type=int, action='append', default=[])
     parser.add_argument('--recovery', type=Path)
     parser.add_argument('--html', type=Path)
     args=parser.parse_args()
-    data = measure(args.painting,args.base,args.step or (4,12,24,48),args.window,args.seek)
+    data = measure(args.painting,args.base,args.step or (4,12,24,48),args.window,args.seek,args.cache_bytes)
     if args.recovery:
         require(args.recovery.is_file(), 'Expected one recovery file')
         data['recovery'] = dict(bytes=args.recovery.stat().st_size)

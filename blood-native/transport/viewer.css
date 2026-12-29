@@ -47,3 +47,4 @@ footer{margin-top:24px;padding-top:16px;border-top:1px solid var(--line);color:v
  .row{gap:6px}button{padding:6px 9px}#timeline label{width:100%}#sample{margin-left:8px}
  .track button{min-height:38px}#groups{gap:1px}
 }
+#residency{max-width:none;font-size:.88em}

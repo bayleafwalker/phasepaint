@@ -4,10 +4,12 @@ import json
 from pathlib import Path
 import random
 import struct
+import subprocess
+import tempfile
 import unittest
 
 from lfd import inflate
-from pages import compile_pages
+from pages import compile_pages, publish_pages
 from test_revision import generated
 
 
@@ -32,6 +34,19 @@ class Pages(unittest.TestCase):
         self.assertEqual(len(groups),384)
         self.assertEqual(len(inflate(groups[0])),len(data))
         self.assertTrue(all(not inflate(g) for g in groups[1:]))
+
+    def test_bounded_playback(self):
+        words = [0x3142464c,6,1,12,1,1,0,0xff000000,6,1,0,0xffffffff,0,6]
+        words.extend(21 + 2*i for i in range(7))
+        for i in range(6):
+            words.extend([i,i+1])
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            pack = folder/'tiny.gz'
+            pack.write_bytes(gzip.compress(struct.pack('<33I', *words)))
+            pin = publish_pages(pack, folder/'groups', 1)
+            subprocess.run(['node', Path(__file__).with_name('cache-check.mjs'),
+                            folder/'groups', pin], check=True, timeout=30)
 
     def test_evidence(self):
         rows=json.loads(Path(__file__).with_name('pages.json').read_text())['results']

@@ -88,3 +88,19 @@ outside the asset list. Desktop and phone checks cover 1366 × 850 and
 390 × 844 layouts. The optional `--screenshot` argument accepts a local
 prefix for both layout captures. No source footage or captures are
 included in the results.
+
+### Limit the motion cache
+
+Add `--cache-bytes 2220000` to the launch command to reproduce the
+[bounded reader](PAGES.md#keep-motion-inside-a-decoded-group-budget)
+on Bridge. The viewer shortens lookahead before dropping a requested
+frame. If a single pose cannot fit, it keeps the previous picture and
+reports the limit. The footer shows the displayed program size, cache
+allowance, evictions and repeated response bytes. Predictive requests
+can change the cache before the next presentation.
+
+The local Chromium check at this setting exercised cancellation,
+a damaged group and retry, held and solo currents, a 45-day jump and
+playback. It matched native crops and finished with two evictions and
+172,230 repeat bytes. Its initial viewer and painting bodies totalled
+181,833 bytes, including 127,529 painting bytes.

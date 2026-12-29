@@ -36,3 +36,25 @@ must restore the exact compressed target. The optional `--recovery FILE`
 reports an independent file length without checking its contents.
 Player downloads, cache eviction, metadata for revision delivery, headers,
 hosting and CPU costs are outside these numbers. No source frames are embedded.
+
+## Revisiting motion under pressure
+
+The [Bridge return route](cache-tour.json) visits nine individual poses
+including a 45-day jump and a reversal. The earlier tour used twelve
+poses per stop. Each cache budget runs the real reader from cold.
+
+```sh
+python3 blood-native/transport/costs.py "$runs/islands-bridge/demo.qfp.gz" \
+  --base "$runs/islands-drift/demo.qfp.gz" --window 1 \
+  --seek 24 --seek 48 --seek 71 --seek 46656071 --seek 71 --seek 48 --seek 24 --seek 0 \
+  --cache-bytes 2220000 --cache-bytes 3200000 --cache-bytes 4200000 \
+  --html return.html > return.json
+```
+
+With a 2,220,000-byte decoded group budget, four poses per group
+transferred 218,393 bytes. Twelve transferred 386,501. At 24 poses,
+four evictions added 513,143 repeat bytes for a total of 1,067,206.
+A 3,200,000-byte budget kept that same tour at 554,063 bytes. At
+48 poses the stop at sample 48 alone needed 4,082,092 decoded bytes.
+These are route-specific outcomes. The main cost selector assumes all
+groups remain available. The return table shows the bounded runs.
