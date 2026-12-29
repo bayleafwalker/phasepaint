@@ -19,7 +19,7 @@ def resources(path,step=12,cache_bytes=32<<20):
     info,groups = compile_pages(read(path),step)
     token=secrets.token_urlsafe(24)
     files={}
-    for source in [HERE/name for name in ['viewer.css','viewer.mjs','pages.mjs','delivery.mjs','revision.mjs']]+[
+    for source in [HERE/name for name in ['viewer.css','viewer.mjs','present.mjs','pages.mjs','delivery.mjs','revision.mjs']]+[
             ROOT/'studio/current/current.wasm',ROOT/'experiments/living/lifeblood/program.mjs',
             ROOT/'experiments/living/lifeblood/life.wasm']:
         mime = {'.mjs':'text/javascript','.wasm':'application/wasm','.css':'text/css'}[source.suffix]

@@ -1,0 +1,153 @@
+{
+  "version": "159.0.8154.107",
+  "gpu": false,
+  "step": 4,
+  "cacheBytes": 1400000,
+  "sha256": "2ba8040a2c05a9c276af93bbc68d2473704c3dc8679fc91661de7c01921bdb0d",
+  "counts": {
+    "bytes": 652652,
+    "requests": 25,
+    "decoded": 3758144,
+    "repeated": 227772,
+    "repeatDecoded": 1323080,
+    "evictions": 17
+  },
+  "submittedRGBA": 793220,
+  "stops": [
+    {
+      "sample": "0",
+      "calls": [
+        [
+          0,
+          0,
+          320,
+          180
+        ]
+      ],
+      "bytes": 230400,
+      "sha256": "a5b8c7255d9298923290612f6933797aa28fa1f51b1ed53e03f8f4c834a3aeba"
+    },
+    {
+      "sample": "180",
+      "calls": [],
+      "bytes": 0
+    },
+    {
+      "sample": "360",
+      "calls": [
+        [
+          0,
+          0,
+          80,
+          70
+        ]
+      ],
+      "bytes": 22400,
+      "sha256": "23b5934ed1da9a2fa8f5e6f9abbea65b45489fc5a608578ba76487c26f51c1bb"
+    },
+    {
+      "sample": "720",
+      "calls": [
+        [
+          0,
+          0,
+          23,
+          45
+        ]
+      ],
+      "bytes": 4140,
+      "sha256": "5b22e58d5a4924d06bceab7e8ce300dea2c551e91860e8dcbe679d1beb0bdf36"
+    },
+    {
+      "sample": "720",
+      "calls": [
+        [
+          0,
+          0,
+          23,
+          45
+        ]
+      ],
+      "bytes": 4140,
+      "sha256": "61aec19fa0481ea449431fbb85a97e46c3d199d2dc5698ecea3931c1243ed4b5"
+    },
+    {
+      "sample": "1080",
+      "calls": [
+        [
+          0,
+          0,
+          80,
+          70
+        ]
+      ],
+      "bytes": 22400,
+      "sha256": "0efec2bdcfa0d4f5908ac1d4dc96482ff612e765b6fc9317ed2102869e572cf6"
+    },
+    {
+      "sample": "1440",
+      "calls": [
+        [
+          0,
+          0,
+          320,
+          180
+        ]
+      ],
+      "bytes": 230400,
+      "sha256": "f156f12a62904a496e97e7bf728a05fb76d4a973d49eb10995621de5f9fe9ecd"
+    },
+    {
+      "sample": "1080",
+      "calls": [
+        [
+          0,
+          0,
+          80,
+          70
+        ]
+      ],
+      "bytes": 22400,
+      "sha256": "0efec2bdcfa0d4f5908ac1d4dc96482ff612e765b6fc9317ed2102869e572cf6"
+    },
+    {
+      "sample": "720",
+      "calls": [
+        [
+          0,
+          0,
+          23,
+          45
+        ]
+      ],
+      "bytes": 4140,
+      "sha256": "5b22e58d5a4924d06bceab7e8ce300dea2c551e91860e8dcbe679d1beb0bdf36"
+    },
+    {
+      "sample": "360",
+      "calls": [
+        [
+          0,
+          0,
+          80,
+          70
+        ]
+      ],
+      "bytes": 22400,
+      "sha256": "23b5934ed1da9a2fa8f5e6f9abbea65b45489fc5a608578ba76487c26f51c1bb"
+    },
+    {
+      "sample": "0",
+      "calls": [
+        [
+          0,
+          0,
+          320,
+          180
+        ]
+      ],
+      "bytes": 230400,
+      "sha256": "a5b8c7255d9298923290612f6933797aa28fa1f51b1ed53e03f8f4c834a3aeba"
+    }
+  ]
+}

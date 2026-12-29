@@ -1,3 +1,4 @@
+import {presenter} from './present.mjs'
 import {openPages} from './pages.mjs'
 
 const $=id=>document.getElementById(id)
@@ -21,8 +22,8 @@ async function open(){
   const {clocks,hz}=pages
   if(!clocks.length || hz<1 || hz>1000)throw Error('Expected a painting with current clocks')
   const minute=60*hz,day=1440*minute,max=100000*day-1
-  const canvas=$('water'),ctx=canvas.getContext('2d',{alpha:false})
-  let current,frame,displayed,pending,playing=false,timer,deadline,ahead,failed
+  const canvas=$('water'),present=presenter(canvas)
+  let current,displayed,pending,playing=false,timer,deadline,ahead,failed
   let desired={tick:0,pins:clocks.map(()=>null),solo:null,frozen:null,amount:0,light:0}
   const millis=tick=>BigInt(Math.ceil(tick*1000/hz))
   const phases=state=>clocks.map(({period,step,offset},i)=>{
@@ -123,15 +124,11 @@ async function open(){
       const period=state.light*1000
       const slot=period?Math.floor(Number(millis(state.tick)%BigInt(period))*1024/period):0
       const rgba=view.drawPhases(ratios,period?view.palette.map(c=>ink(c,slot)>>>0):undefined)
-      if(!frame){
-        canvas.width=view.width
-        canvas.height=view.height
-        frame=ctx.createImageData(view.width,view.height)
+      present(rgba,view.width,view.height)
+      if(!displayed){
         $('dimensions').textContent=view.width+' × '+view.height+' pixels · '+hz+' fps'
         $('timeline').disabled=$('mix').disabled=false
       }
-      frame.data.set(rgba)
-      ctx.putImageData(frame,0,0)
       canvas.dataset.tick=state.tick
       current=view
       displayed=state
