@@ -69,6 +69,37 @@ colour seam, exaggerate the 15-to-0 step and confirm the seam review flags it,
 then restore the authored bank and recheck cadence. Do not treat either check as a
 substitute for the other.
 
+### Review colour and value together
+
+A phase offset moves through the supplied palette; it does not make the moving
+band brighter. Before using it for travelling light, identify which entries are
+shadow, body colour and highlight, then inspect an ordered palette strip and a
+short frame strip at the painted scale. Follow one crest across adjacent ticks
+and the wrap. Confirm it stays in the intended light family and does not dip
+through a shadow entry or flash when the phase rolls over. If the material needs
+a moving highlight, author a palette row whose value order supports that motion
+or split the highlight into its own controlled band. Keep the underlying
+material value as a protected reference.
+
+For reflected light, choose reflection colours against the actual water or
+ground colours. A dedicated, hand-authored reflection ramp usually keeps the
+source hue readable better than multiplying RGB channels by a fade factor.
+Inspect the brightest reflected mark and its dimmer steps over both dark and
+light parts of the surface; retain enough separation to read the reflection,
+and keep its projected source and mask boundary protected. Treat any automated
+fade as a candidate to review, not as a palette design rule.
+
+Use the `seam` result as a prompt to inspect, not a perceptual verdict: its
+distance is the largest channel difference in RGB. A large red-to-blue change
+may be intentional, while a small RGB step can still disrupt the value pattern.
+Look at the ordered strip through the wrap and the rendered crop in motion. Ask
+whether the value sequence and the intended hue path both return cleanly; keep a
+deliberate colour jump when it matches the material. The bank tests include a
+synthetic large-wrap case that must be flagged and authored day palettes that
+must not be flagged. A useful negative control is to exaggerate one wrap entry,
+confirm the helper flags it, then restore the row and judge the actual rendered
+seam by eye.
+
 ## Apply the right contract
 
 In the [Phasepaint checkout](https://github.com/bayleafwalker/phasepaint), inspect `palette.js`, `scene.js` and the selected host before editing. The stock player uses non-overlapping half-open patch rectangles. Put multiple materials in one selector where they share bounds. A hit returns `[phase,material]`, a miss returns null. Budget at most 256 sixteen-entry banks per patch. Track unique source-colour and material pairs. Integer periods divide 384. Substeps run from 1 to 24.
