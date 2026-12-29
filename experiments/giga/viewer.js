@@ -102,14 +102,33 @@ async function start(){
   const mode=document.querySelector('#mode'),note=document.querySelector('#note')
   const warning=note.textContent
   let load=0,deadline=0,timer,priorPause,draws=0
-  let mark=performance.now(),frames=0,submit=0,sync=null,lastSync=-Infinity
-  const readback=new Uint8Array(4)
+  let mark=performance.now(),frames=0,submit=0,gpuMs=null,gpuQuery=null,gpuPoll=null
+  const gpuTimer=gl.getExtension('EXT_disjoint_timer_query_webgl2')
+  function collectGpuTime(){
+    if(!gpuQuery)return
+    if(gl.isContextLost()){
+      if(gpuPoll!==null)clearTimeout(gpuPoll)
+      gpuPoll=null;gpuQuery=null;gpuMs=null
+      return
+    }
+    if(gl.getParameter(gpuTimer.GPU_DISJOINT_EXT)){
+      gl.deleteQuery(gpuQuery);gpuQuery=null;gpuMs=null
+      if(gpuPoll!==null){clearTimeout(gpuPoll);gpuPoll=null}
+    }else if(gl.getQueryParameter(gpuQuery,gl.QUERY_RESULT_AVAILABLE)){
+      gpuMs=gl.getQueryParameter(gpuQuery,gl.QUERY_RESULT)/1e6
+      gl.deleteQuery(gpuQuery);gpuQuery=null
+      if(gpuPoll!==null){clearTimeout(gpuPoll);gpuPoll=null}
+      if(!panel.hidden)show()
+    }else if(gpuPoll===null){
+      gpuPoll=setTimeout(()=>{gpuPoll=null;collectGpuTime()},16)
+    }
+  }
   function show(fps){
     const staticMode=load===1
     metrics.textContent=[
       engine.name+' · WebGL2 · '+(paused?'paused':fps==null?'sampling':fps.toFixed(1)+' fps submitted'),
       'Frame '+(frames?(submit/frames).toFixed(2):'—')+' ms CPU submit',
-      'Draw + sync '+(sync==null?'—':sync.toFixed(2))+' ms sampled',
+      gpuTimer?'GPU draw '+(gpuMs==null?'—':gpuMs.toFixed(2))+' ms async':'GPU timer unavailable',
       '3440 × 1440 · 18.9 MiB RGBA',
       staticMode?'3,440,000 × 1,440,000 virtual':'68,800 × 28,800 · stride '+stride,
       (load||1)+' pass'+(load>1?'es':'')+' · '+((load||1)*4.9536).toFixed(2)+' MP/frame',
@@ -121,15 +140,17 @@ async function start(){
     panel.hidden=!panel.hidden
     toggle.setAttribute('aria-expanded',!panel.hidden)
     toggle.textContent=panel.hidden?'Stats · S':'Close · S'
-    mark=performance.now();frames=submit=0;sync=null
-    if(!panel.hidden){lastSync=-Infinity;paint();if(!paused)show()}
+    mark=performance.now();frames=submit=0;gpuMs=null
+    if(!panel.hidden){paint();if(!paused)show()}
   }
   toggle.disabled=false
   toggle.onclick=toggleStats
   const paint=()=>{
     if(panel.hidden){render(tick,x,y,stride);return}
-    const start=performance.now(),sample=start-lastSync>=500
+    collectGpuTime()
+    const start=performance.now(),measureGpu=!panel.hidden&&gpuTimer&&!gpuQuery
     const age=load?Math.min(2400,Math.max(1,Math.floor((start-deadline+10000)*.24))):0
+    if(measureGpu){gpuQuery=gl.createQuery();gl.beginQuery(gpuTimer.TIME_ELAPSED_EXT,gpuQuery)}
     if(load===8)gl.enable(gl.BLEND)
     for(let i=0;i<(load||1);i++){
       // Every supersample contributes to the visible frame.
@@ -143,10 +164,9 @@ async function start(){
     if(load)draws+=load
     submit+=performance.now()-start
     frames++
-    if(sample){
-      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,readback)
-      sync=performance.now()-start
-      lastSync=start
+    if(measureGpu){
+      gl.endQuery(gpuTimer.TIME_ELAPSED_EXT)
+      if(gpuPoll===null)gpuPoll=setTimeout(()=>{gpuPoll=null;collectGpuTime()},16)
     }
     const span=performance.now()-mark
     if(span>=500||paused){
@@ -161,7 +181,7 @@ async function start(){
     load=0;paused=priorPause
     mode.disabled=false;run.textContent='Start'
     note.textContent=reason+' · '+draws+' draws in '+(duration/1000).toFixed(2)+' s. '+warning
-    sync=null;frames=submit=0;mark=performance.now()
+    gpuMs=null;frames=submit=0;mark=performance.now()
     schedule()
     if(!gl.isContextLost()&&!document.hidden)paint()
     show()
@@ -172,7 +192,7 @@ async function start(){
     priorPause=paused;paused=false
     mode.disabled=true;run.textContent='Stop'
     load=mode.value==='8'?8:1;draws=0
-    mark=performance.now();frames=submit=0;lastSync=-Infinity;sync=null
+    mark=performance.now();frames=submit=0;gpuMs=null
     deadline=mark+10000
     timer=setTimeout(()=>stop('Complete'),10000)
     note.textContent='GPU load active · Stop or Escape to cancel'
@@ -180,8 +200,8 @@ async function start(){
     schedule()
   }
   function play(now){
-    if(load && (performance.now()>=deadline || sync>100)){
-      stop(sync>100?'Stopped after a slow sample':'Complete')
+    if(load && (performance.now()>=deadline || gpuMs>100)){
+      stop(gpuMs>100?'Stopped after GPU draw >100 ms':'Complete')
       return
     }
     if(previous!==null)elapsed+=now-previous

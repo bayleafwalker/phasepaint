@@ -3,13 +3,34 @@ const assert=require('node:assert/strict')
 ;(async()=>{
  const software=process.argv.includes('--software')
  const artOnly=process.argv.includes('--art-only'),inhabitedOnly=process.argv.includes('--inhabited-only')
- if(software&&!artOnly&&!inhabitedOnly)throw Error('--software is only valid with --art-only or --inhabited-only; use hardware for timing checks')
+ const timerCheck=process.argv.includes('--timer-check')
+ if(software&&!artOnly&&!inhabitedOnly&&!timerCheck)throw Error('--software is only valid with focused correctness checks; use hardware for timing checks')
  if(artOnly&&inhabitedOnly)throw Error('choose one focused check')
  const browser=await chromium.launch({executablePath:process.env.CHROME,headless:!process.env.HEADED,args:['--enable-gpu','--ignore-gpu-blocklist','--use-angle=gl','--ozone-platform=wayland',...(software?['--enable-unsafe-swiftshader']:[]),...(process.argv.includes('--uncapped')?['--disable-frame-rate-limit','--disable-gpu-vsync']:[])]})
  try{
    const page=await browser.newPage({hasTouch:true,viewport:{width:3440,height:1440}})
    page.on('pageerror',console.error)
    page.on('console',m=>{if(m.type()==='error')console.error(m.text())})
+   if(process.argv.includes('--mock-gpu-timer')||process.argv.includes('--mock-slow-gpu-timer'))await page.addInitScript(({slow})=>{
+     const proto=WebGL2RenderingContext.prototype
+     const extension={TIME_ELAPSED_EXT:0x88bf,GPU_DISJOINT_EXT:0x8fbb}
+     const getExtension=proto.getExtension
+     proto.getExtension=function(name){return name==='EXT_disjoint_timer_query_webgl2'?extension:getExtension.call(this,name)}
+     proto.createQuery=()=>({})
+     proto.beginQuery=()=>{}
+     proto.endQuery=()=>{}
+     proto.deleteQuery=()=>{}
+     const getParameter=proto.getParameter
+     proto.getParameter=function(name){return name===extension.GPU_DISJOINT_EXT?false:getParameter.call(this,name)}
+     proto.getQueryParameter=function(query,name){return name===this.QUERY_RESULT_AVAILABLE?true:slow?150000000:2000000}
+   },{slow:process.argv.includes('--mock-slow-gpu-timer')})
+   if(process.argv.includes('--no-gpu-timer')){
+     await page.route('**/viewer.js',async route=>{
+       const response=await route.fetch()
+       const body=(await response.text()).replace("const gpuTimer=gl.getExtension('EXT_disjoint_timer_query_webgl2')","const gpuTimer=null")
+       await route.fulfill({response,body})
+     })
+   }
    if(process.argv.includes('--cut-sail')||process.argv.includes('--freeze')){
      await page.route('**/plate.frag',async route=>{
        const response=await route.fetch()
@@ -28,6 +49,23 @@ const assert=require('node:assert/strict')
    console.log(model)
    assert.equal(model[0],'blood')
    assert.match(model[1],software?/SwiftShader|llvmpipe/i:/NVIDIA|AMD|Intel/)
+   if(timerCheck){
+     await page.keyboard.press('s')
+     await page.waitForTimeout(1000)
+     const metrics=await page.locator('#metrics').textContent()
+     assert.match(metrics,/GPU (draw [\d.]+ ms async|timer unavailable)/)
+     assert.doesNotMatch(metrics,/Draw \+ sync/)
+     if(process.argv.includes('--no-gpu-timer'))assert.match(metrics,/GPU timer unavailable/)
+     if(process.argv.includes('--mock-gpu-timer'))assert.match(metrics,/GPU draw 2\.00 ms async/)
+     if(process.argv.includes('--mock-slow-gpu-timer')){
+       assert.match(metrics,/GPU draw 150\.00 ms async/)
+       await page.locator('#run').click()
+       await page.waitForFunction(()=>probe.load===0)
+       assert.match(await page.locator('#note').textContent(),/Stopped after GPU draw >100 ms/)
+     }
+     console.log(JSON.stringify({metrics:metrics.split('\n').slice(0,3),fallback:metrics.includes('timer unavailable')}))
+     return
+   }
    if(process.argv.includes('--preview')){
      await page.locator('#status').evaluate(s=>s.hidden=true)
      await page.screenshot({path:'/tmp/phase-giga.png'})
