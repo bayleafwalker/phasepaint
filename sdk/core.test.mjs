@@ -30,24 +30,41 @@ test('independent instances, caller storage and exact event edges',async()=>{
 })
 test('conservative spatial and temporal wakeups',async()=>{
   const scene=await open(input,{life}),r=await scene.createRenderer()
+  assert.equal(r.nextChange({hidden:['turn','swell']}),288n)
+  assert.equal(r.nextChange({hidden:['turn','swell']},false),null)
   const sky={viewport:{x:0,y:0,width:16,height:6}}
   assert.equal(r.nextChange(sky,false),null)
   const pier={viewport:{x:58,y:26,width:6,height:5}}
   assert.equal(r.nextChange(pier,false),null)
-  assert.equal(r.nextChange({viewport:{...pier.viewport,x:57}},false),120n)
+  const pole={viewport:{...pier.viewport,x:57}}
+  const spot={viewport:{x:24,y:30,width:1,height:1}}
+  assert.equal(r.nextChange(pole,false),null)
+  assert.equal(r.nextChange(spot,false),48n)
+  assert.equal(r.nextChange(spot),48n)
+  assert.equal(r.nextChange({...spot,hidden:['swell']},false),null)
+  // Reuse the same source rectangle with different sampling lattices.
+  const led={outputWidth:8,outputHeight:4},dot={outputWidth:1,outputHeight:1}
+  assert.equal(r.nextChange(led,false),72n)
+  assert.equal(r.nextChange(dot,false),null)
+  assert.equal(r.nextChange(dot),288n)
+  assert.equal(r.nextChange(led,false),72n)
+  assert.equal(r.nextChange({},false),12n)
   assert(r.nextChange(sky)>0n)
   assert.equal(r.nextChange({phases:{turn:[0,1],swell:[0,1]}}),null)
   assert.equal(r.nextChange({sample:2n**64n-1n}),null)
-  for(const view of [sky,pier,{},{viewport:{x:29,y:30,width:12,height:8}}]){
-    let wake=0n,held
-    for(let sample=0n;sample<1440n;sample++){
+  const counts=new Map([[sky,1],[pier,1],[spot,31],[pole,1],[led,75],[dot,1]])
+  for(const view of [sky,pier,spot,pole,led,dot,{},{viewport:{x:29,y:30,width:12,height:8}}]){
+    let wake=0n,held,draws=0
+    for(let sample=0n;sample<2880n;sample++){
       const request={...view,sample}
       const pixels=r.draw(request)
       if(sample===wake){
+        draws++
         held=pixels.slice()
         wake=r.nextChange(request,false)
       }else assert.deepEqual(pixels,held)
     }
+    if(counts.has(view))assert.equal(draws,counts.get(view))
   }
 })
 test('preflight work bounds and narrow target limits',async()=>{

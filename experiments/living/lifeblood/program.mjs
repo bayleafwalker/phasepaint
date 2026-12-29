@@ -269,6 +269,15 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
       if(inks)for(let i=0;i<layers.length;i++)commands[3*i+2]=inks[i+1]
       return {background:(inks??palette)[0],commands}
     },
+    poseDiffers(layer,pose,{x,y,width,height,w,h}){
+      if(!Number.isInteger(layer)||!layers[layer]||!Number.isInteger(pose)||pose<0||pose>=layers[layer].poses)
+        throw RangeError('Invalid pose')
+      if(!e.program_difference)return true // Older modules wake conservatively.
+      const offsets=addresses[layer+1]+3
+      const prior=pose===0?layers[layer].poses-1:pose-1
+      return !!e.program_difference(base,words,header[offsets+prior],header[offsets+prior+1],
+        header[offsets+pose],header[offsets+pose+1],x,y,width,height,w,h)
+    },
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       retained=false

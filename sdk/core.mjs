@@ -64,7 +64,7 @@ function inspect(p){
     }
     at=words[base+poses]
     maxSpans+=spans;maxPainted+=pixels
-    return {clock,poses,boxes,x0,x1,y0,y1,start:words[base],end:at}
+    return {clock,poses,boxes,x0,x1,y0,y1}
   })
   const cost=Object.freeze({maxSpans,maxSourceWrites:p.width*p.height+maxPainted,
     sourceBytes:p.width*p.height*4,programBytes:words.byteLength})
@@ -76,7 +76,7 @@ function inspect(p){
       edges[slot].add(Number((d*BigInt(words[at+j])+b-1n)/b))
     }
   }
-  return {layers,cost,events:edges,words}
+  return {layers,cost,events:sorted(edges)}
 }
 // Damage in world pixels between two default-clock draws. Both the old
 // and new pose can expose lower layers. Occlusion only enlarges this bound.
@@ -101,37 +101,46 @@ function damage(index,p,a,b){
   }
   return right?{x:left,y:top,width:right-left,height:bottom-top}:null
 }
-function boundaries(p,index,v,includeEvents){
-  const edges=index.events.map(set=>includeEvents?new Set(set):new Set())
-  for(const {clock,poses,x0,x1,y0,y1,start,end} of index.layers){
-    if(clock===null||poses===1||x1<=v.x||x0>=v.x+v.width||y1<=v.y||y0>=v.y+v.height)continue
-    // Look through every pose, including spans currently outside the view.
-    // Rebuild only on viewport changes. Occlusion can make this conservative.
-    const {words}=index
-    let visible=false
-    for(let j=start;j<end;j+=2){
-      const x=words[j]%1720,y=Math.floor(words[j]/1720)
-      if(y>=v.y&&y<v.y+v.height&&x<v.x+v.width&&x+words[j+1]-words[j]>v.x){
-        visible=true;break
-      }
-    }
-    if(!visible)continue
-    for(let i=0;i<poses;i++)edges[clock].add(Math.ceil(i*p.schedule[clock][0]/poses))
-  }
-  return edges
+function sorted(edges){
+  return edges.map(set=>Uint32Array.from(set).sort())
 }
-function deadline(p,edges,clocks,r){
+function boundaries(p,index,v){
+  const edges=p.schedule.map(()=>new Set())
+  for(const [layer,{clock,poses,x0,x1,y0,y1}] of index.layers.entries()){
+    if(clock===null||poses===1||x1<=v.x||x0>=v.x+v.width||y1<=v.y||y0>=v.y+v.height)continue
+    for(let i=0;i<poses;i++){
+      if(p.poseDiffers(layer,i,v))edges[clock].add(Math.ceil(i*p.schedule[clock][0]/poses))
+    }
+  }
+  return sorted(edges)
+}
+// Binary search the next crossing along the shorter signed clock step.
+// A forward step leaves an edge at n behind. A reverse step crosses it.
+function distanceToEdge(edges,n,d,forward){
+  if(!edges.length)return Infinity
+  let lo=0,hi=edges.length
+  while(lo<hi){
+    const mid=(lo+hi)>>>1
+    if(edges[mid]<=n)lo=mid+1
+    else hi=mid
+  }
+  if(forward)return (lo<edges.length?edges[lo]:edges[0]+d)-n
+  return n-(lo?edges[lo-1]:edges[edges.length-1]-d)+1
+}
+function deadline(p,edges,clocks,r,events){
   const t=sample(r.sample)
+  const hidden=visibility(clocks,r)
   let next=MAX+1n
   for(let i=0;i<edges.length;i++){
     const [d,s,o]=p.schedule[i]
     if(!s||Object.hasOwn(r.phases??{},clocks[i]))continue
     const n=Number((t*BigInt(s)+BigInt(o))%BigInt(d))
-    for(const edge of edges[i]){
-      const distance=edge>n?edge-n:edge+d-n
-      const when=t+BigInt(Math.ceil(distance/s))
-      if(when<next)next=when
-    }
+    const forward=s<=d/2
+    let distance=events?distanceToEdge(events[i],n,d,forward):Infinity
+    if(!(hidden&(1n<<BigInt(i))))distance=Math.min(distance,distanceToEdge(edges[i],n,d,forward))
+    if(distance===Infinity)continue
+    const when=t+BigInt(Math.ceil(distance/(forward?s:d-s)))
+    if(when<next)next=when
   }
   return next>MAX?null:next
 }
@@ -235,11 +244,11 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
           const v=checkedView(info,r,canvas,maxPixels)
           if(layers){
             if(!window||window.x!==v.x||window.y!==v.y||window.width!==v.width||
-               window.height!==v.height||window.includeEvents!==includeEvents){
-              edges=boundaries(p,index,v,includeEvents)
-              window={...v,includeEvents}
+               window.height!==v.height||window.w!==v.w||window.h!==v.h){
+              edges=boundaries(p,index,v)
+              window=v
             }
-            return deadline(p,edges,clocks,r)
+            return deadline(p,edges,clocks,r,includeEvents?index.events:null)
           }
           const t=sample(r.sample)
           return t===MAX?null:t+1n

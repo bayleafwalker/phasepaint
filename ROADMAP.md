@@ -1,6 +1,6 @@
 # Phasepaint and Lifeblood · feature roadmap
 
-The [current sequence](NEXT.md#where-the-raindrop-lands) puts the cost of a visible change, first motion and matched-quality playback ahead of extending virtual dimensions. The artistic destination is a fire that burns down over an evening and can be reopened directly at any moment.
+The [delivery sequence](NEXT.md#shared-implementation-priorities) prioritises bounded playback, authoring and independent verification. Existing artworks serve as fixtures for specific capabilities. Keep further artwork development outside this programme.
 
 **Put a living painting on a website as easily as a photograph.** Follow one harbour through the [two-minute ultrawide challenge](ULTRAWIDE.md).
 

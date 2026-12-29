@@ -363,3 +363,63 @@ pub fn program_vertices(runs: [u32], mut vertices: [u32]) -> u32 {
     }
     1
 }
+
+// First destination centre at or after a source edge, clipped to the view.
+priv fn sample_edge(edge:u64, origin:u64, extent:u64, count:u64) -> u64 {
+    if edge<=origin { return 0 }
+    if edge>=origin+extent { return count }
+    (2*(edge-origin)*count+extent-1)/(2*extent)
+}
+
+// An enlarged source row can cover several identical output rows. Comparing
+// its horizontal intervals once is enough. Empty projections return zero.
+priv fn sample_run(data:[u32], at:u64, x:u64, y:u64, w:u64, h:u64, cols:u64, rows:u64) -> u64 {
+    let a=data[at].to_u64()
+    let row=a/WIDTH
+    if sample_edge(row,y,h,rows)==sample_edge(row+1,y,h,rows) { return 0 }
+    let left=sample_edge(a%WIDTH,x,w,cols)
+    let right=sample_edge(data[at+1].to_u64()-row*WIDTH,x,w,cols)
+    if left==right { return 0 }
+    let line=row*4096
+    ((line+left)<<32) | (line+right)
+}
+
+// Compare two validated pose slices without allocating a destination or
+// relying on run segmentation. A nonzero result asks the host to wake.
+@export("program_difference")
+pub fn program_difference(data:[u32], first:u32, stop:u32, second:u32, end:u32, ox:u32, oy:u32, width:u32, height:u32, out_w:u32, out_h:u32) -> u32 {
+    let a=first.to_u64()
+    let b=second.to_u64()
+    let x=ox.to_u64()
+    let y=oy.to_u64()
+    let w=width.to_u64()
+    let h=height.to_u64()
+    let cols=out_w.to_u64()
+    let rows=out_h.to_u64()
+    if first>stop || second>end || stop.to_u64()>data.len() || end.to_u64()>data.len() ||
+        (stop-first)%2!=0 || (end-second)%2!=0 || w==0 || h==0 || x+w>WIDTH || y+h>HEIGHT ||
+        cols==0 || rows==0 || cols>3440 || rows>1440 { return 1 }
+    let left:u64=0
+    let right:u64=0
+    while a<stop.to_u64() || b<end.to_u64() || left!=0 || right!=0 {
+        while left==0 && a<stop.to_u64() {
+            left=sample_run(data,a,x,y,w,h,cols,rows)
+            a=a+2
+        }
+        while right==0 && b<end.to_u64() {
+            right=sample_run(data,b,x,y,w,h,cols,rows)
+            b=b+2
+        }
+        if left==0 || right==0 || (left>>32)!=(right>>32) {
+            if left==right { return 0 }
+            return 1
+        }
+        let l=left & 0xffffffffu64
+        let r=right & 0xffffffffu64
+        left=0
+        right=0
+        if l<r { right=(l<<32)|r }
+        if r<l { left=(r<<32)|l }
+    }
+    0
+}

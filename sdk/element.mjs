@@ -53,12 +53,17 @@ export class PhasePaint extends HTMLElement {
       if(id==='field')playing=false
       renderer=await scene.createRenderer({canvas})
       if(signal.aborted){renderer.close();return}
+      // Drawing may sleep for the whole edition. Settle the elapsed
+      // visible time before any transition that changes its clock.
+      const settle=running=>{
+        const now=performance.now()
+        if(stamp!==null)ms+=now-stamp
+        stamp=running?now:null
+      }
       const render=()=>{
         if(lost||signal.aborted||document.hidden||!this.#visible)return
         try{
-          const now=performance.now()
-          if(stamp!==null)ms+=now-stamp
-          stamp=playing?now:null
+          settle(playing)
           const sample=BigInt(Math.floor(ms*hz/1000))
           if(sample!==last){renderer.draw({sample});last=sample}
           if(!playing)return
@@ -72,7 +77,7 @@ export class PhasePaint extends HTMLElement {
       }
       const sync=session.sync=()=>{
         cancel()
-        stamp=null
+        settle(playing&&!lost&&!document.hidden&&this.#visible&&!signal.aborted)
         button.textContent=playing?'Pause':'Play'
         if(!lost&&!document.hidden&&this.#visible&&!signal.aborted)frame=requestAnimationFrame(render)
       }
@@ -82,6 +87,7 @@ export class PhasePaint extends HTMLElement {
       canvas.addEventListener('webglcontextlost',event=>{
         event.preventDefault()
         cancel()
+        settle(false)
         lost=true
         button.disabled=true
         button.textContent='Restoring graphics…'
@@ -115,8 +121,9 @@ export class PhasePaint extends HTMLElement {
             candidate=await edition.createRenderer({canvas})
             if(signal.aborted)return
             // The layer renderer fills a private buffer before presentation. Failure must keep the original usable.
-            const request={sample:BigInt(Math.floor(ms*hz/1000))}
             if(document.hidden||!this.#visible)throw Error('Painting hidden during upgrade')
+            settle(playing)
+            const request={sample:BigInt(Math.floor(ms*hz/1000))}
             candidate.draw(request)
             renderer.close();scene.close()
             scene=edition;renderer=candidate

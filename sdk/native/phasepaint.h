@@ -63,6 +63,10 @@ pp_result pp_patch_filtered(pp_renderer *, const pp_request *, uint32_t *cells, 
 pp_result pp_next_change(const pp_scene *, const pp_request *, uint64_t *delta);
 /* Skip event boundaries when the host only needs the selected picture. */
 pp_result pp_next_visual_change(const pp_scene *, const pp_request *, uint64_t *delta);
+/* Use the visibility rules of pp_render_filtered. include_events must be
+   zero or one. Hidden ink does not hide events on the same clock. */
+pp_result pp_next_filtered(const pp_renderer *, const pp_request *, uint64_t *delta,
+                           uint64_t hidden, int include_events);
 /* Evaluate ordered layer poses and event membership without drawing.
    Only sample and the optional phase prefix are read from the request.
    Omitted clocks and {0,0} follow the sample clock. Other fractions are

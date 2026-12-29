@@ -233,48 +233,36 @@ static void edge(const uint32_t *clock, uint64_t time, uint64_t b, uint64_t den,
     if (dt<=UINT64_MAX-time && (!*best || dt<*best)) *best=dt;
 }
 
-// Exact intersection against the source rectangle. Occlusion and skipped
-// samples when downscaling may still make an intersecting pose invisible.
-static int intersects(const pp_scene *s, uint32_t i, pp_rect64 v) {
-    bounds box=s->extents[i];
-    uint32_t right=v.x+v.width, bottom=v.y+v.height;
-    if (!box.right || box.left>=right || box.top>=bottom ||
-        box.right<=v.x || box.bottom<=v.y) return 0;
-    if (box.left>=v.x && box.right<=right && box.top>=v.y && box.bottom<=bottom)
-        return 1;
-    const uint32_t *d=s->data, *layer=d+s->index[i];
-    uint32_t first=v.y*PITCH+v.x, last=(bottom-1)*PITCH+right;
-    for (uint32_t p=0; p<layer[2]; ++p) {
-        uint32_t a=layer[3+p], b=layer[4+p];
-        // Spans in each pose are ordered and disjoint. Seek to the first
-        // run whose exclusive end exceeds the first pixel of the viewport.
-        uint32_t lo=a, hi=b;
-        while (lo<hi) {
-            uint32_t mid=lo+2*((hi-lo)/4);
-            if (d[mid+1]<=first) lo=mid+2;
-            else hi=mid;
-        }
-        for (uint32_t j=lo; j<b && d[j]<last; j+=2) {
-            uint32_t x=d[j]%PITCH;
-            if (x<right && x+(d[j+1]-d[j])>v.x) return 1;
-        }
-    }
-    return 0;
-}
-
 static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *delta,
-                             int include_events) {
+                             int include_events, uint64_t hidden) {
     if (!valid(s,q) || !delta) return PP_INVALID;
     *delta=0;
     if (q->phase_count) return PP_OK;
     const uint32_t *d=s->data;
     for (uint32_t i=0; i<d[5]; ++i) {
         const uint32_t *layer=d+s->index[i];
-        if (layer[2]==1 || !intersects(s,i,q->world)) continue;
+        bounds box=s->extents[i];
+        pp_rect64 v=q->world;
+        if (layer[2]==1 || (hidden & (UINT64_C(1)<<layer[1])) || !box.right || box.left>=v.x+v.width || box.top>=v.y+v.height ||
+            box.right<=v.x || box.bottom<=v.y) continue;
         const uint32_t *clock=d+8+3*layer[1];
         uint64_t now=((q->sample%clock[0])*clock[1]+clock[2])%clock[0];
         uint64_t pose=now*layer[2]/clock[0];
-        edge(clock,q->sample,pose+(clock[1]<=clock[0]/2),layer[2],delta);
+        if (!clock[1]) continue;
+        int forward=clock[1]<=clock[0]/2;
+        uint32_t count=layer[2], boundary=(pose+forward)%count;
+        // Walk from the active pose towards the first projected change.
+        // Each run participates in at most two comparisons per query.
+        for (uint32_t j=0;j<count;j++) {
+            uint32_t prev=boundary?boundary-1:count-1;
+            if (program_difference(d,s->words,layer[3+prev],layer[4+prev],
+                layer[3+boundary],layer[4+boundary],v.x,v.y,v.width,v.height,
+                q->output_width,q->output_height)) {
+                edge(clock,q->sample,boundary,count,delta);
+                break;
+            }
+            boundary=forward?(boundary+1)%count:prev;
+        }
     }
     if (!include_events) return PP_OK;
     for (uint32_t i=0; i<d[6]; ++i) {
@@ -285,12 +273,18 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
     return PP_OK;
 }
 
+pp_result pp_next_filtered(const pp_renderer *r,const pp_request *q,uint64_t *delta,
+                           uint64_t hidden,int include_events) {
+    if (!r || !valid_mask(r,hidden) || (include_events!=0 && include_events!=1)) return PP_INVALID;
+    return next_change(r->scene,q,delta,include_events,hidden);
+}
+
 pp_result pp_next_change(const pp_scene *s, const pp_request *q, uint64_t *delta) {
-    return next_change(s,q,delta,1);
+    return next_change(s,q,delta,1,0);
 }
 
 pp_result pp_next_visual_change(const pp_scene *s, const pp_request *q, uint64_t *delta) {
-    return next_change(s,q,delta,0);
+    return next_change(s,q,delta,0,0);
 }
 
 pp_result pp_ink(uint32_t *frame,size_t area,uint32_t width,uint32_t clear,

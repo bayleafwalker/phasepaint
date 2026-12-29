@@ -145,6 +145,43 @@ try{
     console.log(request.join(' '),{mae,max,big})
     assert(max<=1&&mae<0.1)
   }
+  // A sleeping base has no visual edge. Time must still reach a detail
+  // edition, and pausing must account for the interval since the last draw.
+  const sleeper=await browser.newPage({reducedMotion:'no-preference'})
+  await sleeper.route('**/*',route=>{
+    const f=new URL(route.request().url()).pathname
+    if(f==='/element.mjs')return route.fulfill({path:join(root,'element.mjs')})
+    if(f==='/host.mjs')return route.fulfill({contentType:'text/javascript',body:`
+      export async function load(id){
+        return {info:{profile:'layers',width:8,height:8,clocks:[],hz:60},close(){},
+          createRenderer(){return {draw({sample}){window.draws.push([id,Number(sample)])},
+            nextChange(){return null},close(){}}}}
+      }`})
+    return route.fulfill({contentType:'text/html',body:`
+      <script>window.draws=[];window.now=0;performance.now=()=>window.now</script>
+      <script type="module" src="./element.mjs"></script>
+      <phase-paint style="display:block" autoplay src="base" detail-src="detail"></phase-paint>`})
+  })
+  await sleeper.goto(origin)
+  await sleeper.waitForFunction(()=>window.draws.length===1)
+  const draws=await sleeper.evaluate(async()=>{
+    const [toggle,more]=document.querySelectorAll('button')
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve))
+    window.now=2000
+    toggle.click()
+    await frame()
+    window.now=11000
+    toggle.click()
+    await frame()
+    window.now=14000
+    more.click()
+    await frame()
+    await frame()
+    return window.draws
+  })
+  await sleeper.close()
+  assert.deepEqual(draws,[['base',0],['base',120],['detail',300]])
+  console.log('Sleeping base kept visible time through pause and detail replacement')
   assert.deepEqual(errors,[])
 }finally{
   await browser.close()

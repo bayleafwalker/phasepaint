@@ -1,8 +1,15 @@
 # Phasepaint and Lifeblood · the year ahead
 
+## Shared implementation priorities
+
+1. **Portable bounded playback.** [Blood projection](sdk/#sleep-through-an-unchanged-view) now compares pose coverage at the destination, including reverse clocks and hidden motion. Extend resource discovery to report the work of constructing and querying deadlines. Carry conservative deadlines into spatial dependencies, including reflections whose sources are outside the viewport.
+2. **Artist-directed editing.** Let an author carry a correction across a revision in which an object moved. Surface authored correspondences, inferred matches and ambiguous candidates separately. Preserve the prior address and edit history. Use the same coordinates and phase identities in the editor and an exported request.
+3. **Independent conformance.** Expand the independent reader corpus with sampled deadlines, changed clock order, visibility and distant seeks. Retain the unconditional pixel and event comparison as the oracle. Make the same requests usable by external hosts without the studio.
+4. **Compiler and transport.** Continue source-independent temporal decomposition, contact tracking and bounded progressive media. Use licensed clips only where a specific compiler behaviour needs a real input.
+
 ## Where the raindrop lands
 
-Prioritise these before a larger virtual canvas. Keep the two UHD editions as contrasting controls throughout.
+These earlier studies supply regression cases. Use an artwork only when it directly tests new functionality. Defer art refinement and standalone edition work.
 
 1. Reduce redraw work from old and new ink coverage. Compare the [Blood cell path](sdk/tiles/README.md#retained-surfaces) with full frames and rectangles, including destination copies, upload calls and energy. Keep dense drawing available for the hearth. The [display-sized GPU surface](sdk/tiles/README.md#fit-the-gpu-surface-to-the-painting) reduces output writes. Both GPU modes release the hidden fallback bitmap. Measure peak memory through context recovery and thin detail loss at smaller sizes next. The [paired board measurements](sdk/study/POWER.md) cover offscreen drawing and hardware decode. Compare presented frames next, with isolated background load, device power and matched visual quality.
 2. Carry the [moving base and atomic UHD switch](sdk/tiles/PROGRESSIVE.md) onto physical devices. Interrupt at every boundary, then reconnect at a different instant. A late traveller should arrive with the right lamp, shadow and reflection. Measure transfer and motion at five seconds on a cold phone.

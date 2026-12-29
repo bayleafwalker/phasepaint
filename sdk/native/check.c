@@ -267,16 +267,50 @@ int main(void) {
         assert(pp_next_change(s,&q,&delta)==PP_OK);
         assert(delta==(t<288 ? 288-t : t<300 ? 300-t : 1008-t));
     }
-    // Move one pixel left into the pole. Only the 6-pose clock matters.
+    q=(pp_request){0,{0,0,W,H},W,H,NULL,0};
+    assert(pp_set_ground(r[0],&temp)==PP_OK);
+    assert(pp_next_filtered(r[0],&q,&delta,3,0)==PP_OK && !delta);
+    assert(pp_next_filtered(r[0],&q,&delta,3,1)==PP_OK && delta==288);
+    assert(pp_next_filtered(r[0],&q,&delta,4,0)==PP_INVALID);
+    assert(pp_next_filtered(r[0],&q,&delta,0,2)==PP_INVALID);
+    assert(pp_set_ground(r[0],NULL)==PP_OK);
+    assert(pp_next_filtered(r[0],&q,&delta,1,0)==PP_INVALID);
+    q=(pp_request){0,{58,26,6,5},6,5,NULL,0};
+    // The pole is identical across all six poses inside this crop.
     q.sample=0;
     q.world.x=57;
-    assert(pp_next_visual_change(s,&q,&delta)==PP_OK && delta==120);
+    assert(pp_next_visual_change(s,&q,&delta)==PP_OK && !delta);
     q.world=(pp_rect64){24,30,1,1};
-    assert(pp_next_visual_change(s,&q,&delta)==PP_OK && delta==12);
+    assert(pp_next_visual_change(s,&q,&delta)==PP_OK && delta==48);
     q.world.x=34; // one pixel beyond the right edge of that reflection
     assert(pp_next_visual_change(s,&q,&delta)==PP_OK && !delta);
     q.sample=UINT64_MAX;
     assert(pp_next_change(s,&q,&delta)==PP_OK && !delta);
+    // Check every promised sleep against an unconditional render, including
+    // both skipped source samples and a crop with identical projected poses.
+    pp_request views[]={
+        {0,{57,26,6,5},6,5,NULL,0},{0,{24,30,1,1},1,1,NULL,0},
+        {0,{0,0,W,H},1,1,NULL,0},{0,{0,0,W,H},8,4,NULL,0},
+        {0,{0,0,W,H},32,16,NULL,0},{0,{20,25,17,7},31,12,NULL,0}
+    };
+    const unsigned counts[]={1,31,1,75,210};
+    for(size_t i=0;i<sizeof views/sizeof views[0];i++){
+        q=views[i];
+        size_t stride=q.output_width*4, len=stride*q.output_height;
+        pp_target dest={next,len,stride};
+        uint64_t wake=0;
+        unsigned draws=0;
+        for(;q.sample<2880;q.sample++){
+            assert(pp_render(r[1],&q,&dest,NULL)==PP_OK);
+            if(q.sample==wake){
+                draws++;
+                memcpy(frame,next,len);
+                assert(pp_next_visual_change(s,&q,&delta)==PP_OK);
+                wake=delta?q.sample+delta:UINT64_MAX;
+            }else assert(!memcmp(frame,next,len));
+        }
+        if(i<sizeof counts/sizeof counts[0])assert(draws==counts[i]);
+    }
     check_incremental(r[0],r[1]);
     for (unsigned i=0;i<16;i++) pp_destroy_renderer(r[i]);
     pp_close(s);

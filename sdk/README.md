@@ -80,3 +80,61 @@ The last check needs Playwright, Chromium and the two native builds. It interrup
 - [An independent Python decoder](independent/) reads raw LFB1. Run `node sdk/cross-reader.mjs` to check Blood output and event membership over 384 requests.
 
 For layered content, `renderer.damage(previousSample, nextSample)` returns a conservative rectangle in source pixels or null if no pixel can change. It includes both disappearing and appearing spans. Use it only between default-clock draws on the same retained surface. After changing phases, palette, destination or viewport, redraw the whole view. It excludes event changes.
+
+## Sleep through an unchanged view
+
+For layered scenes, call `nextChange(request,false)` after drawing. A null
+answer lets the host sleep until an input changes. Include events by
+omitting the second argument. Recompute after changing the camera, output
+size, external phases, ground, ink or visibility. A hidden clock can still
+carry an event. The web element keeps time even when its current edition
+has no visual deadline. Loading a more detailed edition uses elapsed
+visible playing time, excluding pauses.
+
+The shared Blood routine compares adjacent poses in the destination
+sampling grid. For source width S, output width D and a clipped edge e
+relative to the viewport, the first affected column is
+floor((2eD + S − 1) / (2S)). Apply the same rule vertically. Skip empty
+intervals. Consume matching prefixes in order, even when adjacent ink
+is split into different runs. Source rows that expand to several
+destination rows need only one comparison. No pixel buffer is allocated.
+
+The native query walks toward the nearest edge on each clock. At worst
+it examines each moving run twice, using constant additional space.
+JavaScript caches sorted edge positions per output grid, with at most
+one visual edge per pose and two event edges per event before deduplication.
+It binary searches the cached arrays. Earlier Wasm builds without the
+comparison export conservatively wake at pose edges. The updated module
+occupies 28,983 bytes. Occlusion by another layer, equal colours and
+skipped intermediate poses may still cause early wakeups.
+
+### Conformance
+
+The North Mole joint cycle spans 2,880 samples. The counts include the
+initial frame and omit event-only wakes. Both native encodings and the
+browser binding check held pixels against unconditional draws.
+
+| View | Scheduled draws | First visual change |
+| --- | ---: | ---: |
+| 6 × 5 at (57, 26) | 1 | None |
+| 1 × 1 at (24, 30) | 31 | 48 |
+| Whole source to 1 × 1 | 1 | None |
+| Whole source to 8 × 4 | 75 | 72 |
+| Whole source to 32 × 16 | 210 | 12 |
+
+The 1 × 1 whole-source view still wakes for the event at 288 when
+requested. The schedule counts describe rendering opportunities, with
+no implication for device energy. Run the tests from the project root.
+
+~~~sh
+node --test sdk/core.test.mjs sdk/wake.test.mjs
+sh sdk/native/check.sh
+node sdk/conformance.mjs
+~~~
+
+The synthetic coverage check compares 37 poses at 144 different output
+grids to full draws. Separate fixtures exercise 4,096 poses, reverse
+steps, skipped slots, stopped clocks and the unsigned 64-bit time limit.
+The browser test replaces an indefinitely sleeping base after two seconds
+playing, nine paused and three more playing. At 60 Hz the new edition
+must start at sample 300.
