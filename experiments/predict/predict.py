@@ -35,10 +35,10 @@ def simulate(count, seed, steps=32):
 
 
 class Predictor(nn.Module):
-    def __init__(self, linked):
+    def __init__(self, linked, width=24):
         super().__init__()
         self.linked = linked
-        self.net = nn.Sequential(nn.Linear(9, 24), nn.SiLU(), nn.Linear(24, 2))
+        self.net = nn.Sequential(nn.Linear(9, width), nn.SiLU(), nn.Linear(width, 2))
 
     def features(self, previous, current):
         velocity = current - previous
@@ -69,9 +69,9 @@ def fit_linear(frames):
     return model.eval()
 
 
-def train(frames, linked):
+def train(frames, linked, width=24):
     torch.manual_seed(42)
-    model = Predictor(linked)
+    model = Predictor(linked, width)
     optimizer = torch.optim.Adam(model.parameters(), lr=0.01)
     samples = frames.unfold(1, 3, 1).reshape(-1, 7, 2, 3)
     for _ in range(800):
@@ -115,31 +115,49 @@ def evaluate(step, frames):
     return rows
 
 
+def require_better(candidate, baseline, message):
+    if not torch.all(candidate < baseline):
+        raise AssertionError(message)
+
+
 if __name__ == "__main__":
     training = simulate(512, seed=1)
+    compact_model = train(training, True, width=6)
+    compact_independent_model = train(training, False, width=6)
+    graph_model = train(training, True)
     methods = [
         ("hold", lambda a, b: b),
         ("velocity", lambda a, b: 2 * b - a),
         ("independent", train(training, False)),
         ("linear graph", fit_linear(training)),
-        ("graph", train(training, True)),
+        ("compact independent", compact_independent_model),
+        ("compact graph", compact_model),
+        ("graph", graph_model),
     ]
     # Keep training and evaluation trajectories disjoint. Repeating the test on
     # fresh seeds makes the reported graph gain less sensitive to one cohort.
     held_out = [simulate(128, seed=seed)[:, 8:] for seed in (2, 3, 4, 5)]
     results = {name: [evaluate(step, test) for test in held_out]
                for name, step in methods}
-    graph = torch.tensor([[rows[i][0] for rows in results["graph"]]
-                          for i in range(len(HORIZONS))]).mean(dim=1)
+    graph_errors = torch.tensor([[rows[i][0] for rows in results["graph"]]
+                                 for i in range(len(HORIZONS))]).mean(dim=1)
+    compact_errors = torch.tensor([[rows[i][0] for rows in results["compact graph"]]
+                                   for i in range(len(HORIZONS))]).mean(dim=1)
     linear = torch.tensor([[rows[i][0] for rows in results["linear graph"]]
                            for i in range(len(HORIZONS))]).mean(dim=1)
     hold_last_12 = torch.tensor([rows[-1][0] for rows in results["hold"]]).mean()
     velocity_12 = torch.tensor([rows[-1][0] for rows in results["velocity"]]).mean()
     independent_12 = torch.tensor([rows[-1][0] for rows in results["independent"]]).mean()
-    if not torch.all(graph < linear):
-        raise AssertionError("graph model must beat the linear graph on held-out cohorts")
+    compact_independent_12 = torch.tensor(
+        [rows[-1][0] for rows in results["compact independent"]]).mean()
+    require_better(graph_errors, linear,
+                   "graph model must beat the linear graph on held-out cohorts")
+    require_better(compact_errors, linear,
+                   "compact graph must beat the linear graph on held-out cohorts")
     if not (velocity_12 > hold_last_12 and independent_12 > hold_last_12):
         raise AssertionError("12-step negative controls unexpectedly beat hold-last")
+    if not (compact_independent_12 > hold_last_12):
+        raise AssertionError("compact graphless control unexpectedly beat hold-last")
     print("method         step   mean_px (sd)       image_mae (sd)")
     for name, step in methods:
         cohorts = results[name]
@@ -149,3 +167,6 @@ if __name__ == "__main__":
             print(f"{name:14} {horizon:4d}   "
                   f"{distances.mean():.4f} ({distances.std(unbiased=False):.4f})   "
                   f"{image_maes.mean():.6f} ({image_maes.std(unbiased=False):.6f})")
+    for name, model in (("compact graph", compact_model), ("graph", graph_model)):
+        parameters = sum(parameter.numel() for parameter in model.parameters())
+        print(f"{name}: {parameters} float32 parameters, {parameters * 4} parameter bytes")

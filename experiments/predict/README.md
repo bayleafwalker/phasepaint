@@ -15,12 +15,14 @@ python -B predict.py
 ```
 
 The predictor receives two exact sets of landmark offsets from rest.
-A shared 290-parameter network estimates the correction to constant velocity
-at each node. It sees position, velocity, a head flag, relative displacement
+A shared network estimates the correction to constant velocity at each node.
+It sees position, velocity, a head flag, relative displacement
 of the parent and the summed relative displacements of the children.
 The independent control trains with both neighbor inputs zeroed, using the
 same initialization and minibatches. A 20-parameter linear control fits
-the same graph features by least squares.
+the same graph features by least squares. The width-6 compact graph has 74
+parameters, compared with 290 for the width-24 graph; both are trained from
+scratch on the generated trajectories below.
 
 Training uses all adjacent triples from 512 trajectories (seed 1). Each method
 feeds back its own predictions without correction during evaluation.
@@ -40,6 +42,8 @@ and dynamics distribution, not evidence of cross-rig generalization.
 | Constant velocity | 0.5114 (0.0084) / 0.005893 (0.000091) | 3.9699 (0.0163) / 0.030173 (0.000438) | 10.5332 (0.1190) / 0.063858 (0.001106) |
 | Independent network | 0.3897 (0.0085) / 0.004659 (0.000099) | 2.3189 (0.0105) / 0.024411 (0.000201) | 4.0097 (0.0362) / 0.045245 (0.000715) |
 | Linear graph | 0.0407 (0.0003) / 0.001205 (0.000015) | 0.2609 (0.0054) / 0.008515 (0.000155) | 2.4763 (0.0579) / 0.039122 (0.000804) |
+| Compact independent (width 6) | 0.3880 (0.0074) / 0.004652 (0.000088) | 2.3300 (0.0105) / 0.024693 (0.000227) | 4.1364 (0.0415) / 0.046559 (0.000670) |
+| Compact graph (width 6) | 0.0307 (0.0005) / 0.000821 (0.000026) | 0.2041 (0.0078) / 0.006275 (0.000213) | 2.0713 (0.0336) / 0.035708 (0.000383) |
 | Graph network | 0.0299 (0.0004) / 0.000768 (0.000027) | 0.1947 (0.0078) / 0.005891 (0.000239) | 1.9442 (0.0575) / 0.033591 (0.000633) |
 
 Across all four held-out cohorts, the graph network improves on the linear
@@ -50,6 +54,16 @@ Background pixels dilute image error. The independent network falls behind
 holding still on landmark error at that horizon, and constant velocity is much
 worse than holding still there. These are useful negative controls against
 assuming either learned motion or extrapolation always helps.
+
+The compact graph also beats the linear graph at all three horizons while
+using 74 float32 parameters (296 parameter bytes), 74.5% fewer than the 290
+parameters (1,160 bytes) of the width-24 graph. Its mean landmark error is
+about 3% higher at step 1 and 6.5% higher at step 12. At the same compact
+width, removing graph features raises 12-step error to 4.1364 pixels, worse
+than holding the last frame at 3.6882. The script asserts the
+compact-versus-linear result and retains the deliberately weak hold-last,
+velocity and independent-network controls. Parameter bytes exclude runtime
+and container overhead; inference speed is not measured here.
 
 This is a favorable synthetic test. The supplied connections match the
 simulator and all trajectories share the same rig and dynamics. Only the

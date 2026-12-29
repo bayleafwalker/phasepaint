@@ -3,10 +3,23 @@ from unittest.mock import patch
 
 import torch
 
-from predict import HORIZONS, Predictor, evaluate, simulate
+from predict import HORIZONS, Predictor, evaluate, require_better, simulate
 
 
 class MotionTest(unittest.TestCase):
+    def test_compact_graph_budget(self):
+        model = Predictor(True, width=6)
+        self.assertEqual(sum(p.numel() for p in model.parameters()), 74)
+        points = torch.zeros(3, 7, 2)
+        self.assertEqual(model(points, points).shape, points.shape)
+        self.assertTrue(model(points, points).isfinite().all())
+
+    def test_compact_gate_rejects_bad_holdout_scores(self):
+        with self.assertRaisesRegex(AssertionError, "compact graph must beat"):
+            require_better(torch.tensor([0.03, 0.27, 2.0]),
+                           torch.tensor([0.04, 0.26, 2.5]),
+                           "compact graph must beat the linear graph on held-out cohorts")
+
     def test_constant_speed(self):
         path = torch.arange(max(HORIZONS) + 2).float()
         frames = path.view(1, -1, 1, 1).expand(1, -1, 7, 2)
