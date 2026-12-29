@@ -16,6 +16,8 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [Play the phase studies](https://bayleafwalker.github.io/phasepaint/experiments/directions/) · [Measurements and reproduction](experiments/directions/)
 
+[Generate weather, depth and motion maps](studio/maps/) · [Explore independent colour and motion](studio/maps/DIMENSIONS.md)
+
 ## Try it
 
 [Plant a light in The Orchard of Tides](https://bayleafwalker.github.io/phasepaint/experiments/tidebook/) · [How the orchard remembers](experiments/tidebook/)

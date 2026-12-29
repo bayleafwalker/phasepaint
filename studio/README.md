@@ -2,6 +2,8 @@
 
 Extract editable masks and inspect **compiled Blood frames** alongside the [full native review](../assurance/Review.md). This is a demo-specific experiment. Nothing here is loaded by the player. Run from the repository root with Python 3.12. The commands leave outputs under the ignored `studio/out/` directory.
 
+[Compile editable weather, depth and motion maps](maps/)
+
 ## Start with the painting
 
 ```sh

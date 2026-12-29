@@ -12,11 +12,21 @@ Planning baseline, 29 December 2026. The four quarters below are proposed work i
 
 ## How we pursue a direction
 
+Aim to make each implementation complete enough to keep. Include the authoring path, failure handling, verification, reproducible examples and limits in the same change. A future revision should be free to improve the result without having to finish the original work.
+
 Keep working on a direction while it looks productive and serves the artistic or engineering goals. Use each result to choose the next experiment. When progress stalls, revisit the assumptions, try a different approach or change the painting used to test it. If the work no longer looks productive or aligned with the goals, explain why and leave enough evidence to pick it up again.
 
 For example, a motion graph might keep fruit attached to a branch but still let its reflection drift. Keep the attachment result, trace where the reflected pose diverges and try deriving both from one transform. A failed comparison tells us where that implementation needs work.
 
 For a new runtime operation, explore how the same effect could live in the compiler, player or host. Compare the trade-offs for the painting at hand and revisit them as other uses emerge. Keep the playback contract strict throughout exploration. Both readers must handle malformed data safely and agree with the reference on supported inputs.
+
+## Give the artist independent controls
+
+The [map compiler](studio/maps/) now converts editable depth, wind, weather, phase and coverage planes into portable ink spans. Use that workflow in the third painting. Start with a moving foreground and a lit window behind it. Freeze the motion, change the weather, then keep the weather steady and scrub the highlights. A change to the window should reach its reflection without moving the sill.
+
+- [Depth and viewpoint](studio/maps/DEPTH.md) describes how to move the camera, supply the paint it reveals and use geometry for objects that turn far enough to expose new faces.
+- [Colour and light](studio/maps/COLOUR.md) describes how to preserve high-precision source colours and derive portable output palettes with a dependable SDR fallback.
+- [Independent dimensions](studio/maps/DIMENSIONS.md) describes how to represent motion, daylight, colour cycles and weather with small interacting tables. Train models to suggest editable relationships and inspect corrections at crossings and in the full composition.
 
 ## Where the evidence ends
 
@@ -87,7 +97,7 @@ These comparisons are starting points. Record surprising results and useful part
 - **Long-form media.** Start with a locked composition, recurring movement and a few independent light changes. Compare a phase program with a short loop and a conventional video at matched viewing quality. Report the duration where total storage breaks even, random-seek cost and the time an artist spends removing errors. Keep audio on a separate host timeline.
 - **Assurance.** Model the prepare, switch, abort and journal state transitions before extending persistence. Explore interleavings with cancellation, concurrent delivery and restart. Replay counterexamples in the real hosts. Keep model invariants, exhaustive finite checks and observed runtime traces separate in the report.
 
-## First implementation queue
+## Implementation queue
 
 1. **Write the oracle cases first.** Extend [phase tests](experiments/living/phase-render.test.mjs) with clock permutations, exact boundary neighbours and invalid ratios. Save expected pixels and events before changing Blood. Force a one-step error and verify the first divergence is reported.
 2. **Add the second evaluation route.** Work in [native Blood](blood-native/life/) and the [Wasm ABI](experiments/living/lifeblood/abi.blood). Exercise a frozen tide with changing daylight and a freely scrubbed tide with frozen daylight. Confirm that converting a sample to phases requires no allocation per pixel.
