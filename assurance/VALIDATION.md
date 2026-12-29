@@ -3,12 +3,25 @@
 [Roadmap](../ROADMAP.md) · [Rebuild the workshop](../studio/WORKSHOP.md)
 
 [Repeat the connected checks](../EVOLUTION.md#repeat-the-connected-checks)
-or inspect the [machine results](evolution-results.json). The four
-waterfall inputs are Sunlight, Islands with daylight margins and Islands
-with individual repair, then Drift with duration repair. The comparison uses the two
+or inspect the [machine results](evolution-results.json). The 39 stages cover 292 Node tests, 69 Python tests, 74 native
+loader and CLI controls, the editors and the viewport on software and
+hardware. Five waterfall inputs cover Sunlight, Islands with daylight
+margins, Islands with individual repair, Drift with duration repair
+and Bridge with fitted shared paths. The comparison uses the two
 Islands editions and checks that Sunlight is rejected as incompatible.
 The separate [duration study](river/#how-long-does-a-bright-edge-last)
 measures how often the contrast increases survive during playback.
+
+Bridge opened with 127,529 painting bytes and 178,933 total response
+body bytes in the local browser. See the [layout comparison](../blood-native/transport/COSTS.md)
+for later seeks. The [path audit](../experiments/signals/falls_share.md)
+covers the waterfall and a generated crossing. A second independent
+camera shot is still needed.
+
+Separate checks after the integrated run covered the [meter sample](../studio/light/MEASUREMENT.md)
+and a fresh [workshop](../studio/WORKSHOP.md) build. The workshop compared
+588 sparse stage frames and 300 baked camera views and recovered the
+saved shot. No optical measurements or artist preference scores were collected.
 
 ## What the measurements support
 

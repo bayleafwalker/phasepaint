@@ -5,7 +5,7 @@
 These twelve features describe what we want people to be able to do. The examples give us something concrete to build and use. The best implementation may combine features, follow a different route or grow beyond the examples. The [delivery sequence](NEXT.md#delivery-sequence) can move with the work.
 
 The [waterfall compiler](experiments/signals/falls_edges.md) now offers
-per-edge repair. Follow the [playback evidence](assurance/river/#how-long-does-a-bright-edge-last)
+per-edge repair and [shared motion paths](experiments/signals/falls_share.md). Follow the [playback evidence](assurance/river/#how-long-does-a-bright-edge-last)
 when adjusting it. Preserve sharp spray while reducing persistent outlines.
 
 ## Where to work today
@@ -17,12 +17,12 @@ The tools below cover different parts of a painting. Keep the editable sources a
 | Feature | Working route | Where the evidence ends |
 | --- | --- | --- |
 | 1 · Inspect | [Trace a delivered pack](experiments/living/) by rebuilding its source and comparing native pixels and events. | [Inspect hidden coverage](studio/reveal/) from the compiled pack alone. Layer names still require source. |
-| 2 · Maps | [Compare depth proposals](studio/maps/) around edges and retain protected corrections. | Artists still resolve ambiguous occlusions. |
+| 2 · Maps | [Compare depth proposals](studio/maps/) around edges and [paint several maps together](studio/maps/#carry-a-surface-across-an-edge). | Artists still resolve ambiguous occlusions. |
 | 3 · Phases | [Map named signals](experiments/living/performance.mjs) across paintings and [stream exact inputs](blood-native/life/) into Blood. | Free clocks in adapted takes use 60 Hz fills between source samples. |
 | 4 · Attachment | [Reconcile rigs by ID](experiments/living/rig/) and [repair missing pins](experiments/predict/) in parent coordinates. | Four [transfer repairs](experiments/predict/#transfer-beyond-the-willow) reproduced their edited sources, with up to 1 px RMS error against hidden original pins. |
-| 5 · Weather | [Export Map room geometry](studio/maps/) and named material responses to the light desk. | Linked light and exposure use a planar pool. A pack carries a selected weather geometry. |
-| 6 · Depth | [Direct the camera](studio/spatial/) in a self-contained Blood viewer. | Finite viewpoints and cropped zoom. |
-| 7 · Light | [Grade mapped materials](studio/light/) and export SDR, P3 and PQ. | All 44 [test rasters](studio/light/MEASUREMENT.md) passed independent checks. Instrument readings remain open. |
+| 5 · Weather | [Export Map room geometry](studio/maps/) and named material responses to the light desk. | A painted waterline directs local reflection height. A pack carries a selected weather geometry. |
+| 6 · Depth | [Direct the camera](studio/spatial/) in a self-contained Blood viewer. | Finite viewpoints and cropped zoom. [Sparse backing](studio/spatial/#rehearse-a-turn) is available during rehearsal. |
+| 7 · Light | [Grade mapped materials](studio/light/) and export SDR, P3 and PQ. | All 44 [test rasters](studio/light/MEASUREMENT.md) passed independent checks. [Pick a pigment](studio/light/MEASUREMENT.md#measure-an-ink-from-the-painting) to make three more. Instrument readings remain open. |
 | 8 · Performance | [Reuse a TreeTuber recording](experiments/living/) with different scene clocks, then save native inputs. | The [event journal](experiments/living/journal.mjs) serializes browser writers. Timing and names stay with the JSON take. |
 | 9 · Footage | [Compile currents](experiments/signals/FALLS.md), [brush individual poses](experiments/signals/CURRENT-BRUSH.md), [hold a current](studio/current/) and [check all daylight joins](assurance/river/). | One fixed camera, including enclosed and disconnected regions. [Stroke checks](experiments/signals/CURRENT-BRUSH.md) cover local contrast separately. |
 | 10 · Repair | [Seek a change witness](experiments/applications/change/) and step through departing and arriving owners. | Peak links cover four paintings at 144 Hz. [Checkpoint recovery](experiments/living/edit.mjs) retains sparse undo and redo. |
@@ -31,7 +31,7 @@ The tools below cover different parts of a painting. Keep the editable sources a
 
 ### Follow one edit through delivery
 
-On [the project page](https://kotona.app/projects/phasepaint/#river-hours), switch between five currents and one. For a local revision, [paint a timing correction](experiments/signals/CURRENT-BRUSH.md) and check the untouched pixels against native Blood. Recheck the joins under light changes. A [revision patch](blood-native/transport/REVISIONS.md) saves transfer for returning readers with the matching base. Keep full packs available for new readers. Measure a [short video loop](experiments/river-cost/) too when viewers only need a fixed cut.
+On [the project page](https://kotona.app/projects/phasepaint/#river-hours), switch between five currents and one or open [Current brush](https://kotona.app/paintings/current-brush/). For a local revision, [paint a timing correction](experiments/signals/CURRENT-BRUSH.md) and check the untouched pixels against native Blood. Recheck the joins under light changes. A [revision patch](blood-native/transport/REVISIONS.md) saves transfer for returning readers with the matching base. Keep full packs available for new readers. [Compare the opening and subsequent seeks](blood-native/transport/COSTS.md) before choosing a delivery layout. Measure a [short video loop](experiments/river-cost/) too when viewers only need a fixed cut.
 
 Use [Glasswater](experiments/living/crossing/) for crossing motion and repeat with an independent artist. Track which boundaries a brush stroke invalidates, test the edited pixel neighbourhood as well as the entire join, and compare what an artist sees with the strongest computed witnesses. Preserve archived view links as paintings evolve.
 

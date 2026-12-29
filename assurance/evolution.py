@@ -126,6 +126,11 @@ def main():
             print(result.stdout[-5000:], file=sys.stderr)
             raise
         evidence = result.stdout.strip()
+        if name == "studio/maps/check_editor.cjs":
+            marker = "Map room tilt, history, ZIP and Light desk passed"
+            if marker not in evidence:
+                raise ValueError("Missing Map room completion")
+            evidence = marker
         if evidence.startswith("{") and evidence.endswith("}"):
             try:
                 evidence = json.loads(evidence)
@@ -191,6 +196,7 @@ def main():
         "experiments/applications/game/gate/check.mjs",
         "studio/reveal/check.mjs",
         "studio/reveal/check-editions.mjs",
+        "studio/maps/check_editor.cjs",
         "experiments/applications/game/gate/check-author.mjs",
     ):
         run(script, ["node", script])
@@ -200,7 +206,10 @@ def main():
         run(
             "Software texture", ["node", "assurance/viewport/texture-check.mjs", binary]
         )
+        run("Upload budgets", [python, "assurance/viewport/joins.py", binary])
+        run("Software joins", ["node", "assurance/viewport/texture-check.mjs", binary, "--joins"])
         if args.hardware:
+            run("Hardware joins", ["node", "assurance/viewport/texture-check.mjs", binary, "--joins", "--hardware"])
             run(
                 "Hardware texture",
                 ["node", "assurance/viewport/texture-check.mjs", binary, "--hardware"],

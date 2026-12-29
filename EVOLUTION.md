@@ -10,18 +10,18 @@ The [workshop](studio/WORKSHOP.md) builds the examples from local sources. The w
 
 | Feature | What can be checked now | Direction for the next revision |
 | --- | --- | --- |
-| 1. Inspection | [Glasswater](studio/reveal/) reads hidden layers at a chosen pixel from native and Wasm Blood. Saved views bind to the expanded program. | Project a view through a layer rename, show ambiguous matches and preserve the original view alongside the repaired one. |
-| 2. Source maps | [Six strokes](experiments/signals/FALLS.md) seed four currents including an enclosed strand and two detached streams. [Map room](studio/maps/) keeps painted corrections during regeneration. | Offer a shared correction brush that can move an edge between owners while retaining depth, material and exposure overrides. |
-| 3. Phase and ink | The [take inspector](experiments/living/#see-what-a-performance-covers) compares recorded dwell with exact export counts and renders a missing crossing. | Carry a chosen crossing through a revision and explain when the new clock schedule loses it. |
-| 4. Connected motion | The [pin guide](experiments/predict/#which-pin-should-i-add) asks for one observation where proposals visibly diverge after occlusion. | Compare visible errors, joint accuracy and reversals after successive pins. Measure artist time separately. |
-| 5. Weather | [Moving receivers](studio/maps/) carry exposure and reflected colour into [Light desk](studio/light/). Shelter, locks and the painted pool bound the effect. | Direct a tilted shoreline using a receiver coordinate map. Check that the far bank never receives reflected light and the near bank can occlude it. |
-| 6. Depth | [Archived camera](experiments/applications/collection/) restores 25 views × 12 poses and a 45-second shot. | Carry the reveal mask between views and prefetch the smallest needed strip of backing before a turn. Check disocclusion with a moving foreground. |
-| 7. Light | [Display rasters](studio/light/MEASUREMENT.md) check encoded SDR, P3 and PQ. [Current brush](experiments/signals/CURRENT-BRUSH.md) searches 1,024 grades per changed edge. | Link a selected lighting witness to the corresponding display patch. Collect instrument readings with display mode and ambient light. |
-| 8. Memory | [Gate Watch](experiments/applications/game/gate/) transfers selected visitor choices across editions and flags a change in the meaning of a light. | Give authors a way to describe compatible choices, inspect earlier revisions and rehearse a migration offline. |
-| 9. Footage | [River hours](blood-native/transport/VIEWER.md) seeks independent currents using only needed groups. [Stroke checks](experiments/signals/seam.mjs) locate the largest new contrast. | Combine edit-local recompilation, daylight margins and motion paging. Compare a second cleared shot with camera drift, disappearing surfaces and a foreground crossing. |
-| 10. Repair | [Sparse history](experiments/living/edit.mjs) stores 96 Glasswater strokes in 7,138 bytes of reversible payload. Checkpoints retain undo and redo across recovery. | Give conflicting browser edits separate branches and compare the affected areas before combining. Keep checkpoints portable to native authoring tools. |
-| 11. Navigation | [Blood ring updates](blood-native/viewport/) drive a verified [hardware texture](assurance/viewport/UPLOAD.md) through wrapped camera motion. | Measure when to combine nearby rectangles even if that copies extra pixels. Use the same decisions on a physical presenter and repeat at multiple refresh rates. |
-| 12. Delivery | [Paged starts](blood-native/transport/PAGES.md), [cached upgrades](blood-native/transport/DELIVERY.md) and [artist recovery](experiments/applications/collection/) cover three different needs. | Make the author choose a target and show first view, seek, revision and complete recovery costs from the actual package. |
+| 1. Inspection | [Crossing review](studio/reveal/) carries a pixel view to another edition, flags ambiguous bindings and keeps the earlier crossing accessible. | Follow an object when its screen position changes and show which part of the match came from the author. |
+| 2. Source maps | [Paint surface](studio/maps/#carry-a-surface-across-an-edge) moves selected depth, weather and motion values together while preserving earlier corrections. | Extend a gradient along a curved bank. Carry cutout-local maps through the move and compare the edges in motion. |
+| 3. Phase and ink | The [take inspector](experiments/living/) inserts a missing crossing and restores the original performance after it. The Glasswater revision loses a once reachable pair at all 5,184 scheduled samples. | Show the smallest phase or period adjustments that would restore a lost pairing and list other crossings that change. |
+| 4. Connected motion | Three [pin guide](experiments/predict/#which-pin-should-i-add) rounds removed visible disagreement in the control set. Hidden joints and reversals still diverged. | Ask for a pin that distinguishes plausible hidden paths before a joint reappears. Record time spent by artists separately. |
+| 5. Weather | [Tilting the shoreline](studio/maps/) directs a reflection with a painted waterline and protected banks. | Carry the shoreline along a moving platform. Expose discontinuities when two receiver regions meet. |
+| 6. Depth | [Sparse backing rehearsal](studio/spatial/#rehearse-a-turn) recovered 588 stage frames with 5,523 bytes of additional RGB. | Share a bounded cache with motion pages and handle sudden reversals during a fetch. Compare against fully baked Blood views. |
+| 7. Light | [Selected ink patches](studio/light/MEASUREMENT.md#measure-an-ink-from-the-painting) replay a visible Blood owner and verify three encoded targets. | Compare the patch and surrounding artwork on a measured display. Record ambient light, viewer and output mode. |
+| 8. Memory | [Gate Watch](experiments/applications/game/gate/) rehearses changes to choices and meanings in isolated editions. | Let an author trace a decision through three editions, including two incompatible interpretations of a returning visitor. |
+| 9. Footage | [Fitted shared paths](experiments/signals/falls_share.md) reduced severe connected errors during waterfall replay. More individual sides exceeded the local reference. | Constrain only the moving contact. Recover longer independent motion elsewhere and test a second cleared camera shot. |
+| 10. Repair | [Branch comparison](experiments/living/) reveals conflicting pixels and applies one layer with undo. | Reconcile edits against an explicit common ancestor and retain unresolved marks for a later session. |
+| 11. Navigation | [Blood joins](assurance/viewport/UPLOAD.md) reduced moving upload calls from 282 to 154. Median time through readback rose from 261 to 265 µs. | Include native packet preparation and presentation timing in the decision. Measure held and moving views separately. |
+| 12. Delivery | [Delivery costs](blood-native/transport/COSTS.md) compare real opening, seek, revision and complete copy sizes. | Replay interrupted visits against a finite cache. Charge for refetches and distinguish an earlier full pack from scattered groups. |
 
 ## What the measurements change
 
@@ -39,7 +39,7 @@ The [seven application studies](experiments/applications/) separate repeatable s
 
 The [recorded run](assurance/evolution-results.json) includes binary and
 pack hashes. Its timing values describe this workstation. The checks
-include the original Sunlight painting and three Islands revisions.
+include the original Sunlight painting and four Islands revisions.
 
 Use the [workshop dependencies](studio/WORKSHOP.md), a local Chromium executable,
 Node 24 and Python with Tk. Supply a display or make Xvfb available on PATH.
@@ -96,8 +96,10 @@ bytes. On two schedules excluded from fitting it also cut counts by
 more than half. A local excess remains somewhere in 1,438 of 1,440
 frames. The new pass remains optional.
 
-Check whether neighbouring excesses form a continuous outline.
-Let artists protect a bright crest, inspect
-the neighbours the choice affects and compile a new local repair. Compare
-the resulting recording, independent poses and actual display samples
-separately. A lower peak alone cannot decide which crest to keep.
+The [connected outline audit](experiments/signals/falls_share.md) found
+66 severe joined samples on Drift, 702 after sharing a path and zero
+after fitting the simultaneous contacts. The fitted edition still has
+211 severe individual samples. Its unvaried cycle fell from 5,486,052
+to 238,524 ticks. Keep the original and fitted choices available.
+A useful next edit would let the artist identify a crest that must remain
+bright and isolate the short contact around it.

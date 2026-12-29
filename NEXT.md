@@ -91,10 +91,17 @@ PLAYER="$player" node --test --test-isolation=none \
 python3 blood-native/negative.py "$player"
 ```
 
-## Questions opened by the December workshop
+## Where the December workshop leads
 
-- When a performer misses an exported crossing, offer the exact clock settings for a retake. Compare the edited take against the old one and keep deliberate omissions.
-- Use the [pin guide](experiments/predict/#which-pin-should-i-add) to compare a second and third observation. Track joint accuracy, visible mistakes and lost reversals separately. Include the time an artist spends placing the pin.
-- Extend [Gate Watch](experiments/applications/game/gate/) with an authoring view for edition compatibility. Preview the effect of a renamed light, a changed meaning or a retired choice on a saved visit.
+The [twelve paths](EVOLUTION.md) pair working features with questions
+raised by their results. Carry them forward through connected authoring tasks.
 
-Keep footage and transport in a parallel track. The [duration study](experiments/signals/falls_dwell.md) motivates following connected outlines through time on a second cleared shot. Record whether a correction changes opening cost, revision size or the number of local edits an artist has to redo.
+- **Recover a performance.** Follow the same crossing through a moved object, a changed clock and a retake. Let the artist see where timing changes affect unrelated gestures.
+- **Direct what the viewer cannot see yet.** Use hidden joint alternatives to guide pin placement. Carry surface edits around a moving bank and prefetch the revealed paint together with its motion.
+- **Keep an edition editable.** Bring two revisions back to a common ancestor. Preserve undecided brush marks and explain what a returning visitor would inherit after multiple changes.
+- **Measure the delivered painting.** Combine the selected ink and its surrounding scene in the display record. Account for repeated fetches, upload preparation and presentation when following a real camera route.
+
+Keep footage and transport in parallel. [Shared paths](experiments/signals/falls_share.md)
+helped connected edges after fitting but shortened the cycle. Give the
+artist a way to share only the contact and leave the rest of each current
+free. Track the cost of the resulting edits in the [delivery report](blood-native/transport/COSTS.md).
