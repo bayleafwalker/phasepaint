@@ -88,6 +88,7 @@ for id in moon warning; do
 done
 node --test --test-isolation=none *.test.mjs
 node check.mjs
+node check-author.mjs
 ```
 
 The dusk phase pairs are ordered boat, flight, glint, west and east. A
@@ -109,3 +110,33 @@ The browser check uses Playwright, Chromium in CHROME and a temporary
 offline profile to test concurrent choices, a simulated next-day return,
 aborted writes, damaged saves, program mismatch, tab-only fallback,
 stale reviews, cancellations, selective copy and a changed meaning.
+
+## Rehearse an edition change
+
+Open **Rehearse edition changes** from Gate Watch or visit
+[the author page](http://127.0.0.1:8765/experiments/applications/game/gate/author.html).
+Start with the two lit lamps or open a JSON copy exported with **Save lights**.
+This reads only the copy you choose. It never opens the visitor database.
+All adjustments disappear on reload.
+
+1. Choose the old and new paintings. Toggle switches under the first two
+   pictures to set up a disagreement. Scrub the crossing to compare all
+   three Blood frames and their active events at the same instant.
+2. Enter a new display name. Lamp identity and event stay fixed, so the
+   result should stay identical. Clear **Carry over** to retain the new
+   visit's own position, including an explicit off.
+3. **Try a change of meaning** sets the old east lamp to on at dusk and
+   the new warning to off in Closed waters. The warning remains off.
+   Turn it on in the middle picture to check the reverse case.
+4. **Retire** holds that input dark in both new pictures. The original
+   position comes back when you restore the switch.
+
+Retirement simulates a removed choice on an existing pier. The art still
+contains its unlit sconce. A name edit here changes the label only.
+A new event contract requires a reviewed program and registry entry.
+There is no way to approve a mapping or write a visit from this page.
+
+The rehearsal test covers 2,304 combinations of editions, old and new
+positions, selection and retirement. The offline browser check denies
+storage access, checks damaged copies and packs, and compares all three
+dusk canvases at 35.999 s with native Blood.

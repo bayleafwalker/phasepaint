@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edition rehearsal · Gate Watch</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#ffefda;background:#111426;font:16px/1.5 system-ui;--gold:#ffbe72;--line:#41445f}
+main{width:min(1150px,94%);margin:4vh auto}
+h1,h2{font:normal clamp(1.7rem,5vw,3rem) Georgia,serif;margin:.5rem 0}
+h2{font-size:1.55rem}
+p{margin:.5rem 0;color:#bbcadc}
+a,output,[role=alert]{color:var(--gold)}
+section,header{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+header{justify-content:space-between}
+article{flex:1;min-width:min(100%,260px);overflow-wrap:anywhere}
+canvas{display:block;width:100%;image-rendering:pixelated;outline:1px solid var(--line);margin:.65rem 0}
+select,input[type=text],button,::file-selector-button{color:inherit;background:#1f233d;border:1px solid var(--line);border-radius:.4rem;font:inherit;padding:.45rem .6rem;max-width:100%}
+input{max-width:100%;accent-color:var(--gold)}
+input[type=range]{flex:1;min-width:80px}
+button,select,::file-selector-button{cursor:pointer}
+section{padding:1rem 0;border-top:1px solid var(--line);align-items:baseline}
+label{display:inline-block;margin:.2rem .55rem .2rem 0}
+small{display:block;color:#9ebccb;font:13px monospace}
+output{display:block;font-variant-numeric:tabular-nums}
+</style>
+<main>
+<header><a href="./">← Gate Watch</a><small>Author tools / Edition rehearsal</small></header>
+<h1>What survives the crossing?</h1>
+<p>Try a visit here or open a saved copy. This page never connects to visitor storage. Reload to clear the rehearsal.</p>
+<p role="alert" id="notice">Opening three paintings…</p>
+<div id="desk" hidden>
+<section>
+<label>Old edition <select id="from"></select></label>
+<label>New edition <select id="dest"></select></label>
+<button id="warning">Try a change of meaning</button>
+<label>Open copy <input type="file" id="file" accept=".json"></label>
+</section>
+<section>
+<article><h2>Old visit</h2><canvas width="160" height="96" id="old" aria-label="Old visit"></canvas>
+<label><input type="checkbox" id="old1" checked>West</label><label><input type="checkbox" id="old2" checked>East</label>
+<small id="oldEvents"></small></article>
+<article><h2>New edition before</h2><canvas width="160" height="96" id="before" aria-label="Current choices"></canvas>
+<label><input type="checkbox" id="here1">West</label><label><input type="checkbox" id="here2">East</label>
+<small id="beforeEvents"></small></article>
+<article><h2>After transfer</h2><canvas width="160" height="96" id="after" aria-label="Proposed result"></canvas>
+<output id="result"></output><small id="afterEvents"></small></article>
+</section>
+<section><label for="time">Crossing</label><input type="range" min="0" max="35999" value="3800" id="time"><output id="seconds"></output></section>
+<p>Rename a light without changing its identity. Retire it to see the pier stay dark. A change of meaning keeps the new edition’s own choice.</p>
+<section id="lamps"></section>
+<template id="row"><article><h2></h2>
+<label>New name <input type="text" maxlength="40"></label>
+<div><label><input type="checkbox" class="take" checked>Carry over</label>
+<label><input type="checkbox" class="retire">Retire</label></div>
+<p></p><output></output></article></template>
+</div></main>
+<script type="module" src="author.mjs"></script>
