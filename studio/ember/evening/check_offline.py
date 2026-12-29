@@ -11,7 +11,7 @@ import sys
 import tempfile
 import zlib
 
-from offline import FUEL_BYTES, MIB, edition, inflate, unpack
+from offline import FUEL_BYTES, MIB, edition, inflate, owners, unpack
 
 
 def compare(command, cwd, reject=False):
@@ -76,6 +76,44 @@ def main():
                     prefix+'1,-,101,0,0,0', f'#v1.{crc^1:08x}.2,-,10,20,30,40']:
             compare([*export, bad], work, True)
 
+        # All ten legacy checks above used only the old media. A v2 request
+        # binds to the three-log ownership map, loaded only for those edits.
+        member = (build/'site/owners.gz').read_bytes()
+        raw = owners(member, score)
+        if raw != (build/'owners.bin').read_bytes() or set(raw[8:-4]) != {0, 1, 2, 3}:
+            raise AssertionError('The delivered map must contain all three authored logs')
+        parent = zlib.crc32(raw[:-4])
+        version = f'#v2.{parent:08x}.'
+        edits = [version + '345678,4350,25,90,54,0,100,100,100,100,100,100,100,100,100',
+                 version + '300000,-,100,100,100,100,0,0,0,100,100,100,100,100,100',
+                 version + '360000,6120,100,100,100,65,90,80,70,0,30,20,10,5,0']
+        compare([*export, edits[0]], work, True)
+        path = site/'owners.gz'
+        path.write_bytes(member)
+        for request in edits:
+            if compare([*export, request], work) != compare([*direct, request], work):
+                raise AssertionError('Billet transport mismatch at ' + request)
+        for bad in [edits[0].replace(version, f'#v2.{parent^1:08x}.'),
+                    edits[0].rsplit(',', 1)[0], edits[0]+',0', edits[0][:-3]+'101']:
+            compare([*export, bad], work, True)
+
+        def altered_owner(offset, value):
+            changed = bytearray(raw)
+            changed[offset] = value
+            struct.pack_into('<I', changed, len(changed)-4, zlib.crc32(changed[:-4]))
+            return zlib.compress(changed, wbits=31)
+
+        for bad in [member+member, member[:-1], zlib.compress(raw+bytes(1), wbits=31),
+                    zlib.compress(raw[:-1]+bytes([raw[-1]^1]), wbits=31),
+                    altered_owner(0, 0), altered_owner(4, raw[4]^1),
+                    altered_owner(raw.index(b'\x01', 8, len(raw)-4), 4),
+                    altered_owner(raw.index(b'\x00', 8, len(raw)-4), 1)]:
+            invalid(owners, bad, score)
+        path.write_bytes(member+member)
+        compare([*export, edits[0]], work, True)
+        if compare([*export, '617'], work) != hashes['617']:
+            raise AssertionError('Optional owner damage affected a legacy request')
+
         plate = (site/'0.pp').read_bytes()
         size, packed = edition(wire)[0]
         invalid(unpack, plate, size-4, packed)
@@ -110,7 +148,7 @@ def main():
         (site/'edition.pt').write_bytes(altered)
         (site/'fuel.fc.gz').write_bytes(zlib.compress(changed + struct.pack('<I', zlib.crc32(changed)), wbits=31))
         compare([*export, '0'], work, True)
-        print(f'{len(requests)} fresh static exports matched, 20 invalid inputs rejected')
+        print(f'{len(requests)+len(edits)} fresh static exports matched, 34 invalid inputs rejected')
         if args.baseline:
             print('Six unedited frames matched the baseline player')
 

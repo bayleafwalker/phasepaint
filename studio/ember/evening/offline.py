@@ -16,6 +16,8 @@ import zlib
 
 MIB = 1 << 20
 FUEL_BYTES = 136 + 960 * 540 * 4
+CELLS = 960 * 540
+OWNER_BYTES = 12 + CELLS
 CLOCKS = ['wick', 'torch', 'heart', 'tongue', 'sparks']
 
 
@@ -75,7 +77,20 @@ def unpack(data, size, packed):
     return raw
 
 
-def stage(site, work):
+def owners(data, fuel):
+    raw = inflate(data, OWNER_BYTES)
+    require(raw[:8] == b'OW01' + fuel[-4:], 'Owners belong to another fuel map')
+    require(zlib.crc32(raw[:-4]) == int.from_bytes(raw[-4:], 'little'), 'Owner checksum')
+    # A billet may lack downward travel, but always has a fracture time.
+    cells = raw[8:-4]
+    require(max(cells) <= 3, 'Invalid billet number')
+    fracture = fuel[132+2*CELLS:132+3*CELLS]
+    active = bytes(1 if i else 0 for i in range(256))
+    require(cells.translate(active) == fracture.translate(active), 'Owner outside timber')
+    return raw
+
+
+def stage(site, work, bookmark):
     wire = read(site/'edition.pt', 128)
     plates = edition(wire)
     fuel = inflate(read(site/'fuel.fc.gz', 3*MIB), FUEL_BYTES)
@@ -83,6 +98,8 @@ def stage(site, work):
     require(zlib.crc32(fuel[:-4]) == int.from_bytes(fuel[-4:], 'little'), 'Fuel checksum')
     (work/'edition.pt').write_bytes(wire)
     (work/'fuel.bin').write_bytes(fuel)
+    if bookmark.startswith('#v2.'):
+        (work/'owners.bin').write_bytes(owners(read(site/'owners.gz', MIB), fuel))
     for i, (size, packed) in enumerate(plates):
         # The native input slot accepts either transport. Blood expands
         # LFD1 in place and verifies the expanded LFB1 CRC before drawing.
@@ -94,13 +111,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('site', type=Path)
     parser.add_argument('coal', type=Path)
-    parser.add_argument('bookmark', help='decimal sample or quoted #v1 fragment')
+    parser.add_argument('bookmark', help='decimal sample or quoted #v1 or #v2 fragment')
     args = parser.parse_args()
     try:
         # Keep bookmark semantics and validation in the native player.
         with tempfile.TemporaryDirectory(prefix='last-coal-') as name:
             work = Path(name)
-            stage(args.site, work)
+            stage(args.site, work, args.bookmark)
             result = subprocess.run([args.coal.resolve(), work, work/'fuel.bin', args.bookmark],
                                     cwd=work, stdin=subprocess.DEVNULL)
             require(result.returncode == 0, 'Native player rejected the request')

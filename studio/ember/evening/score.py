@@ -9,10 +9,15 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from timber import carve
 
 
-def score():
+def ownership():
     full = np.zeros((2160,3840), dtype='u1')
     carve(full.copy(), full.astype('f'), 24, owners=full)
-    owner = full[2::4,2::4]
+    return full[2::4,2::4].copy()
+
+
+def score(owner=None):
+    if owner is None:
+        owner = ownership()
     y,x = np.indices(owner.shape, dtype='f')
     rng = np.random.default_rng(815)
     def noise(sigma):
@@ -55,5 +60,9 @@ if __name__=='__main__':
     edition=(source/'edition.pt').read_bytes()
     if len(edition)!=128 or edition[:8]!=b'PT01'+bytes(4) or zlib.crc32(edition[:124])!=struct.unpack_from('<I',edition,124)[0]:
         raise ValueError('Expected a PT01 hearth')
-    raw=b'FC01'+edition+score().tobytes()
-    (dest/'fuel.bin').write_bytes(raw+struct.pack('<I',zlib.crc32(raw)))
+    owner=ownership()
+    raw=b'FC01'+edition+score(owner).tobytes()
+    checksum=struct.pack('<I',zlib.crc32(raw))
+    (dest/'fuel.bin').write_bytes(raw+checksum)
+    raw=b'OW01'+checksum+owner.tobytes()
+    (dest/'owners.bin').write_bytes(raw+struct.pack('<I',zlib.crc32(raw)))
