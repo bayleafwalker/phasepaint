@@ -119,9 +119,26 @@ def transform(raw, decode=False):
     return bytes(data)
 
 
+def smallest(blob, raw, packed):
+    # Compare complete gzip members. Filtered matching suits larger delta
+    # streams, while tiny paintings may do better with ordinary matching.
+    best = blob
+    for level, strategy in [(6, zlib.Z_DEFAULT_STRATEGY),
+                            (9, zlib.Z_DEFAULT_STRATEGY), (9, zlib.Z_FILTERED)]:
+        encoder = zlib.compressobj(level, zlib.DEFLATED, 31, 8, strategy)
+        candidate = encoder.compress(packed) + encoder.flush()
+        if len(candidate) < len(best):
+            best = candidate
+    if best is not blob:
+        require(transform(inflate(best), decode=True) == raw, 'Packed data differs from input')
+    return best
+
+
 def convert(blob, mode):
     raw = inflate(blob)
     result = transform(raw, decode=mode == 'unpack')
+    if mode == 'small':
+        return smallest(blob, raw, result)
     if mode != 'unpack':
         require(transform(result, decode=True) == raw, 'Round-trip mismatch')
     encoded = gzip.compress(result, compresslevel=6, mtime=0)
@@ -130,7 +147,7 @@ def convert(blob, mode):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mode', choices=['pack', 'best', 'unpack'])
+    parser.add_argument('mode', choices=['pack', 'best', 'small', 'unpack'])
     parser.add_argument('input', type=Path)
     parser.add_argument('output', type=Path)
     args = parser.parse_args()

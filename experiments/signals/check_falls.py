@@ -1,6 +1,7 @@
 """Small independent controls, plus an optional locally supplied waterfall."""
 
 import argparse
+import gzip
 import hashlib
 import itertools
 import json
@@ -23,8 +24,15 @@ from falls import (
     verify,
     window,
 )
+from falls_boundaries import limit_edges
 from falls_braid import braid, crest
-from falls_review import crossings, materialize, palette_reference, recurrence
+from falls_review import (
+    crossings,
+    interfaces,
+    materialize,
+    palette_reference,
+    recurrence,
+)
 
 
 def rejects(call, reason):
@@ -114,6 +122,30 @@ def controls(player):
         and edge["mean"] == edge["source"]
         and edge["peak"] == edge["sourcePeak"]
     )
+    # Two equal-period clocks agree perfectly under playback and split
+    # completely when independently scrubbed. Check every off-schedule pair.
+    white = np.full((1, 3), 255, np.uint8)
+    left, right = np.zeros((3, 2, 4), np.uint8), np.zeros((3, 2, 4), np.uint8)
+    left[1, :, :2], right[1, :, 2:] = 1, 1
+    synced = [(white, left), (white, right)]
+    reference = np.stack([render(base, synced, t) for t in range(2)])
+    before = crossings(reference, regions, base, synced)[0]
+    assert (
+        before["peak"] == 0
+        and before["allPeak"] == 255
+        and before["aboveSourcePeak"] == 4
+    )
+    limit_edges(reference, regions, base, synced)
+    assert crossings(reference, regions, base, synced)[0]["allPeak"] == 0
+    assert left[1, :, 0].all() and right[1, :, 3].all()
+    # Frozen inks deliberately cannot repair this edge. The report must
+    # carry the residual discrepancy instead of implying a certificate.
+    fixed = base.copy()
+    fixed[:, 2:] = 255
+    left.fill(0)
+    right.fill(0)
+    unresolved = limit_edges(reference, regions, fixed, synced)[0]
+    assert unresolved["final"] == 255 and unresolved["edits"] == 0
     blob, _ = encode(base, layers, 12)
     verify(player, blob, base, layers)
     broken = base.copy()
@@ -160,9 +192,29 @@ def controls(player):
         rejects(lambda: read(source, 17, 18, 12, 0), "width")
         rejects(lambda: read(source, 16, 33, 12, 0), "short")
         rejects(lambda: compile_shot(source, output, player, streams=6), "stream count")
+        rejects(
+            lambda: compile_shot(source, output, player, transport="bogus"),
+            "unsupported transport",
+        )
         assert not output.exists()
         report = compile_shot(source, output, player, width=16, frames=12, search=8)
         assert all(t["nativeChecks"] == 18 for t in report["trials"].values())
+        for transport in ("lfd1", "small"):
+            directory = Path(work) / transport
+            result = compile_shot(
+                source,
+                directory,
+                player,
+                width=16,
+                frames=12,
+                search=8,
+                balance_edges=True,
+                transport=transport,
+            )
+            with gzip.open(directory / "demo.qfp.gz", "rb") as f:
+                magic = f.read(4).decode()
+            assert result["trials"]["balanced"]["encoding"] == magic
+            assert transport == "small" or magic == "LFD1"
         rejects(lambda: compile_shot(source, output, player), "already exists")
     print(
         "Synthetic film, span optimum, palette, timing, crossings, seam guard, Blood and failure controls passed."
@@ -254,7 +306,7 @@ def native_repeats(source, player, original, output):
 def check_indexed(source, raw, report):
     # Recompute errors from native bytes with signed differences and float64 sums.
     at = report["startSample"]
-    clip = read(source, 320, 114, 12, 0)[at:at+47]
+    clip = read(source, 320, 114, 12, 0)[at : at + 47]
     indexed = palette_reference(clip, palette(clip, 256))
     actual = np.frombuffer(raw, np.uint8).reshape(47, 180, 320, 4)[..., :3]
     for ref, key in [(clip, None), (indexed, "versusIndexed256")]:
@@ -263,7 +315,52 @@ def check_indexed(source, raw, report):
             stats = stats[key]
         error = actual.astype(np.float64) - ref
         assert round(float(np.sqrt(np.mean(error**2))), 3) == stats["rgbRMSE"]
-        assert round(float(np.sqrt(np.mean(np.diff(error, axis=0)**2))), 3) == stats["changeRMSE"]
+        assert (
+            round(float(np.sqrt(np.mean(np.diff(error, axis=0) ** 2))), 3)
+            == stats["changeRMSE"]
+        )
+
+
+def verify_edges(source, player, original, balanced, report):
+    """Check all independent worst poses and motion outside the edited seam in Blood."""
+    periods = report["periods"]
+    clip = read(source, 320, 114, 12, 0)
+    at, regions, _ = window(clip, [47, 48, 49, 50, 51])
+    source_frames = clip[at : at + 47]
+    borders = list(interfaces(source_frames, regions))
+    free = np.ones(180 * 320, bool)
+    for i, j, p, q in borders:
+        free[p] = False
+        free[q] = False
+
+    def native(folder, *arguments):
+        return subprocess.check_output(
+            [player, *arguments],
+            env=dict(os.environ, PP_PACK_DIR=str(folder), PP_EVENT_LOG=""),
+        )
+
+    def sequence(folder):
+        raw = native(folder, "--crop-stream", "demo", str(max(periods)))
+        return np.frombuffer(raw, np.uint8).reshape(max(periods), -1, 4)
+
+    previous = sequence(original)
+    revised = sequence(balanced)
+    assert np.array_equal(previous[:, free], revised[:, free])
+    assert not np.array_equal(previous, revised)
+    stats = report["trials"]["balanced"]
+    for (i, j, p, q), edge in zip(borders, stats["interfaces"], strict=True):
+        assert (
+            edge["allPairs"] == periods[i] * periods[j] and edge["aboveSourcePeak"] == 0
+        )
+        poses = [0] * len(periods)
+        poses[i], poses[j] = edge["allPeakPoses"]
+        query = [str(n) for pair in zip(poses, periods, strict=True) for n in pair]
+        pixels = np.frombuffer(
+            native(balanced, "--draw-phases", "demo", *query), np.uint8
+        ).reshape(-1, 4)
+        delta = pixels[p, :3].astype(float) - pixels[q, :3]
+        assert round(float(np.sqrt(np.mean(delta**2))), 3) == edge["allPeak"]
+    print("All independent peaks and the unedited area match native Blood.")
 
 
 def compare_braid(source, player, original, output, grove):
@@ -295,6 +392,21 @@ def compare_braid(source, player, original, output, grove):
         for cut in b["crest"]["joins"]:
             assert 0.8 < cut["rgbRMS"] / b["ordinary"] < 1.2
     native_repeats(source, player, original, output)
+    balanced = output.parent / "balanced"
+    report = compile_shot(
+        source,
+        balanced,
+        player,
+        streams=5,
+        frames=49,
+        braid_samples=152,
+        marks=Path(__file__).with_name("waterfall.json"),
+        balance_edges=True,
+        transport="small",
+    )
+    check_indexed(source, capture(balanced), report)
+    verify_edges(source, player, output, balanced, report)
+    print(json.dumps(report))
     print(json.dumps(compiled))
 
 

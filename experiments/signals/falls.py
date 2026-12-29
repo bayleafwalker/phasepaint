@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import os
+import runpy
 import struct
 import subprocess
 import tempfile
@@ -15,6 +16,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter, maximum_filter
 from scipy.spatial import cKDTree
 
+from falls_boundaries import limit_edges
 from falls_braid import braid, crest
 from falls_review import crossings, materialize, palette_reference, recurrence
 from reel import check, validate_marks
@@ -354,6 +356,7 @@ def trial(
     guard=True,
     routes=None,
     capture=None,
+    balance_edges=False,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -376,8 +379,15 @@ def trial(
             route[:size] = target[:size]
         labels = paint(route, base, mask, colors, penalty)
         layers.append((colors, labels))
+    correction = None
+    if balance_edges:
+        correction = limit_edges(frames[: min(lengths)], regions, base, layers)
+    for i, (colors, labels) in enumerate(layers):
+        size = lengths[i]
+        mask = (regions == i) & moving
+        path = None if routes is None else routes[i]
         samples = np.stack(
-            [render(base, [layers[-1]], t)[mask] for t in range(len(labels))]
+            [render(base, [layers[i]], t)[mask] for t in range(len(labels))]
         ).astype(np.float32)
         rms = lambda v: round(float(np.sqrt(np.square(v).mean())), 3)
         comparison = frames[:size, mask] if path is None else capture[:, mask][path]
@@ -427,6 +437,13 @@ def trial(
         interfaces=crossings(frames[:n], regions, base, layers),
         recurrence=recurrence(motions, hz),
     )
+    if correction is not None:
+        stats["edgeEdits"] = correction
+        for edit, after in zip(correction, stats["interfaces"], strict=True):
+            check(
+                edit["final"] == after["allPeak"] and edit["final"] <= edit["initial"],
+                "boundary peak failed independent check",
+            )
     for mark in marks:
         x, y, w, h = mark["rect"]
         crop = np.s_[:, y : y + h, x : x + w]
@@ -492,8 +509,19 @@ def compile_shot(
     marks=None,
     raw_cuts=False,
     braid_samples=None,
+    balance_edges=False,
+    transport="lfb1",
 ):
     check(not output.exists(), "output directory already exists")
+    check(transport in ("lfb1", "lfd1", "small"), "unsupported transport")
+    if transport != "lfb1":
+        codec = (
+            Path(__file__).resolve().parents[2]
+            / "blood-native"
+            / "transport"
+            / "lfd.py"
+        )
+        compact = runpy.run_path(str(codec))["convert"]
     check(
         1 <= streams <= 5 and 8 <= frames <= 380 and 1 <= search <= 1024,
         "invalid stream count, poses or search length",
@@ -524,6 +552,8 @@ def compile_shot(
         "search": seam,
         "selected": selected,
         "guard": not raw_cuts,
+        "transport": transport,
+        "balanceEdges": balance_edges,
         "trials": {},
         "sha256": hashlib.sha256(samples.tobytes()).hexdigest(),
     }
@@ -541,9 +571,7 @@ def compile_shot(
     reference = samples[: min(periods)]
     inks256 = palette(reference, 256)
     indexed256 = palette_reference(reference, inks256)
-    report["indexed256"] = dict(
-        colors=len(inks256), **measure(reference, indexed256)
-    )
+    report["indexed256"] = dict(colors=len(inks256), **measure(reference, indexed256))
     for name, args in profiles(streams).items():
         blob, stats, base, layers = trial(
             samples,
@@ -556,7 +584,13 @@ def compile_shot(
             guard=not raw_cuts,
             routes=paths,
             capture=clip,
+            balance_edges=balance_edges,
         )
+        if transport != "lfb1":
+            stats["lfbBytes"] = len(blob)
+            blob = compact(blob, "small" if transport == "small" else "pack")
+            stats["encoding"] = gzip.decompress(blob)[:4].decode()
+            stats["bytes"] = len(blob)
         stats["nativeChecks"] = verify(player, blob, base, layers)
         report["trials"][name] = stats
         if name == selected:
@@ -593,6 +627,14 @@ if __name__ == "__main__":
         "--braid-samples",
         type=int,
         help="extend each current with two distinct captured passages from this many source samples",
+    )
+    parser.add_argument(
+        "--balance-edges",
+        action="store_true",
+        help="limit exceptional contrast across independent currents",
+    )
+    parser.add_argument(
+        "--transport", choices=["lfb1", "lfd1", "small"], default="lfb1"
     )
     parser.add_argument("--selected", choices=list(profiles(1)), default="balanced")
     try:

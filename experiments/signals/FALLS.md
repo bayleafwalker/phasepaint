@@ -96,3 +96,45 @@ In the waterfall control the search preferred chronological neighbours wherever 
 The camera check captures 320 consecutive RGBA frames from each native pack. For each current it compares all pairs separated by that current’s original period over source pixels with temporal RGB RMS above 5. For the luma comparison, it weights RGB by 0.2126, 0.7152 and 0.0722 and applies a spatial Gaussian with σ 1.15 pixels. It measures RMS differences across the entire moving mask at fixed delays. This reduces the influence of single-pixel noise. The change is evidence of weaker short repeats. Viewer perception remains unmeasured.
 
 The first 47 native crops match byte for byte. Main fidelity metrics still compare that shared prefix. Each `seams[].pathFidelity` compares the complete local route against the corresponding camera samples on its motion mask. The three central streams retained 38.37, 46.61 and 35.49 RMS motion against 39.23, 48.40 and 36.22 in their camera paths. The actual splice RMS values were within 10% of ordinary transition RMS on all five streams. The larger set of reachable poses also introduced stronger rare boundary contrasts. The highest peak rose from 39.70 to 42.29. The local `crest` records compare each isolated current over its own complete cycle. The native comparison above includes neighbouring streams and a fixed time interval.
+
+## Balance rare boundaries under independent clocks
+
+[River Hours](../../studio/current/) can speed up different currents at different times. A border that looks fine under a shared timeline can show a bright line when two rare poses meet. Use `--balance-edges` for a second pass after the inks and runs have been fitted. This option can change individual pixels even in the aligned opening. Existing workflows keep their original pixels by default.
+
+```sh
+rill="$(mktemp -d)/rill"
+python3 experiments/signals/falls.py "$source" "$rill" --player "$player" \
+    --frames 49 --streams 5 --braid-samples 152 --balance-edges --transport small \
+    --marks experiments/signals/waterfall.json
+PP_PACK_DIR="$rill" "$player" demo
+```
+
+With `--transport lfd1`, the compiler calls the [span transport](../../blood-native/transport/) to pack each candidate. With `small` it tries several gzip strategies and keeps the original LFB1 if smaller. The default `lfb1` preserves compatibility. For transport runs the report distinguishes `lfbBytes` from the delivered `bytes` and records the actual `encoding`. The native verification uses the selected delivery bytes.
+
+### Controls and limits
+
+The evaluator fixes a set of neighbouring pixel pairs per border using the source motion mask. It computes the RMS difference of the RGB values across those pairs in each aligned camera frame. The highest of those frame scores is the target for that border. For the fitted painting it evaluates **every combination of poses** on the two clocks by matrix multiplication. The shared timeline is a subset whenever two periods share a factor.
+
+The repair considers one local ink replacement at a time, including revealing the underlying plate. For a proposed change the solver checks every opposite pose, sums contributions from corners that touch multiple neighbours and penalises departures from the fitted colour. A step must reduce the sum of excess squared contrast and cannot raise the affected row or column maximum. Previously static pixels and junctions belonging to multiple borders stay fixed. Greedy search can stop with violations, including when a repair would need multiple simultaneous changes. Each interface is limited to 1,024 attempts or four times the sum of the two pose counts, whichever is smaller.
+
+Inspect `trials.balanced.interfaces` in the report. The regular-clock maximum is `peak`. The independent maximum is `allPeak`. For a direct check, pass the two indices in `allPeakPoses` over the corresponding periods to Blood as phase ratios. Supply zero for the other clocks. A positive `aboveSourcePeak` counts remaining combinations over the target. Scores describe the measured border as a whole in the original palette. They cannot rule out every individual pixel defect or predict contrast after a lighting change.
+
+### Results on the same captured paths
+
+Rill uses the same source, timing, masks and palette choices as balanced Braid. All figures below are at the original 320 × 180 working resolution. The reference covers the first 47 aligned camera frames. Each peak is RMS across the fixed border at its own highest-contrast pose pair.
+
+| Border | Independent combinations | Camera peak | Braid peak | Rill peak | Combinations over target before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1–2 | 21,312 | 30.748 | 42.293 | 30.747 | 317 → 0 |
+| 2–3 | 20,424 | 27.348 | 33.224 | 27.348 | 193 → 0 |
+| 3–4 | 19,182 | 26.275 | 29.509 | 26.272 | 66 → 0 |
+| 4–5 | 19,738 | 27.755 | 37.463 | 27.745 | 312 → 0 |
+
+The 260 corrected pixel poses cost 151 bytes in the smallest delivery. Aligned RGB RMSE against the camera changed from 7.215 to 7.219. Change RMSE moved from 6.661 to 6.668. Against the 256-colour indexed control the corresponding Rill errors were 7.285 and 6.840. Falling-water motion stayed at 49.418 RMS against 50.844 from the camera. Softened four-second luma difference was 26.954 against Braid’s 26.958. No exact returns appeared in the 1,355 old-period comparisons. The nearest measured hourly lag stayed at 20,424 ticks.
+
+| Fit | LFB1 gzip | LFD1 gzip level 6 | Smallest gzip |
+| --- | ---: | ---: | ---: |
+| Braid | 1,790,884 | 941,236 | 888,112 |
+| Rill | 1,791,010 | 941,339 | 888,263 |
+
+The camera control in `check_falls.py --source` checks the four independent maxima via native phase queries and compares the full unedited area across 148 native poses. Synthetic controls include an edge with zero contrast at every shared-clock sample and maximum contrast under independent phases. A deliberately frozen border remains over target and must be reported.

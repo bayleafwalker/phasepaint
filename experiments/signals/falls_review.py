@@ -45,7 +45,7 @@ def palette_reference(source, palette):
     return data
 
 
-def crossings(source, regions, base, layers):
+def interfaces(source, regions):
     # Each stream owns a winding region including its static borders. Include
     # horizontal and vertical interfaces touching at least one source endpoint with temporal RMS above 5.
     h, w = regions.shape
@@ -60,6 +60,12 @@ def crossings(source, regions, base, layers):
     right = np.where(owners[a] < owners[b], b, a)
     pairs = sorted(set(zip(owners[left].tolist(), owners[right].tolist())))
 
+    for i, j in pairs:
+        use = (owners[left] == i) & (owners[right] == j)
+        yield i, j, left[use], right[use]
+
+
+def crossings(source, regions, base, layers):
     def sample(i, indices):
         colors, ids = layers[i]
         values = ids.reshape(len(ids), -1)[:, indices]
@@ -69,18 +75,16 @@ def crossings(source, regions, base, layers):
             base.reshape(-1, 3)[indices],
         ).astype(float)
 
-    ref = source.reshape(len(source), -1, 3).astype(np.float32)
+    ref = source.reshape(len(source), -1, 3)
     results = []
-    for i, j in pairs:
-        use = (owners[left] == i) & (owners[right] == j)
-        p, q = left[use], right[use]
+    for i, j, p, q in interfaces(source, regions):
         first, second = sample(i, p), sample(j, q)
         n, m = len(first), len(second)
         u, v = first.reshape(n, -1), second.reshape(m, -1)
         error = ((u * u).sum(1)[:, None] + (v * v).sum(1) - 2 * u @ v.T) / u.shape[1]
         ticks = np.arange(math.lcm(n, m))
         possible = error[ticks % n, ticks % m]
-        source_energy = np.square(ref[:, p] - ref[:, q]).mean(axis=(1, 2))
+        source_energy = np.square(ref[:, p].astype(float) - ref[:, q]).mean(axis=(1, 2))
 
         def rms(x):
             return round(float(np.sqrt(x)), 3)
@@ -90,6 +94,12 @@ def crossings(source, regions, base, layers):
                 "streams": [i + 1, j + 1],
                 "edges": len(p),
                 "reachable": len(ticks),
+                "allPairs": n * m,
+                "allPeak": rms(error.max()),
+                "allPeakPoses": [
+                    int(v) for v in np.unravel_index(error.argmax(), error.shape)
+                ],
+                "aboveSourcePeak": int((error > source_energy.max()).sum()),
                 "source": rms(source_energy.mean()),
                 "sourcePeak": rms(source_energy.max()),
                 "mean": rms(possible.mean()),

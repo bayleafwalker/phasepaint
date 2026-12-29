@@ -5,6 +5,10 @@ span addresses. It preserves the exact [LFB1 program](../life/README.md#program-
 including every pose, colour, clock and event. Native and Wasm players
 expand it once during loading. There is no new rendering path.
 
+[Serving measurements](SERVING.md) cover both River hours editions,
+the three repository controls and the optional `small` encoder. It tries
+three gzip settings on LFD1 and keeps the original gzip on a tie.
+
 ## Use
 
 From the repository root with Python 3 on a little-endian host, choose a
