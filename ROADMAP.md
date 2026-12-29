@@ -1,129 +1,93 @@
-# Twelve months to a portable living painting
+# Phasepaint and Lifeblood · feature roadmap
 
-[Next twelve months and research approach](NEXT.md) · This page tracks the original twelve experiments.
+[The year ahead](NEXT.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
 
-[Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Implementation status and tests](experiments/living/)
+These twelve features describe what we want people to be able to do. The examples give us something concrete to build and use. The best implementation may combine features, follow a different route or grow beyond the examples. The [delivery sequence](NEXT.md#delivery-sequence) can move with the work.
 
-All twelve areas have an initial experiment. The monthly checks below describe the release target. The 64 × 32 Reed Light fixture and 96 × 48 North Mole painting now share an editable collection, offline generation tools and native QFP export. See the [release checks and limits](experiments/living/README.md). Both lab scenes now take exact named phases. North Mole exercises cropped masks and a jointed signal. The browser journals sampled event entries locally and the native player can switch compiled packs. The [Orchard study](experiments/directions/#the-colour-of-a-day) also runs as a portable indexed plate and a native clear-day loop. The interactive Orchard still requires WebGL for its moving geometry, local history and deep zoom.
+## Author a painting
 
-## Product target
+### 1. Open a painting and understand how it works
 
-Deliver one painting that can be authored and revised offline, combines hand-authored and generated layers, and opens identically in the browser and native player. Blood remains the small deterministic core for clocks, table evaluation and layer operations. Editing, asset preparation and expensive generation happen outside playback. A painting is a portable, inspectable bundle. The player does not download models, run arbitrary visitor scripts or depend on a service.
+Give artists a readable project with a plate, named materials, layers, clocks, events and linked assets. Selecting a pixel should reveal its owner, the inputs affecting it and how to change it. When a file is missing or incompatible, point to the exact field or asset and offer a way to repair it while keeping the last usable version open.
 
-The year is a sequence of small, independently useful slices. Each slice must build and check offline against a fixture. The monthly order gives an integration path, but no slice should require the next one to exist. Keep prototypes as separate modules until their contract and checks are useful. Do not turn every experiment into a player feature.
+Build on the [scene format](experiments/living/), versioned envelopes and collection digests. Preserve earlier QFP and QFP2 paintings. Keep feature declarations, dimensions, limits and asset integrity visible at import and export.
 
-## Shared contract for the twelve slices
+### 2. Turn source art into editable maps
 
-Use a small versioned scene manifest as the boundary between tools and players. A v1 scene needs the following fields.
+Open a still or a sequence and propose object masks, relative depth, motion, light response and protected regions. Let the artist draw directly, correct a proposal or regenerate part of a map while preserving local edits. Show uncertainty around fine branches, arches and reflections. A depth estimate and a surface normal answer different questions, so keep both editable.
 
-- `id`, `version`, canvas dimensions, named phase inputs
-- a bounded list of layers, each with a stable id, kind, z-order, asset references and deterministic parameters
-- named materials, held poses and cyclic event intervals
-- optional bounded events and review landmarks
-- asset hashes and declared encoding, so missing or changed inputs fail clearly.
+Extend the [map tools](studio/maps/) and [offline studio](studio/) with connected regions, segmentation, depth inference and tracking. Preserve provenance for generated paint, keep models optional and limit training to material cleared for that use.
 
-The manifest describes data, not executable scripts. Each layer kind has a narrow schema and limits. Unknown versions, kinds, references, dimensions, counts or out-of-range values are rejected before large allocation. Playback is a pure function of scene plus named phase ratios. Persistent viewer state is separate. Use existing QFP/QFP2 packs as an initial compiled layer representation and retain old packs as fixtures. Keep shader code separately reviewed, as DIRECTION.md requires.
+### 3. Direct motion and colour independently
 
-## Monthly slices
+Let the artist freeze geometry and advance the shimmer on a wave, or stop the shimmer while the wave moves. Bind any named turn to a period, scrubber, wall clock or recorded signal. Show the next visible pose and the effect of changing the export cadence.
 
-### 1. Scene envelope and strict validator
+Use [exact phases](experiments/living/phases.mjs) for turns, bounded values for intensities and explicit choices for weather. Preserve all three meanings when recording and restoring a performance. Keep each material's dependencies small enough to understand and edit.
 
-Define the v1 envelope and an offline validator with one minimal scene fixture. Emit structured errors with field paths. Keep the existing QFP pack playable. No player migration yet.
+### 4. Animate connected subjects
 
-- Accept the fixture. Reject unknown version, excess dimensions/counts, duplicate ids, missing references and truncated input before allocation. Include one injected malformed case for every check family.
+A branch carries fruit, snow and a lantern. A hand holds a book. Let the artist pin joints, adjust timing and stiffness, and decide which objects move together. Offer editable paths from tracking or a learned motion graph. Make a slipping contact easy to find and correct through a complete gesture.
 
-- This makes later work share a boundary without claiming that all existing formats already fit it. Pick small explicit limits now. Version rather than silently widening semantics later.
+Build on [masked poses and joint trees](experiments/living/MASKS-AND-JOINTS.md). Compare pinned paths and [predicted motion](experiments/predict/) at reversals, occlusions and loop seams. Follow the motion into cast shadows and mirrored features. Preserve the artist's choice of held poses.
 
-### 2. Plate, mask and material assets
+## Compose a living scene
 
-Add manifest references for a plate, exact binary masks and named materials. Provide an offline asset inspector that reports dimensions, palette/material coverage and hashes. Use a copy of the lighthouse fixture.
+### 5. Paint weather into the landscape
 
-- Round-trip masks byte-for-byte. Reject mismatched dimensions, palette overflow, empty required masks and hash mismatch. Confirm material names map deterministically to existing palette banks.
+Let artists place rain behind an eave, snow on exposed branches and drifting cloud shadows across a valley. Weather can change the light, visibility, wind and surface colour together. Give the artist independent controls for local exceptions such as a sheltered courtyard or an illuminated window.
 
-- Exact masks preserve painterly edges and are easy to diff. Automated segmentation remains a proposal step. Studio results show the simple connected fill beat SAM on the bundled lantern.
+Use [editable weather maps](studio/maps/) and [reproducible generation](experiments/living/GENERATION.md). Keep falling particles in world coordinates and settled material on the receiving surface. Preserve the recipe, seed, source revision and corrections so the author can revisit the work.
 
-### 3. Named clocks and direct time evaluation
+### 6. Move the camera and reveal depth
 
-Drive each input from a rational period in seconds, a scrub or externally supplied phase. Derive a joint loop and signed speed errors for each integer-tick export. Verify arbitrary held frames separately from transitions under a named sampling profile.
+Give the artist a camera they can move while painting. Show where a change of viewpoint reveals missing background, then let them paint or generate the hidden surface and inspect the reveal from both directions. Keep foreground cutouts crisp through pan and zoom. Let objects with visible side faces turn in three dimensions.
 
-- Compare all ticks over a short loop, distant seeks, negative/large time normalization and wrap. Repeated evaluation at the same time must return identical output.
+Combine [depth-ordered surfaces, backing and geometry](studio/maps/DEPTH.md) according to the subject. Preserve the reference composition, explicit occlusion order and local coordinates. Show how a portable export represents viewpoints that need geometry on a richer host.
 
-- Integer clocks are portable and inspectable but quantized. Do not promise astronomical accuracy; Tidebook’s invented civil and seasonal rhythms are presentation choices.
+### 7. Shape light across a day and across displays
 
-### 4. Authored motion layer
+Two walls painted the same at noon can catch the sunrise hours apart. Let the artist split their light histories, adjust a shared sky palette and pin a particular highlight. A window, its halo and its reflection should respond together while retaining their distinct colours.
 
-Add one constrained authored motion kind: a masked region with integer offset keys, interpolation/hold policy and optional pinned anchor. Compile to the current displacement/sprite operations, with a still fallback.
+Blend keyed daylight and weather colours before cycling. Carry [high-precision lighting](studio/maps/COLOUR.md) through authoring, wide-gamut preview, HDR presentation and an artist-controlled SDR rendition. Use [sparse interactions and shared curves](studio/maps/DIMENSIONS.md) to make large changes editable. Inspect highlight clipping, dark gradients and cycling seams on actual output paths.
 
-- Verify anchor rigidity, bounds, occlusion order, direct seek and loop closure on a tiny synthetic subject plus a lighthouse crop. Reject any path that escapes declared bounds.
+### 8. Give a painting a memory and a live performance
 
-- Integer authored paths preserve exact pixel art and make good review targets. Learned tracking can suggest points but cannot own the final path. Studio CoTracker/RAFT results still require correction and occlusion review.
+Let a visitor return to a lamp they lit yesterday. Let a performer drive an avatar, switch between a landscape and a transparent overlay, and replay a take without needing raw camera or microphone recordings. Give users clear local controls for saving, deleting and resetting their history.
 
-### 5. Generated layer recipe
+Distinguish predictable variations derived from a scene seed and date from personal changes saved by the host. Keep preview and scrub free of writes. Make duplicate delivery, clock changes, concurrent views, interrupted writes and unavailable storage understandable and recoverable. Preserve consent and device controls throughout.
 
-Add a deterministic offline recipe for one generated layer, such as a regional light cycle or ripple field. Record source hash, recipe version and seed. Bake output to ordinary masks/tables so playback needs no model.
+## Revise and deliver
 
-- Same inputs and seed produce identical bytes. Different seed changes only the declared layer. Test a malformed recipe, static fallback, bounded output and all output hashes.
+### 9. Turn recurring footage into editable motion
 
-- Generation is useful when it proposes editable material and can be reproduced. Keep model weights and dataset permissions out of the player bundle. The longform lighting compiler is a realistic first recipe. It also showed that automatic colour grouping can cross unrelated objects.
+Let an author select a clip, inspect what repeats and revise the movement of a region without recoding the whole picture. Show the visual and storage consequences of each choice. Keep conventional footage available for regions that benefit from it, with audio on a separate host timeline.
 
-### 6. Ordered layer compositor
+Combine [exact dictionaries, phase cycles, low-rank components and spatial motion](experiments/signals/). Use Fourier phase and directional bands to move texture within painted boundaries. Count masks, indexes and residuals in size comparisons. Review cuts, drift, noise, occlusion and seams alongside the still-frame error.
 
-Define compositing for plate, palette/motion and generated layers with explicit z-order, mask coverage and integer source-over. Provide a small independent scalar reference. Add the Blood implementation only for operations needed by the first painting.
+### 10. Review and repair in the editor
 
-- Exhaust tiny colour/coverage combinations, exercise overlapping masks in both orders, and compare Blood, scalar and browser output per pixel. Freeze one layer and reverse one clock to confirm the review catches semantic faults.
+Make the editing loop usable offline. Solo a layer, step to its next change, compare before and after, undo, save, reopen and inspect the delivered frame. Show a defect at the pixel, layer and phase where it occurs. Link that detail to its surrounding gesture and whole composition. Keep keyboard controls and readable state descriptions available alongside the canvas.
 
-- Explicit ordering costs some compactness but prevents hidden host-specific painter order. Keep operations few. Do not make a generic scene graph or shader language.
+Connect Rillpaint, the [scene lab](experiments/living/) and [native review](assurance/Review.md) through the same editable assets. Provide typed examples and repair guidance for agents. Rank suspicious regions with optional models and retain exact checks for locks, contacts, occlusion and order. Learn from corrections on unfamiliar paintings and from deliberate accents that a detector misreads.
 
-### 7. Events and viewer state boundary
+### 11. Navigate large paintings smoothly
 
-Add optional bounded named events over cyclic phase intervals and a small explicit viewer-state record for pause, selected view and local authored additions. Score evaluation stays stateless. Journal updates are a separate operation.
+Let a viewer move from the whole landscape into a room without visible tile boundaries or broken reflections. Keep input responsive during loading and replace stale work when the viewer changes direction. Give the user a performance view that explains where the time goes.
 
-- Replay the same event sequence from the same snapshot and compare state/output. Verify seeking or previewing does not write state, duplicate event delivery is handled, and storage failure still permits a session-only view.
+Page visible tiles with margins for camera and pose reach. Combine sparse spans, dirty tiles and dense rendering according to the workload. Include former and current bounds, newly exposed paint and dependent reflections. Sleep during held poses and wake on input or visible change. Compare identical viewports on real displays, including 3440 × 1440 at 144 Hz.
 
-- Tidebook demonstrates that a painting can respond to visits and planting, while also exposing multi-tab overwrite and clock-setting ambiguity. Start with local, versioned state and define conflict behavior. Defer sync and accounts.
+### 12. Share one work across hosts
 
-### 8. Offline inspection and editing
+Package editable source and portable playback data with versions, asset hashes, clock bindings and output profiles. Let an author preview what each target will preserve, open a collection offline and switch paintings without losing the current scene on a failed load. Support later edits and reliable rebuilds.
 
-Add a local browser editor view to select a layer, show its mask and bounds, edit a few path/clock values, and save the manifest/assets. Include a diagnostic overlay for layer ids and order.
+Carry the work into [desktop and web hosts, displays, games and embeds](experiments/applications/). Give a wall display dependable resume, a game predictable event control and a teaching figure a clear way to inspect time. Improve delivery with [shared tiles](format/album.py), delta spans and independently seekable compressed groups. Keep decoder cost, cold start and peak memory visible alongside download size.
 
-- Open the fixture without network, save/reopen and compare canonical manifest and asset hashes. Reject invalid edits inline and verify a saved scene opens in the current viewer.
+## Evidence that guides the work
 
-- Begin with inspectable data and small targeted controls, not a full painting application. PNG mask editing remains available in ordinary tools. The editor should make the project easier to understand, not hide it.
+Keep verification close to the feature it protects. The examples below are reusable ways to find defects and make improvements visible.
 
-### 9. Preview, seek and compare workflow
-
-Add tick stepping, direct seek, layer solo, onion/ghost comparison and before/after crop capture to the editor preview. Use the same scene evaluation interface as playback.
-
-- Compare previews against the native reference on selected ticks and wrap. Ensure solo mode preserves the target layer’s clock and that preview does not persist viewer state. Capture artifacts with scene and tick provenance.
-
-- This makes artistic iteration faster but does not validate intent by itself. Keep exact pixels and explicit landmarks visible. Attractive playback is not evidence that motion is correct.
-
-### 10. Portable bundle and player delivery
-
-Package manifest, referenced assets and compiled layer data in a versioned bundle with an index and hashes. Add open/export paths to browser and native tools. Keep a standalone QFP export for compatibility.
-
-- Bundle/unbundle without byte changes, open a two-scene bundle, select/seek/switch at runtime, corrupt an asset and test unsupported-version errors. Run without network and with a cold cache.
-
-- Album/PFA experiments show shared tiles can reduce some collections but expansion has a memory cost and unrelated plates may compress worse. Ship the simplest bounded encoding first. Measure cold load and peak memory before adding a second codec.
-
-### 11. Validation and review report
-
-Turn the existing native review into a scene-level report for layer bounds, rigidity, occlusion, direction, phase, lit area and loop closure. Add generated valid scenes and an independent scalar compositor comparison.
-
-- Inject frozen/reversed clocks, shifted masks, wrong layer order, wrap discontinuity and a one-pixel compositor error. Require precise first-failure coordinates and layer/tick. Compare browser/native pixels on the representative fixture.
-
-- Cross-runtime parity proves agreement, not that the chosen motion is good. Keep artist landmarks and visual contact sheets alongside mechanical checks. Use property tests to explore combinations, not to replace authored examples.
-
-### 12. One living painting, complete
-
-Author and deliver one compact scene that combines the plate, a hand-authored moving subject, a generated light/water layer, clocks, one viewer-facing event and local persistent state. Include editable source and a compiled portable bundle.
-
-- From a clean offline setup, validate, build, review, open in browser and native player, seek across the loop, edit/rebuild a layer and compare representative pixels. Verify deterministic rebuild, asset integrity, state reset and unsupported-feature rejection.
-
-- Spend the final month on coherence and legibility, not a wider feature list. If the scene requires a new generic primitive, prove it with a small fixture before putting it into the painting.
-
-## Evidence and scope
-
-QFP2 already carries multiple tracks. The album experiment tests shared tiles. Longform proves direct-time playback; Tidebook tests long clocks and local history. Studio tests editable masks and motion proposals. Agent-trial tests Blood diagnostics and guarded Wasm. Native review and browser comparisons establish exact parity paths. Giga and limits show that large procedural worlds and GPU throughput are possible, but they are separate shader experiments and should not dictate the first portable scene format.
-
-The roadmap does not assume generated motion is artistically correct, that a model improves authoring speed, that compression saves playback cost, or that browser parity implies scanout behavior. Each month should produce a small fixture, deterministic offline check and a reviewable artifact before integration. Keep claims tied to those results.
+- **Input and recovery.** Exercise truncated input, stale bindings, duplicate names, invalid coverage, over-budget assets and damaged collections. Check that bad input leaves existing work usable. Model switch, abort and journal interleavings and replay counterexamples in the hosts.
+- **Time and events.** Use integer ratios and checked arithmetic. Select held poses with `floor(numerator × pose_count / denominator)`. Test half-open intervals through zero, boundary neighbours, off-grid poses, distant seeks and the 160/351-second turn at 12, 60 and 144 Hz. Report signed speed error for explicitly approximate exports. Separate single-frame claims from transition claims under a particular driver.
+- **Visual coherence.** Compare native, Wasm and independent reference pixels. Inject a frozen clock, shifted mask, reversed layer order or one-pixel error. Inspect intermediate poses, seams and the complete painting at fit and detail scales. Matching players can reproduce the same artistic mistake.
+- **Delivery cost.** Compare idle, local movement, dense weather and random motion on named hardware. Separate submission, GPU completion, presentation, missed frames, memory and power. Record median and tail timings. Measure the effect on artists through correction time, lost work and the quality of the result.
+- **Scope of claims.** Keep source revision, exact inputs, permissions and reproduction steps with each result. Distinguish exhaustive finite checks from sampled observations. A long mathematical period does not establish perceived variety. A changed-pixel count cannot certify flash safety.
