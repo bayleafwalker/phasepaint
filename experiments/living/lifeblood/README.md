@@ -1,5 +1,7 @@
 # Lifeblood
 
+[Phase input design and next release](../../../NEXT.md#q1--let-the-host-supply-the-phases)
+
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Reed Light](packs/reed-light.qfp.gz) · [North Mole](packs/north-mole.qfp.gz)
 
 Lifeblood is the exact phase runtime in Phasepaint. A turn lasts a rational

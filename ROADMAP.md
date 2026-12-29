@@ -1,5 +1,7 @@
 # Twelve months to a portable living painting
 
+[Next twelve months and release decisions](NEXT.md) · This page tracks the original twelve experiments.
+
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Implementation status and tests](experiments/living/)
 
 All twelve areas have an initial experiment. The monthly checks below describe the release target. The 64 × 32 Reed Light fixture and 96 × 48 North Mole painting now share an editable collection, offline generation tools and native QFP export. See the [release checks and limits](experiments/living/README.md). Both lab scenes now take exact named phases. North Mole exercises cropped masks and a jointed signal. The browser journals sampled event entries locally and the native player can switch compiled packs. The [Orchard study](experiments/directions/#the-colour-of-a-day) also runs as a portable indexed plate and a native clear-day loop. The interactive Orchard still requires WebGL for its moving geometry, local history and deep zoom.

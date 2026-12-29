@@ -12,7 +12,7 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [The colour of a day](https://bayleafwalker.github.io/phasepaint/experiments/directions/orchard.html) · [Keyed palette study](experiments/directions/#the-colour-of-a-day)
 
-[Twelve-month roadmap](ROADMAP.md) · [Scene format and editor](experiments/living/)
+[Next phase and research priorities](NEXT.md) · [Original roadmap](ROADMAP.md) · [Scene format and editor](experiments/living/)
 
 [Play the phase studies](https://bayleafwalker.github.io/phasepaint/experiments/directions/) · [Measurements and reproduction](experiments/directions/)
 

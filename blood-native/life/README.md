@@ -1,5 +1,7 @@
 # The Blood scene compiler
 
+[Lifeblood roadmap and first implementation queue](../../NEXT.md#first-implementation-queue)
+
 [Try the applications](../../experiments/applications/) · [Open the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/)
 
 Build with Nix at the repository root. The first example compiles
