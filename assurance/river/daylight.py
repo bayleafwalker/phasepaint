@@ -4,15 +4,20 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
+
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "experiments/signals"))
 from falls import read, window
+from falls_maps import prepare
 from falls_review import interfaces
+
+sys.path.insert(0, str(ROOT / "blood-native/transport"))
+from lfd import inflate, require, transform
 
 
 def grade(values, module):
@@ -57,49 +62,143 @@ def scan(left, right, a, b, module):
             peak = (top - src, slot, int(i), int(j), top, src)
             if np.square(u[i] - v[j]).sum() != energy[i, j]:
                 raise AssertionError("cross-product disagreement")
-    return dict(
-        pairs=seen,
-        above=failures,
-        slots=slots,
-        worst=dict(zip(["margin", "slot", "a", "b", "output", "source"], peak)),
+    return {
+        "pairs": seen,
+        "above": failures,
+        "slots": slots,
+        "worst": dict(zip(["margin", "slot", "a", "b", "output", "source"], peak)),
+    }
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def validate_ownership(blob, periods, regions):
+    """Prove each dynamic span is driven by the reported owner and pose."""
+    raw = inflate(blob)
+    if raw[:4] == b"LFD1":
+        raw = transform(raw, decode=True)
+    else:
+        transform(raw)  # Validate even poses never selected by a timeline.
+    words = np.frombuffer(raw, "<u4")
+    h, w = regions.shape
+    require(
+        words[1:5].tolist() == [w, h, 12, len(periods)] and words[6] == 0,
+        "unexpected plate or clocks",
     )
+    at = 8
+    for period in periods:
+        require(words[at : at + 3].tolist() == [period, 1, 0], "unexpected clock")
+        at += 3
+    # Prefix sums check all pixels of a run, including irregular interior
+    # crossings where both ends of a run still belong to the same owner.
+    outside = [np.r_[0, np.cumsum(regions.ravel() != i)] for i in range(len(periods))]
+    for _ in range(int(words[5])):
+        clock, poses = map(int, words[at + 1 : at + 3])
+        end = int(words[at + 3 + poses])
+        if clock != 64:
+            require(poses == periods[clock], "wrong layer period")
+            spans = words[at + 4 + poses : end].reshape(-1, 2)
+            a, b = spans.T
+            start = (a // 1720) * w + a % 1720
+            stop = start + (b - a)
+            bad = outside[clock]
+            require(np.all(bad[start] == bad[stop]), "span outside ownership map")
+        at = end
+
+
+def ownership(folder, info, clip):
+    primary = info["primary"]
+    regions = None
+    count = max(primary) + 63  # Original exports without maps used --search 62.
+    if "maps" in info:
+        hashes = info["maps"]["digests"]
+        for name in ("binding.json", "owners.png", "hold.png", "anchors.png"):
+            if name == "anchors.png" and name not in hashes:
+                continue
+            path = folder / name
+            require(
+                path.stat().st_size <= 8_388_608
+                and digest(path.read_bytes()) == hashes[name],
+                "map digest mismatch",
+            )
+        count = json.loads((folder / "binding.json").read_text())["searchSamples"]
+        require(
+            type(count) is int and max(primary) + 2 <= count <= len(clip),
+            "invalid search window",
+        )
+        regions, _, _, _ = prepare(clip, count, 12, None, len(primary), folder)
+    at, regions, _ = window(clip[:count], primary, len(clip), regions)
+    require(
+        at == info["startSample"]
+        and digest(clip[at : at + max(primary)]) == info["sha256"],
+        "wrong clip or source window",
+    )
+    return clip[at : at + min(primary)], regions
 
 
 def main(args):
     info = json.loads((args.folder / "report.json").read_text())
-    pack = args.folder / "demo.qfp.gz"
-    if hashlib.sha256(pack.read_bytes()).hexdigest() != info["packSHA256"]:
-        raise ValueError("pack and report differ")
-    periods = info["periods"]
-    if info.get("primary") != [47, 48, 49, 50, 51] or info.get("maps", {}).get(
-        "changedOwners", 0
-    ):
-        raise ValueError("requires original River hours ownership")
-    if periods != [144, 148, 138, 139, 142]:
-        raise ValueError("unexpected period vector")
-    clip = read(args.source, 320, 114, 12, 0)
-    at, regions, _ = window(clip, info["primary"], info["braidSamples"])
-    if hashlib.sha256(clip[at : at + 51]).hexdigest() != info["sha256"]:
-        raise ValueError("wrong clip")
-    ref = clip[at : at + 47]
-    raw = subprocess.check_output(
-        [args.player, "--crop-stream", "demo", str(max(periods))],
-        env=dict(os.environ, PP_PACK_DIR=str(args.folder.resolve()), PP_EVENT_LOG=""),
+    blob = (args.folder / "demo.qfp.gz").read_bytes()
+    require(digest(blob) == info["packSHA256"], "pack and report differ")
+    periods, primary = info["periods"], info["primary"]
+    require(
+        [info["width"], info["height"], info["hz"], info["startMs"]]
+        == [320, 180, 12, 0]
+        and 2 <= len(primary) == len(periods) <= 5
+        and all(type(n) is int and 1 <= n <= 384 for n in periods + primary)
+        and 1 <= info["braidSamples"] <= 384,
+        "unexpected River hours profile",
     )
-    actual = np.frombuffer(raw, np.uint8).reshape(max(periods), 180 * 320, 4)[:, :, :3]
-    camera = ref.reshape(47, -1, 3)
-    results = []
-    for i, j, p, q in interfaces(ref, regions):
-        results.append(
-            scan(
-                camera[:, p],
-                camera[:, q],
-                actual[: periods[i], p],
-                actual[: periods[j], q],
-                args.module,
-            )
+    clip = read(args.source, 320, info["braidSamples"], 12, 0)
+    require(digest(clip) == info["captureSHA256"], "wrong capture")
+    ref, regions = ownership(args.folder, info, clip)
+    validate_ownership(blob, periods, regions)
+    borders = list(interfaces(ref, regions))
+    reported = info["trials"][info["selected"]]["interfaces"]
+    require(
+        borders
+        and [(i + 1, j + 1, len(p), periods[i] * periods[j]) for i, j, p, q in borders]
+        == [(*r["streams"], r["edges"], r["allPairs"]) for r in reported],
+        "missing or incorrect moving interfaces",
+    )
+
+    def native(*cmd):
+        return subprocess.check_output(
+            [args.player, *cmd],
+            env=dict(
+                os.environ, PP_PACK_DIR=str(args.folder.resolve()), PP_EVENT_LOG=""
+            ),
         )
-    if sum(r["pairs"] for r in results) != 80656 * 1024:
+
+    raw = native("--crop-stream", "demo", str(max(periods)))
+    actual = np.frombuffer(raw, np.uint8).reshape(max(periods), 180 * 320, 4)[:, :, :3]
+    camera = ref.reshape(len(ref), -1, 3)
+    results = []
+    for i, j, p, q in borders:
+        row = scan(
+            camera[:, p],
+            camera[:, q],
+            actual[: periods[i], p],
+            actual[: periods[j], q],
+            args.module,
+        )
+        row.update(streams=[i + 1, j + 1], edges=len(p))
+        # Reconstruct the worst unaligned pair in one real player frame.
+        # All other clocks take their last pose to exercise independence.
+        ticks = [n - 1 for n in periods]
+        ticks[i], ticks[j] = row["worst"]["a"], row["worst"]["b"]
+        phases = [str(v) for pair in zip(ticks, periods) for v in pair]
+        check = native("--draw-phases", "demo", *phases)
+        pixels = np.frombuffer(check, np.uint8).reshape(180 * 320, 4)[:, :3]
+        require(
+            np.array_equal(pixels[p], actual[ticks[i], p])
+            and np.array_equal(pixels[q], actual[ticks[j], q]),
+            "independent native pose disagrees",
+        )
+        results.append(row)
+    if sum(r["pairs"] for r in results) != sum(r["allPairs"] for r in reported) * 1024:
         raise AssertionError("missing boundary or light")
     print(json.dumps(results))
     if args.strict and any(r["above"] for r in results):

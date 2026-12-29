@@ -32,3 +32,80 @@ Use the moving interfaces of the four original joins and their 47 aligned camera
 The final revision costs 50 extra bytes in full and 22,364 bytes as an [update](../../blood-native/transport/REVISIONS.md) from the original public pack. All exterior pixels remained identical over 148 native poses. Direct native seeks confirmed the four noon maxima. The previous short-period test still recorded zero exact returns in 1,355 comparisons.
 
 These are shot-specific settings. The margin lowers the compiler's target for each numbered boundary. An island that skips a current uses the strongest intervening margin. The solver is bounded and may miss its target, so check the output. The report covers aggregate contrast at measured moving edges in this locked-off shot with the original ownership. It cannot certify individual pixels, perceived seams, flash safety or edits made after compilation. The graded camera reference is a transformation of daytime footage, not a nighttime observation.
+
+## Irregular ownership and enclosed currents
+
+The [four-current waterfall](../../experiments/signals/FALLS.md#paint-enclosed-regions-and-disconnected-currents)
+includes a detached stream and a join between currents 1 and 3. Checking
+only consecutive clock IDs misses 163 measured edges. The verifier now
+reads the compiler's saved maps, checks their hashes and source binding,
+and reconstructs the camera window. It verifies every moving span against
+the owner of **every pixel** in that span and checks the layer period,
+clock step and offset. A changed map, an unexpected clock or a mismatch
+between measured and reported interfaces stops the scan. Exports without
+maps use the original automatic cut and default search length.
+
+For each join the reference uses the same 47 aligned frames. Every
+combination of both pose indices is included, even when two periods
+share a factor. The checker requests the worst pair from Blood as one
+independently driven frame with the other currents at their last poses.
+The resulting boundary pixels must match the two one-clock measurements
+before grading. The same driver grades the recorded and painted pixels.
+
+| Currents | Edges | Pose pairs × 1,024 grades | Above before | Above after | Worst tuned RMS difference |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 and 2 | 97 | 19,329,024 | 607 | 0 | −0.246 |
+| 1 and 3 | 163 | 18,788,352 | 11,747 | 0 | −0.226 |
+| 2 and 3 | 196 | 20,354,048 | 5,295 | 0 | −0.329 |
+| 3 and 4 | 184 | 19,642,368 | 0 | 0 | −0.496 |
+
+The initial pack exceeded its reference 17,649 times out of 78,113,792.
+At grade 624, poses 10 and 104 on currents 1 and 3 exceeded the reference
+by 1.551 RGB levels. Margins of 2%, 10% and 0% brought all four joins
+under the measured peaks. The skipped cut uses the larger of 2% and 10%.
+The fourth current already passed, so its boundary retained the original
+target. The smallest remaining gap was 0.226 RGB levels.
+
+Aligned RGB RMSE went from 7.179 to 7.182. The full pack shrank from
+900,893 to 900,854 bytes. The [revision patch](../../blood-native/transport/REVISIONS.md)
+cost 16,257 bytes. Of the 925 distinct boundary pixels, 100 changed at
+least once over 143 native samples, for 292 changed pixel samples. No
+pixel outside that set of 925 changed. These are aggregate bounds on
+the selected moving interfaces. A positive result does not guarantee
+a pleasing image or rule out an individual high-contrast pixel.
+
+### Reproduce the comparison
+
+Use the source, dependencies and player from above. The default islands
+build is an intentional negative control. It must exit with status 1 and
+report daylight excesses before you rely on the tuned result.
+
+```sh
+runs=$(mktemp -d)
+for version in islands islands-day; do
+  set --
+  if [ "$version" = islands-day ]; then set -- --margins 2 10 0; fi
+  python3 experiments/signals/falls.py "$source" "$runs/$version" --player "$player" \
+    --streams 4 --frames 49 --braid-samples 152 --only-selected \
+    --anchors experiments/signals/waterfall-anchors.json \
+    --marks experiments/signals/waterfall.json --balance-edges --transport small "$@"
+done
+python3 assurance/river/daylight.py "$source" "$runs/islands" --player "$player" --strict
+```
+
+Then run the strict tuned scan, exterior comparison and independent
+small-array tests.
+
+```sh
+python3 assurance/river/daylight.py "$source" "$runs/islands-day" --player "$player" --strict
+python3 assurance/river/check_daylight.py --source "$source" --player "$player" \
+  --compare "$runs/islands" "$runs/islands-day"
+python3 assurance/river/check_daylight.py
+python3 blood-native/transport/revision.py make "$runs/islands/demo.qfp.gz" \
+  "$runs/islands-day/demo.qfp.gz" "$runs/day.lfr"
+```
+
+[Measured pairs and witnesses](daylight-results.json) bind the two
+island runs and three earlier five-current runs to their exact capture,
+pack and daylight driver digests. The five-current runs reproduced
+81,951, 393 and zero failures respectively. The scan records no footage.
