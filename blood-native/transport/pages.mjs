@@ -1,0 +1,179 @@
+// Fetch only groups of poses needed for a requested viewing window. Never
+// expose the partially populated Blood program without its residency guard.
+import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
+import {bounded,fetchAsset,hash} from './delivery.mjs'
+
+const LIMIT=32*1024*1024
+const require=(ok,msg)=>{if(!ok)throw Error(msg)}
+const pin=s=>typeof s==='string' && /^[a-f0-9]{64}$/.test(s)
+const uint=(n,max)=>Number.isInteger(n) && n>=0 && n<=max
+function validate(m){
+  require(m?.schema==='LifePages1' && uint(m.step,384) && m.step &&
+    pin(m.raw?.sha256) && uint(m.raw.bytes,LIMIT) && !(m.raw.bytes%4) &&
+    uint(m.index,Math.min(m.raw.bytes,128*1024)) && m.index>=32 && !(m.index%4) &&
+    Array.isArray(m.groups) && m.groups.length>0 && m.groups.length<=Math.ceil(384/m.step) &&
+    m.groups.every(g=>pin(g?.sha256) && uint(g.rawBytes,LIMIT) && !(g.rawBytes%4) &&
+      uint(g.bytes,g.rawBytes+65536) && g.bytes>=18) &&
+    m.groups.reduce((n,g)=>n+g.rawBytes,0)===m.raw.bytes && m.groups[0].rawBytes>=m.index,
+    'Invalid pages manifest')
+}
+
+function layout(m,first){
+  const words=new Uint32Array(first.buffer,0,m.index/4)
+  const clocks=words[4], count=words[5]
+  require((words[0]===0x3142464c || words[0]===0x3144464c) &&
+    clocks<=64 && count && count<=64 && words[6]<=64,'Invalid program header')
+  const head=8+3*clocks+54*words[6]
+  require(head<=words.length,'Truncated clock data')
+  for(let i=8;i<8+3*clocks;i+=3)
+    require(words[i+1]<words[i] && words[i+2]<words[i],'Invalid clock')
+  const layers=[], offsets=m.groups.map((_,i)=>i?0:m.index)
+  let at=head, original=head, max=0
+  for(let layer=0;layer<count;layer++){
+    const clock=words[at+1],poses=words[at+2]
+    require(poses>0 && poses<=384 && at+4+poses<=words.length &&
+      (clock<clocks || (clock===64 && poses===1)),'Invalid layer')
+    original+=4+poses
+    require(words[at+3]===original,'Invalid pose index')
+    const parts=[]
+    for(let i=0;i<poses;i++){
+      const group=Math.floor(i/m.step),end=original+words[at+4+i]
+      const length=(end-original)*4
+      require(length%8===0 &&
+        group<m.groups.length && offsets[group]+length<=m.groups[group].rawBytes,'Invalid pose index')
+      parts.push({group,from:offsets[group],length})
+      offsets[group]+=length
+      original=end
+    }
+    layers.push({clock,poses,at,parts})
+    at+=4+poses
+    max=Math.max(max,poses)
+  }
+  require(at===words.length && 4*original===m.raw.bytes &&
+    Math.ceil(max/m.step)===m.groups.length &&
+    offsets.every((offset,i)=>offset===m.groups[i].rawBytes),'Inconsistent group sizes')
+
+  function needed(tick,phases){
+    let t
+    if(phases===undefined){
+      require(typeof tick==='bigint'||Number.isSafeInteger(tick),'Expected integer tick')
+      t=BigInt(tick)
+      require(t>=0n && t<=0xffffffffffffffffn,'Tick out of range')
+    }else require(Array.isArray(phases) && phases.length===clocks,'Invalid phases')
+    const groups=new Set([0])
+    for(const {clock,poses,parts} of layers){
+      if(clock===64)continue
+      let n,d
+      if(phases===undefined){
+        const c=8+3*clock
+        d=BigInt(words[c])
+        n=(t*BigInt(words[c+1])+BigInt(words[c+2]))%d
+      }else{
+        const pair=phases[clock]
+        require(Array.isArray(pair) && pair.length===2 &&
+          pair.every(x=>typeof x==='bigint'||Number.isSafeInteger(x)),'Invalid phase pair')
+        d=BigInt(pair[1])
+        require(d>0n,'Invalid denominator')
+        n=BigInt(pair[0])%d
+        if(n<0n)n+=d
+      }
+      const part=parts[Number(n*BigInt(poses)/d)]
+      if(part.length)groups.add(part.group)
+    }
+    return groups
+  }
+
+  function assemble(chunks){
+    const data=new Uint32Array([...chunks.values()].reduce((s,c)=>s+c.length,0)/4)
+    const raw=new Uint8Array(data.buffer)
+    data.set(words.subarray(0,head))
+    let out=head
+    for(const {parts,at} of layers){
+      data.set(words.subarray(at,at+3),out)
+      let pos=out+3
+      out+=4+parts.length
+      data[pos++]=out
+      for(const {group,from,length} of parts){
+        const chunk=chunks.get(group)
+        if(chunk){
+          raw.set(chunk.subarray(from,from+length),4*out)
+          out+=length/4
+        }
+        data[pos++]=out
+      }
+    }
+    require(out===data.length,'Incomplete assembly')
+    return raw
+  }
+  return {assemble,needed}
+}
+
+export async function openPages(wasm,url,expected,{signal}={}){
+  const manifest=new URL(url,location.href),requests=[]
+  require(manifest.origin===location.origin && pin(expected),'Invalid publication')
+  const bytes=await fetchAsset(manifest,'',expected,65536,signal,requests)
+  const m=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))
+  validate(m)
+  async function load(i,abort){
+    const entry=m.groups[i]
+    const gzip=await fetchAsset(manifest,i+'.gz',entry.sha256,entry.bytes,abort,requests)
+    require(gzip.length===entry.bytes,'Group size mismatch')
+    const raw=await bounded(new Blob([gzip]).stream().pipeThrough(new DecompressionStream('gzip')),entry.rawBytes)
+    require(raw.length===entry.rawBytes,'Group inflation mismatch')
+    return raw
+  }
+  const first=await load(0,signal)
+  const {assemble,needed}=layout(m,first)
+  let stored=new Map([[0,first]]),current,active
+
+  async function prepare({ticks=[],phases=[],complete=false,signal:stop}={}){
+    require(Array.isArray(ticks) && Array.isArray(phases) &&
+      ticks.length+phases.length<=4096,'Invalid viewing window')
+    stop?.throwIfAborted()
+    const wanted=new Set([0])
+    for(const t of ticks)for(const g of needed(t))wanted.add(g)
+    for(const p of phases)for(const g of needed(0,p))wanted.add(g)
+    if(complete)for(let i=0;i<m.groups.length;i++)wanted.add(i)
+    active?.abort()
+    active=new AbortController()
+    const abort=stop?AbortSignal.any([stop,active.signal]):active.signal
+    const todo=[...wanted].filter(i=>!stored.has(i))
+    if(!todo.length && current)return current
+    const next=new Map(stored)
+    // Four concurrent downloads maximum. Do not retain partial failures.
+    for(let start=0;start<todo.length;start+=4){
+      const ids=todo.slice(start,start+4)
+      const chunks=await Promise.all(ids.map(i=>load(i,abort)))
+      ids.forEach((id,j)=>next.set(id,chunks[j]))
+    }
+    abort.throwIfAborted()
+    const raw=assemble(next)
+    const done=next.size===m.groups.length
+    if(done)require(await hash(raw)===m.raw.sha256,'Program digest mismatch')
+    const reader=await openProgram(wasm,raw)
+    abort.throwIfAborted()
+    const covers=(t,p)=>[...needed(t,p)].every(i=>next.has(i))
+    const requirePose=(t,p)=>require(covers(t,p),'Pose not loaded')
+    current=Object.freeze({
+      width:reader.width,height:reader.height,clockCount:reader.clockCount,palette:reader.palette,
+      groups:Object.freeze([...next.keys()]),programBytes:raw.length,complete:done,
+      covers(t){return covers(t)},
+      coversPhases(p){return covers(0,p)},
+      draw(t){requirePose(t);return reader.draw(t)},
+      drawPhases(p,inks){requirePose(0,p);return reader.drawPhases(p,inks)},
+      events:t=>reader.events(t),eventsAtPhases:p=>reader.eventsAtPhases(p),
+      copyTransport(){require(done,'Incomplete transport');return assemble(next)},
+      async cacheComplete(){
+        require(done,'Incomplete transport')
+        const cache=await caches.open('phasepaint-life1')
+        const key=new URL('/.phasepaint-life1/raw/'+m.raw.sha256,location.origin)
+        await cache.put(key,new Response(assemble(next)))
+      }
+    })
+    stored=next
+    return current
+  }
+  return Object.freeze({prepare,step:m.step,groupCount:m.groups.length,
+    get receipts(){return requests.map(r=>({...r}))},
+    get bytes(){return requests.reduce((n,r)=>n+r.bytes,0)}})
+}

@@ -1,0 +1,104 @@
+{
+  "version": "159.0.8154.107",
+  "results": {
+    "plain": {
+      "fullBytes": 20673,
+      "rawBytes": 69048,
+      "rawHash": "ca57566ffff356fe31bc1283d0df42c8061649f4842dbc541698858c76650dd6",
+      "firstProgramBytes": 23720,
+      "groups": 8,
+      "firstGroups": [
+        0
+      ],
+      "startBytes": 10981,
+      "followingBytes": 0,
+      "allBytes": 29962,
+      "manifestBytes": 1012
+    },
+    "last-ferry": {
+      "fullBytes": 4642,
+      "rawBytes": 69048,
+      "rawHash": "be6b7b139c1d40cc0a3dbc0eddda7000bf2876d2d4fbbc213295abbf76ee05c4",
+      "firstProgramBytes": 23720,
+      "groups": 8,
+      "firstGroups": [
+        0
+      ],
+      "startBytes": 4117,
+      "followingBytes": 0,
+      "allBytes": 7140,
+      "manifestBytes": 1005
+    },
+    "north-mole": {
+      "fullBytes": 1391,
+      "rawBytes": 6260,
+      "rawHash": "4e1fe1dbad67c52515050c7b54d07cc47d2d49f06fa37edfc5ef3fdf6d566b08",
+      "firstProgramBytes": 4436,
+      "groups": 4,
+      "firstGroups": [
+        0
+      ],
+      "startBytes": 1397,
+      "followingBytes": 194,
+      "allBytes": 1882,
+      "manifestBytes": 574
+    },
+    "reed-light": {
+      "fullBytes": 4231,
+      "rawBytes": 42032,
+      "rawHash": "96ad3aa16a35a6c51a6bc15a6e735af460387e468950af0d34b3ce065983474d",
+      "firstProgramBytes": 3584,
+      "groups": 41,
+      "firstGroups": [
+        0,
+        2
+      ],
+      "startBytes": 4955,
+      "followingBytes": 137,
+      "allBytes": 10596,
+      "manifestBytes": 4483
+    },
+    "river0": {
+      "fullBytes": 888313,
+      "rawBytes": 5313124,
+      "rawHash": "391b637f26c53acba54d3022dc575b6cc4663d3b8bd3db86b29048b9fa0baa56",
+      "firstProgramBytes": 640020,
+      "groups": 13,
+      "firstGroups": [
+        0
+      ],
+      "startBytes": 111020,
+      "followingBytes": 70755,
+      "allBytes": 889774,
+      "manifestBytes": 1587
+    },
+    "river1": {
+      "fullBytes": 900893,
+      "rawBytes": 5230344,
+      "rawHash": "879c532a0713626e3d3a0890ccca18566d371b6994bbeb5a59450d84c6aa4f1b",
+      "firstProgramBytes": 649480,
+      "groups": 12,
+      "firstGroups": [
+        0
+      ],
+      "startBytes": 114560,
+      "followingBytes": 72869,
+      "allBytes": 905863,
+      "manifestBytes": 1479
+    },
+    "river2": {
+      "fullBytes": 888263,
+      "rawBytes": 5312548,
+      "rawHash": "fe45002696ac7f08afd113be2d6f060d8e4c9868e1498e9b83afcc055a336161",
+      "firstProgramBytes": 639956,
+      "groups": 13,
+      "firstGroups": [
+        0
+      ],
+      "startBytes": 111012,
+      "followingBytes": 70746,
+      "allBytes": 889652,
+      "manifestBytes": 1587
+    }
+  }
+}

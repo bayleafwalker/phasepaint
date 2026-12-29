@@ -12,6 +12,13 @@ three gzip settings on LFD1 and keeps the original gzip on a tie.
 [Revision delivery](REVISIONS.md) reuses the unchanged poses in an
 already cached pack when sending an edit of the same painting.
 
+[Versioned delivery](DELIVERY.md) builds a static edition directory and
+automatically chooses verified cache, patch or full download in Chromium
+and native Blood hosts. The previous edition remains available.
+
+[Seekable pose groups](PAGES.md) let a cold reader draw an exact
+window of motion early and reuse the completed program in that cache.
+
 ## Use
 
 From the repository root with Python 3 on a little-endian host, choose a
