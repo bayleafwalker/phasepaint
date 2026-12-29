@@ -1,3 +1,4 @@
+import { gradient } from './gradient.mjs'
 import { openProgram } from './program.mjs'
 
 const $ = (id) => document.getElementById(id)
@@ -22,6 +23,7 @@ const help = {
   shadow: 'Cloud shadow coverage on any depth. Light and normal modulate the result.',
 }
 let candidate, proposalName, surface
+let knots = [], ramp = null
 function sampleSurface() {
   if (busy || stroke) return
   const i = y*w+x
@@ -43,6 +45,7 @@ function sampleSurface() {
   $('surface').open = true
   $('tool').value = 'stamp'
   anchor = null
+  render()
 }
 const channels = () => [...$('channels').querySelectorAll('input:checked')].map(b=>b.value)
 $('sample').onclick = sampleSurface
@@ -123,6 +126,12 @@ function load(data) {
   x = w >> 1
   y = h >> 1
   surface = null
+  knots = []
+  ramp = null
+  $('rampStart').value = $('turns').value = 0
+  $('rampEnd').value = 255
+  $('glint').checked = false
+  $('roundPath').checked = true
   $('channels').replaceChildren()
   $('sampleInfo').textContent = 'No sample'
   selected = anchor = stroke = program = null
@@ -274,6 +283,75 @@ $('slope').onclick = () => {
   changed()
 }
 
+function previewGradient() {
+  const active = $('tool').value === 'gradient'
+  $('ramp').hidden = !active
+  ramp = null
+  if (!active) return
+  const k = key(), phase = k === 'phase'
+  $('rampPhase').hidden = !phase
+  $('backPoint').disabled = $('clearPath').disabled = !knots.length
+  $('sampleEnds').disabled = knots.length < 2
+  $('applyPath').disabled = true
+  const stats = $('rampStats')
+  if (k === 'lock') {
+    stats.textContent = 'Choose a map other than lock.'
+    return
+  }
+  if (knots.length < 2) {
+    stats.textContent = knots.length ? 'Add another point.' : 'Set the first point on the painting.'
+    return
+  }
+  try {
+    ramp = gradient({ width:w, height:h, knots, key:k, maps, edits, selection:selected, front,
+      radius:$('radius').valueAsNumber, rounded:$('roundPath').checked,
+      start:$('rampStart').valueAsNumber, end:$('rampEnd').valueAsNumber,
+      turns:phase ? $('turns').valueAsNumber : 0, glint:phase && $('glint').checked })
+    stats.textContent = knots.length+' points · '+ramp.length.toFixed(1)+' px · '+
+      ramp.count+' values ready · '+ramp.protectedCount+' protected'
+    $('applyPath').disabled = !ramp.count
+  } catch (e) {
+    stats.textContent = e.message
+  }
+}
+
+function reviewGradient() {
+  stop()
+  if (!['overlay','solo'].includes($('view').value)) $('view').value = 'overlay'
+  render()
+}
+
+function addPoint() {
+  if (knots.length >= 64) return message('Remove a point before adding more. Limit 64.',true)
+  if (knots.at(-1)?.[0] !== x || knots.at(-1)?.[1] !== y) knots.push([x,y])
+  reviewGradient()
+}
+
+for (const id of ['rampStart','rampEnd','turns','roundPath','glint','radius'])
+  $(id).oninput = () => {
+    if ($('tool').value === 'gradient') reviewGradient()
+  }
+$('backPoint').onclick = () => { knots.pop(); reviewGradient() }
+$('clearPath').onclick = () => { knots = []; reviewGradient() }
+$('sampleEnds').onclick = () => {
+  for (const [id,[a,b]] of [['rampStart',knots[0]],['rampEnd',knots.at(-1)]])
+    $(id).value = maps[key()][b*w+a]
+  reviewGradient()
+}
+$('applyPath').onclick = () => {
+  if (busy || stroke || $('tool').value !== 'gradient') return
+  previewGradient()
+  if (!ramp?.count) return
+  const count = ramp.count
+  record()
+  Object.assign(maps, ramp.maps)
+  Object.assign(edits, ramp.edits)
+  $('tool').value = 'inspect'
+  $('view').value = 'overlay'
+  changed()
+  message(count+' path values corrected · Undo restores all maps. Choose Path gradient to reuse the line.')
+}
+
 function contrast(i, j) {
   for (let c = 0; c < 3; c++) if (Math.abs(original[i * 3 + c] - original[j * 3 + c]) > 100) return true
   return false
@@ -282,9 +360,11 @@ function boundary(a, i) {
   return (i % w && a[i - 1] !== a[i]) || (i >= w && a[i - w] !== a[i])
 }
 function render() {
+  const view = $('view').value
+  if (view !== 'preview') previewGradient()
+  else if ($('tool').value !== 'gradient') $('ramp').hidden = true
   const k = key(),
-    view = $('view').value,
-    mask = maps[k],
+    mask = ramp && ['overlay','solo'].includes(view) ? ramp.maps[k] : maps[k],
     marks = edits[k]
   const src = view === 'source' ? original : base
   const comparing = view === 'difference' && candidate
@@ -400,6 +480,8 @@ function inspect() {
     d = maps.depth[i]
   $('pixel').textContent =
     x + ', ' + y + ' · ' + k + ' ' + maps[k][i] + (edits[k][i] ? ' · corrected' : ' · generated')
+  if (ramp && ramp.maps[k] && ['overlay','solo'].includes($('view').value) &&
+      !edits[k][i] && ramp.edits[k][i]) $('pixel').textContent += ' → '+ramp.maps[k][i]+' preview'
   const pose = Math.floor(
     ((Number($('tick').value) % state.config.periods.sway) * 12) / state.config.periods.sway,
   )
@@ -438,6 +520,17 @@ function inspect() {
   if ($('view').value !== 'preview') {
     ctx.strokeStyle = '#ffcd68'
     ctx.lineWidth = Math.max(1, w / canvas.clientWidth)
+    if ($('tool').value === 'gradient' && knots.length) {
+      ctx.save()
+      ctx.strokeStyle = '#ffcd68'
+      ctx.fillStyle = '#ffcd68'
+      ctx.beginPath()
+      for (const [a,b] of ramp?.points ?? knots) ctx.lineTo(a+.5,b+.5)
+      ctx.stroke()
+      const side = Math.max(1,Math.round(5*w/canvas.clientWidth))
+      for (const [a,b] of knots) ctx.fillRect(a+.5-side/2,b+.5-side/2,side,side)
+      ctx.restore()
+    }
     if (anchor) ctx.strokeRect(anchor.x, anchor.y, x - anchor.x, y - anchor.y)
     else {
       ctx.beginPath()
@@ -515,6 +608,8 @@ function dab(a, b) {
 }
 function begin(keyboard = false) {
   switch ($('tool').value) {
+    case 'gradient':
+      return addPoint()
     case 'inspect':
       return inspect()
     case 'select':
@@ -561,7 +656,8 @@ function move(e) {
       Math.round(stroke.x + ((x - stroke.x) * i) / steps),
       Math.round(stroke.y + ((y - stroke.y) * i) / steps),
     )
-  stroke = { x, y }
+  stroke.x = x
+  stroke.y = y
   render()
 }
 canvas.onpointerdown = (e) => {
@@ -600,8 +696,17 @@ canvas.onkeydown = (e) => {
     case ' ':
       if (!e.repeat) begin(true)
       break
+    case 'Enter':
+      if ($('tool').value !== 'gradient') return
+      if (!e.repeat) $('applyPath').click()
+      break
+    case 'Backspace':
+      if ($('tool').value !== 'gradient') return
+      $('backPoint').click()
+      break
     case 'Escape':
-      selection(null)
+      if ($('tool').value === 'gradient' && knots.length) $('clearPath').click()
+      else selection(null)
       break
     default:
       return
@@ -616,7 +721,8 @@ $('map').onchange = () => {
 }
 $('tool').onchange = () => {
   anchor = null
-  inspect()
+  if ($('tool').value === 'gradient') reviewGradient()
+  else render()
 }
 $('all').onclick = () => selection(null)
 $('fill').onclick = () => {

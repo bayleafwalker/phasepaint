@@ -377,6 +377,7 @@ class Handler(BaseHTTPRequestHandler):
         files = {
             "/": (HERE / "editor.html", "text/html"),
             "/editor.css": (HERE / "editor.css", "text/css"),
+            "/gradient.mjs": (HERE / "gradient.mjs", "text/javascript"),
             "/editor.mjs": (HERE / "editor.mjs", "text/javascript"),
             "/program.mjs": (LIFE / "program.mjs", "text/javascript"),
             "/life.wasm": (LIFE / "life.wasm", "application/wasm"),

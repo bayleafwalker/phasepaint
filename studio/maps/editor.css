@@ -208,3 +208,12 @@ canvas {
 }
 #channels label { justify-content: flex-start; font-size: 13px; }
 #channels input { width: auto; }
+#ramp {
+  background: #19233a;
+  border-left: 3px solid var(--mint);
+  padding: 1px 12px 12px;
+  margin-bottom: 12px;
+}
+#rampStats { color: var(--mint); }
+#ramp label { justify-content: flex-start; }
+#ramp input[type='checkbox'] { width: auto; }

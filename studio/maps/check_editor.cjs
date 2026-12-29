@@ -255,6 +255,8 @@ async function check() {
     await desk.click('#undo')
     assert(await desk.isDisabled('#gains'))
     assert.deepEqual(errors,[])
+    await require('./check_gradient.cjs')(page,dir)
+    assert.deepEqual(errors,[])
     console.log('Map room tilt, history, ZIP and Light desk passed')
   } finally {
     await browser.close()

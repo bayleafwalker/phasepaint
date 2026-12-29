@@ -161,3 +161,68 @@ keeps its existing corrections independently. Undo restores every affected
 map together. The ZIP saves the corrections. The temporary sample clears
 when opening a project. This works on the base maps. It leaves artwork,
 cutout geometry, attached snow and lock values alone.
+
+## Follow a curved bank with a gradient
+
+Select a map and choose **Path gradient**. For a glint that travels down
+a bend in a river, use **phase** and check **Set glint coverage to 255**.
+Choose **From** 0, **To** 0 and **Extra turns** 1. Set a small radius and
+click points along the water. Start at the upstream end. Try a negative
+turn to reverse the flow, or add turns for more closely spaced glints.
+
+**Round bends** softens the corners and retains both ends. Turn it off
+for a hard turn around a pier. **Sample ends** reads both existing map
+values from the first and last points. This is useful for blending a
+depth edge or a waterline into the rest of the painting. For **shore**,
+128 follows the project waterline, 126 raises the reflected surface two
+rows and 130 lowers it two. For **cap**, work on the local cutout. Its
+transparent pixels stay clear.
+
+Inspect the proposal in **Mask overlay** or **Mask alone**. The pixel
+readout shows the proposed change. Use **Apply gradient** to make it a
+correction and **Build preview** to inspect actual playback. Undo and
+redo cover the entire stroke, including glint coverage. To change the
+path after applying it, undo, then choose the tool again. The points
+remain available in this session until cleared or another project opens.
+Save the project ZIP to preserve the applied map values and correction
+marks. The ZIP does not store the control points.
+
+For keyboard drawing, focus the painting, move with arrows and press
+Space at each point. Shift moves ten pixels. Backspace removes the last
+point, Escape clears the path and Enter applies the proposal. Set a box
+or connected selection before drawing to constrain the result.
+
+The [gradient tool](gradient.mjs) accepts 2–64 points. It optionally
+cuts corners three times with the Chaikin algorithm, then measures
+distance along the resulting polyline. Each pixel centre within radius
+plus half a pixel uses the nearest point on that line. At a tie the
+earlier segment wins. Self-crossings and tight hairpins can create
+abrupt changes in phase. Use separate selected strokes where two
+currents should pass each other. The tool does not infer a shoreline
+or model water flow.
+
+A lock vetoes all gradient writes. Existing corrections are held
+independently per channel. A marked phase can therefore keep its value
+while gaining glint coverage. **Release edits** on the affected map to
+replace protected paint. A selection or lock clips the gradient without
+restarting it. Phase wraps after 256 map values, then the compiler
+quantises to the existing twelve glint poses. No new playback feature
+or pack version is needed.
+
+Run from the repository root with the usual Map room dependencies.
+
+```sh
+node --test studio/maps/gradient.test.mjs
+PY=python3 CHROME="$(command -v chromium)" PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint" node studio/maps/check_editor.cjs
+```
+
+The geometry test checks 40 generated paths against an exhaustive
+nearest-segment scan. The browser check draws a 26-pixel right angle on
+the 64 × 32 pond, protecting a lock, a selection boundary and separate
+phase and motion corrections. It exercises one-step undo and redo,
+reopens the ZIP, regenerates phase and compares the pack bytes. A
+sampled surface drag across several pointer moves also retains every
+selected channel. With the native player enabled, the check compares
+121 pond frames with Wasm and independently checks the expected glint
+timing around the bend. A rounded return path tests the reverse direction
+and continuity across the wrap.

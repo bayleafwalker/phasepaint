@@ -71,6 +71,7 @@
           >Tool
           <select id="tool">
             <option value="inspect">Inspect</option>
+            <option value="gradient">Path gradient</option>
             <option value="stamp">Paint surface</option>
             <option value="brush">Paint</option>
             <option value="select">Select colour</option>
@@ -79,6 +80,28 @@
           </select></label
         >
         <label>Radius <input id="radius" type="number" min="0" max="80" value="4" /></label>
+      </div>
+      <div id="ramp" hidden>
+        <p>Click along the bank or use arrows and Space to set points. Radius controls the width. Preview the active map here before applying.</p>
+        <div class="row">
+          <label>From <input id="rampStart" type="number" min="0" max="255" value="0" /></label>
+          <label>To <input id="rampEnd" type="number" min="0" max="255" value="255" /></label>
+        </div>
+        <div class="row">
+          <label><input id="roundPath" type="checkbox" checked /> Round bends</label>
+          <button id="sampleEnds">Sample ends</button>
+        </div>
+        <div id="rampPhase" hidden>
+          <label>Extra turns <input id="turns" type="number" min="-24" max="24" value="0" /></label>
+          <label><input id="glint" type="checkbox" /> Set glint coverage to 255</label>
+          <small>Use equal ends and one turn for a full cycle. A negative turn reverses flow.</small>
+        </div>
+        <p id="rampStats" role="status"></p>
+        <div class="row">
+          <button id="backPoint">Remove point</button><button id="clearPath">Clear path</button>
+          <button id="applyPath" class="primary">Apply gradient</button>
+        </div>
+        <small>Enter applies. Escape clears points. Locks and corrections stay protected. Save or build after applying.</small>
       </div>
       <details id="surface">
         <summary>Sample a surface</summary>
