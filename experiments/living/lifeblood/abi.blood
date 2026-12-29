@@ -296,3 +296,24 @@ pub fn program_gather(pixels: [u32], blocks: [u32], width: u32, height: u32, mut
     }
     count.to_u32()+1
 }
+
+// CPU and resident GPU draws select from the same immutable validated
+// program. Return triplets of word offset, instance count and opaque ink.
+@export("program_spans")
+pub fn program_spans(data: [u32], mut table: [u64], time: u64, inputs: [u32], hidden: u64, mut commands: [u32]) -> u32 {
+    if data.len()<8 || table.len()<TABLE || data[5]>64 || commands.len()!=3*data[5].to_u64() ||
+        (inputs.len()!=0 && !life_inputs_valid(data,inputs)) { return 0 }
+    let _=life_choose(data,mut table,time,inputs,false)
+    for i in 0..data[5].to_u64() {
+        let at=table[i]
+        let clock=data[at+1].to_u64()
+        let slot=at+3+table[64+i]
+        let start=data[slot]
+        let count=(data[slot+1]-start)/2
+        if clock<64 && (hidden & (1u64<<clock))!=0 { count=0 }
+        commands[i*3]=if count==0 { 0u32 } else { start }
+        commands[i*3+1]=count
+        commands[i*3+2]=data[at]
+    }
+    1
+}

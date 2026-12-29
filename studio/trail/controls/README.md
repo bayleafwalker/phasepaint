@@ -78,3 +78,10 @@ submissions averaged 7,715,069 pixels and 19.59 calls. With rain disabled
 and the travellers held, the retained median was 3.2 ms. The Canvas timer
 stops after submission. The WebGL study reports separate block averages
 and synchronization. These checks do not compare power or presentation.
+
+Use `?gpu=resident` to keep [span geometry](../../../sdk/tiles/#resident-span-rendering)
+on the GPU. Lamp edits refresh the relevant ground textures. The baseline
+Canvas stays available if WebGL2 fails or the renderer is unknown or
+identified as software. Run the same `check-gpu.mjs` command with
+`--resident` to check offline controls, forced context loss, a change
+during the outage, restoration and denied WebGL initialization.

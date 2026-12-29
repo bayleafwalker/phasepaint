@@ -83,7 +83,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   const frame=new Uint32Array(e.memory.buffer,pixels,area)
   const rgba=new Uint8ClampedArray(area*4)
   const output=new Uint32Array(rgba.buffer)
-  let retained=false,previous=0n,pending=null
+  let retained=false,previous=0n,pending=null,revision=0,edit=null
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
   const result=new BigUint64Array(e.memory.buffer,mask,1)
@@ -99,6 +99,13 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   })))
   const schedule=Object.freeze(Array.from({length:clocks},(_,i)=>
     Object.freeze(Array.from(header.subarray(8+i*3,11+i*3)))))
+  function checkedInks(inks){
+    if(inks===undefined)return
+    if(!Array.isArray(inks)||inks.length!==palette.length)throw Error('Expected one opaque ink per palette entry')
+    const values=Array.from(inks)
+    if(values.some(c=>!Number.isInteger(c)||c<0xff000000||c>0xffffffff))throw Error('Invalid opaque ink')
+    return values
+  }
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
@@ -157,6 +164,8 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
       for(let i=3;i<value.length;i+=4)if(value[i]!==255)throw RangeError('Expected opaque ground')
       const dest=new Uint8Array(e.memory.buffer,under,area*4)
       for(let i=0;i<h;i++)dest.set(value.subarray(i*w*4,(i+1)*w*4),4*((y+i)*width+x))
+      edit={x,y,width:w,height:h}
+      revision++
       if(retained){
         pending=pending?{x:Math.min(pending.x,x),y:Math.min(pending.y,y),
           right:Math.max(pending.right,x+w),bottom:Math.max(pending.bottom,y+h)}:{x,y,right:x+w,bottom:y+h}
@@ -167,6 +176,8 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
         throw RangeError('Expected existing ground and matching size')
       for(let i=3;i<value.length;i+=4)if(value[i]!==255)throw RangeError('Expected opaque ground')
       new Uint8Array(e.memory.buffer,under,area*4).set(value)
+      revision++
+      edit=null
       retained=false
     },
     trace(x,y,start,count){
@@ -186,6 +197,33 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
       }
       return trace
     },
+    groundPatch(since){
+      if(!ground||since===revision)return null
+      const {x,y,width:w,height:h}=edit&&since===revision-1?edit:{x:0,y:0,width,height}
+      const data=new Uint8Array(w*h*4)
+      const plane=new Uint8Array(e.memory.buffer,under,area*4)
+      for(let i=0;i<h;i++){
+        const start=((y+i)*width+x)*4
+        data.set(plane.subarray(start,start+w*4),i*w*4)
+      }
+      return {revision,x,y,width:w,height:h,data}
+    },
+    spans(t,ratios,hidden=0n,inks){
+      if(!e.program_spans)throw Error('Missing resident span support')
+      if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
+        throw RangeError('Expected grounded filter and valid clock mask')
+      if(ratios!==undefined)phases.set(encode(ratios,clocks))
+      inks=checkedInks(inks)
+      // The private trace scratch can always hold 64 triplets. Never
+      // expose its backing buffer or leave a stale incremental surface.
+      retained=false
+      const n=layers.length*3
+      if(!e.program_spans(base,words,table,129,sample(t),inputs,ratios===undefined?0:phases.length,
+          hidden,pixels,n))throw Error('Span selection failed')
+      const commands=new Uint32Array(e.memory.buffer,pixels,n).slice()
+      if(inks)for(let i=0;i<layers.length;i++)commands[3*i+2]=inks[i+1]
+      return {background:(inks??palette)[0],commands}
+    },
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       retained=false
@@ -199,11 +237,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
     drawPhases(ratios,inks,hidden=0n){
       retained=false
       phases.set(encode(ratios,clocks))
-      if(inks!==undefined){
-        if(!Array.isArray(inks)||inks.length!==palette.length)throw Error('Expected one opaque ink per palette entry')
-        inks=Array.from(inks)
-        if(inks.some(c=>!Number.isInteger(c)||c<0xff000000||c>0xffffffff))throw Error('Invalid opaque ink')
-      }
+      inks=checkedInks(inks)
       try{
         if(inks)apply(inks)
         if(hidden!==0n){

@@ -1,6 +1,7 @@
 import {chromium} from 'playwright'
 import assert from 'node:assert/strict'
 const base=process.argv[2]
+const mode=process.argv.includes('--resident')?'resident':'1'
 const browser=await chromium.launch({executablePath:process.env.CHROME,
   args:['--enable-gpu','--use-angle=vulkan','--enable-features=Vulkan','--disable-vulkan-surface','--ignore-gpu-blocklist']})
 try{
@@ -10,7 +11,7 @@ try{
     p.setDefaultTimeout(12000)
     pages.push(p)
     p.on('pageerror',err=>errors.push(String(err)))
-    await p.goto(base+(accelerated?'?gpu=1':'')+'#v2.28c747d7.3599,5,617,6')
+    await p.goto(base+(accelerated?'?gpu='+mode:'')+'#v2.28c747d7.3599,5,617,6')
     await p.waitForFunction(()=>!document.querySelector('fieldset').disabled||document.querySelector('output').textContent.startsWith('Still'))
     assert.equal(await p.locator('fieldset').isDisabled(),false,await p.locator('output').textContent())
     await p.context().setOffline(true)
@@ -58,7 +59,7 @@ try{
       return kind==='webgl2'?null:get.call(this,kind,...args)
     }
   })
-  await gpu.goto(base+'?gpu=1&denied=1#v2.28c747d7.2881,7,617,14')
+  await gpu.goto(base+'?gpu='+mode+'&denied=1#v2.28c747d7.2881,7,617,14')
   await gpu.waitForFunction(()=>!document.querySelector('fieldset').disabled)
   await check(false)
   assert.deepEqual(errors,[])

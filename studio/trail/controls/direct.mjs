@@ -23,10 +23,11 @@ async function start(){
   const spec=JSON.parse(new TextDecoder().decode(data))
   const edition=crc(data).toString(16).padStart(8,'0')
   if(spec.edition!==crc(wire.subarray(0,124))||spec.patches.length!==4)throw Error('Different lamp edition')
-  const batch=new URLSearchParams(location.search).get('gpu')==='1'
+  const mode=new URLSearchParams(location.search).get('gpu')
+  const direct=mode==='resident',batch=mode==='1'||direct
   // This canvas is the source of nine ground reads and four lamp crops.
   canvas.getContext('2d',{alpha:false,willReadFrequently:true})
-  const view=await openTiles(wire,{canvas,get,open,patches:batch?'batch':true})
+  const view=await openTiles(wire,{canvas,get,open,patches:direct?false:batch?'batch':true})
   const {ctx,w,h,tiles}=view
   // The canvas still holds the exact decoded ground. Keep only the four
   // replacement pairs split on tile boundaries. Never sample an animated frame.
@@ -73,11 +74,12 @@ async function start(){
     layer.id='accelerated'
     layer.style.cssText='position:absolute;inset:0;pointer-events:none'
     try{
-      const {scatter}=await import('./scatter.mjs')
+      const engine=await import(direct?'./resident.mjs':'./scatter.mjs')
       function setup(initial=false){
-        gpu=scatter(layer,w,h)
-        for(const t of tiles)t.renderer.invalidate()
+        gpu=direct?engine.resident(layer,tiles,{avoidSoftware:true}):engine.scatter(layer,w,h)
+        if(!direct)for(const t of tiles)t.renderer.invalidate()
         if(!initial)draw()
+        if(!gpu)return
         layer.style.visibility='visible'
         canvas.after(layer)
       }
@@ -96,20 +98,21 @@ async function start(){
   function draw(force=false){
     const req={sample:n,hidden:planes.filter((_,i)=>!layers[i].checked)}
     if(fixed!==null)req.phases={walk:[fixed,3600]}
-    for(const [i,tile] of tiles.entries()){
-      const x=i%3*w,y=Math.floor(i/3)*h
-      if(gpu){
-        const packet=tile.renderer.patch(req)
-        try{gpu.upload(x,y,packet)}catch{
-          // Loss can precede the event. Finish this request in Canvas
-          // from tile zero, including any earlier successful uploads.
-          layer.style.visibility='hidden'
-          gpu.close()
-          gpu=null
-          return draw()
-        }
-        continue
+    if(gpu){
+      try{
+        if(direct)gpu.draw(req)
+        else for(const [i,tile] of tiles.entries())
+          gpu.upload(i%3*w,Math.floor(i/3)*h,tile.renderer.patch(req))
+      }catch{
+        // Loss can precede the event. Finish this request in Canvas
+        // from tile zero, including any earlier successful uploads.
+        layer.style.visibility='hidden'
+        gpu.close()
+        gpu=null
       }
+    }
+    if(!gpu)for(const [i,tile] of tiles.entries()){
+      const x=i%3*w,y=Math.floor(i/3)*h
       if(batch){
         const rgba=tile.renderer.draw(req)
         tile.image??=new ImageData(rgba,w,h)
@@ -122,7 +125,7 @@ async function start(){
         ctx.putImageData(tile.image,i%3*w,Math.floor(i/3)*h,...box)
     }
     seek.value=n
-    $('output').textContent=(n/60).toFixed(2)+' s · '+n+' / 3599'+(batch?(gpu?' · WebGL2':' · Canvas'):'')
+    $('output').textContent=(n/60).toFixed(2)+' s · '+n+' / 3599'+(batch?(gpu?(direct?' · Resident WebGL2':' · WebGL2'):' · Canvas'):'')
   }
   function tick(now){
     const value=Math.floor(Math.max(0,now-origin)*.06)%3600

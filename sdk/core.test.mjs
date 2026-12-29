@@ -157,3 +157,65 @@ test('retained clock edits preserve occlusion and do not wake for hidden motion'
     check(req)
   }
 })
+
+test('resident span commands reconstruct exact seeks, palettes and edited grounds',async()=>{
+  for(const ground of [undefined,new Uint8Array(96*48*4).fill(255)]){
+    const scene=await open(input,{life,ground,patches:true})
+    const r=await scene.createRenderer()
+    scene.close()
+    const src=r.spanSource()
+    const words=new Uint32Array(src.copyProgram().buffer)
+    const palette=Array.from({length:words[5]+1},(_,i)=>0xff010203+i)
+    for(const req of [{sample:0},{sample:2n**64n-1n},{phases:{turn:[-1,5],swell:[5,9]}},
+      {sample:23000,palette},...(ground?[{hidden:['turn'],sample:4},{hidden:['swell'],palette}]:[])]){
+      const {background,commands}=src.select(req)
+      const frame=ground?new Uint32Array(ground.slice().buffer):new Uint32Array(96*48).fill(background)
+      for(let j=0;j<commands.length;j+=3){
+        const [start,count,ink]=commands.subarray(j,j+3)
+        for(let k=start;k<start+count*2;k+=2){
+          const x=words[k]%1720,y=Math.floor(words[k]/1720)
+          frame.fill(ink,y*96+x,y*96+x+words[k+1]-words[k])
+        }
+      }
+      assert.deepEqual(frame,new Uint32Array(r.draw(req).buffer))
+      commands.fill(0)
+      src.copyProgram().fill(0)
+      assert(src.select(req).commands.some(Boolean))
+      assert(r.patch({sample:0}).blocks.every(Boolean))
+    }
+    assert.throws(()=>src.select({palette:[0]}))
+    assert.throws(()=>src.select({viewport:{}}))
+    assert.throws(()=>src.select({phases:{turn:[1,0]}}))
+    if(ground){
+      const full=src.groundPatch()
+      assert.equal(src.groundPatch(full.revision),null)
+      const rect={x:95,y:47,width:1,height:1}
+      const value=new Uint8Array([0,2,4,255])
+      r.updateGround(rect,value)
+      assert.deepEqual(src.groundPatch(full.revision),{...rect,data:value,revision:1})
+      value[0]=23
+      r.updateGround(rect,value)
+      assert.equal(src.groundPatch(full.revision).data.length,96*48*4)
+      src.groundPatch().data.fill(0)
+      assert.equal(src.groundPatch().data.at(-4),23)
+      r.setGround(ground)
+      assert.equal(src.groundPatch(2).width,96)
+    }else{
+      assert.equal(src.groundPatch(),null)
+      assert.throws(()=>src.select({hidden:['turn']}))
+    }
+    r.close()
+    assert.throws(()=>src.select({sample:0}),/closed/)
+    assert.throws(()=>src.copyProgram(),/closed/)
+  }
+})
+
+test('resident allocator rejects excessive programs before GPU creation or copying',async()=>{
+  const {resident}=await import('./tiles/resident.mjs')
+  const canvas={width:3,height:1,getContext(){assert.fail('Opened context')}}
+  const tiles=Array.from({length:3},()=>({renderer:{spanSource:()=>({
+    width:1,height:1,bytes:1024,ground:true,copyProgram(){assert.fail('Copied program')}
+  })}}))
+  assert.throws(()=>resident(canvas,tiles,{limit:32+3*(1024+4)-1}),/budget/)
+  assert.throws(()=>resident(canvas,tiles.slice(1)),/grid/)
+})

@@ -107,3 +107,29 @@ The first complete setting for each codec has a 3,600-frame score, hardware and 
 | Rain | VP9 28 | 352.45 | 30.88 | 98.82 | 0.985871 | 1,801 |
 
 The fire painting delivered 12.01 MB by five seconds and rain delivered 16.78 MB. For fire, each video's first five seconds of packets cost less than the painting, but all three local Chromium visits fetched more by then. Buffering and network conditions matter. Across the six files the hardware and software NV12 checksums agreed at all 21,600 frames. That compares two decodes of each encoded file. The browser visits use their own decoder paths. The selected presets and CRFs have different tradeoffs, and no blind preferences or energy measurements enter this table. It cannot rank codecs at equal perceived quality.
+
+### Second settings and blind review
+
+All twelve files and all cold visits completed. These additional settings
+use the same source, visit method and units as the table above. Packet
+totals follow presentation time, whereas bodies include browser buffering.
+
+| Print | Codec and CRF | File MB | 5 s packets MB | 5 s bodies MB | Video motion earlier by ms |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Fire | H.264 26 | 42.95 | 3.79 | 12.67 | 569 |
+| Fire | AV1 39 | 50.42 | 4.67 | 16.01 | 526 |
+| Fire | VP9 37 | 55.71 | 4.88 | 16.53 | 563 |
+| Rain | H.264 26 | 115.78 | 10.25 | 34.85 | 1,685 |
+| Rain | AV1 39 | 157.16 | 14.30 | 54.31 | 1,577 |
+| Rain | VP9 37 | 205.85 | 18.00 | 62.57 | 1,826 |
+
+At these settings two forest encodes also have fewer bytes in their first
+five seconds of packets than the forest painting. The local browser still
+requested more body bytes in each case. Reader network conditions and
+buffering policy can change the result.
+
+The full local review set (seed 76429, run `55c93432b42623a1`) contains
+36 candidate excerpts, two conversion controls and two identical pairs.
+The browser matched the second frame of both sides in all 40 trials and
+exercised stepping, playback, missing media and export. These synthetic
+actions supply no human scores. Serve only the pairs directory on loopback.

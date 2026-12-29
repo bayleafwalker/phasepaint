@@ -200,3 +200,53 @@ The software control reversed the outcome. SwiftShader took 53.62 ms full
 and 83.60 ms packed for rain, 61.57 and 73.58 ms for fire, including sync
 over four six-frame runs. Keep Canvas available. Compare the same edits on
 integrated graphics and measure power before automatic backend selection.
+
+### Resident span rendering
+
+`resident(canvas,tiles,{limit,avoidSoftware})` uploads the immutable verified
+programs as vertex buffers. Call `draw(request)` on its return value, and
+`close()` when finished. Recreate it after context loss. The host owns the
+WebGL2 context exclusively. The full grid must fit the backing canvas.
+The default 192 MiB limit counts program buffers, ground textures and a
+shared quad. CPU storage, temporary copies, driver overhead and framebuffers
+need separate allowance. Waymarks enables the optional check for known
+software or unidentified graphics before uploading any geometry.
+
+The SDK's `renderer.spanSource()` exposes a copy of the validated program,
+ground revisions and selected commands. Blood chooses the same ordered
+poses as the reference draw. Each triplet is a word offset to the first
+run, number of runs and opaque ink. Adjacent words of a run give start
+and exclusive end with the original 1,720 pixel pitch. Each instance draws
+one horizontal rectangle. The ground or solid background comes first.
+Equal triplets and background with no ground edit leave that tile untouched.
+A single ground edit sends its rectangle. If an intervening edit was missed,
+the complete tile ground is sent. No pixel uploads are needed on ordinary
+playback. Command and uniform traffic still scales with active layers.
+
+~~~sh
+node sdk/tiles/check-scatter.mjs "$D" --resident --hardware
+node sdk/tiles/check-scatter.mjs "$D" --resident --hardware --sync-each
+node sdk/tiles/check-scatter.mjs "$D" --resident --guard
+~~~
+
+Local Chromium 159, ANGLE Vulkan, RTX 3090. Four alternating blocks of 24
+samples per mode, with the same requests and concurrent video work. Each
+number is mean wall time per 4K frame including the indicated readback.
+The block test reads one pixel after 24 draws. The second test also reads
+one pixel after each draw. Full-frame byte comparisons against Blood
+run outside the timer at block ends and on seek and edit witnesses.
+
+| Scene | Geometry and ground MB | Path | Block sync ms | Every frame sync ms |
+| --- | ---: | --- | ---: | ---: |
+| Rain | 116.69 | Resident | 0.26 | 0.53 |
+| Rain | — | Packed | 4.73 | 6.64 |
+| Fire | 72.75 | Resident | 0.59 | 0.92 |
+| Fire | — | Packed | 16.23 | 18.16 |
+
+The cost moved to startup, device memory and many small draw calls
+(214 and 205 active layers on average across nine tiles). A software
+control on SwiftShader with six-frame blocks took 262 ms for rain and
+2,069 ms for fire in resident mode, despite submission times below
+0.25 ms. Packed delivery in the same software control took 78 and 69 ms.
+Keep this path opt-in. Test static layer caching, integrated graphics,
+memory pressure and actual presentation and power on physical hosts.

@@ -190,6 +190,19 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
           if(!layers)throw Error('Ground requires layers')
           p.updateGround(rect,value)
         },
+        spanSource(){
+          live()
+          if(!layers||canvas)throw RangeError('Expected a headless layered renderer')
+          return {width:info.width,height:info.height,bytes:index.cost.programBytes,ground:!!ground,
+            copyProgram(){live();return p.copyProgram()},
+            groundPatch(since){live();return p.groundPatch(since)},
+            select(r={}){
+              live()
+              if([r.viewport,r.outputWidth,r.outputHeight,r.dusk].some(v=>v!==undefined))
+                throw RangeError('Resident spans require source-size output')
+              return p.spans(sample(r.sample),turns(p,clocks,r)??undefined,visibility(clocks,r),r.palette)
+            }}
+        },
         invalidate(){
           live()
           if(!patches||!layers)throw Error('Expected retained layers')
