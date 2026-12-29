@@ -1,8 +1,10 @@
 # TreeTuber · The willow at dusk
 
-[Play the portrait](./index.html) · [Transparent lower right](./index.html?overlay=1&scale=.55&anchor=right) · [Dry cutout](./index.html?overlay=1&water=0&fx=0)
+[Play full scene](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/) · [Direct control](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?demo=0) · [Transparent lower right](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&scale=.55&anchor=right) · [Dry cutout](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&water=0&fx=0)
 
-This faceless avatar is a 384 × 288 original pixel painting. Run a static server from the repository root with `python3 -m http.server 8080 --bind 127.0.0.1` and open `http://127.0.0.1:8080/experiments/living/treetuber/`. No build step. The 72-second demo supplies a repeating choreography. Drag the tree or change a slider to take over. With the portrait focused, hold Space for voice, S to open blossoms, arrows to lean, or press L for a startle that flares the canopy and scatters leaves. Call a visitor by name to land a bird. Use Demo to return to automatic motion.
+This faceless avatar is a 384 × 288 original pixel painting. To run locally, start `python3 -m http.server 8080 --bind 127.0.0.1` from the repository root and open `http://127.0.0.1:8080/experiments/living/treetuber/`. No build step.
+
+**Quick demo:** Open the full scene and watch the 72-second choreography. Drag the tree or click a signal slider to take control; focus the portrait and hold Space to speak, S to open blossoms, use arrows to lean, or press L to startle it. Enter a visitor name and choose Call bird. Open **Transparent lower right** to see the isolated avatar; use **Dry cutout** to remove its root water. Choose Demo to return to the choreography.
 
 ## Capture
 
@@ -19,9 +21,9 @@ Use mic requests audio only after a click in a secure context. Stop mic releases
 window.treeSignal({voice:.7, yaw:-.3, tilt:.25, smile:1, mood:.45, shock:true, visitor:'Reed'})
 ```
 
-Shock is a short decaying event pulse. Smile tracking uses a small release band to absorb threshold chatter. Yaw and tilt range from −1 to 1.
+Shock is a short decaying event pulse. Smile tracking uses a small release band to absorb threshold chatter.
 
-Record phases stores up to 18,000 numeric frames in memory and captures the overlay size, anchor, root water and effects toggles at the start. Replay restores those settings, and saved version 2 logs retain them. Version 1 phase logs remain readable. Starting a new recording replaces the previous one. Save downloads a local JSON file. The backdrop and chosen local video stay outside the log; select the same backdrop for the same scene pixels. Logs contain voice levels and a deterministic visitor hash which may identify a known name. They contain no raw media.
+Record phases stores up to 18,000 numeric frames in memory and captures the overlay size, anchor, root water and effects toggles at the start. Replay restores those settings, and saved version 2 logs retain them. Version 1 phase logs remain readable. Starting a new recording replaces the previous one. Save downloads a local JSON file. The backdrop and chosen local video stay outside the log; select the same backdrop for the same scene pixels. Logs contain voice levels and a deterministic visitor hash that can identify a known name. They contain no raw media.
 
 ## Linked view
 

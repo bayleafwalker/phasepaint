@@ -63,3 +63,11 @@ Local Node REPL checks passed for a one-frame pulse remaining positive across 60
 Changed the startle control copy to name the emotion and raised control hit areas to 44 px for touch use. Local browser automation and Chromium are unavailable here, so responsive layout and end-to-end frame pacing were not exercised in a browser. The local inference endpoint refused the connection. No camera or microphone was opened.
 
 Next: inspect the responsive controls and the startle cadence in Chromium with the missing runtime libraries, and measure sustained canvas-write pacing under a full scene and linked-tab load.
+
+## Morning release pass
+
+Reviewed the untrusted pass 07 notes against the README and source. Removed its duplicate yaw/tilt range sentence and put a direct-control URL beside the full-scene and transparent launch links. The visitor warning understated the FNV-1a hash: a known name can be guessed from a log, so the wording now says so. Node 24 remains the reproducible project test version documented at the repository root; the suggested Node 20 widening was not verified. The Firefox scheduling concern is plausible but untested here, and the 72-second continuity suggestion was cut off; the page promises repeating input choreography, not a seamless full-state loop.
+
+Rendered and inspected the full dusk scene and a transparent overlay in a leaned, voiced, smiling, startled visitor pose. In seven consecutive synthetic signal phases the overlay changed 11,099–22,441 pixels per frame and retained 1,837 partial-alpha pixels around water/reflection. Driver and paint test files passed through the local Node test runner (13 + 8 cases); `check.cjs` passed syntax parsing. The shell has no Node executable and Chromium’s prior environment failure is still unresolved, so the browser smoke and Node 24 CLI commands were not run in this pass. No camera or microphone was accessed; local inference remained unavailable.
+
+Next: run the documented Chromium smoke in an environment with its shared libraries, then verify the Pages launch URLs after an authorized publication.
