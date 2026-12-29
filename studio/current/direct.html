@@ -144,13 +144,28 @@
   #cameraReview [data-review='yes'] {
     color: var(--gold);
   }
+  @media (max-width: 500px) {
+    #cameraReview {
+      padding: 12px;
+      font-size: 14px;
+    }
+    #cameraReview .line {
+      margin: 8px 0;
+      gap: 6px;
+    }
+    #cameraReview button {
+      padding: 7px;
+    }
+    #cameraReview input {
+      width: 4.7em;
+    }
+  }
 </style>
 <dialog id="cameraReview" aria-labelledby="cameraTitle">
   <h2 id="cameraTitle">Follow the water’s edge</h2>
   <p>
-    Check where each mark lands before applying the edits. These 17 × 17 views
-    average twelve poses. The gold box marks the brush. Compare the banks and
-    adjust the target if needed.
+    Compare the banks and adjust the gold brush mark. Both views average twelve
+    poses with shared contrast.
   </p>
   <div class="line">
     <button id="prevEdit">Previous</button><output id="editNumber"></output

@@ -39,10 +39,17 @@ function showProposal() {
     (row.approved ? ' · accepted' : '')
   $('targetX').value = t.x
   $('targetY').value = t.y
+  const fresh = camera.patch(t.x, t.y)
+  const values = [...(src ?? []), ...fresh].filter((_, i) => i % 2 === 0)
+  const low = Math.min(...values),
+    high = Math.max(...values)
+  const gain = Math.min(4, 255 / Math.max(1, high - low))
   function picture(id, data, dx, dy) {
     const ctx = $(id).getContext('2d')
     for (let i = 0; i < 289; i++) {
-      const n = data?.[i * 2] ?? 24
+      const n = data
+        ? Math.round(127.5 + (data[i * 2] - (low + high) / 2) * gain)
+        : 24
       ctx.fillStyle = 'rgb(' + n + ' ' + n + ' ' + n + ')'
       ctx.fillRect((i % 17) * 10, Math.floor(i / 17) * 10, 10, 10)
     }
@@ -61,13 +68,12 @@ function showProposal() {
     }
   }
   picture('sourcePatch', src, s.x - row.anchor.x, s.y - row.anchor.y)
-  picture('targetPatch', camera.patch(t.x, t.y), 0, 0)
+  picture('targetPatch', fresh, 0, 0)
   const left = proposals.filter(
     (entry) => !entry.approved && issueFor(entry),
   ).length
   $('pending').textContent = left
-    ? left +
-      ' to review. Accept each uncertain point or keep the original coordinates.'
+    ? left + ' uncertain. Accept each or keep original coordinates.'
     : 'Ready to apply. Undo restores the previous edits.'
   $('nextPending').disabled = !left
   $('transfer').disabled = !!left
