@@ -25,4 +25,4 @@ node sdk/tiles/check.mjs "$D"
 python3 -m http.server 8080 --bind 127.0.0.1 --directory "$D/site"
 ```
 
-The [tiled player](../../sdk/tiles/) opens nine PP01 files totalling 9,384,016 bytes. The local static directory, including player, credits and poster, occupied 16,742,678 bytes with the reference runtime. The movie is a separate silent H.264 rendition. All 36 per-tile comparisons to native Blood passed, including the last sample, wrap and unsigned 64-bit maximum. In Chromium, five UHD canvas reads matched native output during offline seeking. Pose sampling and physical refresh rate are separate measurements.
+The [tiled player](../../sdk/tiles/) opens nine PP01 files totalling 9,412,801 bytes. The local static directory, including player, credits and poster, occupied 16,771,403 bytes with the reference runtime. The movie is a separate silent H.264 rendition. All 36 per-tile comparisons to native Blood passed, including the last sample, wrap and unsigned 64-bit maximum. In Chromium, five UHD canvas reads matched native output during offline seeking. Pose sampling and physical refresh rate are separate measurements.

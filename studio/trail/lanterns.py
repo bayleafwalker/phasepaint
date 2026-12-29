@@ -74,7 +74,12 @@ def _figure(draw, person, x0, y0, lights, contacts):
         level = 99 + (fy-y+(ny-fy)*blend)/s - 7*lift
         ground = level + 7*lift + 1
         if lift < .64:
-            oval(2, ankle+1, ground, 7-4*lift, 1.6-lift)
+            # Keep a falloff under both soles even beyond the last
+            # puddle. The rear edge breaks up across the sunlit grit.
+            oval(9, ankle-4, ground+2, 10-6*lift, 1.6-lift)
+            line(9, 1, ankle-17, ground+4, ankle-11, ground+4)
+            oval(3, ankle-1, ground+1, 7-4*lift, 1.4-lift)
+            oval(2, ankle+1, ground, 6-4*lift, 1.4-lift)
         if lift < .24:
             oval(1, ankle+1, ground, 4.7, .85)
         legs.append((ground, sign, ankle, level, lift))
