@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Last Coal · Phasepaint</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;font:16px/1.5 system-ui;color:#efdfc5;background:#0d0c0e}
+body{margin:0}main{width:min(94vw,143vh);margin:3vh auto}h1{font:normal clamp(1.7rem,5vw,3rem) Georgia,serif;margin:0}
+header,section,nav{display:flex;align-items:center;gap:1em;flex-wrap:wrap}
+header{justify-content:space-between;margin-bottom:1em}
+canvas{display:block;width:100%;height:auto;background:center/cover url(poster.webp)}
+canvas:fullscreen{object-fit:contain;background:#080709}
+button,a{color:inherit}button{font:inherit;font-size:.88rem;border:1px solid #554339;background:#211b18;padding:.5em .9em;border-radius:4px}
+button:enabled{cursor:pointer}button:disabled{opacity:.5}button:hover:enabled{border-color:#faac72}
+section{margin-top:1rem}input{flex:1;min-width:5rem;accent-color:#ed9357}
+output{font:1.1rem monospace;color:#f8bf89}
+nav{gap:.5em;margin-top:.85rem}footer,p{color:#baa894;font-size:.9em}footer{margin-top:1.4em}
+</style>
+<main>
+<header><h1>The Last Coal</h1><output>0:00:00</output></header>
+<canvas width="3840" height="2160" aria-label="Three split logs settle into a bed of cooling embers"></canvas>
+<section>
+<button id="play" disabled>Play</button>
+<input type="range" min="0" max="648000" step="1" value="0" aria-label="Moment in the evening" disabled>
+<button id="full">Fullscreen</button>
+</section>
+<nav aria-label="Moments">
+<button data-time="0" disabled>First flame</button>
+<button data-time="2100" disabled>Open grain</button>
+<button data-time="4800" disabled>First fall</button>
+<button data-time="6200" disabled>Last flame</button>
+<button data-time="7500" disabled>Embers</button>
+<button data-time="10800" disabled>Cold ash</button>
+</nav>
+<p role="status">Opening the hearth…</p>
+<footer>After <a href="https://commons.wikimedia.org/wiki/File:Fireplace_1_2021-02-14.webm">Fireplace 1</a> by Fastily · An adaptation of The Cobalt Hour with three hours of settling timber and reflected light · <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> · <a href="CREDIT.txt">Credits</a></footer>
+</main>
+<script type="module" src="watch.mjs"></script>
+</html>

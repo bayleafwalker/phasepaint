@@ -1,0 +1,127 @@
+
+// Afterlight, a trusted Cobalt Hour profile. Absolute age is separate from
+// pose time, so one can hold a burn state while the air keeps moving.
+priv const PIXELS: u64 = 8294400
+
+priv fn fade_ink(a: u32, b: u32, amount: u32) -> u32 {
+    let v=if amount>256 { 256u32 } else { amount }
+    let u=256u32-v
+    let rb=(((a & 0xff00ff)*u+(b & 0xff00ff)*v)>>8) & 0xff00ff
+    let g=(((a & 0xff00)*u+(b & 0xff00)*v)>>8) & 0xff00
+    0xff000000u32 | rb | g
+}
+
+// Indexed immutable tiles enter in row major order. Record only the
+// permanent colours. Film-derived flame spans remain in the LFB1 store.
+@export("hearth_plate")
+pub fn hearth_plate(data: [u32], table: [u64], mut base: [u32], tile: u32) -> u32 {
+    if base.len()!=PIXELS || tile>=9 || table.len()!=TABLE || data.len()<23 ||
+       data[1]!=1280 || data[2]!=720 || data[3]!=60 || data[4]!=5 { return 0 }
+    let pos=(tile.to_u64()/3)*720*3840+(tile.to_u64()%3)*1280
+    for y in 0u64..720 {
+        for x in 0u64..1280 { base[pos+y*3840+x]=data[7] }
+    }
+    for i in 0..data[5].to_u64() {
+        let at=table[i]
+        if data[at+1]!=64 { continue }
+        let j=data[at+3].to_u64()
+        let end=data[at+4].to_u64()
+        while j<end {
+            let a=data[j].to_u64()
+            let left=pos+(a/WIDTH)*3840+a%WIDTH
+            for k in left..(left+data[j+1].to_u64()-a) { base[k]=data[at] }
+            j+=2
+        }
+    }
+    1
+}
+
+// A pass is ordered first from top to bottom for the reflected wall,
+// then from bottom to top for the falling timber. Each slice must
+// continue the previous one in the same private staging buffer.
+@export("hearth_band")
+pub fn hearth_band(base: [u32], fuel: [u8], mut bed: [u32], seconds: u32, start: u32, finish: u32) -> u32 {
+    if base.len()!=PIXELS || bed.len()!=PIXELS || fuel.len()!=2073600 || seconds>10800 ||
+        start>=finish || finish>4320 { return 0 }
+    let shade=if seconds<4800 { seconds*256/4800 } else { 256u32 }
+    let grey=0xff0f0b0bu32
+    let heat=if seconds<5700 { 256u32 } else { (10800-seconds)*256/5100 }
+    let wall_end=if finish<2160 { finish.to_u64() } else { 2160u64 }
+    for y in start.to_u64()..wall_end {
+        for x in 0u64..3840 {
+            let at=(y/4)*960+x/4
+            let p=y*3840+x
+            let bounced=fuel[at+1555200].to_u32()*heat/256
+            let wall=fade_ink(grey,0xff263773u32,bounced)
+            bed[p]=fade_ink(base[p],wall,shade)
+        }
+    }
+    let low=if start>2160 { start.to_u64() } else { 2160u64 }
+    for row in low..finish.to_u64() {
+        let reverse=row-2160
+        let y=2159u64-reverse
+        for x in 0u64..3840 {
+            let at=(y/4)*960+x/4
+            let life=fuel[at].to_u32()*48
+            if life==0 { continue }
+            let p=y*3840+x
+            let ink=base[p]
+            let red=ink & 255
+            let fall=fuel[at+1036800].to_u32()*48
+            let light=fade_ink(ink,grey,shade*2/3)
+            let ash=fade_ink(0xff120f0eu32,0xff484143u32,red/3+life%39)
+            let breath=(seconds+life/48)%13
+            let pulse=if breath<7 { breath } else { 13-breath }
+            let core=fade_ink(0xff110935u32,0xff399bffu32,red+life%61+pulse*5)
+            let lit=if seconds+1050<life { light }
+                else if seconds<life { fade_ink(light,core,(seconds+1050-life)*256/1050) }
+                else { fade_ink(core,ash,(seconds-life)*256/1800) }
+            let drop=fuel[at+518400].to_u64()*4
+            if fall>0 && seconds>fall && drop>0 {
+                let elapsed=(seconds-fall).to_u64()
+                let offset=if elapsed>=45 { drop } else { drop*elapsed*elapsed/2025 }
+                bed[p]=fade_ink(grey,0xff263773u32,fuel[at+1555200].to_u32()*heat/256)
+                if y+offset<2160 { bed[p+offset*3840]=lit }
+            } else { bed[p]=lit }
+        }
+    }
+    1
+}
+
+@export("hearth_flame")
+pub fn hearth_flame(data: [u32], mut table: [u64], mut pixels: [u32], tile: u32, time: u64, seconds: u32) -> u32 {
+    if pixels.len()!=PIXELS || tile>=9 || table.len()!=TABLE || data.len()<23 ||
+       data[1]!=1280 || data[2]!=720 || data[4]!=5 || seconds>10800 { return 0 }
+    let _=life_choose(data,mut table,time,data[0..0],false)
+    let ox=(tile.to_u64()%3)*1280
+    let oy=(tile.to_u64()/3)*720
+    for layer in 0..data[5].to_u64() {
+        let at=table[layer]
+        let c=data[at+1]
+        if c==64 { continue }
+        let endtime=if c==0 { 5250u32 } else if c==1 { 4850u32 } else if c==2 { 4150u32 } else if c==3 { 6600u32 } else { 5750u32 }
+        if seconds>=endtime { continue }
+        let left=endtime-seconds
+        let heat=left*1024/endtime
+        let strength=260u32+left*764/endtime
+        let shrink=(1024-strength).to_u64()
+        let floor=if c==0 { 1940u64 } else if c==1 { 1840u64 } else if c==2 { 1640u64 } else { 1760u64 }
+        let dim=if heat<420 { (420-heat)*256/420 } else { 0u32 }
+        if heat<250 && (data[at]&255)<255-heat { continue }
+        let ink=fade_ink(data[at],0xff131132u32,dim)
+        let slot=at+3+table[layer+64]
+        let j=data[slot].to_u64()
+        let end=data[slot+1].to_u64()
+        while j<end {
+            let a=data[j].to_u64()
+            let row=oy+a/WIDTH
+            let y=(row*strength.to_u64()+floor*shrink)/1024
+            if (row+1)*strength.to_u64()+floor*shrink>=(y+1)*1024 {
+                let start=y*3840+ox+a%WIDTH
+                for p in start..(start+data[j+1].to_u64()-a) { pixels[p]=ink }
+            }
+            j+=2
+        }
+    }
+    1
+}

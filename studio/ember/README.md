@@ -7,6 +7,8 @@ H.264 film records the native Blood renderer at 60 fps.
 
 The local timber edition uses three drawn splits to make the fuel legible behind the changing flame masks. The grain follows each log, including the end rings and ember fissures. The geometry is an artistic interpretation. A mesh-filtered exposure and the darker intervals between flames provide the surrounding relief.
 
+[The Last Coal](evening/) reuses the nine plates in a three-hour burn with independently seekable fuel, light and settling timber.
+
 ## Source and reuse
 
 [Fireplace 1 2021-02-14](https://commons.wikimedia.org/wiki/File:Fireplace_1_2021-02-14.webm)
