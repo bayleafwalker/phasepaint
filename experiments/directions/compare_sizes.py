@@ -5,6 +5,7 @@ Run with the project toolchain from the repository root:
 """
 import argparse
 import gzip
+import hashlib
 import os
 from pathlib import Path
 import struct
@@ -74,6 +75,14 @@ def breakdown(blob):
             "references": references}
 
 
+def gzip_levels(ordinary, shared_blob):
+    """Compare complete QFP2 streams across the standard gzip level range."""
+    streams = (gzip.decompress(ordinary), gzip.decompress(shared_blob))
+    return {level: (len(gzip.compress(streams[0], compresslevel=level, mtime=0)),
+                    len(gzip.compress(streams[1], compresslevel=level, mtime=0)))
+            for level in range(1, 10)}
+
+
 def run(player=None):
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
@@ -84,6 +93,7 @@ def run(player=None):
         sources = [("bar", next(v for k, v in examples() if k == "bar")),
                    ("mixed", decode(clip, 4))]
         results = []
+        mixed16 = {}
         for name, traces in sources:
             configs = [(2, 16), (2, 96), (2, 384)] if name == "bar" else [
                 (16, 16), (16, 96), (16, 384), (48, 16), (48, 96)]
@@ -92,6 +102,8 @@ def run(player=None):
                 model = lower(*raw, phases)
                 ordinary = pack(*model)
                 shared_blob = shared(*raw, phases)
+                if name == "mixed" and curves == 16:
+                    mixed16[phases] = (raw, ordinary, shared_blob)
                 a, b = breakdown(ordinary), breakdown(shared_blob)
                 if player:
                     expected = render(*model)
@@ -106,8 +118,32 @@ def run(player=None):
                                 raise AssertionError(f"native mismatch: {name} {curves}/{phases} {label} tick={tick}")
                 row = {"source": name, "curves": curves, "phases": phases,
                        "ordinary": a, "kind6": b}
+                if name == "mixed" and curves == 48 and phases == 96:
+                    row["gzip_levels_1_to_9"] = gzip_levels(ordinary, shared_blob)
                 results.append(row)
                 print(row, flush=True)
+
+        # A byte-identical result at two phase settings is a fitter/output
+        # plateau, not evidence that extra phase resolution generally cannot help.
+        raw96, ordinary96, shared96 = mixed16[96]
+        raw384, ordinary384, shared384 = mixed16[384]
+        if ordinary96 != ordinary384 or shared96 != shared384:
+            raise AssertionError("mixed 16-curve 96/384 outputs unexpectedly differ")
+        if (raw96[1] == raw384[1]).all():
+            raise AssertionError("expected 96/384 assignment vectors to differ")
+        print({"crosscheck": "mixed 16-curve 96/384 encoded outputs identical",
+               "assignment_vectors_differ": True,
+               "ordinary_sha256": hashlib.sha256(ordinary96).hexdigest(),
+               "kind6_sha256": hashlib.sha256(shared96).hexdigest()})
+
+        # This is deliberately not a universal win/loss claim: the measured
+        # gzip level sweep has both outcomes for the same fitted dictionary.
+        mixed48 = next(row for row in results
+                       if row["source"] == "mixed" and row["curves"] == 48 and row["phases"] == 96)
+        level_pairs = mixed48["gzip_levels_1_to_9"]
+        if not (any(shared_size < ordinary_size for ordinary_size, shared_size in level_pairs.values())
+                and any(shared_size > ordinary_size for ordinary_size, shared_size in level_pairs.values())):
+            raise AssertionError("expected gzip levels to show both kind-6 wins and losses")
 
         if player:
             # Deliberately negative native control: corrupt a kind-6 source
