@@ -2,13 +2,13 @@ import {spawnSync} from 'node:child_process'
 import {closeSync,mkdirSync,openSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {createHash} from 'node:crypto'
-import {watch,drivers} from './scene.mjs'
+import {editionSource} from './scene.mjs'
 
 const dir=process.argv[2]
 if(!process.env.PLAYER||!dir)throw Error('Use PLAYER=... node build.mjs NEW_DIRECTORY')
 mkdirSync(dir)
 const source=join(dir,'gate.json')
-writeFileSync(source,JSON.stringify({scene:watch(),drivers}))
+writeFileSync(source,JSON.stringify(editionSource(process.argv[3]??'dusk')))
 const fd=openSync(source,'r')
 try{
   const result=spawnSync(process.env.PLAYER,['--compile','144'],{stdio:[fd,'pipe','pipe']})

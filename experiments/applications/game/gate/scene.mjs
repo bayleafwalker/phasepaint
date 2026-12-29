@@ -42,3 +42,26 @@ export function watch(){
   if(scene.width!==W||scene.height!==H)throw Error('Glasswater plate changed')
   return validate(scene)
 }
+
+// These are real alternate programs. Their lamp choices are independent of
+// the clock order and the arrival time of the bird.
+export function editionSource(name){
+  const scene=watch()
+  if(name==='dusk')return {scene,drivers}
+  if(!['moon','warning'].includes(name))throw Error('Unknown gate edition')
+  const sky=['#282f58','#475987','#e9fff7','#6d98b2','#36446f','#54739b',
+    '#191e39','#eba076','#91baca','#223452','#183751','#305876']
+  const warning={halo:'#642037',spill:'#bd3439',ember:'#e33c38',oil:'#fc4936',
+    flame:'#ff8465',wick:'#ffc6a4'}
+  for(const l of scene.layers){
+    if(l.id==='air')l.color='#1b2248'
+    if(l.id.startsWith('valley-'))l.color=sky[Number(l.id.slice(7))]
+    if(l.id.startsWith('glint-'))l.color=['#183751','#4c7e9d','#acdbdd'][l.id.slice(6)]
+    if(l.id==='egret-echo')l.color='#658eaa'
+    if(l.id==='egret')l.color='#d9e8ff'
+    if(name==='warning'&&l.clock==='east')l.color=warning[l.id.slice(5)]??l.color
+  }
+  if(name==='warning')scene.events.find(e=>e.id==='east-lit').id='channel-closed'
+  scene.clocks.reverse()
+  return {scene:validate(scene),drivers:drivers.map(d=>d.id==='flight'?{...d,offset:[0,1]}:d)}
+}

@@ -17,13 +17,37 @@ such as loopback or HTTPS. The page uses local assets and has no account.
    the pier. Exit preview to see the latest saved choices. The painting's
    timeline and preview controls never deliver events or write progress.
 4. **Save lights** exports the current two positions as checksummed JSON.
-   **Open lights** applies them as one undoable edit. A backup contains
-   no timestamps or undo history. Use the same edition on another device.
+   **Open lights** restores a matching file as one undoable edit or
+   opens a review for another known edition. A backup contains no
+   timestamps or undo history.
 5. **Forget** asks before clearing both choices and their history. With
    a damaged record, preview still works. Clear explicitly before reopening
    your backup. A storage failure leaves an unsaved change unapplied.
    If storage cannot open, the page labels the session tab-only. Use
    **Save lights** before closing it.
+
+## Carry a light into another edition
+
+Light the lamps in **At dusk**, then choose [Moonrise](./?edition=moon).
+Under **Carry lights from**, choose **At dusk** and press **Review choices**.
+The dialog compares the two records. Tick only the switches to change
+and press **Copy selected**. The source keeps its own history. Undo in
+Moonrise reverses the whole copy in one step. Scrub before the transfer
+to see the bird keep its own position. No clock or playhead is imported.
+
+[Closed waters](./?edition=warning) changes the east lamp from a channel
+marker to a red warning that closes the channel. The review explains the
+disagreement and disables this switch in both directions. The west lamp
+can still transfer. Close the dialog and use the east switch directly to
+make a new decision in the destination edition.
+
+A same-browser transfer rereads the source and destination inside one
+write transaction. If either changes while the review is open, reopen the
+review. A file is a snapshot, so only the destination is checked again.
+Use **Save lights** and **Open lights** across devices. The original v1
+receipt still works. Unknown revisions cannot supply a mapping through
+an imported file. A checksum catches damage but does not authenticate
+the visitor. **Forget** clears the selected edition only.
 
 ## What persists
 
@@ -41,7 +65,7 @@ BroadcastChannel tells sibling tabs to reread the committed record.
 Foregrounding or reopening also refreshes. Without that API, switch
 writes still use transactions, but a second tab may need to regain focus
 before showing the change. Browser storage can be evicted. No cloud
-replica, cross-edition migration or remote tracking is provided.
+replica or remote tracking is provided.
 
 ## Native Blood and validation
 
@@ -58,19 +82,30 @@ out="$(mktemp -d)"
 node build.mjs "$out/build"
 cmp demo.qfp.gz "$out/build/demo.qfp.gz"
 PP_PACK_DIR="$PWD" "$PLAYER" --draw-phases demo 1 4 1 4 11 16 1 2 0 2 > "$out/crossing.rgba"
-node --test --test-isolation=none state.test.mjs
+for id in moon warning; do
+  node build.mjs "$out/$id" "$id"
+  cmp "$id.qfp.gz" "$out/$id/demo.qfp.gz"
+done
+node --test --test-isolation=none *.test.mjs
 node check.mjs
 ```
 
-The phase pairs are ordered boat, flight, glint, west and east. A lamp
-uses 0/2 or 1/2. When editing the art, rebuild the program and update the
-digest in [state.mjs](state.mjs) together. The native CLI renders supplied
+The dusk phase pairs are ordered boat, flight, glint, west and east. A
+lamp uses 0/2 or 1/2. Moonrise and Closed waters reverse the clock order
+and give the bird a different starting phase. The [edition list](editions.mjs)
+binds the exact compressed programs to reviewed meanings. Keep the event
+ID stable only while the meaning is unchanged. Check new art, clock
+bindings and event semantics before adding a digest. Retain the old
+mapping for visitors moving from an earlier edition. The native CLI renders supplied
 phases. Storage and interaction belong to the browser host.
 
-The 37,676-byte program matched native Blood and Wasm on 1,732 frames
+The 37,676-byte dusk program matched native Blood and Wasm on 1,732 frames
 and event sets, covering all four choices at 432 samples per 36-second
 turn plus the wrap at 12 Hz. Each lamp changed 162 pixels confined to its
-pier throughout this schedule. These checks cover the sampled schedule.
+pier throughout this schedule. The moonlit and warning editions matched
+the same number of frames and events each, for 5,196 comparisons in total.
+These checks cover the sampled schedule.
 The browser check uses Playwright, Chromium in CHROME and a temporary
 offline profile to test concurrent choices, a simulated next-day return,
-aborted writes, damaged saves, program mismatch and tab-only fallback.
+aborted writes, damaged saves, program mismatch, tab-only fallback,
+stale reviews, cancellations, selective copy and a changed meaning.

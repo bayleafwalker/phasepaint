@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {execFileSync} from 'node:child_process'
+import {editions} from './editions.mjs'
 import {revision,vector} from './state.mjs'
 
 const browser=await chromium.launch({executablePath:process.env.CHROME})
 const url='https://gate.invalid/applications/game/gate/index.html'
-const files=['index.html','watch.mjs','state.mjs','demo.qfp.gz',
+const files=['index.html','watch.mjs','state.mjs','editions.mjs','demo.qfp.gz','moon.qfp.gz','warning.qfp.gz',
   '../../../living/lifeblood/program.mjs','../../../living/lifeblood/life.wasm']
 const errors=[]
 let broken=false
@@ -15,7 +16,7 @@ try{
   const c=await browser.newContext({offline:true,reducedMotion:'reduce',viewport:{width:375,height:800}})
   c.setDefaultTimeout(7500)
   await c.route('**/*',r=>{
-    const f=files.find(n=>new URL(n,url).href===r.request().url())
+    const f=files.find(n=>new URL(n,url).href===r.request().url().split('?')[0])
     if(!f)return r.abort()
     if(broken&&f==='demo.qfp.gz')return r.fulfill({body:'broken'})
     return r.fulfill({path:fileURLToPath(new URL(f,import.meta.url)),
@@ -111,6 +112,49 @@ try{
   assert.match(await fallback.textContent('#status'),/tab only/)
   await lamp(a,'east',false)
   assert(await a.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  // Two real Blood revisions. A visitor reviews each meaning manually.
+  await a.click('#east');await lamp(b,'east',true)
+  await a.click('#west');await lamp(b,'west',true)
+  const moon=await c.newPage()
+  moon.on('pageerror',e=>errors.push(e.message))
+  await moon.goto(url+'?edition=moon')
+  await lamp(moon,'west',false)
+  await moon.locator('#time').fill('2250')
+  await moon.click('#review')
+  await moon.click('#copy-west')
+  await moon.click('#decline')
+  await lamp(moon,'west',false)
+  await moon.click('#review');await moon.click('#copy-west')
+  await a.click('#west');await lamp(b,'west',false)
+  await moon.click('#apply')
+  await moon.waitForFunction(()=>document.querySelector('#notice').textContent.includes('other edition changed'))
+  await lamp(moon,'west',false)
+  await a.click('#west');await lamp(b,'west',true)
+  await moon.click('#review');await moon.click('#copy-west');await moon.click('#apply')
+  await lamp(moon,'west',true);await lamp(moon,'east',false)
+  assert.equal(await moon.inputValue('#time'),'2250')
+  await moon.click('#undo');await lamp(moon,'west',false)
+  await moon.locator('#file').setInputFiles({name:'lights.json',mimeType:'application/json',buffer:copy})
+  await moon.click('#copy-west');await moon.click('#apply')
+  await lamp(moon,'west',true)
+  await moon.reload();await lamp(moon,'west',true)
+  await moon.selectOption('#edition','warning')
+  await moon.waitForURL('**?edition=warning')
+  await lamp(moon,'west',false)
+  await moon.selectOption('#source',editions[0].digest)
+  await moon.click('#review')
+  assert(await moon.isDisabled('#copy-east'))
+  assert.match(await moon.textContent('.conflict'),/Close the channel/)
+  await moon.click('#copy-west');await moon.click('#apply')
+  await lamp(moon,'west',true);await lamp(moon,'east',false)
+  await moon.click('#east');await lamp(moon,'east',true)
+  assert.match(await moon.textContent('#story'),/closes the channel/)
+  assert(await moon.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await moon.goto(url+'?edition=unknown')
+  await moon.waitForSelector('#notice a')
+  assert(await moon.locator('#controls').isHidden())
+  await moon.close()
+  console.log('Compatible, stale and changed-meaning transfers passed')
   // Damage a record in the isolated test profile. A read must not replace it.
   await a.evaluate(key=>new Promise((resolve,reject)=>{
     const req=indexedDB.open('phasepaint-gate',1)

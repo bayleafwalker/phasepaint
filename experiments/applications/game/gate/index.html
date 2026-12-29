@@ -10,6 +10,7 @@ header{margin-bottom:1rem}
 h1{margin:0 auto 0 0;font:normal clamp(2.1rem,5vw,3rem) Georgia,serif;letter-spacing:-.03em}
 small{display:block;color:#9ebccb;text-transform:uppercase;letter-spacing:.14em;font:12px monospace}
 canvas{display:block;width:100%;image-rendering:pixelated;background:#17192e;outline:1px solid var(--line);cursor:pointer}
+select{color:inherit;background:#1f233d;border:1px solid var(--line);border-radius:.4rem;font:inherit;padding:.45rem .8rem}
 button{color:inherit;background:#1f233d;border:1px solid var(--line);border-radius:.4rem;font:inherit;padding:.45rem .8rem;cursor:pointer}
 button[aria-pressed=true]{color:#2c1822;background:var(--gold);border-color:var(--gold)}
 button:disabled{opacity:.55;cursor:default}
@@ -20,15 +21,20 @@ input[type=range]{accent-color:var(--gold);width:100%;min-width:80px;flex:1}
 output{font-variant-numeric:tabular-nums}
 p{margin:.35rem 0;color:#c3c4d9}
 #story{color:#ffe0aa;font:italic 1.17rem/1.5 Georgia,serif}
-#notice{color:var(--gold)}
+#notice,#notice a{color:var(--gold)}
 #status{margin-right:auto;font-size:.88rem;color:#c0ccdb}
 #cancel{margin-left:auto}
 dialog{background:#1b2038;color:inherit;border:1px solid var(--line);border-radius:.6rem;max-width:min(390px,92%)}
+#choices label{display:block;margin:.7em 0;cursor:pointer}
+#choices small{display:block;letter-spacing:normal;text-transform:none;font:inherit;font-size:.88em}
+#choices .conflict{color:var(--gold)}
+h2{font:normal 1.5rem Georgia,serif;margin:0 0 .5rem}
+input[type=checkbox]{accent-color:var(--gold)}
 dialog::backdrop{background:#060715bf}
 @media(max-width:540px){button{padding:.5rem .6rem}body{font-size:14px}small{font-size:10px}#status{width:100%}}
 </style>
 <main>
-<header><h1>Gate Watch</h1><small>Glasswater · At dusk</small></header>
+<header><h1>Gate Watch</h1><label>Edition <select id="edition" disabled></select></label></header>
 <canvas id="bay" width="160" height="96" aria-label="Two stone piers and a ferry at sunset. Use the lamp switches below."></canvas>
 <p id="notice" role="alert">Opening the gate…</p>
 <div id="controls" hidden>
@@ -39,9 +45,16 @@ dialog::backdrop{background:#060715bf}
 <footer><span id="status" role="status"></span><button id="undo">Undo</button><button id="redo">Redo</button>
 <button id="save">Save lights</button><button id="open">Open lights</button><button id="reset">Forget</button>
 <input id="file" type="file" accept=".json" hidden></footer>
+<section><label>Carry lights from <select id="source"></select></label><button id="review">Review choices</button></section>
 <p>Preview changes disappear on exit. Scrubbing only moves the painting. Save a copy before clearing browser data or changing devices.</p>
 </div>
-<dialog id="confirm"><p>Clear both lamps and their saved history on this browser? This cannot be undone.</p>
+<dialog id="transfer" aria-labelledby="origin">
+<h2 id="origin"></h2>
+<p>Select lights to copy. Unchecked lamps keep their current state. The painting keeps its own time.</p>
+<div id="choices"></div>
+<section><button id="decline">Cancel</button><button id="apply" disabled>Copy selected</button></section>
+</dialog>
+<dialog id="confirm"><p>Clear both lamps and their history for this edition? This cannot be undone.</p>
 <section><button id="cancel">Cancel</button><button id="erase">Clear lights</button></section></dialog>
 </main>
 <script type="module" src="watch.mjs"></script>
