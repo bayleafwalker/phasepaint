@@ -39,7 +39,133 @@ static void check_ground(void) {
     pp_close(scene);
 }
 
+static void check_edits(void) {
+    // Partial edge cells, a movable stroke and a permanent overlay at x=1.
+    enum { w=19, h=17, count=9 };
+    const uint32_t ink=0xff030201, base=0xff112233, fixed=0xff566788, wet=0xff772288;
+    uint32_t data[]={0x3142464c,w,h,60,1,2,0,ink,2,1,0,
+                     ink,0,2,17,19,21,0,2,16*1720+18,16*1720+19,
+                     fixed,64,1,26,28,1,2};
+    pp_scene *scene;
+    pp_renderer *r;
+    assert(pp_open((uint8_t*)data,sizeof data,NULL,&scene)==PP_OK);
+    assert(pp_create_renderer(scene,&r)==PP_OK);
+    uint32_t pixels[w*h], cells[count];
+    for(size_t i=0;i<w*h;i++)pixels[i]=base;
+    pp_target src={(uint8_t*)pixels,sizeof pixels,w*4};
+    const uint32_t *surface=NULL;
+    pp_phase held={0,1};
+    pp_request q={1,{0,0,w,h},w,h,&held,1};
+    assert(pp_update_ground(r,q.world,&src)==PP_INVALID);
+    assert(pp_patch_filtered(r,&q,cells,count,&surface,NULL,1)==PP_INVALID && !surface);
+    assert(pp_set_ground(r,&src)==PP_OK);
+    assert(pp_patch_filtered(r,&q,cells,count,&surface,NULL,1)==PP_OK);
+    assert(surface[0]==base && surface[1]==fixed);
+    for(size_t i=0;i<count;i++)assert(cells[i]);
+    assert(pp_patch(r,&q,cells,count,&surface,NULL)==PP_OK);
+    assert(surface[0]==ink && surface[1]==fixed && cells[0] && !cells[8]);
+
+    // Two edits, padded rows, clipped right + bottom edge and a rejected
+    // write whose last pixel is transparent. No early rows can leak through.
+    uint32_t edit[]={wet,wet,0,wet,wet};
+    pp_target patch={(uint8_t*)edit,sizeof edit,12};
+    pp_rect64 box={17,15,2,2};
+    assert(pp_update_ground(r,box,&patch)==PP_OK);
+    assert(pp_update_ground(r,(pp_rect64){9,15,1,1},&patch)==PP_OK);
+    edit[0]=base;
+    edit[4]=0;
+    assert(pp_update_ground(r,box,&patch)==PP_INVALID);
+    edit[4]=wet;
+    assert(pp_update_ground(r,(pp_rect64){UINT64_MAX,0,2,2},&patch)==PP_INVALID);
+    assert(pp_update_ground(r,(pp_rect64){0,0,1,UINT64_MAX},&patch)==PP_INVALID);
+    assert(pp_update_ground(r,(pp_rect64){0,0,0,2},&patch)==PP_INVALID);
+    assert(pp_update_ground(r,(pp_rect64){18,16,2,2},&patch)==PP_INVALID);
+    patch.capacity--;
+    assert(pp_update_ground(r,box,&patch)==PP_INVALID);
+    patch.stride=SIZE_MAX;
+    assert(pp_update_ground(r,box,&patch)==PP_INVALID);
+    assert(pp_patch_filtered(r,&q,cells,count,&surface,NULL,2)==PP_INVALID);
+    assert(pp_patch(r,&q,cells,count,&surface,NULL)==PP_OK);
+    assert(surface[15*w+9]==wet && surface[15*w+17]==wet && surface[w*h-1]==wet);
+    assert(surface[15*w+10]==base && surface[0]==ink && surface[1]==fixed);
+    assert(!cells[0] && cells[4] && cells[5] && cells[8]);
+    assert(pp_patch(r,&q,cells,count,&surface,NULL)==PP_OK);
+    for(size_t i=0;i<count;i++)assert(!cells[i]);
+
+    // Hide the held pose, then let its clock run while hidden. Restoring
+    // the layer must use the current phase and retain edits underneath.
+    assert(pp_patch_filtered(r,&q,cells,count,&surface,NULL,1)==PP_OK);
+    assert(surface[0]==base && surface[1]==fixed && cells[0]);
+    held=(pp_phase){1,2};
+    assert(pp_patch_filtered(r,&q,cells,count,&surface,NULL,1)==PP_OK);
+    assert(surface[w*h-1]==wet && !cells[0] && !cells[8]);
+    assert(pp_patch(r,&q,cells,count,&surface,NULL)==PP_OK);
+    assert(surface[w*h-1]==ink && cells[8]);
+    assert(pp_update_ground(r,(pp_rect64){18,16,1,1},&src)==PP_OK);
+    assert(pp_patch(r,&q,cells,count,&surface,NULL)==PP_OK && surface[w*h-1]==ink);
+    assert(pp_patch_filtered(r,&q,cells,count,&surface,NULL,1)==PP_OK && surface[w*h-1]==base);
+    assert(pp_set_ground(r,NULL)==PP_OK);
+    assert(pp_patch(r,&q,cells,count,&surface,NULL)==PP_OK && surface[0]==ink);
+    for(size_t i=0;i<count;i++)assert(cells[i]);
+    pp_destroy_renderer(r);
+    pp_close(scene);
+}
+
+static void check_high_clock(void) {
+    // All mask bits are legal, including clock 63. Constant ink is clock 64.
+    enum { at=8+64*3 };
+    uint32_t data[at+7]={0x3142464c,1,1,60,64,1,0,0xff121212};
+    for(size_t i=8;i<at;i+=3)data[i]=1;
+    uint32_t layer[]={0xff00ff00,63,1,at+5,at+7,0,1};
+    memcpy(data+at,layer,sizeof layer);
+    pp_scene *scene;
+    pp_renderer *r;
+    assert(pp_open((uint8_t*)data,sizeof data,NULL,&scene)==PP_OK);
+    assert(pp_create_renderer(scene,&r)==PP_OK);
+    uint32_t ground=0xff000055,cell;
+    pp_target src={(uint8_t*)&ground,4,4};
+    assert(pp_set_ground(r,&src)==PP_OK);
+    pp_request q={0,{0,0,1,1},1,1,NULL,0};
+    const uint32_t *surface;
+    assert(pp_patch_filtered(r,&q,&cell,1,&surface,NULL,UINT64_MAX)==PP_OK && *surface==ground);
+    assert(pp_patch_filtered(r,&q,&cell,1,&surface,NULL,UINT64_MAX>>1)==PP_OK);
+    assert(cell && *surface==layer[0]);
+    pp_destroy_renderer(r);
+    pp_close(scene);
+}
+
+// Compare a changing ground and visibility with a fresh full draw across
+// the joint cycle. Restore retained pixels using only the reported cells.
+static void check_incremental(pp_renderer *r,pp_renderer *reference) {
+    uint32_t ground[W*H],expected[W*H],visible[W*H]={0},cells[W/8*H/8];
+    const uint32_t *surface;
+    pp_target src={(uint8_t*)ground,SIZE,W*4},dst={(uint8_t*)expected,SIZE,W*4};
+    for(size_t i=0;i<W*H;i++)ground[i]=0xff001122;
+    assert(pp_set_ground(r,&src)==PP_OK);
+    for(unsigned i=0;i<2880;i++){
+        pp_request q={i*43%2880,{0,0,W,H},W,H,NULL,0};
+        unsigned hidden=(i/7)%4;
+        for(unsigned j=0;j<i%3;j++){
+            unsigned at=(i*313+j*571)%(W*H);
+            ground[at]=0xff000000|(i*W+j);
+            pp_target pixel={(uint8_t*)&ground[at],4,4};
+            assert(pp_update_ground(r,(pp_rect64){at%W,at/W,1,1},&pixel)==PP_OK);
+        }
+        uint64_t a,b;
+        assert(pp_set_ground(reference,&src)==PP_OK);
+        assert(pp_render_filtered(reference,&q,&dst,&a,hidden)==PP_OK);
+        assert(pp_patch_filtered(r,&q,cells,W/8*H/8,&surface,&b,hidden)==PP_OK);
+        assert(a==b && b==(q.sample%720>=288 && q.sample%720<300));
+        assert(!memcmp(expected,surface,SIZE));
+        for(unsigned y=0;y<H;y++)for(unsigned x=0;x<W;x+=8)
+            if(cells[y/8*(W/8)+x/8])memcpy(visible+y*W+x,surface+y*W+x,8*4);
+        assert(!memcmp(expected,visible,SIZE));
+    }
+}
+
 int main(void) {
+    check_edits();
+    check_high_clock();
     check_ground();
     unsigned char data[65536], frame[SIZE], next[SIZE], crop[70];
     size_t n = fread(data,1,sizeof data,stdin);
@@ -151,6 +277,7 @@ int main(void) {
     assert(pp_next_visual_change(s,&q,&delta)==PP_OK && !delta);
     q.sample=UINT64_MAX;
     assert(pp_next_change(s,&q,&delta)==PP_OK && !delta);
+    check_incremental(r[0],r[1]);
     for (unsigned i=0;i<16;i++) pp_destroy_renderer(r[i]);
     pp_close(s);
     printf("16 renderers, phases, events, crop, bounds, %llu held samples verified\n",

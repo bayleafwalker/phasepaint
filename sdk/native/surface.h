@@ -4,6 +4,15 @@
 #include <string.h>
 #include <stdlib.h>
 
+static inline int pp_opaque_rows(const pp_target *src,size_t width,size_t h) {
+    const size_t row=4*width;
+    if (!src->rgba || src->stride<row || src->capacity<row ||
+        h-1>(src->capacity-row)/src->stride) return 0;
+    for(size_t y=0;y<h;y++)
+        for(size_t i=3;i<row;i+=4) if(src->rgba[y*src->stride+i]!=255) return 0;
+    return 1;
+}
+
 static inline pp_result pp_copy_ground(uint32_t **ground,size_t width,size_t h,const pp_target *src) {
     if (!src) {
         free(*ground);
@@ -11,10 +20,7 @@ static inline pp_result pp_copy_ground(uint32_t **ground,size_t width,size_t h,c
         return PP_OK;
     }
     const size_t row=4*width;
-    if (!src->rgba || src->stride<row || src->capacity<row ||
-        h-1>(src->capacity-row)/src->stride) return PP_INVALID;
-    for(size_t y=0;y<h;y++)
-        for(size_t i=3;i<row;i+=4) if(src->rgba[y*src->stride+i]!=255) return PP_INVALID;
+    if(!pp_opaque_rows(src,width,h))return PP_INVALID;
     if(!*ground) *ground=malloc(row*h);
     if(!*ground) return PP_NOMEM;
     for(size_t y=0;y<h;y++) memcpy((uint8_t*)(*ground)+y*row,src->rgba+y*src->stride,row);

@@ -21,6 +21,8 @@ struct pp_renderer {
     const pp_scene *scene;
     uint64_t index[INDEX];
     uint32_t *ground;
+    uint64_t hidden;
+    bounds edits;
     int retained;
     uint32_t frame[];
 };
@@ -92,6 +94,8 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     if (!r) return PP_NOMEM;
     r->scene = s;
     r->ground = NULL;
+    r->hidden=0;
+    r->edits=(bounds){0};
     r->retained = 0;
     memcpy(r->index,s->index,sizeof r->index);
     *out = r;
@@ -100,8 +104,32 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
 
 pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
     if (!r) return PP_INVALID;
-    r->retained=0;
-    return pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
+    pp_result result=pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
+    if(result==PP_OK)r->retained=0;
+    return result;
+}
+
+pp_result pp_update_ground(pp_renderer *r,pp_rect64 v,const pp_target *src) {
+    if(!r || !r->ground || !src)return PP_INVALID;
+    size_t w=r->scene->data[1],h=r->scene->data[2];
+    if(!v.width || !v.height || v.width>w || v.height>h ||
+       v.x>w-v.width || v.y>h-v.height || !pp_opaque_rows(src,v.width,v.height))
+        return PP_INVALID;
+    for(size_t y=0;y<v.height;y++)
+        memcpy(r->ground+(v.y+y)*w+v.x,src->rgba+y*src->stride,v.width*4);
+    if(r->retained){
+        bounds *b=&r->edits;
+        if(!b->right || v.x<b->left)b->left=v.x;
+        if(!b->bottom || v.y<b->top)b->top=v.y;
+        if(v.x+v.width>b->right)b->right=v.x+v.width;
+        if(v.y+v.height>b->bottom)b->bottom=v.y+v.height;
+    }
+    return PP_OK;
+}
+
+static int valid_mask(const pp_renderer *r,uint64_t hidden) {
+    uint32_t clocks=r->scene->data[4];
+    return !hidden || (r->ground && (clocks==64 || !(hidden>>clocks)));
 }
 
 static int valid(const pp_scene *s, const pp_request *q) {
@@ -119,7 +147,7 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
 
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
     if (!r || !valid(r->scene,q) || !target || !target->rgba ||
-        (hidden && (!r->ground || (r->scene->data[4]<64 && (hidden>>r->scene->data[4]))))) return PP_INVALID;
+        !valid_mask(r,hidden)) return PP_INVALID;
     const pp_scene *s = r->scene;
     const uint32_t *d = s->data;
     size_t n = d[1]*d[2], w = q->output_width, h = q->output_height;
@@ -149,7 +177,12 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
 
 pp_result pp_patch(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t count,
                    const uint32_t **surface,uint64_t *bits) {
-    if(!r || !valid(r->scene,q) || !cells || !surface)return PP_INVALID;
+    return pp_patch_filtered(r,q,cells,count,surface,bits,0);
+}
+
+pp_result pp_patch_filtered(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t count,
+                            const uint32_t **surface,uint64_t *bits,uint64_t hidden) {
+    if(!r || !valid(r->scene,q) || !cells || !surface || !valid_mask(r,hidden))return PP_INVALID;
     const pp_scene *s=r->scene;
     const uint32_t *d=s->data;
     size_t w=d[1],h=d[2],area=w*h;
@@ -162,13 +195,18 @@ pp_result pp_patch(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t cou
     }
     int reset=!r->retained;
     r->retained=0;
-    if(!program_patch(d,s->words,r->index,INDEX,r->frame,area,r->ground?r->ground:d,
-                      r->ground?area:0,q->sample,pairs,2*q->phase_count,cells,count,reset))
+    bounds b=r->edits;
+    uint64_t region=b.left | (uint64_t)b.top<<16 | (uint64_t)b.right<<32 | (uint64_t)b.bottom<<48;
+    if(!program_patch_filtered(d,s->words,r->index,INDEX,r->frame,area,r->ground?r->ground:d,
+                      r->ground?area:0,q->sample,pairs,2*q->phase_count,cells,count,reset,
+                      reset?0:r->hidden,hidden,reset?0:region))
         return PP_INTERNAL;
     if(bits){
         if(!q->phase_count)*bits=program_events(d,s->words,q->sample);
         else if(!program_events_phases(d,s->words,pairs,2*q->phase_count,bits,1))return PP_INTERNAL;
     }
+    r->hidden=hidden;
+    r->edits=(bounds){0};
     r->retained=1;
     *surface=r->frame;
     return PP_OK;

@@ -37,6 +37,10 @@ pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
 /* Copies opaque source-sized RGBA rows. NULL restores the flat background.
    Invalid input leaves the previous ground intact. */
 pp_result pp_set_ground(pp_renderer *, const pp_target *);
+/* Copy an opaque, rect-sized RGBA source into the existing ground at rect.
+   Row zero starts at src->rgba. Updates accumulate until the next patch.
+   Invalid input changes neither the ground nor pending damage. */
+pp_result pp_update_ground(pp_renderer *, pp_rect64 rect, const pp_target *src);
 /* Per-renderer calls must be serialized. A nonempty phase array replaces
    all clocks with canonical fractions. Surface and event bits are caller-owned. */
 /* A set bit suppresses all strokes of that clock for this draw only.
@@ -46,9 +50,14 @@ pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64
 /* Full-size incremental render. Supply ceil(width/8)*ceil(height/8)
    u32 cells in row order. A set cell covers the clipped 8x8 block.
    Surface is borrowed and read-only until the next render or destruction.
-   A full render or ground change invalidates history. */
+   A full render or pp_set_ground invalidates history. pp_update_ground
+   keeps history and includes the changed region in the next patch. */
 pp_result pp_patch(pp_renderer *, const pp_request *, uint32_t *cells, size_t count,
                    const uint32_t **surface, uint64_t *event_bits);
+/* Same visibility mask as pp_render_filtered. A following pp_patch
+   restores every hidden clock, reporting the newly visible cells. */
+pp_result pp_patch_filtered(pp_renderer *, const pp_request *, uint32_t *cells, size_t count,
+                            const uint32_t **surface, uint64_t *event_bits, uint64_t hidden);
 /* Earliest possible pose or event edge, in samples from now. Zero means
    held through UINT64_MAX, or awaiting the next external phase update. */
 pp_result pp_next_change(const pp_scene *, const pp_request *, uint64_t *delta);
