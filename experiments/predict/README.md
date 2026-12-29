@@ -188,3 +188,55 @@ node check_selective.mjs --matched
 ```
 
 Set `PLAYER` to a native Blood executable for full-frame comparison. Each held-out study runs 192 repairs and prints JSON with splits by role, family, seam and gap length. Tests replace hidden offsets with placeholders to catch accidental reliance on the filled positions. The native player matched the reference for all 4,800 inputs of the combined rule on 24 keys and 4,032 inputs of the matched rule on 20 keys, including one wrap per repair. These checks cover playback of selected positions, independently of estimation accuracy. Numerical libraries can affect tied proposals.
+
+## Which pin should I add?
+
+Open **pin-guide.html** from a repair folder. It recommends a one-based pose where competing estimates change the finished painting. The initial pink marks show the pixels that differ between the displayed alternatives. Switch between the two buttons to see each frame unmarked. Click the **observed** joint location or type its integer canvas coordinates. Use an independent observation if you have one. Neither proposal is known to be correct.
+
+Try the original Evening Bell painting with four consecutive bough positions hidden. This requires Node 24, Python and CPU PyTorch. The guide runs offline, with the two preview frames and sparse observations embedded in the file. Keep generated files with your local project.
+
+```sh
+export PY=python3
+work=$(mktemp -d)
+node repair.mjs --dusk willow bough --arc "$work/bell"
+echo "$work/bell/pin-guide.html"
+```
+
+Choose **Save observations**. The downloaded array adds one pin, preserves the other observations and leaves every other missing entry `null`. For example, after saving to your Downloads folder, run the following command using the same shell.
+
+```sh
+node repair.mjs "$work/bell/repaired.rig.json" willow bough \
+  "$HOME/Downloads/evening-bell-willow-bough-observed.json" "$work/revised"
+```
+
+Review the new revision. When the added observation completes the track, **Save complete track** produces an array to paste directly into the joint editor. If no visible disagreement remains, the command skips the HTML guide. It still writes `pin-guide.json` with its reason and the checksum of the associated review. Agreement can hide a shared mistake. Inspect the motion at turns and joins.
+
+### How the recommendation works
+
+At each missing pose, the [guide](pin-guide.mjs) groups identical canvas points. It repositions the joint and regenerates linked layers, including shadows and reflections. A candidate that fails project validation is excluded and recorded. The score counts pixels where two candidate RGBA images differ **after compositing**. A fully obscured branch can still matter if its reflection is visible.
+
+Each method starts with weight `1 / (1 + heldOutRMS²)`, using one for missing validation. The three graph models divide their weights by three because they share a simulator. Sum weights for identical points and normalise over valid alternatives. Each distinct pair contributes twice the product of those weights times its differing pixel count. These weights are heuristic. The guide shows the largest contributing pair at the highest-scoring pose. Ties favour the earlier pose. It never silently changes the chosen repair method.
+
+The joint clock is sampled at the beginning of each tested pose. Other clocks, when present, are sampled together at quarter turns. Scores average over those four views. Other combinations can expose different pixels. Analysis skips work over 128 million candidate layer pixels summed across the sampled frames. The budget limits this optional analysis, with ordinary repair and review still available. Brightness, contrast, artistic intent and how easy a pin is to observe remain outside the score.
+
+### What one additional observation changed
+
+[The fixed comparison](check_guide.mjs) uses 48 new 18-key synthetic rigs. Half have a rotating parent. Each loses five consecutive positions, including wraparound cases. An opaque moving pier crosses the joint for two positions in that gap. After each strategy chooses a pose, the harness reveals that exact hidden pin, refits the remaining positions and compares all five against the concealed original. The uncovered control removes the pier **only during selection**. Each strategy after the first asked for 48 pins.
+
+| Choice | Requests during crossing | Wrong pins | Visibly wrong poses | Differing pixels | RMS px | Missed reversals / 10 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| No new pin | 0 | 166 | 92 | 1,734 | 1.869 | 10 |
+| Middle of gap | 29 | 115 | 72 | 1,054 | 1.049 | 8 |
+| Largest proposal spread | 17 | 119 | 65 | 1,002 | 1.228 | 6 |
+| Guide with pier removed | 22 | 110 | 65 | 1,073 | 1.321 | 8 |
+| Guide after compositing | 0 | 120 | 52 | 760 | 1.321 | 8 |
+
+A visibly wrong pose differs by at least one final pixel. Reversals count strict sign changes across adjacent parent-local offsets, per axis, excluding plateaus. The guide left 13 fewer visibly wrong poses than raw spread, but missed two more reversals. The midpoint gave the lowest joint RMS. Use the guide for visible repair priority. These exact synthetic observations do not measure artist time or actual corrections saved. The same chosen pin can affect multiple poses.
+
+```sh
+export PLAYER="$(nix build ../..#blood --no-link --print-out-paths)/bin/phasepaint"
+CHROME="$(command -v chromium)" PY=python3 node --test pin-guide.test.mjs
+PY=python3 node check_guide.mjs
+```
+
+With `PLAYER` set, all 912 native inputs for the guide-selected repairs matched the reference, including loop closure. The browser test opens the generated file offline, compares frames, enters a pin and runs another repair from the downloaded track. Other controls cover hidden geometry, a visible reflection, invalid alternatives, independent moving cover, over-budget abstention and zero visible disagreement.

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Choose a pin · Phasepaint</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1120px;padding:4vw;color:#e5e9db;background:#0b1922;font:16px/1.5 system-ui,sans-serif}
+header,nav,form{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #34525b;padding-bottom:12px;justify-content:space-between}
+strong{color:#ffd69c}h1{font:normal clamp(26px,4vw,48px)/1.15 Georgia,serif;margin:26px 0 12px}
+p,output{color:#b4ccc9;overflow-wrap:anywhere}p{margin:8px 0 18px}
+button,input{padding:9px 14px;background:#1a303e;border-radius:5px;border:1px solid #50717c;color:inherit;font:inherit;max-width:100%}
+button{cursor:pointer}button[aria-pressed=true],button[type=submit]{background:#ffd69c;color:#152735;border-color:transparent}
+input[type=number]{width:6em}button:disabled{opacity:.5;cursor:default}
+canvas{display:block;width:100%;image-rendering:pixelated;max-height:65vh;object-fit:fill;cursor:crosshair}
+figure{margin:16px auto;width:100%;max-width:100%}form{border-top:1px solid #34525b;padding:18px 0}
+output{display:block;margin:10px 0;font-size:14px}
+</style>
+<header><strong>Phasepaint · Pin review</strong><span id="scene"></span></header>
+<h1 id="title"></h1><p id="reason"></p>
+<nav><button id="a"></button><button id="b"></button><label><input id="diff" type="checkbox" checked> Mark changes</label></nav>
+<figure><canvas id="canvas" aria-label="Composited proposal. Pick a pin with the pointer or enter coordinates below."></canvas></figure>
+<output id="pointer"></output>
+<p>Choose the observed joint position on the canvas or enter its pixel coordinates. Compare the two proposals before placing your pin. The crosshair marks your choice.</p>
+<form><label>X <input id="x" type="number" step="1" required></label><label>Y <input id="y" type="number" step="1" required></label><button id="save" type="submit" disabled></button></form>
+<output id="after"></output>
+<script>
+const data=/*PIN_DATA*/null
+const {id,width,height,row,layer,joint,preview,observed,remaining}=data
+const $=id=>document.getElementById(id)
+$('scene').textContent=id+' / '+layer+' / '+joint
+$('title').textContent='Check pose '+row.pose
+$('reason').textContent=row.pair.changed+' pixels differ between these proposals after layering. '+
+  'Clock phases · '+Object.entries(row.pair.phases).map(([id,f])=>id+' '+f.join('/')).join(' · ')
+const canvas=$('canvas'),ctx=canvas.getContext('2d')
+canvas.width=width;canvas.height=height
+canvas.parentElement.style.maxWidth=(65*width/height)+'vh'
+const frames=preview.map(s=>Uint8ClampedArray.from(atob(s),x=>x.charCodeAt(0)))
+let view=0
+function draw(){
+  const pixels=frames[view].slice()
+  if($('diff').checked)for(let i=0;i<pixels.length;i+=4){
+    let different=false
+    for(let k=i;k<i+4;k++)if(frames[0][k]!==frames[1][k])different=true
+    if(different)pixels.set([255,95,141,255],i)
+  }
+  ctx.putImageData(new ImageData(pixels,width,height),0,0)
+  $('save').disabled=!$('x').checkValidity()||!$('y').checkValidity()
+  if(!$('save').disabled){
+    const x=$('x').valueAsNumber,y=$('y').valueAsNumber
+    ctx.fillStyle='#73fff3'
+    ctx.fillRect(x-3,y,7,1);ctx.fillRect(x,y-3,1,7)
+  }
+  for(const [i,key] of ['a','b'].entries())$(key).setAttribute('aria-pressed',String(i===view))
+}
+for(const [i,key] of ['a','b'].entries()){
+  const p=row.pair[key]
+  $(key).textContent=p.name+' · '+p.pin.join(', ')
+  $(key).onclick=()=>{view=i;$('diff').checked=false;draw()}
+}
+for(const [key,max] of [['x',width],['y',height]]){
+  $(key).min=0;$(key).max=max-1;$(key).oninput=draw
+}
+$('diff').onchange=draw
+function locate(e){
+  const r=canvas.getBoundingClientRect()
+  return [Math.floor((e.clientX-r.left)*width/r.width),Math.floor((e.clientY-r.top)*height/r.height)]
+}
+canvas.onpointermove=e=>$('pointer').textContent='Pixel '+locate(e).join(', ')
+canvas.onclick=e=>{const [x,y]=locate(e);$('x').value=x;$('y').value=y;draw()}
+$('save').textContent=remaining?'Save observations':'Save complete track'
+$('after').textContent=remaining?'Run repair again with this observations file. The other '+remaining+' missing pins stay blank.':'Paste the completed array into the numeric track field in the joint editor.'
+document.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  const track=observed.slice()
+  track[row.pose-1]=[$('x').valueAsNumber,$('y').valueAsNumber]
+  const link=document.createElement('a')
+  link.download=[id,layer,joint,remaining?'observed':'track'].join('-')+'.json'
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(track)],{type:'application/json'}))
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+draw()
+</script></html>

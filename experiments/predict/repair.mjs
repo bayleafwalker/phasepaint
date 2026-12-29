@@ -1,6 +1,7 @@
 // Take numeric pins from the joint editor and return a linked, editable revision.
-import {execFileSync} from 'node:child_process'
-import {readFileSync,writeFileSync,mkdirSync,openSync,closeSync,statSync} from 'node:fs'
+import {invoke} from './local-predict.mjs'
+import {recommendPin,guidePage} from './pin-guide.mjs'
+import {readFileSync,writeFileSync,mkdirSync,statSync} from 'node:fs'
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {deepStrictEqual} from 'node:assert'
@@ -24,7 +25,8 @@ if(!joint||doc.links.some(l=>l.target===layerId))
   throw Error('Choose a source rig and joint')
 const n=joint.path.length,root=joint.parent===null
 const pose=i=>frames(layer,i).get(jointId)
-const observed=demo?joint.path.map((_,i)=>i===4?null:pose(i).pin):read(observations)
+const arc=demo&&jointId==='bough'&&observations==='--arc'
+const observed=demo?joint.path.map((_,i)=>(arc?i>=1&&i<=4:i===4)?null:pose(i).pin):read(observations)
 if(!Array.isArray(observed)||observed.length!==n||!observed.includes(null)||
    !observed.some(p=>p!==null))throw Error('Supply one pin per pose, including observations and gaps')
 const path=observed.map((point,i)=>{
@@ -37,8 +39,10 @@ const path=observed.map((point,i)=>{
 })
 const request={path,root}
 if(demo){
-  if(layerId!=='willow'||jointId!=='lamp'||observations!=='--slip')
+  if(layerId!=='willow'||(!arc&&(jointId!=='lamp'||observations!=='--slip')))
     throw Error('Example: node repair.mjs --dusk willow lamp --slip NEW_FOLDER')
+}
+if(demo&&!arc){
   const bough=layer.joints[0].path.map(([x,y])=>[x,y])
   const tests=[]
   for(const length of [1,2,3,4])
@@ -46,7 +50,7 @@ if(demo){
   request.tests=tests
   request.testsRoot=true
 }
-const reply=JSON.parse(execFileSync(process.env.PY||'python3',[fileURLToPath(new URL('./repair.py',import.meta.url))],
+const reply=JSON.parse(invoke(process.env.PY||'python3',[fileURLToPath(new URL('./repair.py',import.meta.url))],
   {input:JSON.stringify(request),timeout:120000,maxBuffer:16*1024**2}))
 const method=choice==='auto'?reply.recommended:choice
 if(!Object.hasOwn(reply.candidates,method))throw Error('Unknown prediction method')
@@ -67,7 +71,7 @@ report.inspect=report.filled.map(i=>{
   const spread=Math.max(...pins.flatMap(([x,y])=>pins.map(([u,v])=>Math.hypot(x-u,y-v))))
   return {pose:i+1,spread,proposals}
 }).sort((a,b)=>b.spread-a.spread||a.pose-b.pose)
-if(demo){
+if(demo&&!arc){
   const bough=layer.joints[0]
   report.boughRMS={}
   for(const key of Object.keys(reply.candidates)){
@@ -86,7 +90,7 @@ if(demo){
 }
 joint.path=track(layer,joint,points,1)
 project(doc,true)
-if(demo)deepStrictEqual(joint.path[4],[0,0,0])
+if(demo&&!arc)deepStrictEqual(joint.path[4],[0,0,0])
 mkdirSync(out)
 const save=(name,data)=>writeFileSync(join(out,name),JSON.stringify(data)+'\n',{flag:'wx'})
 save('points.json',points)
@@ -94,11 +98,9 @@ save('repaired.rig.json',doc)
 save('scene.json',doc.scene)
 if(process.env.PLAYER){
   const player=process.env.PLAYER
-  const fd=openSync(join(out,'scene.json'),'r')
-  const run=(args,stdin='ignore')=>execFileSync(player,args,{stdio:[stdin,'pipe','pipe'],
+  const run=(args,input='')=>invoke(player,args,{input,
     env:{...process.env,PP_PACK_DIR:out},timeout:30000,maxBuffer:34*1024**2})
-  try{writeFileSync(join(out,'demo.qfp.gz'),run(['--compile','144'],fd),{flag:'wx'})}
-  finally{closeSync(fd)}
+  writeFileSync(join(out,'demo.qfp.gz'),run(['--compile','144'],JSON.stringify(doc.scene)),{flag:'wx'})
   prepare(doc.scene)
   for(let i=0;i<=n;i++){
     const pairs=doc.scene.clocks.map(c=>[c.id===layer.clock?i:0,n])
@@ -109,5 +111,15 @@ if(process.env.PLAYER){
   }
   report.nativeMatches=n+1
 }
-save('review.json',await bindPins(original,doc,layerId,jointId,report))
+const review=await bindPins(original,doc,layerId,jointId,report)
+save('review.json',review)
+try{
+  const {preview,...guide}=recommendPin(doc,review,{preview:true})
+  save('pin-guide.json',{review:review.checksum,...guide})
+  if(guide.pose)writeFileSync(join(out,'pin-guide.html'),guidePage(doc,review,observed,{...guide,preview}),{flag:'wx'})
+  report.nextPin={pose:guide.pose,reason:guide.reason}
+}catch(error){
+  // Optional comparison must not invalidate an otherwise usable revision.
+  report.nextPin={pose:null,reason:error.message}
+}
 console.log(JSON.stringify(report))
