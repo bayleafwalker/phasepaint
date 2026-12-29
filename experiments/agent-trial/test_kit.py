@@ -9,6 +9,19 @@ def body(name):
     return Path('bodies','blood-'+name+'.txt').read_text()
 
 class Kit(unittest.TestCase):
+    def test_saved_fixture_replay(self):
+        # Keep the original and guided samples tied to the same guarded oracle
+        # used by replay.py. The three historical compiler failures are part of
+        # the fixture set; all other saved bodies must pass their output check.
+        fixtures = sorted(Path('bodies').glob('*.txt'))
+        self.assertTrue(fixtures)
+        rejected = {'blood-wrap', 'blood-wrap-2', 'blood-validate'}
+        for fixture in fixtures:
+            name = fixture.stem
+            with self.subTest(fixture=name):
+                _, ok, report = run(name, body=fixture.read_text())
+                self.assertEqual(ok, name not in rejected, report)
+
     def test_repairs(self):
         for name,line,hint in [
             ('validate',2,'offsets[i].to_u64()'),
