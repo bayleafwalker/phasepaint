@@ -343,8 +343,12 @@ Review fine rain at native scale before judging an edit.
 Chromium 159 with RTX 3090 Vulkan. Each block warms 12 draws after
 resizing and averages 120 consecutive draws with one pixel read back
 after each. These times exclude resizing, composition and presentation.
-The table counts a single RGBA surface. The fallback canvas, decoded
-tiles and GPU geometry still occupy memory. No energy claim follows.
+The table counts a single RGBA surface. After either GPU mode draws,
+the player sets the hidden Canvas 2D bitmap to 0 × 0. On context loss
+it recreates the 3840 × 2160 destination from the open tiles, then
+releases it again on recovery. That removes a nominal 33.18 MB RGBA
+surface during GPU playback. The decoded tiles and geometry remain.
+Browser allocation and reclamation were not measured. No energy claim follows.
 
 The browser check compares every output pixel at selected samples to
 an independently sampled native Blood frame, including a paused resize,

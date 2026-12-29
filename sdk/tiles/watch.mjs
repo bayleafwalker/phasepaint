@@ -75,6 +75,10 @@ function fallback(){
   sizeObserver?.disconnect()
   gpu?.close()
   gpu=null
+  if(!canvas.width){
+    canvas.width=view.w*3
+    canvas.height=view.h*3
+  }
   for(const tile of view.tiles)tile.image=null
   show(canvas)
 }
@@ -103,6 +107,11 @@ function activate(){
     gpu.draw({sample})
     layer.dataset.geometry=gpu.bytes
     show(layer)
+    // The verified ground is owned by the tiles. Rebuild the fallback
+    // from those same sources on loss, without retaining its UHD bitmap.
+    canvas.width=0
+    canvas.height=0
+    for(const tile of view.tiles)tile.image=null
     sizeObserver?.observe(layer)
   }catch{
     fallback()
@@ -112,7 +121,7 @@ function activate(){
 document.addEventListener('visibilitychange',()=>{refit();sync()})
 if(fit)window.addEventListener('resize',refit)
 canvas.addEventListener('contextrestored',()=>{
-  if(!view||signal.aborted)return
+  if(!view||signal.aborted||gpu)return
   for(const tile of view.tiles)tile.image=null
   paint(sample)
 })

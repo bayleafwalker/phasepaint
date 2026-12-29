@@ -45,6 +45,8 @@ try{
     await page.locator('input').fill('617')
     await page.getByText('Load 4K',{exact:true}).click()
     await page.waitForSelector('canvas[data-backend=resident]:visible')
+    const fallbackSize=()=>page.locator('canvas:not([data-backend])').evaluate(c=>[c.width,c.height])
+    assert.deepEqual(await fallbackSize(),[0,0])
     const bytes=Number(await visible.getAttribute('data-geometry'))
     assert(bytes>0)
     const count=requests.length
@@ -78,6 +80,7 @@ try{
     await page.evaluate(()=>window.ext.restoreContext())
     await page.waitForSelector('canvas[data-backend=resident]:visible')
     await check(1980)
+    assert.deepEqual(await fallbackSize(),[0,0])
     await check(1981)
     assert.equal(requests.length,count)
     await page.context().setOffline(false)
