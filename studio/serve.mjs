@@ -15,6 +15,7 @@ const routes=[
   ['/loops/','Loop desk','PP_LOOP_HTML','loop.html'],
   ['/reveal/','Glasswater','PP_REVEAL_HTML','glasswater.html'],
   ['/pin-guide/','Pin guide','PP_PIN_HTML'],
+  ['/revisions/','Crossing review','PP_REVISIONS_HTML'],
   ['/current/','River hours','PP_CURRENT_HTML'],
   ['/compact/','Short currents','PP_COMPACT_HTML'],
   ['/brush/','Current brush','PP_BRUSH_HTML'],

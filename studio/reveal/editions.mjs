@@ -1,0 +1,61 @@
+import {readFileSync,writeFileSync,mkdtempSync,openSync,closeSync,rmSync,statSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {execFileSync} from 'node:child_process'
+import {gunzipSync} from 'node:zlib'
+import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
+import {prepare,renderValidated} from '../../experiments/living/render.mjs'
+import {correspondences} from './revision.mjs'
+import {glasswater,drivers} from '../../experiments/living/crossing/glasswater.mjs'
+import assert from 'node:assert/strict'
+
+const [dest,old,next]=process.argv.slice(2)
+const player=process.env.PLAYER
+if(!dest||!player||!!old!==!!next)throw Error('Set PLAYER, then node studio/reveal/editions.mjs NEW.html [OLD.json NEW.json]')
+const local=p=>readFileSync(new URL(p,import.meta.url))
+const life=n=>local('../../experiments/living/lifeblood/'+n)
+const wasm=life('life.wasm')
+const temp=mkdtempSync(join(tmpdir(),'reveal-revision-'))
+function example(){
+  const initial={scene:glasswater(),drivers},later=structuredClone(initial)
+  later.scene.layers.find(l=>l.id==='egret').id='heron'
+  later.scene.layers.find(l=>l.id==='lamp').color='#ffd0a5'
+  later.scene.clocks.reverse()
+  later.drivers.reverse()
+  const flight=later.drivers.find(d=>d.id==='flight')
+  flight.seconds=[9,1]
+  flight.offset=[1,4]
+  return [initial,later]
+}
+function read(path){
+  if(statSync(path).size>1048576)throw Error('Source exceeds 1 MiB')
+  return JSON.parse(readFileSync(path,'utf8'))
+}
+async function compile(input,groups){
+  const {scene,drivers}=input
+  prepare(scene)
+  assert.deepEqual(drivers.map(d=>d.id),scene.clocks.map(c=>c.id),'Supply drivers in clock order')
+  const path=join(temp,'source.json')
+  writeFileSync(path,JSON.stringify({scene,drivers}))
+  const fd=openSync(path,'r')
+  let pack
+  try{pack=execFileSync(player,['--compile','144'],{stdio:[fd,'pipe','pipe'],maxBuffer:34000000,timeout:60000})}
+  finally{closeSync(fd)}
+  const program=await openProgram(wasm,gunzipSync(pack))
+  assert.equal(program.layers.length,scene.layers.length)
+  const ratios=drivers.map(()=>[0,1])
+  assert.deepEqual(program.drawPhases(ratios),renderValidated(scene,Object.fromEntries(drivers.map(({id},i)=>[id,ratios[i]]))))
+  return {pack:pack.toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
+}
+try{
+  const inputs=old?[read(old),read(next)]:example()
+  const groups=correspondences(...inputs.map(i=>i.scene))
+  const editions=[]
+  for(const [i,input] of inputs.entries())editions.push(await compile(input,groups[i]))
+  const data=JSON.stringify({editions,example:!old,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
+  const html=local('editions.html').toString()
+    .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs')].join('\n'))
+    .replace('/*DATA*/',()=>data)
+  writeFileSync(dest,html,{flag:'wx'})
+  console.log(dest,Buffer.byteLength(html),'bytes')
+}finally{rmSync(temp,{recursive:true,force:true})}

@@ -39,7 +39,7 @@ The [seven application studies](experiments/applications/) separate repeatable s
 
 The [recorded run](assurance/evolution-results.json) includes binary and
 pack hashes. Its timing values describe this workstation. The checks
-include the original Sunlight painting and the two Islands revisions.
+include the original Sunlight painting and three Islands revisions.
 
 Use the [workshop dependencies](studio/WORKSHOP.md), a local Chromium executable,
 Node 24 and Python with Tk. Supply a display or make Xvfb available on PATH.

@@ -22,6 +22,7 @@ const stage=mkdtempSync(dest+'.building-')
 const path=(...names)=>join(stage,...names)
 try{
   node('studio/reveal/build.mjs',path('glasswater.html'))
+  node('studio/reveal/editions.mjs',path('revisions.html'))
   node('experiments/predict/repair.mjs','--dusk','willow','bough','--arc',path('bough'))
   node('experiments/predict/repair.mjs','--dusk','willow','lamp','--slip',path('bell'))
   node(build,'build',path('edition'),'144','experiments/living/paintings.living',path('bell','scene.json'))

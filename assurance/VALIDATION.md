@@ -3,9 +3,9 @@
 [Roadmap](../ROADMAP.md) · [Rebuild the workshop](../studio/WORKSHOP.md)
 
 [Repeat the connected checks](../EVOLUTION.md#repeat-the-connected-checks)
-or inspect the [machine results](evolution-results.json). The three
+or inspect the [machine results](evolution-results.json). The four
 waterfall inputs are Sunlight, Islands with daylight margins and Islands
-with individual repair, in that order. The comparison uses the two
+with individual repair, then Drift with duration repair. The comparison uses the two
 Islands editions and checks that Sunlight is rejected as incompatible.
 The separate [duration study](river/#how-long-does-a-bright-edge-last)
 measures how often the contrast increases survive during playback.

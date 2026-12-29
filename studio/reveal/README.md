@@ -45,3 +45,35 @@ and 1,921 probes. Tests cover synchronized, offset and stopped clocks,
 Interactive inspection stops before exceeding 100,000 samples for any
 clock, 150,000 probes, 400,000 joins or 50,000 retained classes at one
 stage. Switch back to independent turns for an exact unscheduled view.
+
+## Carry a saved view across an edit
+
+Build the workshop example or supply two trusted source envelopes with
+`scene` and `drivers` in scene clock order. Both editions must have the
+same dimensions and compile at 144 Hz. The saved view must belong to
+the earlier expanded program. Keep both generated pages local if the
+artwork is private.
+
+```sh
+node studio/reveal/editions.mjs "$out/review.html"
+node studio/reveal/editions.mjs "$out/custom.html" earlier.json revised.json
+node studio/reveal/check-editions.mjs
+```
+
+Open the file offline or supply `PP_REVISIONS_HTML` to the Studio
+launcher. **Try the gate** opens the included example. The revision
+reverses clock order, recolours the lamp, renames the bird and changes
+the timing of flight. Its selected pair remains visible in the posed
+picture. The pair appeared in 96 of the earlier 5,184 samples and
+never appears on the revised schedule. **Visit earlier crossing**
+compares the two exports at one such sample. The lens can seek through
+the full unsigned 64-bit sample range without changing the saved pose.
+
+Clock names determine initial assignments. Select zero before reusing a
+clock assigned elsewhere. A zero assignment means unpinned at 0/1.
+Layer names are checked first. For unmatched names the inspector looks
+for the same authored geometry under the corresponding clock, ignoring
+ink. Ambiguous shapes remain labelled. A shared name cannot guarantee a
+shared meaning. Review the two stacks before saving. Keep the earlier
+view and use **Save revised pack** followed by **Save revised view**.
+Open the revised pack first in the standalone inspector, then its view.

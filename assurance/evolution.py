@@ -177,6 +177,9 @@ def main():
         else:
             run(folder, command, "python")
     run("Daylight oracle", [python, "assurance/river/check_daylight.py"], "python")
+    run("Outline oracle", [python, "assurance/river/check_outline.py"], "python")
+    run("Boundary solver", [python, "experiments/signals/falls_edges_test.py"], "python")
+    run("Duration solver", [python, "experiments/signals/falls_dwell_test.py"], "python")
     run(
         "Native rejection controls", [python, "blood-native/negative.py", env["PLAYER"]]
     )
@@ -187,6 +190,8 @@ def main():
         "experiments/living/recovery-check.cjs",
         "experiments/applications/game/gate/check.mjs",
         "studio/reveal/check.mjs",
+        "studio/reveal/check-editions.mjs",
+        "experiments/applications/game/gate/check-author.mjs",
     ):
         run(script, ["node", script])
     if args.viewport:
