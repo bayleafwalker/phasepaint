@@ -16,6 +16,18 @@ function checkedView(info,r,canvas,limit){
       (canvas&&(canvas.width!==w||canvas.height!==h)))throw RangeError('Invalid viewport or output')
   return {x,y,width,height,w,h}
 }
+function visibility(clocks,r){
+  let hidden=0n
+  if(r.hidden!==undefined){
+    if(!Array.isArray(r.hidden)||r.hidden.length>clocks.length)throw RangeError('Invalid hidden clocks')
+    for(const name of r.hidden){
+      const slot=clocks.indexOf(name)
+      if(slot<0)throw RangeError('Unknown hidden clock')
+      hidden|=1n<<BigInt(slot)
+    }
+  }
+  return hidden
+}
 function turns(program,clocks,r){
   const t=sample(r.sample)
   if(!r.phases&&!r.palette&&!r.hidden)return null
@@ -133,7 +145,7 @@ function transfer(src,stride,{x,y,width,height,w,h},dst){
     }
   }
 }
-export async function open(input,{limits={},life,backend,ground}={}){
+export async function open(input,{limits={},life,backend,ground,patches=false}={}){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
       throw RangeError('Invalid ground size')
@@ -154,7 +166,7 @@ export async function open(input,{limits={},life,backend,ground}={}){
   const clocks=Object.freeze([...details.clocks])
   const layers=details.profile==='layers'
   const wasm=layers?new Uint8Array(typeof life==='function'?await life():life):null
-  let first=layers?await openProgram(wasm,bytes,ground):null
+  let first=layers?await openProgram(wasm,bytes,ground,{patches}):null
   const index=layers?inspect(first):null
   const info=Object.freeze({...details,clocks,cost:index?.cost??null})
   if(!layers&&!backend)throw Error('Missing backend for '+info.profile)
@@ -166,13 +178,26 @@ export async function open(input,{limits={},life,backend,ground}={}){
       if(closed)throw Error('Scene closed')
       let p=first
       first=null
-      if(!p)p=layers?await openProgram(wasm,bytes,ground):await backend(media,canvas)
+      if(!p)p=layers?await openProgram(wasm,bytes,ground,{patches}):await backend(media,canvas)
       const context=layers&&canvas?canvas.getContext('2d',{alpha:false}):null
       if(layers&&canvas&&!context)throw Error('Canvas unavailable')
       let image,window,edges,borrowed
       function live(){if(!p)throw Error('Renderer closed')}
       return Object.freeze({
         close(){p?.close?.();p=null;image=null;borrowed=null},
+        updateGround(rect,value){
+          live()
+          if(!layers)throw Error('Ground requires layers')
+          p.updateGround(rect,value)
+        },
+        patch(r={}){
+          live()
+          if(!patches||!layers||canvas||[r.viewport,r.outputWidth,r.outputHeight,r.palette,r.dusk].some(v=>v!==undefined))
+            throw RangeError('Open a layered scene with patches and use source-size output')
+          const result=p.patch(sample(r.sample),turns(p,clocks,r)??undefined,visibility(clocks,r))
+          borrowed=result.rgba.buffer
+          return result
+        },
         setGround(value){
           live()
           if(!layers)throw Error('Ground requires layers')
@@ -216,15 +241,7 @@ export async function open(input,{limits={},life,backend,ground}={}){
           if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
             target.buffer===borrowed||target.byteLength<v.w*v.h*4))throw RangeError('Expected caller-owned RGBA8 output')
           const ratios=turns(p,clocks,r)
-          let hidden=0n
-          if(r.hidden!==undefined){
-            if(!Array.isArray(r.hidden)||r.hidden.length>clocks.length)throw RangeError('Invalid hidden clocks')
-            for(const name of r.hidden){
-              const slot=clocks.indexOf(name)
-              if(slot<0)throw RangeError('Unknown hidden clock')
-              hidden|=1n<<BigInt(slot)
-            }
-          }
+          const hidden=visibility(clocks,r)
           const src=ratios?p.drawPhases(ratios,r.palette,hidden):p.draw(t)
           borrowed=src.buffer
           if(!target&&!context&&!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&

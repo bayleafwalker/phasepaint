@@ -120,3 +120,40 @@ test('clock visibility and ground belong to one renderer, never to its siblings'
   assert.deepEqual(pixels(a,{phases:{rain:[1,2]},hidden:['rain']}),[0xff11222a,base,base])
   assert.deepEqual(pixels(b,{sample:1}),[base,base,ink])
 })
+
+test('retained clock edits preserve occlusion and do not wake for hidden motion',async()=>{
+  const ground=new Uint8Array(18432).fill(255)
+  const scene=await open(input,{life,ground,patches:true})
+  const a=await scene.createRenderer(),b=await scene.createRenderer()
+  function check(req){
+    const patch=a.patch(req)
+    assert.deepEqual(patch.rgba,b.draw(req))
+    return patch.blocks
+  }
+  const hidden=['turn','swell']
+  check({sample:1})
+  check({sample:1,hidden})
+  assert(!check({sample:157,hidden}).some(Boolean))
+  const edit={x:93,y:45,width:3,height:3}
+  const ink=new Uint8Array(36).fill(255)
+  ink[0]=42
+  a.updateGround(edit,ink)
+  ground[4*(96*45+93)]=42
+  b.setGround(ground)
+  ink[0]=45
+  ink[35]=0
+  assert.throws(()=>a.updateGround(edit,ink))
+  assert.throws(()=>a.updateGround({...edit,x:94},ink.fill(255)))
+  const blocks=check({sample:157,hidden})
+  assert.equal(blocks.reduce((x,y)=>x+y),1)
+  assert.equal(blocks.at(-1),1)
+  assert.throws(()=>a.patch({hidden:['bogus']}))
+  assert.throws(()=>a.patch({palette:[]}))
+  assert.throws(()=>a.patch({viewport:{x:1}}))
+  for(let i=0;i<80;i++){
+    const req={sample:BigInt(i)*23456789100000n,hidden:hidden.slice(i%3)}
+    if(i%2)req.phases={turn:[i,97]}
+    if(i===13)a.draw(req)
+    check(req)
+  }
+})

@@ -77,7 +77,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   const frame=new Uint32Array(e.memory.buffer,pixels,area)
   const rgba=new Uint8ClampedArray(area*4)
   const output=new Uint32Array(rgba.buffer)
-  let retained=false
+  let retained=false,previous=0n,pending=null
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
   const result=new BigUint64Array(e.memory.buffer,mask,1)
@@ -98,14 +98,26 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
     eventNames:Object.freeze(names),
     // Owned by this view until its next draw. Callers must not edit either array.
-    patch(t,ratios){
+    patch(t,ratios,hidden=0n){
       if(!cells||!e.program_patch)throw Error('Open with patches enabled and a patch-capable player')
       const at=sample(t)
       if(ratios!==undefined)phases.set(encode(ratios,clocks))
+      if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
+        throw RangeError('Expected grounded filter and valid clock mask')
       const reset=retained?0:1
+      const filtered=hidden||previous||pending
+      if(filtered&&!e.program_patch_filtered)throw Error('Missing clock patch support')
       retained=false
-      if(!e.program_patch(base,words,table,129,pixels,area,under,ground?area:0,at,
-          inputs,ratios===undefined?0:phases.length,dirty,cells,reset))throw Error('Patch failed')
+      const length=ratios===undefined?0:phases.length
+      if(filtered){
+        const bounds=pending?BigInt(pending.x)|(BigInt(pending.y)<<16n)|
+          (BigInt(pending.right)<<32n)|(BigInt(pending.bottom)<<48n):0n
+        if(!e.program_patch_filtered(base,words,table,129,pixels,area,under,ground?area:0,at,
+            inputs,length,dirty,cells,reset,previous,hidden,bounds))throw Error('Filtered patch failed')
+      }else if(!e.program_patch(base,words,table,129,pixels,area,under,ground?area:0,at,
+          inputs,length,dirty,cells,reset))throw Error('Patch failed')
+      previous=hidden
+      pending=null
       const blocks=maskView.slice()
       if(reset)rgba.set(bytes)
       else for(let j=0;j<cells;j++){
@@ -121,6 +133,18 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
       return {rgba,blocks,columns,rows}
     },
     invalidate(){retained=false},
+    updateGround({x,y,width:w,height:h},value){
+      if(!ground||![x,y,w,h].every(Number.isSafeInteger)||x<0||y<0||w<1||h<1||x+w>width||y+h>height||
+         !(value instanceof Uint8Array||value instanceof Uint8ClampedArray)||value.length!==w*h*4)
+        throw RangeError('Invalid ground edit')
+      for(let i=3;i<value.length;i+=4)if(value[i]!==255)throw RangeError('Expected opaque ground')
+      const dest=new Uint8Array(e.memory.buffer,under,area*4)
+      for(let i=0;i<h;i++)dest.set(value.subarray(i*w*4,(i+1)*w*4),4*((y+i)*width+x))
+      if(retained){
+        pending=pending?{x:Math.min(pending.x,x),y:Math.min(pending.y,y),
+          right:Math.max(pending.right,x+w),bottom:Math.max(pending.bottom,y+h)}:{x,y,right:x+w,bottom:y+h}
+      }
+    },
     setGround(value){
       if(!ground||!(value instanceof Uint8Array||value instanceof Uint8ClampedArray)||value.length!==area*4)
         throw RangeError('Expected existing ground and matching size')

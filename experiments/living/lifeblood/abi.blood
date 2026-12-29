@@ -204,11 +204,25 @@ priv fn patch_pose(data: [u32], slot: u64, mut blocks: [u32], mut pixels: [u32],
 // The first request, an invalidated surface or a new ground requires reset.
 @export("program_patch")
 pub fn program_patch(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u32], time: u64, inputs: [u32], mut blocks: [u32], reset: u32) -> u32 {
+    program_patch_filtered(data,mut table,mut pixels,ground,time,inputs,mut blocks,reset,0,0,0)
+}
+
+// Half-open ground edit bounds in four 16-bit lanes. A reset always
+// consumes the complete ground. Hidden planes leave no stale strokes.
+@export("program_patch_filtered")
+pub fn program_patch_filtered(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u32], time: u64, inputs: [u32], mut blocks: [u32], reset: u32, previous_hidden: u64, hidden: u64, bounds: u64) -> u32 {
     if data.len()<8 || table.len()<TABLE || reset>1 ||
        pixels.len()!=data[1].to_u64()*data[2].to_u64() ||
        (ground.len()!=0 && ground.len()!=pixels.len()) ||
        (inputs.len()!=0 && !life_inputs_valid(data,inputs)) ||
        blocks.len()!=((data[1].to_u64()+7)/8)*((data[2].to_u64()+7)/8) { return 0 }
+    let w=data[1].to_u64()
+    let x=bounds & 65535
+    let y=(bounds >> 16) & 65535
+    let right=(bounds >> 32) & 65535
+    let bottom=bounds >> 48
+    if bounds!=0 && (ground.len()==0 || right<=x || bottom<=y ||
+        right>w || bottom>data[2].to_u64()) { return 0 }
     for i in 0..blocks.len() { blocks[i]=reset }
     if reset==1 {
         if ground.len()==0 {
@@ -218,7 +232,15 @@ pub fn program_patch(data: [u32], mut table: [u64], mut pixels: [u32], ground: [
         }
         let _=life_choose(data,mut table,time,inputs,false)
     } else {
-        let changed=false
+        let changed=bounds!=0
+        if changed {
+            for v in y..bottom {
+                for j in (v*w+x)..(v*w+right) { pixels[j]=ground[j] }
+            }
+            for by in (y/8)..((bottom+7)/8) {
+                for bx in (x/8)..((right+7)/8) { blocks[by*((w+7)/8)+bx]=1 }
+            }
+        }
         for layer in 0..data[5].to_u64() {
             let at=table[layer]
             let clock=data[at+1].to_u64()
@@ -226,16 +248,19 @@ pub fn program_patch(data: [u32], mut table: [u64], mut pixels: [u32], ground: [
                 let (n,d)=life_turn(data,clock,time,inputs)
                 let pose=life_slot(n,d,data[at+2].to_u64())
                 let prev=table[64+layer]
-                if prev!=pose {
-                    patch_pose(data,at+3+prev,mut blocks,mut pixels,ground,true)
-                    patch_pose(data,at+3+pose,mut blocks,mut pixels,ground,false)
-                    table[64+layer]=pose
+                let bit=1u64 << clock
+                let before=(previous_hidden & bit)==0
+                let after=(hidden & bit)==0
+                if before!=after || (after && prev!=pose) {
+                    if before { patch_pose(data,at+3+prev,mut blocks,mut pixels,ground,true) }
+                    if after { patch_pose(data,at+3+pose,mut blocks,mut pixels,ground,false) }
                     changed=true
                 }
+                table[64+layer]=pose
             }
         }
         if !changed { return 1 }
     }
-    life_strokes(mut pixels,data,table,data[1].to_u64())
+    life_visible(mut pixels,data,table,data[1].to_u64(),hidden)
     1
 }
