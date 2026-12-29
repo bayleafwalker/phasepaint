@@ -237,3 +237,67 @@ done
 
 Repeat Union without `--lookahead` for the default eviction baseline.
 Use `--step 4` on the presentation command for its other screenshot run.
+
+## What if the viewer changes direction?
+
+[Three new routes](navigation.py) exercise Feather under seed 929 and
+strength 84. They were held out of the crest and bank comparisons. The
+walk advances one sample at a time while panning. A second path scrubs
+out and back, hiding two stops. A third jumps across distant samples
+and returns. Each route starts cold for each policy. Free navigation
+gives the reader only the current pose. A scripted guide supplies the
+remaining visible poses to rank eviction candidates. A regression test
+branches after the third pose and checks that the free reader pays for
+a return to an evicted group, even when a guide could have kept it.
+
+[Measured body bytes](navigation.json) at one pose per group follow.
+The 1,400,000 and 3,200,000 byte limits apply to decoded groups.
+
+| Route | Visible stops | Smaller cache, free | Smaller cache, guided | Larger cache, either |
+| --- | ---: | ---: | ---: | ---: |
+| Walk | 32 | 690,209 | 502,842 | 502,842 |
+| Reverse | 21 | 339,650 | 339,650 | 300,856 |
+| Jump | 24 | 310,764 | 297,793 | 297,793 |
+| Total | 77 | 1,340,623 | 1,140,285 | 1,101,491 |
+
+The guide saved 200,338 bytes across the smaller-cache runs. The larger
+cache eliminated the advantage at this grouping. Retaining more groups
+also raised the program bytes rebuilt on the free walk from 40,297,976
+to 58,041,704. Even guided eviction can increase rebuild work. On the
+four-pose jump at the smaller budget, reassembly rose from 31,915,104 to
+32,043,768 bytes while transfer fell from 1,732,841 to 1,355,804 bytes.
+
+Headless Chromium replayed both smaller-cache walks over loopback.
+The free walk made 99 requests and the guided walk made 70, counting
+the manifest and group bodies. Every screenshot matched the corresponding
+native Blood crop. Each walk submitted 524,288 bytes of Canvas rectangles.
+All successful Node runs checked full-frame pixels and event membership
+against the complete program. These results cover scripted sample visits,
+without the desktop viewer's continuous-play prefetch or physical display
+timing. The grouping comparison uses the same artwork for every route.
+
+### Export a layout for the expected host
+
+The selector adds body bytes and an optional allowance per request over
+three cold visits. A group size must complete every route at the chosen
+budget. The default chooses from free navigation only. Switch to
+`--policy guided` for a scripted tour. The exported directory contains
+the exact measured manifest and compressed pages. Its manifest digest
+is in `selection.manifest`. No hints or itinerary are embedded.
+
+```sh
+pack=/projects/dev/_artifacts/phasepaint/crest-paths/priority/demo.qfp.gz
+out=$(mktemp -d)
+python3 -B navigation.py "$pack" --reports "$out/reports" \
+  --export-pages "$out/pages" > "$out/summary.json"
+for mode in free guided; do
+  python3 -B check_present.py "$pack" "$out/reports/walk-$mode.json" \
+    --step 1 > "$out/$mode.json"
+done
+```
+
+One pose wins on body bytes here. With `--cache 3200000 --extra 20000`,
+four poses win for free navigation, reducing requests from 149 to 89
+but raising actual body bytes from 1,101,491 to 2,272,757. The allowance
+is illustrative. The offline selection fits these paths and its accuracy
+on future reader behaviour remains open.
