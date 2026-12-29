@@ -149,3 +149,5 @@ bounded retries. Against the unfitted shared trace each pixel retains
 similarity of at least 0.55. A different assignment changes which
 poses exist, so the two motion traces across that edit are compared
 by support and aligned measurements instead.
+
+[Localized contact paths](falls_contact.md) keep each original clock running and link only a chosen strip of pixels.

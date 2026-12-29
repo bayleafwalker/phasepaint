@@ -1,0 +1,1014 @@
+{
+  "capture": "821dbbab97710e308192300e7262ddb6fed1aff93b2e123ed9c9e9832cfdd8b8",
+  "edges": 804,
+  "boundaryPixels": 1135,
+  "editions": {
+    "drift": {
+      "periods": [
+        132,
+        143,
+        139,
+        138
+      ],
+      "loopTicks": 5486052,
+      "packSHA256": "8c02c341824d3cdb1b41045b0118c73bb5da462e48edd3bb5c5491aea4459156",
+      "bytes": 909915,
+      "nativeChecks": 148,
+      "rgbRMSE": 7.259,
+      "changeRMSE": 7.028,
+      "motion": 18.078,
+      "all": {
+        "edgeTicks": 11256,
+        "joinedTicks": 1307,
+        "joinedFrames": 482,
+        "widest": 9,
+        "track": {
+          "start": 347,
+          "ticks": 71,
+          "distinct": 1,
+          "first": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ],
+          "last": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 955,
+          "ticks": 3,
+          "distinct": 1,
+          "first": [
+            [
+              179,
+              132
+            ],
+            [
+              180,
+              132
+            ]
+          ],
+          "last": [
+            [
+              179,
+              132
+            ],
+            [
+              180,
+              132
+            ]
+          ]
+        }
+      },
+      "severe": {
+        "edgeTicks": 3055,
+        "joinedTicks": 501,
+        "joinedFrames": 204,
+        "widest": 8,
+        "track": {
+          "start": 745,
+          "ticks": 4,
+          "distinct": 1,
+          "first": [
+            [
+              183,
+              131
+            ],
+            [
+              184,
+              131
+            ]
+          ],
+          "last": [
+            [
+              183,
+              131
+            ],
+            [
+              184,
+              131
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 133,
+          "ticks": 2,
+          "distinct": 1,
+          "first": [
+            [
+              179,
+              132
+            ],
+            [
+              180,
+              132
+            ]
+          ],
+          "last": [
+            [
+              179,
+              132
+            ],
+            [
+              180,
+              132
+            ]
+          ]
+        }
+      },
+      "original": {
+        "edges": 640,
+        "above": 6570,
+        "severe": 1172
+      },
+      "interior": {
+        "edges": 164,
+        "above": 4686,
+        "severe": 1883
+      },
+      "native": {
+        "transfers": {
+          "gzip": 909915,
+          "inflated": 5297448,
+          "first": 115629,
+          "all": 915325,
+          "groups": 12
+        },
+        "movingPerClock": [
+          2207,
+          5289,
+          8651,
+          1178
+        ],
+        "movedToLeader": 0,
+        "lost": 0,
+        "gained": 0
+      }
+    },
+    "bridge": {
+      "periods": [
+        132,
+        143,
+        139
+      ],
+      "loopTicks": 238524,
+      "packSHA256": "ee5edd55c85ab81d1cb794c25ea255552e463504e48dd6309e46b3239bd64fd3",
+      "bytes": 1050806,
+      "nativeChecks": 148,
+      "rgbRMSE": 6.525,
+      "changeRMSE": 5.644,
+      "motion": 18.622,
+      "all": {
+        "edgeTicks": 8436,
+        "joinedTicks": 1626,
+        "joinedFrames": 574,
+        "widest": 5,
+        "track": {
+          "start": 347,
+          "ticks": 71,
+          "distinct": 1,
+          "first": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ],
+          "last": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 764,
+          "ticks": 4,
+          "distinct": 1,
+          "first": [
+            [
+              177,
+              134
+            ],
+            [
+              178,
+              134
+            ]
+          ],
+          "last": [
+            [
+              177,
+              134
+            ],
+            [
+              178,
+              134
+            ]
+          ]
+        }
+      },
+      "severe": {
+        "edgeTicks": 2683,
+        "joinedTicks": 568,
+        "joinedFrames": 231,
+        "widest": 4,
+        "track": {
+          "start": 764,
+          "ticks": 4,
+          "distinct": 2,
+          "first": [
+            [
+              178,
+              133
+            ],
+            [
+              178,
+              134
+            ]
+          ],
+          "last": [
+            [
+              177,
+              134
+            ],
+            [
+              178,
+              134
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 505,
+          "ticks": 3,
+          "distinct": 2,
+          "first": [
+            [
+              156,
+              148
+            ],
+            [
+              156,
+              149
+            ]
+          ],
+          "last": [
+            [
+              156,
+              147
+            ],
+            [
+              156,
+              148
+            ]
+          ]
+        }
+      },
+      "original": {
+        "edges": 640,
+        "above": 3314,
+        "severe": 211
+      },
+      "interior": {
+        "edges": 164,
+        "above": 5122,
+        "severe": 2472
+      }
+    },
+    "collar": {
+      "periods": [
+        132,
+        143,
+        139,
+        138
+      ],
+      "loopTicks": 5486052,
+      "packSHA256": "8938f6843e821f090eb5a64ff4bb488ddd6836ed537a35175bd6d3f7dfb76401",
+      "bytes": 905491,
+      "nativeChecks": 148,
+      "rgbRMSE": 7.283,
+      "changeRMSE": 7.062,
+      "motion": 18.086,
+      "all": {
+        "edgeTicks": 7420,
+        "joinedTicks": 596,
+        "joinedFrames": 247,
+        "widest": 5,
+        "track": {
+          "start": 347,
+          "ticks": 71,
+          "distinct": 1,
+          "first": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ],
+          "last": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 329,
+          "ticks": 2,
+          "distinct": 1,
+          "first": [
+            [
+              177,
+              90
+            ],
+            [
+              178,
+              90
+            ]
+          ],
+          "last": [
+            [
+              177,
+              90
+            ],
+            [
+              178,
+              90
+            ]
+          ]
+        }
+      },
+      "severe": {
+        "edgeTicks": 1212,
+        "joinedTicks": 126,
+        "joinedFrames": 60,
+        "widest": 3,
+        "track": {
+          "start": 88,
+          "ticks": 3,
+          "distinct": 1,
+          "first": [
+            [
+              153,
+              126
+            ],
+            [
+              154,
+              126
+            ]
+          ],
+          "last": [
+            [
+              153,
+              126
+            ],
+            [
+              154,
+              126
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 14,
+          "ticks": 1,
+          "distinct": 1,
+          "first": [
+            [
+              153,
+              126
+            ],
+            [
+              154,
+              126
+            ]
+          ],
+          "last": [
+            [
+              153,
+              126
+            ],
+            [
+              154,
+              126
+            ]
+          ]
+        }
+      },
+      "original": {
+        "edges": 640,
+        "above": 6117,
+        "severe": 804
+      },
+      "interior": {
+        "edges": 164,
+        "above": 1303,
+        "severe": 408
+      },
+      "native": {
+        "transfers": {
+          "gzip": 905491,
+          "inflated": 5324352,
+          "first": 115279,
+          "all": 910743,
+          "groups": 12
+        },
+        "movingPerClock": [
+          2207,
+          5289,
+          8993,
+          836
+        ],
+        "movedToLeader": 342,
+        "lost": 2,
+        "gained": 2,
+        "patchBytes": 619904
+      },
+      "aggregate": [
+        {
+          "pairs": 19329024,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -1.6530869810020619,
+            "slot": 279,
+            "a": 24,
+            "b": 8,
+            "output": 23.405949841279856,
+            "source": 25.059036822281918
+          },
+          "streams": [
+            1,
+            2
+          ],
+          "edges": 97,
+          "clocks": [
+            1,
+            2
+          ]
+        },
+        {
+          "pairs": 18788352,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -3.0860327789764703,
+            "slot": 333,
+            "a": 104,
+            "b": 91,
+            "output": 22.569184703030572,
+            "source": 25.655217482007043
+          },
+          "streams": [
+            1,
+            3
+          ],
+          "edges": 163,
+          "clocks": [
+            1,
+            3
+          ]
+        },
+        {
+          "pairs": 20354048,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -1.9567981662582667,
+            "slot": 322,
+            "a": 107,
+            "b": 58,
+            "output": 16.81279477145935,
+            "source": 18.76959293771762
+          },
+          "streams": [
+            2,
+            3
+          ],
+          "edges": 196,
+          "clocks": [
+            2,
+            3
+          ]
+        },
+        {
+          "pairs": 142336,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -2.366977562773654,
+            "slot": 504,
+            "a": 64,
+            "b": 64,
+            "output": 15.383150013824414,
+            "source": 17.750127576598068
+          },
+          "streams": [
+            3,
+            4
+          ],
+          "edges": 184,
+          "clocks": [
+            3,
+            3
+          ]
+        },
+        {
+          "pairs": 19642368,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -2.95622751954922,
+            "slot": 251,
+            "a": 40,
+            "b": 67,
+            "output": 23.41460548461152,
+            "source": 26.37083300416074
+          },
+          "streams": [
+            4,
+            4
+          ],
+          "edges": 160,
+          "clocks": [
+            3,
+            4
+          ]
+        }
+      ],
+      "individual": [
+        {
+          "streams": [
+            1,
+            2
+          ],
+          "clocks": [
+            1,
+            2
+          ],
+          "edges": 97,
+          "affected": 14,
+          "excess": 1331,
+          "severe": 6
+        },
+        {
+          "streams": [
+            1,
+            3
+          ],
+          "clocks": [
+            1,
+            3
+          ],
+          "edges": 163,
+          "affected": 39,
+          "excess": 1126,
+          "severe": 211
+        },
+        {
+          "streams": [
+            2,
+            3
+          ],
+          "clocks": [
+            2,
+            3
+          ],
+          "edges": 196,
+          "affected": 36,
+          "excess": 2128,
+          "severe": 121
+        },
+        {
+          "streams": [
+            3,
+            4
+          ],
+          "clocks": [
+            3,
+            3
+          ],
+          "edges": 184,
+          "affected": 75,
+          "excess": 1532,
+          "severe": 466
+        },
+        {
+          "streams": [
+            4,
+            4
+          ],
+          "clocks": [
+            3,
+            4
+          ],
+          "edges": 160,
+          "affected": 35,
+          "excess": 1248,
+          "severe": 397
+        }
+      ]
+    },
+    "patch": {
+      "periods": [
+        132,
+        143,
+        139,
+        138
+      ],
+      "loopTicks": 5486052,
+      "packSHA256": "9cf5fefc4f5f8c5615aaf17fce372787c39ccd5bb64539063063908dcecdd241",
+      "bytes": 914404,
+      "nativeChecks": 148,
+      "rgbRMSE": 7.264,
+      "changeRMSE": 7.041,
+      "motion": 18.06,
+      "all": {
+        "edgeTicks": 7210,
+        "joinedTicks": 579,
+        "joinedFrames": 238,
+        "widest": 4,
+        "track": {
+          "start": 347,
+          "ticks": 71,
+          "distinct": 1,
+          "first": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ],
+          "last": [
+            [
+              253,
+              101
+            ],
+            [
+              254,
+              101
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 329,
+          "ticks": 2,
+          "distinct": 1,
+          "first": [
+            [
+              177,
+              90
+            ],
+            [
+              178,
+              90
+            ]
+          ],
+          "last": [
+            [
+              177,
+              90
+            ],
+            [
+              178,
+              90
+            ]
+          ]
+        }
+      },
+      "severe": {
+        "edgeTicks": 1300,
+        "joinedTicks": 211,
+        "joinedFrames": 91,
+        "widest": 3,
+        "track": {
+          "start": 1198,
+          "ticks": 4,
+          "distinct": 1,
+          "first": [
+            [
+              202,
+              90
+            ],
+            [
+              203,
+              90
+            ]
+          ],
+          "last": [
+            [
+              202,
+              90
+            ],
+            [
+              203,
+              90
+            ]
+          ]
+        },
+        "joinedTrack": {
+          "start": 372,
+          "ticks": 2,
+          "distinct": 1,
+          "first": [
+            [
+              174,
+              90
+            ],
+            [
+              175,
+              90
+            ]
+          ],
+          "last": [
+            [
+              174,
+              90
+            ],
+            [
+              175,
+              90
+            ]
+          ]
+        }
+      },
+      "original": {
+        "edges": 640,
+        "above": 4749,
+        "severe": 471
+      },
+      "interior": {
+        "edges": 164,
+        "above": 2461,
+        "severe": 829
+      },
+      "native": {
+        "transfers": {
+          "gzip": 914404,
+          "inflated": 5344032,
+          "first": 115851,
+          "all": 919851,
+          "groups": 12
+        },
+        "movingPerClock": [
+          2207,
+          5289,
+          8790,
+          1039
+        ],
+        "movedToLeader": 139,
+        "lost": 2,
+        "gained": 2,
+        "patchBytes": 616059
+      },
+      "aggregate": [
+        {
+          "pairs": 19329024,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -1.6530869810020619,
+            "slot": 279,
+            "a": 24,
+            "b": 8,
+            "output": 23.405949841279856,
+            "source": 25.059036822281918
+          },
+          "streams": [
+            1,
+            2
+          ],
+          "edges": 97,
+          "clocks": [
+            1,
+            2
+          ]
+        },
+        {
+          "pairs": 18788352,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -2.540126689479539,
+            "slot": 336,
+            "a": 18,
+            "b": 75,
+            "output": 23.231959159321196,
+            "source": 25.772085848800735
+          },
+          "streams": [
+            1,
+            3
+          ],
+          "edges": 163,
+          "clocks": [
+            1,
+            3
+          ]
+        },
+        {
+          "pairs": 20354048,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -1.2217466174429212,
+            "slot": 351,
+            "a": 107,
+            "b": 112,
+            "output": 17.421885915237116,
+            "source": 18.643632532680037
+          },
+          "streams": [
+            2,
+            3
+          ],
+          "edges": 196,
+          "clocks": [
+            2,
+            3
+          ]
+        },
+        {
+          "pairs": 142336,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -2.470816824756543,
+            "slot": 526,
+            "a": 24,
+            "b": 24,
+            "output": 8.56822119313072,
+            "source": 11.039038017887263
+          },
+          "streams": [
+            3,
+            4
+          ],
+          "edges": 74,
+          "clocks": [
+            3,
+            3
+          ]
+        },
+        {
+          "pairs": 19642368,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -2.440499962374119,
+            "slot": 264,
+            "a": 48,
+            "b": 96,
+            "output": 26.592605488493724,
+            "source": 29.033105450867843
+          },
+          "streams": [
+            3,
+            4
+          ],
+          "edges": 110,
+          "clocks": [
+            3,
+            4
+          ]
+        },
+        {
+          "pairs": 19642368,
+          "above": 0,
+          "slots": 0,
+          "worst": {
+            "margin": -0.7710956886042766,
+            "slot": 302,
+            "a": 46,
+            "b": 112,
+            "output": 18.088644893249302,
+            "source": 18.85974058185358
+          },
+          "streams": [
+            4,
+            4
+          ],
+          "edges": 72,
+          "clocks": [
+            3,
+            4
+          ]
+        }
+      ],
+      "individual": [
+        {
+          "streams": [
+            1,
+            2
+          ],
+          "clocks": [
+            1,
+            2
+          ],
+          "edges": 97,
+          "affected": 15,
+          "excess": 1347,
+          "severe": 6
+        },
+        {
+          "streams": [
+            1,
+            3
+          ],
+          "clocks": [
+            1,
+            3
+          ],
+          "edges": 163,
+          "affected": 40,
+          "excess": 1246,
+          "severe": 167
+        },
+        {
+          "streams": [
+            2,
+            3
+          ],
+          "clocks": [
+            2,
+            3
+          ],
+          "edges": 196,
+          "affected": 33,
+          "excess": 1181,
+          "severe": 139
+        },
+        {
+          "streams": [
+            3,
+            4
+          ],
+          "clocks": [
+            3,
+            3
+          ],
+          "edges": 74,
+          "affected": 25,
+          "excess": 390,
+          "severe": 40
+        },
+        {
+          "streams": [
+            3,
+            4
+          ],
+          "clocks": [
+            3,
+            4
+          ],
+          "edges": 110,
+          "affected": 11,
+          "excess": 585,
+          "severe": 119
+        },
+        {
+          "streams": [
+            4,
+            4
+          ],
+          "clocks": [
+            3,
+            4
+          ],
+          "edges": 72,
+          "affected": 11,
+          "excess": 502,
+          "severe": 37
+        }
+      ]
+    }
+  }
+}

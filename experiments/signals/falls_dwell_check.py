@@ -13,19 +13,27 @@ from falls_edges_test import movement
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "assurance/river"))
-from daylight import digest, grade, interfaces, ownership, read
+from daylight import digest, grade, ownership, read
 from dwell import summarize
 from lfd import inflate, require
 from pages import compile_pages
-from path_profile import projection
+from path_profile import physical, union_borders
 from revision import make, restore
 
 
-def camera(source, folder, info):
+def camera(source, folder, info, others=()):
     clip = read(source, 320, info["braidSamples"], 12, 0)
     require(digest(clip) == info["captureSHA256"], "wrong camera clip")
     ref, regions = ownership(folder, info, clip)
-    borders = list(interfaces(ref, regions))
+    borders = union_borders(
+        ref,
+        regions,
+        [
+            physical(row, f, regions)
+            for row, f in [(info, folder), *others]
+            if "contactPaths" in row
+        ],
+    )
     caps = []
     frames = ref.reshape(len(ref), -1, 3)
     for _, _, p, q in borders:
@@ -105,11 +113,12 @@ def measure(args):
     for key in ["periods", "captureSHA256", "startSample", "maps"]:
         require(reports[0][key] == reports[1][key], "not the same painting")
     limits, borders, regions = camera(args.source, old, reports[0])
-    clocks = projection(reports[0], old)
+    target = physical(reports[0], old, regions)
     require(
-        np.array_equal(clocks, projection(reports[1], new)), "clock mapping changed"
+        np.array_equal(target, physical(reports[1], new, regions)),
+        "clock mapping changed",
     )
-    regions = clocks[regions]
+    regions = target
     payloads = []
     before_after = []
     output = {}

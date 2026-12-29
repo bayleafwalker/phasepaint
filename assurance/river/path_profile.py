@@ -48,3 +48,73 @@ def projection(info, folder):
     ):
         raise ValueError("path metadata mismatch")
     return np.array(clocks)
+
+
+def physical(info, folder, regions):
+    """Check localized assignments against both the map and the edit file."""
+    import hashlib
+
+    if "contactPaths" not in info:
+        return projection(info, folder)[regions]
+    if "sharedPaths" in info:
+        raise ValueError("conflicting assignments")
+    from falls_contact import localize
+    from falls_maps import SWATCHES
+    from PIL import Image
+
+    projection(info, folder)
+    meta = info["contactPaths"]
+    for name, size in [("contacts.json", 8192), ("clock-owners.png", 8388608)]:
+        path = folder / name
+        if (
+            path.stat().st_size > size
+            or hashlib.sha256(path.read_bytes()).hexdigest() != meta["digests"][name]
+        ):
+            raise ValueError("bad contact digest")
+    expected = localize(
+        json.loads((folder / "contacts.json").read_text()),
+        regions,
+        len(info["periods"]),
+    )
+    with Image.open(folder / "clock-owners.png", formats=["PNG"]) as image:
+        if (
+            image.size != regions.shape[::-1]
+            or image.mode != "RGB"
+            or not np.array_equal(np.asarray(image), SWATCHES[expected])
+        ):
+            raise ValueError("physical map differs from contact plan")
+    if int((expected != regions).sum()) != meta["changed"]:
+        raise ValueError("incorrect contact size")
+    return expected
+
+
+def union_borders(ref, regions, targets):
+    """Original sides first, then every newly split interior side once."""
+    from falls_review import interfaces
+
+    rows = list(interfaces(ref, regions))
+    seen = set()
+    ids = regions.ravel()
+    for target in targets:
+        for i, j, p, q in interfaces(ref, target):
+            inside = ids[p] == ids[q]
+            new = []
+            for x, y in zip(p[inside].tolist(), q[inside].tolist(), strict=True):
+                key = tuple(sorted((x, y)))
+                if key not in seen:
+                    new.append((x, y))
+                    seen.add(key)
+            if new:
+                a, b = np.array(new).T
+                rows.append((i, j, a, b))
+    return rows
+
+
+def by_clock_pair(ref, regions, target):
+    owners = target.ravel()
+    ids = regions.ravel()
+    for _, _, p, q in union_borders(ref, regions, [target]):
+        pairs = np.stack((ids[p], ids[q], owners[p], owners[q]), axis=1)
+        for key in np.unique(pairs, axis=0):
+            keep = (pairs == key).all(1)
+            yield (*map(int, key), p[keep], q[keep])

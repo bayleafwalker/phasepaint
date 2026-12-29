@@ -103,7 +103,12 @@ def compare(paths, player):
         .get("sharedPaths", {})
         .get("regionClocks", list(range(1, len(periods) + 1)))
     )
-    owners = np.asarray(Image.open(a / "owners.png").convert("RGB")).reshape(-1, 3)
+    check(
+        reports[0].get("contactPaths") == reports[1].get("contactPaths"),
+        "contact strips changed",
+    )
+    name = "clock-owners.png" if "contactPaths" in reports[0] else "owners.png"
+    owners = np.asarray(Image.open(a / name).convert("RGB")).reshape(-1, 3)
     count = max(periods)
 
     def render_frames(folder):

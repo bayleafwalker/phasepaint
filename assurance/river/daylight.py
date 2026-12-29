@@ -16,7 +16,7 @@ from dwell import schedule, summarize
 from falls import read, window
 from falls_maps import prepare
 from falls_review import interfaces
-from path_profile import projection
+from path_profile import by_clock_pair, physical
 
 sys.path.insert(0, str(ROOT / "blood-native/transport"))
 from lfd import inflate, require, transform
@@ -245,15 +245,15 @@ def main(args):
     clip = read(args.source, 320, info["braidSamples"], 12, 0)
     require(digest(clip) == info["captureSHA256"], "wrong capture")
     ref, regions = ownership(args.folder, info, clip)
-    clocks = projection(info, args.folder)
-    validate_ownership(blob, periods, clocks[regions])
-    borders = list(interfaces(ref, regions))
+    target = physical(info, args.folder, regions)
+    validate_ownership(blob, periods, target)
+    borders = list(by_clock_pair(ref, regions, target))
     reported = info["trials"][info["selected"]]["interfaces"]
     require(
         borders
         and [
             (i + 1, j + 1, len(p), periods[i] * periods[j])
-            for i, j, p, q in interfaces(ref, clocks[regions])
+            for i, j, p, q in interfaces(ref, target)
         ]
         == [(*r["streams"], r["edges"], r["allPairs"]) for r in reported],
         "missing or incorrect moving interfaces",
@@ -274,8 +274,7 @@ def main(args):
     timeline = schedule(periods, args.module) if args.dwell else None
     results = []
     expected = 0
-    for first, second, p, q in borders:
-        i, j = map(int, (clocks[first], clocks[second]))
+    for first, second, i, j, p, q in borders:
         expected += periods[i] * (1 if i == j else periods[j])
         row = (individual if args.individual else scan)(
             camera[:, p],
@@ -287,7 +286,7 @@ def main(args):
             shared=i == j,
         )
         row.update(streams=[int(first) + 1, int(second) + 1], edges=len(p))
-        if "sharedPaths" in info:
+        if "sharedPaths" in info or "contactPaths" in info:
             row["clocks"] = [i + 1, j + 1]
         # Reconstruct the worst unaligned pair in one real player frame.
         # All other clocks take their last pose to exercise independence.

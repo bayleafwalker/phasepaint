@@ -569,14 +569,18 @@ def compile_shot(
     individual_edges=False,
     edge_dwell=False,
     share_paths=None,
+    contact_paths=None,
     fit_shared=False,
 ):
     check(not output.exists(), "output directory already exists")
+    check(share_paths is None or contact_paths is None, "choose one path assignment")
+    linking = share_paths is not None or contact_paths is not None
     check(
-        not fit_shared or share_paths is not None, "--fit-shared requires --share-paths"
+        not fit_shared or linking,
+        "--fit-shared requires --share-paths or --contact-paths",
     )
     check(
-        share_paths is None or (braid_samples is not None and streams > 1),
+        not linking or (braid_samples is not None and streams > 1),
         "shared paths need multiple regions and --braid-samples",
     )
     check(not (maps and anchors), "choose anchors or finished maps")
@@ -624,7 +628,7 @@ def compile_shot(
         marks = validate_marks(json.loads(marks.read_text()), width, height)
     regions = held = None
     files = {}
-    if maps is not None or save_maps or anchors is not None or share_paths is not None:
+    if maps is not None or save_maps or anchors is not None or linking:
         from falls_maps import prepare
 
         try:
@@ -679,6 +683,10 @@ def compile_shot(
         )
     ink_weights = None
     shared_cuts = regions if fit_shared else None
+    if contact_paths is not None:
+        from falls_contact import assign
+
+        regions = assign(contact_paths, regions, streams, report, files)
     if share_paths is not None:
         from falls_share import merge
 
@@ -770,6 +778,11 @@ if __name__ == "__main__":
         "--fit-shared",
         action="store_true",
         help="fit synchronous boundary pairs on the selected shared motion path",
+    )
+    parser.add_argument(
+        "--contact-paths",
+        type=Path,
+        help="JSON shared contact strips that leave each original clock running",
     )
     parser.add_argument(
         "--share-paths",

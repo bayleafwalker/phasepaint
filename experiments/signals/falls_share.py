@@ -73,15 +73,15 @@ def fit(source, capture, paths, authored, regions, base, layers, held):
 
     fixed = set()
     by_clock = {}
-    for i, j, p, q in interfaces(source, authored):
-        # The profile maps a whole authored region to one playback clock.
-        a, b = regions.ravel()[p[0]], regions.ravel()[q[0]]
-        if a != b:
-            fixed.update(np.r_[p, q].tolist())
-        else:
-            by_clock.setdefault(int(a), []).extend(
-                zip(p.tolist(), q.tolist(), strict=True)
-            )
+    # Any active independent contact remains pinned, including the
+    # interior cut introduced when only a strip follows another clock.
+    for _, _, p, q in interfaces(source, regions):
+        fixed.update(np.r_[p, q].tolist())
+    owners = regions.ravel()
+    for _, _, p, q in interfaces(source, authored):
+        for x, y in zip(p.tolist(), q.tolist(), strict=True):
+            if owners[x] == owners[y]:
+                by_clock.setdefault(int(owners[x]), []).append((x, y))
     return [
         _fit_clock(
             source,

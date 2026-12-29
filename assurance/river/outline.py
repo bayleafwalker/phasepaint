@@ -11,7 +11,7 @@ import numpy as np
 from daylight import ROOT, digest, grade, require, schedule, validate_ownership
 from falls_dwell_check import camera, native
 from falls_edges_test import movement
-from path_profile import projection
+from path_profile import physical
 
 
 def lattice(p, q, width):
@@ -136,9 +136,12 @@ def measure(source, folders, player):
         and 1 <= info["braidSamples"] <= 384,
         "unexpected profile",
     )
-    limits, borders, regions = camera(source, folders[0], info)
+    limits, borders, regions = camera(
+        source, folders[0], info, zip(reports[1:], folders[1:], strict=True)
+    )
     p, q = (np.concatenate([row[index] for row in borders]) for index in (2, 3))
     links, ends = lattice(p, q, 320)
+    original = regions.ravel()[p] != regions.ravel()[q]
     module = ROOT / "studio/current/current.wasm"
     pixels = np.unique(np.r_[p, q])
     answer = {
@@ -165,9 +168,8 @@ def measure(source, folders, player):
             require(info.get(key) == row.get(key), "not the same shot or ownership")
         blob = (folder / "demo.qfp.gz").read_bytes()
         require(digest(blob) == row["packSHA256"], "pack mismatch")
-        mapping = projection(row, folder)
         periods = row["periods"]
-        target = mapping[regions]
+        target = physical(row, folder, regions)
         validate_ownership(blob, periods, target)
         clocks = target.ravel()[pixels] + 1
         timeline = schedule(periods, module)
@@ -209,6 +211,13 @@ def measure(source, folders, player):
             and report["severe"]["edgeTicks"] == fixed["aboveFive"]["edgeTicks"],
             "wrong count",
         )
+        if not original.all():
+            for label, mask in [("original", original), ("interior", ~original)]:
+                report[label] = {
+                    "edges": int(mask.sum()),
+                    "above": int((excess[:, mask] > 0).sum()),
+                    "severe": int((excess[:, mask] > 5).sum()),
+                }
         if "sharedPaths" in row:
             report["regionClocks"] = row["sharedPaths"]["regionClocks"]
             report["periods"] = periods
