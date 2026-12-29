@@ -61,7 +61,19 @@
 <p>Keep edits and both history directions for this source on this browser. Save a bundle for a portable copy.</p>
 <div class="row"><button id="checkpoint">Checkpoint</button><button id="recover" disabled>Recover</button><button id="discard-edits" disabled>Discard copy</button></div>
 <label><input id="auto-edits" type="checkbox"> Save after each edit this session</label>
-<output id="edit-status" role="status"></output></details>
+<output id="edit-status" role="status"></output>
+<h2>Compare edits</h2>
+<p>Save a branch before recovering. Compare a file or a browser checkpoint against the same source. Only the chosen layer changes.</p>
+<div class="row"><button id="branch-save">Save branch</button>
+<button id="branch-compare">Compare checkpoint</button>
+<label class="file">Compare file<input id="branch-file" type="file" accept=".edits"></label></div>
+<div id="branch-panel" hidden>
+<label>Layer <select id="branch-layer"></select></label>
+<label>Action <select id="branch-mode"><option value="combine">Combine independent edits</option><option value="replace">Replace from branch</option></select></label>
+<div id="branch-images"><div>Open<img id="branch-before" alt="Open work at comparison time"></div>
+<div>Proposed<img id="branch-after" alt="Proposed layer at the same time"></div></div>
+<div class="row"><button id="branch-apply">Apply layer</button><button id="branch-close">Keep open work</button></div>
+</div><output id="branch-info" role="status"></output></details>
 <details id="edit-layer"><summary>Edit layer</summary>
 <label>Bounds <input id="bounds" maxlength="64"></label>
 <div id="motion"><label id="recipe-field">Path or seed <input id="recipe" maxlength="6144"></label>
@@ -666,8 +678,23 @@ function selectBook(){
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
 }
+import {branchReview} from './branches.mjs'
 const slots=new WeakMap()
+const updateBranches=branchReview({
+  book:()=>history,
+  read:()=>slots.get(history).store?.read(),
+  freeze:()=>current(),
+  paint:(scene,phases)=>renderValidated(prepare(scene),phases),
+  finish:id=>{
+    const slot=slots.get(history)
+    slot.auto=false;slot.serial++
+    endTake();stop()
+    $('layer').value=id
+    edited();show()
+  }
+})
 function historyControls(){
+  updateBranches()
   const {undo,redo,bytes,byteBudget,dropped}=history.stats
   $('undo').disabled=!undo
   $('redo').disabled=!redo

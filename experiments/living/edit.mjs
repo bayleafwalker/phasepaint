@@ -1,3 +1,4 @@
+import { reconcile } from './reconcile.mjs';
 import { validate } from './validate.mjs';
 
 const EDITABLE = new Set(['color', 'rect', 'path', 'seed', 'clock', 'coverage', 'joints', 'parts']);
@@ -134,14 +135,7 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
     revision++;
     return current = next;
   }
-  return {
-    get scene() { return current; },
-    get stats() { return {bytes, byteBudget, undo:cursor, redo:entries.length-cursor, dropped}; },
-    get revision() { return revision; },
-    async storageKey() { return 'phasepaint.edits.1.' + await sourceDigest(); },
-    apply(layerId, patch) {
-      const next = edit(current, layerId, patch);
-      const index = current.layers.findIndex(l => l.id === layerId);
+  function commit(next,index){
       const change = delta(index, current.layers[index], next.layers[index]);
       if (!change) return current;
       const item = entry(change);
@@ -157,6 +151,46 @@ export function createHistory(initialScene, {byteBudget = 256 * 1024} = {}) {
       cursor = entries.length;
       revision++;
       return current = next;
+  }
+  return {
+    get scene() { return current; },
+    get stats() { return {bytes, byteBudget, undo:cursor, redo:entries.length-cursor, dropped}; },
+    get revision() { return revision; },
+    async storageKey() { return 'phasepaint.edits.1.' + await sourceDigest(); },
+    apply(layerId, patch) {
+      const next = edit(current, layerId, patch);
+      const index = current.layers.findIndex(l => l.id === layerId);
+      return commit(next,index);
+    },
+    async compare(text) {
+      const expected = revision;
+      const incoming = createHistory(initialScene,{byteBudget});
+      const other = await incoming.recover(text);
+      const ensure = () => {
+        if(expected!==revision) throw Error('Review expired after an edit');
+      };
+      ensure();
+      return reconcile(initialScene,current,other).map(row=>{
+        const {id,conflicts,own,incoming:added,combined}=row;
+        const index=current.layers.findIndex(l=>l.id===id);
+        function candidate(mode){
+          ensure();
+          if(mode==='combine'&&combined)return edit(current,id,combined);
+          if(mode!=='replace')throw Error('Choose a resolution for '+id);
+          const layers=current.layers.slice();
+          layers[index]=structuredClone(other.layers[index]);
+          return validate({...current,layers});
+        }
+        return {id,conflicts,own,added,
+          preview(mode){return structuredClone(candidate(mode))},
+          apply(mode){
+            const next=candidate(mode);
+            const change=delta(index,current.layers[index],next.layers[index]);
+            if(change&&entry(change).size>byteBudget)throw Error('Resolution exceeds undo budget');
+            return commit(next,index);
+          }
+        };
+      });
     },
     undo() { return move(false); },
     redo() { return move(true); },

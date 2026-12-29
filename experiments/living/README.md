@@ -323,3 +323,27 @@ when both use the same painting revision. **Previous take** swaps the two.
 Save a copy before another edit to retain more than one earlier take.
 The recording stays within the existing duration, frame and byte limits.
 Preview and insertion never deliver recorded events to the journal.
+
+### Compare edits from two tabs
+
+Use **Layer → Local recovery → Save branch** in either tab. This downloads
+a source-bound checkpoint with its history. Open the same original painting
+in the other tab and choose **Compare file**, or **Compare checkpoint** to
+read the browser's saved copy. Reviewing a file leaves the saved checkpoint
+alone. Keep the original bundle alongside the branch. A branch depends on
+the exact source, including layer order.
+
+Choose a layer to compare both pictures at the same frozen pose. The
+readout gives a bounding box in painting coordinates when pixels change.
+Another layer can hide an edit. Review a different pose by opening the
+comparison there. The common base is the original source. Shared changes
+made after opening the source are not a separate merge base.
+
+**Combine independent edits** can carry a colour change and a geometry
+change together. It combines individual binary mask pixels when placement
+and motion are unchanged. Conflicting inks, conflicting geometry and
+combinations that would erase an entire mask require an explicit choice.
+Keep the open layer or replace it with the branch layer. Applying one layer
+is undoable and pauses automatic saving. Review the remaining layers
+before replacing the saved checkpoint. Only the chosen result enters local
+history. The imported branch's undo and redo steps stay with that branch.
