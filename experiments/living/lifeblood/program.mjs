@@ -72,9 +72,11 @@ export async function openProgram(wasmBytes,decoded){
   const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
     clock:header[at+1]===64?null:header[at+1],poses:header[at+2]
   })))
+  const schedule=Object.freeze(Array.from({length:clocks},(_,i)=>
+    Object.freeze(Array.from(header.subarray(8+i*3,11+i*3)))))
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
-  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,
+  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       if(!e.program_draw(base,words,table,129,pixels,area,sample(t)))throw Error('Drawing failed')

@@ -6,7 +6,7 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {openProgram} from './program.mjs'
-import {reveals} from './reveal.mjs'
+import {reveals,scheduledReveals} from './reveal.mjs'
 import reed from '../scene.json' with {type:'json'}
 import {prepare,renderValidated} from '../render.mjs'
 
@@ -102,4 +102,42 @@ test('native binary stack agrees at wrap and rejects malformed requests',{skip:!
     writeFileSync(join(dir,'demo.qfp.gz'),gzipSync(fixture(Array.from({length:64},()=>[64,[1]]),0)))
     assert.equal(query(0,0).stdout.readBigUInt64LE(),(1n<<64n)-1n)
   }finally{rmSync(dir,{recursive:true,force:true})}
+})
+
+test('timed owners agree with brute force including correlated and frozen clocks',async()=>{
+  for(let i=0;i<32;i++){
+    const raw=fixture([[0,[1,0]],[1,[0,1,1]],[2,[1,0,1]],[0,[0,0,1]],[3,[0,1]]],4)
+    new Uint32Array(raw.buffer).set([6,i%6,2,8,i%8,7,9,(i*2)%9,4,12,0,8],8)
+    const p=await program(raw),result=scheduledReveals(p,0,0)
+    const count=new Map()
+    const pair=ratios=>{
+      const mask=p.stackAtPhases(ratios,0,0)
+      const bits=[4,3,2,1,0].filter(i=>mask&(1n<<BigInt(i)))
+      return [bits[0]??-1,bits[1]??-1].join()
+    }
+    for(let t=0;t<Number(result.period);t++){
+      const key=pair(p.schedule.map(([m,s,o])=>[(s*t+o)%m,m]))
+      count.set(key,1+(count.get(key)??0))
+    }
+    assert.equal(count.size,result.pairs.length)
+    for(const row of result.pairs){
+      const key=[row.visible,row.under].join()
+      assert.equal(pair(row.ratios),key)
+      assert.equal(count.get(key),Number(row.samples))
+    }
+  }
+})
+test('independent periods beyond safe integers and explicit inspection limit',async()=>{
+  const moduli=[43,47,53,59,61,67,71,73,79,83]
+  const raw=fixture(moduli.map((_,i)=>[i,[0,1]]),moduli.length)
+  const words=new Uint32Array(raw.buffer)
+  moduli.forEach((v,i)=>{words[8+i*3]=v})
+  const p=await program(raw)
+  const result=scheduledReveals(p,0,0)
+  assert.equal(BigInt(result.period),moduli.reduce((v,n)=>v*BigInt(n),1n))
+  assert.equal(result.pairs.reduce((v,r)=>v+BigInt(r.samples),0n),BigInt(result.period))
+  assert.ok(result.work<20000)
+  words[8]=100001
+  const huge=await program(raw)
+  assert.throws(()=>scheduledReveals(huge,0,0),/budget/)
 })

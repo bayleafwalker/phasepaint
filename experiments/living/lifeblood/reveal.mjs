@@ -68,3 +68,57 @@ export function reveals(program,x,y){
   })
   return {x,y,cells:String(cells),queries,work,pairs}
 }
+
+// A prefix of clocks repeats after P samples. Among samples with the
+// same two owners, the remaining clocks can only distinguish residue
+// classes modulo gcd(P, their joint period). Carry one witness per class.
+export function scheduledReveals(program,x,y){
+  const clocks=program.schedule.map(([m,s,o])=>{
+    const d=BigInt(m),step=BigInt(s),offset=BigInt(o)
+    return {period:d/gcd(d,step),mask:0n,at:t=>[Number((t*step+offset)%d),m]}
+  })
+  let fixed=0n
+  program.layers.forEach(({clock},i)=>{
+    if(clock===null)fixed|=1n<<BigInt(i)
+    else clocks[clock].mask|=1n<<BigInt(i)
+  })
+  const turns=t=>clocks.map(c=>c.at(t))
+  const zero=turns(0n)
+  const base=firstTwo(program.stackAtPhases(zero,x,y)&fixed)
+  const lcm=(a,b)=>a/gcd(a,b)*b
+  const suffix=[1n]
+  for(let i=clocks.length-1;i>=0;i--)suffix.unshift(lcm(clocks[i].period,suffix[0]))
+  let prefix=1n,states=new Map([[base,{bits:base,time:0n,weight:1n}]])
+  let probes=1,work=0
+  for(const [i,c] of clocks.entries()){
+    const next=lcm(prefix,c.period),stride=gcd(next,suffix[i+1])
+    const copies=Number(next/prefix)
+    // Refuse to label a partial sample as a full-loop count.
+    if(work+states.size*copies>400000||c.period>100000n||probes+Number(c.period)>150000)
+      throw RangeError('Timed loop exceeds inspection budget')
+    const cache=new Map(),merged=new Map()
+    for(const state of states.values()){
+      let t=state.time
+      for(let j=0;j<copies;j++,t+=prefix){
+        const r=t%c.period
+        if(!cache.has(r)){
+          zero[i]=c.at(r)
+          cache.set(r,firstTwo(program.stackAtPhases(zero,x,y)&c.mask))
+          probes++
+        }
+        const bits=firstTwo(state.bits|cache.get(r))
+        const key=((t%stride)<<64n)|bits
+        if(merged.size>=50000&&!merged.has(key))throw RangeError('Timed loop exceeds inspection budget')
+        add(merged,key,state.weight,()=>({bits,time:t}))
+        work++
+      }
+    }
+    zero[i]=c.at(0n)
+    states=merged;prefix=next
+  }
+  const pairs=[...states.values()].map(({bits,time,weight})=>{
+    const visible=front(bits),under=visible<0?-1:front(bits^(1n<<BigInt(visible)))
+    return {visible,under,samples:String(weight),sample:String(time),ratios:turns(time)}
+  })
+  return {period:String(prefix),probes,work,pairs}
+}

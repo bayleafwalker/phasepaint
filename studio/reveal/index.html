@@ -18,7 +18,7 @@ label{display:flex;align-items:center;gap:8px}.clock{padding:10px 0;border-top:1
 .clock label{flex:1 1 200px}.clock span{min-width:64px}
 aside{min-width:0}output,small,.position{font:14px/1.4 ui-monospace,monospace;color:#f5c995}
 #stack{display:block;max-height:160px;overflow:auto;overflow-wrap:anywhere;margin:12px 0 20px}
-#pairs{display:grid;gap:6px;max-height:300px;overflow:auto}
+#stats{overflow-wrap:anywhere}#pairs{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;max-height:300px;overflow:auto}
 #pairs button{text-align:left;font-size:.9rem;overflow-wrap:anywhere}
 #pairs small{display:block}
 #status{color:#ffbf91}
@@ -40,9 +40,10 @@ aside{min-width:0}output,small,.position{font:14px/1.4 ui-monospace,monospace;co
 <div class="line"><canvas id="detail" width="119" height="119" aria-label="Seventeen pixel neighbourhood"></canvas><div><h2>At this pixel</h2><span class="position" id="position"></span></div></div>
 <output id="stack" aria-label="Visible and hidden layers"></output>
 <h2>What could appear?</h2>
+<label><input id="timed" type="checkbox"> Use exported timing</label>
 <p id="stats"></p>
 <div id="pairs"></div>
-<p>Each row gives a visible layer and the next layer underneath. Choose a row to visit an exact example. Fractions describe independently adjustable turns. A timed performance can visit them unevenly or skip some entirely.</p>
+<p>Each row gives a visible layer and the next layer underneath. Choose a row to visit an exact example. Fractions describe independently adjustable turns. Switch to exported timing to see only the pairs reached during the recorded loop. Play starts a free preview from the selected pose.</p>
 </aside>
 </main>
 <script type="module">
@@ -79,19 +80,28 @@ function redraw(){
 }
 function select(a,b){
  x=a;y=b;redraw()
- const summary=reveals(program,x,y)
- byId('stats').textContent=summary.cells+' phase cells · '+summary.queries+' stack queries'
+ const timed=byId('timed').checked
+ let summary
+ try{
+   summary=timed?scheduledReveals(program,x,y):reveals(program,x,y)
+ }catch(e){
+   byId('pairs').replaceChildren()
+   byId('stats').textContent=e.message+' · switch to independent turns'
+   return
+ }
+ byId('stats').textContent=timed?summary.pairs.length+' pairs · '+summary.period+' samples at '+program.hz+' Hz':summary.cells+' phase cells · '+summary.queries+' stack queries'
  const list=byId('pairs')
  list.replaceChildren()
- for(const {visible,under,share,ratios} of summary.pairs){
+ for(const {visible,under,share,ratios,sample,samples} of summary.pairs){
    const el=document.createElement('button'),detail=document.createElement('small')
    el.textContent=nameOf(visible)+' → '+(visible<0?'nothing':nameOf(under))
-   detail.textContent=share.join('/')+' of independent turns'
+   detail.textContent=timed?samples+' samples · visit '+sample:share.join('/')+' of independent turns'
    el.append(detail)
    el.onclick=()=>{stop();channels.forEach((c,i)=>c.turn=ratios[i]);redraw()}
    list.append(el)
  }
 }
+byId('timed').onchange=()=>select(x,y)
 function start(){
  stamp=performance.now()
  for(const c of channels){
