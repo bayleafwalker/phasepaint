@@ -92,3 +92,6 @@ the choices. This finite search cannot guarantee a global optimum
 over all palette assignments. The compiler checks the aggregate noon
 peak against its pre-balance value. Daylight verification remains
 a separate check because local improvements can interact.
+
+For a seam that persists through multiple frames, see the
+[duration and severity pass](falls_dwell.md).

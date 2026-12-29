@@ -365,6 +365,7 @@ def trial(
     held=None,
     margins=None,
     individual_edges=False,
+    edge_dwell=False,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -400,7 +401,9 @@ def trial(
         checked = crossings(frames[: min(lengths)], regions, base, layers)
         for edit, actual in zip(correction, checked, strict=True):
             check(edit["final"] == actual["allPeak"], "aggregate correction mismatch")
-        local = balance_individual(frames[: min(lengths)], regions, base, layers, held)
+        local = balance_individual(
+            frames[: min(lengths)], regions, base, layers, held, edge_dwell
+        )
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
         mask = (regions == i) & moving
@@ -545,6 +548,7 @@ def compile_shot(
     only_selected=False,
     margins=None,
     individual_edges=False,
+    edge_dwell=False,
 ):
     check(not output.exists(), "output directory already exists")
     check(not (maps and anchors), "choose anchors or finished maps")
@@ -562,6 +566,10 @@ def compile_shot(
         "invalid stream count, poses or search length",
     )
     check(selected in profiles(streams), "unknown profile")
+    check(
+        not edge_dwell or (individual_edges and hz == 12),
+        "--edge-dwell requires --individual-edges at 12 Hz",
+    )
     check(
         not individual_edges or (balance_edges and streams > 1),
         "--individual-edges requires multiple streams and --balance-edges",
@@ -663,6 +671,7 @@ def compile_shot(
             held=held,
             margins=margins,
             individual_edges=individual_edges,
+            edge_dwell=edge_dwell,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -730,6 +739,11 @@ if __name__ == "__main__":
         "--individual-edges",
         action="store_true",
         help="reduce individual daylight peaks after --balance-edges",
+    )
+    parser.add_argument(
+        "--edge-dwell",
+        action="store_true",
+        help="weight persistent boundary excess under a two-minute River hours day at 12 Hz",
     )
     parser.add_argument(
         "--transport", choices=["lfb1", "lfd1", "small"], default="lfb1"

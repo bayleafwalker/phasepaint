@@ -1,0 +1,270 @@
+{
+  "islands-shoulder": {
+    "pack": "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
+    "delivery": {
+      "gzip": 908858,
+      "inflated": 5290688,
+      "first": 115525,
+      "all": 914269,
+      "groups": 12
+    },
+    "71/100": {
+      "edges": 134,
+      "edgeTicks": 16896,
+      "frames": 1440,
+      "longest": {
+        "edge": 60,
+        "start": 0,
+        "ticks": 1440,
+        "pixels": [
+          [
+            2,
+            105
+          ],
+          [
+            2,
+            106
+          ]
+        ]
+      },
+      "positive": 62144.93945308111,
+      "aboveFive": {
+        "edges": 56,
+        "edgeTicks": 4463,
+        "frames": 1385,
+        "longest": {
+          "edge": 60,
+          "start": 110,
+          "ticks": 367,
+          "pixels": [
+            [
+              2,
+              105
+            ],
+            [
+              2,
+              106
+            ]
+          ]
+        }
+      }
+    },
+    "401/100": {
+      "edges": 138,
+      "edgeTicks": 16813,
+      "frames": 1440,
+      "longest": {
+        "edge": 60,
+        "start": 0,
+        "ticks": 1440,
+        "pixels": [
+          [
+            2,
+            105
+          ],
+          [
+            2,
+            106
+          ]
+        ]
+      },
+      "positive": 61548.72006562319,
+      "aboveFive": {
+        "edges": 58,
+        "edgeTicks": 4401,
+        "frames": 1387,
+        "longest": {
+          "edge": 60,
+          "start": 110,
+          "ticks": 367,
+          "pixels": [
+            [
+              2,
+              105
+            ],
+            [
+              2,
+              106
+            ]
+          ]
+        }
+      }
+    },
+    "71/0": {
+      "edges": 134,
+      "edgeTicks": 17089,
+      "frames": 1440,
+      "longest": {
+        "edge": 60,
+        "start": 0,
+        "ticks": 1440,
+        "pixels": [
+          [
+            2,
+            105
+          ],
+          [
+            2,
+            106
+          ]
+        ]
+      },
+      "positive": 62844.95382444988,
+      "aboveFive": {
+        "edges": 55,
+        "edgeTicks": 4536,
+        "frames": 1386,
+        "longest": {
+          "edge": 60,
+          "start": 110,
+          "ticks": 367,
+          "pixels": [
+            [
+              2,
+              105
+            ],
+            [
+              2,
+              106
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "islands-drift": {
+    "pack": "8c02c341824d3cdb1b41045b0118c73bb5da462e48edd3bb5c5491aea4459156",
+    "delivery": {
+      "gzip": 909915,
+      "inflated": 5297448,
+      "first": 115629,
+      "all": 915325,
+      "groups": 12
+    },
+    "71/100": {
+      "edges": 115,
+      "edgeTicks": 6570,
+      "frames": 1438,
+      "longest": {
+        "edge": 53,
+        "start": 347,
+        "ticks": 71,
+        "pixels": [
+          [
+            253,
+            100
+          ],
+          [
+            253,
+            101
+          ]
+        ]
+      },
+      "positive": 20261.071647245317,
+      "aboveFive": {
+        "edges": 49,
+        "edgeTicks": 1172,
+        "frames": 788,
+        "longest": {
+          "edge": 492,
+          "start": 745,
+          "ticks": 4,
+          "pixels": [
+            [
+              183,
+              131
+            ],
+            [
+              183,
+              130
+            ]
+          ]
+        }
+      }
+    },
+    "401/100": {
+      "edges": 120,
+      "edgeTicks": 6536,
+      "frames": 1439,
+      "longest": {
+        "edge": 53,
+        "start": 224,
+        "ticks": 67,
+        "pixels": [
+          [
+            253,
+            100
+          ],
+          [
+            253,
+            101
+          ]
+        ]
+      },
+      "positive": 19969.5002115069,
+      "aboveFive": {
+        "edges": 52,
+        "edgeTicks": 1152,
+        "frames": 777,
+        "longest": {
+          "edge": 293,
+          "start": 312,
+          "ticks": 4,
+          "pixels": [
+            [
+              107,
+              148
+            ],
+            [
+              107,
+              147
+            ]
+          ]
+        }
+      }
+    },
+    "71/0": {
+      "edges": 117,
+      "edgeTicks": 6728,
+      "frames": 1436,
+      "longest": {
+        "edge": 53,
+        "start": 95,
+        "ticks": 68,
+        "pixels": [
+          [
+            253,
+            100
+          ],
+          [
+            253,
+            101
+          ]
+        ]
+      },
+      "positive": 20680.44499912495,
+      "aboveFive": {
+        "edges": 48,
+        "edgeTicks": 1206,
+        "frames": 791,
+        "longest": {
+          "edge": 492,
+          "start": 1030,
+          "ticks": 4,
+          "pixels": [
+            [
+              183,
+              131
+            ],
+            [
+              183,
+              130
+            ]
+          ]
+        }
+      }
+    }
+  },
+  "moving": 17325,
+  "patchBytes": 92073
+}

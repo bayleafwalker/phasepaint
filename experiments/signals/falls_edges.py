@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 
 import numpy as np
+from falls_dwell import dwell_cost, schedule
 from falls_review import interfaces
 from reel import check
 
@@ -34,7 +35,7 @@ def motion(rgb):
 
 
 class Cell:
-    def __init__(self, base, colors, labels, fixed, ground):
+    def __init__(self, base, colors, labels, fixed, ground, dwell=False):
         self.palette = np.vstack([base, colors])
         self.labels = labels
         self.base = base
@@ -44,7 +45,20 @@ class Cell:
         p = self.palette.astype(float)
         self.options = keys[None, :]
         self.cost = np.zeros(1)
-        if fixed or len(keys) == 1:
+        self.constant = len(keys) == 1
+        if fixed:
+            return
+        if self.constant:
+            # A fixed quantization error can exceed the camera reference
+            # all day. Recolour unprotected ground only, never animate it.
+            if dwell and keys[0] == 0:
+                error = np.square(ground.astype(float) - p[0]).mean(1)
+                eligible = (error > 0) & (error <= 20**2)
+                self.palette = np.vstack([self.palette, ground[eligible]])
+                self.options = np.r_[0, np.arange(self.static, len(self.palette))][
+                    :, None
+                ]
+                self.cost = np.r_[0, error[eligible]]
             return
         # A candidate maps colours consistently for the entire cyclic trace.
         # Try clipping an ink range and rescaling it to alternative endpoints.
@@ -138,6 +152,18 @@ class Cell:
         self.options = options[indices]
         self.cost = loss[indices] * 0.12
 
+    def compatible(self, k):
+        # The second pass must also retain the motion seen in the
+        # individual repair, even if it is stronger than the original.
+        trace = self.palette[self.options[:, self.inverse]].astype(float)
+        delta, energy, count = motion(trace)
+        return (
+            (energy >= 0.55**2 * energy[k])
+            & (energy <= 1.2**2 * energy[k])
+            & (count >= 0.8 * count[k])
+            & ((delta * delta[k]).mean((1, 2)) >= 0.55 * np.sqrt(energy[k] * energy))
+        )
+
 
 def forest(adjacency):
     """Split at back edges. Pin their endpoints so skipped edges stay unchanged."""
@@ -161,7 +187,7 @@ def forest(adjacency):
     return order, parent, locks
 
 
-def edge_risks(edges, ref, cells):
+def edge_risks(edges, ref, cells, owners, timeline):
     # Limit each grading batch to roughly 16K source pixels.
     step = max(1, 16384 // (2 * len(ref) + 130))
 
@@ -187,12 +213,25 @@ def edge_risks(edges, ref, cells):
             kv, iv = np.unique(cb.options, return_inverse=True)
             peak = np.sqrt(np.square(u[ku, None] - v[None, kv]).sum(-1) / 3)
             # Max over lights commutes with max over the two supports.
-            worst = (peak - cap).max(-1)
-            left = worst[iu.reshape(ca.options.shape)].max(1)
-            yield left[:, iv.reshape(cb.options.shape)].max(-1)
+            excess = peak - cap
+            left = iu.reshape(ca.options.shape)
+            right = iv.reshape(cb.options.shape)
+            risk = excess.max(-1)[left].max(1)[:, right].max(-1)
+            penalty = None
+            if timeline is not None:
+                penalty = dwell_cost(
+                    risk,
+                    excess,
+                    left,
+                    right,
+                    ca.inverse[timeline[owners[a] + 1]],
+                    cb.inverse[timeline[owners[b] + 1]],
+                    timeline[0],
+                )
+            yield risk, penalty
 
 
-def balance_individual(source, regions, base, layers, held=None):
+def balance_individual(source, regions, base, layers, held=None, dwell=False):
     """Min-sum on the pixel adjacency forest, with exact independent pose support."""
     edges = [
         (int(a), int(b))
@@ -211,32 +250,62 @@ def balance_individual(source, regions, base, layers, held=None):
         colors, labels = layers[owners[x]]
         trace = labels.reshape(len(labels), -1)[:, x]
         fixed = x in locks or (held is not None and held.ravel()[x])
-        cells[x] = Cell(base.reshape(-1, 3)[x], colors, trace, fixed, ground)
+        cells[x] = Cell(base.reshape(-1, 3)[x], colors, trace, fixed, ground, dwell)
+    timeline = schedule([len(labels) for _, labels in layers]) if dwell else None
     risks = {}
+    penalties = {}
     ref = source.reshape(len(source), -1, 3)
-    for pair, risk in zip(edges, edge_risks(edges, ref, cells), strict=True):
+    for pair, (risk, penalty) in zip(
+        edges, edge_risks(edges, ref, cells, owners, timeline), strict=True
+    ):
         risks[pair] = risk
         risks[pair[::-1]] = risk.T
-    # Message to each possible choice at the parent. Since pose labels
-    # are private to a cell, adjacent edges are the only coupling.
-    optimum = {}
-    for a in reversed(order):
-        b = parent[a]
-        if b is None:
-            continue
-        risk = risks[a, b]
-        cost = cells[a].cost[:, None] + np.maximum(0, risk) ** 2 + 15 * (risk > 0)
-        cost[risk > max(0, risk[0, 0])] = np.inf
-        optimum[a] = cost.argmin(0)
-        cells[b].cost += cost.min(0)
-    choice = {}
+        if penalty is not None:
+            penalties[pair] = penalty
+            penalties[pair[::-1]] = penalty.T
+
+    def solve(prior=None):
+        # Min-sum messages from leaves to roots. Reconstruct the legacy
+        # solution first. Preserve its passing edges and global peak. Each
+        # failing edge also keeps its own pre-repair ceiling.
+        costs = {a: c.cost.copy() for a, c in cells.items()}
+        if prior is None:
+            for a, c in cells.items():
+                if c.constant:
+                    costs[a][1:] = np.inf
+        else:
+            ceiling = max(
+                (risks[a, b][prior[a], prior[b]] for a, b in edges), default=0
+            )
+            for a, c in cells.items():
+                costs[a][~c.compatible(prior[a])] = np.inf
+        optimum = {}
+        for a in reversed(order):
+            b = parent[a]
+            if b is None:
+                continue
+            risk = risks[a, b]
+            cost = costs[a][:, None] + np.maximum(0, risk) ** 2 + 15 * (risk > 0)
+            limit = risk[0, 0]
+            if prior is not None:
+                cost += penalties[a, b]
+                limit = min(limit, ceiling) if risk[prior[a], prior[b]] > 0 else 0
+            cost[risk > max(0, limit)] = np.inf
+            optimum[a] = cost.argmin(0)
+            costs[b] += cost.min(0)
+        choice = {}
+        for a in order:
+            b = parent[a]
+            choice[a] = costs[a].argmin() if b is None else optimum[a][choice[b]]
+        return choice
+
+    prior = solve()
+    choice = solve(prior) if dwell else prior
     changed = varying = 0
     before = after = 0.0
     for a in order:
-        b = parent[a]
         cell = cells[a]
-        k = cell.cost.argmin() if b is None else optimum[a][choice[b]]
-        choice[a] = k
+        k = choice[a]
         final = cell.options[k][cell.inverse]
         orig = cell.palette[cell.labels].astype(float)
         new = cell.palette[final].astype(float)
@@ -255,7 +324,25 @@ def balance_individual(source, regions, base, layers, held=None):
     start = np.array([risks[a, b][0, 0] for a, b in edges])
     end = np.array([risks[a, b][choice[a], choice[b]] for a, b in edges])
     check(np.all(end <= np.maximum(start, 0)), "individual edge regressed")
+    metrics = {}
+    if dwell:
+
+        def score(assign):
+            return sum(penalties[a, b][assign[a], assign[b]] for a, b in edges)
+
+        initial = np.array([risks[a, b][prior[a], prior[b]] for a, b in edges])
+        check(
+            end.max(initial=0) <= initial.max(initial=0)
+            and not ((end > 0) & (initial <= 0)).any(),
+            "duration repair increased maximum or affected a clear edge",
+        )
+        metrics["dwell"] = {
+            "before": float(score(prior)),
+            "after": float(score(choice)),
+            "changedDecisions": sum(int(choice[x] != prior[x]) for x in order),
+        }
     return {
+        **metrics,
         "edges": len(edges),
         "fixedCyclePixels": len(locks),
         "varyingPixels": varying,
