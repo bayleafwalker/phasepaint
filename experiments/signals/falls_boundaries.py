@@ -54,7 +54,7 @@ class Edge:
         self.labels[pose, self.cells[cell]] = key
 
 
-def limit_edges(source, regions, base, layers):
+def limit_edges(source, regions, base, layers, margins=None):
     """Minimise excessive contrast over the full Cartesian pose product."""
     signals = source.reshape(len(source), -1, 3)
     borders = list(interfaces(source, regions))
@@ -69,6 +69,9 @@ def limit_edges(source, regions, base, layers):
         u, v = a.terms(), b.terms()
         energy = (u * u).sum(1)[:, None] + (v * v).sum(1) - 2 * u @ v.T
         cap = np.square(signals[:, p].astype(float) - signals[:, q]).sum((1, 2)).max()
+        if margins is not None:
+            # For a painted island spanning several nominal cuts use the strongest margin.
+            cap *= (1 - max(margins[i:j]) / 100) ** 2
         original = float(energy.max())
         allowed = np.ones(energy.shape, bool)
         max_updates = min(1024, 4 * (len(u) + len(v)))

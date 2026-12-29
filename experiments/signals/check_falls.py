@@ -196,6 +196,13 @@ def controls(player):
             lambda: compile_shot(source, output, player, transport="bogus"),
             "unsupported transport",
         )
+        for margins in ([-1, 0], [0, 26], [4], [0.2, 0]):
+            rejects(
+                lambda: compile_shot(
+                    source, output, player, balance_edges=True, margins=margins
+                ),
+                "one margin",
+            )
         assert not output.exists()
         report = compile_shot(source, output, player, width=16, frames=12, search=8)
         assert all(t["nativeChecks"] == 18 for t in report["trials"].values())
@@ -210,6 +217,7 @@ def controls(player):
                 search=8,
                 balance_edges=True,
                 transport=transport,
+                margins=[3, 5],
             )
             with gzip.open(directory / "demo.qfp.gz", "rb") as f:
                 magic = f.read(4).decode()
@@ -226,7 +234,9 @@ def edit_maps(source, player, work, reference):
     from PIL import Image
 
     def build(name, **kwargs):
-        return compile_shot(source, work / name, player, width=16, frames=12, search=8, **kwargs)
+        return compile_shot(
+            source, work / name, player, width=16, frames=12, search=8, **kwargs
+        )
 
     maps = work / "maps"
     assert build("maps", save_maps=True)["packSHA256"] == reference["packSHA256"]
@@ -234,7 +244,7 @@ def edit_maps(source, player, work, reference):
     png = maps / "owners.png"
     owners = np.array(Image.open(png))
     y, x = np.argwhere((owners[:, :-1] != owners[:, 1:]).any(-1))[0]
-    owners[y, x] = owners[y, x+1]
+    owners[y, x] = owners[y, x + 1]
     Image.fromarray(owners).save(png)
     mask = np.zeros((8, 16), dtype=np.uint8)
     mask[3:5, 6:10] = 255

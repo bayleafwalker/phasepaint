@@ -20,10 +20,16 @@ The tools below cover different parts of a painting. Keep the editable sources a
 | 6 · Depth | [Direct the camera](studio/spatial/) in a self-contained Blood viewer. | Finite viewpoints and cropped zoom. |
 | 7 · Light | [Grade mapped materials](studio/light/) and export SDR, P3 and PQ. | All 44 [test rasters](studio/light/MEASUREMENT.md) passed independent checks. Instrument readings remain open. |
 | 8 · Performance | [Reuse a TreeTuber recording](experiments/living/) with different scene clocks, then save native inputs. | Timing and names stay with the JSON take. |
-| 9 · Footage | [Compile independent currents](experiments/signals/FALLS.md), [vary their timing and light](studio/current/) and [reopen compact captures](experiments/signals/REEL.md). | One locked-off waterfall. Repeated details and contrast at joins remain visible risks. |
+| 9 · Footage | [Compile currents](experiments/signals/FALLS.md), [brush individual poses](experiments/signals/CURRENT-BRUSH.md), [hold a current](studio/current/) and [check all daylight joins](assurance/river/). | One fixed camera and one ownership layout. Aggregate checks can miss individual pixels. |
 | 10 · Repair | [Seek a change witness](experiments/applications/change/) and step through departing and arriving owners. | Peak links cover the three registered paintings at 144 Hz. |
 | 11 · Navigation | [Measure Night Mail](experiments/limits/) on hardware through a virtual Wayland output. | Measured whole-board GPU energy and [native presentation feedback](assurance/display/). Optical response and whole-machine power remain open. |
 | 12 · Delivery | [Recover an artist archive](experiments/applications/collection/) and [drive two hosts](experiments/applications/hosts/) by UTC or external inputs. | Source recovery covers rig and take files. The [paired LED validator](experiments/applications/hosts/) and [blinded review](experiments/applications/tasks/STUDY.md) await external observations. |
+
+### Follow one edit through delivery
+
+On [the project page](https://kotona.app/projects/phasepaint/#river-hours), switch between five currents and one. For a local revision, [paint a timing correction](experiments/signals/CURRENT-BRUSH.md) and check the untouched pixels against native Blood. Recheck the joins under light changes. A [revision patch](blood-native/transport/REVISIONS.md) saves transfer for returning readers with the matching base. Keep full packs available for new readers. Measure a [short video loop](experiments/river-cost/) too when viewers only need a fixed cut.
+
+Carry this workflow into an independently authored scene with crossing motion. Track which boundaries a brush stroke invalidates, test the edited pixel neighbourhood as well as the entire join, and compare what an artist sees with the strongest computed witnesses. Preserve archived view links as paintings evolve.
 
 ## Author a painting
 

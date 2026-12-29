@@ -359,6 +359,7 @@ def trial(
     capture=None,
     balance_edges=False,
     held=None,
+    margins=None,
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -385,7 +386,7 @@ def trial(
         layers.append((colors, labels))
     correction = None
     if balance_edges:
-        correction = limit_edges(frames[: min(lengths)], regions, base, layers)
+        correction = limit_edges(frames[: min(lengths)], regions, base, layers, margins)
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
         mask = (regions == i) & moving
@@ -517,6 +518,8 @@ def compile_shot(
     transport="lfb1",
     maps=None,
     save_maps=False,
+    only_selected=False,
+    margins=None,
 ):
     check(not output.exists(), "output directory already exists")
     check(transport in ("lfb1", "lfd1", "small"), "unsupported transport")
@@ -533,6 +536,14 @@ def compile_shot(
         "invalid stream count, poses or search length",
     )
     check(selected in profiles(streams), "unknown profile")
+    if margins is not None:
+        check(
+            balance_edges
+            and streams > 1
+            and len(margins) == streams - 1
+            and all(type(m) is int and 0 <= m <= 25 for m in margins),
+            "use --balance-edges with one margin of 0..25 percent per boundary",
+        )
     periods = [frames + i - streams // 2 for i in range(streams)]
     count = max(periods) + search + 1
     if braid_samples is not None:
@@ -586,6 +597,8 @@ def compile_shot(
     indexed256 = palette_reference(reference, inks256)
     report["indexed256"] = dict(colors=len(inks256), **measure(reference, indexed256))
     for name, args in profiles(streams).items():
+        if only_selected and name != selected:
+            continue
         blob, stats, base, layers = trial(
             samples,
             regions,
@@ -599,6 +612,7 @@ def compile_shot(
             capture=clip,
             balance_edges=balance_edges,
             held=held,
+            margins=margins,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
@@ -611,6 +625,8 @@ def compile_shot(
             chosen = blob
     report["packSHA256"] = hashlib.sha256(chosen).hexdigest()
     output.mkdir()
+    if margins is not None:
+        report["edgeMarginsPercent"] = margins
     if files:
         report["maps"] = edits
         for name, data in files.items():
@@ -628,8 +644,12 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--player", type=Path, required=True)
     parser.add_argument("--marks", type=Path)
-    parser.add_argument("--maps", type=Path, help="directory with edited ownership and hold PNGs")
-    parser.add_argument("--save-maps", action="store_true", help="write editable maps beside the pack")
+    parser.add_argument(
+        "--maps", type=Path, help="directory with edited ownership and hold PNGs"
+    )
+    parser.add_argument(
+        "--save-maps", action="store_true", help="write editable maps beside the pack"
+    )
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
     )
@@ -655,6 +675,17 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--transport", choices=["lfb1", "lfd1", "small"], default="lfb1"
+    )
+    parser.add_argument(
+        "--margins",
+        nargs="+",
+        type=int,
+        help="percent of RMS contrast to reserve per join",
+    )
+    parser.add_argument(
+        "--only-selected",
+        action="store_true",
+        help="skip comparisons when rebuilding a chosen profile",
     )
     parser.add_argument("--selected", choices=list(profiles(1)), default="balanced")
     try:
