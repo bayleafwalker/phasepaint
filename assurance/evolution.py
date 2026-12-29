@@ -157,9 +157,12 @@ def main():
         "experiments/predict/pin-guide.test.mjs",
         "experiments/signals/current-edit.test.mjs",
         "studio/light/*.test.mjs",
+        "studio/maps/*.test.mjs",
         "studio/reveal/*.test.mjs",
         "studio/spatial/*.test.mjs",
         "studio/serve.test.mjs",
+        "sdk/limits/*.test.mjs",
+        "sdk/tiles/*.test.mjs",
     ):
         found = sorted(ROOT.glob(pattern))
         if not found:
@@ -172,6 +175,8 @@ def main():
     )
     for folder in (
         "studio/maps",
+        "studio/ember",
+        "studio/trail",
         "studio/spatial",
         "blood-native/transport",
         "assurance/display",
@@ -185,8 +190,11 @@ def main():
     run("Daylight oracle", [python, "assurance/river/check_daylight.py"], "python")
     run("Outline oracle", [python, "assurance/river/check_outline.py"], "python")
     run("Contact paths", [python, "assurance/river/check_contacts.py"], "python")
+    run("Moving contact detail", [python, "assurance/river/check_follow.py"], "python")
     run("Boundary solver", [python, "experiments/signals/falls_edges_test.py"], "python")
     run("Duration solver", [python, "experiments/signals/falls_dwell_test.py"], "python")
+    run("Tracked crest", [python, "experiments/signals/falls_crest_test.py"], "python")
+    run("Moving joins", [python, "experiments/signals/falls_join_test.py"], "python")
     run(
         "Native rejection controls", [python, "blood-native/negative.py", env["PLAYER"]]
     )

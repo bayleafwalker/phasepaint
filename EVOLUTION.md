@@ -58,6 +58,8 @@ export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
 export CHROME="$(command -v chromium)"
 export PY=python3
 out=$(mktemp -d)
+nix develop .#blood -c bash sdk/native/build.sh
+nix develop .#blood -c bash sdk/limits/build.sh
 nix develop .#blood -c bash blood-native/viewport/build.sh "$out/viewport"
 "$PY" -B assurance/evolution.py --viewport "$out/viewport" > "$out/checks.json"
 ```
