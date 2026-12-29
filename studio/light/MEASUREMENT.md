@@ -39,3 +39,30 @@ The workstation listed two connected display outputs. The colour service reporte
 ```sh
 node --test --test-isolation=none studio/light/meter.test.mjs
 ```
+
+## Measure an ink from the painting
+
+Click a pixel in Light desk with **Original** and **Mark clipping** off.
+Choose **Save meter sample**. This pauses the painting and saves the
+pixel address, current ink and lighting project. Pick again if motion
+has changed the owner. For the built-in North Mole use the following
+commands with the downloaded file. For your own artwork substitute the
+same pack or Map room file you opened.
+
+```sh
+pack=experiments/living/lifeblood/programs/north-mole.qfp.gz
+out="$(mktemp -d)/patches"
+node studio/light/sample.mjs build "$pack" painting.meter.json "$out" 100
+node studio/light/sample.mjs verify "$pack" painting.meter.json "$out" 100
+# After collecting absolute XYZ in a copy of readings.csv
+node studio/light/sample.mjs compare "$pack" painting.meter.json "$out" 100 instrument.csv
+```
+
+The reader reopens the painting in Wasm Blood and checks which ink is
+visible at that sample. The three PNGs use the same encoder as Export PNG.
+The SDR targets include the actual grade and shoulder. The PQ target uses
+the original linear light. Every pixel is checked against the independent
+transfer reference. Keep the sample and original file together. Changing
+the lighting, sample file, target white or rasters requires a new session.
+A patch isolates one pigment on black. A full composition with the same
+pigment may produce a different instrument reading.

@@ -28,6 +28,9 @@ function light(mode,e){
 }
 export function reference(mode,linear,sdrWhite){
   const rgb=solve(matrix(mode),project(matrix('p3'),linear))
+  return referenceRGB(mode,rgb,sdrWhite)
+}
+export function referenceRGB(mode,rgb,sdrWhite){
   const max=mode==='srgb'?255:65535
   const codes=rgb.map(v=>{
     const goal=mode==='hdr'?v*203:v

@@ -78,10 +78,12 @@ function chip(title,active,click) {
   b.onclick=click
   return b
 }
-function select(i,pixel='pick a pixel') {
+let picked
+function select(i,pixel=null) {
   selected=i
+  picked=pixel
   $('bank').value=ink().weather==='live'?p.weather:ink().weather
-  $('pixel').textContent='· '+pixel
+  $('pixel').textContent='· '+(pixel?pixel.join(', '):'pick a pixel')
   sync()
   draw()
 }
@@ -92,7 +94,7 @@ function preview() {
     const rect=view.canvas.getBoundingClientRect()
     const x=Math.floor((e.clientX-rect.left)*pack.width/rect.width)
     const y=Math.floor((e.clientY-rect.top)*pack.height/rect.height)
-    if (x>=0 && x<pack.width && y>=0 && y<pack.height) select(owners[y*pack.width+x],x+', '+y)
+    if (x>=0 && x<pack.width && y>=0 && y<pack.height) select(owners[y*pack.width+x],[x,y])
   }
   draw()
 }
@@ -259,6 +261,7 @@ async function load(file) {
   if (turn!==revision) return
   pause()
   pack=next
+  picked=null
   p=scene
   original=resolve(pack,fresh)
   undo.length=redo.length=0
@@ -328,3 +331,14 @@ $('export').onclick=()=>run(async()=>{
   download(await png(pack,owners,palette,mode),'painting-'+mode+'.png')
 })
 await run(()=>load())
+$('witness').onclick=()=>run(()=>{
+  pause()
+  if ($('before').checked || $('clip').checked) throw Error('Disable Original and Mark clipping to save a meter sample.')
+  if (!picked) throw Error('Pick a visible pixel in the painting first.')
+  const [x,y]=picked
+  if (owners[y*pack.width+x]!==selected) throw Error('The active ink moved. Pick the pixel again.')
+  const blob=new Blob([JSON.stringify({version:1,x,y,ink:selected,project:p})],{type:'application/json'})
+  if (blob.size>8*1024**2) throw Error('Meter sample exceeds 8 MiB')
+  warning('')
+  download(blob,'painting.meter.json')
+})

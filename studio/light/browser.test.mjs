@@ -1,3 +1,7 @@
+import {session,targets} from './sample.mjs'
+import {mkdtemp,writeFile,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
@@ -31,6 +35,22 @@ test('pick, split, save, reopen, negotiate and export', {skip:!process.env.CHROM
   const canvas=await page.locator('canvas').boundingBox()
   await page.mouse.click(canvas.x+2,canvas.y+2)
   assert.equal(await el('name').inputValue(),'air')
+  const work=await mkdtemp(join(tmpdir(),'meter-'))
+  t.after(()=>rm(work,{recursive:true,force:true}))
+  const sample=join(work,'pick.json'),folder=join(work,'session')
+  const source=new URL('experiments/living/lifeblood/programs/north-mole.qfp.gz',root)
+  const saved=await save('witness')
+  await writeFile(sample,saved)
+  const report=await session(source,sample,folder,100,true)
+  assert.deepEqual((await session(source,sample,folder,100,false)),report)
+  assert.equal(report.rows.length,3)
+  assert.deepEqual(report.rows[0].codes,[48,57,101])
+  const bad={...JSON.parse(saved),ink:999}
+  await writeFile(sample,JSON.stringify(bad))
+  await assert.rejects(targets(source,sample,100),/Wrong ink/)
+  await writeFile(sample,saved)
+  await writeFile(join(folder,'p3-ink.png'),Buffer.from('bad'))
+  await assert.rejects(session(source,sample,folder,100,false),/signature/)
   await el('before').check()
   const pixel=await page.locator('canvas').evaluate(canvas=>Array.from(canvas.getContext('2d').getImageData(0,0,1,1).data))
   assert.deepEqual(pixel,[48,57,101,255])
