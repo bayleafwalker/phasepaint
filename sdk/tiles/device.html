@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reading the prints · Phasepaint</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#0d1b20;color:#edeee1;font:17px/1.5 system-ui;max-width:62rem}
+header{position:fixed;inset:0 0 auto;background:#172b30;padding:.75em 1em;color:#ffdf92;z-index:2}
+section{min-height:120vh;padding:20vh 6vw}
+h1,h2{font:normal clamp(28px,5vw,52px) Georgia,serif}p{max-width:34em}
+button,a{display:inline-block;padding:.65rem 1rem;border:none;border-radius:.3rem;color:#172b30;font:inherit;background:#f9d793}
+button:disabled{opacity:.5}figure{margin:0 0 135vh}figure a{display:block;position:relative;padding:0;background:#172b30}
+img,canvas{display:block;width:100%;height:auto}canvas{position:absolute;inset:0}
+[hidden]{display:none}figure button{margin:1rem}footer{min-height:105vh;padding:20vh 6vw}
+</style>
+<header id="status" role="status">Two prints · field recording</header>
+<section><h1>Reading the prints</h1>
+<p>Keep the screen awake. Start to allow motion and a slow automated scroll through two paintings.
+Twice, when prompted, switch to another app for at least three seconds and return.
+Leave the controls untouched until the report is ready.</p>
+<p><label>Hold each view <select id="duration">
+<option value="1200">1.2 seconds</option>
+<option value="60000">1 minute</option>
+<option value="120000">2 minutes</option>
+</select></label></p>
+<button id="start" disabled>Start with motion</button></section>
+<main></main>
+<footer><h2 id="result">Reading measures</h2><p id="details"></p>
+<a id="save" hidden download="phasepaint-reading.json">Save local report</a></footer>
+<script type="module" src="route.mjs"></script>
+</html>
