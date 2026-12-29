@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Light desk · Phasepaint</title>
+<link rel="stylesheet" href="style.css">
+<header><h1>Light desk</h1>
+<select id="scene" aria-label="Painting"><option value="north-mole">North Mole</option><option value="reed-light">Reed Light</option></select>
+<button id="open">Open LFB1</button><button id="load">Load lighting</button>
+<button id="undo">Undo</button><button id="redo">Redo</button>
+<button id="save">Save lighting</button>
+<input type="file" id="file" hidden><input type="file" id="sidecar" hidden>
+</header>
+<div id="message" role="alert"></div>
+<main hidden>
+<section>
+<div class="row"><label>Preview <select id="display"><option value="srgb">sRGB</option><option value="p3">Display P3</option><option value="hdr">HDR · extended P3</option></select></label>
+<label><input id="before" type="checkbox"> Original</label>
+<label><input id="clip" type="checkbox"> Mark clipping</label>
+<button id="zoom">1 ×</button></div>
+<div id="stage"></div>
+<p id="status"></p>
+<div class="row"><h2>Daylight</h2><output id="time"></output>
+<button id="dayPlay">Play day</button><select id="weather" aria-label="Weather"></select>
+<label>Mix <input type="range" id="strength" min="0" max="1" step=".01"></label></div>
+<div id="strip"><input id="minute" aria-label="Minute of day" type="range" min="0" max="1439"></div>
+<div class="ticks"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+<div class="row"><button id="motionPlay">Play motion</button><label>Sample <input id="sample" inputmode="numeric" size="10"></label>
+<button id="prev" aria-label="Previous sample">−</button><button id="next" aria-label="Next sample">+</button>
+<button id="cyclePlay">Play shimmer</button><input id="shimmer" aria-label="Shimmer" type="range" min="0" max="4095"></div>
+<hr>
+<div class="row"><h2>SDR grade</h2><label>Exposure <input type="number" id="exposure" min="-8" max="8" step=".1"></label>
+<label>Shoulder <input type="number" id="shoulder" min="0" max="1" step=".01"></label>
+<button id="bake">Bake SDR pack</button></div>
+<div class="row"><label>Still <select id="format"><option value="srgb">sRGB · 8 bit</option><option value="p3">Display P3 · 16 bit</option><option value="hdr">BT.2020 PQ · 16 bit</option></select></label>
+<button id="export">Export PNG</button></div>
+<p>Exports use the edited light at this instant. The SDR pack keeps motion and events. Save lighting to keep all controls.</p>
+</section>
+<aside>
+<h2>Ink <span id="pixel">· pick a pixel</span></h2>
+<div class="row"><input type="color" id="color" aria-label="Pigment in sRGB"><select id="ink" aria-label="Selected ink"></select>
+<input id="name" maxlength="64" size="12" aria-label="Ink name"></div>
+<div id="chips"></div>
+<label>Linear P3 pigment <textarea rows="2" id="base" class="long"></textarea></label>
+<div class="row"><label><input id="pin" type="checkbox"> Pin pigment</label><label>SDR gain <input type="number" id="sdr" min="0" max="8" step=".01"></label></div>
+<p id="result"></p>
+<div class="grid">
+<label>Sky <input type="number" id="sky" min="0" max="1" step=".05"></label>
+<label>Emission <input type="number" id="emission" min="0" max="16" step=".05"></label>
+<label>Weather <select id="local"></select></label>
+<label>Wet gain <input type="number" id="wet" min="-1" max="2" step=".05"></label>
+<label>Fog veil <input type="number" id="haze" min="0" max="1" step=".05"></label>
+<span id="gamut"></span>
+<label>Light clock <select id="day"></select></label>
+<label>Delay (min) <input type="number" id="delay" min="-1439" max="1439"></label>
+<label>Cycle <select id="cycle"></select></label>
+<label>Offset <input type="number" id="offset" min="0"></label>
+</div>
+<label>Cycle gains · one number or R/G/B per slot <input id="gains" class="long"></label>
+<hr>
+<div class="row"><h2>Sky curve</h2><select id="curve" aria-label="Shared curve"></select><button id="split">Split ink</button></div>
+<p id="sharing"></p>
+<div class="row"><select id="bank" aria-label="Weather keys"></select><div id="keys"></div></div>
+<label>Linear P3 light at <output id="keytime"></output><textarea rows="2" id="key" class="long"></textarea></label>
+<div class="row"><button id="set">Set key</button><button id="remove">Delete key</button></div>
+<p>Click a key to edit it. Scrub the day to add a key. Split the ink first to change only its light.</p>
+</aside>
+</main>
+<script type="module" src="desk.mjs"></script>
+</html>
