@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Map room · Phasepaint</title>
+  <link rel="stylesheet" href="editor.css" />
+  <header>
+    <h1>Phasepaint <span>Map room</span></h1>
+    <button id="open">Open PNG or ZIP</button><input id="file" type="file" accept=".png,.zip" hidden />
+    <button id="save">Save project</button><button id="export">Export pack</button>
+  </header>
+  <p id="status" role="status">Reading maps…</p>
+  <main>
+    <section>
+      <div class="row">
+        <label
+          >View
+          <select id="view">
+            <option value="base">Base</option>
+            <option value="source">Original</option>
+            <option value="overlay">Mask overlay</option>
+            <option value="solo">Mask alone</option>
+            <option value="edges">Depth edges</option>
+            <option value="edits">Corrections</option>
+            <option value="preview">Compiled</option>
+          </select></label
+        >
+        <button id="undo">Undo</button><button id="redo">Redo</button>
+        <button id="all">Clear selection</button><span id="count"></span>
+      </div>
+      <div class="stage">
+        <canvas
+          id="art"
+          tabindex="0"
+          aria-label="Painting. Arrow keys move, Shift moves ten pixels. Space applies tool. Escape clears selection."
+        ></canvas>
+      </div>
+      <div class="row">
+        <button id="compile" class="primary">Build preview</button>
+        <button id="play" disabled>Play</button>
+        <label>Sample <input id="tick" type="number" min="0" max="4294967295" value="0" /></label>
+        <input
+          aria-label="Scrub first 240 samples"
+          type="range"
+          min="0"
+          max="240"
+          value="0"
+          id="scrub"
+        />
+      </div>
+      <div class="detail">
+        <canvas id="crop" width="216" height="152" aria-label="Eight times detail at pointer"></canvas>
+        <div>
+          <strong id="pixel" aria-live="polite"></strong>
+          <p id="effects"></p>
+          <p id="legend"></p>
+          <small id="sourceInfo"></small>
+        </div>
+      </div>
+    </section>
+    <aside>
+      <label
+        >Map
+        <select id="map"></select
+      ></label>
+      <p id="help"></p>
+      <div class="row">
+        <label
+          >Tool
+          <select id="tool">
+            <option value="inspect">Inspect</option>
+            <option value="brush">Paint</option>
+            <option value="select">Select colour</option>
+            <option value="box">Select box</option>
+            <option value="release">Release edits</option>
+          </select></label
+        >
+        <label>Radius <input id="radius" type="number" min="0" max="80" value="4" /></label>
+      </div>
+      <label>Paint value <input id="value" type="number" min="0" max="255" value="255" /></label>
+      <input id="slider" aria-label="Paint value" type="range" min="0" max="255" value="255" />
+      <label>Colour tolerance <input id="tol" type="number" min="0" max="255" value="12" /></label>
+      <div class="row">
+        <button id="fill">Fill selection</button><button id="import">Import mask</button>
+        <input id="mask" type="file" accept=".png" hidden />
+      </div>
+      <div class="row">
+        <label>Horizon <input type="number" id="horizon" min="1" /></label>
+        <button id="regen">Regenerate</button>
+      </div>
+      <small>Regeneration skips corrections. With no selection it covers the whole map.</small>
+      <hr />
+      <label
+        >Weather
+        <select id="weather">
+          <option>snow</option>
+          <option>rain</option>
+          <option>cloud</option>
+          <option>clear</option>
+        </select></label
+      >
+      <label>Seed <input type="number" id="seed" min="0" max="4294967295" /></label>
+      <details open>
+        <summary>Inks and periods in samples</summary>
+        <div id="inks"></div>
+      </details>
+      <details>
+        <summary>Keyboard and gestures</summary>
+        <p>
+          Focus the painting. Move with arrows, hold Shift for ten pixels. Space applies the tool. For a
+          box, press Space at each corner. Escape clears selection. Use Ctrl or ⌘ Z to undo, Shift to
+          redo.
+        </p>
+        <p>
+          Drag to paint or draw a box. Select colour finds neighbours matching the original. Release
+          edits keeps paint but lets regeneration replace it.
+        </p>
+      </details>
+    </aside>
+  </main>
+  <script type="module" src="editor.mjs"></script>
+</html>

@@ -12,6 +12,7 @@ from PIL import Image
 from scipy import ndimage as nd
 
 MAPS = ("depth", "cloud", "rain", "snow", "settle", "motion", "phase", "wind", "lock")
+LIGHT_MAPS = ("normal", "light", "shadow")
 CLOCKS = {"cloud": 96, "motion": 24, "rain": 12, "snow": 48, "sway": 60}
 POSES = 12
 HZ = 12
@@ -164,7 +165,7 @@ def load(folder):
         isinstance(config, dict)
         and set(config)
         == {"version", "base", "size", "original", "sway", "periods", "seed", "inks"}
-        and config["version"] == 1,
+        and config["version"] in (1, 2),
         "unknown map project schema",
     )
     rgb = source(folder / "base.png")
@@ -183,7 +184,11 @@ def load(folder):
     )
     inks = config["inks"]
     check(
-        isinstance(inks, dict) and set(inks) == (set(CLOCKS) - {"sway"}) | {"settle"},
+        isinstance(inks, dict)
+        and set(inks)
+        == (set(CLOCKS) - {"sway"})
+        | {"settle"}
+        | ({"shadow"} if config["version"] == 2 else set()),
         "invalid ink names",
     )
     for v in inks.values():
@@ -195,7 +200,7 @@ def load(folder):
             "invalid ink",
         )
     maps = {}
-    for key in MAPS:
+    for key in MAPS + (LIGHT_MAPS if config["version"] == 2 else ()):
         with Image.open(folder / (key + ".png")) as im:
             check(
                 im.format == "PNG"
@@ -289,6 +294,19 @@ def layers(rgb, maps, config, weather):
                 yield (
                     "cloud-" + str(zone),
                     int.from_bytes(color.tobytes(), "little"),
+                    "cloud",
+                    cloud_masks(field, region, maps["wind"]),
+                )
+
+        if "shadow" in maps:
+            # One horizontal normal component, centred on a frontal surface.
+            response = maps["light"].astype(float) * maps["normal"] / 128
+            shade = maps["shadow"] * np.clip(response, 0, 255) / 255
+            region = free & (threshold < shade)
+            if region.any():
+                yield (
+                    "shadow",
+                    inks["shadow"],
                     "cloud",
                     cloud_masks(field, region, maps["wind"]),
                 )

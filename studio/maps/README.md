@@ -6,6 +6,44 @@ A flake can disappear behind a tree, reappear through a gap, or settle on a movi
 
 The offline tool turns a PNG into editable grayscale maps. It compiles those maps directly into [LFB1](../../blood-native/life/README.md#program-contract) ink spans. Native Blood and Wasm read the same file. Neither player needs Python, a model, a depth buffer or the authoring files.
 
+## Edit locally in Map room
+
+Install the [studio dependencies](../requirements.txt). Run one of these commands from the repository root and visit the printed loopback address in a current Chromium browser. Keep the process running while editing. All files and compilation stay local.
+
+```sh
+python3 studio/maps/editor.py demo.png --horizon 360
+python3 studio/maps/editor.py studio/out/coast
+python3 studio/maps/editor.py painting.zip
+python3 studio/maps/editor.py frames/*.png --colors 40
+```
+
+A new painting uses a 48-colour budget unless you pass `--colors`. Compare Original with Base to see the loss. Start with `--front branch.png` to include a moving cutout. The browser also opens single PNGs and project ZIPs. A plain compiler directory has no correction history, so Map room treats its maps as entirely corrected and uses its base as the reference for future proposals. A directory extracted from a Map room ZIP retains its full editor state.
+
+1. Choose **Depth edges** and inspect the arch. Gold marks jumps above 32 depth levels and lock edges. Mint marks other large changes in the active mask. Violet points out strong colour changes without matching jumps in uncorrected depth. This heuristic can flag texture and miss low-contrast contours. Check the enlarged detail and the full composition.
+2. Use **Select colour** inside the opening to grow a four-connected region within the per-channel tolerance of the original pixel. Or drag a box. Choose depth, set the value to zero and **Fill selection**. Paint the stone at 200 after clearing the selection. Radius zero edits a single pixel. Keep a selection to constrain painting, mask import and regeneration across maps.
+3. Switch to rain and paint zero under the arch. Switch to settle and **Regenerate** to pick up new depth ledges. Regeneration affects only the active map, skips corrected pixels and reads the current horizon. Normal and shadow proposals also use edited depth. View **Corrections** to see protected edits, including strokes equal to the proposal. **Release edits** clears protection under the brush without changing values. **Import mask** applies an aligned grayscale PNG as corrections, preserving prior corrections. Use it for external segmentation or depth estimates. Lock values snap to 0 or 255 at 128. Cap edits are restricted to the cutout.
+4. Choose weather, seed, ink colours and clock periods. **Build preview** compiles the current maps and opens the actual pack in the Wasm player. Play or scrub across a crossing and its wrap. The number field reaches beyond the first 240 samples. Compare the packed size and layer count after edits. Changes invalidate the preview. Undo and redo retain up to 16 steps in this tab.
+5. **Save project** downloads a ZIP containing compiler-ready PNGs, `maps.json`, the source reference, binary `edits-*.png` masks and `editor.json` with the recipe and weather. Keep this ZIP to revise the work. **Export pack** downloads `demo.qfp.gz` for playback. Extract the project and run the CLI build below with the same weather for a report and native review. A failed open leaves the current painting in place.
+
+Keyboard users can tab to the canvas, move with arrows (Shift moves ten pixels), press Space to apply the tool or mark each box corner and Escape to clear selection. Ctrl/Command Z undoes, with Shift to redo. Pixel coordinates, ownership, active value, correction status and weather eligibility appear beside the enlarged view.
+
+### Sequence motion and local light
+
+Supply equally sized opaque PNGs in playback order, using zero-padded names. Map room finds the shortest exact repeating block using RGB hashes and displays its length and mean absolute luminance change across the seam. A partial or noisy repeat counts as one turn. It fits the first temporal Fourier component of luminance to each pixel. Magnitude below four levels is ignored. Stronger magnitudes suggest glint coverage and the angle suggests local phase. Inspect motion and phase separately. Select regions to suppress motion, shift their phase or restore the fit while keeping corrections. The default motion period assumes 12 fps with a minimum of 12 samples.
+
+This is a stylised highlight over the first frame. It can mistake changing illumination for motion and cannot reproduce displacement, occlusion, audio or arbitrary video. The project keeps frame hashes and the fitted maps. Retain the input frames separately to refit a different sequence. See [regional footage tools](../../experiments/signals/) for richer representations.
+
+New Map room projects use manifest version 2. Three extra grayscale maps drive a cloud shadow ink before surface highlights in cloud, rain and snow. **Shadow** sets coverage. **Light** controls local response, so a lit window can stay clear of shadows. **Normal** is one horizontal component estimated from depth differences, with 128 frontal. The response is `min(255, light × normal / 128)`, multiplied by shadow coverage before seeded thresholding. The shadow shares the cloud field and wind. Version 1 projects retain their original layers and output.
+
+### Reproduce the editor checks
+
+```sh
+python3 studio/maps/test_editor.py -v
+PY=python3 node studio/maps/check_editor.cjs
+```
+
+The browser check uses the repository Playwright dependency and Chromium (set `CHROME` for a local executable). It exercises keyboard and pointer edits, selective regeneration, undo, invalid ZIP recovery, reopen, export, a narrow viewport and byte-for-byte CLI rebuild. Set `PLAYER` to include 49 native/Wasm samples. It prints a temporary directory with captures and both builds. A deliberately broken ZIP produces an expected HTTP 400.
+
 ## Build and play
 
 Run from the repository root with the [studio dependencies](../requirements.txt), Node 24 for the optional Wasm comparison and Nix for the Blood player. Keep your project in a new directory. All output directories below must be fresh. The input remains untouched.

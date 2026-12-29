@@ -1,0 +1,622 @@
+import { openProgram } from './program.mjs'
+
+const $ = (id) => document.getElementById(id)
+const canvas = $('art'),
+  ctx = canvas.getContext('2d'),
+  lens = $('crop').getContext('2d')
+const help = {
+  depth: 'Nearer pixels have larger values. Try 200 for stone and 0 for an opening.',
+  cloud: 'Sky tint applies below depth 64 in cloudy, rainy and snowy builds.',
+  rain: 'Set to zero for shelter from all three rain bands.',
+  snow: 'Falling snow stays in world coordinates. Set to zero under cover.',
+  settle: 'Static snow on the base. Regenerate after correcting depth to find new ledges.',
+  cap: 'Attached snow follows the moving cutout. Paint within its silhouette.',
+  motion: 'Glint coverage. Set to zero to hold a region still.',
+  phase: 'Starting position along a twelve-pose glint cycle. Ramp across a current.',
+  wind: '128 is still. Higher values move rain and snow right and increase cloud sway.',
+  lock: '255 pins the base through every effect. Zero unlocks. Avoid the moving cutout.',
+  normal: 'Horizontal surface normal. 128 faces forward. Larger values strengthen shadow response.',
+  light: 'Local light response. Zero keeps windows clear of moving ground shadows.',
+  shadow: 'Cloud shadow coverage on any depth. Light and normal modulate the result.',
+}
+let state, maps, edits, w, h, original, base, front, frame, selected, anchor, stroke
+let x = 0,
+  y = 0,
+  busy = false,
+  dirty = false,
+  program,
+  timer
+const past = [],
+  future = []
+const key = () => $('map').value
+const clamp = (v, max, min = 0) => Math.min(max, Math.max(min, Math.round(v) || 0))
+const decode = (s) => Uint8Array.fromBase64(s)
+const encode = (a) => a.toBase64()
+const convert = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fn(v)]))
+const payload = () => ({ ...state, maps: convert(maps, encode), edits: convert(edits, encode) })
+
+function message(text, error = false) {
+  $('status').textContent = text
+  $('status').classList.toggle('error', error)
+}
+async function request(path, data = '') {
+  const res = await fetch('/' + path, {
+    method: 'POST',
+    body: data instanceof Blob ? data : JSON.stringify(data),
+  })
+  if (!res.ok) throw Error(await res.text())
+  return res
+}
+async function run(action) {
+  if (busy || stroke) return
+  const focus = document.activeElement
+  busy = true
+  document.querySelector('main').inert = true
+  document.querySelector('header').inert = true
+  stop()
+  try {
+    await action()
+  } catch (e) {
+    message(e.message || 'Unable to read this project.', true)
+  } finally {
+    busy = false
+    document.querySelector('main').inert = document.querySelector('header').inert = false
+    focus?.focus({ preventScroll: true })
+  }
+}
+function download(blob, name) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(blob)
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+}
+function load(data) {
+  state = data
+  ;[w, h] = data.config.size
+  maps = convert(data.maps, decode)
+  edits = convert(data.edits, decode)
+  original = decode(data.source)
+  base = decode(data.base)
+  front = data.front && decode(data.front)
+  canvas.width = w
+  canvas.height = h
+  frame = ctx.createImageData(w, h)
+  x = w >> 1
+  y = h >> 1
+  selected = anchor = stroke = program = null
+  past.length = future.length = 0
+  dirty = false
+  $('tick').value = $('scrub').value = 0
+  $('play').disabled = true
+  $('map').replaceChildren(
+    ...Object.keys(help)
+      .filter((k) => maps[k])
+      .map((k) => new Option(k, k)),
+  )
+  $('view').value = 'base'
+  $('tool').value = 'inspect'
+  $('horizon').max = h - 1
+  $('value').value = $('slider').value = 255
+  const { frames, seam, source } = data.recipe
+  $('sourceInfo').textContent =
+    w +
+    ' × ' +
+    h +
+    ' · source ' +
+    source.slice(0, 12) +
+    (frames.length
+      ? ' · ' +
+        frames.length +
+        ' frames · ' +
+        data.recipe.turn +
+        ' per exact turn · seam mean luma difference ' +
+        seam.toFixed(2)
+      : '')
+  sync()
+  selection(null)
+  message('Inspect a pixel or select Paint to start correcting depth.')
+}
+function sync() {
+  $('undo').disabled = !past.length
+  $('redo').disabled = !future.length
+  $('weather').value = state.weather
+  $('seed').value = state.config.seed
+  $('horizon').value = state.horizon
+  $('inks').replaceChildren()
+  for (const name of new Set([
+    ...Object.keys(state.config.inks),
+    ...Object.keys(state.config.periods),
+  ])) {
+    if (name === 'sway' && !front) continue
+    const row = document.createElement('label')
+    row.textContent = name
+    for (const field of ['inks', 'periods']) {
+      if (!(name in state.config[field])) continue
+      const input = document.createElement('input')
+      input.type = field === 'inks' ? 'color' : 'number'
+      input.min = 12
+      input.max = 4294967295
+      input.setAttribute('aria-label', name + (field === 'inks' ? ' ink' : ' period'))
+      input.value = state.config[field][name]
+      input.onchange = () => {
+        if (!input.checkValidity() || !input.value) return sync()
+        record()
+        state.config[field][name] = field === 'inks' ? input.value : Number(input.value)
+        changed()
+      }
+      row.append(input)
+    }
+    $('inks').append(row)
+  }
+  render()
+}
+function snapshot() {
+  return {
+    maps: { ...maps },
+    edits: { ...edits },
+    config: structuredClone(state.config),
+    horizon: state.horizon,
+    weather: state.weather,
+    map: key(),
+  }
+}
+function record(k) {
+  past.push(snapshot())
+  if (past.length > 16) past.shift()
+  future.length = 0
+  if (k) {
+    maps[k] = maps[k].slice()
+    edits[k] = edits[k].slice()
+  }
+}
+function changed() {
+  dirty = true
+  stop()
+  program = null
+  $('play').disabled = true
+  if ($('view').value === 'preview') $('view').value = 'overlay'
+  message('Edited · Build preview to review this version.')
+  sync()
+}
+function restore(from, to) {
+  if (!from.length || stroke || busy) return
+  to.push(snapshot())
+  const s = from.pop()
+  maps = s.maps
+  edits = s.edits
+  $('map').value = s.map
+  Object.assign(state, { config: s.config, horizon: s.horizon, weather: s.weather })
+  changed()
+}
+$('undo').onclick = () => restore(past, future)
+$('redo').onclick = () => restore(future, past)
+document.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && e.target.tagName !== 'INPUT') {
+    e.preventDefault()
+    if (e.shiftKey) $('redo').click()
+    else $('undo').click()
+  }
+})
+for (const id of ['weather', 'horizon', 'seed'])
+  $(id).onchange = () => {
+    if (!$(id).value || !$(id).checkValidity()) return sync()
+    record()
+    if (id === 'seed') state.config.seed = Number($(id).value)
+    else state[id] = id === 'weather' ? $(id).value : Number($(id).value)
+    changed()
+  }
+
+function contrast(i, j) {
+  for (let c = 0; c < 3; c++) if (Math.abs(original[i * 3 + c] - original[j * 3 + c]) > 100) return true
+  return false
+}
+function boundary(a, i) {
+  return (i % w && a[i - 1] !== a[i]) || (i >= w && a[i - w] !== a[i])
+}
+function render() {
+  const k = key(),
+    view = $('view').value,
+    mask = maps[k],
+    marks = edits[k]
+  const src = view === 'source' ? original : base
+  const dst = frame.data
+  const compiled = view === 'preview' && program
+  if (compiled) dst.set(program.draw(Number($('tick').value)))
+  else
+    for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+      const cut = front && front[p + 3] && view !== 'source' && view !== 'base' && k === 'cap'
+      const rgb = cut ? front : src,
+        j = cut ? p : i * 3
+      let r = rgb[j],
+        g = rgb[j + 1],
+        b = rgb[j + 2]
+      if (view === 'solo') r = g = b = mask[i]
+      if (view === 'overlay' || view === 'edits') {
+        const a = 0.72 * (view === 'edits' ? marks[i] : mask[i] / 255)
+        r += (255 - r) * a
+        g += (94 - g) * a
+        b += (154 - b) * a
+      }
+      if (view === 'edges') {
+        const d = maps.depth
+        const delta = Math.max(
+          i % w ? Math.abs(d[i] - d[i - 1]) : 0,
+          i >= w ? Math.abs(d[i] - d[i - w]) : 0,
+        )
+        if (delta > 32 || boundary(maps.lock, i)) {
+          r = 255
+          g = 193
+          b = 58
+        } else {
+          const jump = Math.max(
+            i % w ? Math.abs(mask[i] - mask[i - 1]) : 0,
+            i >= w ? Math.abs(mask[i] - mask[i - w]) : 0,
+          )
+          if (jump > 48) {
+            r = 99
+            g = 234
+            b = 217
+          } else if (
+            !edits.depth[i] &&
+            ((i % w && contrast(i, i - 1)) || (i >= w && contrast(i, i - w)))
+          ) {
+            r = 205
+            g = 137
+            b = 255
+          }
+        }
+      }
+      dst[p] = r
+      dst[p + 1] = g
+      dst[p + 2] = b
+      dst[p + 3] = 255
+      if (selected && view !== 'preview' && view !== 'source' && view !== 'base') {
+        if (!selected[i]) {
+          dst[p] *= 0.45
+          dst[p + 1] *= 0.45
+          dst[p + 2] *= 0.45
+        }
+        if (boundary(selected, i)) {
+          dst[p] = 255
+          dst[p + 1] = 255
+          dst[p + 2] = 255
+        }
+      }
+    }
+  inspect()
+  $('help').textContent = help[k]
+  $('legend').textContent = {
+    overlay: 'Pink shows higher values. The selection stays bright.',
+    edits: 'Pink marks corrections held through regeneration.',
+    edges:
+      'Gold marks depth jumps or locks, mint other strong mask edges. Violet flags contrast without a depth jump for review.',
+    preview: 'Delivered pixels at 12 samples per second. Detail follows the pointer.',
+    source: 'Original source before palette reduction.',
+    base: 'Reduced plate before weather and cutouts.',
+    solo: 'Black is 0. White is 255.',
+  }[view]
+}
+function inspect() {
+  const i = y * w + x,
+    k = key(),
+    d = maps.depth[i]
+  $('pixel').textContent =
+    x + ', ' + y + ' · ' + k + ' ' + maps[k][i] + (edits[k][i] ? ' · corrected' : ' · generated')
+  const pose = Math.floor(
+    ((Number($('tick').value) % state.config.periods.sway) * 12) / state.config.periods.sway,
+  )
+  const local = x - (state.config.sway?.[pose] || 0)
+  const owner = front && local >= 0 && local < w && front[(y * w + local) * 4 + 3]
+  $('effects').textContent =
+    (owner ? 'Cutout at local x ' + local : 'Base') +
+    ' · depth ' +
+    d +
+    (maps.lock[i]
+      ? ' · locked'
+      : ' · ' +
+        [96, 188, 248].filter((z) => z > d).length +
+        ' possible bands · rain ' +
+        maps.rain[i] +
+        ' · snow ' +
+        maps.snow[i] +
+        ' · glint ' +
+        maps.motion[i] +
+        ' at pose ' +
+        Math.floor((maps.phase[i] * 12) / 256))
+  ctx.putImageData(frame, 0, 0)
+  lens.imageSmoothingEnabled = false
+  lens.fillStyle = '#101526'
+  lens.fillRect(0, 0, 216, 152)
+  lens.drawImage(canvas, x - 13, y - 9, 27, 19, 0, 0, 216, 152)
+  lens.strokeStyle = '#ffcd68'
+  lens.strokeRect(103.5, 71.5, 9, 9)
+  if ($('view').value !== 'preview') {
+    ctx.strokeStyle = '#ffcd68'
+    ctx.lineWidth = Math.max(1, w / canvas.clientWidth)
+    if (anchor) ctx.strokeRect(anchor.x, anchor.y, x - anchor.x, y - anchor.y)
+    else {
+      ctx.beginPath()
+      ctx.arc(x + 0.5, y + 0.5, Math.max(1, clamp($('radius').value, 80) + 0.5), 0, 2 * Math.PI)
+      ctx.stroke()
+    }
+  }
+}
+
+function selection(mask) {
+  selected = mask
+  anchor = null
+  $('count').textContent = mask ? mask.reduce((a, b) => a + b, 0) + ' px' : 'Whole map'
+  $('fill').disabled = !mask
+  if (mask) {
+    stop()
+    $('view').value = 'overlay'
+  }
+  render()
+}
+function connected() {
+  const mask = new Uint8Array(w * h),
+    queue = new Int32Array(w * h)
+  const seed = y * w + x,
+    tolerance = clamp($('tol').value, 255)
+  let count = 0
+  function visit(i) {
+    if (mask[i]) return
+    for (let c = 0; c < 3; c++)
+      if (Math.abs(original[3 * i + c] - original[3 * seed + c]) > tolerance) return
+    mask[i] = 1
+    queue[count++] = i
+  }
+  visit(seed)
+  for (let n = 0; n < count; n++) {
+    const i = queue[n]
+    if (i % w) visit(i - 1)
+    if (i % w < w - 1) visit(i + 1)
+    if (i >= w) visit(i - w)
+    if (i < w * h - w) visit(i + w)
+  }
+  selection(mask)
+}
+function box() {
+  const mask = new Uint8Array(w * h)
+  for (let row = Math.min(y, anchor.y); row <= Math.max(y, anchor.y); row++)
+    mask.fill(1, row * w + Math.min(x, anchor.x), row * w + Math.max(x, anchor.x) + 1)
+  selection(mask)
+}
+function apply(i, value, release = false) {
+  if (selected && !selected[i]) return
+  const k = key()
+  if (k === 'cap' && !front[4 * i + 3]) return
+  if (!release) maps[k][i] = k === 'lock' ? (value >= 128 ? 255 : 0) : value
+  edits[k][i] = release ? 0 : 1
+}
+function dab(a, b) {
+  const r = clamp($('radius').value, 80),
+    value = clamp($('value').value, 255)
+  const release = $('tool').value === 'release'
+  for (let j = Math.max(0, b - r); j <= Math.min(h - 1, b + r); j++)
+    for (let i = Math.max(0, a - r); i <= Math.min(w - 1, a + r); i++)
+      if ((j - b) ** 2 + (i - a) ** 2 <= r * r) apply(j * w + i, value, release)
+}
+function begin(keyboard = false) {
+  switch ($('tool').value) {
+    case 'inspect':
+      return inspect()
+    case 'select':
+      return connected()
+    case 'box':
+      if (anchor && keyboard) return box()
+      anchor = { x, y, keyboard }
+      return inspect()
+    default:
+      record(key())
+      stroke = { x, y }
+      $('view').value = $('tool').value === 'release' ? 'edits' : 'overlay'
+      stop()
+      dab(x, y)
+      if (keyboard) finish()
+      else render()
+  }
+}
+function finish() {
+  if (stroke) {
+    stroke = null
+    changed()
+  } else if (anchor) box()
+}
+function move(e) {
+  const rect = canvas.getBoundingClientRect()
+  const scale = Math.min(rect.width / w, rect.height / h)
+  x = clamp(Math.floor((e.clientX - rect.left - rect.width / 2) / scale + w / 2), w - 1)
+  y = clamp(Math.floor((e.clientY - rect.top - rect.height / 2) / scale + h / 2), h - 1)
+  if (!stroke) return inspect()
+  const steps = Math.max(Math.abs(x - stroke.x), Math.abs(y - stroke.y))
+  for (let i = 1; i <= steps; i++)
+    dab(
+      Math.round(stroke.x + ((x - stroke.x) * i) / steps),
+      Math.round(stroke.y + ((y - stroke.y) * i) / steps),
+    )
+  stroke = { x, y }
+  render()
+}
+canvas.onpointerdown = (e) => {
+  if (!e.isPrimary || e.button !== 0 || stroke) return
+  canvas.setPointerCapture(e.pointerId)
+  move(e)
+  begin()
+}
+canvas.onpointermove = (e) => {
+  if (e.isPrimary && !anchor?.keyboard) move(e)
+}
+canvas.onlostpointercapture = (e) => {
+  if (e.isPrimary) finish()
+}
+canvas.onkeydown = (e) => {
+  if (stroke) return
+  const step = e.shiftKey ? 10 : 1
+  switch (e.key) {
+    case 'ArrowLeft':
+      x = Math.max(0, x - step)
+      break
+    case 'ArrowRight':
+      x = Math.min(w - 1, x + step)
+      break
+    case 'ArrowUp':
+      y = Math.max(0, y - step)
+      break
+    case 'ArrowDown':
+      y = Math.min(h - 1, y + step)
+      break
+    case ' ':
+      if (!e.repeat) begin(true)
+      break
+    case 'Escape':
+      selection(null)
+      break
+    default:
+      return
+  }
+  e.preventDefault()
+  inspect()
+}
+$('map').onchange = () => {
+  stop()
+  $('view').value = 'overlay'
+  render()
+}
+$('tool').onchange = () => {
+  anchor = null
+  inspect()
+}
+$('all').onclick = () => selection(null)
+$('fill').onclick = () => {
+  if (!selected) return
+  record(key())
+  const v = clamp($('value').value, 255)
+  for (let i = 0; i < w * h; i++) if (selected[i]) apply(i, v)
+  changed()
+}
+for (const id of ['slider', 'value'])
+  $(id).oninput = () => {
+    $(id === 'slider' ? 'value' : 'slider').value = clamp($(id).value, 255)
+  }
+$('regen').onclick = () =>
+  run(async () => {
+    const k = key(),
+      auto = decode((await (await request('suggest', payload())).json())[k])
+    record(k)
+    let count = 0
+    for (let i = 0; i < w * h; i++)
+      if ((!selected || selected[i]) && !edits[k][i]) {
+        if (maps[k][i] !== auto[i]) count++
+        maps[k][i] = auto[i]
+      }
+    $('view').value = 'overlay'
+    changed()
+    message('Regenerated ' + k + ' · ' + count + ' pixels changed · corrections preserved.')
+  })
+$('import').onclick = () => $('mask').click()
+$('mask').onchange = () =>
+  run(async () => {
+    const file = $('mask').files[0]
+    $('mask').value = ''
+    if (!file) return
+    const { size, data } = await (await request('mask', file)).json()
+    if (size[0] !== w || size[1] !== h) throw Error('Mask must be ' + w + ' × ' + h + '.')
+    const plane = decode(data)
+    record(key())
+    let skipped = 0
+    for (let i = 0; i < w * h; i++) {
+      if (selected && !selected[i]) continue
+      if (edits[key()][i]) skipped++
+      else apply(i, plane[i])
+    }
+    $('view').value = 'overlay'
+    changed()
+    message(
+      'Imported as corrections · ' + skipped + ' previous corrections kept. Release them to replace.',
+    )
+  })
+
+function stop() {
+  clearInterval(timer)
+  timer = null
+  $('play').textContent = 'Play'
+}
+async function compile(save = false) {
+  message('Compiling ' + state.weather + '…')
+  const pack = await (await request('build', payload())).blob()
+  const raw = await new Response(
+    pack.stream().pipeThrough(new DecompressionStream('gzip')),
+  ).arrayBuffer()
+  const wasm = await (await fetch('life.wasm')).arrayBuffer()
+  program = await openProgram(wasm, new Uint8Array(raw))
+  $('play').disabled = false
+  $('view').value = 'preview'
+  render()
+  message(
+    state.weather +
+      ' · ' +
+      pack.size.toLocaleString() +
+      ' bytes packed · ' +
+      raw.byteLength.toLocaleString() +
+      ' decoded · ' +
+      new Uint32Array(raw)[5] +
+      ' ink layers',
+  )
+  if (save) download(pack, 'demo.qfp.gz')
+}
+$('compile').onclick = () => run(() => compile())
+$('export').onclick = () => run(() => compile(true))
+$('view').onchange = () => {
+  stop()
+  if ($('view').value === 'preview' && !program) {
+    $('view').value = 'base'
+    render()
+    return run(() => compile())
+  }
+  render()
+}
+function seek(t) {
+  $('tick').value = clamp(t, 4294967295)
+  $('scrub').value = $('tick').value
+  if (program) $('view').value = 'preview'
+  render()
+}
+$('play').onclick = () => {
+  if (timer) return stop()
+  $('play').textContent = 'Pause'
+  const start = performance.now(),
+    t = Number($('tick').value)
+  timer = setInterval(() => seek(t + Math.floor(((performance.now() - start) * 12) / 1000)), 1000 / 12)
+}
+$('tick').onchange = () => {
+  stop()
+  seek($('tick').value)
+}
+$('scrub').oninput = () => {
+  stop()
+  seek($('scrub').value)
+}
+$('save').onclick = () =>
+  run(async () => {
+    const blob = await (await request('archive', payload())).blob()
+    download(blob, 'painting.zip')
+    dirty = false
+    message('Project download started · ' + blob.size.toLocaleString() + ' bytes.')
+  })
+$('open').onclick = () => $('file').click()
+$('file').onchange = () =>
+  run(async () => {
+    const file = $('file').files[0]
+    $('file').value = ''
+    if (!file || (dirty && !confirm('Discard unsaved changes and open another painting?'))) return
+    load(await (await request(/\.zip$/i.test(file.name) ? 'open' : 'png', file)).json())
+  })
+window.onbeforeunload = (e) => {
+  if (dirty) {
+    e.preventDefault()
+    e.returnValue = true
+  }
+}
+run(async () => load(await (await request('initial')).json()))
