@@ -2,6 +2,8 @@ import {prepare,renderValidated} from '../render.mjs'
 import {decodeCoverage} from '../masks.mjs'
 import {contacts,convert,encode,frames,linked,project,track} from './model.mjs'
 import {readArtwork,revise} from './revision.mjs'
+import {reviewPins} from './pin-dialog.mjs'
+import {readPins} from './pin-review.mjs'
 import {dusk} from './dusk.mjs'
 
 const $=id=>document.getElementById(id)
@@ -78,8 +80,37 @@ const click=(id,fn)=>$(id).onclick=()=>attempt(fn)
 click('undo',()=>travel(past,future))
 click('redo',()=>travel(future,past))
 click('open',()=>$('file').click())
+click('predictions',()=>$('report').click())
 click('revise',()=>$('revision').click())
 let request=0, incoming, candidate
+$('report').onchange=async e=>{
+  const file=e.target.files[0],ticket=++request,base=state
+  e.target.value=''
+  if(!file)return
+  stop()
+  $('error').textContent=''
+  try{
+    if(file.size>1024*1024)throw Error('Prediction report exceeds 1 MiB')
+    const report=await readPins(base.doc,JSON.parse(await file.text()))
+    if(ticket!==request)return
+    function unchanged(){
+      if(base!==state||drag)throw Error('The active painting changed. Select the report again.')
+    }
+    unchanged()
+    stop()
+    reviewPins(base.doc,report,(doc,pose)=>{
+      unchanged()
+      const s={doc}
+      select(s,doc.scene.layers.find(l=>l.id===report.layer))
+      s.joint=report.joint
+      s.part=layer(s).parts.find(p=>p.joint===s.joint)?.id??s.part
+      s.i=pose-1
+      check(s)
+      $('points').value=''
+      commit(s)
+    })
+  }catch(error){if(ticket===request)$('error').textContent=error.message}
+}
 function review(){
   candidate=null
   $('accept').disabled=true
@@ -435,7 +466,7 @@ svg.onpointerup=e=>{
 svg.onpointercancel=()=>{drag=null;draw()}
 window.onresize=()=>paint(state)
 window.onkeydown=e=>{
-  if($('review').open||drag||e.target.matches('input,textarea,select')||!layer(state).joints)return
+  if($('review').open||$('pinsDialog').open||drag||e.target.matches('input,textarea,select')||!layer(state).joints)return
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){
     e.preventDefault();$(e.shiftKey?'redo':'undo').click();return
   }

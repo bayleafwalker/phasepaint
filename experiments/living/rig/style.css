@@ -37,3 +37,13 @@ svg{position:absolute;height:100%;top:0;cursor:crosshair;touch-action:none}
 #review label{display:block;margin:10px 0}
 #review h2{margin:0;font: bold 22px Georgia,serif}
 #changes{white-space:pre-line;overflow-wrap:anywhere;max-height:35vh;overflow:auto;background:white;padding:12px;border-left:3px solid var(--teal)}
+#pinsDialog{width:min(840px,96vw);background:#f6f3eb;color:#19202a;border:1px solid var(--line);border-radius:8px;padding:20px}
+#pinsDialog::backdrop{background:#19202a99}
+#pinsDialog h2{margin:0;font: bold 22px Georgia,serif}
+#pinsDialog label{font-size:14px;max-width:100%}
+#pinsDialog select{max-width:100%}
+#pinsDialog .pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#pinsDialog figure{margin:0;min-width:0}
+#pinsDialog figcaption{font-size:13px;font-weight:bold;margin:4px 0}
+#pinsDialog img{display:block;width:100%;image-rendering:pixelated;background:#19202a;object-fit:contain;max-height:42vh}
+#pinStatus{overflow-wrap:anywhere}

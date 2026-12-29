@@ -22,6 +22,26 @@ scene or track to a server. File imports and downloads use JSON.
    source renderer or compiler. Reopen either with **Open file**. An exported
    scene has independent baked layers. Keep the project for later changes.
 
+## Review proposed repairs
+
+Use **Review pins** to load `review.json` from the [local predictor](../../predict/). Open the exact original rig or its corresponding `repaired.rig.json` first. The review binds both project revisions including masks, links and turns. Save an existing project before predicting, keep that version and rerun the predictor after any further edit. Previous unbound reports must be regenerated. Web Crypto requires localhost or HTTPS.
+
+1. With the original Evening Bell open, use the commands below to generate the report. Choose **Review pins** and load the printed file. The report opens on pose five. Compare the loose lantern in **Current** with its corrected reflection and lantern in **Proposed**. **Close view** centres both crops on the original pin.
+2. Select another method to compare its proposed point. The chosen method is the suggestion used for the predictor's saved rig. All methods agree on this loose socket, but a swinging branch can have several plausible paths. **Next pin** follows decreasing disagreement, then wraps. The spread is the largest pairwise distance between proposals in canvas pixels. It does not estimate certainty.
+3. **Keep pin** stages just that pose. **Remove choice** clears its selection. Outside-canvas proposals stay unavailable. Apply the staged choices together to jump to a corrected pose and refresh every linked layer. **Undo** reverses the batch. **Cancel** or Escape leaves the project unchanged. Save the new project separately.
+
+From the repository root with Node 24, Python and CPU PyTorch:
+
+```sh
+export PY=python3
+work=$(mktemp -d)
+node experiments/predict/repair.mjs --dusk willow lamp --slip "$work/bell"
+printf '%s\n' "$work/bell/review.json"
+node experiments/living/rig/check-pins.cjs "$work/bell/review.json"
+```
+
+The last command checks a real predictor report and additional deliberately damaged, stale and out-of-bounds inputs in Chromium. It exercises mobile layout, staging two corrections, linked reflections, undo, redo and cancellation. The report checksum detects changed data. It does not authenticate authors. Only load trusted files.
+
 ## Bring in new art without losing the rig
 
 1. Keep the rig project open. Use **Update artwork** with a revised plain scene, checked scene bundle or collection containing the same scene ID. The incoming scene supplies the plate, layer order, colours, masks, events and clocks. Keep a project file for every version that needs editable links.

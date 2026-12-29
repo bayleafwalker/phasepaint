@@ -4,6 +4,7 @@ import {readFileSync,writeFileSync,mkdirSync,openSync,closeSync,statSync} from '
 import {fileURLToPath} from 'node:url'
 import {join} from 'node:path'
 import {deepStrictEqual} from 'node:assert'
+import {bindPins} from '../living/rig/pin-review.mjs'
 import {dusk} from '../living/rig/dusk.mjs'
 import {frames,project,track,rotate} from '../living/rig/model.mjs'
 import {prepare,renderValidated} from '../living/render.mjs'
@@ -16,6 +17,7 @@ function read(path){
 }
 const demo=input==='--dusk'
 const doc=demo?dusk():project(read(input))
+const original=structuredClone(doc)
 const layer=doc.scene.layers.find(l=>l.id===layerId)
 const joint=layer?.joints?.find(j=>j.id===jointId)
 if(!joint||doc.links.some(l=>l.target===layerId))
@@ -107,5 +109,5 @@ if(process.env.PLAYER){
   }
   report.nativeMatches=n+1
 }
-save('review.json',report)
+save('review.json',await bindPins(original,doc,layerId,jointId,report))
 console.log(JSON.stringify(report))

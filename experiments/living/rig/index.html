@@ -8,6 +8,7 @@
   <h1>Phasepaint <em>Joints</em></h1>
   <button id="open">Open file</button><input id="file" type="file" hidden accept=".json,.living">
   <button id="revise">Update artwork</button><input id="revision" type="file" hidden accept=".json,.living">
+  <button id="predictions">Review pins</button><input id="report" type="file" hidden accept=".json">
   <button id="save">Save project</button><button id="export" class="primary">Export scene</button>
 </header>
 <dialog id="review" aria-labelledby="reviewTitle">
@@ -77,5 +78,21 @@
   </div>
 </aside>
 </main>
+<dialog id="pinsDialog" aria-labelledby="pinsTitle">
+  <h2 id="pinsTitle">Review hidden pins</h2>
+  <p id="pinsSource"></p>
+  <div class="row"><label>By disagreement <select id="suspect"></select></label>
+    <button id="nextSuspect">Next pin</button></div>
+  <div class="pair">
+    <figure><figcaption>Current</figcaption><img id="currentArt" alt="Current pose"></figure>
+    <figure><figcaption>Proposed</figcaption><img id="proposedArt" alt="Proposed pose"></figure>
+  </div>
+  <div class="row"><label>Proposal <select id="proposal"></select></label>
+    <label><input id="pinCrop" type="checkbox"> Close view</label></div>
+  <p id="pinStatus" role="status"></p>
+  <div class="row"><button id="stagePin">Keep pin</button><button id="dropPin">Remove choice</button></div>
+  <div class="row"><button id="applyPins" class="primary">Apply choices</button>
+    <button id="cancelPins">Cancel</button></div>
+</dialog>
 <script type="module" src="editor.mjs"></script>
 </html>
