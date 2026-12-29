@@ -16,7 +16,8 @@ Package {
 PKG
 {
  echo 'namespace phasepaint'
- sed -n '/^priv const WIDTH:/,/^priv fn load(/{ /^priv fn load(/!p; }' ../blood-native/src/phasepaint.blood
+ cat ../blood-native/life/kernel.blood
+ cat ../blood-native/life/indexed.blood
  cat exports.blood
 } >"$work/src/phasepaint.blood"
 (cd "$work"; blood build phasepaint --target wasm32 --release --emit cdylib --opt z -o runtime.wasm)

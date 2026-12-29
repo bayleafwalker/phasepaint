@@ -1,0 +1,14 @@
+/paintings/views/
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+/paintings/views/cycle-*
+  Cache-Control: public, max-age=31536000, immutable
+/paintings/views/pack-*
+  Cache-Control: public, max-age=31536000, immutable
+/paintings/views/night-*
+  Cache-Control: public, max-age=31536000, immutable
+/paintings/views/light-*
+  Cache-Control: public, max-age=31536000, immutable
+/paintings/views/player-*
+  Cache-Control: public, max-age=31536000, immutable
+/paintings/views/style-*
+  Cache-Control: public, max-age=31536000, immutable

@@ -1,0 +1,46 @@
+#ifndef PHASEPAINT_H
+#define PHASEPAINT_H
+#include <stddef.h>
+#include <stdint.h>
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define PP_ABI_VERSION 1u
+typedef struct pp_scene pp_scene;
+typedef struct pp_renderer pp_renderer;
+typedef enum { PP_OK, PP_INVALID, PP_UNSUPPORTED, PP_LIMIT, PP_NOMEM, PP_INTERNAL } pp_result;
+typedef struct { size_t max_bytes; uint32_t max_pixels; } pp_limits;
+typedef struct { uint32_t width, height, hz, clocks, layers, events; } pp_scene_info;
+typedef struct { uint64_t x, y, width, height; } pp_rect64;
+typedef struct { uint32_t numerator, denominator; } pp_phase;
+typedef struct {
+    uint64_t sample;
+    pp_rect64 world;
+    uint32_t output_width, output_height;
+    const pp_phase *phases;
+    uint32_t phase_count;
+} pp_request;
+typedef struct { uint8_t *rgba; size_t capacity, stride; } pp_target;
+
+uint32_t pp_abi_version(void);
+/* Input is uncompressed LFB1 or LFD1. NULL limits select the profile maxima.
+   The immutable scene owns a copy. Close after destroying all renderers. */
+pp_result pp_open(const uint8_t *, size_t, const pp_limits *, pp_scene **);
+pp_result pp_describe(const pp_scene *, pp_scene_info *);
+pp_result pp_event_name(const pp_scene *, uint32_t index, char name[49]);
+pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
+/* Per-renderer calls must be serialized. A nonempty phase array replaces
+   all clocks with canonical fractions. Surface and event bits are caller-owned. */
+pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits);
+/* Earliest possible pose or event edge, in samples from now. Zero means
+   held through UINT64_MAX, or awaiting the next external phase update. */
+pp_result pp_next_change(const pp_scene *, const pp_request *, uint64_t *delta);
+/* Skip event boundaries when the host only needs the selected picture. */
+pp_result pp_next_visual_change(const pp_scene *, const pp_request *, uint64_t *delta);
+void pp_destroy_renderer(pp_renderer *);
+void pp_close(pp_scene *);
+#ifdef __cplusplus
+}
+#endif
+#endif

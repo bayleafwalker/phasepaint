@@ -1,0 +1,145 @@
+import {chromium} from 'playwright'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {spawnSync} from 'node:child_process'
+import assert from 'node:assert/strict'
+import {build} from './build.mjs'
+
+const root=mkdtempSync(join(tmpdir(),'phasepaint-sdk-'))
+await build(root)
+const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']})
+try{
+  const page=await browser.newPage({reducedMotion:'reduce'})
+  const errors=[]
+  page.on('pageerror',e=>errors.push(String(e)))
+  const origin='https://embed.test/'
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    if(url.origin+'/'!==origin)return route.abort()
+    const file=url.pathname.slice(1)||'index.html'
+    return route.fulfill({path:join(root,file)})
+  })
+  await page.goto(origin)
+  await page.waitForSelector('phase-paint canvas',{timeout:5000})
+  assert.equal(await page.textContent('button'),'Play')
+  const baseCanvas=page.locator('phase-paint canvas')
+  const base=await baseCanvas.screenshot()
+  await page.route('**/north-mole.pp',r=>r.abort(),{times:1})
+  await page.getByText('Load detail').click()
+  await page.getByText('Retry detail').waitFor({timeout:3000})
+  assert(base.equals(await baseCanvas.screenshot()))
+  await page.getByText('Play',{exact:true}).click()
+  await page.waitForTimeout(300)
+  await page.getByText('Pause',{exact:true}).click()
+  assert(!base.equals(await baseCanvas.screenshot()))
+  await page.getByText('Retry detail').click()
+  await page.getByText('Retry detail').waitFor({state:'detached',timeout:3000})
+  console.log('Missing optional edition kept moving. Retry succeeded.')
+  const requests=[
+    ['mail',1920,12460,16600,3440,1440,344,144],
+    ['mail',1920,12460,16600,3440,1440,430,180],
+    ['mail',5131,21219,19300,2481,1251,333,141],
+    ['field',73,3439656,1439856,344,144,344,144]
+  ]
+  await page.evaluate(async()=>{
+    const {load}=await import('./host.mjs')
+    window.views={}
+    for(const id of ['north-mole','mail','field','light']){
+      const scene=await load(id+'.pp')
+      const canvas=document.createElement('canvas')
+      const renderer=await scene.createRenderer({canvas})
+      views[id]={scene,canvas,renderer}
+    }
+    const l=views.light
+    l.renderer.draw({sample:43200n})
+    window.renderView=([id,t,x,y,width,height,w,h])=>{
+      const {renderer,canvas}=views[id]
+      canvas.width=w;canvas.height=h
+      renderer.draw({sample:BigInt(t),viewport:{x,y,width,height}})
+      const gl=canvas.getContext('webgl2')
+      const bytes=new Uint8Array(w*h*4)
+      gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
+      if(gl.getError()!==0)throw Error('GL readback')
+      let result=''
+      for(let j=h-1;j>=0;j--)result+=String.fromCharCode(...bytes.subarray(j*w*4,(j+1)*w*4))
+      return btoa(result)
+    }
+  })
+  await page.evaluate(async()=>{
+    const element=document.querySelector('phase-paint')
+    element.setAttribute('src','mail.pp')
+    const turns=()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    for(let i=0;i<100&&!element.querySelector('canvas');i++)await turns()
+    await turns()
+    const canvas=element.querySelector('canvas')
+    if(!canvas)throw Error(element.textContent)
+    const gl=canvas.getContext('webgl2')
+    const extension=gl.getExtension('WEBGL_lose_context')
+    if(!extension)throw Error('Missing context test extension')
+    window.recover=async()=>{
+      const once=name=>new Promise(resolve=>canvas.addEventListener(name,resolve,{once:true}))
+      const lost=once('webglcontextlost')
+      extension.loseContext()
+      await lost
+      await turns()
+      const restored=once('webglcontextrestored')
+      extension.restoreContext()
+      await restored
+      for(let i=0;i<100&&element.querySelector('button')?.disabled;i++)await turns()
+      await turns()
+      if(gl.isContextLost()||!element.querySelector('button:enabled'))throw Error('Restore failed')
+      element.removeAttribute('src')
+      if(element.childElementCount)throw Error('Stale controls')
+    }
+    const {load}=await import('./host.mjs')
+    const scene=await load('light.pp')
+    const cpu=document.createElement('canvas')
+    cpu.width=1720;cpu.height=720
+    const context=cpu.getContext('2d')
+    const renderer=await scene.createRenderer({canvas:cpu})
+    renderer.draw({sample:0n})
+    renderer.draw({sample:1n})
+    if(!context.getImageData(0,0,1,1).data[3])throw Error('Missing CPU frame')
+  })
+  const requestsAfterLoad=[]
+  page.on('request',req=>requestsAfterLoad.push(req.url()))
+  await page.context().setOffline(true)
+  await page.evaluate(()=>recover())
+  assert.deepEqual(requestsAfterLoad,[])
+  console.log('Offline context restoration, source removal and indexed CPU playback passed')
+  for(const sample of ['288','0','18446744073709551615','1000000000','288']){
+    const b=await page.evaluate(t=>{
+      const {renderer,canvas}=views['north-mole']
+      canvas.width=96;canvas.height=48
+      const req={sample:BigInt(t)}
+      renderer.draw(req)
+      return [btoa(String.fromCharCode(...canvas.getContext('2d').getImageData(0,0,96,48).data)),renderer.events(req)]
+    },sample)
+    const n=spawnSync('sdk/native/out/mole',['sdk/native/out/north-mole.lfb',sample])
+    assert.equal(n.status,0,n.stderr?.toString())
+    assert.deepEqual(Buffer.from(b[0],'base64'),n.stdout)
+    assert.equal(b[1].join('\n'),n.stderr.toString().trim())
+  }
+  console.log('North Mole RGBA + events match in five fresh processes')
+  for(const request of requests){
+    const [id,...args]=request
+    const n=spawnSync('sdk/spatial/night-mail',[...(id==='field'?['--field']:[]),...args.map(String)])
+    assert.equal(n.status,0,n.stderr?.toString())
+    const b=Buffer.from(await page.evaluate(r=>renderView(r),request),'base64')
+    assert.equal(n.stdout.length,b.length)
+    let sum=0,max=0,big=0
+    for(let i=0;i<b.length;i++){
+      const d=Math.abs(b[i]-n.stdout[i])
+      if(i%4===3){assert.equal(b[i],255);assert.equal(d,0);continue}
+      sum+=d;max=Math.max(max,d);big+=d>8
+    }
+    const mae=sum/(b.length*.75)
+    console.log(request.join(' '),{mae,max,big})
+    assert(max<=1&&mae<0.1)
+  }
+  assert.deepEqual(errors,[])
+}finally{
+  await browser.close()
+  rmSync(root,{recursive:true})
+}

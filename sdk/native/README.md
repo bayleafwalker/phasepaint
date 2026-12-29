@@ -1,0 +1,32 @@
+# Headless Lifeblood library
+
+Linux x86-64, little endian. Build from the repository root with Blood 0.0.25, Clang and GNU binutils on PATH. The checks also need gzip, Python 3 and Node 24.
+
+```sh
+sdk/native/check.sh
+sdk/native/out/mole sdk/native/out/north-mole.lfb 288 > /tmp/north-mole.rgba
+```
+
+The example writes 96 × 48 top-down RGBA8 to stdout and prints `passing-light` to stderr. [mole.c](mole.c) is a regular C11 application. Its only Phasepaint include is [phasepaint.h](phasepaint.h). To build just the library and example run `sdk/native/build.sh`. Keep the header, two libraries and pkg-config file in `out/` together for a relocatable development package.
+
+```sh
+export PKG_CONFIG_PATH="$PWD/sdk/native/out"
+cc sdk/native/mole.c $(pkg-config --cflags --libs phasepaint) -Wl,-rpath,"$PKG_CONFIG_PATH" -o /tmp/read-scene
+cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -o /tmp/read-scene-static
+```
+
+The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
+
+## Ownership and limits
+
+- Supply a decoded LFB1 or LFD1 byte slice. The host owns decompression and file I/O. Use a bounded decompressor for untrusted input. The example uses local fixtures. The library copies at most 32 MiB at open, expands LFD1 in place and applies the Blood index checks. Pass NULL limits for profile maxima or set both fields to tighter ceilings for input bytes and source pixels.
+- The scene is immutable. It can supply many independent renderers. All renderers share the scene’s 512-byte layer bounds index. Each retains one RGBA working surface at the painting's native size, up to 1,720 × 720, and a private pose index. Serialize access to each renderer. Destroy all renderers before closing their scene.
+- At each draw supply an unsigned 64-bit sample or one canonical numerator and denominator per clock in file order. A nonempty array overrides the sample. Supply a positive integer world rectangle inside the source and an output up to 3,440 × 1,440. For destination column i, evaluate `x + floor((2*i+1)*world.width/(2*output_width))`. The same rule applies vertically.
+- Destination bytes, request, phases and optional event mask must be valid, nonoverlapping host storage. Stride and capacity count bytes. The library checks the last row, writes opaque RGBA8 and leaves padding untouched. The caller retains the result across future draws. Events occupy bits in declaration order. `pp_event_name` writes to a caller-supplied 49-byte buffer.
+- `pp_next_change` returns the number of samples to a possible pose or event edge. The query filters moving layers by their bounds, then checks sorted runs from every pose when the crop cuts a layer. An event always counts even if its subject is offscreen. Use `pp_next_visual_change` to skip event-only wakeups. Both queries consider the full source rectangle. Occlusion, resampling and two equal poses can leave the output unchanged across a threshold. A zero result means there is no later deadline through the last representable sample or the host supplied phases. Recompute the deadline after every camera move, seek or external input change.
+
+## Checks
+
+The static test exercises 16 simultaneous renderer objects, sample and phase equivalence, bounds, cropped scaling, row padding and the proposed sleep intervals against 1,440 consecutive North Mole frames. An additional 6 × 5 North Mole crop at (58, 26) falls inside an animated layer’s bounding box and misses all of its spans. Across all 2,880 samples of the joint cycle the visual deadline stays zero and every pixel stays fixed. The event-aware deadline still finds every entry and exit of `passing-light`. Shifting the crop left by one pixel gives a 120-sample visual deadline at sample zero.
+
+The dynamically linked example runs in 28 fresh processes across North Mole and Reed Light, LFB1 and LFD1, and seven samples through UINT64_MAX. Compare its outputs byte for byte with the Wasm decoder and compare event names. Run `INJECT_PIXEL=1 sdk/native/check.sh` to force a mismatch. Neither software path exercises GPU drawing or QFP.

@@ -1,10 +1,12 @@
 // Allocate once per scene, beyond the module's initial memory. Neither
 // cycle implementation allocates or calls the host. Grow before making views.
-async function kernel(preference) {
+async function kernel(preference,assets={blood:'blood.wasm',rust:'rust.wasm'}) {
   const names = preference==='js'?[]:preference==='rust'?['rust']:['blood','rust']
   for(const name of names) {
     try {
-      const response=await fetch(name==='blood'?'blood.wasm':'rust.wasm')
+      if(!assets[name])continue
+      const source=assets[name]
+      const response=typeof source==='string'?await fetch(source):new Response(source)
       if(!response.ok) throw Error(response.status)
       const module=await WebAssembly.compile(await response.arrayBuffer())
       const api=new WebAssembly.Instance(module).exports

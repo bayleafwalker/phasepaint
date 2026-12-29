@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasepaint · Three views</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="STYLE">
+<main>
+<nav aria-label="Paintings">
+<a href="?scene=mail">The Night Mail</a>
+<a href="?scene=field">Drifting Static</a>
+<a href="?scene=light">The Passing Light</a>
+</nav>
+<canvas tabindex="0" aria-describedby="hint"></canvas>
+<footer>
+<button id="play" disabled>Play</button>
+<button id="out" aria-label="Zoom out">−</button>
+<button id="fit">Fit</button>
+<button id="in" aria-label="Zoom in">+</button>
+<button id="detail">Detail</button>
+<output>Loading painting…</output>
+</footer>
+<p id="hint">Drag or use the arrow keys to explore. Use + and − to zoom. Space pauses motion.</p>
+<noscript>These paintings need JavaScript. </noscript>
+</main>
+<script src="PLAYER" defer></script>
+</html>

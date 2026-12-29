@@ -7,7 +7,7 @@ module.exports=async (page,isolated=false)=>{
     const file=url.pathname==='/experiments/giga/'?'experiments/giga/index.html':url.pathname.slice(1)
     if(url.origin!=='http://127.0.0.1:8080'||
        !['experiments/giga/index.html','experiments/giga/viewer.js','experiments/giga/plate.frag',
-         'wasm.js','blood.wasm','rust.wasm'].includes(file))return route.abort()
+         'web/runtime.js','web/night.js','wasm.js','blood.wasm','rust.wasm'].includes(file))return route.abort()
     const headers=isolated&&file==='experiments/giga/index.html'?{
       'Cross-Origin-Opener-Policy':'same-origin',
       'Cross-Origin-Embedder-Policy':'require-corp'

@@ -296,13 +296,18 @@ void main(){
   at-=ivec2(margin);
   at.y=resolution.y-1-at.y;
   // Floor centre samples on both sides of the viewport, including the apron.
-  ivec2 n=(2*at+1)*extent, d=2*resolution;
+  ivec2 d=2*resolution;
+  // Split quotient and remainder before multiplying at terapixel scale.
+  ivec2 n=(2*at+1)*(drift<0 ? extent%d : extent);
   ivec2 grid=originPixel+(n+min(sign(n),ivec2(0))*(d-1))/d;
-  if(drift>0){
+  if(drift<0)grid+=(2*at+1)*(extent/d);
+  if(drift!=0){
     // Sample one drifting window of a 1000 × 1000 tile noise field.
     // Keep contrast low and transport each sample instead of strobing.
     ivec2 origin=ivec2(250003+drift*391,757006-drift*83);
-    vec2 sampleAt=vec2(origin+at);
+    // Negative offsets address the full field in the static exhibit.
+    if(drift<0)origin=ivec2(-drift-1,0);
+    vec2 sampleAt=vec2(origin+(drift<0 ? grid : at));
     float v=.0;
     for(int i=0;i<32;i++){
       v+=hash(sampleAt+vec2(i*773,i*3511));

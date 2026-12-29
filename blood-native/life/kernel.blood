@@ -1,0 +1,12 @@
+// Lifeblood kernel. All operands except time fit u32. Reducing time
+// before multiplication keeps the product plus offset within u64.
+priv fn life_phase(time: u64, modulus: u64, step: u64, offset: u64) -> u64 {
+    ((time % modulus) * step + offset) % modulus
+}
+
+priv fn life_slot(phase: u64, modulus: u64, slots: u64) -> u64 {
+    phase * slots / modulus
+}
+priv const WIDTH: u64 = 1720
+priv const HEIGHT: u64 = 720
+priv const PERIOD: u64 = 384

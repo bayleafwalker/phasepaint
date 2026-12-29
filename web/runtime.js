@@ -1,7 +1,7 @@
 // Browser transport, a thin Wasm host, and optional indexed scanout.
 const WIDTH=1720,HEIGHT=720,N=WIDTH*HEIGHT,MAX=35*1024*1024
 function requirePack(ok){if(!ok)throw Error('Invalid or unsupported painting')}
-async function unpack(blob){
+async function inflatePack(blob){
   requirePack(blob.size<=MAX)
   const stream=blob.stream().pipeThrough(new DecompressionStream('gzip'))
   const chunks=[]
@@ -14,13 +14,19 @@ async function unpack(blob){
   const raw=new Uint8Array(bytes)
   let pos=0
   for(const part of chunks){raw.set(part,pos);pos+=part.length}
-  const view=new DataView(raw.buffer)
+  return raw
+}
+async function unpack(blob){return unpackBytes(await inflatePack(blob))}
+function unpackBytes(raw){
+  const bytes=raw.byteLength
+  let pos=0
+  const view=new DataView(raw.buffer,raw.byteOffset,bytes)
   pos=0
   function word(){requirePack(pos+4<=bytes);pos+=4;return view.getUint32(pos-4,true)}
   const magic=word()
   if(magic===0x31504651){
     requirePack(bytes%4===0&&bytes<=33554432)
-    return new Uint32Array(raw.buffer)
+    return new Uint32Array(raw.slice().buffer)
   }
   const count=word()
   requirePack(magic===0x32504651&&count>0&&count<=2048)
@@ -65,8 +71,11 @@ async function unpack(blob){
   return out.subarray(0,used)
 }
 
-async function painting(blob,canvas,gpu){
-  const [data,module]=await Promise.all([unpack(blob),fetch('runtime.wasm').then(r=>r.arrayBuffer())])
+async function painting(blob,canvas,gpu,wasm='runtime.wasm'){
+  const [data,module]=await Promise.all([unpack(blob),fetch(wasm).then(r=>r.arrayBuffer())])
+  return indexedDevice(data,canvas,gpu,module)
+}
+async function indexedDevice(data,canvas,gpu,module){
   const e=(await WebAssembly.instantiate(module)).instance.exports
   e.__wasm_call_ctors()
   function alloc(n,size=4){
@@ -86,40 +95,72 @@ async function painting(blob,canvas,gpu){
       const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false})
       if(gl){
         const pass=scanout(gl,words(base),words(keys),words(paths),words(lookup),4096*data[4])
-        return {name:'GPU · Blood + WebGL2',gl,draw(t){
+        return {name:'GPU · Blood + WebGL2',gl,draw(t,view){
           e.inks(...pack,...table,...lookup,BigInt(t))
-          pass()
+          pass(view)
         }}
       }
     }
   }
   const pixels=alloc(N),ctx=canvas.getContext('2d',{alpha:false})
   const image=new ImageData(new Uint8ClampedArray(e.memory.buffer,pixels[0],N*4),WIDTH)
-  let last=-2
+  let last=-2n
   return {name:'CPU · Blood Wasm',ctx,draw(t,composeOnly=false){
-    e.frame(...base,...pixels,...pack,...table,BigInt(t),last+1===t?1:0)
+    t=BigInt(t)
+    e.frame(...base,...pixels,...pack,...table,t,last+1n===t?1:0)
     if(!composeOnly)ctx.putImageData(image,0,0)
     last=t
   }}
 }
-function scanout(gl,base,keys,paths,lookup,offset){
+function viewportPass(gl,source){
   const program=gl.createProgram()
   function shader(type,src){
     const s=gl.createShader(type)
     gl.shaderSource(s,'#version 300 es\n'+src)
     gl.compileShader(s)
-    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){
+      const message=gl.getShaderInfoLog(s)
+      gl.deleteShader(s)
+      throw Error(message)
+    }
     gl.attachShader(program,s)
     gl.deleteShader(s)
   }
-  shader(gl.VERTEX_SHADER,'void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(2.*v-1.,0.,1.);}')
-  shader(gl.FRAGMENT_SHADER,`precision highp float;
+  try{
+    shader(gl.VERTEX_SHADER,'void main(){vec2 v=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(2.0*v-1.0,0.,1.);}')
+    shader(gl.FRAGMENT_SHADER,source)
+    gl.linkProgram(program)
+    if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+  }catch(error){
+    gl.deleteProgram(program)
+    throw error
+  }
+  gl.useProgram(program)
+  gl.disable(gl.DITHER)
+
+  const location=name=>gl.getUniformLocation(program,name)
+  const origin=location('originPixel'),extent=location('extent'),size=location('resolution'),margin=location('margin')
+  function view(x,y,width,height,w,h,pad=0){
+    gl.viewport(0,0,w+2*pad,h+2*pad)
+    gl.uniform1i(margin,pad)
+    gl.uniform2i(size,w,h)
+    gl.uniform2i(origin,x,y)
+    gl.uniform2i(extent,width,height)
+  }
+  return {location,view,submit(){gl.drawArrays(gl.TRIANGLES,0,3)}}
+}
+
+function scanout(gl,base,keys,paths,lookup,offset){
+  const pass=viewportPass(gl,`precision highp float;
     precision highp int;
+    uniform ivec2 originPixel,extent,resolution;
     uniform highp usampler2D base,keys,paths,lookup;
     out vec4 pixel;
     uint getWord(uint i){return texelFetch(lookup,ivec2(i%1024u,i/1024u),0).r;}
     void main(){
-      ivec2 at=ivec2(int(gl_FragCoord.x),719-int(gl_FragCoord.y));
+      ivec2 at=ivec2(gl_FragCoord.xy);
+      at.y=resolution.y-1-at.y;
+      at=originPixel+((2*at+1)*extent)/(2*resolution);
       uint group=texelFetch(paths,at,0).r;
       if(group!=0u){
         int i=at.y*1720+at.x+int(getWord(${offset}u+group));
@@ -134,10 +175,6 @@ function scanout(gl,base,keys,paths,lookup,offset){
       }
       pixel=vec4(vec3(rgb)/255.,1.);
     }`)
-  gl.linkProgram(program)
-  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
-  gl.useProgram(program)
-  gl.disable(gl.DITHER)
   let unit=0
   for(const [name,plane] of Object.entries({base,keys,paths,lookup})){
     gl.activeTexture(gl.TEXTURE0+unit)
@@ -146,11 +183,15 @@ function scanout(gl,base,keys,paths,lookup,offset){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
     const width=plane===lookup?1024:WIDTH
     gl.texImage2D(gl.TEXTURE_2D,0,gl.R32UI,width,plane.length/width,0,gl.RED_INTEGER,gl.UNSIGNED_INT,plane)
-    gl.uniform1i(gl.getUniformLocation(program,name),unit++)
+    gl.uniform1i(pass.location(name),unit++)
   }
   requirePack(!gl.getError())
-  return ()=>{
+  return (view)=>{
+    const {x=0,y=0,width=WIDTH,height=HEIGHT}=view??{}
+    requirePack(Number.isInteger(x)&&Number.isInteger(y)&&Number.isInteger(width)&&Number.isInteger(height)&&
+      x>=0&&y>=0&&width>0&&height>0&&x+width<=WIDTH&&y+height<=HEIGHT)
+    pass.view(x,y,width,height,gl.drawingBufferWidth,gl.drawingBufferHeight)
     gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,1024,lookup.length/1024,gl.RED_INTEGER,gl.UNSIGNED_INT,lookup)
-    gl.drawArrays(gl.TRIANGLES,0,3)
+    pass.submit()
   }
 }

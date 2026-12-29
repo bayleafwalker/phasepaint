@@ -1,5 +1,9 @@
 # Phasepaint and Lifeblood · the year ahead
 
+Stage delivery around a complete moving base. The [ultrawide challenge](ULTRAWIDE.md) measures early exits, optional detail, energy and artistic preference alongside total bytes.
+
+Follow the [embedding milestones](LIVING-IMAGE.md#embedding-delivery) alongside the quarterly work. Start each feature with a saved request an unrelated host can reproduce. Carry the [lake house, inhabited town, Listening Room and editable harbour](LIVING-IMAGE.md#works-to-make) through authoring, distribution and independent reopening.
+
 Direction as of 29 December 2026 · [Feature roadmap](ROADMAP.md) · [Engineering direction](DIRECTION.md)
 
 **Give artists a painting they can keep directing after it is drawn.** Imagine stopping a wave against the quay, turning the light towards evening and moving the camera just far enough to see a reader behind a branch. A reflection follows the reader's lamp. Snow stays on the branch. The artist can change any one of these relationships and play the result on a desktop or in a browser.

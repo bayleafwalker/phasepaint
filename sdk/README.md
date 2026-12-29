@@ -1,0 +1,73 @@
+# Lifeblood embedding kit
+
+A local development build of the [Phasepaint living image programme](../LIVING-IMAGE.md). Build a small static site from the repository root with Node 24.
+
+```sh
+node sdk/build.mjs /tmp/paint
+python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/paint
+```
+
+[Open North Mole](http://127.0.0.1:8080/). Copy the generated directory to any static site and embed a painting with two tags.
+
+```html
+<script type="module" src="/paint/element.mjs"></script>
+<phase-paint src="/paint/base.pp" detail-src="/paint/north-mole.pp" autoplay></phase-paint>
+```
+
+Try `mail.pp`, `field.pp` or `light.pp` as a single `src` without `detail-src`. Add a `poster` image URL for loading and error fallback. Give the element a block layout and constrain the canvas width with site CSS. For the interactive panorama with camera controls use the [static gallery](../web/exhibit/).
+
+The element waits for visibility, honours reduced motion, provides a play button and releases its renderer on removal. Drifting Static starts paused. Loss of a graphics context suspends drawing. Restoration rebuilds the renderer from retained assets and resumes the local position. The host can listen for `error` and `detailerror`. After a page reload, offline use requires a local copy or a host-managed cache.
+
+North Mole starts with moving water. Load detail adds the lamp and signal motion. The example uses two complete, compatible layered editions. It checks dimensions, cadence and clock names, then draws at the current sample before releasing the prior renderer. The author is responsible for preserving the meaning of the clocks. The base is 2,083 bytes, the full edition 2,246. Fetching both costs more than loading just the full edition. This tests failure recovery. A shared section or delta would better serve large optional additions.
+
+## Application interface
+
+In the generated directory the host helper handles asset loading.
+
+```js
+import {load} from './host.mjs'
+const scene = await load('./mail.pp')
+const renderer = await scene.createRenderer({canvas})
+canvas.width = 344
+canvas.height = 144
+renderer.draw({sample: 1920n, viewport: {x: 12460, y: 16600, width: 3440, height: 1440}})
+```
+
+For worker or Node use, supply the media and trusted Wasm bytes directly. No DOM, system clock or network is required for layered playback.
+
+```js
+import {Phasepaint} from './core.mjs'
+const scene = await Phasepaint.open(bytes, {life: wasmBytes, limits: {maxPixels: 1024}})
+const renderer = await scene.createRenderer()
+const request = {sample: 288n, phases: {turn: [2, 5]}, outputWidth: 32, outputHeight: 32}
+const pixels = new Uint8Array(32 * 32 * 4)
+renderer.draw(request, pixels)
+console.log(renderer.events(request), renderer.nextChange(request))
+renderer.close()
+scene.close()
+```
+
+- Scene metadata is immutable. A scene can create independent renderers. Each GPU renderer requires a dedicated canvas. Release renderers before closing the scene. The host owns the canvas, scheduling and input smoothing.
+- A sample is an unsigned 64-bit integer at `scene.info.hz`. Use BigInt beyond the safe integer range. Named ratios override individual clocks. Unspecified clocks retain their sample-derived values. Layered requests can supply a palette in validated program order. Host inputs must be resubmitted after changes.
+- A viewport is an integer rectangle in the authored world. Sample output pixel centres with floor rounding. The default is the full rectangle. Output is bounded to 3,440 × 1,440 and any tighter caller limit. For a canvas the backing dimensions determine the output.
+- Layered RGBA8 results without a destination may be overwritten by the next draw. Supply caller-owned memory or copy before retaining. A borrowed buffer cannot be passed back as a destination. GPU results stay on the canvas.
+- JS `nextChange(request)` returns the earliest possible **absolute sample** or null. Pass false as the second argument for visible motion alone. C reports a relative delta with zero for no further deadline. Changing inputs, camera or edition invalidates a deadline. The layered renderer accounts for spans in every pose. Indexed and procedural profiles conservatively assume the next sample may differ.
+- [Media discovery](media/) uses bytes, including older files with identical extensions. The [LFB1 specification](media/LFB1.md) defines exact layer semantics. The [C SDK](native/) accepts decoded LFB1 and LFD1. The [GLES3 adapter](spatial/) is a separate native API. The browser supports indexed QFP, with native-size CPU fallback for sprite packs, and named WebGL2 extensions. The extension descriptor requires the matching trusted renderer and shader. It cannot supply code.
+
+## Evidence and limits
+
+In the staged build, North Mole's initial page, JS modules, Blood Wasm and base total 44,271 uncompressed file bytes. The core Wasm is 13,462 bytes. Concatenating the three core JS modules and using gzip -9 yielded 7,436 bytes. Including the element, host and WebGL module yielded 15,173 bytes of compressed JS. These are build sizes. Actual per-request transfer and device energy require the [ultrawide study](../ULTRAWIDE.md).
+
+North Mole's validated layer bounds are 259 spans and 14,615 source pixel writes per draw, including the clear. For the local River Hours LFD1 the bounds were 31,094 and 126,630. The same API rendered that 320 × 180 file and recovered the first frame after a seek. `limits.maxSpans` and `maxSourceWrites` constrain layered drawing after validation. The figures exclude indexing, output resampling, memory copies and ancillary work. Other profiles have no equivalent whole-draw estimate. This kit has no general guarantee for untrusted input or zero allocation.
+
+```sh
+node sdk/core.test.mjs
+node sdk/media/media.test.mjs
+node sdk/media/lfb1.test.mjs
+sdk/native/check.sh
+sdk/spatial/build.sh
+python3 sdk/spatial/check.py
+node sdk/conformance.mjs
+```
+
+The last check needs Playwright, Chromium and the two native builds. It interrupts an optional upgrade, retries, restores WebGL offline and compares browser frames against fresh processes. North Mole matched exactly for five requests including the largest sample and event names. On Chromium SwiftShader and Mesa llvmpipe the three train views and one field view had mean absolute RGB differences of 0.025–0.032 levels and a maximum of one level. These tolerances describe the selected fixtures and drivers. Native and browser hosts share source. Independent decoding, broader GPU qualification, mobile energy and a stable release remain open.

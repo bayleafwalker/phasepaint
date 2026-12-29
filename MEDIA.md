@@ -1,5 +1,9 @@
 # A living painting you can keep
 
+**[Put a living painting on a website as easily as a photograph.](ULTRAWIDE.md)** Use the two-minute ultrawide challenge to test publishing effort, progressive playback, artistic preference and client energy.
+
+[A living image worth keeping](LIVING-IMAGE.md) sets the artistic and preservation goals. The [local SDK](sdk/) records the implemented interface, ownership and current profile limits. The interface below describes the longer-term direction.
+
 [Engineering direction](DIRECTION.md) · [Roadmap](ROADMAP.md) · [Delivery sequence](NEXT.md) · [Evidence](EVOLUTION.md)
 
 An artist sends a harbour to a friend. The friend opens it offline, turns the light towards evening and follows a train into town. Years later another player can reconstruct the view from the same package and a handful of numbers.

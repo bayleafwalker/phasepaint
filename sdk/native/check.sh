@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+./build.sh
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+set -- 0 287 288 300 719 1000000000 18446744073709551615
+for name in north-mole reed-light; do
+  gzip -dc "../../experiments/living/lifeblood/programs/$name.qfp.gz" > "out/$name.lfb"
+  PYTHONPATH=../../blood-native/transport python3 -B -c '
+from pathlib import Path
+import sys
+from lfd import transform
+p = Path(sys.argv[1])
+p.with_suffix(".lfd").write_bytes(transform(p.read_bytes()))
+' "out/$name.lfb"
+  for ext in lfb lfd; do
+    for sample in "$@"; do
+      base=$work/$name.$ext.$sample
+      out/mole "out/$name.$ext" "$sample" > "$base.rgba" 2> "$base.events"
+    done
+  done
+done
+"${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check.c out/libphasepaint.a -pthread -o out/check
+out/check < out/north-mole.lfb
+out/check < out/north-mole.lfd
+node check.mjs "$work" "$@"

@@ -1,0 +1,66 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {open} from './core.mjs'
+import {packMedia} from './media/index.mjs'
+
+const file=name=>readFileSync(new URL('../experiments/living/lifeblood/'+name,import.meta.url))
+const life=file('life.wasm')
+const input=await packMedia(file('programs/north-mole.qfp.gz'),{clocks:['turn','swell']})
+test('independent instances, caller storage and exact event edges',async()=>{
+  const scene=await open(input,{life})
+  const rs=await Promise.all(Array.from({length:16},()=>scene.createRenderer()))
+  const target=new Uint8Array(18432)
+  const first=rs[0].draw({},target)
+  assert.equal(first,target)
+  const copy=target.slice()
+  const borrowed=rs[0].draw({sample:1n})
+  assert.throws(()=>rs[0].draw({sample:5n},borrowed),/caller-owned/)
+  for(const [i,r] of rs.entries()){
+    r.draw({sample:BigInt(i+1)*121n})
+    assert.deepEqual(r.events({phases:{turn:[2,5]}}),['passing-light'])
+    assert.deepEqual(r.events({phases:{turn:[5,12]}}),[])
+    assert.throws(()=>r.draw({phases:{imaginary:[1,1]}}))
+    assert.deepEqual(new Uint8Array(r.draw()),copy)
+  }
+  assert.deepEqual(target,copy)
+  scene.close()
+  await assert.rejects(scene.createRenderer())
+  for(const r of rs){r.close();assert.throws(()=>r.draw())}
+})
+test('conservative spatial and temporal wakeups',async()=>{
+  const scene=await open(input,{life}),r=await scene.createRenderer()
+  const sky={viewport:{x:0,y:0,width:16,height:6}}
+  assert.equal(r.nextChange(sky,false),null)
+  const pier={viewport:{x:58,y:26,width:6,height:5}}
+  assert.equal(r.nextChange(pier,false),null)
+  assert.equal(r.nextChange({viewport:{...pier.viewport,x:57}},false),120n)
+  assert(r.nextChange(sky)>0n)
+  assert.equal(r.nextChange({phases:{turn:[0,1],swell:[0,1]}}),null)
+  assert.equal(r.nextChange({sample:2n**64n-1n}),null)
+  for(const view of [sky,pier,{},{viewport:{x:29,y:30,width:12,height:8}}]){
+    let wake=0n,held
+    for(let sample=0n;sample<1440n;sample++){
+      const request={...view,sample}
+      const pixels=r.draw(request)
+      if(sample===wake){
+        held=pixels.slice()
+        wake=r.nextChange(request,false)
+      }else assert.deepEqual(pixels,held)
+    }
+  }
+})
+test('preflight work bounds and narrow target limits',async()=>{
+  const {cost}= (await open(input,{life})).info
+  console.log('North Mole',cost)
+  for(const key of ['maxSpans','maxSourceWrites']){
+    await assert.rejects(open(input,{life,limits:{[key]:cost[key]-1}}),/budget/)
+    await open(input,{life,limits:{[key]:cost[key]}})
+  }
+  const r=await (await open(input,{life,limits:{maxPixels:1024}})).createRenderer()
+  assert.throws(()=>r.draw())
+  const q={outputWidth:32,outputHeight:32}
+  assert.equal(r.draw(q).length,4096)
+  assert.throws(()=>r.draw(q,new Uint8Array(4095)))
+  assert.throws(()=>r.draw({...q,viewport:{x:1,y:0,width:96,height:48}}))
+})

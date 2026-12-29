@@ -1,5 +1,9 @@
 # Phasepaint and Lifeblood · feature roadmap
 
+**Put a living painting on a website as easily as a photograph.** Follow one harbour through the [two-minute ultrawide challenge](ULTRAWIDE.md).
+
+The [living image programme](LIVING-IMAGE.md) gives highest priority to bounded portable media and artist-directed spatial and temporal authoring. Apply [embedding and conformance](sdk/) across all twelve features. Preserve the controls, cost and meaning of each edit when the work leaves the studio.
+
 [Evolution record and new directions](EVOLUTION.md) · [The year ahead](NEXT.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
 
 These twelve features describe what we want people to be able to do. The examples give us something concrete to build and use. The best implementation may combine features, follow a different route or grow beyond the examples. The [delivery sequence](NEXT.md#delivery-sequence) can move with the work.

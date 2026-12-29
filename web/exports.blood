@@ -12,7 +12,8 @@ pub fn prepare(data: [u32], mut table: [u64], mut source: [u32]) -> u32 {
 
 @export("frame")
 pub fn frame(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], tick: u64, advance: u32) {
-    draw(mut source, mut pixels, data, mut table, tick, advance == 1)
+    let prior = if tick == 0 { PERIOD-1 } else { tick-1 }
+    indexed_frame(mut source, mut pixels, data, mut table, tick, advance == 1,prior)
 }
 
 @export("atlas")

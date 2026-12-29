@@ -1,5 +1,7 @@
 # A portable painting and its playback contract
 
+[Portable living images](LIVING-IMAGE.md) anchor the engineering choices. Keep Lifeblood callable independently of the artist tools and display hosts. Treat a second implementation written from the specification as stronger evidence than two bindings sharing the same interpreter.
+
 [Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md)
 
 **Aim for the best version of the feature we can deliver now.** Start from the experience an artist or viewer wants. Follow it through real use, fix friction and carry useful research into the working tools. Let the experience evolve as the work reveals better options. Keep progress visible in the painting and the product.
