@@ -97,8 +97,27 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
     clock:header[at+1]===64?null:header[at+1],poses:header[at+2]
   })))
+  const moving=layers.findIndex(layer=>layer.clock!==null)
+  const fixed=moving<0?layers.length:moving
+  const foundation=!ground&&fixed&&e.program_foundation?Object.freeze({
+    layers:fixed,skipBytes:4*(moving<0?words:addresses[fixed+1])
+  }):null
   const schedule=Object.freeze(Array.from({length:clocks},(_,i)=>
     Object.freeze(Array.from(header.subarray(8+i*3,11+i*3)))))
+  function vertexPlan(first=0){
+    if(!e.program_vertices||!Number.isInteger(first)||first<0||first>layers.length)
+      throw RangeError('Invalid vertex plan')
+    let count=0
+    const offsets=layers.map(({poses},i)=>{
+      if(i<first)return 0
+      const base=addresses[i+1]+3
+      const start=header[base],end=header[base+poses]
+      const bias=4*count-2*start
+      count+=(end-start)/2
+      return bias
+    })
+    return {offsets,bytes:count*4}
+  }
   function checkedInks(inks){
     if(inks===undefined)return
     if(!Array.isArray(inks)||inks.length!==palette.length)throw Error('Expected one opaque ink per palette entry')
@@ -196,6 +215,32 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
         trace.set(new BigUint64Array(e.memory.buffer,pixels,2*n),2*i)
       }
       return trace
+    },
+    foundation,
+    vertexPlan,
+    copyVertices(first=0){
+      const {bytes}=vertexPlan(first)
+      const result=new Uint32Array(bytes/4)
+      let cursor=0
+      retained=false
+      for(let i=first;i<layers.length;i++){
+        const at=addresses[i+1]+3,end=header[at+layers[i].poses]
+        for(let start=header[at];start<end;){
+          const n=Math.min((end-start)/2,scratchWords)
+          if(!e.program_vertices(base+4*start,n*2,pixels,n))throw Error('Vertex packing failed')
+          result.set(new Uint32Array(e.memory.buffer,pixels,n),cursor)
+          cursor+=n
+          start+=2*n
+        }
+      }
+      return result
+    },
+    copyFoundation(){
+      if(!foundation)return null
+      retained=false
+      const result=e.program_foundation(base,words,table,129,pixels,area)
+      if(result!==fixed+1)throw Error('Incorrect static layer count')
+      return new Uint8Array(e.memory.buffer,pixels,area).slice()
     },
     groundPatch(since){
       if(!ground||since===revision)return null

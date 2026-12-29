@@ -76,3 +76,63 @@ test('packed updates preserve clipped edges, scratch reuse and dense fallback',a
   assert.equal(words[86],0x12345678)
   assert(words.slice(87,150).every(x=>x===0))
 })
+
+test('indexed foundation keeps all 64 ink identities including overlapping and empty layers',async()=>{
+  const data=[0x3142464c,7,3,60,0,64,0,0xff000000]
+  for(let i=1;i<=64;i++){
+    const start=data.length+5
+    const runs=i===1?[0,7]:i===64?[3,6,3446,3447]:[]
+    data.push(0xff000000+i,64,1,start,start+runs.length,...runs)
+  }
+  const bytes=new Uint8Array(Uint32Array.from(data).buffer)
+  const p=await openProgram(life,bytes,undefined,{patches:true})
+  const original=p.patch(0).rgba.slice()
+  assert.deepEqual(p.foundation,{layers:64,skipBytes:bytes.length})
+  assert.equal(p.copyVertices(64).length,0)
+  const ids=p.copyFoundation()
+  assert.deepEqual([...ids.slice(0,7)],[1,1,1,64,64,64,1])
+  assert.equal(ids.at(-1),64)
+  assert.deepEqual(Uint32Array.from(ids,id=>p.palette[id]),new Uint32Array(original.buffer))
+  ids.fill(0)
+  assert.equal(p.copyFoundation()[0],1)
+  assert(p.patch(0).blocks.every(Boolean))
+  const grounded=await openProgram(life,bytes,new Uint8Array(84).fill(255))
+  assert.equal(grounded.copyFoundation(),null)
+  assert.throws(()=>p.vertexPlan(65))
+  assert.throws(()=>p.copyVertices(-1))
+})
+
+test('compact geometry preserves maximum pitch, last pixel and overlapping foreground order',async()=>{
+  const last=1720*720
+  const data=[0x3142464c,1720,720,60,1,3,0,0xff000000,2,1,0,
+    0xff000011,64,1,16,18,0,1720,
+    0xff110000,0,2,24,26,28,last-1720,last,last-1,last,
+    0xff001100,64,1,33,35,last-1,last]
+  const p=await openProgram(life,new Uint8Array(Uint32Array.from(data).buffer))
+  assert.equal(p.foundation.layers,1)
+  const vertices=p.copyVertices(1)
+  assert.equal(vertices.length,3)
+  assert.equal(vertices[0]>>>21,1720)
+  assert.equal((vertices[0]>>>11)&1023,719)
+  assert.equal(vertices[1]&2047,1719)
+  for(const sample of [0,1]){
+    const {commands}=p.spans(sample)
+    const {offsets,bytes}=p.vertexPlan(1)
+    assert.equal(bytes,12)
+    const frame=Uint32Array.from(p.copyFoundation(),id=>p.palette[id])
+    for(let i=1;i<3;i++){
+      const index=(commands[3*i]*2+offsets[i])/4
+      const bits=vertices[index]
+      const x=bits&2047,y=(bits>>>11)&1023
+      frame.fill(commands[3*i+2],y*1720+x,y*1720+x+(bits>>>21))
+    }
+    assert.deepEqual(frame,new Uint32Array(p.draw(sample).buffer))
+  }
+  const {instance:{exports:e}}=await WebAssembly.instantiate(life)
+  const at=e.memory.grow(1)*65536
+  const src=new Uint32Array(e.memory.buffer,at,2)
+  for(const [a,b] of [[0,0],[20,10],[1719,1721],[last,last+1]]){
+    src.set([a,b])
+    assert.equal(e.program_vertices(at,2,at+8,1),0)
+  }
+})

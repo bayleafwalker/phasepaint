@@ -5,12 +5,14 @@ precision highp int;
 layout(location=0) in vec2 corner;
 layout(location=1) in uvec2 run;
 uniform vec2 size;
+uniform bool compact;
 uniform bool base;
 void main(){
   vec2 p=corner;
   if(!base){
-    vec2 start=vec2(run.x%1720u,run.x/1720u);
-    p=(start+corner*vec2(run.y-run.x,1.))/size;
+    vec2 start=compact?vec2(run.x&2047u,(run.x>>11)&1023u):vec2(run.x%1720u,run.x/1720u);
+    uint length=compact?run.x>>21:run.y-run.x;
+    p=(start+corner*vec2(length,1.))/size;
   }
   gl_Position=vec4(p.x*2.-1.,1.-p.y*2.,0.,1.);
 }`
@@ -21,20 +23,35 @@ uniform highp sampler2D plate;
 uniform ivec2 top;
 uniform bool base;
 uniform uint ink;
+uniform bool indexed;
+uniform uint palette[65];
 out vec4 color;
 void main(){
-  if(base)color=texelFetch(plate,ivec2(int(gl_FragCoord.x)-top.x,top.y-1-int(gl_FragCoord.y)),0);
-  else color=vec4(uvec4(ink,ink>>8,ink>>16,ink>>24)&255u)/255.;
+  if(base){
+    vec4 pixel=texelFetch(plate,ivec2(int(gl_FragCoord.x)-top.x,top.y-1-int(gl_FragCoord.y)),0);
+    if(!indexed){color=pixel;return;}
+    uint c=palette[int(pixel.r*255.+0.5)];
+    color=vec4(uvec4(c,c>>8,c>>16,c>>24)&255u)/255.;
+  }else color=vec4(uvec4(ink,ink>>8,ink>>16,ink>>24)&255u)/255.;
 }`
 
-export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false}={}){
+export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false,indexedBase=false,compact=false}={}){
   if(!Number.isSafeInteger(limit)||limit<0||!tiles.length)throw RangeError('Invalid resident budget')
   const sources=tiles.map(t=>t.renderer.spanSource())
   const {width:w,height:h}=sources[0]
   const width=canvas.width,height=canvas.height
   if(width%w||height%h||width/w*height/h!==tiles.length||
     sources.some(s=>s.width!==w||s.height!==h))throw RangeError('Incorrect resident grid')
-  const bytes=sources.reduce((sum,s)=>sum+s.bytes+(s.ground?w*h*4:0),32)
+  // Reserve before allocating. A cache replaces the leading program
+  // bytes with one index per source pixel. Ground edits stay on RGBA.
+  const layouts=sources.map(source=>{
+    const fixed=indexedBase&&source.foundation
+    const skip=fixed?fixed.skipBytes:0
+    const vertices=compact?source.vertexPlan(fixed?fixed.layers:0):null
+    const bytes=(vertices?.bytes??source.bytes-skip)+(source.ground?w*h*4:fixed?w*h:0)
+    return {source,fixed,skip,vertices,bytes}
+  })
+  const bytes=layouts.reduce((sum,l)=>sum+l.bytes,32)
   if(bytes>limit)throw RangeError('Resident geometry exceeds GPU budget')
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,preserveDrawingBuffer:true,depth:false})
   if(!gl||gl.drawingBufferWidth!==width||gl.drawingBufferHeight!==height)
@@ -82,22 +99,30 @@ export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false}=
     gl.vertexAttribDivisor(1,1)
     gl.vertexAttribI4ui(1,0,0,0,0)
     gl.uniform2f(gl.getUniformLocation(program,'size'),w,h)
-    for(const source of sources){
-      const vbo=buffer(source.copyProgram())
+    gl.uniform1i(gl.getUniformLocation(program,'compact'),+compact)
+    for(const {source,fixed,skip,vertices} of layouts){
+      const vbo=buffer(compact?source.copyVertices(fixed?fixed.layers:0):source.copyProgram().subarray(skip))
       let plate=null
-      if(source.ground){
+      if(source.ground||fixed){
         plate=gl.createTexture()
         textures.push(plate)
         gl.bindTexture(gl.TEXTURE_2D,plate)
-        gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,w,h)
+        gl.texStorage2D(gl.TEXTURE_2D,1,fixed?gl.R8:gl.RGBA8,w,h)
+        if(fixed){
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+          gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,w,h,gl.RED,gl.UNSIGNED_BYTE,source.copyFoundation())
+          gl.pixelStorei(gl.UNPACK_ALIGNMENT,4)
+        }
         for(const k of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,k,gl.NEAREST)
       }
-      views.push({source,vbo,plate})
+      views.push({source,vbo,plate,skip,vertices,first:fixed?fixed.layers*3:0,
+        colors:fixed?new Uint32Array(fixed.layers+1):null})
     }
     if(gl.getError()!==0)throw Error('Resident allocation failed')
   }catch(e){close();throw e}
   const ink=gl.getUniformLocation(program,'ink'),base=gl.getUniformLocation(program,'base')
   const top=gl.getUniformLocation(program,'top')
+  const indexed=gl.getUniformLocation(program,'indexed'),palette=gl.getUniformLocation(program,'palette[0]')
   return {
     bytes,close,
     draw(request){
@@ -121,6 +146,12 @@ export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false}=
             groundBytes+=patch.data.length
             view.revision=patch.revision
           }
+          gl.uniform1i(indexed,+!!view.colors)
+          if(view.colors){
+            view.colors[0]=background
+            for(let j=0;j<view.first;j+=3)view.colors[1+j/3]=commands[j+2]
+            gl.uniform1uiv(palette,view.colors)
+          }
           gl.uniform1i(base,1)
           gl.uniform2i(top,x,height-y)
           gl.disableVertexAttribArray(1)
@@ -133,10 +164,11 @@ export function resident(canvas,tiles,{limit=192*1024*1024,avoidSoftware=false}=
         gl.uniform1i(base,0)
         gl.bindBuffer(gl.ARRAY_BUFFER,view.vbo)
         gl.enableVertexAttribArray(1)
-        for(let j=0;j<commands.length;j+=3){
+        for(let j=view.first;j<commands.length;j+=3){
           const count=commands[j+1]
           if(!count)continue
-          gl.vertexAttribIPointer(1,2,gl.UNSIGNED_INT,8,commands[j]*4)
+          if(compact)gl.vertexAttribIPointer(1,1,gl.UNSIGNED_INT,4,commands[j]*2+view.vertices.offsets[j/3])
+          else gl.vertexAttribIPointer(1,2,gl.UNSIGNED_INT,8,commands[j]*4-view.skip)
           gl.uniform1ui(ink,commands[j+2])
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,count)
           spans+=count

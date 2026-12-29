@@ -250,3 +250,64 @@ control on SwiftShader with six-frame blocks took 262 ms for rain and
 0.25 ms. Packed delivery in the same software control took 78 and 69 ms.
 Keep this path opt-in. Test static layer caching, integrated graphics,
 memory pressure and actual presentation and power on physical hosts.
+
+### Compact resident geometry
+
+Add `?gpu=resident` to the local player URL. The small moving edition
+still opens in Canvas. On the UHD upgrade the player loads the optional
+renderer and selects compact vertices and an indexed base. A missing
+module, unavailable WebGL2 or unrecognized renderer leaves Canvas active.
+A recognized software renderer also stays on Canvas. A lost context
+reveals a CPU draw at the current sample. Recovery rebuilds GPU resources
+from local data. Fullscreen follows the visible canvas.
+
+Blood packs each run into one unsigned word. Bits 0–10 hold x, 11–20 hold
+y and 21–31 hold length. All values fit the existing 1,720 × 720 profile.
+A layer-specific offset converts each selected run address to a byte
+address in the device buffer. These vertices stay local to the renderer.
+The existing media files are unchanged.
+
+For ungrounded programs, `indexedBase:true` replaces the leading sequence
+of clock-independent layers with an R8 texture. A zero selects the
+background. Entries 1 through 64 select the last opaque ink to cover that
+pixel. A palette change only needs new ink values. Baking ends at the
+first clocked layer, even if a later static object could cover it. The
+renderer keeps those foreground strokes in their original order.
+Editable ground images use the existing RGBA texture. `compact:true`
+packs the remaining spans. Either option may be used separately.
+
+One local run of Chromium 159 on the RTX 3090 used 96 draws per path,
+with a synchronous one-pixel read after each frame. Setup to first draw
+starts after the CPU program and ground are available. It includes a
+readback. The original layout initialized first and the second could
+benefit from shader caching. The setup times are single observations.
+Device MB count vertex buffers and ground textures, excluding framebuffers,
+host copies and driver memory.
+
+| Scene | Layout | Device MB | Setup to first draw ms | Mean draw ms |
+| --- | --- | ---: | ---: | ---: |
+| Rain | Original | 116.69 | 150.5 | 0.38 |
+| Rain | Compact | 74.70 | 105.1 | 0.41 |
+| Fire | Original | 72.75 | 118.3 | 0.59 |
+| Fire | Compact and indexed | 43.31 | 94.1 | 0.31 |
+
+The rain control reduced storage with little change in draw time. Its
+10,380,622 source runs all remain vertices. The fire has 330,132 static
+runs and 8,753,134 remaining vertices. A separate cache-only comparison
+increased storage to 78.40 MB while reducing mean draw time from 0.61
+to 0.34 ms. Packing recovers that space. The all-pose check compares each
+remaining run and every base identity. GPU pixel comparisons are sampled.
+
+~~~sh
+node sdk/tiles/check-vertices.mjs "$D"
+node sdk/tiles/check-scatter.mjs "$D" --hardware --compare-cache --sync-each
+node sdk/tiles/check-scatter.mjs "$D" --hardware --compare-cache --compact --sync-each
+bash sdk/tiles/stage-resident.sh "$MOVING_BASE" "$OUT"
+# Serve the two subdirectories separately on loopback.
+node sdk/tiles/check-resident.mjs "$COVERAGE" http://127.0.0.1:4885/ http://127.0.0.1:4886/
+~~~
+
+The progressive player check compares both sites with independent native
+processes across the UHD switch, fullscreen, offline seeks, loss, editing
+during loss, recovery and an unavailable module. Native and browser paths
+share Blood semantics. Independent decoder review remains open.

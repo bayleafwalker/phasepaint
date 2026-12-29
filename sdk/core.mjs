@@ -194,6 +194,10 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
           live()
           if(!layers||canvas)throw RangeError('Expected a headless layered renderer')
           return {width:info.width,height:info.height,bytes:index.cost.programBytes,ground:!!ground,
+            foundation:p.foundation,
+            vertexPlan(first){live();return p.vertexPlan(first)},
+            copyVertices(first){live();return p.copyVertices(first)},
+            copyFoundation(){live();return p.copyFoundation()},
             copyProgram(){live();return p.copyProgram()},
             groundPatch(since){live();return p.groundPatch(since)},
             select(r={}){

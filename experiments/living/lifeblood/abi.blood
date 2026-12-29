@@ -317,3 +317,49 @@ pub fn program_spans(data: [u32], mut table: [u64], time: u64, inputs: [u32], hi
     }
     1
 }
+
+// Bake only the contiguous, clock-independent foundation. Zero means
+// background, 1..64 identify the last opaque static ink at this pixel.
+// Keeping identities instead of RGBA allows subsequent palette replacement.
+@export("program_foundation")
+pub fn program_foundation(data: [u32], table: [u64], mut ids: [u8]) -> u32 {
+    if data.len()<8 || table.len()<TABLE || data[5]>64 { return 0 }
+    let w=data[1].to_u64()
+    let h=data[2].to_u64()
+    if w==0 || w>WIDTH || h==0 || h>HEIGHT || ids.len()!=w*h { return 0 }
+    for i in 0..ids.len() { ids[i]=0 }
+    let count=0u32
+    for layer in 0..data[5].to_u64() {
+        let at=table[layer]
+        if at>data.len()-5 { return 0 }
+        if data[at+1]!=64 { break }
+        let p=data[at+3].to_u64()
+        let end=data[at+4].to_u64()
+        if data[at+2]!=1 || end>data.len() || p>end || (end-p)%2!=0 { return 0 }
+        count+=1
+        while p<end {
+            let a=data[p].to_u64()
+            let b=data[p+1].to_u64()
+            if b<=a || a/WIDTH>=h || b>(a/WIDTH)*WIDTH+w { return 0 }
+            let start=(a/WIDTH)*w+a%WIDTH
+            for i in start..(start+(b-a)) { ids[i]=count.to_u8() }
+            p+=2
+        }
+    }
+    count+1
+}
+
+// Device-only vertex layout. One horizontal run fits in 11 + 10 + 11 bits
+// at the largest LFB1 dimensions. No rounding and no file format change.
+@export("program_vertices")
+pub fn program_vertices(runs: [u32], mut vertices: [u32]) -> u32 {
+    if runs.len()!=vertices.len()*2 { return 0 }
+    for i in 0..vertices.len() {
+        let start=runs[i*2].to_u64()
+        let stop=runs[i*2+1].to_u64()
+        let y=start/WIDTH
+        if y>=HEIGHT || stop<=start || stop>(y+1)*WIDTH { return 0 }
+        vertices[i]=((start%WIDTH) | (y<<11) | ((stop-start)<<21)).to_u32()
+    }
+    1
+}

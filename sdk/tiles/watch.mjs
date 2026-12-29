@@ -4,7 +4,9 @@ import {openTiles,bytes,edition} from './edition.mjs'
 
 const $=q=>document.querySelector(q)
 const canvas=$('canvas')
-let ctx,view
+const accelerated=new URLSearchParams(location.search).get('gpu')==='resident'
+let ctx,view,gpu,layer,createGPU
+let display=canvas
 const scrub=$('input'),play=$('#play'),full=$('#full'),status=$('p')
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
 let sample=0,base=0,raf=0,playing=false,visible=false
@@ -20,7 +22,10 @@ function draw(n,ctx,{tiles,w,h}){
   }
 }
 function paint(n){
-  draw(n,ctx,view)
+  if(gpu){
+    try{gpu.draw({sample:n})}catch{fallback()}
+  }
+  if(!gpu)draw(n,ctx,view)
   sample=n
   scrub.value=n
   $('output').value='0:'+String(Math.floor(n/60)).padStart(2,'0')
@@ -37,7 +42,51 @@ function sync(){
   base=performance.now()-sample/.06
   raf=requestAnimationFrame(tick)
 }
-new IntersectionObserver(([e])=>{visible=e.isIntersecting;sync()}).observe(canvas)
+const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries)if(entry.target===display){visible=entry.isIntersecting;sync()}
+})
+observer.observe(canvas)
+function show(next){
+  if(display===next)return
+  observer.unobserve(display)
+  display.style.display='none'
+  display=next
+  display.style.display=''
+  observer.observe(display)
+}
+function fallback(){
+  gpu?.close()
+  gpu=null
+  for(const tile of view.tiles)tile.image=null
+  show(canvas)
+}
+function activate(){
+  if(!createGPU||signal.aborted||document.fullscreenElement===canvas||gpu)return
+  try{
+    if(!layer){
+      layer=canvas.cloneNode(false)
+      layer.style.display='none'
+      layer.dataset.backend='resident'
+      canvas.after(layer)
+      layer.addEventListener('click',framing)
+      layer.addEventListener('webglcontextlost',event=>{
+        event.preventDefault()
+        if(signal.aborted)return
+        if(document.fullscreenElement===layer)document.exitFullscreen().catch(()=>{})
+        fallback()
+        paint(sample)
+      })
+      layer.addEventListener('webglcontextrestored',activate)
+    }
+    gpu=createGPU(layer,view.tiles,{compact:true,indexedBase:true,avoidSoftware:true})
+    gpu.draw({sample})
+    layer.dataset.geometry=gpu.bytes
+    show(layer)
+  }catch{
+    fallback()
+    draw(sample,ctx,view)
+  }
+}
 document.addEventListener('visibilitychange',sync)
 canvas.addEventListener('contextrestored',()=>{
   if(!view||signal.aborted)return
@@ -50,14 +99,17 @@ scrub.oninput=()=>{playing=false;sync();paint(+scrub.value)}
 full.hidden=!document.fullscreenEnabled
 full.title='In fullscreen, click the painting or press F to switch between fill and fit'
 function framing(){
-  if(document.fullscreenElement===canvas)canvas.classList.toggle('alternate')
+  if(document.fullscreenElement===display)display.classList.toggle('alternate')
 }
 canvas.addEventListener('click',framing)
 document.addEventListener('keydown',e=>{
   if(!e.repeat&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&e.key.toLowerCase()==='f')framing()
 })
-document.addEventListener('fullscreenchange',()=>canvas.classList.remove('alternate'))
-full.onclick=()=>canvas.requestFullscreen().catch(()=>{status.textContent='Fullscreen unavailable.'})
+document.addEventListener('fullscreenchange',()=>{
+  display.classList.remove('alternate')
+  if(!document.fullscreenElement&&!layer)activate()
+})
+full.onclick=()=>display.requestFullscreen().catch(()=>{status.textContent='Fullscreen unavailable.'})
 const lifetime=new AbortController()
 const {signal}=lifetime
 window.addEventListener('pagehide',event=>{
@@ -65,6 +117,7 @@ window.addEventListener('pagehide',event=>{
   lifetime.abort()
   playing=false
   sync()
+  gpu?.close()
   view?.close()
 })
 const progressive=canvas.hasAttribute('data-progressive')
@@ -122,9 +175,17 @@ async function upgrade(){
   try{
     // Never paint a partial ground or a mix of neighbouring editions.
     const stage=view?new OffscreenCanvas(3840,2160):canvas
+    if(accelerated&&stage===canvas)canvas.getContext('2d',{alpha:false,willReadFrequently:true})
     const next=await openTiles(wire,{canvas:stage,get:asset,open,signal})
     if(signal.aborted){next.close();return}
+    let backend
+    if(accelerated){
+      try{backend=(await import('./resident.mjs')).resident}catch{}
+      if(signal.aborted){next.close();return}
+    }
     install(next,'uhd')
+    createGPU=backend
+    activate()
   }catch(e){
     if(signal.aborted)return
     if(!view)throw e
@@ -152,6 +213,7 @@ try{
     retry.hidden=retry.disabled=false
   }else if(!signal.aborted)await upgrade()
 }catch(e){
+  gpu?.close()
   view?.close()
   if(!signal.aborted){
     ctx=canvas.getContext('2d',{alpha:false})

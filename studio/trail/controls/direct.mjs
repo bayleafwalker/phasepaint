@@ -76,7 +76,7 @@ async function start(){
     try{
       const engine=await import(direct?'./resident.mjs':'./scatter.mjs')
       function setup(initial=false){
-        gpu=direct?engine.resident(layer,tiles,{avoidSoftware:true}):engine.scatter(layer,w,h)
+        gpu=direct?engine.resident(layer,tiles,{avoidSoftware:true,compact:true,indexedBase:true}):engine.scatter(layer,w,h)
         if(!direct)for(const t of tiles)t.renderer.invalidate()
         if(!initial)draw()
         if(!gpu)return
