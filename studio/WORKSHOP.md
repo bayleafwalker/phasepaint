@@ -79,4 +79,4 @@ possible crossings with eight reached by the export at (80,43).
 [Inspect the reflection](reveal/) next. In the
 [scene editor](http://127.0.0.1:8765/experiments/living/?scene=glasswater)
 save a checkpoint before editing. A checkpoint belongs to a particular
-source revision. Keep automated local saves in one editing tab.
+source revision. If another tab saves a conflicting edit, the editor pauses automatic saves and retains your open work.

@@ -110,10 +110,14 @@ The 1 MiB checkpoint is keyed by SHA-256 of the original scene JSON,
 including field order. A changed source with the same name gets a different
 slot. Recovery verifies a checksum and replays both directions against
 the scene validator before replacing anything. These checks detect damage
-and mismatches. They do not authenticate the writer. Web Crypto and local
-storage must be available. A quota error leaves open edits usable.
-Auto-save refuses to replace a different saved revision. Use one editing tab
-per painting because local storage has no atomic cross-tab comparison.
+and mismatches. They do not authenticate the writer. Web Crypto and browser storage must be available. A quota error leaves open edits usable.
+Auto-save compares the complete saved record inside an IndexedDB
+transaction. Concurrent writes from the same starting point can only
+commit once. On conflict the losing tab keeps the open edits in memory
+and disables automatic saving. Save a bundle before choosing which copy to
+recover. The first read can open an older localStorage checkpoint. After
+a write or discard, IndexedDB takes precedence over that legacy record.
+Browser settings can clear both stores.
 Saved takes, bookmarks, playback position and event journals remain separate.
 
 In [the repeatable Glasswater check](edit.test.mjs), 96 three-by-three

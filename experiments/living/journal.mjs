@@ -1,3 +1,4 @@
+import {transact} from './records.mjs'
 const VERSION = 1;
 const MAX_DELIVERIES = 4096;
 const ID = /^[a-z][a-z0-9-]{0,47}$/;
@@ -142,32 +143,6 @@ export const JOURNAL_LIMIT = MAX_DELIVERIES;
 // Each append and reset reads the latest committed record in the same
 // transaction as its write. A reset stores an empty frontier so even stale
 // v1 localStorage data cannot come back after a reload.
-function transact(key, update) {
-  return new Promise((resolve,reject)=>{
-    const open=globalThis.indexedDB.open('phasepaint.events',1)
-    open.onupgradeneeded=()=>open.result.createObjectStore('records')
-    open.onerror=()=>reject(open.error)
-    open.onsuccess=()=>{
-      const db=open.result
-      try {
-        const tx=db.transaction('records','readwrite')
-        const store=tx.objectStore('records')
-        const read=store.get(key)
-        let result
-        tx.oncomplete=()=>resolve(result)
-        tx.onabort=()=>reject(tx.error)
-        read.onsuccess=()=>{
-          try {
-            result=update(read.result)
-            if(result.write)store.put(result.snapshot,key)
-          }catch{tx.abort()}
-        }
-      }catch(error){reject(error)}
-      finally{db.close()}
-    }
-  })
-}
-
 export function sharedJournal(sceneId, rate = null, scope = '') {
   const local=openJournal(sceneId,null,rate,scope)
   const key=journalKey(sceneId)+(rate===null?'':'.'+rate)+(scope?'.events.'+scope:'')
@@ -185,7 +160,7 @@ export function sharedJournal(sceneId, rate = null, scope = '') {
         return commit(apply(snapshot))
       }
       if(!persistent)return fallback()
-      return transact(key,saved=>{
+      return transact('phasepaint.events',key,saved=>{
         const legacy=saved===undefined?globalThis.localStorage.getItem(key):null
         const base=saved===undefined?(legacy===null?empty:JSON.parse(legacy)):saved
         const result=apply(checkSnapshot(base,sceneId))

@@ -79,6 +79,7 @@ import {glasswater} from './crossing/glasswater.mjs'
 import {beacon} from './beacon.mjs'
 import {collect,readCollection,windowTicks} from './collection.mjs'
 import {pack} from './bundle.mjs'
+import {checkpointStore} from './checkpoints.mjs'
 import {createHistory} from './edit.mjs'
 import {sample,profileFor,activeEvents,adjacentPose,hostHz} from './drivers.mjs'
 import {lifeProfile} from './lifeblood.mjs'
@@ -541,7 +542,10 @@ async function selectHistory(){
   try{
     const key=await book.storageKey()
     if(slot.serial!==serial)return
-    const copy=localStorage.getItem(key)
+    const store=checkpointStore(key)
+    const copy=await store.read()
+    if(slot.serial!==serial)return
+    slot.store=store
     slot.key=key
     slot.digest=copy===null?null:copy.slice(0,64)||'invalid'
     slot.message=copy===null?'No saved edits.':'Local checkpoint available.'
@@ -551,29 +555,41 @@ async function selectHistory(){
 async function checkpoint(action){
   const book=history,slot=slots.get(book),serial=++slot.serial
   const revision=book.revision
+  const replace=async(prior,data)=>{
+    const result=await slot.store.replace(prior,data)
+    slot.digest=result.snapshot===null?null:result.snapshot.slice(0,64)||'invalid'
+    if(result.conflict)throw Error('Another tab changed the checkpoint. Save a bundle before recovering.')
+    slot.owned=result.snapshot
+  }
   try{
     if(action==='recover'){
-      const copy=localStorage.getItem(slot.key)
+      const copy=await slot.store.read()
+      if(serial!==slot.serial||revision!==book.revision)return
       if(copy===null)throw Error('Local checkpoint missing.')
       if(revision&&!confirm('Replace the current edits and history with the local checkpoint?'))return
       await book.recover(copy)
-      slot.digest=slot.owned=copy.slice(0,64)
+      slot.owned=copy
+      slot.digest=copy.slice(0,64)
       slot.message='Recovered edits and history.'
       if(book===history){endTake();stop(true);show()}
     }else if(action==='discard'){
+      const prior=await slot.store.read()
+      if(serial!==slot.serial)return
       if(!confirm('Remove the saved checkpoint? Your open edits will stay.'))return
-      localStorage.removeItem(slot.key)
+      await replace(prior,null)
       slot.digest=null;slot.auto=false;slot.message='Local copy removed.'
     }else{
       const data=await book.checkpoint()
       if(serial!==slot.serial||revision!==book.revision)return
-      const prior=localStorage.getItem(slot.key)
-      if(action==='auto'&&prior!==null&&prior.slice(0,64)!==slot.owned)
+      const prior=await slot.store.read()
+      if(serial!==slot.serial||revision!==book.revision)return
+      slot.digest=prior===null?null:prior.slice(0,64)||'invalid'
+      if(action==='auto'&&prior!==(slot.owned??null))
         throw Error('A different checkpoint exists. Recover it or save manually.')
-      if(action==='manual'&&prior!==null&&prior.slice(0,64)!==slot.owned&&
+      if(action==='manual'&&prior!==null&&prior!==slot.owned&&
         !confirm('Replace the existing local checkpoint?'))return
-      localStorage.setItem(slot.key,data)
-      slot.digest=slot.owned=data.slice(0,64)
+      await replace(prior,data)
+      if(serial!==slot.serial)return
       slot.message='Saved edits · '+data.length.toLocaleString()+' B'
     }
   }catch(e){

@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs'
 const browser=await chromium.launch({executablePath:process.env.CHROME})
 try{
   const context=await browser.newContext()
-  await context.route('https://paint.test/**',r=>r.request().url().endsWith('journal.mjs')
-    ?r.fulfill({body:readFileSync(new URL('journal.mjs',import.meta.url)),contentType:'text/javascript'})
+  await context.route('https://paint.test/**',r=>['journal.mjs','records.mjs'].includes(r.request().url().split('/').at(-1))
+    ?r.fulfill({body:readFileSync(new URL(r.request().url().split('/').at(-1),import.meta.url)),contentType:'text/javascript'})
     :r.fulfill({body:'<!doctype html>',contentType:'text/html'}))
   const tabs=await Promise.all([0,1].map(async()=>{
     const page=await context.newPage()

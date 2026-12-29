@@ -5,12 +5,13 @@ const path=require('node:path')
 ;(async()=>{
   const browser=await chromium.launch({executablePath:process.env.CHROME})
   try{
-    const p=await browser.newPage()
+    const context=await browser.newContext()
+    const p=await context.newPage()
     const errors=[]
     p.setDefaultTimeout(5000)
     p.on('pageerror',e=>errors.push(e.message))
     p.on('dialog',dialog=>dialog.accept())
-    await p.route('https://paint.test/**',r=>{
+    await p.context().route('https://paint.test/**',r=>{
       const file=path.resolve(__dirname,'.'+new URL(r.request().url()).pathname)
       return file.startsWith(__dirname+'/')?r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'text/javascript'}:{})}):r.abort()
     })
@@ -56,12 +57,24 @@ const path=require('node:path')
     await p.click('#undo')
     assert.equal(await image(),initial)
     await p.click('#redo')
-    const corrupt=await p.evaluate(()=>{
-      const k=Object.keys(localStorage).find(k=>k.startsWith('phasepaint.edits.1.'))
-      const value=localStorage.getItem(k)
-      localStorage.setItem(k,value.slice(0,-1))
-      return k
+    const corrupt=await p.evaluate(async()=>{
+      const key=await new Promise((resolve,reject)=>{
+        const req=indexedDB.open('phasepaint.edits')
+        req.onerror=()=>reject(req.error)
+        req.onsuccess=()=>{
+          const db=req.result
+          const keys=db.transaction('records').objectStore('records').getAllKeys()
+          keys.onsuccess=()=>resolve(keys.result[0]);db.close()
+        }
+      })
+      const store=(await import('./checkpoints.mjs')).checkpointStore(key)
+      const value=await store.read()
+      await store.replace(value,value.slice(0,-1))
+      return key
     })
+    await p.click('#auto-edits')
+    await message('different checkpoint')
+    assert.equal(await p.isChecked('#auto-edits'),false)
     await p.click('#recover')
     await message('checksum')
     assert.equal(await image(),one)
@@ -69,13 +82,28 @@ const path=require('node:path')
     assert.equal(await image(),two)
     await p.click('#discard-edits')
     await message('removed')
-    assert.equal(await p.evaluate(k=>localStorage.getItem(k),corrupt),null)
+    assert.equal(await p.evaluate(async k=>(await import('./checkpoints.mjs')).checkpointStore(k).read(),corrupt),null)
     assert.equal(await image(),two)
+    const other=await p.context().newPage()
+    await other.goto('https://paint.test/index.html?scene=glasswater')
+    const replace=tab=>tab.evaluate(async k=>{
+      const store=(await import('./checkpoints.mjs')).checkpointStore(k)
+      return store.replace(null,'new copy')
+    },corrupt)
+    const pair=await Promise.all([replace(p),replace(other)])
+    assert.equal(pair.filter(v=>v.write).length,1)
+    assert.equal(pair.filter(v=>v.conflict).length,1)
+    await p.click('#auto-edits')
+    await message('different checkpoint')
+    assert.equal(await p.isChecked('#auto-edits'),false)
+    assert.equal(await image(),two)
+    assert.equal(await p.evaluate(async k=>(await import('./checkpoints.mjs')).checkpointStore(k).read(),corrupt),'new copy')
+    await other.close()
     await p.evaluate(()=>{
-      const set=Storage.prototype.setItem
-      Storage.prototype.setItem=function(key,value){
+      const put=IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put=function(value,key){
         if(key.startsWith('phasepaint.edits.1.'))throw Error('Storage quota reached')
-        return set.call(this,key,value)
+        return put.call(this,value,key)
       }
     })
     await p.click('#checkpoint')
