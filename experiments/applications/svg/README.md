@@ -52,16 +52,16 @@ generated on demand because its moving geometry is expensive to repaint.
 
 | Scene | Animated paths | SVG bytes | gzip bytes | Still CPU % | Animated CPU % |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| North Mole, 96 × 48 | 80 | 22,342 | 2,296 | 0.33 | 0.67 |
-| Reed Light, 64 × 32 | 631 | 155,931 | 7,032 | 0.33 | 0.33 |
-| Orchard, 1720 × 720 | 535 | 6,657,134 | 1,036,011 | 0.33 | 167.04 |
+| North Mole, 96 × 48 | 80 | 22,342 | 2,296 | 0.00 | 0.33 |
+| Reed Light, 64 × 32 | 631 | 155,931 | 7,032 | 0.00 | 0.67 |
+| Orchard, 1720 × 720 | 535 | 6,657,134 | 1,036,011 | 0.00 | 228.70 |
 
 Each CPU column reports the median of three 3-second windows after 500 ms
 warmup. The control removes the animation tags from the same geometry.
 DevTools process CPU deltas across surviving browser processes are summed
 and divided by wall time, so 100% means one logical core. Levels near
 0.33% are near the counter resolution here. The animated Orchard ranged
-from 86.49% to 214.29%. These measurements depend on the host, headless
+from 214.83% to 237.36% in this run. These measurements depend on the host, headless
 scheduling and viewport. They do not measure display cadence, power or
 laptop battery drain. Use this route for small previews. Check motion
 and CPU at the intended size before shipping larger ones.

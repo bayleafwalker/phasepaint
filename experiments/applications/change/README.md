@@ -11,10 +11,12 @@ many can change together, brighten, darken or reverse direction?
 | Reed Light | 64 × 32 | 189,732 | 29 | 136,188 | 18 | 17 | 0 |
 | North Mole | 96 × 48 | 2,880 | 40 | 600 | 22 | 22 | 25 |
 
-Each column has its own maximum. In any rolling second Reed Light had at
-most zero local reversals under the one-second gap rule below, while North
-Mole had 186. The direction of total luminance reversed up to nine times in
-one second in each painting. Changes in different pixels can drive that total
+Each column has its own maximum. “Max simultaneous reversals” counts pixels
+reversing on one transition: zero for Reed Light and 25 for North Mole. A
+separate rolling measure adds local reversal events across 144 consecutive
+transitions; it peaked at 0 for Reed Light and 186 for North Mole (sample
+1,380). The direction of total luminance reversed up to nine times in one
+second in each painting. Changes in different pixels can drive that total
 even when each pixel takes a long time to reverse.
 
 The native Blood player, Blood WebAssembly player and JavaScript reference

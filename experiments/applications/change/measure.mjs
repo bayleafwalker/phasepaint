@@ -59,14 +59,22 @@ export function meter(area,hz){
 }
 
 export function ffmpeg(input,width,height,hz){
-  if(!input.length||input.length%(width*height*4))throw Error('Incomplete FFmpeg input')
+  if(!Number.isInteger(width)||width<1||!Number.isInteger(height)||height<1||
+    width*height>65536||!Number.isInteger(hz)||hz<2||hz>240)
+    throw Error('Invalid FFmpeg measurement dimensions')
+  const frameBytes=width*height*4
+  if(!input.length||input.length%frameBytes)throw Error('Incomplete FFmpeg input')
+  for(let i=3;i<input.length;i+=4)if(input[i]!==255)
+    throw Error('Only opaque frames are supported')
   const args=['-nostdin','-loglevel','error','-f','rawvideo','-pixel_format','rgba',
     '-video_size',width+'x'+height,'-framerate',String(hz),'-i','pipe:0',
     '-vf','format=rgb24,photosensitivity=frames='+hz+':threshold=1:skip=1,'+
       'metadata=print:key=lavfi.photosensitivity.factor:file=-','-f','null','-']
   const output=execFileSync(process.env.FFMPEG||'ffmpeg',args,{input,encoding:'utf8',timeout:60000})
   const factors=Array.from(output.matchAll(/lavfi\.photosensitivity\.factor=([0-9.]+)/g),m=>Number(m[1]))
-  if(factors.length!==input.length/(width*height*4)||factors.some(f=>!(f>=0&&f<=1)))
+  if(factors.length!==input.length/frameBytes||factors.some(f=>!(f>=0&&f<=1)))
     throw Error('Unexpected FFmpeg factor metadata')
-  return {frames:factors.length,attenuated:factors.filter(f=>f<1).length,minFactor:Math.min(...factors)}
+  let minFactor=1
+  for(const factor of factors)if(factor<minFactor)minFactor=factor
+  return {frames:factors.length,attenuated:factors.filter(f=>f<1).length,minFactor}
 }

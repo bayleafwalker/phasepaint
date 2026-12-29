@@ -36,6 +36,9 @@ test('an opposite change exactly one second later counts, a later one expires',(
   assert.throws(()=>meter(1,4).push(a,b.subarray(1),0),/size/)
   assert.throws(()=>meter(1,4).push(a,Buffer.alloc(4),0),/opaque/)
   assert.throws(()=>ffmpeg(b,2,2,144),/Incomplete/)
+  assert.throws(()=>ffmpeg(b,0,1,144),/dimensions/)
+  assert.throws(()=>ffmpeg(b,1,1,1),/dimensions/)
+  assert.throws(()=>ffmpeg(Buffer.from([0,0,0,0]),1,1,144),/opaque/)
 })
 
 test('all native samples match the authored plate through each wrap',{skip:!process.env.PLAYER},async()=>{
