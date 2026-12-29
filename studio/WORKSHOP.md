@@ -15,11 +15,11 @@ export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
 export PY=python3
 out="$(mktemp -d)/workshop"
 node studio/workshop.mjs "$out"
-PP_CAMERA_HTML="$out/camera/index.html" PP_GALLERY_HTML="$out/edition/index.html" node studio/serve.mjs
+PP_LOOP_HTML="$out/loop.html" PP_CAMERA_HTML="$out/camera/index.html" PP_GALLERY_HTML="$out/edition/index.html" node studio/serve.mjs
 ```
 
 Open [the scene editor](http://127.0.0.1:8765/). The server binds to loopback
-and reads both exported pages once at startup. Supply only trusted local
+and reads the exported pages once at startup. Supply only trusted local
 exports. Use a fresh output directory for each build. Copy working files
 out of temporary storage to keep them.
 
@@ -42,12 +42,19 @@ out of temporary storage to keep them.
 4. [Hold the ferry](http://127.0.0.1:8765/experiments/applications/hosts/dashboard.html?scene=last-ferry&phase=crossing:1/4)
    and vary clock skew on the simulated LED display. Watch which surfaces
    agree after the tab sleeps.
-5. The build reopens `artist.ppa` into `restored/` and verifies the rebuilt
+5. Open [Loop desk](http://127.0.0.1:8765/loops/). Choose **Ferry crossing**
+   under **Landmark**, set **Source detail** to 50% and press **Restore in
+   landmark**. Compare **Before detail** and **Show detail**, then try 100%.
+   Save the revision to keep that edit. The [capture](../experiments/signals/REEL.md)
+   follows eight seconds of the original clocks. It repeats the excerpt,
+   including a possible seam in the water and sky. Keep the scene to change
+   the underlying clocks.
+6. The build reopens `artist.ppa` into `restored/` and verifies the rebuilt
    gallery. This [artist archive](../experiments/applications/collection/)
    includes original scene inputs, clock bindings, the rig and the adapted
    take. Retain the camera stage and original performer file separately.
 
 Run the four-scene catalogue on the desktop with
-`PP_PACK_DIR="$out/edition/packs" "$PLAYER"`. Open either exported
+`PP_PACK_DIR="$out/edition/packs" "$PLAYER"`. Open an exported
 `index.html` directly for offline playback. The gallery runs authored clocks.
 The scene editor plays the supplied performance.

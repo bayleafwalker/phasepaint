@@ -28,6 +28,57 @@ Three paired runs of `PP_UPLOAD_REPORT=1 phasepaint --stress demo 144 145` used 
 
 Median transfer fell 18%. Median elapsed time increased 3.7%. The two runs in a pair can select different poses under load. These measurements establish neither a throughput advantage nor physical display cadence. The final build reports skipped samples and repeated presentations separately. At a requested 1,000 Hz it reached sample 702 in 144 intervals with 558 skipped and zero repeated on this virtual host.
 
+## Sleep through holds and redraw sparse motion
+
+The following measurements compare the desktop player at `80b87fa` with
+the new held-pose and scanline paths on the same workstation. They answer
+different questions. The earlier full-upload comparison above used a
+different baseline.
+
+- **Idle work.** [The clock replay](../blood-native/holds.py) independently
+  enumerated Last Ferry layer slots and event memberships over 2,305 samples
+  at 144 Hz. Blood submitted 229 poses. The journal was byte-identical to
+  continuous delivery. Static plates slept until input or an event, including
+  a reversed, wrapping interval with a 3,072-sample gap. A temporary build
+  that added one sample to the reverse deadline failed at the expected edge.
+- **Process CPU time.** `python3 assurance/held_load.py OLD_PLAYER NEW_PLAYER`
+  ran Last Ferry for eight seconds per trial on a private 1720 × 720 Weston
+  output with SDL software rendering. Three pairs alternated order. CPU
+  seconds were 8.676, 8.941, 9.560 before and 1.659, 1.668, 1.668 after.
+  The median fell 81%. This includes startup and shutdown, excludes the
+  compositor and measures neither energy nor physical display throughput.
+  F3 and bounded stress runs deliberately sample held poses.
+- **Composition.** [Three 384-sample runs](../blood-native/spans.py)
+  per build reported median mean draw times of 604.075 → 10.996 µs for a
+  32 × 24 strip crossing fixed ink on a 1720 × 720 plate, 965.473 → 730.645 µs
+  for a dense transition and 1.660 → 1.013 µs for Last Ferry. These are
+  draw-only means including held samples. Omitting the old footprint from
+  the sparse compositor failed the stronger `--check` at tick 1.
+- **Texture traffic.** [Fixed timestamps](../blood-native/upload_trace.py)
+  remove the previous ambiguity about which poses were submitted.
+  Across 385 poses the software planner reduced steady traffic from
+  1,181,849,088 to 1,011,095,040 bytes and stalled traffic from
+  1,300,108,800 to 1,080,694,272. In six alternating pairs the medians for
+  planning and SDL updates were 27.85 → 24.24 ms and 27.98 → 22.99 ms.
+  The new planner issued 3,585 and 4,257 calls versus 897 and 993.
+  The coarser GPU estimate has passed the same pixel tests on a software
+  surface. A hardware comparison remains open.
+
+## Revision and transfer
+
+[Loop desk](../experiments/signals/REEL.md) now opens a Blood capture
+directly. The 96-pose workshop edit restored the selected ferry crossing
+to zero change error and matched the reopened native export. It still
+has measurable error on the water. A separate local camera excerpt also
+reached zero change error within its selected rectangle. Neither test
+establishes how viewers judge the movement.
+
+[Correction transfer](../experiments/predict/) compared rankings on
+56 concealed pins across eight synthetic rigs. Cross-rig choices increased
+RMS error from 0.954 to 1.217 pixels. Limiting them to ties gave 1.018.
+The editor keeps its original proposal selected and offers optional
+comparison. No artist decisions were collected for that study.
+
 ## Independent evidence still needed
 
 - **Display.** Pair absolute XYZ readings from a calibrated meter with the [patch kit](../studio/light/MEASUREMENT.md). The workstation colour service found no supported sensor. Physical input-to-light latency also needs a common time reference for the input and an optical measurement at the panel.

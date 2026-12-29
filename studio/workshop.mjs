@@ -40,6 +40,12 @@ try{
   writeFileSync(path('trace.json'),JSON.stringify(report,null,2)+'\n')
   node(archive,'save',path('edition'),path('artist.ppa'),path('bell','repaired.rig.json'),file)
   node(archive,'restore',path('artist.ppa'),path('restored'))
+  const reel='experiments/signals/reel.py'
+  python(reel,'blood',path('edition','packs',id+'.qfp.gz'),path('loop.html'),
+    '--player',process.env.PLAYER,'--frames','96','--stride','12','--penalty','240',
+    '--marks','studio/ferry-marks.json')
+  python(reel,'review',path('loop.html'),path('loop-review.json'))
+  python(reel,'native',path('loop.html'),path('loop.qfp.gz'),'--player',process.env.PLAYER)
   const geometry=path('dusk','stage')
   python('studio/spatial/example.py',path('dusk'))
   python(camera,'fill',geometry,'--plate',path('dusk','rear.png'))

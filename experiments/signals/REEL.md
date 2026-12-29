@@ -2,6 +2,36 @@
 
 Turn a recurring shot into an editable, offline HTML file. The editor keeps lossless RGB samples and the fitted alternatives for each region. Changing a clock, painting a hold or switching a fit reuses the saved packets. Reopening a revision needs only a browser with DecompressionStream and BigInt. Open trusted files only, since the HTML includes executable code.
 
+## Sample a living painting directly
+
+The `blood` command opens an opaque LFB1 program through the native player.
+It reads the authored crop at samples 0, stride, twice stride and so on.
+The revision records the source pack digest, sample rate and stride. It
+keeps the original pixels for local revision even if the fitted option
+loses motion. No intermediate video or media decoder is involved.
+
+```sh
+player="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+work="$(mktemp -d)"
+python3 experiments/signals/reel.py blood experiments/living/ferry/last-ferry.qfp.gz \
+  "$work/loop.html" --player "$player" --frames 96 --stride 12 --penalty 240 \
+  --marks studio/ferry-marks.json
+python3 experiments/signals/check_capture.py "$player"
+```
+
+This selection takes one eight-second crossing from the 144 Hz Ferry
+program at 12 samples per second. The deliberately strong storage penalty
+makes loss visible. Recovering 50% of the ranked patches within **Ferry
+crossing** reduced change RMSE from 11.945 to 4.13. Full restoration brought
+it to zero there and took the browser player from 54,813 to 64,171 bytes.
+The measured revision exported to 67,512 native bytes and matched all 96
+poses. Other regions still have their own error.
+
+The clip duration rounds to the nearest millisecond. Inspect the seam
+before committing to a loop. The original LFB remains the editable source
+for independent clock periods, layers and events. The capture records
+sampled pixels only.
+
 ## Make a shot
 
 From the repository root with Python 3, NumPy, FFmpeg and ffprobe on PATH, generate a synthetic test card and take a 3.2-second excerpt starting at 400 ms. All output paths should be fresh.

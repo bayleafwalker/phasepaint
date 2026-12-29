@@ -2,6 +2,11 @@
 import argparse
 import base64
 import hashlib
+import gzip
+import os
+import shutil
+import struct
+import tempfile
 import json
 import re
 from pathlib import Path
@@ -268,17 +273,47 @@ def import_clip(args):
         h,w = max(1,(h*args.width+w//2)//w),args.width
         scale = f',scale={w}:{h}:flags=area'
     validate_reel(n,h,w,args.ms,args.tile,args.curves,args.penalty)
-    if args.marks:
-        check(args.marks.stat().st_size<=65536,'landmark file too large')
-        marks = validate_marks(json.loads(args.marks.read_text()),w,h)
     raw = subprocess.check_output(['ffmpeg','-v','error','-nostdin','-noautorotate',
         '-ss',f'{args.start/1000:.3f}','-i',clip,'-map','0:v:0','-an','-vf',
         f'setpts=PTS-STARTPTS,fps={1000*n}/{args.ms}{scale}', '-frames:v',str(n),
         '-pix_fmt','rgb24','-f','rawvideo','-'])
     check(len(raw)==n*h*w*3,'clip too short for interval')
     frames = np.frombuffer(raw,np.uint8).reshape(n,h,w,3)
+    write_project(args, frames, source_grid)
+
+
+def import_blood(args):
+    # Work on one immutable local snapshot. Blood validates every span and
+    # supplies the pixels. Only the header is needed to size the capture.
+    with tempfile.TemporaryDirectory() as work:
+        pack = Path(work)/'demo.qfp.gz'
+        check(args.input.is_file() and args.input.stat().st_size <= 64*1024*1024, 'expected a local LFB pack')
+        shutil.copyfile(args.input,pack)
+        with gzip.open(pack,'rb') as f:
+            header = f.read(16)
+        check(len(header)==16 and header[:4]==b'LFB1','expected LFB1')
+        w,h,hz = struct.unpack('<III',header[4:])
+        check(1<=hz<=1000 and 1<=args.stride<=4294967295, 'invalid clock rate or stride')
+        args.ms = (args.frames*args.stride*1000 + hz//2)//hz
+        validate_reel(args.frames,h,w,args.ms,args.tile,args.curves,args.penalty)
+        raw = subprocess.check_output([args.player,'--crop-stream','demo',str(args.frames),str(args.stride)],
+                                      env=dict(os.environ,PP_PACK_DIR=work,PP_EVENT_LOG=''))
+        check(len(raw)==args.frames*w*h*4, 'incomplete native capture')
+        frames = np.frombuffer(raw,np.uint8).reshape(args.frames,h,w,4)
+        check(np.all(frames[:,:,:,3]==255), 'expected opaque painting')
+        write_project(args,frames[:,:,:,:3].copy(),[w,h],
+                      dict(hz=hz,stride=args.stride,sha256=hashlib.sha256(pack.read_bytes()).hexdigest()))
+
+
+def write_project(args, frames, source_grid, capture=None):
+    _,h,w,_ = frames.shape
+    if args.marks:
+        check(args.marks.stat().st_size<=65536,'landmark file too large')
+        marks = validate_marks(json.loads(args.marks.read_text()),w,h)
     doc = project(frames,args.ms,args.tile,args.curves,args.penalty,args.start)
     doc['sourceGrid'] = source_grid
+    if capture:
+        doc['capture'] = capture
     if args.marks:
         doc['marks'] = marks
     template = (HERE/'reel.html').read_text()
@@ -321,15 +356,20 @@ def deliver(args):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command',required=True)
-    for name in ('import','native','video','seek','review'):
+    for name in ('import','blood','native','video','seek','review'):
         cmd = commands.add_parser(name)
         cmd.add_argument('input',type=Path)
         cmd.add_argument('output',type=Path)
+        if name=='blood':
+            cmd.set_defaults(start=0)
+            cmd.add_argument('--player',type=Path,required=True)
+            cmd.add_argument('--stride',type=int,default=1)
         if name=='import':
             cmd.add_argument('--width',type=int,help='area downsample to this width before fitting')
-            cmd.add_argument('--marks',type=Path,help='hand-labelled rectangles in working pixels')
             cmd.add_argument('--start',type=int,default=0,help='start in milliseconds')
             cmd.add_argument('--ms',type=int,required=True,help='loop duration in milliseconds')
+        if name in ('blood','import'):
+            cmd.add_argument('--marks',type=Path,help='hand-labelled rectangles in working pixels')
             cmd.add_argument('--frames',type=int,default=32)
             cmd.add_argument('--tile',type=int,default=32)
             cmd.add_argument('--curves',type=int,default=4)
@@ -340,6 +380,6 @@ if __name__ == '__main__':
             cmd.add_argument('--time',type=int,required=True,help='elapsed milliseconds')
     args = parser.parse_args()
     try:
-        (import_clip if args.command=='import' else deliver)(args)
-    except (ValueError, KeyError, TypeError, IndexError, OSError, zlib.error, subprocess.CalledProcessError) as exc:
+        {'import':import_clip,'blood':import_blood}.get(args.command,deliver)(args)
+    except (ValueError, KeyError, TypeError, IndexError, OSError, EOFError, zlib.error, subprocess.CalledProcessError) as exc:
         parser.error(str(exc))

@@ -81,17 +81,32 @@ Distinguish predictable variations derived from a scene seed and date from perso
 
 ### 9. Turn recurring footage into editable motion
 
+[Loop desk](experiments/signals/REEL.md) opens a native Blood capture or
+a clip and restores detail in drawn regions. The workshop uses a deliberately
+compressed eight-second crossing. Carry the original clocks into future
+revisions so the water need not restart when the boat returns.
+
 Let an author select a clip, inspect what repeats and revise the movement of a region without recoding the whole picture. Show the visual and storage consequences of each choice. Keep conventional footage available for regions that benefit from it, with audio on a separate host timeline.
 
 Combine [exact dictionaries, phase cycles, low-rank components and spatial motion](experiments/signals/). Use Fourier phase and directional bands to move texture within painted boundaries. Count masks, indexes and residuals in size comparisons. Review cuts, drift, noise, occlusion and seams alongside the still-frame error.
 
 ### 10. Review and repair in the editor
 
+[Joint review](experiments/living/rig/) can transfer local method preferences
+between rigs. The [held-out comparison](experiments/predict/) favours
+the original prediction. Explore whether visible motion and disagreement
+can tell us when to trust an outside choice.
+
 Make the editing loop usable offline. Solo a layer, step to its next change, compare before and after, undo, save, reopen and inspect the delivered frame. Show a defect at the pixel, layer and phase where it occurs. Link that detail to its surrounding gesture and whole composition. Keep keyboard controls and readable state descriptions available alongside the canvas.
 
 Connect Rillpaint, the [scene lab](experiments/living/) and [native review](assurance/Review.md) through the same editable assets. Provide typed examples and repair guidance for agents. Rank suspicious regions with optional models and retain exact checks for locks, contacts, occlusion and order. Learn from corrections on unfamiliar paintings and from deliberate accents that a detector misreads.
 
 ### 11. Navigate large paintings smoothly
+
+[Blood desktop playback](blood-native/) sleeps until the next pose or
+event boundary and clips sparse repairs to affected rows. Extend the
+[paired measurements](assurance/VALIDATION.md) to panning viewports and
+hardware uploads where the cost of each extra rectangle can dominate.
 
 Let a viewer move from the whole landscape into a room without visible tile boundaries or broken reflections. Keep input responsive during loading and replace stale work when the viewer changes direction. Give the user a performance view that explains where the time goes.
 
