@@ -110,3 +110,26 @@ test('native clocked draw matches Wasm slots, events and simultaneous wake masks
     r.close()
   }
 })
+
+test('delta transport converts the expanded spans, never their compressed word addresses',async()=>{
+  const delta=new Uint8Array(small())
+  const w=new Uint32Array(delta.buffer)
+  w[0]=0x3144464c
+  let at=8+3*w[4]+54*w[6]
+  for(let i=0;i<w[5];i++){
+    const n=w[at+2]
+    for(let j=0;j<n;j++){
+      const left=w[at+3+j],right=w[at+4+j]
+      assert.equal(right-left,2)
+      const x=w[left]
+      delta.fill(0,4*left,4*right)
+      delta.set([x+1,1],4*right-2)
+    }
+    at=w[at+3+n]
+  }
+  const expected=await splitClocked(small(),life)
+  assert.deepEqual(await splitClocked(delta,life),expected)
+  const corrupt=delta.slice()
+  corrupt[corrupt.length-1]=0
+  await assert.rejects(splitClocked(corrupt,life))
+})

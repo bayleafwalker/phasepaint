@@ -10,8 +10,10 @@ function copy(bytes,limit){
   return new Uint32Array(new Uint8Array(bytes).buffer)
 }
 export async function splitClocked(bytes,life){
-  const w=copy(bytes,cap/2)
-  const p=await openProgram(life,new Uint8Array(w.buffer))
+  // Blood expands LFD1 in its private instance. Read the validated snapshot
+  // after expansion so the offsets always address ordinary LFB1 span pairs.
+  const p=await openProgram(life,bytes)
+  const w=new Uint32Array(p.copyProgram().buffer)
   const {width,height,hz,layers}=p
   const head=8+3*w[4]+54*w[6]
   const c=new Uint32Array(head+layers.reduce((v,l)=>v+4+l.poses,0))
@@ -38,7 +40,7 @@ export async function openClocked({control,group},life,limits={}){
     group instanceof Uint8Array&&control.length+group.length<=budget)
   const c=copy(control,4*(8+3*64+54*64+64*(4+4096)))
   const w=copy(group,cap)
-  check(c[1]===1&&c[2]===1)
+  check(c[0]===0x3142464c&&c[1]===1&&c[2]===1)
   const p=await openProgram(life,new Uint8Array(c.buffer))
   const n=p.layers.length
   check(w[1]===n&&w[2]===n&&!w[3])

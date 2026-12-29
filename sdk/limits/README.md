@@ -131,7 +131,7 @@ Native measures process CPU time and Node measures elapsed draw time, including 
 
 ### Preserve authored turns and event identities
 
-Use `splitClocked(source, life)` for a raw LFB1 with arbitrary legal steps, held clocks, named events or external controls. The older `splitPlate` is a sample-grid optimisation for unit-step plates. A pose skipped at every sampled instant can still be selected by an external phase. Dropping it would change the painting.
+Use `splitClocked(source, life)` for LFB1 or inflated LFD1 with arbitrary legal steps, held clocks, named events or external controls. The older `splitPlate` is a sample-grid optimisation for unit-step plates. A pose skipped at every sampled instant can still be selected by an external phase. Dropping it would change the painting.
 
 ```js
 import {splitClocked, openClocked} from './clocked.mjs'
@@ -165,7 +165,7 @@ The direct and paged readers can retain an opaque RGBA ground. Pass a full tile 
 
 Build with `sh sdk/limits/build.sh`, then run `node sdk/limits/uhd.mjs "$print" "$scratch"`. The first directory contains the PT01 manifest, nine LFB1 sources, any retained RGBA ground and a site subdirectory with compressed plates. The second holds temporary control and group files during comparison.
 
-All five paths produced matching SHA-256 digests of complete 3840 × 2160 RGBA frames on 24 requests per print per run. Each path holds all nine views at once. The native paths write into a strided destination. The Node paths include row assembly from nine tile buffers. Wall times exclude parsing, disk, digest and presentation. First use includes lazy allocation. The route mixes adjacent frames, page boundaries, reverse seeks and the u64 maximum. The figures below are medians of three runs. Late counts are draws longer than 16.67 ms on this route. They cannot establish dropped display frames.
+The harness converts the actual PP01 payload through Blood and compares its control and group bytes with those from the original LFB1. All 18 LFD1 plates matched. All five paths produced matching SHA-256 digests of complete 3840 × 2160 RGBA frames on 24 requests per print per run. Each path holds all nine views at once. The native paths write into a strided destination. The Node paths include row assembly from nine tile buffers. Wall times exclude parsing, disk, digest and presentation. First use includes lazy allocation. The route mixes adjacent frames, page boundaries, reverse seeks and the u64 maximum. The figures below are medians of three runs. Late counts are draws longer than 16.67 ms on this route. They cannot establish dropped display frames.
 
 | Print | Path | Median ms | p95 ms | Late / 24 | Native peak KiB |
 |---|---|---:|---:|---:|---:|

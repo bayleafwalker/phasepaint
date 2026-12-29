@@ -10,6 +10,7 @@ import assert from 'node:assert/strict'
 import {edition,crc} from '../tiles/edition.mjs'
 import {splitClocked,openClocked} from './clocked.mjs'
 import {open} from '../core.mjs'
+import {openMedia} from '../media/index.mjs'
 const [src,scratch]=process.argv.slice(2)
 assert(src&&scratch,'Expected print directory and scratch directory')
 const life=read(new URL('../../experiments/living/lifeblood/life.wasm',import.meta.url))
@@ -103,7 +104,11 @@ try{
     const original=read(join(src,i+'.lfb')),packed=read(join(src,'site',i+'.pp'))
     assert.equal(original.length,entry.size);assert.equal(crc(original),entry.raw)
     assert.equal(crc(packed),entry.packed)
-    const {control,group}=await splitClocked(original,life)
+    const media=await openMedia(packed)
+    const {control,group}=await splitClocked(media.bytes,life)
+    const expected=await splitClocked(original,life)
+    assert(Buffer.from(control).equals(expected.control)&&Buffer.from(group).equals(expected.group),
+      'Transport changed clocked conversion on tile '+i)
     writeFileSync(join(dir,i+'.ctl'),control);writeFileSync(join(dir,i+'.spg'),group)
     result.lfb+=original.length;result.lfd+=packed.length
     result.clocked+=control.length+group.length
