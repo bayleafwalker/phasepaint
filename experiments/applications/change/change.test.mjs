@@ -48,6 +48,8 @@ test('all native samples match the authored plate through each wrap',{skip:!proc
     const report=await inspect(scene)
     assert.equal(report.matchedNativeFrames,n)
     assert.equal(report.combinations,cells)
+    assert.equal(report.matchedNativeCells,cells)
+    assert.equal(report.matchedNativeEvents,n)
     assert.equal(report.matchedPhaseVectors,n)
     assert.equal(report.matchedWasmFramesAndEvents,n)
     assert.deepEqual(report.maxima.changed,{count:peak,tick})

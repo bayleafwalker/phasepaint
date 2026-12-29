@@ -1,5 +1,6 @@
 import {controls} from './controls.mjs'
-import {spawn,execFileSync} from 'node:child_process'
+import {stream} from '../../living/native-stream.mjs'
+import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -37,7 +38,7 @@ function oracle(scene,drivers){
     }
     return index.get(k)
   }
-  function verifyInputs(program){
+  async function verifyInputs(program,dir){
     const limit=Math.min(65536,Math.floor(100_000_000/(scene.width*scene.height)))
     let combinations=0
     for(const phases of boundaryInputs(scene,limit)){
@@ -48,35 +49,34 @@ function oracle(scene,drivers){
         throw Error(scene.id+' independent phase mismatch at cell '+combinations)
       combinations++
     }
+    const input=Buffer.alloc(combinations*scene.clocks.length*8)
+    let offset=0
+    for(const phases of boundaryInputs(scene,limit))
+      offset=encode(input,offset,scene,phases)
+    const cells=boundaryInputs(scene,limit)
+    await stream(dir,combinations,4*scene.width*scene.height,(frame,i)=>{
+      if(!frame.equals(Buffer.from(renderValidated(scene,cells.next().value))))
+        throw Error(scene.id+' native phase mismatch at cell '+i)
+    },'--phase-stream',input)
+    const events=boundaryInputs(scene,limit)
+    await stream(dir,combinations,8,(bits,i)=>{
+      checkEvents(scene,bits,events.next().value,i)
+    },'--membership-stream',input)
     return combinations
   }
   return {at,index,verifyInputs}
 }
 
-async function stream(dir,count,bytes,accept){
-  const p=spawn(process.env.PLAYER,['--crop-stream','demo',String(count)],{
-    stdio:['ignore','pipe','inherit'],env:{...process.env,PP_PACK_DIR:dir},timeout:120000})
-  const end=new Promise(resolve=>{
-    p.once('error',resolve)
-    p.once('close',(code,signal)=>resolve(code===0?null:Error('Player exit '+(signal||code))))
-  })
-  let offset=0,tick=0
-  const frame=Buffer.alloc(bytes)
-  try{
-    for await(const chunk of p.stdout){
-      let pos=0
-      while(pos<chunk.length){
-        const n=Math.min(chunk.length-pos,bytes-offset)
-        chunk.copy(frame,offset,pos,pos+n)
-        pos+=n
-        offset+=n
-        if(offset===bytes){accept(frame,tick++);offset=0}
-      }
-    }
-    const error=await end
-    if(error)throw error
-    if(offset||tick!==count)throw Error('Incomplete native loop')
-  }finally{if(p.exitCode===null)p.kill()}
+function encode(input,offset,scene,phases){
+  for(const {id} of scene.clocks)
+    for(const n of phases[id])offset=input.writeUInt32LE(Number(n),offset)
+  return offset
+}
+function checkEvents(scene,bits,phases,i){
+  const events=new Set(activeEvents(scene,phases))
+  let expected=0n
+  scene.events.forEach(({id},j)=>{if(events.has(id))expected|=1n<<BigInt(j)})
+  if(bits.readBigUInt64LE()!==expected)throw Error(scene.id+' native event mismatch at '+i)
 }
 
 export async function inspect(scene){
@@ -101,6 +101,9 @@ export async function inspect(scene){
   }
   const ffCount=Math.min(loop,20*hz)
   const excerpt=Buffer.alloc(ffCount*bytes)
+  if(loop*scene.clocks.length*8>32*1024*1024)throw Error('Sample input exceeds 32 MiB')
+  const input=Buffer.alloc(loop*scene.clocks.length*8)
+  let combinations
   const dir=mkdtempSync(join(tmpdir(),'phasepaint-change-'))
   try{
     writeFileSync(join(dir,'demo.qfp.gz'),pack)
@@ -111,6 +114,7 @@ export async function inspect(scene){
       if(!frame.equals(Buffer.from(pixels.buffer,pixels.byteOffset,pixels.byteLength)))
         throw Error(id+' Wasm mismatch at '+tick)
       const phases=sample(scene,tick,drivers,hz)
+      encode(input,tick*scene.clocks.length*8,scene,phases)
       const events=activeEvents(scene,phases)
       const vector=scene.clocks.map(c=>phases[c.id])
       const supplied=program.drawPhases(vector)
@@ -122,9 +126,10 @@ export async function inspect(scene){
       previous=reference
       if(tick<ffCount)frame.copy(excerpt,tick*bytes)
     })
+    combinations=await verifyInputs(program,dir)
+    await stream(dir,loop,8,(bits,t)=>checkEvents(scene,bits,sample(scene,t,drivers,hz),t),'--membership-stream',input)
   }finally{rmSync(dir,{recursive:true,force:true})}
-  const combinations=verifyInputs(program)
-  return {id,width,height,hz,packSha256:hash(pack),wasmSha256:hash(wasm),combinations,sampledPoses:index.size,matchedNativeFrames:loop,matchedWasmFramesAndEvents:loop,matchedPhaseVectors:loop,maxima,
+  return {id,width,height,hz,packSha256:hash(pack),wasmSha256:hash(wasm),combinations,sampledPoses:index.size,matchedNativeFrames:loop,matchedNativeEvents:loop,matchedNativeCells:combinations,matchedWasmFramesAndEvents:loop,matchedPhaseVectors:loop,maxima,
     ffmpegPrefix:ffmpeg(excerpt,width,height,hz)}
 }
 

@@ -4,7 +4,8 @@ import {openProgram} from './program.mjs'
 import {openSync,closeSync,readFileSync,mkdtempSync,writeFileSync,rmSync,existsSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
-import {spawnSync} from 'node:child_process'
+import {spawn,spawnSync} from 'node:child_process'
+import {once} from 'node:events'
 import {gunzipSync} from 'node:zlib'
 import {sample,activeEvents} from '../drivers.mjs'
 import {render} from '../render.mjs'
@@ -199,4 +200,114 @@ test('Last Ferry compiles with authored defaults and accepts a pinned crossing',
     assert.deepEqual(p.drawPhases(ratios),render(scene,phases))
     assert.deepEqual(p.eventsAtPhases(ratios),['east-turn'])
   }
+})
+
+function records(vectors){
+  const words=vectors.flat(2)
+  const result=Buffer.alloc(words.length*4)
+  words.forEach((v,i)=>result.writeUInt32LE(v,4*i))
+  return result
+}
+
+function phaseReader(t,bytes){
+  const dir=mkdtempSync(join(tmpdir(),'life-stream-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const log=join(dir,'journal'),path=join(dir,'turns.bin')
+  writeFileSync(join(dir,'demo.qfp.gz'),bytes)
+  return (cmd,n,input,status=0)=>{
+    writeFileSync(path,input)
+    const fd=openSync(path,'r')
+    try{
+      const r=spawnSync(player,[cmd,'demo',String(n)],{
+        env:{...process.env,PP_PACK_DIR:dir,PP_EVENT_LOG:log},
+        stdio:[fd,'pipe','pipe'],timeout:15000,maxBuffer:6000000})
+      assert.ifError(r.error)
+      assert.equal(r.status,status,String(r.stderr))
+      assert.ok(!existsSync(log))
+      return r.stdout
+    }finally{closeSync(fd)}
+  }
+}
+
+test('streamed native turns match reference pixels and membership after repeats and jumps',{skip:!player},t=>{
+  for(const scene of [beacon(),reed,ferry()]){
+    const run=phaseReader(t,scene.id==='last-ferry'?file('../ferry/last-ferry.qfp.gz'):pack(scene.id))
+    const times=[0,0,1,345,288,288,287,600,0,189731,2,189732]
+    const vectors=times.map(t=>scene.clocks.map(({id})=>sample(scene,t,undefined,144)[id].map(Number)))
+    for(const pair of [[0xfffffffe,0xffffffff],[2,5],[4,10],[5,12],[0,1]])
+      vectors.push(scene.clocks.map(()=>pair))
+    const input=records(vectors)
+    const frames=run('--phase-stream',vectors.length,input)
+    const masks=run('--membership-stream',vectors.length,input)
+    const size=4*scene.width*scene.height
+    assert.equal(frames.length,size*vectors.length)
+    assert.equal(masks.length,8*vectors.length)
+    vectors.forEach((vector,i)=>{
+      const phases=Object.fromEntries(scene.clocks.map(({id},j)=>[id,vector[j]]))
+      assert.deepEqual(frames.subarray(size*i,size*(i+1)),Buffer.from(render(scene,phases)))
+      const mask=masks.readBigUInt64LE(8*i)
+      assert.deepEqual(scene.events.filter((_,j)=>mask&(1n<<BigInt(j))).map(e=>e.id),activeEvents(scene,phases))
+    })
+  }
+})
+
+test('stream validation rejects count, bad pairs, truncation and trailing bytes',{skip:!player},t=>{
+  const run=phaseReader(t,pack('north-mole'))
+  const valid=records([[[2,5],[1,2]]])
+  for(const cmd of ['--phase-stream','--membership-stream']){
+    const first=run(cmd,1,valid)
+    for(const count of [0,'not-a-number',1000001])
+      assert.equal(run(cmd,count,valid,2).length,0)
+    for(const invalid of [Buffer.alloc(0),valid.subarray(0,15),records([[[0,0],[1,2]]]),
+      records([[[1,2],[5,5]]]),records([[[1,2],[0xffffffff,2]]])]){
+      assert.equal(run(cmd,1,invalid,2).length,0)
+      assert.deepEqual(run(cmd,2,Buffer.concat([valid,invalid]),2),first)
+    }
+    assert.deepEqual(run(cmd,1,Buffer.concat([valid,Buffer.of(1)]),2),first)
+  }
+})
+
+test('static streams use empty input and high membership bits retain event order',{skip:!player},t=>{
+  const scene={...reed,layers:reed.layers.slice(0,1),events:[],clocks:[]}
+  const run=phaseReader(t,compilePack(JSON.stringify(scene)))
+  const frame=Buffer.from(render(scene,{}))
+  assert.deepEqual(run('--phase-stream',2,Buffer.alloc(0)),Buffer.concat([frame,frame]))
+  assert.deepEqual(run('--membership-stream',2,Buffer.alloc(0)),Buffer.alloc(16))
+  scene.clocks=Array.from({length:64},(_,i)=>({id:'c'+i}))
+  scene.events=scene.clocks.map(({id})=>({id,clock:id,start:[3,4],end:[1,4]}))
+  const full=phaseReader(t,compilePack(JSON.stringify(scene)))
+  const all=scene.clocks.map(()=>[0,1])
+  const high=all.map((v,i)=>i===63?v:[1,2])
+  const bits=full('--membership-stream',2,records([all,high]))
+  assert.equal(bits.readBigUInt64LE(0),0xffffffffffffffffn)
+  assert.equal(bits.readBigUInt64LE(8),1n<<63n)
+})
+
+test('interactive pipe replies to each completed pose before EOF',{skip:!player,timeout:10000},async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'life-pipe-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const scene=ferry()
+  writeFileSync(join(dir,'demo.qfp.gz'),file('../ferry/last-ferry.qfp.gz'))
+  const child=spawn(player,['--phase-stream','demo','2'],{env:{...process.env,PP_PACK_DIR:dir}})
+  t.after(()=>{if(child.exitCode===null)child.kill()})
+  const done=once(child,'close')
+  const size=4*scene.width*scene.height
+  const stream=child.stdout[Symbol.asyncIterator]()
+  for(const vector of [[[1,4],[0,1],[0,1]],[[1,4],[1,2],[0,1]]]){
+    const record=records([vector])
+    child.stdin.write(record.subarray(0,7))
+    child.stdin.write(record.subarray(7))
+    const frame=Buffer.alloc(size)
+    for(let offset=0;offset<size;){
+      const chunk=await stream.next()
+      assert.equal(chunk.done,false)
+      assert.ok(chunk.value.length<=size-offset)
+      offset+=chunk.value.copy(frame,offset)
+    }
+    const phases=Object.fromEntries(scene.clocks.map(({id},i)=>[id,vector[i]]))
+    assert.deepEqual(frame,Buffer.from(render(scene,phases)))
+  }
+  child.stdin.end()
+  assert.equal((await stream.next()).done,true)
+  assert.deepEqual(await done,[0,null])
 })

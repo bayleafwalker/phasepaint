@@ -609,7 +609,7 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --crop-stream demo FRAMES | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
@@ -680,6 +680,37 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         let _ = life_choose(data,mut table,0,inputs,false)
         life_paint(mut pixels,data,table,WIDTH)
         if Platform.crop(pixels,data[1],data[2]) == 0 { return 1 }
+        return 0
+    }
+    if args.len() == 3 && (args[0] == "--phase-stream" || args[0] == "--membership-stream") {
+        let count = std.num.parse_u64(args[2]) ?? 0
+        if data[0] != LFB || count == 0 || count > 1000000 { return usage() }
+        let membership = args[0] == "--membership-stream"
+        let inputs = Vec.filled<u32>(2*data[4].to_u64(),0)
+        let pitch = data[1].to_u64()
+        let area = pitch*data[2].to_u64()
+        for frame in 0..count {
+            if Platform.read(mut inputs) == 0 || !life_inputs_valid(data,inputs) {
+                std.sys.Stdio.eprintln("Invalid or incomplete phase vector at frame $frame")
+                return 2
+            }
+            if membership {
+                let bits = event_bits(data,0,inputs)
+                pixels[0] = (bits & 4294967295).to_u32()
+                pixels[1] = (bits >> 32).to_u32()
+                if Platform.write(pixels[0..2]) == 0 { return 1 }
+            } else {
+                // Slots describe the entire composite even after a backward seek.
+                if life_choose(data,mut table,0,inputs,frame != 0) {
+                    life_paint(mut pixels,data,table,pitch)
+                }
+                if Platform.write(pixels[0..area]) == 0 { return 1 }
+            }
+        }
+        if Platform.eof() == 0 {
+            std.sys.Stdio.eprintln("Unexpected data after $count phase vectors")
+            return 2
+        }
         return 0
     }
     if args.len() == 3 && args[0] == "--deliver" {

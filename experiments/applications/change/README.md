@@ -20,18 +20,24 @@ paintings and twelve times in Last Ferry. Different pixels can drive each turn.
 
 The native Blood player, both WebAssembly paths (sample and supplied phases)
 and JavaScript reference agreed byte for byte on all 209,892 authored frames.
-Both WebAssembly paths matched reference event membership at every sample.
+Native Blood event masks and both WebAssembly paths matched reference event membership at every sample.
 These checks cover one complete joint loop of each sampling profile, including
 the last-to-first transition. They exclude player padding, overlays, arbitrary
 scrubs and display interpolation. Native event queries have separate
 [selected-vector tests](../../living/direction.test.mjs).
+
+Choose **Inspect busiest transition** in the [scene editor](../../living/)
+to open the reported 144 Hz sample. Scrub the changed pixels to see the
+departing and arriving owners. Select an owner in the stack to inspect
+the layer. The editor checks the pack digest and recomputes the count
+from the two Blood frames before showing the transition.
 
 ## Method
 
 The [phase enumerator](../../living/phase-proof.mjs) streams the Cartesian
 product of pose and event boundaries. Each combination selects one constant
 region of phase space. For every region the checker compares supplied-phase
-Wasm pixels and event membership against the source scene. This covers
+native Blood and Wasm pixels and event membership against the source scene. This covers
 652 cells for Reed Light, 240 for North Mole and 6,144 for Last Ferry.
 An event can change without altering a pixel.
 

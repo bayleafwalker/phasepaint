@@ -100,6 +100,31 @@ These are absolute turns. The player applies neither sample-rate conversion
 nor the compiled offset to them. To supply the same values from JavaScript,
 see [the Wasm player](../../experiments/living/lifeblood/#drive-a-compiled-painting).
 
+### Stream performances
+
+Keep one native process open for an entire take. Both commands accept
+1 to 1,000,000 absolute poses and bypass the event journal.
+
+```sh
+python3 -c 'import struct,sys; sys.stdout.buffer.write(struct.pack("<8I",2,5,0,1,5,12,1,2))' > "$PP_PACK_DIR/turns.bin"
+"$player" --phase-stream demo 2 < "$PP_PACK_DIR/turns.bin" > "$PP_PACK_DIR/pair.rgba"
+"$player" --membership-stream demo 2 < "$PP_PACK_DIR/turns.bin" > "$PP_PACK_DIR/pair.bits"
+```
+
+Supply one headerless record per frame. Each clock in program order takes
+two little-endian unsigned 32-bit words with `0 <= numerator < denominator`.
+Fractions can be unreduced. A program with no clocks takes empty stdin.
+The host owns the painting revision, named bindings and presentation times.
+Repeated and out-of-order poses are supported.
+
+Read one flushed response per record. The first command emits tightly packed
+RGBA8, width × height × 4 bytes. The second emits a little-endian u64 with
+bit i set when event i is active. The example yields 36,864 image bytes
+and two membership values, 1 and 0, for North Mole. Read while writing so
+neither pipe fills. Close stdin after the last record. Status 2 means invalid
+input, including trailing bytes. Complete responses before an error may have
+been emitted. Check the final exit code before keeping an exported take.
+
 ## Program contract
 
 LFB1 shares the native `.qfp.gz` catalog and uses its own magic. The
