@@ -229,6 +229,9 @@ controls. The returned snapshot includes `format`, `title`, world `width`
 and `height`, `hz`, ordered clock names in `clocks`, the play setting
 `playing`, the current PR01-compatible `request` and active event names
 in `events`. Changes to the returned data do not affect playback.
+The [standalone Linux reader](native/USING.md#inspect-or-edit-a-portable-view)
+can inspect and edit these same PR01 records offline. It prints samples and
+deadlines as decimal strings and omits the browser playback setting.
 
 For example, hold North Mole's light on the first sample of its passing
 interval while the water continues to move, then return it to its clock.

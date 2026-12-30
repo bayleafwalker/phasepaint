@@ -20,6 +20,7 @@ for(const [id,input] of [
   ['qfp1',gzipSync(plate)],
   ['qfp2',read('../../experiments/longform/demo.qfp.gz')]
 ]){
+  if(id==='lfb')write('escaped-title.bin',await packMedia(input,{title:'Lamp "A" \\ 波'}))
   const wire=await packMedia(input,id.startsWith('lf')?{clocks:['turn','swell']}:{},{indexedHint:id==='qfp2'})
   const edition=await openEdition(wire,{life,indexed})
   const view=await edition.createRenderer()
@@ -31,6 +32,11 @@ for(const [id,input] of [
     const q={...camera,sample,phases,outputWidth:137,outputHeight:55}
     const name=id+'-'+sample
     const saved=edition.save(q)
+    const {format,title,width,height,hz,clocks}=edition.info
+    write(name+'.json',JSON.stringify({format,title,width,height,hz,clocks,
+      request:edition.restore(saved),events:view.events(q),
+      nextChange:view.nextChange(q),nextVisualChange:view.nextChange(q,false)},
+      (_,value)=>typeof value==='bigint'?String(value):value))
     write(name+'.pr',saved)
     write(name+'.rgba',view.draw(q))
     const events=view.events(q).map(n=>n+'\n').join('')

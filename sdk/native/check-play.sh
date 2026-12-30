@@ -20,3 +20,43 @@ reject "$@" lfb.pp --play lfb-1.resume 2 0
 reject "$@" lfb.pp --play lfb-1.resume -1 1
 reject "$@" lfb.pp --play lfb-1.resume 1 18446744073709551616
 echo "Playback matched 120 frames and event sets, rejected seven invalid ranges or inputs"
+
+"$@" escaped-title.bin --inspect > snapshot
+python3 -c 'import json
+if json.load(open("snapshot"))["title"] != "Lamp \"A\" \\ 波": raise SystemExit("title mismatch")'
+# Edit in the relocated CLI without needing the original JS application.
+for record in *.pr; do
+    base=${record%.pr}
+    id=${base%-*}
+    "$@" "$id.pp" --inspect --from "$record" > snapshot
+    python3 -c 'import json,sys
+if json.load(open("snapshot")) != json.load(open(sys.argv[1])):
+    raise SystemExit("inspection mismatch: "+sys.argv[1])' "$base.json"
+    "$@" "$id.pp" --save --from "$record" > restored
+    cmp "$record" restored
+    args=(--sample "${base##*-}")
+    case "$id" in
+      pn) args+=(--view 23920 18360 10240 5600 137 55 --hold gloaming 1 2 --hold tide 2 5);;
+      lfb|lfd) args+=(--view 0 0 96 48 137 55 --hold swell 1 2 --hold turn 2 5);;
+      *) args+=(--view 0 0 1720 720 137 55);;
+    esac
+    "$@" "$id.pp" --save "${args[@]}" > rebuilt
+    cmp "$record" rebuilt
+done
+"$@" lfb.pp --save --from lfb-288.pr --sample 287 --release turn > released
+cmp lfb-97.resume released
+"$@" lfb.pp --inspect --from released > snapshot
+python3 -c 'import json
+s=json.load(open("snapshot"))
+if s["nextChange"]!="288" or s["events"] or s["request"]["phases"]!={"swell":[1,2]}:
+    raise SystemExit("release failed")'
+reject "$@" lfb.pp --save --hold turn 1 1
+reject "$@" lfb.pp --save --hold turn 0 0
+reject "$@" lfb.pp --save --hold turn 0 4294967296
+reject "$@" lfb.pp --save --release unknown
+reject "$@" qfp1.pp --save --hold turn 1 3
+reject "$@" pn.pp --inspect --from lfb-288.pr
+reject "$@" pn.pp --save --view 0 0 1 1 3441 1
+reject "$@" pn.pp --save --view 0 0 1 1 1
+reject "$@" pn.pp --inspect --sample 18446744073709551616
+echo "Native inspection and editing matched ten SDK snapshots and records across five formats"

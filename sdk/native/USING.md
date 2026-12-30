@@ -30,6 +30,39 @@ unsupported or over-budget painting data. Exit 2 covers a bad request or
 arguments. Exit 1 covers I/O and runtime failures. Discard output on any
 failure. Sample-only mode retains its own exit conventions.
 
+## Inspect or edit a portable view
+
+Start with the names reported by the reader. These examples use a North
+Mole edition packaged with the clock names `turn` and `swell`.
+
+```sh
+bin/phasepaint-render north-mole.pp --inspect
+bin/phasepaint-render north-mole.pp --save --sample 287 --view 1 0 16 12 96 48 --hold turn 2 5 > held.pr
+bin/phasepaint-render north-mole.pp --inspect --from held.pr
+bin/phasepaint-render north-mole.pp --save --from held.pr --release turn --sample 300 > free.pr
+bin/phasepaint-render north-mole.pp --request free.pr > free.rgba
+```
+
+`--inspect` writes one JSON object. The format, title, authored width
+and height, hz and clock names describe the painting. The request
+contains its sample, viewport, output dimensions and any named holds.
+Events lists the active names in file order. The absolute deadlines
+`nextChange` and `nextVisualChange` include and exclude event edges
+respectively. A null value means no scheduled wake before the end.
+Sample numbers and non-null deadlines are decimal strings to preserve
+all 64 bits. Convert them to BigInt in JavaScript. No frame is drawn.
+
+`--save` writes binary PR01 bytes for the same edition. Both commands
+accept the same edits. If present, `--from file.pr` must come first.
+Without a record, start at sample zero with the entire world visible.
+Large worlds use the smallest integral downsampling factor fitting
+3440 × 1440, rounding each output extent up. Apply subsequent options
+in order. `--view` takes the six crop arguments above. `--hold` takes a
+declared name and two unsigned 32-bit integers with numerator smaller
+than denominator. `--release` returns a clock to the sample schedule.
+Saving validates the record. A draw can still exceed a renderer's work
+budget. Keep output separate from the input file to avoid truncation.
+
 ## Build a client
 
 The included C source uses only installed headers. Set PKG_CONFIG_PATH

@@ -9,11 +9,129 @@
 #include <inttypes.h>
 
 #ifndef PP_DECODED_ONLY
-static int positive(const char *arg, uint64_t *value) {
+
+static int decimal(const char *arg, uint64_t cap, uint64_t *value) {
     char *end;
     errno = 0;
     *value = strtoull(arg, &end, 10);
-    return !errno && *arg >= '0' && *arg <= '9' && !*end && *value;
+    return !errno && *arg >= '0' && *arg <= '9' && !*end && *value <= cap;
+}
+
+static int read_view(const char *path, const pp_edition *edition, pp_phase storage[64], pp_request *req) {
+    uint8_t record[PP_REQUEST_BYTES + 1];
+    FILE *input = fopen(path, "rb");
+    if (!input) return 1;
+    size_t length = fread(record, 1, sizeof record, input);
+    int failed = ferror(input);
+    fclose(input);
+    if (failed) return 1;
+    if (pp_restore_request(edition, record, length, storage, req)) {
+        fputs("Invalid request or mismatched edition.\n", stderr);
+        return 2;
+    }
+    return 0;
+}
+
+static void deadline(uint64_t sample, uint64_t delta) {
+    if (delta) printf("\"%" PRIu64 "\"", sample + delta);
+    else fputs("null", stdout);
+}
+
+// The metadata parser excludes control characters from titles. Clock and
+// event names have a smaller ASCII alphabet and need no escaping.
+static void title(const char *text) {
+    putchar('"');
+    for (const unsigned char *p=(const unsigned char *)text; *p; ++p) {
+        if (*p=='"' || *p=='\\') putchar('\\');
+        putchar(*p);
+    }
+    putchar('"');
+}
+
+static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info *info,
+                    const pp_edition *edition, pp_request q) {
+    const pp_media_info *m = &edition->media;
+    pp_phase holds[64] = {0};
+    int i = 3;
+    if (i < argc && !strcmp(argv[i], "--from")) {
+        if (++i == argc) return 2;
+        int rc = read_view(argv[i++], edition, holds, &q);
+        if (rc) return rc;
+    } else {
+        // Fit a whole panorama without requiring a world-sized destination.
+        uint32_t scale = (info->width + 3439) / 3440;
+        uint32_t vertical = (info->height + 1439) / 1440;
+        if (vertical > scale) scale = vertical;
+        q.output_width = (info->width + scale - 1) / scale;
+        q.output_height = (info->height + scale - 1) / scale;
+    }
+    q.phases = holds;
+    q.phase_count = m->clocks;
+    while (i < argc) {
+        const char *opt = argv[i++];
+        if (!strcmp(opt, "--sample")) {
+            if (i == argc || !decimal(argv[i++], UINT64_MAX, &q.sample)) return 2;
+        } else if (!strcmp(opt, "--view")) {
+            uint64_t a[6];
+            if (argc-i < 6) return 2;
+            for (int j=0; j<6; j++) if (!decimal(argv[i++], UINT32_MAX, &a[j])) return 2;
+            q.world = (pp_rect64){a[0], a[1], a[2], a[3]};
+            q.output_width = a[4];
+            q.output_height = a[5];
+        } else if (!strcmp(opt, "--hold") || !strcmp(opt, "--release")) {
+            if (i == argc) return 2;
+            unsigned slot = 0;
+            while (slot < m->clocks && strcmp(m->names[slot], argv[i])) slot++;
+            if (slot == m->clocks) return 2;
+            i++;
+            uint64_t n=0, d=0;
+            if (!strcmp(opt, "--hold") && (argc-i < 2 ||
+                !decimal(argv[i++], UINT32_MAX, &n) ||
+                !decimal(argv[i++], UINT32_MAX, &d) || n >= d)) return 2;
+            holds[slot] = (pp_phase){n,d};
+        } else return 2;
+    }
+    uint8_t record[PP_REQUEST_BYTES];
+    size_t length;
+    if (pp_save_request(edition, &q, record, sizeof record, &length)) return 2;
+    if (!strcmp(argv[2], "--save"))
+        return fwrite(record,1,length,stdout) != length || fflush(stdout) != 0;
+
+    uint64_t wake, visual;
+    pp_control_state state = {0};
+    if (pp_next_change(scene, &q, &wake) || pp_next_visual_change(scene, &q, &visual) ||
+        (info->events && pp_control(scene, &q, &state))) return 1;
+    printf("{\"format\":\"%s\",\"title\":", m->format);
+    title(m->title);
+    printf(",\"width\":%u,\"height\":%u,\"hz\":%u,\"clocks\":[",info->width,info->height,info->hz);
+    for (unsigned j=0; j<m->clocks; j++) printf("%s\"%s\"",j?",":"",m->names[j]);
+    printf("],\"request\":{\"sample\":\"%" PRIu64 "\",\"viewport\":{\"x\":%" PRIu64
+           ",\"y\":%" PRIu64 ",\"width\":%" PRIu64 ",\"height\":%" PRIu64 "},"
+           "\"outputWidth\":%u,\"outputHeight\":%u", q.sample, q.world.x, q.world.y,
+           q.world.width, q.world.height, q.output_width, q.output_height);
+    if (m->clocks) {
+        fputs(",\"phases\":{",stdout);
+        int comma = 0;
+        for (unsigned j=0; j<m->clocks; j++) if (holds[j].denominator) {
+            printf("%s\"%s\":[%u,%u]",comma?",":"",m->names[j],holds[j].numerator,holds[j].denominator);
+            comma = 1;
+        }
+        putchar('}');
+    }
+    fputs("},\"events\":[",stdout);
+    int comma = 0;
+    for (unsigned j=0; j<info->events; j++) if ((state.events >> j) & 1) {
+        char name[49];
+        if (pp_event_name(scene,j,name)) return 1;
+        printf("%s\"%s\"",comma?",":"",name);
+        comma = 1;
+    }
+    fputs("],\"nextChange\":",stdout);
+    deadline(q.sample,wake);
+    fputs(",\"nextVisualChange\":",stdout);
+    deadline(q.sample,visual);
+    puts("}");
+    return ferror(stdout) || fflush(stdout) != 0;
 }
 #endif
 
@@ -22,8 +140,10 @@ int main(int argc, char **argv) {
     uint64_t count = 1, step = 1;
 #ifndef PP_DECODED_ONLY
     play = argc == 6 && !strcmp(argv[2], "--play");
-    if (play && (!positive(argv[4], &count) || !positive(argv[5], &step))) return 2;
-    replay = play || (argc == 4 && !strcmp(argv[2], "--request"));
+    if (play && (!decimal(argv[4], UINT64_MAX, &count) || !count ||
+                 !decimal(argv[5], UINT64_MAX, &step) || !step)) return 2;
+    int edit = argc >= 3 && (!strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--save"));
+    replay = edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;
     if (pp_abi_version() != PP_ABI_VERSION) return 1;
@@ -67,20 +187,15 @@ int main(int argc, char **argv) {
     uint32_t w=info.width, h=info.height;
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
 #ifndef PP_DECODED_ONLY
+    if (edit) {
+        int status = controls(argc,argv,s,&info,&edition,req);
+        pp_close(s);
+        return status;
+    }
     pp_phase storage[64];
     if (replay) {
-        uint8_t record[PP_REQUEST_BYTES + 1];
-        FILE *input = fopen(argv[3], "rb");
-        if (!input) return 1;
-        size_t length = fread(record, 1, sizeof record, input);
-        int failed = ferror(input);
-        fclose(input);
-        if (failed) { pp_close(s); return 1; }
-        if (pp_restore_request(&edition, record, length, storage, &req)) {
-            fputs("Invalid request or mismatched edition.\n", stderr);
-            pp_close(s);
-            return 2;
-        }
+        int status = read_view(argv[3], &edition, storage, &req);
+        if (status) { pp_close(s); return status; }
         if (count - 1 > (UINT64_MAX - req.sample) / step) {
             fputs("Playback would exceed the last sample.\n", stderr);
             pp_close(s);
