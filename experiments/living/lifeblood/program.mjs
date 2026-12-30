@@ -78,11 +78,11 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   // Drawing and tracing share scratch space. A full trace block can be
   // larger than the frame, so keep the retained ground beyond both.
   const traceBlock=4096
-  const projected=!!e.program_project&&!ground&&!patches
+  const projected=!!(ground?e.program_view:e.program_project)&&!patches
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid projection limit')
   // An optional foundation is one byte per cell. The first layer starts
   // immediately after the clocks and events in the validated program.
-  const foundationWords=data[8+3*clocks+54*eventCount+1]===64?Math.ceil(area/4):0
+  const foundationWords=!ground&&data[8+3*clocks+54*eventCount+1]===64?Math.ceil(area/4):0
   const capacityPixels=projected?Math.min(area,maxPixels):area
   const scratchWords=Math.max(capacityPixels,4*traceBlock,foundationWords)
   const columns=Math.ceil(width/8),rows=Math.ceil(height/8)
@@ -365,13 +365,18 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       if(cols*rows>maxPixels)throw RangeError('Projection exceeds output limit')
       const cw=Math.min(w,cols),ch=Math.min(h,rows)
       if(projected&&cw*ch<area){
-        if(hidden!==0n)throw RangeError('Expected grounded filter and valid clock mask')
+        if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
+          throw RangeError('Expected grounded filter and valid clock mask')
         inks=checkedInks(inks)
         if(ratios)phases.set(encode(ratios,clocks))
         try{
           if(inks)apply(inks)
-          if(!e.program_project(base,words,table,129,pixels,cw*ch,sample(t),
-            inputs,ratios?phases.length:0,x,y,w,h,cw,ch))throw Error('Projection failed')
+          const count=ratios?phases.length:0
+          const ok=ground?e.program_view(base,words,table,129,pixels,cw*ch,sample(t),
+            inputs,count,x,y,w,h,cw,ch,under,area,hidden):
+            e.program_project(base,words,table,129,pixels,cw*ch,sample(t),
+              inputs,count,x,y,w,h,cw,ch)
+          if(!ok)throw Error('Projection failed')
         }finally{if(inks)apply(palette)}
         transfer(bytes,cw,{x:0,y:0,width:cw,height:ch,w:cols,h:rows},target)
         return target

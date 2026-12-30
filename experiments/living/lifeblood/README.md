@@ -148,7 +148,10 @@ An explicit player `--hz` or stress rate overrides playback speed.
 
 ## Verification and cost
 
-From the repository root with Node 24, Blood and the Wasm toolchain available
+Build from the repository root with Node 24, Blood and the Wasm toolchain.
+The release build uses Binaryen 133 for size optimisation. Set `WASM_OPT`
+to its executable or put `wasm-opt` on PATH. Otherwise the script resolves
+Binaryen from the repository’s pinned nixpkgs via Nix.
 
 ```sh
 sh experiments/living/lifeblood/build.sh

@@ -201,7 +201,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
   // Share the first renderer's immutable layer bounds across all views.
   if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels})
-  let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
+  let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches,maxPixels}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity):null)
   if(!first)first=create?await create():null
   // A shared index owns its expanded words. No future view reopens the input.
@@ -326,7 +326,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
           const full=!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&v.width===v.w&&v.height===v.h
           if(context&&(!image||image.width!==v.w||image.height!==v.h))image=context.createImageData(v.w,v.h)
           let dst=target??image?.data
-          if(layers&&p.memory?.shared){
+          if(layers&&(p.memory?.shared||p.memory?.projected)){
             if(!dst&&full){
               frame??=new Uint8ClampedArray(v.w*v.h*4)
               dst=frame

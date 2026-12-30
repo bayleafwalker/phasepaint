@@ -22,8 +22,8 @@ p.with_suffix(".lfd").write_bytes(transform(p.read_bytes()))
   done
 done
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check.c out/libphasepaint.a -lm -pthread -o out/check
-out/check < out/north-mole.lfb
-out/check < out/north-mole.lfd
+out/check "$work/edited.lfb" < out/north-mole.lfb
+out/check "$work/edited.lfd" < out/north-mole.lfd
 node check.mjs "$work" "$@"
 node wide.mjs
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-deadlines.c out/libphasepaint.a -lm -pthread -o out/check-deadlines

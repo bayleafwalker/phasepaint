@@ -1,12 +1,14 @@
 // Alternate full-source and projected draws against identical in-memory data.
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {openMedia} from './media/index.mjs'
 import {open} from './core.mjs'
 import {pattern} from './layer-fixture.mjs'
 
 const life=readFileSync('experiments/living/lifeblood/life.wasm')
 const legacy=Buffer.from(life)
-const pos=legacy.indexOf('program_project')
+const edit=process.env.PP_GROUND==='1'
+const pos=legacy.indexOf(edit?'program_view':'program_project')
 assert.ok(pos>=0)
 legacy[pos]=88
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
@@ -22,8 +24,10 @@ function fragmented(){
   return new Uint8Array(data.buffer,0,4*at)
 }
 for(const [name,input] of [['spans',pattern(2)],['fragmented',fragmented()],['ferry',readFileSync('experiments/living/ferry/last-ferry.qfp.gz')]]){
+  const {width,height}=await openMedia(input)
+  const ground=edit?new Uint8Array(4*width*height).fill(255):undefined
   for(const [w,h] of [[32,32],[137,55],[320,180],[639,359]]){
-    const scenes=await Promise.all([legacy,life].map(life=>open(input,{life,limits:{maxPixels:w*h}})))
+    const scenes=await Promise.all([legacy,life].map(life=>open(input,{life,ground,limits:{maxPixels:w*h}})))
     const views=await Promise.all(scenes.map(s=>s.createRenderer()))
     const buffers=views.map(()=>new Uint8Array(4*w*h))
     const times=[[],[]]

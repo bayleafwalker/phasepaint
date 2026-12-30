@@ -533,14 +533,38 @@ pub fn program_bounds(data: [u32], offset: u32, mut out: [u32]) -> u32 {
 @export("program_project")
 pub fn program_project(data:[u32], mut table:[u64], mut pixels:[u32], time:u64,
                        inputs:[u32], x:u32, y:u32, w:u32, h:u32, cols:u32, rows:u32) -> u32 {
+    program_view(data,mut table,mut pixels,time,inputs,x,y,w,h,cols,rows,data[0..0],0)
+}
+
+// A ground is tightly packed at source width. Sample it at exactly the
+// same centres as the ordered strokes, even when the crop splits a span.
+@export("program_view")
+pub fn program_view(data:[u32], mut table:[u64], mut pixels:[u32], time:u64,
+                    inputs:[u32], x:u32, y:u32, w:u32, h:u32, cols:u32, rows:u32,
+                    ground:[u32], hidden:u64) -> u32 {
     if data.len()<8 || table.len()<TABLE || cols==0 || rows==0 || cols>w || rows>h ||
        x.to_u64()+w.to_u64()>data[1].to_u64() || y.to_u64()+h.to_u64()>data[2].to_u64() ||
        pixels.len()!=cols.to_u64()*rows.to_u64() ||
        (inputs.len()!=0 && !life_inputs_valid(data,inputs)) { return 0 }
+    if ground.len()==0 {
+        if hidden!=0 { return 0 }
+        fill_ink(mut pixels,data[7])
+    } else {
+        if ground.len()!=data[1].to_u64()*data[2].to_u64() ||
+            (data[4]<64 && (hidden>>data[4].to_u64())!=0) { return 0 }
+        for row in 0..rows.to_u64() {
+            let start=(y.to_u64()+(2*row+1)*h.to_u64()/(2*rows.to_u64()))*data[1].to_u64()+x.to_u64()
+            for col in 0..cols.to_u64() {
+                let sx=(2*col+1)*w.to_u64()/(2*cols.to_u64())
+                pixels[row*cols.to_u64()+col]=ground[start+sx]
+            }
+        }
+    }
     let _=life_choose(data,mut table,time,inputs,false)
-    fill_ink(mut pixels,data[7])
     for layer in 0..data[5].to_u64() {
         let at=table[layer]
+        let clock=data[at+1].to_u64()
+        if clock<64 && (hidden & (1u64<<clock))!=0 { continue }
         let paint=data[at]
         let pose=at+3+table[64+layer]
         let j=data[pose].to_u64()

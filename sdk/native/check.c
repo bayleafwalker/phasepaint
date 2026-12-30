@@ -163,7 +163,7 @@ static void check_incremental(pp_renderer *r,pp_renderer *reference) {
     }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     check_edits();
     check_high_clock();
     check_ground();
@@ -223,12 +223,12 @@ int main(void) {
     uint32_t cells[W/8*H/8];
     const uint32_t *surface=NULL;
     // A compact view must never write the full source plane into its
-    // capped scratch, even when a caller switches to an editing API.
+    // capped scratch, even when a caller requests a retained patch surface.
     pp_renderer *compact_view=NULL;
     assert(pp_create_layer_view(s,0,&compact_view)==PP_INVALID && !compact_view);
     assert(pp_create_layer_view(s,3440*1440+1,&compact_view)==PP_LIMIT && !compact_view);
     assert(pp_create_layer_view(s,113*11,&compact_view)==PP_OK);
-    assert(pp_set_ground(compact_view,&dst)==PP_UNSUPPORTED);
+
     assert(pp_patch(compact_view,&q,cells,W/8*H/8,&surface,&bits)==PP_UNSUPPORTED && !surface);
     assert(pp_render(compact_view,&q,&temp,&bits)==PP_LIMIT);
     assert(pp_next_filtered(compact_view,&q,&delta,0,1)==PP_LIMIT);
@@ -246,6 +246,33 @@ int main(void) {
         for(size_t i=452;i<459;i++)assert(padded[j][i]==0xab);
     }
     assert(pp_next_filtered(compact_view,&cropped,&delta,0,1)==PP_OK && !delta);
+    // A compact output still addresses a complete editable ground.
+    // Hide both animated clocks and compare to independently sampled
+    // source-sized output. The static layers remain present.
+    uint32_t ground_pixels[W*H];
+    for(size_t i=0;i<W*H;i++)ground_pixels[i]=0xff001000+i;
+    pp_target layer_ground={(uint8_t*)ground_pixels,SIZE,W*4};
+    assert(pp_set_ground(compact_view,&layer_ground)==PP_OK);
+    assert(pp_set_ground(r[1],&layer_ground)==PP_OK);
+    FILE *capture=argc>1?fopen(argv[1],"wb"):NULL;
+    assert(argc==1 || capture);
+    for(unsigned mask=0;mask<=3;mask++){
+        pp_target edit={(uint8_t*)&ground_pixels[mask],4,4};
+        pp_rect64 point={3+mask,8,1,1};
+        assert(pp_update_ground(compact_view,point,&edit)==PP_OK);
+        assert(pp_update_ground(r[1],point,&edit)==PP_OK);
+        assert(pp_render_filtered(r[1],&q,&temp,&bits,mask)==PP_OK && bits==1);
+        assert(pp_render_filtered(compact_view,&cropped,&tile,&bits,mask)==PP_OK && bits==1);
+        if(capture)assert(fwrite(padded,1,sizeof padded,capture)==sizeof padded);
+        for(size_t j=0;j<11;j++)for(size_t i=0;i<113;i++){
+            size_t y=7+(2*j+1)*39/22, x=3+(2*i+1)*81/226;
+            assert(!memcmp(padded[j]+4*i,next+4*(y*W+x),4));
+        }
+    }
+    if(capture)assert(fclose(capture)==0);
+    assert(pp_set_ground(r[1],NULL)==PP_OK);
+    assert(pp_set_ground(compact_view,NULL)==PP_OK);
+    assert(pp_render_filtered(compact_view,&cropped,&tile,&bits,1)==PP_INVALID);
     pp_destroy_renderer(compact_view);
     assert(pp_patch(r[0],&q,cells,W/8*H/8-1,&surface,&bits)==PP_INVALID && !surface);
     assert(pp_patch(r[0],&q,cells,W/8*H/8,&surface,&bits)==PP_OK && bits==1);

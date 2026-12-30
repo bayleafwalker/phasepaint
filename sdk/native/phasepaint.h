@@ -43,7 +43,8 @@ pp_result pp_describe(const pp_scene *, pp_scene_info *);
 pp_result pp_event_name(const pp_scene *, uint32_t index, char name[49]);
 pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
 /* LFB1/LFD1 only. Reserve four bytes per output pixel up to source
-   area. The output cap is inclusive. Grounds and patches are unsupported. */
+   area. The output cap is inclusive. Optional grounds require one full
+   source copy. Retained patches require a general renderer. */
 pp_result pp_create_layer_view(const pp_scene *, uint32_t max_pixels, pp_renderer **);
 /* QFP only. Reserve 12 bytes per maximum output pixel, plus a fixed
    renderer header. Requests exceeding the cap (1..131072) return PP_LIMIT.

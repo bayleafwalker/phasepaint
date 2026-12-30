@@ -479,12 +479,12 @@ For an LFB1 or LFD1 scene, `pp_create_layer_view(scene, max_pixels, &view)`
 allocates a renderer header plus four bytes per pixel up to the smaller
 of the source area and the requested cap. The cap must be in
 1 through 3,440 × 1,440. Rendering and filtered wake queries reject
-outputs above the cap with `PP_LIMIT`. Use `pp_create_renderer` when
-the application needs an editable ground or retained patch surface.
-Those operations return `PP_UNSUPPORTED` on a compact layered view.
+outputs above the cap with `PP_LIMIT`. An optional editable ground adds
+four bytes per source pixel per view. Use `pp_create_renderer` for retained patches.
+Retained patch requests return `PP_UNSUPPORTED` on a compact layered view.
 
 Both general and compact renderers use [Blood projection](../#destination-sized-layered-drawing)
-for smaller ungrounded grids. The command-line reader reserves a
+for smaller grids with or without a ground. The command-line reader reserves a
 compact view for layered requests, including saved requests and
 continuous replay. Targets can have padded, unaligned rows. The
 renderer borrows the scene and must be destroyed before it is closed.

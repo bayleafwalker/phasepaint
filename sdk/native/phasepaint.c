@@ -344,7 +344,7 @@ pp_result pp_create_indexed_view(const pp_scene *s, uint32_t max_pixels, pp_rend
 
 pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
     if (!r) return PP_INVALID;
-    if(r->scene->world||r->scene->indexed||r->max_view)return PP_UNSUPPORTED;
+    if(r->scene->world||r->scene->indexed)return PP_UNSUPPORTED;
     pp_result result=pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
     if(result==PP_OK)r->retained=0;
     return result;
@@ -451,9 +451,10 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
     pp_rect64 v=q->world;
     size_t cols=v.width<w?v.width:w, rows=v.height<h?v.height:h;
     size_t pitch=d[1];
-    if(!r->ground && cols*rows<n){
-        if(!program_project(d,s->words,r->index,INDEX,r->frame,cols*rows,q->sample,
-                            pairs,count,v.x,v.y,v.width,v.height,cols,rows))return PP_INTERNAL;
+    if(cols*rows<n){
+        if(!program_view(d,s->words,r->index,INDEX,r->frame,cols*rows,q->sample,
+                         pairs,count,v.x,v.y,v.width,v.height,cols,rows,
+                         r->ground?r->ground:d,r->ground?n:0,hidden))return PP_INTERNAL;
         local.world=(pp_rect64){0,0,cols,rows};
         pitch=cols;
     }else if(r->ground){

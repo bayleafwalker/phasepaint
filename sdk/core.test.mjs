@@ -388,7 +388,14 @@ test('small views keep enough scratch for a full static foundation and reject ma
   assert.equal(e.program_index(base,words.length,table,129),1)
   const run=(x,y,w,h,cols,rows,n=1)=>e.program_project(base,words.length,table,129,
     out,n,0n,base,0,x,y,w,h,cols,rows)
+  const ground=e.memory.grow(Math.ceil(area/16384))*65536
   const pixel=new Uint32Array(e.memory.buffer,out,1)
+  const view=(n,mask)=>e.program_view(base,words.length,table,129,out,1,0n,base,0,1719,719,1,1,1,1,ground,n,mask)
+  pixel[0]=123
+  for(const [length,mask] of [[0,1n],[1,0n],[area,1n]]){
+    assert.equal(view(length,mask),0)
+    assert.equal(pixel[0],123)
+  }
   assert.equal(run(1719,719,1,1,1,1),1)
   assert.equal(pixel[0],0xff0000ff)
   for(const args of [[0xffffffff,0,2,1,1,1],[0,720,1,1,1,1],[0,0,1,1,2,1,2],
@@ -396,4 +403,42 @@ test('small views keep enough scratch for a full static foundation and reject ma
     assert.equal(run(...args),0)
     assert.equal(pixel[0],0xff0000ff)
   }
+})
+
+test('compact views sample private ground edits and preserve full-draw visibility',async()=>{
+  const {pattern}=await import('./layer-fixture.mjs')
+  const bytes=pattern(2)
+  const ground=new Uint8Array(640*360*4)
+  for(let i=0;i<640*360;i++)ground.set([i,i>>8,i>>16,255],4*i)
+  const scene=await open(bytes,{life,ground,limits:{maxPixels:4096}})
+  const reference=await open(bytes,{life,ground,patches:true})
+  const {projected,shared,capacityPixels}=scene.info.memory
+  assert.deepEqual([projected,shared,capacityPixels],[true,false,4096])
+  const a=await scene.createRenderer(),b=await reference.createRenderer(),c=await scene.createRenderer()
+  const rect={x:304,y:197,width:1,height:1}
+  const clocks=['clock-0','clock-1']
+  const point={viewport:rect,hidden:clocks}
+  const original=ground.slice(4*(197*640+304),4*(197*640+305))
+  const edit=Uint8Array.of(7,5,3,255)
+  for(const r of [a,b])r.updateGround(rect,edit)
+  assert.throws(()=>a.updateGround(rect,new Uint8Array(4)),/opaque/)
+  assert.deepEqual([...a.draw(point)],[...edit])
+  assert.deepEqual([...c.draw(point)],[...original])
+  for(const hidden of [[],[clocks[0]],[clocks[1]],clocks]){
+    for(const sample of [0n,211n,2n**64n-1n]){
+      const q={sample,hidden,viewport:{x:39,y:17,width:501,height:312},outputWidth:127,outputHeight:29}
+      assert.deepEqual(a.draw(q),b.draw(q))
+      q.viewport.width=71
+      q.phases={'clock-0':[1,7]}
+      q.palette=[0xff012345,0xff556677,0xff998877]
+      assert.deepEqual(a.draw(q),b.draw(q))
+      assert.equal(a.nextChange(q),b.nextChange(q))
+    }
+  }
+  c.setGround(new Uint8Array(ground.length).fill(255))
+  assert.deepEqual([...c.draw(point)],[255,255,255,255])
+  assert.deepEqual([...a.draw(point)],[...edit])
+  for(const r of [a,b,c])r.close()
+  scene.close()
+  reference.close()
 })

@@ -520,7 +520,7 @@ JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
 comparison export conservatively wake at pose edges. The module including
-batch visibility queries, layer admission and destination projection occupies 32,726 bytes with full link-time optimization. Occlusion by another layer, equal colours and
+batch visibility queries, layer admission and destination projection occupies 27,297 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
@@ -614,14 +614,17 @@ expands either source dimension. If the host magnifies an axis, it
 replicates samples on that axis during final transfer. This preserves
 the existing draw budget for mixed downsampling and magnification.
 
-The full view, editable grounds and retained patches keep their existing
-full-frame semantics. The [native API](native/#compact-layered-views)
+An editable ground stays private to its view and costs four bytes per
+source pixel. Blood samples the edited background at the same centres
+as the spans and skips layers attached to hidden clocks. Only the
+destination grid needs drawing scratch. Retained patches still need a
+full source surface, since edits can expose previously covered pixels. The [native API](native/#compact-layered-views)
 can reserve a small surface explicitly. For Wasm use, for example,
 `open(input,{life,limits:{maxPixels:137*55}})`. Inspect
 `scene.info.memory.projected` for availability, `capacityPixels` for the
 source or capped output area and `scratchBytes` for the actual shared
 workspace. Scratch also accommodates the 64 KiB trace block and, for
-a static foundation, one byte per source cell. Older Wasm modules
+an ungrounded static foundation, one byte per source cell. Older Wasm modules
 fall back to full-frame rendering.
 
 Run `node sdk/bench-layer-projection.mjs` to compare projection with the
@@ -643,6 +646,16 @@ size. Skipping unsampled rows before projecting horizontal edges
 reversed that result. Cost still depends on span density. Magnifying
 both axes of the entire painting uses the same full-source path in
 both benchmark configurations.
+
+With `PP_GROUND=1 node sdk/bench-layer-projection.mjs`, the control
+disables the new ground projection export and draws over the same
+opaque background at full size. At 137 × 55, median times in µs went
+from 81 to 25 for moving spans, 349 to 199 for the checkerboard and
+60 to 54 for Last Ferry. The first two saved 851,968 bytes each in
+Wasm linear memory. Last Ferry stayed at 1,376,256 bytes. A repeat at
+320 × 180 and 639 × 359 showed the checkerboard about 8% slower with
+projection. The compact path enforces the requested scratch cap even
+when a full frame would be faster.
 
 ## Sharing layered views
 
