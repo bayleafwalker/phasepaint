@@ -492,6 +492,53 @@ try{
     console.log(request.join(' '),{mae,max,big})
     assert(max<=1&&mae<0.1)
   }
+  // The display ticks regularly even when earlier callbacks delay ours.
+  const jitter=await browser.newPage({reducedMotion:'no-preference'})
+  await jitter.route('**/*',route=>{
+    const f=new URL(route.request().url()).pathname
+    if(f==='/element.mjs')return route.fulfill({path:join(root,'element.mjs')})
+    if(f==='/host.mjs')return route.fulfill({contentType:'text/javascript',body:`
+      export function get(){return Uint8Array.of(1)}
+      export function load(){
+        return {info:{profile:'layers',width:8,height:8,clocks:[],hz:60},close(){},
+          restore(){return {sample:617n,outputWidth:8,outputHeight:8}},
+          createRenderer(){return {draw({sample}){window.samples.push(Number(sample))},
+            nextChange({sample}){return sample+1n},close(){}}}}
+      }`})
+    return route.fulfill({contentType:'text/html',body:`
+      <script>
+      window.now=0
+      performance.now=()=>window.now
+      window.samples=[]
+      window.queue=new Map()
+      let id=0
+      window.requestAnimationFrame=fn=>{queue.set(++id,fn);return id}
+      window.cancelAnimationFrame=id=>queue.delete(id)
+      </script>
+      <script type="module" src="./element.mjs"></script>
+      <phase-paint src="fixture" view-src="saved" style="display:block;height:8px" autoplay></phase-paint>`})
+  })
+  await jitter.goto(origin)
+  await jitter.waitForFunction(()=>window.queue.size===1,null,{polling:10})
+  const sequence=await jitter.evaluate(()=>{
+    function step(t,lag){
+      const [id,fn]=queue.entries().next().value
+      queue.delete(id)
+      window.now=t+lag
+      fn(t)
+    }
+    for(let i=0;i<120;i++)step(1000+i*1000/60,i%2?0.1:10)
+    step(3050,1)
+    const button=document.querySelector('phase-paint button')
+    button.click()
+    step(3066,1)
+    window.now+=60000
+    button.click()
+    step(63084,1)
+    return window.samples
+  })
+  assert.deepEqual(sequence,[...Array.from({length:120},(_,i)=>617+i),740,741])
+  await jitter.close()
   // A 26 ms draw plus a 2 ms deadline lookup at 24 Hz should request
   // the next animation frame immediately. The old host waited another
   // full 41.67 ms after the drawing work before requesting a callback.
@@ -532,7 +579,7 @@ try{
       return {waits:window.waits,detail}
     },mode)
     assert.deepEqual(result.waits,[])
-    assert.deepEqual(result.detail,{sample:0n,hz:24,selectedMs:0,submitMs:26,width:8,height:8})
+    assert.deepEqual(result.detail,{sample:0n,hz:24,selectedMs:0,callbackLagMs:0,submitMs:26,width:8,height:8})
   }
   await paced.close()
   console.log('Both schedulers account for draw and deadline cost')

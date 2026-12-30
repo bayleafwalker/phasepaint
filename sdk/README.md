@@ -893,6 +893,35 @@ sparse content and reads back every frame for correctness. One run
 matched 180 of 180 frames across 93 patch and 87 direct submissions.
 The additional readbacks make this unsuitable for timing comparisons.
 
+### Saved playback cadence
+
+The element selects samples at the animation frame timestamp when it
+falls inside the current interval of visible playback. Otherwise it
+uses callback entry time. Wake timers and adaptive sizing account for
+the time already spent waiting. On the first saved frame, up to half
+a sample of elapsed time counts towards the next pose. This preserves
+the requested first sample even after a long startup and avoids
+resetting the clock precisely on a pose boundary.
+
+`PP_FRAMES=240 node sdk/bench-layer-canvas.mjs --zoom` traces callback
+timestamps and arrivals. For these continuously changing 60 Hz sources,
+`early` counts callbacks without submission, `skips` counts intervening
+samples and `gaps` estimates missing 60 Hz callback periods. Set
+`PP_ELEMENT` to an earlier element module to compare schedulers.
+
+In two automatic highlight runs with b2788d8, 38 and 17 callbacks
+produced no submission and 37 and 17 samples were skipped. Neither
+trace had a callback gap. With timestamp selection, all eight local
+blocks across both sources and both modes reached 60 submissions/s
+with zero gaps, skips or empty callbacks. Median highlight submissions
+took 0.6 ms in automatic mode and 3.8 ms in full mode. The test checks
+final pixels. Physical presentation and energy remain unmeasured.
+
+`node sdk/conformance.mjs` also drives 120 regular frame timestamps with
+alternating 10 and 0.1 ms callback delays, skips three callbacks and
+pauses for a minute. It checks every submitted sample starting from
+the saved instant.
+
 ## Sharing layered views
 
 Open one LFB1 or LFD1 scene and call `createRenderer()` for each camera.

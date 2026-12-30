@@ -95,6 +95,7 @@ export class PhasePaint extends HTMLElement {
         const now=performance.now()
         if(stamp!==null)ms+=now-stamp
         stamp=running?now:null
+        return now
       }
       // Undefined means unqueried. Null holds until the renderer changes.
       let pending=false,next,presented
@@ -129,18 +130,27 @@ export class PhasePaint extends HTMLElement {
           return scene.save(next===null||next!==undefined&&t<next?{...current,sample:t}:current)
         }
       }
-      const render=async()=>{
+      let starting=!!saved
+      const render=async(frameTime)=>{
         if(pending||lost||signal.aborted||document.hidden||!this.#visible)return
         try{
-          // Begin a saved performance exactly at its recorded instant,
-          // including when autoplay waited for the first animation callback.
-          if(saved&&last===null)stamp=null
-          settle(playing)
-          const sample=position()
+          // Select at the browser frame timestamp. Callback arrival includes
+          // unrelated work on the page. Wake timers still use actual time.
+          const previous=stamp
+          const now=settle(playing)
+          const lag=previous!==null&&frameTime>=previous&&frameTime<=now?now-frameTime:0
+          let selected=ms-lag
+          if(starting){
+            // Preserve the saved sample after any startup wait. Keep up to
+            // half a sample of visible time to avoid anchoring on a boundary.
+            selected=Math.min(selected,500/hz)
+            ms=selected+lag
+            starting=false
+          }
+          const sample=position(selected)
           if(sample!==last&&(next===undefined||(next!==null&&sample>=next))){
             const measure=this.hasAttribute('stats')
             const start=measure||grid?performance.now():0
-            const selected=ms
             const request=requestAt(sample)
             const result=submit(renderer,request)
             if(result?.then){
@@ -154,7 +164,7 @@ export class PhasePaint extends HTMLElement {
             last=sample
             next=undefined
             const submitMs=measure||grid?performance.now()-start:0
-            if(grid&&playing)grid.observe(selected-Number(sample-origin)*1000/hz+submitMs,submitMs)
+            if(grid&&playing)grid.observe(selected+lag-Number(sample-origin)*1000/hz+submitMs,submitMs)
             if(portable&&first){
               this.dispatchEvent(new Event('viewready'))
               if(signal.aborted)return
@@ -164,7 +174,7 @@ export class PhasePaint extends HTMLElement {
               this.dispatchEvent(new CustomEvent('framesubmit',{detail:{
                 ...(workers==='auto'?{workers:renderer.workers??0}:{}),
                 ...(patches&&profile==='layers'?{updateMode}:{}),
-                sample,hz,selectedMs:selected,submitMs,width:canvas.width,height:canvas.height
+                sample,hz,selectedMs:selected,callbackLagMs:lag,submitMs,width:canvas.width,height:canvas.height
               }}))
               if(signal.aborted)return
             }

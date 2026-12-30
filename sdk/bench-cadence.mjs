@@ -109,7 +109,7 @@ try{
       const slots=rows.at(-1).sample-rows[0].sample+1
       assert.ok(rows.every((r,i)=>(quality?[3440,2580,1720]:[3440]).includes(r.width)&&r.height*3440===1440*r.width&&r.hz===24&&
         (!i||r.sample>rows[i-1].sample)&&Math.floor(r.selectedMs*r.hz/1000)===r.sample))
-      const late=rows.filter(r=>r.selectedMs+r.submitMs>=(r.sample+1)*1000/r.hz).length
+      const late=rows.filter(r=>r.selectedMs+r.callbackLagMs+r.submitMs>=(r.sample+1)*1000/r.hz).length
       const submitted=rows.length,onTime=submitted-late
       const sorted=rows.map(r=>r.submitMs).sort((a,b)=>a-b)
       const round=n=>Math.round(n*100)/100

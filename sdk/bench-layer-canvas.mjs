@@ -19,6 +19,7 @@ const samples=mixed?['mixed']:['spot','scattered']
 let browser
 try{
   buildLayers(root)
+  if(process.env.PP_ELEMENT)writeFileSync(join(root,'element.mjs'),readFileSync(process.env.PP_ELEMENT))
   writeFileSync(join(root,'spot.lfb'),strips(zoom?{width:1720,height:720,spacing:1720}:{}))
   writeFileSync(join(root,'scattered.lfb'),pattern(2))
   if(mixed)writeFileSync(join(root,'mixed.lfb'),strips({spots:i=>i<16?300:1}))
@@ -42,6 +43,12 @@ try{
   await page.goto(origin)
   await page.evaluate(async()=>{
     await import('./element.mjs')
+    const raf=window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame=fn=>raf(stamp=>{
+      const trace=window.trace
+      if(trace)trace.push([stamp,performance.now()])
+      return fn(stamp)
+    })
     const put=CanvasRenderingContext2D.prototype.putImageData
     CanvasRenderingContext2D.prototype.putImageData=function(...args){
       window.calls++
@@ -63,8 +70,12 @@ try{
         const result=await new Promise((resolve,reject)=>{
           const timeout=setTimeout(()=>reject(Error('Stalled playback')),frames*100+10000)
           el.addEventListener('error',e=>reject(e.detail))
+          window.trace=[]
           el.addEventListener('framesubmit',e=>{
+            const trace=window.trace
+            trace.at(-1).push(Number(e.detail.sample))
             if(++n===12){
+              trace.splice(0,trace.length-1)
               window.calls=window.area=0
               start=performance.now()
               first=e.detail.sample
@@ -92,7 +103,18 @@ try{
             const expected=reference.draw({sample:e.detail.sample,outputWidth:width,outputHeight:height})
             if(!rgba.every((v,i)=>v===expected[i]))return reject(Error('Stale canvas'))
             times.sort((a,b)=>a-b)
-            resolve({name,mode,frames,width,height,patches,longest,calls:window.calls,pixels:window.area,full:width*height*frames,
+            window.trace=null
+            const lag=trace.map(([ts,now])=>now-ts).sort((a,b)=>a-b)
+            let gaps=0,early=0,skips=0,prev=trace[0][2]
+            for(let i=1;i<trace.length;i++){
+              const [ts,,sample]=trace[i]
+              gaps+=Math.max(0,Math.round((ts-trace[i-1][0])*60/1000)-1)
+              if(sample===undefined){early++;continue}
+              skips+=sample-prev-1
+              prev=sample
+            }
+            resolve({name,mode,frames,width,height,patches,longest,early,gaps,skips,
+              lagMs:[.5,.95].map(f=>+lag[Math.floor(f*lag.length)].toFixed(2)),calls:window.calls,pixels:window.area,full:width*height*frames,
               advanced:Number(e.detail.sample-first),fps:+(1000*frames/elapsed).toFixed(2),
               medianMs:times[frames>>1],p95Ms:times[Math.floor(.95*frames)]})
           })
@@ -104,6 +126,7 @@ try{
         return result
       },{name,mode,frames,zoom})
       console.log(JSON.stringify(row))
+      assert.equal(row.advanced,frames+row.skips)
       if(zoom)assert.deepEqual([row.width,row.height],[3440,1440])
       if(mode==='full')assert.equal(row.pixels,row.full)
       else if(name==='spot'){

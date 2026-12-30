@@ -356,7 +356,8 @@ of worker count. This is a cap. The component still fits the available
 width at the current device pixel ratio and limits height to 1440.
 Add `stats` to receive a `framesubmit` event on each completed draw of
 the playback loop. Its detail includes the BigInt sample, hz, backing
-width and height, visible elapsed time at selection (`selectedMs`) and
+width and height, visible elapsed time at selection (`selectedMs`),
+the time from that selection point to callback entry (`callbackLagMs`) and
 elapsed draw time including worker waits (`submitMs`). Events omit
 repeated callbacks where nothing is drawn. A gap in sample numbers can
 be deliberate on a held view.
