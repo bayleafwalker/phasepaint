@@ -153,6 +153,18 @@ try{
   nested[8]=[[-1,0,[0,0],[[2,0,4,8,20,15],[0,0,5,9,19,14]]]]
   await check(encoded(nested),[[0,0,0,24,16,24,16],[37,0,0,24,16,3440,16],
     [last,3,8,14,7,129,13],[1,0,0,24,16,1,1440]])
+  // Fill all 40,000 projected intervals. The native checker compares
+  // patches with unconditional rendering, including clipped mirror strips.
+  const ceiling=structuredClone(base)
+  ceiling[1]=3440;ceiling[2]=1440;ceiling[7]=[720,2,4,1]
+  const shapes=ceiling[6][0][3]=Array.from({length:20000},(_,i)=>{
+    const x=(i*17)%3439,y=(i*7)%719
+    return [0,0,x,y,x+1,y+1]
+  })
+  const frame=run(encoded(ceiling),'0 0 0 3440 1440 3440 1440 0')
+  assert.ok(frame.length>3440*1440*4)
+  shapes.push(shapes[0])
+  run(encoded(ceiling),'',2)
   const heavy=structuredClone(base)
   heavy[6][0][3]=Array.from({length:100},()=>[0,0,0,0,24,16])
   await check(encoded(heavy),[[0,0,0,24,16,3440,1440]])

@@ -292,8 +292,12 @@ static int setup(const pp_panorama *p, const pp_request *q, view *v) {
     return 1;
 }
 static void project(const pp_panorama *p, view *v, int mirror) {
-    v->count = 0;
-    for (int j = 0; j < v->h; j++) {
+    // Preflight visits the full projection. A cached drawing pass only
+    // needs origins and coordinates inside the current output strip.
+    int first = mirror ? v->h - v->bottom : v->top;
+    int end = mirror ? v->h - v->top : v->bottom;
+    v->count = first;
+    for (int j = first; j < end; j++) {
         int y = v->y + (int64_t)(2 * (mirror ? v->h - 1 - j : j) + 1) * v->vh / (2 * v->h);
         if (mirror && y < p->line)
             break;
@@ -354,9 +358,10 @@ static void translation(const pp_panorama *p, const group *g, int step, int *x, 
     *x = a[i] + pn_floor((int64_t)(a[b] - a[i]) * (q % n), n);
     *y = a[i + 1] + pn_floor((int64_t)(a[b + 1] - a[i + 1]) * (q % n), n);
 }
-// Recompute commands for the drawing pass to keep storage independent of
-// the number of visible shapes. No target access during preflight.
-static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out, int playback) {
+// Optional row intervals are private to a single patch. One word per
+// shape, plus one per reflected shape. Zero denotes an empty interval.
+static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out, int playback,
+                             uint32_t *intervals) {
     pp_panorama_work work = {v->w * v->h, 0};
     for (int pass = 0; pass < 3; pass++) {
         int mirror = pass == 1;
@@ -364,6 +369,9 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
             continue;
         int reach = mirror ? 2 * p->amp : 0;
         project(p, v, mirror);
+        uint32_t *ranges = intervals ? intervals + (mirror ? p->items : 0) : NULL;
+        int start = mirror ? v->h - v->bottom : v->top;
+        int stop = mirror ? v->h - v->top : v->bottom;
         for (int i = pass == 2 ? p->split : 0; i < (pass == 2 ? p->groups : p->split); i++) {
             const group *g = p->layers + i;
             int dx, dy;
@@ -373,26 +381,33 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
             int y0 = sweep ? g->miny : dy, y1 = sweep ? g->maxy : dy;
             for (int k = g->first; k < g->end; k++) {
                 const shape *s = p->shapes + k;
-                if (s->r + x1 <= v->x - reach || s->l + x0 >= v->x + v->vw + reach)
-                    continue;
-                int first = lower(v, s->t + y0), end = lower(v, s->b + y1);
-                if (first == end)
-                    continue;
-                int64_t cols = ((int64_t)(s->r - s->l) * v->w + v->vw - 1) / v->vw;
-                int lines = end - first;
-                if (sweep) {
-                    // Translation changes position but preserves source height.
-                    int64_t rows = ((int64_t)(s->b - s->t) * v->h + v->vh - 1) / v->vh;
-                    if (rows < lines) lines = (int)rows;
+                int first, end;
+                if (ranges && out) {
+                    uint32_t span = ranges[k];
+                    if (!span) continue;
+                    first = span & 65535;
+                    end = span >> 16;
+                } else {
+                    if (ranges) ranges[k] = 0;
+                    if (s->r + x1 <= v->x - reach || s->l + x0 >= v->x + v->vw + reach)
+                        continue;
+                    first = lower(v, s->t + y0);
+                    end = lower(v, s->b + y1);
+                    if (first == end) continue;
                 }
-                work.writes += lines * (cols < v->w ? cols : v->w);
-                work.edges += lines * (s->type == 2 ? s->n / 2 : 1);
-                if (!out)
+                if (!out) {
+                    if (ranges) ranges[k] = (uint32_t)end << 16 | first;
+                    int64_t cols = ((int64_t)(s->r - s->l) * v->w + v->vw - 1) / v->vw;
+                    int lines = end - first;
+                    if (sweep) {
+                        // Translation preserves source height.
+                        int64_t rows = ((int64_t)(s->b - s->t) * v->h + v->vh - 1) / v->vh;
+                        if (rows < lines) lines = (int)rows;
+                    }
+                    work.writes += lines * (cols < v->w ? cols : v->w);
+                    work.edges += lines * (s->type == 2 ? s->n / 2 : 1);
                     continue;
-                // Clip screen rows only. Projection stays in the full camera,
-                // including the reversed row order in the reflection pass.
-                int start = mirror ? v->h - v->bottom : v->top;
-                int stop = mirror ? v->h - v->top : v->bottom;
+                }
                 if (first < start) first = start;
                 if (end > stop) end = stop;
                 if (first >= end) continue;
@@ -411,7 +426,7 @@ static pp_result estimate(const pp_panorama *p, const pp_request *q, pp_panorama
         return PP_INVALID;
     if ((unsigned)(v.w * v.h) > p->max_output)
         return PP_LIMIT;
-    *work = walk(p, &v, NULL, playback);
+    *work = walk(p, &v, NULL, playback, NULL);
     return work->writes > WRITES || work->edges > EDGES ? PP_LIMIT : PP_OK;
 }
 pp_result pp_panorama_estimate(const pp_panorama *p, const pp_request *q, pp_panorama_work *work) {
@@ -427,13 +442,13 @@ pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
         return PP_INVALID;
     if ((unsigned)(v.w * v.h) > p->max_output)
         return PP_LIMIT;
-    pp_panorama_work cost = walk(p, &v, NULL, 0);
+    pp_panorama_work cost = walk(p, &v, NULL, 0, NULL);
     if (cost.writes > WRITES || cost.edges > EDGES ||
         (limit && (cost.writes > limit->writes || cost.edges > limit->edges)))
         return PP_LIMIT;
     for (int i = 0; i < v.h; i++)
         v.flat[i] = pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0);
-    walk(p, &v, out, 0);
+    walk(p, &v, out, 0, NULL);
     return PP_OK;
 }
 
@@ -453,11 +468,13 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
             for (size_t i = 0; i < count; i++) cells[i] = 1;
         return rc;
     }
-    pp_panorama_work cost;
-    pp_result rc = pp_panorama_estimate(p,q,&cost);
-    if (rc != PP_OK) return rc;
-    int rows = min_i(v.h, (262144 / v.w) & ~7);
-    size_t words = (size_t)v.w * rows;
+    if (length > p->max_output) return PP_LIMIT;
+    // At most 40,000 words for intervals, leaving >=64 aligned rows
+    // even at 3440 pixels. Mirror ranges use only the pre-water groups.
+    int reflected = p->line && p->split ? p->layers[p->split-1].end : 0;
+    int ranges = p->items + reflected;
+    int rows = min_i(v.h, ((262144 - ranges) / v.w) & ~7);
+    size_t words = (size_t)v.w * rows + ranges;
     if (words > *capacity) {
         free(*scratch);
         *capacity = 0;
@@ -465,14 +482,17 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
         if (!*scratch) return PP_NOMEM;
         *capacity = words;
     }
-    pp_target output = {(uint8_t *)*scratch, words*4, v.w*4};
+    uint32_t *intervals = *scratch + v.w*rows;
+    pp_panorama_work cost = walk(p, &v, NULL, 0, intervals);
+    if (cost.writes > WRITES || cost.edges > EDGES) return PP_LIMIT;
+    pp_target output = {(uint8_t *)*scratch, (size_t)v.w*rows*4, v.w*4};
     size_t pitch = (v.w+7)/8;
     for (v.top = 0; v.top < v.h; v.top += rows) {
         v.bottom = min_i(v.h, v.top + rows);
         int height = v.bottom - v.top;
         for (int j = v.top; j < v.bottom; ++j)
             v.flat[j] = pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0);
-        walk(p, &v, &output, 0);
+        walk(p, &v, &output, 0, intervals);
         size_t pixels = v.w * height;
         if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,
                            cells+(v.top/8)*pitch,pitch*((height+7)/8),0)) return PP_INTERNAL;

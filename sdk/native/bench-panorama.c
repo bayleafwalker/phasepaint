@@ -15,12 +15,19 @@ typedef struct {
     __typeof__(pp_panorama_render) *render;
     __typeof__(pp_panorama_close) *close;
     pp_target output;
-    double ms[40];
+    pp_scene *media;
+    pp_renderer *renderer;
+    pp_patch_layout layout;
+    uint32_t *cells;
+    __typeof__(pp_patch_sequence) *update;
+    __typeof__(pp_destroy_renderer) *destroy;
+    __typeof__(pp_close) *release;
+    double ms[40], cpu[40];
 } trial;
 
-static double now(void) {
+static double now(clockid_t clock) {
     struct timespec t;
-    assert(!clock_gettime(CLOCK_MONOTONIC, &t));
+    assert(!clock_gettime(clock, &t));
     return t.tv_sec * 1000.0 + t.tv_nsec / 1000000.0;
 }
 static int compare(const void *a, const void *b) {
@@ -28,8 +35,9 @@ static int compare(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 int main(int argc, char **argv) {
-    if (argc != 4) {
-        fprintf(stderr, "Usage: %s scene.pn earlier.so updated.so\n", argv[0]);
+    int patches = argc == 5 && !strcmp(argv[4], "--patch");
+    if (argc != 4 && !patches) {
+        fprintf(stderr, "Usage: %s scene.pn earlier.so updated.so [--patch]\n", argv[0]);
         return 2;
     }
     FILE *f = fopen(argv[1], "rb");
@@ -52,32 +60,59 @@ int main(int argc, char **argv) {
         assert(!open(bytes, n, &t[j].scene) && !describe(t[j].scene, &info));
         t[j].output.rgba = malloc(3440 * 1440 * 4);
         assert(t[j].output.rgba);
+        if (patches) {
+            __typeof__(pp_open) *load = dlsym(lib, "pp_open");
+            __typeof__(pp_create_renderer) *create = dlsym(lib, "pp_create_renderer");
+            t[j].update = dlsym(lib, "pp_patch_sequence");
+            t[j].destroy = dlsym(lib, "pp_destroy_renderer");
+            t[j].release = dlsym(lib, "pp_close");
+            t[j].cells = malloc(430 * 180 * 4);
+            assert(load && create && t[j].update && t[j].destroy && t[j].release && t[j].cells);
+            assert(!load(bytes,n,NULL,&t[j].media) && !create(t[j].media,&t[j].renderer));
+        }
     }
     free(bytes);
     for (int large = 0; large <= 1; large++) {
         uint32_t w = large ? 3440 : 1280, h = large ? 1440 : 535;
         pp_request q = {0, {0, 0, info.width, info.height}, w, h, NULL, 0};
+        size_t count = ((w+7)/8)*((h+7)/8);
         for (int i = 0; i < 45; i++) {
             q.sample = i * 1597;
             for (int k = 0; k < 2; k++) {
                 trial *v = &t[(i + k) % 2];
                 v->output.stride = w * 4;
                 v->output.capacity = w * h * 4;
-                double start = now();
-                pp_result rc = v->render(v->scene, &q, NULL, &v->output);
-                double elapsed = now() - start;
+                double start = now(CLOCK_MONOTONIC), cpu = now(CLOCK_THREAD_CPUTIME_ID);
+                pp_result rc = patches ?
+                    v->update(v->renderer,&q,(uint32_t *)v->output.rgba,w*h,
+                              v->cells,count,&v->layout,NULL,0) :
+                    v->render(v->scene, &q, NULL, &v->output);
+                double used = now(CLOCK_THREAD_CPUTIME_ID) - cpu;
+                double elapsed = now(CLOCK_MONOTONIC) - start;
                 assert(rc == PP_OK);
-                if (i >= 5) v->ms[i-5] = elapsed;
+                if (i >= 5) { v->ms[i-5] = elapsed; v->cpu[i-5] = used; }
+            }
+            if (patches) {
+                if (i==6 && getenv("PP_BENCH_BAD_CELL")) t[1].cells[count-1] ^= 1;
+                assert(!memcmp(t[0].cells, t[1].cells, count * 4));
             }
             assert(!memcmp(t[0].output.rgba, t[1].output.rgba, w * h * 4));
         }
         for (int j = 0; j < 2; j++) {
             double *v = t[j].ms;
             qsort(v, 40, sizeof(double), compare);
-            printf("%ux%u build %d median %.2f ms p95 %.2f ms\n",w,h,j,(v[19]+v[20])/2,v[37]);
+            double *cpu = t[j].cpu;
+            qsort(cpu, 40, sizeof(double), compare);
+            printf("%ux%u build %d wall median %.2f ms p95 %.2f ms CPU median %.2f ms p95 %.2f ms\n",
+                   w,h,j,(v[19]+v[20])/2,v[37],(cpu[19]+cpu[20])/2,cpu[37]);
         }
     }
     for (int j = 0; j < 2; j++) {
+        if (patches) {
+            t[j].destroy(t[j].renderer);
+            t[j].release(t[j].media);
+            free(t[j].cells);
+        }
         free(t[j].output.rgba);
         t[j].close(t[j].scene);
         dlclose(t[j].lib);

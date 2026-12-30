@@ -902,20 +902,25 @@ are local pipe costs and exclude display, energy and network delivery.
 PN01 now supports `pp_patch_view`, `pp_patch_sequence` and
 `--stream-delta`. A reset draws directly into the caller's packed surface
 and marks every 8 × 8 cell. Subsequent requests preflight the complete
-view and compose strips of up to 262,144 pixels. The last strip may be
-short. Earlier strips end at cell boundaries. Projection uses the full
+view and record the visible row interval of each shape for this request.
+One 32-bit word per shape and one per reflected shape share the 262,144
+word scratch area with the strip pixels. Each word stores a half-open
+interval of two 16-bit row indices. Zero means empty. The last strip may
+be short. Earlier strips end at cell boundaries. Projection uses the full
 viewport, including the reversed row order for reflections. The Blood
 `program_delta` kernel compares final colours after all passes.
 
-The renderer retains at most 1 MiB for strip pixels per view, allocated
-on demand. The host still supplies the retained output and damage cells.
+The renderer retains at most 1 MiB for intervals and strip pixels per
+view, allocated on demand. The host still supplies the retained output and damage cells.
 The usual scene and output limits apply. The spatial work estimate counts
 drawing writes and edges. A patch also compares every output pixel and
-traverses the scene once per strip, up to 20 traversals plus preflight
-at 3440 × 1440. Use the existing wake query to avoid unnecessary renders.
+visits the interval table once per strip. At most 40,000 words are
+reserved for intervals. At 3440 × 1440 this leaves at least 64 aligned
+rows per strip, or at most 23 strips. Only preflight searches for the
+first and last projected row. Each strip projects its own row coordinates. Use the existing wake query to avoid unnecessary renders.
 Hidden-clock masks remain unsupported for PN01.
 
-The pipe benchmark above also replays 20 PN01 views at 1031 × 519,
+Before interval reuse, the pipe benchmark above replayed 20 PN01 views at 1031 × 519,
 1031 × 518 and 3440 × 1440 with camera motion, partial and held phases,
 a maximum-time seek and a return. On the packaged x86-64 reader one
 local run transferred 148,826,826 bytes in full mode and 56,651,597
@@ -924,3 +929,44 @@ and one repeated. The reconstructed frames matched full draws. Median
 request time rose from 10.88 to 12.97 ms and reader peak RSS rose from
 20,236 to 21,572 KiB. These mixed-size figures include Python host work
 and concurrent compilation. They do not predict display cadence.
+
+### Cost of panorama row searches
+
+Build the earlier native library from `97d6920` and save a copy outside
+the output directory. With the new SDK built, run from `sdk/native`
+
+```sh
+node --input-type=module -e "import {painting} from '../panorama/painting.mjs'; process.stdout.write(painting())" > out/bench.pn
+clang -std=c11 -O2 -Wall -Wextra -Werror bench-panorama.c -ldl -o out/bench-panorama
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --patch
+out/bench-panorama out/bench.pn out/libphasepaint.so ./earlier.so --patch
+```
+
+Use a path containing a slash for each shared object. The benchmark
+alternates the build drawn first, warms up five times and measures 40
+sample jumps of 1,597 per size. It compares all RGBA bytes and damage
+cells outside the timed interval, including during warm-up. Setting
+`PP_BENCH_BAD_CELL=1` flips a damage flag to exercise that check.
+
+Median thread CPU milliseconds on the local x86-64 workstation follow.
+Each pair gives the original and reversed library order. Both versions
+include preflight and the Blood comparison. Neither includes pipe or
+display work.
+
+| Output | Earlier | Reuse intervals |
+| --- | ---: | ---: |
+| 1280 × 535 | 11.52 / 12.43 | 10.11 / 11.04 |
+| 3440 × 1440 | 46.29 / 48.24 | 33.74 / 34.63 |
+
+The fixture has 8,121 shapes including 4,633 in the reflected groups.
+The measured reduction includes clipping projection to each strip and
+omitting unused work counts while drawing. Concurrent builds and tests
+affected wall time substantially. These timings do not establish a
+display refresh rate or energy savings.
+
+A separate full-draw control without `--patch` took 34.62 and 34.90 ms
+of median thread CPU at 3440 × 1440 for the earlier and updated libraries.
+The incremental improvement brings patch CPU close to full drawing in
+this workload. It does not imply a comparable gain for full draws.
+The native ceiling check also fills 20,000 shape and 20,000 reflection
+intervals at the maximum output and rejects a 20,001st shape.
