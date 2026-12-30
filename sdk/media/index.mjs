@@ -302,6 +302,15 @@ export async function prepareMedia(input,limits,panoramaLimits,identity,openStre
 }
 
 export async function packMedia(input,options={}, {indexedHint=false}={}){
+  // The revision reader already returns a complete uncompressed program.
+  // Frame it synchronously, with one copy into the outgoing PP01. Shared
+  // buffers still go through the private snapshot path below.
+  const raw=input instanceof ArrayBuffer?new Uint8Array(input):input
+  if(!indexedHint&&raw instanceof Uint8Array&&raw.buffer instanceof ArrayBuffer&&
+      ['LFB1','LFD1'].includes(tag(raw))){
+    const {clockCount}=describe(raw,bounds.maxDecodedBytes)
+    return frame(raw,options,clockCount)
+  }
   let data=copy(input,bounds.maxBytes)
   check(tag(data)!=='PP01','Nested packages are unsupported')
   const {clockCount,format,clocks,title,bytes}=await openMedia(data)
@@ -320,6 +329,10 @@ export async function packMedia(input,options={}, {indexedHint=false}={}){
     check(!Object.keys(options).length,'Panorama already declares title and clocks')
     options={title,clocks}
   }
+  return frame(data,options,clockCount)
+}
+
+function frame(data,options,clockCount){
   const meta=text.encode(JSON.stringify(metadata(options,clockCount)))
   const size=directoryBytes+meta.length+data.length
   check(size<=bounds.maxBytes,'Package exceeds wire limit')

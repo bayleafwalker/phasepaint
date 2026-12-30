@@ -50,6 +50,13 @@ try{
   assert.deepEqual(await applyRevision(bytes,patch,pin,target.length),target)
   browser=await chromium.launch({executablePath:process.env.CHROME})
   const page=await browser.newPage({reducedMotion:'reduce'})
+  // Routing disables Chromium's HTTP cache. Explicitly model a miss
+  // here and exercise real hits in bench-progressive.mjs.
+  await page.addInitScript(()=>{
+    const get=window.fetch
+    window.fetch=(url,init)=>init?.cache==='only-if-cached'?
+      Promise.resolve(new Response(null,{status:504})):get(url,init)
+  })
   page.setDefaultTimeout(5000)
   const requests=[],errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
@@ -64,13 +71,14 @@ try{
     if(mode==='stale'&&name==='base.pp')return route.fulfill({body:Buffer.from(stale)})
     if(name==='detail.lfr'){
       if(mode==='blocked')return route.fulfill({body:patch.subarray(0,patch.length-1)})
-      if(mode==='corrupt'){
+      if(mode==='corrupt'||mode==='wrongFull'){
         const bad=Buffer.from(patch)
         bad[bad.length-1]^=1
         return route.fulfill({body:bad})
       }
       if(mode==='wait')await new Promise(resolve=>{release=resolve})
     }
+    if(name==='detail.pp'&&mode==='wrongFull')return route.fulfill({path:site('base.pp')})
     if(name==='detail.pp'&&mode==='blocked')return route.fulfill({status:503,body:''})
     return route.fulfill({path:site(name)})
   })
@@ -123,6 +131,11 @@ try{
   await button('Retry detail').waitFor({state:'detached'})
   assert.equal(await verify(),paused)
   assert.deepEqual(requests,['detail.lfr'])
+  mode='wrongFull'
+  await start()
+  await button('Load detail').click()
+  await button('Retry detail').waitFor()
+  assert.deepEqual(await snapshot(),old)
   mode='corrupt'
   await start()
   await button('Load detail').click()

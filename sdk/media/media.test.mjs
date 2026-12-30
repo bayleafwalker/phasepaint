@@ -163,3 +163,17 @@ test('Reused panoramic geometry retains host budgets and validates package ident
   bad.writeUInt32LE(crc32(bad.subarray(meta.offset,meta.offset+meta.length)),28)
   await assert.rejects(openEdition(bad),/Conflicting panorama/)
 })
+
+test('raw layered framing snapshots a subarray before the caller reuses its buffer',async()=>{
+  const raw=gunzipSync(mole)
+  const backing=new Uint8Array(raw.length+19)
+  const input=backing.subarray(7,7+raw.length)
+  input.set(raw)
+  const pending=packMedia(input,names)
+  backing.fill(0)
+  const restored=await openMedia(await pending)
+  assert.deepEqual(restored.bytes,bytes(raw))
+  assert.deepEqual(restored.clocks,names.clocks)
+  await assert.rejects(packMedia(raw.subarray(0,31),names),/Truncated/)
+  await assert.rejects(packMedia(raw,{...names,clocks:['turn']}),/bindings/)
+})

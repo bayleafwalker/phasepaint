@@ -42,14 +42,17 @@ clock names. Authors must also preserve the meaning of each clock.
 The generated element specifies the full `detail-src`. When the
 [LFR1 patch](../blood-native/transport/REVISIONS.md) and its gzipped reader
 together cost less than a gzipped full edition, the compiler adds
-`detail-patch`, `detail-base` and `detail-pin`. The latter two contain
-SHA-256 digests of the opening file and patch. Serve the HTML and modules
+`detail-patch`, `detail-base`, `detail-pin` and `detail-full`. The last three
+contain SHA-256 digests of the opening file, patch and complete target. Serve the HTML and modules
 from a trusted origin. The browser uses Web Crypto on HTTPS or localhost.
 Keep the binary files byte-exact. HTTP content encoding may compress
 `detail.pp` during transfer.
 
-On demand the component checks the base, loads the patch reader and delta,
-then reconstructs the exact `detail.pp` bytes locally. This edition uses
+On demand the component checks the base and looks for a same-origin
+HTTP cache entry for the full edition. A matching digest lets it skip
+the delta, particularly after a previous fallback. On a miss it loads
+the patch reader and delta and reconstructs the exact `detail.pp` bytes
+locally. This edition uses
 uncompressed DATA inside PP01. Saved views bind to the generated files,
 which can differ from the input files. Keep those generated editions for
 native replay. The browser retains the opening file until switching, and
@@ -57,7 +60,9 @@ temporary expansion and validation consume extra memory.
 
 A missing patch, wrong digest or unavailable Web Crypto triggers
 `patchfallback` and a request for the full edition. If that also fails,
-the opening remains live and **Retry detail** becomes available. The switch
+the opening remains live and **Retry detail** becomes available.
+With Web Crypto available, fallback files must match `detail-full` too.
+Without it, the full file uses ordinary SDK validation only. The switch
 draws the current sample with the applied crop, output size and clock holds.
 
 North Mole used 2,083 bytes for the opening, 523 for the patch and 1,219
@@ -65,7 +70,8 @@ for the gzipped patch reader. The alternative full edition was 6,356 bytes
 or 2,234 gzipped. The cold upgrade therefore saves 492 bytes under these
 compression assumptions before HTML attributes, headers and extra requests.
 The combined opening and upgrade cost more than going straight to full
-detail. Measure time to first motion and actual cache reuse separately.
+detail. The [loopback measurements](PROGRESSIVE.md) include first motion, cold
+and warm body bytes, interrupted downloads and renderer peak memory.
 
 Run `node sdk/check-progressive.mjs` with the native SDK built. It checks
 a truncated patch, unavailable full edition, corrupt patch, renamed base,

@@ -56,7 +56,8 @@ def member(name):
   const readerGzip=gzipSync(readFileSync(join(transport,'revision.mjs')),{level:9}).length
   const usePatch=delta.length+readerGzip<compressed
   const basePin=createHash('sha256').update(opening).digest('hex')
-  const attrs=usePatch?' detail-patch="./detail.lfr" detail-pin="'+pin+'" detail-base="'+basePin+'"':''
+  const fullPin=createHash('sha256').update(full).digest('hex')
+  const attrs=usePatch?' detail-patch="./detail.lfr" detail-pin="'+pin+'" detail-base="'+basePin+'" detail-full="'+fullPin+'"':''
   mkdirSync(out)
   buildLayers(out)
   const put=(name,data)=>writeFileSync(join(out,name),data)
