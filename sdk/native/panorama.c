@@ -268,6 +268,8 @@ pp_result pp_panorama_clock(const pp_panorama *p, uint32_t i, char name[49], uin
 typedef struct {
     int top, bottom, w, h, x, y, vw, vh, step[32], held[32], rows[1440], origins[1440], count;
     uint32_t flat[1440];
+    // Last opaque rectangle covering every column, in compositing order.
+    uint16_t cover[1440];
 } view;
 static int setup(const pp_panorama *p, const pp_request *q, view *v) {
     if (!p || !q || !pp_view_fits(q, p->w, p->h) || q->phase_count > (unsigned)p->clocks ||
@@ -358,19 +360,16 @@ static void translation(const pp_panorama *p, const group *g, int step, int *x, 
     *x = a[i] + pn_floor((int64_t)(a[b] - a[i]) * (q % n), n);
     *y = a[i + 1] + pn_floor((int64_t)(a[b + 1] - a[i + 1]) * (q % n), n);
 }
-// A changed shape contributes its old and new projected bands. Difference
-// counts keep marking independent of shape height, including reflections.
+// A later opaque layer can cancel earlier movement, even when two
+// adjoining rectangles each cover part of the same 8-row damage band.
 typedef struct {
     const pp_panorama_state *old;
-    int edge[181];
+    uint8_t rows[1440];
 } damage;
 static void mark(damage *d, int h, int mirror, int first, int end) {
-    if (first >= end) return;
-    int top = mirror ? h-end : first;
-    int bottom = mirror ? h-first : end;
-    d->edge[top/8]++;
-    d->edge[(bottom+7)/8]--;
+    if (first < end) memset(d->rows + (mirror ? h-end : first),1,end-first);
 }
+_Static_assert(3*SHAPES <= UINT16_MAX, "panorama paint order must fit");
 static void remember(pp_panorama_state *state, const pp_request *q,
                      const view *v, int clocks, int rows) {
     if (!state) return;
@@ -385,6 +384,7 @@ static void remember(pp_panorama_state *state, const pp_request *q,
 static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out, int playback,
                              uint32_t *intervals, damage *dirty) {
     pp_panorama_work work = {v->w * v->h, 0};
+    if (!out && !playback) memset(v->cover,0,v->h*sizeof *v->cover);
     for (int pass = 0; pass < 3; pass++) {
         int mirror = pass == 1;
         if (mirror && !p->line)
@@ -409,6 +409,7 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
             int y0 = sweep ? g->miny : dy, y1 = sweep ? g->maxy : dy;
             for (int k = g->first; k < g->end; k++) {
                 const shape *s = p->shapes + k;
+                int order = pass*SHAPES + k + 1;
                 int first, end;
                 if (ranges && out) {
                     uint32_t span = ranges[k];
@@ -427,13 +428,28 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 }
                 if (!out) {
                     if (ranges) ranges[k] = (uint32_t)end << 16 | first;
+                    const pn_ink *a = p->colors + s->ink;
+                    // Current and previous origins both lie within reach.
+                    // A row gradient has no horizontal variation.
+                    int uniform = !playback && !s->type &&
+                        s->l + dx <= v->x - reach && s->r + dx >= v->x + v->vw + reach;
+                    int covers = uniform && a->alpha == 255;
+                    int top = mirror ? v->h-end : first;
+                    if (covers)
+                        for (int j=0; j<end-first; j++) v->cover[top+j] = order;
                     if (dirty) {
-                        const pn_ink *a = p->colors + s->ink;
                         int c = a->c;
-                        if (moved || ripple || (c >= 0 &&
+                        int color_change = c >= 0 && dirty->old->steps[c] != (uint32_t)v->step[c] &&
                             tint(a,dirty->old->steps[c]+a->offset,p->period[c]) !=
-                            tint(a,v->step[c]+a->offset,p->period[c])))
+                            tint(a,v->step[c]+a->offset,p->period[c]);
+                        if (moved || color_change)
                             mark(dirty,v->h,mirror,first,end);
+                        else if (covers)
+                            memset(dirty->rows+top,0,end-first);
+                        else if (ripple && !uniform) {
+                            for (int j=top; j<top+end-first; j++)
+                                if (!dirty->rows[j]) dirty->rows[j] = 2;
+                        }
                     }
                     int64_t cols = ((int64_t)(s->r - s->l) * v->w + v->vw - 1) / v->vw;
                     int lines = end - first;
@@ -452,7 +468,8 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 const pn_ink *a = p->colors + s->ink;
                 int color = a->c < 0 ? a->a : tint(a, v->step[a->c] + a->offset, p->period[a->c]);
                 for (int j = first; j < end; j++)
-                    row(p, v, out, s, j, dx, dy, mirror, color);
+                    if (order >= v->cover[mirror ? v->h-1-j : j])
+                        row(p, v, out, s, j, dx, dy, mirror, color);
             }
         }
     }
@@ -485,7 +502,7 @@ pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
         (limit && (cost.writes > limit->writes || cost.edges > limit->edges)))
         return PP_LIMIT;
     for (int i = 0; i < v.h; i++)
-        v.flat[i] = pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0);
+        v.flat[i] = v.cover[i] ? 0 : pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0);
     walk(p, &v, out, 0, NULL, NULL);
     return PP_OK;
 }
@@ -534,7 +551,10 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
     pp_target output = {(uint8_t *)*scratch, (size_t)v.w*rows*4, v.w*4};
     size_t pitch = (v.w+7)/8;
     if (reuse) {
-        for (int i=1; i<(v.h+7)/8; ++i) changed.edge[i] += changed.edge[i-1];
+        if (!pn_damage_bands(changed.rows,v.h,v.y,v.vh,p->line,p->pitch,
+                             p->line ? state->steps[p->tide] : 0,
+                             p->line ? v.step[p->tide] : 0,
+                             p->line ? p->period[p->tide] : 1,p->amp)) return PP_INTERNAL;
         memset(cells,0,count*sizeof *cells);
     }
     int drawn = 0;
@@ -542,14 +562,14 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
         v.top = base;
         v.bottom = min_i(v.h, base + rows);
         if (reuse) {
-            while (v.top < v.bottom && !changed.edge[v.top/8]) v.top += 8;
+            while (v.top < v.bottom && !changed.rows[v.top/8]) v.top += 8;
             if (v.top >= v.bottom) continue;
-            while (!changed.edge[(v.bottom-1)/8]) v.bottom = (v.bottom-1) & ~7;
+            while (!changed.rows[(v.bottom-1)/8]) v.bottom = (v.bottom-1) & ~7;
         }
         drawn += v.bottom-v.top;
         int height = v.bottom - v.top;
         for (int j = v.top; j < v.bottom; ++j)
-            v.flat[j] = pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0);
+            v.flat[j] = v.cover[j] ? 0 : pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0);
         walk(p, &v, &output, 0, intervals, NULL);
         size_t pixels = v.w * height;
         if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,

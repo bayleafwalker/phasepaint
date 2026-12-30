@@ -36,7 +36,7 @@ function wideRequest(bytes,req){
   b.writeUInt32LE(crc32(b.subarray(0,-4)),b.length-4)
   return b
 }
-function run(bytes,requests='',status=0){
+function run(bytes,requests='',status=0,rows){
   const media=join(dir,'fixture.pn'),queries=join(dir,'requests')
   writeFileSync(media,bytes)
   writeFileSync(queries,requests)
@@ -56,7 +56,7 @@ sys.exit(1)
 `,media])
       assert.equal(reject.status,0,reject.stderr.toString())
     }
-    const child=spawnSync(bin+'/check-panorama',[media],{stdio:[fd,'pipe','pipe'],maxBuffer:64<<20,timeout:30000})
+    const child=spawnSync(bin+'/check-panorama',rows===undefined?[media]:[media,String(rows)],{stdio:[fd,'pipe','pipe'],maxBuffer:64<<20,timeout:30000})
     if(child.error)throw child.error
     assert.equal(child.status,status,child.stderr.toString()||String(child.signal))
     return child.stdout
@@ -153,6 +153,58 @@ try{
   nested[8]=[[-1,0,[0,0],[[2,0,4,8,20,15],[0,0,5,9,19,14]]]]
   await check(encoded(nested),[[0,0,0,24,16,24,16],[37,0,0,24,16,3440,16],
     [last,3,8,14,7,129,13],[1,0,0,24,16,1,1440]])
+  // Static opaque coverings must eliminate hidden changes. Check the
+  // final image against JS because native full and patch share pruning.
+  const covered=structuredClone(base)
+  covered[5].push([0x008080,0x444444,0,8,255,-1,0])
+  covered[6]=[[0,0,[0,0,4,0],[[0,0,0,0,24,8]]],
+    [-1,0,[0,0],[[1,0,-8,0,32,3],[1,0,-8,3,32,8]]]]
+  const glass=structuredClone(covered)
+  glass[5][1][4]=254
+  const gap=structuredClone(covered)
+  gap[6][1][3][0][2]=1
+  const edge=structuredClone(covered)
+  edge[6][1][3][1][4]=24
+  const front=structuredClone(glass)
+  front[5].push([0x805522,0,0,0,255,-1,0])
+  front[8]=[[-1,0,[0,0],[[2,0,0,0,24,16]]]]
+  async function checkRows(fixture,rows,sample=48,w=24,h=16){
+    const wire=encoded(fixture),scene=openPanorama(wire),view=await scene.createRenderer()
+    const samples=Array.isArray(sample)?sample:[0,sample,0]
+    const output=run(wire,samples.map(i=>[i,0,0,24,16,w,h,0].join(' ')).join('\n'),0,
+      process.env.PP_BAD_COVER && fixture===covered?8:rows)
+    let offset=0
+    const skip=()=>{offset=output.indexOf(10,offset)+1;assert.ok(offset)}
+    skip();for(const _ of clock)skip()
+    for(const sample of samples){
+      skip();skip()
+      const expected=Buffer.from(view.draw({sample:BigInt(sample),outputWidth:w,outputHeight:h}))
+      assert.deepEqual(output.subarray(offset,offset+expected.length),expected)
+      offset+=expected.length
+    }
+    assert.equal(offset,output.length)
+    view.close();scene.close()
+  }
+  for(const [fixture,rows] of [[covered,0],[glass,16],[gap,16],[edge,8],[front,0]])
+    await checkRows(fixture,rows)
+  // Distinct tide samples may map to the same displacement. A single
+  // broad wave band makes both a held pixel pose and its change exact.
+  const tide=structuredClone(base)
+  tide[4][2][1]=10000
+  tide[7]=[8,2,1,16]
+  tide[5][0][5]=-1
+  tide[6][0][0]=-1
+  tide[6][0][2]=[0,0]
+  await checkRows(tide,0,1)
+  await checkRows(tide,8,5000)
+  // Moving gates repeatedly uncover both the mirror and direct view.
+  // Include a colour clock, a translucent overlay and an odd final band.
+  const gate=structuredClone(front)
+  gate[8][0]=[0,0,[0,0,12,4,0,0,-12,-4],[[2,0,-3,0,27,16]]]
+  gate[8].push([-1,0,[0,0],[[0,0,5,5,14,10]]])
+  const turns=Array.from({length:96},(_,i)=>i)
+  await checkRows(gate,undefined,turns,47,31)
+  await checkRows(gate,undefined,turns.reverse(),1,17)
   // Old coverage must be restored after exit, including through the
   // reflection pass. Hold tide and tint to isolate translation.
   const exit=structuredClone(base)

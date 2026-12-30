@@ -125,6 +125,28 @@ pub fn pn_ripple(id:u64,step:u64,n:u64,amp:i64) -> i64 {
     pn_floor(amp*(4*a+2*b-3*n.to_i64()),2*n.to_i64())
 }
 
+// Fold final screen-row dependencies into 8-row damage bands. Flag 2
+// means only a horizontal ripple could change the row. The same integral
+// displacement at both instants leaves every sampled column unchanged.
+@export("pn_damage_bands")
+pub fn pn_damage_bands(mut flags:[u8],y:u64,height:u64,line:u64,pitch:u64,
+                       old:u64,step:u64,n:u64,amp:i64) -> u32 {
+    let h=flags.len()
+    if h==0 || h>1440 || y>4000000 || height>4000000 { return 0 }
+    for i in 0..h {
+        let changed=flags[i]
+        if changed==2 {
+            let world=y+(2*i+1)*height/(2*h)
+            if world<line || pitch==0 || n==0 { return 0 }
+            let id=(world-line)/pitch
+            if pn_ripple(id,old,n,amp)==pn_ripple(id,step,n,amp) { changed=0 }
+        }
+        if i%8==0 { flags[i/8]=0 }
+        if changed!=0 { flags[i/8]=1 }
+    }
+    1
+}
+
 // Even-odd fill. Upward and downward crossings use the same half-open
 // rule. Keep the sorted list in the caller's fixed 64-entry scratch row.
 @export("pn_crossings")

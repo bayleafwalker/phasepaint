@@ -985,8 +985,9 @@ The Blood comparison still reports exact dirty cells after occlusion.
 
 A seek depends on the two requests alone. No intermediate pose is
 visited. Every request still goes through the full work bounds. The
-181-entry difference array on the stack covers 180 bands and a sentinel.
-The 1 MiB heap scratch limit remains unchanged.
+native view uses a 16-bit paint order per row and the retained update
+uses one byte per row for possible changes. The arrays have 1,440 entries
+each on the stack. The 1 MiB heap scratch limit remains unchanged.
 
 Use the same benchmark setup as above with the earlier library from
 `7e701d5`. The updated library uses `pp_update_panorama` and the earlier
@@ -1015,3 +1016,59 @@ These single runs show a gain for isolated motion. With all clocks
 advancing, lighting and water can affect most of the view and the
 additional checks cost CPU. This is a conservative bound before
 occlusion. It measures neither physical presentation nor energy.
+
+### Opaque coverage and rounded tides
+
+In the direct, reflection and foreground passes, preflight records the
+last fully opaque rectangle spanning each screen row. A reflected
+rectangle must cover the camera plus twice the ripple amplitude at each
+edge. Drawing starts at that rectangle for the row, skipping the initial
+clear and earlier shapes. An unchanged opaque cover also cancels earlier
+damage. A one-column opening, a translucent wash or a nonrectangular
+silhouette cannot cancel earlier damage under this rule.
+
+A reflected horizontal gradient would need further checks. PN01 gradients
+vary vertically. A rectangle spanning every possible horizontal sample
+therefore has the same source colour across the row. For other shapes,
+when only ripple displacement may matter, Blood compares the old and new
+integer shifts at the sampled world row. It folds the surviving rows into
+8-row damage bands. Changed geometry or tint takes precedence. The work
+estimate continues to charge the full scene before pruning. This
+optimization changes neither the serialized representation nor the
+wake deadline.
+
+For the comparison below use the benchmark setup above, saving a library
+from `349191e` as `./earlier.so`. The `--both` option compares retained
+updates in both libraries at consecutive samples. The third run adds a
+synthetic opaque foreground panel over the water in a separate test file.
+
+```sh
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --both
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --both tide
+python3 - <<'PY'
+from pathlib import Path
+import json
+a = json.loads(Path('out/bench.pn').read_bytes()[4:])
+a[5].append([0x4288ff,0,0,0,255,-1,0])
+a[8].append([-1,0,[0,0],[[len(a[5])-1,0,0,18360,68800,28800]]])
+Path('out/bench-cover.pn').write_text('PN01'+json.dumps(a,separators=(',',':')))
+PY
+out/bench-panorama out/bench-cover.pn ./earlier.so out/libphasepaint.so --both tide
+```
+
+Local x86-64 results at 3440 × 1440. Each row covers 40 measured frames
+after five warmups. CPU times are median milliseconds per request.
+The two builds matched on every pixel and damage flag.
+
+| Clock inputs | Earlier rows | Current rows | Earlier CPU | Current CPU |
+| --- | ---: | ---: | ---: | ---: |
+| All running | 57,040 | 57,040 | 33.54 | 33.70 |
+| Tide only | 21,120 | 21,120 | 19.02 | 19.03 |
+| Tide behind opaque panel | 21,120 | 0 | 19.20 | 0.82 |
+
+The synthetic panel isolates fully hidden work. The original panorama
+showed no meaningful speedup. Visible translucent water still depends
+on the reflected scene. Tests cover adjacent opaque rectangles, alpha
+254, an opening, ripple margins, a moving foreground and distinct samples
+with equal rounded displacement. Set `PP_BAD_COVER=1` during the panorama
+check to challenge the expected recomposed row count.

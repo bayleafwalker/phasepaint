@@ -43,7 +43,7 @@ static void verify_patch(pp_renderer *r, pp_request *q, const pp_target *expecte
 }
 
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    assert(argc == 2 || argc == 3);
     FILE *f = fopen(argv[1], "rb");
     assert(f);
     unsigned char *bytes = malloc(3145729);
@@ -158,6 +158,7 @@ int main(int argc, char **argv) {
         assert(pp_update_panorama(renderer,&q,retained,ow*oh,cells,cell_count-1,&state)==PP_INVALID);
         assert(!memcmp(&before,&state,sizeof state));
         assert(!pp_update_panorama(renderer,&q,retained,ow*oh,cells,cell_count,&state));
+        if (!resize && argc == 3) assert(state.rows_drawn == (unsigned)atoi(argv[2]));
         assert(state.rows_drawn<=oh && (!resize || state.rows_drawn==oh));
         if (getenv("PP_BAD_PAN_HISTORY") && !resize) retained[0] ^= 1;
         for (unsigned j=0; j<oh; j++)

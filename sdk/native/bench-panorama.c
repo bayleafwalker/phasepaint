@@ -37,11 +37,12 @@ static int compare(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 int main(int argc, char **argv) {
-    int adjacent = (argc == 5 || argc == 6) && !strcmp(argv[4], "--adjacent");
+    int both = (argc == 5 || argc == 6) && !strcmp(argv[4], "--both");
+    int adjacent = both || ((argc == 5 || argc == 6) && !strcmp(argv[4], "--adjacent"));
     int retained = adjacent || ((argc == 5 || argc == 6) && !strcmp(argv[4], "--retained"));
     int patches = retained || (argc == 5 && !strcmp(argv[4], "--patch"));
     if (argc != 4 && !patches) {
-        fprintf(stderr, "Usage: %s scene.pn earlier.so updated.so [--patch|--retained|--adjacent [free-clock]]\n", argv[0]);
+        fprintf(stderr, "Usage: %s scene.pn earlier.so updated.so [--patch|--retained|--adjacent|--both [free-clock]]\n", argv[0]);
         return 2;
     }
     FILE *f = fopen(argv[1], "rb");
@@ -67,7 +68,7 @@ int main(int argc, char **argv) {
         if (patches) {
             __typeof__(pp_open) *load = dlsym(lib, "pp_open");
             __typeof__(pp_create_renderer) *create = dlsym(lib, "pp_create_renderer");
-            if (retained && j) {
+            if (retained && (both || j)) {
                 t[j].retained = dlsym(lib, "pp_update_panorama");
                 assert(t[j].retained);
             }
@@ -98,7 +99,7 @@ int main(int argc, char **argv) {
         pp_request q = {0, {0, 0, info.width, info.height}, w, h, NULL, 0};
         if (argc == 6) { q.phases = holds; q.phase_count = info.clocks; }
         size_t count = ((w+7)/8)*((h+7)/8);
-        unsigned drawn = 0;
+        unsigned drawn = 0, original = 0;
         for (int i = 0; i < 45; i++) {
             q.sample = adjacent ? i : i * 1597;
             for (int k = 0; k < 2; k++) {
@@ -117,6 +118,7 @@ int main(int argc, char **argv) {
                 assert(rc == PP_OK);
                 if (i >= 5) { v->ms[i-5] = elapsed; v->cpu[i-5] = used; }
             }
+            if (i>=5 && both) original += t[0].state.rows_drawn;
             if (i>=5 && retained) drawn += t[1].state.rows_drawn;
             if (patches) {
                 if (i==6 && getenv("PP_BENCH_BAD_CELL")) t[1].cells[count-1] ^= 1;
@@ -124,6 +126,7 @@ int main(int argc, char **argv) {
             }
             assert(!memcmp(t[0].output.rgba, t[1].output.rgba, w * h * 4));
         }
+        if (both) printf("Earlier build recomposed %u of %u rows\n",original,h*40);
         if (retained) printf("Recomposed %u of %u rows\n",drawn,h*40);
         for (int j = 0; j < 2; j++) {
             double *v = t[j].ms;

@@ -247,7 +247,10 @@ if the retained frame is lost. Identical consecutive records skip drawing.
 For changed requests all five CPU formats use Blood damage
 cells. Dense changes can return a full frame. For a fixed PN01 camera
 the reader skips strips outside the old and new footprints of moving or
-recoloured shapes, including reflections. It uses up to 1 MiB for strip
+recoloured shapes, including reflections. Static opaque rectangles can
+hide earlier movement across entire rows. A tide-only change can also
+leave a row still when its rounded displacement stays the same.
+The reader uses up to 1 MiB for strip
 pixels and intervals. The reader keeps the existing destination and up
 to four additional bytes per 8 × 8 block of the largest cell grid seen. A small transfer can still require substantial rendering work.
 
