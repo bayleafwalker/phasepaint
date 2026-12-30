@@ -63,3 +63,37 @@ export function requestCodec({id,size,width,height,clocks},crc){
   }
   return Object.freeze({save,restore})
 }
+
+// Invert the portable pixel-centre rule once for each axis. A coordinate
+// can cover multiple output pixels, fall between centres, or be off camera.
+export function displayGrid(world,{viewport,outputWidth:w,outputHeight:h}){
+  const {x,y,width,height}=viewport
+  check([world.width,world.height,x,y,width,height,w,h].every(Number.isSafeInteger)&&
+    world.width<=1720&&world.height<=720&&x>=0&&y>=0&&width>0&&height>0&&
+    x+width<=world.width&&y+height<=world.height&&w>=1&&h>=1&&w<=3440&&h<=1440)
+  function axis(origin,extent,count){
+    const map=new Uint16Array(count),hits=new Uint16Array(extent)
+    for(let i=0;i<count;i++){
+      const local=Math.floor((2*i+1)*extent/(2*count))
+      hits[local]++
+      map[i]=origin+local
+    }
+    return {map,hits}
+  }
+  const cols=axis(x,width,w),rows=axis(y,height,h)
+  return {
+    request:{viewport:{x,y,width,height},outputWidth:w,outputHeight:h},
+    pixels(u,v){
+      if(u<x||u>=x+width||v<y||v>=y+height)return -1
+      return cols.hits[u-x]*rows.hits[v-y]
+    },
+    project(source,target){
+      check(source instanceof Uint32Array&&source.length===world.width*world.height&&
+        target instanceof Uint32Array&&target.length===w*h&&target.buffer!==source.buffer)
+      for(let j=0;j<h;j++){
+        const row=rows.map[j]*world.width
+        for(let i=0;i<w;i++)target[j*w+i]=source[row+cols.map[i]]
+      }
+    }
+  }
+}

@@ -309,6 +309,12 @@ The crop and both downloadable requests follow each jump.
 Change the sample range or holds to invalidate results. Cancelling an
 unfinished search leaves the single-mark inspector usable.
 
+Enable the fixed camera to check the actual destination. The strip
+separates marks missed between sampled pixel centres from those outside
+the camera. Search for lost marks to jump to those intervals. Both
+requests then preserve the exact output dimensions and framing shown
+below the enlarged detail crops.
+
 The Blood batch query selects the scene's layer poses once per batch
 of up to 4,096 points. Each point tests one independent toggle in the
 corrected stack. The editor reuses the first result for an identical

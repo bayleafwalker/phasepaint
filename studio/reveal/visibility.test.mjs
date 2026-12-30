@@ -10,6 +10,7 @@ import {scanCell,inspectCell,indexVisibility} from './visibility.mjs'
 import {changedCells} from './transfer.mjs'
 import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 import {compileEdition} from './editions.mjs'
+import {displayGrid} from '../../sdk/media/record.mjs'
 import {openMedia} from '../../sdk/media/index.mjs'
 import {stroke} from './mark.mjs'
 
@@ -59,7 +60,7 @@ test('offline visibility boundaries agree with native draws and exported crops',
     assert.match(await page.textContent('#totals'),/360 visible · 180 covered · 180 same colour · 360 changed/)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
     const download=async(id,file)=>{
-      const result=page.waitForEvent('download')
+      const result=page.waitForEvent('download',{timeout:3000}).catch(e=>{throw Error(errors.join(' ')||id+' '+e)})
       await page.tap('#'+id)
       await (await result).saveAs(path(file))
     }
@@ -104,6 +105,39 @@ test('offline visibility boundaries agree with native draws and exported crops',
     assert.equal(await page.inputValue('#seek'),'36')
     await download('after','fleeting.pr')
     assert.equal(readFileSync(path('fleeting.pr')).readBigUInt64LE(12),36n)
+    // Start a fresh document before the next batch of browser downloads.
+    await page.reload()
+    await page.click('details summary')
+    await page.check('#fixed')
+    await page.fill('#outputWidth','9')
+    await page.click('#scan')
+    assert.match(await page.textContent('#totals'),/360 visible at source · 180 visible on display · 180 missed/)
+    await page.check('#lost')
+    await page.click('#find')
+    await page.waitForSelector('#results:visible',{timeout:4000})
+    assert.match(await page.textContent('#pattern'),/180 lost samples in 5 intervals.*36 samples from 108/)
+    assert.match(await page.textContent('#footprint'),/Between output pixel centres/)
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    for(const [key,pack] of [['before','revision.pp'],['after','out/corrected.pp']]){
+      await download(key,key+'.pr')
+      const pixels=execFileSync(reader,[path(pack),'--request',path(key+'.pr')])
+      const canvas=await page.locator('#display canvas').nth(key==='before'?0:1).evaluate(c=>
+        [...c.getContext('2d').getImageData(0,0,c.width,c.height).data])
+      assert.equal(pixels.length,9*20*4)
+      assert.deepEqual(Buffer.from(canvas),pixels)
+    }
+    await page.fill('#width','17')
+    await page.fill('#outputWidth','34')
+    await page.click('#scan')
+    assert.match(await page.textContent('#totals'),/180 visible on display · 0 missed by sampling · 180 outside/)
+    await page.click('#visible')
+    assert.match(await page.textContent('#footprint'),/2 output pixels · mark visible/)
+    await page.fill('#width','33')
+    await page.click('#scan')
+    assert.equal(await page.isDisabled('#after'),true)
+    await page.click('#full')
+    assert.equal(await page.isDisabled('#after'),false)
+    await page.uncheck('#fixed')
     await page.fill('#start',String(end+1n))
     assert.equal(await page.isVisible('#results'),false)
     await page.click('#scan')
@@ -189,5 +223,23 @@ test('one-sample reveals across a full brush budget use Blood stack batches',{sk
     assert.equal(entry.shortest.edge,false)
     assert.equal(entry.visible,2048)
     for(const {point} of entry.cells)assert.equal(entry.shortest.from,point%128<64?1:2)
+  }
+})
+
+test('display footprints count exactly the samples picked by a direct projection',()=>{
+  const world={width:27,height:21}
+  const source=Uint32Array.from({length:27*21},(_,i)=>i)
+  for(const w of [1,2,7,9,13,35,3440])for(const h of [1,4,17,20,1440]){
+    const viewport={x:2,y:3,width:23,height:16}
+    const grid=displayGrid(world,{viewport,outputWidth:w,outputHeight:h})
+    const target=new Uint32Array(w*h),counts=new Uint32Array(source.length)
+    grid.project(source,target)
+    for(const value of target)counts[value]++
+    for(let i=0;i<source.length;i++){
+      const x=i%27,y=Math.floor(i/27)
+      const outside=x<2||x>=25||y<3||y>=19
+      assert.equal(grid.pixels(x,y),outside?-1:counts[i])
+    }
+    assert.throws(()=>grid.project(source,target.subarray(1)),/Invalid/)
   }
 })

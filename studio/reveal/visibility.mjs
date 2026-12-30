@@ -21,26 +21,37 @@ export function inspectCell(before,after,mark,sample,holds={}){
   return {x,y,ratios,front,back,status,combined:before.palette[back+1]!==after.palette[front+1]}
 }
 
-export function scanCell(before,after,mark,start,count,holds){
+export function projected(status,pixels){
+  return status!=='visible'||pixels>0?status:pixels===0?'missed':'outside'
+}
+
+export function scanCell(before,after,mark,start,count,holds,grid){
   if(!Number.isInteger(count)||count<1||count>4096)throw RangeError('Choose 1–4096 samples')
   const runs=[],totals={visible:0,covered:0,same:0,combined:0}
+  if(grid)Object.assign(totals,{missed:0,outside:0,source:0,outputChanges:0})
   for(let i=0;i<count;i++){
     const sample=start+BigInt(i)
     if(sample>max)break
-    const {front,back,status,combined}=inspectCell(before,after,mark,sample,holds)
+    const {front,back,status:source,combined,x,y}=inspectCell(before,after,mark,sample,holds)
+    const pixels=grid?grid.pixels(x,y):1
+    const status=projected(source,pixels)
+    if(grid){
+      if(source==='visible')totals.source++
+      if(combined&&pixels>0)totals.outputChanges++
+    }
     totals[status]++
     if(combined)totals.combined++
     const last=runs.at(-1)
-    if(last&&last.front===front&&last.back===back&&last.status===status&&last.combined===combined)
+    if(last&&last.front===front&&last.back===back&&last.status===status&&last.combined===combined&&last.pixels===pixels)
       last.end=sample
-    else runs.push({start:sample,end:sample,front,back,status,combined})
+    else runs.push({start:sample,end:sample,front,back,status,combined,pixels})
   }
   return {runs,totals}
 }
 
 // One bit per mark and sample, at most 8 MiB. Consecutive samples sharing
 // every layer pose need only one set of Blood stack queries.
-export async function indexVisibility(program,groups,start,count,holds={},progress=async()=>{}){
+export async function indexVisibility(program,groups,start,count,holds={},progress=async()=>{},grid,findLost=false){
   if(typeof start!=='bigint'||start<0n||start>max)throw RangeError('Invalid sample')
   if(!Number.isInteger(count)||count<1||count>4096)throw RangeError('Choose 1–4096 samples')
   count=Math.min(count,Number(max-start+1n))
@@ -71,6 +82,9 @@ export async function indexVisibility(program,groups,start,count,holds={},progre
           if(++local===points.length){group++;local=0}
         }
         program.exposureAtPhases(selected,triples.subarray(0,n*3),results)
+        if(grid)for(let j=0;j<n;j++){
+          if(results[j]===2&&(grid.pixels(triples[j*3],triples[j*3+1])>0)===findLost)results[j]=0
+        }
       }else{
         const word=reuse>>>5,mask=1<<(reuse&31)
         for(let j=0;j<n;j++)results[j]=bits[(cell+j)*stride+word]&mask?2:0
