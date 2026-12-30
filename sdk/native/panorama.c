@@ -327,14 +327,20 @@ static int lower(const view *v, int y) {
 }
 static int tint(const pn_ink *a, int step, int n) { return pn_tint(a->a, a->b, step, n); }
 static int round_up(double n) { return (int)n + (n > (int)n); }
+static int phase_color(const pp_panorama *p, const view *v, const pn_ink *a) {
+    return a->c < 0 ? a->a : tint(a, v->step[a->c] + a->offset, p->period[a->c]);
+}
+static int row_color(const pn_ink *a, int y, int color) {
+    if (a->c >= 0 || a->y0 == a->y1) return color;
+    int t = y <= a->y0 ? 0 : y >= a->y1 ? 255 : (int64_t)255 * (y - a->y0) / (a->y1 - a->y0);
+    return pn_mix(a->a, a->b, t);
+}
 static void row(const pp_panorama *p, view *v, const pp_target *out, const shape *s, int j,
-                int dx, int dy, int mirror, int color) {
+                int dx, int dy, int mirror, int color, const pn_ink *second, int upper) {
     const pn_ink *a = p->colors + s->ink;
     int y = v->rows[j] - dy, x = v->origins[j] - dx;
-    if (a->c < 0 && a->y0 != a->y1) {
-        int t = y <= a->y0 ? 0 : y >= a->y1 ? 255 : (int64_t)255 * (y - a->y0) / (a->y1 - a->y0);
-        color = pn_mix(a->a, a->b, t);
-    }
+    color = row_color(a,y,color);
+    if (second) upper = row_color(second,y,upper);
     int edges[64] = {s->l, s->r}, n = 2;
     if (s->type == 1) {
         double f = (double)(2 * y - s->t - s->b + 1) / (s->b - s->t);
@@ -350,7 +356,8 @@ static void row(const pp_panorama *p, view *v, const pp_target *out, const shape
         int lo = pn_column(edges[k] - x, v->vw, v->w),
             hi = pn_column(edges[k + 1] - x, v->vw, v->w);
         if (lo < hi)
-            v->flat[screen] = pn_paint(dst, v->w * 4, lo, hi, color, a->alpha, v->flat[screen]);
+            v->flat[screen] = pn_paint(dst, v->w * 4, lo, hi, color, a->alpha, v->flat[screen],
+                                      upper, second ? second->alpha : 0);
     }
 }
 static void translation(const pp_panorama *p, const group *g, int step, int *x, int *y) {
@@ -466,10 +473,23 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 if (end > stop) end = stop;
                 if (first >= end) continue;
                 const pn_ink *a = p->colors + s->ink;
-                int color = a->c < 0 ? a->a : tint(a, v->step[a->c] + a->offset, p->period[a->c]);
+                // Only pair adjacent translucent rectangles in the same
+                // translation group. Both have already paid the full work
+                // cost and neither can be an opaque row cutoff.
+                const pn_ink *second = NULL;
+                if (!s->type && a->alpha < 255 && k+1 < g->end) {
+                    const shape *next = s+1;
+                    if (!next->type && next->l == s->l && next->r == s->r &&
+                        next->t == s->t && next->b == s->b && p->colors[next->ink].alpha < 255) {
+                        second = p->colors + next->ink;
+                        ++k;
+                    }
+                }
+                int color = phase_color(p,v,a);
+                int upper = second ? phase_color(p,v,second) : 0;
                 for (int j = first; j < end; j++)
                     if (order >= v->cover[mirror ? v->h-1-j : j])
-                        row(p, v, out, s, j, dx, dy, mirror, color);
+                        row(p, v, out, s, j, dx, dy, mirror, color, second, upper);
             }
         }
     }
@@ -502,7 +522,7 @@ pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
         (limit && (cost.writes > limit->writes || cost.edges > limit->edges)))
         return PP_LIMIT;
     for (int i = 0; i < v.h; i++)
-        v.flat[i] = v.cover[i] ? 0 : pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0);
+        v.flat[i] = v.cover[i] ? 0 : pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0, 0, 0);
     walk(p, &v, out, 0, NULL, NULL);
     return PP_OK;
 }
@@ -569,7 +589,7 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
         drawn += v.bottom-v.top;
         int height = v.bottom - v.top;
         for (int j = v.top; j < v.bottom; ++j)
-            v.flat[j] = v.cover[j] ? 0 : pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0);
+            v.flat[j] = v.cover[j] ? 0 : pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0, 0, 0);
         walk(p, &v, &output, 0, intervals, NULL);
         size_t pixels = v.w * height;
         if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,

@@ -1072,3 +1072,45 @@ on the reflected scene. Tests cover adjacent opaque rectangles, alpha
 254, an opening, ripple margins, a moving foreground and distinct samples
 with equal rounded displacement. Set `PP_BAD_COVER=1` during the panorama
 check to challenge the expected recomposed row count.
+
+### Consecutive translucent rectangles
+
+The native PN01 reader can draw two adjacent translucent rectangles
+in one traversal of each destination row. They must have identical
+coordinates in the same motion group. Each ink still uses its own
+clock, vertical gradient and opacity. The Blood kernel rounds after
+each blend and reuses the result across a run of equal underlying
+colours. It stores only the final colour. Preflight still charges both
+layers and checks their dependencies separately. The wire format,
+public API and scratch limits stay the same.
+
+The reference panorama contains one such pair, two washes over the
+water covering 1,795,680 pixels at 3440 × 1440. Using the benchmark
+above with `d5b3604` as the earlier library, run the two commands
+below and repeat after swapping library arguments.
+
+```sh
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --both
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --both tide
+```
+
+Median thread CPU milliseconds for 40 adjacent updates on x86-64.
+The two numbers give the two library orders. Every pixel and damage
+flag matched. These are local CPU timings with concurrent work on the
+host. Display cadence and energy remain unmeasured by this benchmark.
+
+| Output and clocks | Earlier | Paired |
+| --- | ---: | ---: |
+| 3440 × 1440, all | 33.55 / 34.46 | 32.27 / 32.91 |
+| 3440 × 1440, tide | 19.78 / 19.72 | 18.20 / 18.35 |
+| 1280 × 535, all | 10.78 / 10.66 | 10.55 / 10.72 |
+| 1280 × 535, tide | 6.26 / 6.40 | 6.05 / 6.08 |
+
+The smaller all-clock case showed no consistent improvement.
+[Blend checks](check-blends.mjs) exercise every ordered alpha pair in
+1…254 for two inks over three source colours. The independent arithmetic
+uses two integer rounding steps per channel. From this directory use
+`node check-blends.mjs out/mole` or pass a packaged reader command.
+Set `PP_BAD_BLEND=1` to inject a channel error. The panorama suite also
+compares moving gradients, clipped reflections, separate translation
+groups and single-coordinate changes against the JavaScript reader.

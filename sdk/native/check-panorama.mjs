@@ -1,3 +1,4 @@
+import {checkBlends} from './check-blends.mjs'
 import {mkdtempSync,openSync,closeSync,writeFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
@@ -122,6 +123,7 @@ async function check(bytes,requests){
   r.close();scene.close();edition?.close()
 }
 try{
+  checkBlends((wire,w,h)=>run(wire,[0,0,0,w,h,w,h,0].join(' ')).subarray(-w*h*4))
   const req=Array.from({length:192},(_,i)=>[i,0,12,10,2,13,3,i%2?[[0,0],[1,3],[0,1]]:[]])
   req.push([last,0,0,24,16,24,16], [1,0,0,24,16,1,1], [1,25,0,1,1,1,1],
     [1,0,0,1,1,3441,1],[1,0,0,1,1,1,1,[[1,0]]])
@@ -205,6 +207,20 @@ try{
   const turns=Array.from({length:96},(_,i)=>i)
   await checkRows(gate,undefined,turns,47,31)
   await checkRows(gate,undefined,turns.reverse(),1,17)
+  // Moving coincident pairs and a third wash cross clipped, reflected
+  // rows. A one-unit change to any bound must break the pair. Identical
+  // source coordinates in separate translation groups must stay separate.
+  const blend=structuredClone(base)
+  blend[5].push([0x33ccee,0xee6677,0,8,128,-1,0],[0x1166cc,0x228833,0,0,46,2,7])
+  blend[6]=[[-1,0,[0,0],[[0,0,3,1,7,9]]],
+    [0,0,[-3,0,4,2],[[1,0,-1,0,23,9],[2,0,-1,0,23,9],[0,0,-1,0,23,9]]]]
+  blend[8]=[[-1,0,[0,0],[[1,0,1,4,18,16]]],[0,0,[0,0,4,2],[[2,0,1,4,18,16]]]]
+  await checkRows(blend,undefined,[0,25,48,57,95,0],53,29)
+  for(const field of [2,3,4,5]){
+    const different=structuredClone(blend)
+    different[6][1][3][1][field]++
+    await checkRows(different,undefined,[0,37,48,0],53,29)
+  }
   // Old coverage must be restored after exit, including through the
   // reflection pass. Hold tide and tint to isolate translation.
   const exit=structuredClone(base)

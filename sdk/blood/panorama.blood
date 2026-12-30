@@ -37,9 +37,12 @@ pub fn pn_mix(a:u32,b:u32,t:u32) -> u32 {
 // clipped interval. Opaque media never borrow alpha from an earlier frame.
 // flat packs the previous uniform half-open interval on this row as
 // start << 16 | end. Zero means unknown. The caller resets it on clear.
+// A second coincident wash can reuse the same row traversal. Keep both
+// integer blends in order, including rounding the intermediate colour.
 @export("pn_paint")
-pub fn pn_paint(mut row:[u8],start:u64,end:u64,ink:u32,alpha:u32,flat:u32) -> u32 {
-    if start>=end || end>row.len()/4 || end>3440 || alpha>255 { return 0 }
+pub fn pn_paint(mut row:[u8],start:u64,end:u64,ink:u32,alpha:u32,flat:u32,
+                second:u32,opacity:u32) -> u32 {
+    if start>=end || end>row.len()/4 || end>3440 || alpha>255 || opacity>255 { return 0 }
     let interval=(start.to_u32()<<16)|end.to_u32()
     let color=ink
     if alpha==255 || (start.to_u32()>=(flat>>16) && end.to_u32()<=(flat&65535)) {
@@ -48,6 +51,7 @@ pub fn pn_paint(mut row:[u8],start:u64,end:u64,ink:u32,alpha:u32,flat:u32) -> u3
             let src=(row[at].to_u32()<<16)|(row[at+1].to_u32()<<8)|row[at+2].to_u32()
             color=pn_mix(src,ink,alpha)
         }
+        if opacity!=0 { color=pn_mix(color,second,opacity) }
         let r=(color>>16).to_u8()
         let g=((color>>8)&255).to_u8()
         let b=(color&255).to_u8()
@@ -67,6 +71,7 @@ pub fn pn_paint(mut row:[u8],start:u64,end:u64,ink:u32,alpha:u32,flat:u32) -> u3
         if prior!=last {
             if i!=start { interval=0 }
             color=pn_mix(prior,ink,alpha)
+            if opacity!=0 { color=pn_mix(color,second,opacity) }
             last=prior
         }
         row[p]=(color>>16).to_u8()

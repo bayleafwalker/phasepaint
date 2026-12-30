@@ -36,6 +36,9 @@ for pkg in x86 "$arm"; do
     if [[ $pkg == x86 ]]; then cp symbols reference; else cmp symbols reference; fi
 done
 
+node "$src/check-blends.mjs" x86/bin/phasepaint-render
+node "$src/check-blends.mjs" qemu-aarch64 "$arm/bin/phasepaint-render"
+
 # Build a consumer against the extracted headers only. Check both library
 # forms with the same PR01 bytes, event names and wake deltas as Wasm.
 cp "$src/check-request.c" .
