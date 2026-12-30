@@ -72,6 +72,10 @@ export function transfer(src,stride,{x,y,width,height,w,h},dst){
   }
 }
 
+// Keep metadata independent of the Wasm instance after the renderer closes.
+function memoryInfo(stats,details){
+  return Object.freeze({...details,get linearBytes(){return stats.linearBytes}})
+}
 export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
@@ -124,26 +128,43 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   // 16 records per texture row. Cap staging at one quarter of a frame.
   const capacity=batch?Math.floor(area/4160)*1040:0
   const sourceCells=history>=area&&area>=16384&&e.program_expand&&e.program_patch_filtered?columns*rows:0
-  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+history+sourceCells)/16384))*65536
+  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+sourceCells)/16384))*65536
   const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
   const dirty=under+(ground?area*4:0)
   const staging=dirty+cells*4
-  const records=new Uint32Array(e.memory.buffer,staging,capacity)
-  const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
-  const frame=new Uint32Array(e.memory.buffer,pixels,capacityPixels)
-  const prior=staging+capacity*4
-  const sourceDirty=prior+history*4
+  // Keep the resizable destination history last. Reserve only the masks
+  // up front and reuse the arena when a later destination shrinks.
+  const sourceDirty=staging+capacity*4
+  const prior=sourceDirty+sourceCells*4
+  const stats={linearBytes:e.memory.buffer.byteLength}
+  let records,maskView,frame,bytes,phases,result,header
+  function bind(){
+    const buffer=e.memory.buffer
+    stats.linearBytes=buffer.byteLength
+    records=new Uint32Array(buffer,staging,capacity)
+    maskView=new Uint32Array(buffer,dirty,cells)
+    frame=new Uint32Array(buffer,pixels,capacityPixels)
+    bytes=new Uint8ClampedArray(buffer,pixels,capacityPixels*4)
+    phases=new Uint32Array(buffer,inputs,2*clocks)
+    result=new BigUint64Array(buffer,mask,1)
+    header=new Uint32Array(buffer,base,words)
+  }
+  bind()
+  function reserveHistory(count){
+    const extra=prior+count*4-stats.linearBytes
+    if(extra<=0)return
+    e.memory.grow(Math.ceil(extra/65536))
+    // memory.grow detaches every old typed view, including the clock
+    // inputs and event mask. Pixel results already live in host arrays.
+    bind()
+  }
   let lastWidth=0,lastHeight=0,lastCols=0,lastRows=0,display
   let rgba=patches&&!viewPatches?new Uint8ClampedArray(area*4):null
   const output=rgba?new Uint32Array(rgba.buffer):null
   let retained=false,previous=0n,pending=null,revision=0,edit=null
-  const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,capacityPixels*4)
-  const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
-  const result=new BigUint64Array(e.memory.buffer,mask,1)
   // Layer offsets are validated by the Blood index. Slot zero is the
   // background. A palette may replace ink for one draw, including on LFD1.
-  const header=new Uint32Array(e.memory.buffer,base,words)
   const offsets=new BigUint64Array(e.memory.buffer,table,header[5])
   const addresses=[7,...Array.from(offsets,Number)]
   const palette=Object.freeze(addresses.map(i=>header[i]))
@@ -246,7 +267,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     pending=null
     return reset
   }
-  const memory=Object.freeze({linearBytes:e.memory.buffer.byteLength,programBytes:words*4,
+  const memory=memoryInfo(stats,{programBytes:words*4,
     shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
@@ -407,6 +428,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
           target.byteLength<4*cols*rows)))throw RangeError('Invalid projection')
       if(cols*rows>maxPixels)throw RangeError('Projection exceeds output limit')
       const cw=Math.min(w,cols),ch=Math.min(h,rows)
+      if(delta)reserveHistory(cols*rows)
       const expand=delta&&sourceCells&&cw*ch===area&&inks===undefined
       if(expand){
         compose(t,ratios,hidden,sourceDirty,sourceCells)

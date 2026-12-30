@@ -582,13 +582,13 @@ cameras and samples above.
 
 ### Reusing panorama pixels offline
 
-The single-file reader enables **Reuse unchanged areas** for PN01.
+The single-file reader enables **Reuse unchanged areas** for all five CPU formats.
 Clear it for a full draw at every scheduled change. Both modes use
 the same PR01 view, clock holds, work limits and wake policy. The
 setting belongs to the reader and leaves the saved view portable.
 Camera changes, resizing and canvas restoration rebuild the picture.
 
-Both playback checks begin with a full frame and report the fraction
+For PN01 both playback checks begin with a full frame and report the fraction
 of submitted output area recomposed. A report's optional `panorama`
 object contains `mode` (`full` or `retained`) and `pixelsDrawn`.
 Divide by the number of draws times the output width and height.
@@ -630,6 +630,58 @@ also reproduced its 111,776,028 recomposed pixels on replay. The
 second pair ran alongside other tests. Load varied, and these
 numbers describe one sparse view in a headless browser. They
 cannot establish screen cadence, battery use or gains on dense views.
+
+### Reusing indexed and layered pixels offline
+
+The reader uses `patches:'auto'` with an explicit output pixel limit.
+For QFP1, QFP2, LFB1 and LFD1 this enables `renderer.updateView(request)`.
+The call returns borrowed RGBA and a presentation plan. Indexed views
+use the density estimate and layered views use Blood destination masks.
+Call `invalidate()` if the host discards the canvas. A full `draw()` also
+resets comparison history. SP01 uses its own graphics backend.
+
+The optional `presentation` report records the mode, `uploadPixels` and
+`uploadCalls` for Canvas writes during measurement, including a full
+first draw. Headless replay calculates the same rectangles without Canvas.
+The count excludes the second pass for witnesses. It measures area passed
+to putImageData, which can differ from changed pixels, CPU work and GPU
+transfer. The reader also records Wasm linear memory in bytes after the
+timed pass. Both modes start from an already displayed view with reuse
+enabled. This includes the initial history in both measurements. Canvas
+storage, host-side arrays and process memory are separate costs.
+
+The JS and Python readers check report bounds. Use `--replay-damage`
+to recalculate retained area and call count from the submitted samples,
+and compare witness pixels to unconditional draws. Reproduce the test
+using the same planner version. Memory and time remain host observations.
+
+```sh
+PP_PROFILE=lfb PP_REVERSE=1 node sdk/panorama/bench-offline.mjs
+PP_PROFILE=qfp2 PP_REVERSE=1 node sdk/panorama/bench-offline.mjs
+```
+
+The same command accepts `lfd` and `qfp1`. Omit `PP_REVERSE` to run
+the full mode first. The default profile remains the PN01 panorama above.
+
+Local Chromium 159, offline at 1280 × 536 for 30 seconds from sample
+zero with all clocks running. Each row matched 31 fresh native witnesses.
+Retained mode ran first for each profile. Each mode made 360 scheduled
+draws. North Mole also held 3,960 samples. Neither run missed a deadline
+in this pair.
+
+| Edition | Mode | Area sent | Canvas writes | Wasm MiB | Median submission | p95 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| North Mole LFB1 | Full | 100% | 360 | 4.125 | 0.3 ms | 0.5 ms |
+| North Mole LFB1 | Retained | 1.02% | 4,820 | 4.125 | 0.2 ms | 0.3 ms |
+| Long-form QFP2 | Full | 100% | 360 | 25.25 | 7.7 ms | 8.4 ms |
+| Long-form QFP2 | Retained | 100% | 360 | 25.25 | 7.9 ms | 8.5 ms |
+
+Counting rows before merging had sent 56.6% of the North Mole area in an
+earlier run. In the fixed sample 12 → 24 regression, merging first reduces
+686,080 pixels to 5,504. The dense indexed view still submitted every
+pixel. Small timing differences in one pair say little about device power
+or screen cadence. Compare with the 137 × 55 checks, where North Mole
+used 1.5625 MiB of Wasm memory and the indexed edition still used 25.25 MiB.
 
 ### Measuring real-time playback offline
 
@@ -1229,15 +1281,19 @@ storage until the next render. The block mask is an independent copy.
 
 After initialisation each cell is 1 exactly when a pixel in the clipped
 8 × 8 destination block changed. The canvas host joins horizontal runs and
-merges identical runs on consecutive rows. Above 32 horizontal runs
-it submits the full frame.
+merges identical runs on consecutive rows. Above 32 merged rectangles it submits the full frame.
+The planner stores at most 32 rectangles in 256 bytes before writing to Canvas.
 No change means no submission. Use `nextChange()` to avoid evaluating
 a view that cannot change. The comparison still evaluates the selected
 grid. Arbitrary previous layouts require scanning the output. It can cost more CPU than an ordinary draw.
 
-`scene.info.memory.historyBytes` counts the additional Wasm reservation
-for previous pixels, the maximum mask across legal output shapes and
-the optional source mask described below.
+For layered views, `scene.info.memory.historyBytes` bounds the additional
+Wasm data for previous pixels, the maximum mask across legal output shapes
+and the optional source mask described below. Masks are reserved at open.
+Pixel storage grows in 64 KiB Wasm pages as larger views arrive and stays
+available until the instance is released. `scene.info.memory.linearBytes`
+tracks the first instance, including its initial memory and page rounding.
+Additional layered renderers with patches enabled have their own arenas.
 The host also keeps four bytes per current output pixel and returns
 one word per block. The source-sized `patches:true` and `'batch'`
 paths remain available for incremental source composition. See

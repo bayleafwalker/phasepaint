@@ -74,6 +74,17 @@ def verify(edition, report, *, scan_holds=False, scan_poses=False):
                 and work.get("mode") in ("full", "retained") and uint(work.get("pixelsDrawn"), 53)
                 and size <= work["pixelsDrawn"] <= draws * size
                 and (work["mode"] != "full" or work["pixelsDrawn"] == draws * size), "invalid panorama work")
+    if "presentation" in report:
+        work = report["presentation"]
+        size = q.size[0] * q.size[1]
+        draws = sum(r.get("draw") is True for r in rows) if version == 1 else len(rows)
+        require(edition.format in ("QFP1", "QFP2", "LFD1", "LFB1") and type(work) is dict
+                and work.get("mode") in ("full", "retained")
+                and uint(work.get("linearBytes"), 53) and work["linearBytes"] > 0 and work["linearBytes"] % 65536 == 0
+                and uint(work.get("uploadPixels"), 53) and size <= work["uploadPixels"] <= draws * size
+                and uint(work.get("uploadCalls"), 53) and 1 <= work["uploadCalls"] <= 32 * draws
+                and (work["mode"] != "full" or
+                     (work["uploadPixels"] == draws * size and work["uploadCalls"] == draws)), "invalid presentation work")
     remaining = 2**64 - q.sample
     checks = scanned = 0
 

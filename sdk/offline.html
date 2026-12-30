@@ -65,7 +65,7 @@ const $=id=>document.getElementById(id)
 let canvas=document.querySelector('canvas')
 const max=(1n<<64n)-1n
 const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
-const runtime={life:unpack('@@life@@'),indexed:unpack('@@indexed@@')}
+const runtime={patches:'auto',limits:{maxPixels:3440*1440},life:unpack('@@life@@'),indexed:unpack('@@indexed@@')}
 const cycle='@@cycle@@'
 if(cycle){
   const assets={cycle:unpack(cycle),plate:new TextDecoder().decode(unpack('@@plate@@'))}
@@ -207,14 +207,14 @@ function install(target){
   target.onclick=clickCanvas
   target.onkeydown=keydown
   target.addEventListener('contextlost',()=>{
-    if(target!==canvas||!renderer.updatePanorama)return
+    if(target!==canvas||!canReuse(renderer))return
     lost=true
     cancelFrame?.()
     report(Error('Canvas lost. Waiting for recovery or another painting.'))
     lock(false)
   })
   target.addEventListener('contextrestored',()=>{
-    if(target!==canvas||!renderer.updatePanorama)return
+    if(target!==canvas||!canReuse(renderer))return
     renderer.invalidate()
     lost=false
     try{show(q)}catch(e){report(e)}
@@ -250,11 +250,12 @@ function report(e){
   pause()
   $('error').textContent=e.message
 }
+function canReuse(view){return !!(view.updatePanorama||view.updateView)}
 function retained(view){
-  return !!view.updatePanorama&&$('retain').checked
+  return canReuse(view)&&$('retain').checked
 }
 function draw(view,request){
-  if(retained(view))view.updatePanorama(request)
+  if(retained(view))(view.updatePanorama||view.updateView)(request)
   else view.draw(request)
 }
 $('retain').onchange=()=>renderer.invalidate()
@@ -376,7 +377,13 @@ async function measure(timed){
     runReport=timed?await timedProbe(...args,seconds,retained(renderer)):
       await probe(...args,retained(renderer))
     const work=runReport.panorama
-    const area=draws=>work?' · '+work.mode+' · '+(100*work.pixelsDrawn/(draws*q.outputWidth*q.outputHeight)).toFixed(1)+'% repainted':''
+    const upload=runReport.presentation
+    function area(draws){
+      const percent=pixels=>(100*pixels/(draws*q.outputWidth*q.outputHeight)).toFixed(1)+'%'
+      if(upload)return ' · '+upload.mode+' · '+percent(upload.uploadPixels)+' submitted · '+
+        upload.uploadCalls+' canvas writes · '+(upload.linearBytes/1048576).toFixed(2)+' MiB Wasm'
+      return work?' · '+work.mode+' · '+percent(work.pixelsDrawn)+' repainted':''
+    }
     if(timed){
       const {samples,draws,late,overdue,held,p95Ms}=timedSummary(runReport)
       $('result').textContent=[samples+' samples',draws+' drawn',late+' late',held+' held',
@@ -444,7 +451,7 @@ async function load(input,file,saved){
       scene?.close()
       scene=next
       renderer=view
-      $('panorama').hidden=!view.updatePanorama
+      $('panorama').hidden=!canReuse(view)
       draws=0
       describe(fit)
       show(initial,true)

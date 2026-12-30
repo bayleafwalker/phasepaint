@@ -12,24 +12,31 @@ import {packMedia} from '../media/index.mjs'
 import {offline} from '../offline.mjs'
 import {verifyProbe} from '../verify-probe.mjs'
 import {unpackReport} from '../probe.mjs'
+import {fixtures} from '../portable-check.mjs'
 import {painting} from './painting.mjs'
 
-const running=process.env.PP_CLOCK??'boat'
-const bytes=await packMedia(gzipSync(painting()))
-const scene=await openEdition(bytes)
-assert.ok(running==='all'||scene.info.clocks.includes(running))
-const phases=running==='all'?{}:Object.fromEntries(scene.info.clocks.filter(c=>c!==running).map(c=>[c,[0,1]]))
-const view=scene.save({sample:0n,outputWidth:3440,outputHeight:1440,phases})
-scene.close()
+const profile=process.env.PP_PROFILE??'pn'
+assert.ok(['pn','qfp1','qfp2','lfb','lfd'].includes(profile))
+const panorama=profile==='pn'
+const running=process.env.PP_CLOCK??(panorama?'boat':'all')
 const folder=mkdtempSync(join(tmpdir(),'pp-offline-panorama-'))
 const html=join(folder,'sample.html'),file=join(folder,'sample.pp')
 let browser
 try{
+  if(!panorama)fixtures(folder)
+  const bytes=panorama?await packMedia(gzipSync(painting())):readFileSync(join(folder,profile+'.pp'))
+  const scene=await openEdition(bytes,{life:readFileSync('experiments/living/lifeblood/life.wasm'),
+    indexed:readFileSync('web/runtime.wasm')})
+  assert.ok(running==='all'||(panorama&&scene.info.clocks.includes(running)))
+  const phases=running==='all'?{}:Object.fromEntries(scene.info.clocks.filter(c=>c!==running).map(c=>[c,[0,1]]))
+  const view=scene.save({sample:0n,outputWidth:panorama?3440:1280,outputHeight:panorama?1440:536,phases})
+  const samples=30*scene.info.hz
+  scene.close()
   writeFileSync(file,bytes)
   writeFileSync(html,await offline(bytes,view))
   browser=await chromium.launch({executablePath:process.env.CHROME})
   const reports=[],errors=[]
-  console.log(browser.version(),running)
+  console.log(browser.version(),profile,running)
   for(const retain of process.env.PP_REVERSE?[true,false]:[false,true]){
     const page=await browser.newPage({offline:true,reducedMotion:'reduce'})
     page.on('pageerror',error=>errors.push(String(error)))
@@ -43,10 +50,10 @@ try{
     const download=page.waitForEvent('download')
     await page.click('#download')
     const report=JSON.parse(readFileSync(await (await download).path()))
-    assert.equal(report.panorama.mode,retain?'retained':'full')
+    assert.equal((report.panorama??report.presentation).mode,retain?'retained':'full')
     assert.deepEqual(report.request,Array.from(view))
     assert.equal(report.seconds,30)
-    assert.equal(report.samples,720)
+    assert.equal(report.samples,samples)
     assert.equal(await page.inputValue('#sample'),'0')
     console.log(await page.textContent('#result'))
     reports.push(report)
@@ -57,8 +64,8 @@ try{
     const checked=await verifyProbe(file,report,undefined,{replayDamage:true})
     const {rows}=unpackReport(report)
     const times=rows.map(r=>r.submitMs).sort((a,b)=>a-b)
-    console.log(report.panorama.mode,JSON.stringify({...checked,
-      medianMs:times[Math.floor(times.length/2)],pixelsDrawn:report.panorama.pixelsDrawn}))
+    console.log((report.panorama??report.presentation).mode,JSON.stringify({...checked,
+      medianMs:times[Math.floor(times.length/2)]}))
   }
 }finally{
   await browser?.close()

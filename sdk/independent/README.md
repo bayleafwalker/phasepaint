@@ -310,6 +310,12 @@ QFP2 and PN01. SP01 needs a graphics host.
   It reports [visual runs and stale samples](../#count-skipped-poses-in-a-timed-report)
   and checks all promised holds. Use this option only with timed reports.
 
+For indexed and layered reports Python checks that the optional
+`presentation` totals fit the number of draws, output area, 32 writes per
+draw and Wasm page size. The [JS replay](../#reusing-indexed-and-layered-pixels-offline)
+can independently recalculate the sequence of Canvas write plans.
+Python evaluates the pixels without implementing that presentation policy.
+
 These checks can demonstrate missed changes within a measured window.
 They cannot prove a deadline is optimal, measure physical presentation,
 or validate the reported timing against a second clock. CRC equality is

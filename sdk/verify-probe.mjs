@@ -64,6 +64,7 @@ export async function verifyProbe(file,report,reader,{scan=false,replayDamage=fa
   let scene,renderer,retained
   try{
     scene=await openEdition(readFileSync(file),{
+      patches:'auto',limits:{maxPixels:3440*1440},
       backend:()=>{throw Error('Spatial reference requires native GLES')},
       life:read('../experiments/living/lifeblood/life.wasm'),indexed:read('../web/runtime.wasm')})
     const q=scene.restore(Uint8Array.from(report.request))
@@ -81,7 +82,19 @@ export async function verifyProbe(file,report,reader,{scan=false,replayDamage=fa
       assert.ok(Array.isArray(rows)&&rows.length>0&&rows.length<=samples,'Invalid measurement length')
     }else assert.ok(Array.isArray(rows)&&rows.length===lengthAt(q.sample),'Incomplete playback report')
     const work=report.panorama
-    let pixelsDrawn=0
+    const upload=report.presentation
+    let pixelsDrawn=0,calls=0
+    if(upload!==undefined){
+      const size=q.outputWidth*q.outputHeight
+      const draws=timed?rows.length:rows.filter(r=>r.draw).length
+      assert.ok(['LFB1','LFD1','QFP1','QFP2'].includes(scene.info.format)&&
+        ['full','retained'].includes(upload?.mode)&&
+        Number.isSafeInteger(upload.linearBytes)&&upload.linearBytes>0&&upload.linearBytes%65536===0&&
+        Number.isSafeInteger(upload.uploadPixels)&&upload.uploadPixels>=size&&upload.uploadPixels<=draws*size&&
+        Number.isSafeInteger(upload.uploadCalls)&&upload.uploadCalls>=1&&upload.uploadCalls<=32*draws&&
+        (upload.mode!=='full'||(upload.uploadPixels===draws*size&&upload.uploadCalls===draws)),
+        'Invalid presentation work')
+    }
     if(work!==undefined){
       const size=q.outputWidth*q.outputHeight
       const draws=timed?rows.length:rows.filter(r=>r.draw).length
@@ -90,8 +103,19 @@ export async function verifyProbe(file,report,reader,{scan=false,replayDamage=fa
         (work.mode!=='full'||work.pixelsDrawn===draws*size),'Invalid panorama work')
     }
     if(replayDamage){
-      assert.ok(work,'Expected panorama work data')
-      if(work.mode==='retained')retained=await scene.createRenderer()
+      assert.ok(work||upload,'Expected work data')
+      if((work||upload).mode==='retained')retained=await scene.createRenderer()
+    }
+    function update(request){
+      if(work){
+        const result=retained.updatePanorama(request)
+        pixelsDrawn+=result.pixelsDrawn
+        return result.pixels
+      }
+      const result=retained.updateView(request)
+      pixelsDrawn+=result.uploadPixels
+      calls+=result.uploadCalls
+      return result.rgba
     }
     const spatial=scene.info.format==='SP01'
     if(scan)assert.ok(timed&&!spatial,'Pose scan requires timed CPU playback')
@@ -117,7 +141,7 @@ export async function verifyProbe(file,report,reader,{scan=false,replayDamage=fa
         assert.ok(due>row.offset)
         assert.equal(row.next,due===samples?null:due,'Incorrect wake')
         if(!witnesses.has(row)){
-          if(retained)pixelsDrawn+=retained.updatePanorama({...q,sample:q.sample+BigInt(row.offset)}).pixelsDrawn
+          if(retained)update({...q,sample:q.sample+BigInt(row.offset)})
           continue
         }
       }
@@ -137,9 +161,8 @@ export async function verifyProbe(file,report,reader,{scan=false,replayDamage=fa
       }
       const rgba=spatial?null:renderer.draw(request)
       if(retained&&(timed||row.draw)){
-        const update=retained.updatePanorama(request)
-        pixelsDrawn+=update.pixelsDrawn
-        const pixels=Buffer.from(update.pixels.buffer,update.pixels.byteOffset,update.pixels.byteLength)
+        const data=update(request)
+        const pixels=Buffer.from(data.buffer,data.byteOffset,data.byteLength)
         assert.ok(pixels.equals(Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength)),'Retained pixels at '+request.sample)
       }
       if(!spatial)assert.equal(row.rgbaCRC32,crc(rgba),'Pixels at '+request.sample)
@@ -163,8 +186,12 @@ export async function verifyProbe(file,report,reader,{scan=false,replayDamage=fa
       assert.equal(native.stderr.toString(),row.events.map(e=>e+'\n').join(''),'Native events at '+request.sample)
       assert.ok(native.stdout.equals(Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength)),'Native pixels at '+request.sample)
     }
-    if(retained)assert.equal(pixelsDrawn,work.pixelsDrawn,'Panorama work differs on replay')
-    const detail=work?{panorama:{mode:work.mode,pixelsDrawn:work.pixelsDrawn}}:{}
+    if(retained&&upload){
+      assert.equal(pixelsDrawn,upload.uploadPixels,'Presentation work differs on replay')
+      assert.equal(calls,upload.uploadCalls,'Presentation calls differ on replay')
+    }
+    if(retained&&work)assert.equal(pixelsDrawn,work.pixelsDrawn,'Panorama work differs on replay')
+    const detail=upload?{presentation:upload}:work?{panorama:{mode:work.mode,pixelsDrawn:work.pixelsDrawn}}:{}
     if(timed)return {format:report.format,...detail,nativeChecks:witnesses.size,...timedSummary(report),
       ...(scan?{poses:scanPoses(renderer,q,report)}:{})}
     return {format:report.format,...detail,samples:report.rows.length,nativeChecks:report.rows.length,...summary(report)}

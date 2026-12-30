@@ -971,3 +971,58 @@ test('Blood transfer hint distinguishes contiguous, scattered and moving changes
     assert.ok(before.every(n=>n===77))
   }
 })
+
+test('layered history grows with the largest patched view and preserves Blood bindings',async()=>{
+  const scene=await open(input,{life,patches:'auto',limits:{maxPixels:3440*1440}})
+  const reference=await open(input,{life})
+  const r=await scene.createRenderer(),ref=await reference.createRenderer()
+  const memory=scene.info.memory,initial=memory.linearBytes
+  assert.ok(initial<2*1024*1024,'reserved an ultrawide frame at open')
+  let peak=initial
+  for(const [w,h] of [[137,55],[880,410],[3440,1440],[126,31]]){
+    const q={outputWidth:w,outputHeight:h,sample:287n,phases:{turn:[2,5]}}
+    const patch=r.patch(q)
+    assert.ok(patch.blocks.every(Boolean))
+    assert.deepEqual(patch.rgba,ref.draw(q))
+    assert.deepEqual(r.events(q),ref.events(q))
+    assert.equal(r.nextChange(q),ref.nextChange(q))
+    assert.ok(!r.patch(q).blocks.some(Boolean))
+    if(w===137)assert.ok(memory.linearBytes<2*1024*1024)
+    if(w===880||w===3440)assert.ok(memory.linearBytes>peak)
+    if(w===126)assert.equal(memory.linearBytes,peak)
+    peak=memory.linearBytes
+    assert.ok(peak<=initial+memory.historyBytes+65536)
+  }
+  r.close();ref.close();scene.close();reference.close()
+})
+
+test('tall patches count the merged rectangles against the upload budget',async()=>{
+  const scene=await open(input,{life,patches:'view',limits:{maxPixels:1280*536}})
+  const r=await scene.createRenderer()
+  const at=sample=>r.updateView({sample,outputWidth:1280,outputHeight:536})
+  assert.equal(at(0).uploadPixels,1280*536)
+  at(12)
+  const u=at(24)
+  assert.equal(u.uploadPixels,64*u.blocks.reduce((sum,n)=>sum+n,0))
+  assert.ok(u.uploadCalls>0&&u.uploadCalls<=32)
+  assert.equal(at(24).uploadCalls,0)
+  r.close();scene.close()
+})
+
+test('the 33rd separate patch replaces the entire upload plan with one frame',async()=>{
+  for(const count of [32,33]){
+    const width=count*16
+    const words=[0x3142464c,width,8,60,1,1,0,0xff121212,2,1,0,
+      0xffabcdef,0,2,17,17,17+2*count]
+    for(let i=0;i<count;i++)words.push(i*16,i*16+1)
+    const scene=await open(new Uint8Array(Uint32Array.from(words).buffer),
+      {life,patches:'view',limits:{maxPixels:width*8}})
+    const r=await scene.createRenderer()
+    r.updateView()
+    const result=r.updateView({sample:1})
+    assert.equal(result.uploadCalls,count===32?32:1)
+    assert.equal(result.uploadPixels,count===32?32*64:width*8)
+    assert.equal(result.fullUpload,count===33)
+    r.close();scene.close()
+  }
+})

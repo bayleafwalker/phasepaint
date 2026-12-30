@@ -54,7 +54,7 @@ try{
   for(const name of ['qfp1','qfp2','pn','lfd','lfb']){
     await load('painting',name+'.pp')
     assert.equal(await page.textContent('#error'),'')
-    assert.equal(await page.isVisible('#retain'),name==='pn')
+    assert.equal(await page.isVisible('#retain'),true)
     for(const step of [1,97]){
       const base=name+'-'+step
       await load('view',base+'.resume')
@@ -291,6 +291,24 @@ try{
       })
       assert.ok((await pixels()).equals(before))
       console.log('Offline PN01 full and retained reports agreed through 60 samples and restoration')
+    }else{
+      const compare=r=>verifyProbe(path(name+'.pp'),r,undefined,{replayDamage:true})
+      assert.equal(report.presentation.mode,'retained')
+      await compare(report)
+      const bad=structuredClone(report)
+      bad.presentation.uploadCalls++
+      await assert.rejects(compare(bad),/calls differ on replay/)
+      bad.presentation.linearBytes=1
+      await assert.rejects(compare(bad),/Invalid presentation work/)
+      assert.throws(()=>independent(name,bad),/invalid presentation work/)
+      await page.uncheck('#retain')
+      const full=await check()
+      assert.equal(full.presentation.mode,'full')
+      assert.equal(full.presentation.uploadCalls,result.draws)
+      assert.equal(full.presentation.uploadPixels,result.draws*137*55)
+      assert.deepEqual(full.rows.map(r=>r.rgbaCRC32),report.rows.map(r=>r.rgbaCRC32))
+      await compare(full)
+      await page.check('#retain')
     }
     assert.deepEqual(independent(name,report),{
       format:report.format,witnesses:60,heldSamplesChecked:result.skipped})
@@ -300,7 +318,7 @@ try{
       await page.fill('#sample',String((1n<<64n)-12n))
       await page.click('form button')
       const tail=await check('#timed')
-      const replay=await verifyProbe(path(name+'.pp'),tail,undefined,{replayDamage:name==='pn'})
+      const replay=await verifyProbe(path(name+'.pp'),tail,undefined,{replayDamage:true})
       assert.equal(independent(name,tail,true).witnesses,replay.nativeChecks)
       assert.equal(replay.samples,12)
       assert.equal(replay.draws+replay.held+replay.overdue,12)
@@ -335,7 +353,7 @@ try{
       await assert.rejects(verifyProbe(path('lfb.pp'),excessive),/Invalid wake/)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,wakes:{frames:0,timers:0}}),/Invalid wake/)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,seconds:3600}),/Unsupported measurement/)
-      const measured=await verifyProbe(path('lfb.pp'),packed,undefined,{scan:seconds===30})
+      const measured=await verifyProbe(path('lfb.pp'),packed,undefined,{scan:seconds===30,replayDamage:true})
       assert.equal(measured.samples,seconds*timed.hz)
       assert.ok(measured.nativeChecks>=2)
       assert.equal(measured.draws+measured.held+measured.overdue,measured.samples)

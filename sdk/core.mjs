@@ -253,17 +253,18 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
       const software=!!create&&!p.gl
       const context=software&&canvas?canvas.getContext('2d',{alpha:false}):null
       if(software&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
-      let image,window,edges,borrowed,frame
+      let image,window,edges,borrowed,frame,rects
       function live(){if(!p)throw Error('Renderer closed')}
-      function projected(r,adaptive){
+      function projected(r,adaptive,report=false){
         if(r.dusk!==undefined)throw RangeError('Unsupported patch input')
         if(indexedPatches&&(r.palette||r.hidden!==undefined||Object.keys(r.phases??{}).length))
           throw RangeError('Unsupported indexed input')
         const v=checkedView(info,r,canvas,maxPixels)
         const result=indexedPatches?{...p.patch(sample(r.sample),v,adaptive)}:p.project(sample(r.sample),turns(p,clocks,r),r.palette,visibility(clocks,r),v,null)
         borrowed=result.rgba.buffer
-        if(context){
-          try{result.fullUpload=presentPatch(context,result)}
+        image=null
+        if(context||report){
+          try{result.fullUpload=presentPatch(context,result,rects??=new Uint16Array(128))}
           catch(error){p.invalidate();throw error}
         }
         return result
@@ -297,6 +298,10 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
           if(!indexedPatches&&(!patches||!layers))throw Error('Expected retained playback')
           p.invalidate()
         },
+        updateView:patches==='view'?function(r={}){
+          live()
+          return projected(r,indexedPatches,true)
+        }:undefined,
         updateIndexed(r={}){
           live()
           if(!indexedPatches)throw Error('Expected retained indexed playback')
@@ -312,7 +317,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
           const result=p.patch(sample(r.sample),turns(p,clocks,r)??undefined,visibility(clocks,r))
           borrowed=result.rgba.buffer
           if(context){
-            try{presentPatch(context,{...result,width:info.width,height:info.height})}
+            try{presentPatch(context,{...result,width:info.width,height:info.height},rects??=new Uint16Array(128))}
             catch(error){p.invalidate();throw error}
           }
           return result
@@ -395,18 +400,19 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
 }
 // Combine horizontal runs. A busy view submits one frame instead of
 // spending unbounded time crossing the canvas API for isolated cells.
-function presentPatch(context,{rgba,width,height,columns,rows,blocks}){
-  if(!blocks){
-    context.putImageData(new ImageData(rgba,width,height),0,0)
+function presentPatch(context,result,rects){
+  const {rgba,width,height,columns,rows,blocks}=result
+  result.uploadCalls=result.uploadPixels=0
+  function full(){
+    result.uploadCalls=1
+    result.uploadPixels=width*height
+    if(context)context.putImageData(new ImageData(rgba,width,height),0,0)
     return true
   }
-  let runs=0
-  for(let i=0;i<blocks.length;i++){
-    if(blocks[i]&&(i%columns===0||!blocks[i-1])&&++runs>32)break
-  }
-  if(!runs)return false
-  const image=new ImageData(rgba,width,height)
-  if(runs>32||blocks.every(Boolean)){context.putImageData(image,0,0);return true}
+  if(!blocks)return full()
+  // Plan the entire submission before touching Canvas. One narrow
+  // rectangle can cover 180 block rows and still need only one call.
+  let used=0
   function matches(y,left,right){
     const row=y*columns
     if((left&&blocks[row+left-1])||(right<columns&&blocks[row+right]))return false
@@ -421,8 +427,20 @@ function presentPatch(context,{rgba,width,height,columns,rows,blocks}){
       if(y&&matches(y-1,start,x))continue
       let end=y+1
       while(end<rows&&matches(end,start,x))end++
-      context.putImageData(image,0,0,start*8,y*8,Math.min(width,x*8)-start*8,Math.min(height,end*8)-y*8)
+      const w=Math.min(width,x*8)-start*8,h=Math.min(height,end*8)-y*8
+      if(used===rects.length||w*h===width*height)return full()
+      rects[used++]=start*8
+      rects[used++]=y*8
+      rects[used++]=w
+      rects[used++]=h
+      result.uploadCalls++
+      result.uploadPixels+=w*h
     }
+  }
+  if(context&&used){
+    const image=new ImageData(rgba,width,height)
+    for(let i=0;i<used;i+=4)
+      context.putImageData(image,0,0,rects[i],rects[i+1],rects[i+2],rects[i+3])
   }
   return false
 }

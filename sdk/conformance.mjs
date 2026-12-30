@@ -66,7 +66,10 @@ try{
         if(i===40){canvas.width=79;canvas.height=55}
         possible+=canvas.width*canvas.height
         const q={sample:i*13}
-        const {rgba}=r.patch(q)
+        const startPixels=submitted,startCalls=full+partial
+        const {rgba,uploadPixels,uploadCalls}=i%2?r.patch(q):r.updateView(q)
+        if(uploadPixels!==submitted-startPixels||uploadCalls!==full+partial-startCalls)
+          throw Error('Reported work differs from Canvas writes')
         const actual=ctx.getImageData(0,0,canvas.width,canvas.height).data
         if(!actual.every((v,j)=>v===rgba[j]))throw Error('Partial presentation mismatch')
         const before=full+partial
