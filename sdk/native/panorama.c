@@ -25,7 +25,7 @@ typedef struct {
 } group;
 struct pp_panorama {
     int w, h, hz, clocks, period[32], inks, groups, items, used, split, line, tide, amp, pitch;
-    char names[32][49];
+    char names[32][49], title[481];
     pn_ink *colors;
     group *layers;
     shape *shapes;
@@ -42,21 +42,7 @@ void pp_panorama_close(pp_panorama *p) {
     free(p->points);
     free(p);
 }
-typedef struct {
-    const uint8_t *s, *end;
-    int bad;
-} reader;
-static int peek(reader *r) {
-    while (r->s < r->end && (*r->s == ' ' || *r->s == '\t' || *r->s == '\n' || *r->s == '\r'))
-        r->s++;
-    return r->s == r->end ? -1 : *r->s;
-}
-static void take(reader *r, int token) {
-    if (peek(r) != token)
-        r->bad = 1;
-    else
-        r->s++;
-}
+#include "strings-json.h"
 static int more(reader *r) {
     if (r->bad || peek(r) == ']')
         return 0;
@@ -88,64 +74,6 @@ static int num(reader *r, int lo, int hi) {
 static int field(reader *r, int lo, int hi) {
     take(r, ',');
     return num(r, lo, hi);
-}
-static int text(reader *r, char *name) {
-    take(r, '"');
-    int units = 0;
-    while (!r->bad && r->s < r->end) {
-        unsigned c = *r->s++;
-        if (c == '"') {
-            if (name)
-                name[units] = 0;
-            return !name || units > 0;
-        }
-        if (c < 32)
-            return 0;
-        if (c == '\\') {
-            if (r->s == r->end)
-                return 0;
-            c = *r->s++;
-            if (c == 'u') {
-                c = 0;
-                for (int k = 0; k < 4; k++) {
-                    if (r->s == r->end)
-                        return 0;
-                    int d = *r->s++;
-                    if (d >= '0' && d <= '9')
-                        d -= '0';
-                    else if ((d | 32) >= 'a' && (d | 32) <= 'f')
-                        d = (d | 32) - 'a' + 10;
-                    else
-                        return 0;
-                    c = c * 16 + d;
-                }
-            } else if (!c || !strchr("\"\\/bfnrt", c) || name)
-                return 0;
-        } else if (c >= 128) {
-            if (c < 194 || c > 244)
-                return 0;
-            int k = c < 224 ? 1 : c < 240 ? 2 : 3;
-            unsigned min = k == 1 ? 128 : k == 2 ? 2048 : 65536;
-            c &= 127u >> (k + 1);
-            while (k--) {
-                if (r->s == r->end || (*r->s & 192) != 128)
-                    return 0;
-                c = (c << 6) | (*r->s++ & 63);
-            }
-            if (c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff))
-                return 0;
-        }
-        if (name) {
-            if (units >= 48 ||
-                !((c >= 'a' && c <= 'z') || (units && (c == '-' || (c >= '0' && c <= '9')))))
-                return 0;
-            name[units] = (char)c;
-        }
-        units += 1 + (c > 65535);
-        if (units > 160)
-            return 0;
-    }
-    return 0;
 }
 static int min_i(int a, int b) { return a < b ? a : b; }
 static int max_i(int a, int b) { return a > b ? a : b; }
@@ -224,7 +152,7 @@ static int groups(reader *r, pp_panorama *p, int *total) {
 }
 static int parse(reader *r, pp_panorama *p) {
     take(r, '[');
-    if (!text(r, NULL))
+    if (!text(r, p->title, 160, 0))
         return 0;
     p->w = field(r, 1, COORD);
     p->h = field(r, 1, COORD);
@@ -237,7 +165,7 @@ static int parse(reader *r, pp_panorama *p) {
                 return 0;
             int i = p->clocks++;
             take(r, '[');
-            if (!text(r, p->names[i]))
+            if (!text(r, p->names[i], 48, 1))
                 return 0;
             for (int j = 0; j < i; j++)
                 if (!strcmp(p->names[i], p->names[j]))
@@ -530,3 +458,5 @@ pp_result pp_panorama_next(const pp_panorama *p, const pp_request *q, uint64_t *
     *delta = wait > PERIOD_MAX || (uint64_t)wait > UINT64_MAX - q->sample ? 0 : wait;
     return PP_OK;
 }
+
+const char *pp_panorama_title(const pp_panorama *p) { return p ? p->title : NULL; }

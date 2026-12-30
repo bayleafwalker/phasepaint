@@ -15,10 +15,31 @@ cc=${CC:-clang}
 # in both the static archive and the shared object.
 "$cc" -nostdlib -r -o "$work/combined.o" "$work/api.o" "$work/pn.o" "$work/liblife.a"
 objcopy --wildcard --keep-global-symbol='pp_*' "$work/combined.o" "$work/phasepaint.o"
-ar rcs out/libphasepaint.a "$work/phasepaint.o"
+set -- "$work/phasepaint.o"
+libs=
+flags=-DPP_DECODED_ONLY
+if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
+    flags=
+    libs=${ZLIB_LIBS:--lz}
+    if [ -z "${ZLIB_CFLAGS:-}" ] && ! echo '#include <zlib.h>' | "$cc" -E -x c - >/dev/null 2>&1; then
+        for pc in /nix/store/*-zlib-*-dev/share/pkgconfig/zlib.pc; do
+            [ -f "$pc" ] || continue
+            inc=$(sed -n 's/^includedir=//p' "$pc")
+            lib=$(sed -n 's/^sharedlibdir=//p' "$pc")
+            [ -f "$inc/zlib.h" ] && [ -f "$lib/libz.so" ] || continue
+            ZLIB_CFLAGS="-I$inc"
+            libs="-L$lib -Wl,-rpath,$lib -lz"
+            break
+        done
+    fi
+    "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC ${ZLIB_CFLAGS:-} -c media.c -o "$work/media.o"
+    set -- "$@" "$work/media.o"
+fi
+ar rcs "$work/libphasepaint.a" "$@"
+cp "$work/libphasepaint.a" out/
 echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > "$work/exports.map"
-"$cc" -shared -pthread -Wl,-z,defs -Wl,--version-script="$work/exports.map" -o out/libphasepaint.so "$work/phasepaint.o" -lm
-cp phasepaint.h panorama.h out/
+"$cc" -shared -pthread -Wl,-z,defs -Wl,--version-script="$work/exports.map" -o out/libphasepaint.so "$@" -lm $libs
+cp phasepaint.h panorama.h media.h out/
 cat > out/phasepaint.pc <<'PC'
 prefix=${pcfiledir}
 Name: Phasepaint
@@ -28,4 +49,7 @@ Libs: -L${prefix} -lphasepaint
 Libs.private: -pthread -lm
 Cflags: -I${prefix}
 PC
-"$cc" -std=c11 -Wall -Wextra -Werror mole.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/mole
+if [ -n "$libs" ]; then
+    sed -i "s|^Libs.private:.*|& $libs|" out/phasepaint.pc
+fi
+"$cc" $flags -std=c11 -Wall -Wextra -Werror mole.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/mole

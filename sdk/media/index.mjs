@@ -112,11 +112,21 @@ function describe(bytes,max){
   return {format,profile:'indexed',width,height,hz:12,clockCount:0,tracks,renderer:null}
 }
 
+function readMetadata(bytes){
+  const source=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes)
+  const value=JSON.parse(source)
+  // META is flat. Count fields outside strings before relying on JSON.parse's
+  // last-key-wins behaviour. Escaped spellings of a key count as duplicates too.
+  const fields=source.replace(/"(?:[^"\\]|\\.)*"/g,'').split(':').length-1
+  check(value && fields===Object.keys(value).length,'Ambiguous metadata')
+  return value
+}
+
 function metadata(value,count){
   check(value&&typeof value==='object'&&!Array.isArray(value)&&
     Object.keys(value).every(k=>k==='title'||k==='clocks'),'Unknown metadata')
   const {title='',clocks=Array.from({length:count},(_,i)=>'clock-'+i)}=value
-  check(typeof title==='string'&&title.length<=256&&!/[\x00-\x1f\x7f]/.test(title),'Invalid title')
+  check(typeof title==='string'&&title.length<=256&&title.isWellFormed()&&!/[\x00-\x1f\x7f]/.test(title),'Invalid title')
   check(Array.isArray(clocks)&&clocks.length===count&&new Set(clocks).size===count,'Invalid clock bindings')
   for(const name of clocks)check(typeof name==='string'&&/^[a-z][a-z0-9-]{0,47}$/.test(name),'Invalid clock name')
   return {title,clocks:Object.freeze([...clocks])}
@@ -158,7 +168,7 @@ export async function openMedia(input,limits={}){
   const panoramic=tag(bytes)==='PN01'
   const info=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes).info:describe(bytes,policy.maxDecodedBytes)
   check(info.width<=policy.maxWidth&&info.height<=policy.maxHeight,'World exceeds limits')
-  const names=panoramic&&!meta?{}:metadata(meta?JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(meta)):{},info.clockCount)
+  const names=panoramic&&!meta?{}:metadata(meta?readMetadata(meta):{},info.clockCount)
   if(panoramic&&meta)check(info.title===names.title&&info.clocks.every((name,i)=>name===names.clocks[i]),
     'Conflicting panorama metadata')
   return Object.freeze({...info,...names,bytes,packaged})

@@ -1,4 +1,5 @@
 #include "phasepaint.h"
+#include "media.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
@@ -12,7 +13,7 @@ int main(int argc, char **argv) {
     FILE *f = fopen(argv[1],"rb");
     if (!f || fseek(f,0,SEEK_END)) return 2;
     long n = ftell(f);
-    if (n<32 || n>33554432) return 2;
+    if (n<32 || n>36*1024*1024) return 2;
     rewind(f);
     uint8_t *bytes = malloc(n);
     if (!bytes || fread(bytes,1,n,f)!=(size_t)n) return 2;
@@ -20,7 +21,11 @@ int main(int argc, char **argv) {
     pp_scene *s;
     pp_renderer *r;
     pp_scene_info info;
+#ifdef PP_DECODED_ONLY
     if (pp_open(bytes,n,NULL,&s)) return 1;
+#else
+    if (pp_open_media(bytes,n,n,NULL,NULL,NULL,&s)) return 1;
+#endif
     free(bytes);
     if (pp_describe(s,&info) || pp_create_renderer(s,&r)) return 1;
     uint32_t w=info.width, h=info.height;

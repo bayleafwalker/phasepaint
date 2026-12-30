@@ -30,3 +30,7 @@ node wide.mjs
 (cd ../.. && node sdk/check-deadlines.mjs)
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-panorama.c out/libphasepaint.a -lm -pthread -o out/check-panorama
 node check-panorama.mjs
+if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
+  "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-media.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-media
+  node check-media.mjs "$work"
+fi

@@ -19,7 +19,8 @@ function parse(input,limits){
   const obj=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(input.subarray(4)))
   check(list(obj,9))
   const [title,width,height,hz,clocks,paints,before,mirror,after]=obj
-  check(typeof title==='string'&&title.length<=160&&int(width,1,bounded(limits.maxWidth,maxCoord))&&
+  check(typeof title==='string'&&title.length<=160&&title.isWellFormed()&&!/[\x00-\x1f\x7f]/.test(title)&&
+    int(width,1,bounded(limits.maxWidth,maxCoord))&&
     int(height,1,bounded(limits.maxHeight,maxCoord))&&int(hz,1,240)&&list(clocks,0,32))
   const names=new Set()
   for(const entry of clocks){

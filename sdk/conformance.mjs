@@ -1,10 +1,9 @@
 import {chromium} from 'playwright'
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
-import {painting} from './panorama/painting.mjs'
 import {build} from './build.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'phasepaint-sdk-'))
@@ -24,12 +23,11 @@ try{
   await page.goto(origin+'fjord.html')
   await page.waitForSelector('phase-paint canvas',{timeout:5000})
   const fjord=page.locator('canvas')
-  const pn=join(root,'viewport.pn')
-  writeFileSync(pn,painting())
+  const pn=join(root,'fjord.pp')
   assert.equal(spawnSync('sdk/native/out/mole',[pn,'0']).status,2)
   await page.evaluate(async()=>{
     const {open}=await import('./core.mjs')
-    const scene=await open(new Uint8Array(await (await fetch('./viewport.pn')).arrayBuffer()))
+    const scene=await open(new Uint8Array(await (await fetch('./fjord.pp')).arrayBuffer()))
     window.pn=await scene.createRenderer()
   })
   await page.context().setOffline(true)
@@ -150,7 +148,7 @@ try{
       renderer.draw(req)
       return [btoa(String.fromCharCode(...canvas.getContext('2d').getImageData(0,0,96,48).data)),renderer.events(req)]
     },sample)
-    const n=spawnSync('sdk/native/out/mole',['sdk/native/out/north-mole.lfb',sample])
+    const n=spawnSync('sdk/native/out/mole',[join(root,'north-mole.pp'),sample])
     assert.equal(n.status,0,n.stderr?.toString())
     assert.deepEqual(Buffer.from(b[0],'base64'),n.stdout)
     assert.equal(b[1].join('\n'),n.stderr.toString().trim())

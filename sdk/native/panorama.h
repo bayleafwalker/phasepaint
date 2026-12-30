@@ -15,6 +15,7 @@ pp_result pp_panorama_open(const uint8_t *, size_t, pp_panorama **);
 pp_result pp_panorama_open_limited(const uint8_t *, size_t, const pp_limits *, pp_panorama **);
 /* Borrow until pp_close. NULL for non-spatial scenes. */
 const pp_panorama *pp_scene_panorama(const pp_scene *);
+const char *pp_panorama_title(const pp_panorama *);
 void pp_panorama_close(pp_panorama *);
 pp_result pp_panorama_describe(const pp_panorama *, pp_scene_info *);
 pp_result pp_panorama_clock(const pp_panorama *, uint32_t, char name[49], uint32_t *period);

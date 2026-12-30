@@ -1,21 +1,57 @@
 # Headless Lifeblood library
 
-Linux x86-64, little endian. Build from the repository root with Blood 0.0.25, Clang and GNU binutils on PATH. The checks also need gzip, Python 3 and Node 24.
+Linux x86-64, little endian. Build from the repository root with Blood 0.0.25, Clang and GNU binutils on PATH. The default build needs zlib development files. The checks also need gzip, Python 3 and Node 24.
 
 ```sh
 sdk/native/check.sh
 sdk/native/out/mole sdk/native/out/north-mole.lfb 288 > /tmp/north-mole.rgba
 ```
 
-The example writes 96 × 48 top-down RGBA8 to stdout and prints `passing-light` to stderr. [mole.c](mole.c) is a regular C11 application. Its only Phasepaint include is [phasepaint.h](phasepaint.h). To build just the library and example run `sdk/native/build.sh`. Keep both headers, two libraries and pkg-config file in `out/` together for a relocatable development package.
+The example writes 96 × 48 top-down RGBA8 to stdout and prints `passing-light` to stderr. [mole.c](mole.c) is a regular C11 application. It uses [phasepaint.h](phasepaint.h) and [media.h](media.h). To build just the library and example run `sdk/native/build.sh`. Keep all three headers, two libraries and pkg-config file in `out/` together for a relocatable development package.
 
 ```sh
 export PKG_CONFIG_PATH="$PWD/sdk/native/out"
 cc sdk/native/mole.c $(pkg-config --cflags --libs phasepaint) -Wl,-rpath,"$PKG_CONFIG_PATH" -o /tmp/read-scene
-cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -o /tmp/read-scene-static
+cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -lm -lz -o /tmp/read-scene-static
 ```
 
 The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
+
+## Opening distributed files
+
+The default build opens the same PP01 packages as the browser for LFB1,
+LFD1 and PN01. Pass the file contents to the library. The host chooses how
+to read them. No filename, network, window or clock is required.
+
+```c
+pp_scene *scene = NULL;
+pp_media_info media;
+pp_limits caps = {8 * 1024 * 1024, 3440 * 1440};
+pp_result result = pp_open_media(bytes, length, 2 * 1024 * 1024,
+                                 &caps, NULL, &media, &scene);
+```
+
+Here the host allows 2 MiB on the wire and 8 MiB after decompression.
+Hard ceilings are 36 MiB and 35 MiB respectively. The decoded profile
+can impose a smaller limit. The fifth argument accepts a per-draw
+[work budget](phasepaint.h) for layers. PN01 uses its spatial work API.
+On success the caller can release the input immediately. The optional
+metadata copy includes the format, both sizes, envelope and gzip flags,
+UTF-8 title and ordered names for positional phase requests. Bare layer
+programs use clock-0, clock-1 and so on. PN01 supplies its own names.
+Close the scene after destroying its renderers.
+
+The loader verifies both section CRCs and accepts one complete gzip
+member or plain DATA. CRCs detect accidental damage. They provide no
+publisher identity. Duplicate keys, conflicting PN01 bindings, invalid
+Unicode, control characters in titles and trailing compressed bytes
+fail admission. QFP and trusted spatial extensions still use other players.
+
+The static archive keeps media support in a separate object. Callers of
+pp_open alone can omit -lz. For a build without zlib, run
+`PP_DECODED_ONLY=1 sdk/native/check.sh`. This omits pp_open_media and
+builds the example for raw input. For custom zlib locations supply
+ZLIB_CFLAGS and ZLIB_LIBS.
 
 ## Spatial playback
 
