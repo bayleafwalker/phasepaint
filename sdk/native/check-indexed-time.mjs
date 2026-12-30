@@ -16,7 +16,7 @@ const ramp=Array.from({length:16},(_,i)=>ink(i))
 const track=x=>words(1,16,1,x,0,...ramp,...schedule)
 const raw=Buffer.concat([words(0x31504651,1720,720,384,clocks.length,0),base,
   ...clocks.map((_,i)=>track(i*64)),Buffer.alloc(384*4),words(0x3130464c,144,...clocks.flat())])
-const scene=await openEdition(raw,{indexed}),r=await scene.createRenderer()
+const scene=await openEdition(raw,{indexed,limits:{maxPixels:1}}),r=await scene.createRenderer()
 writeFileSync(file,raw)
 function reference(i,t){
   const [m,s,o,count]=clocks[i].map(BigInt)
@@ -59,7 +59,7 @@ for(const sample of [...Array.from({length:384},(_,j)=>BigInt(j)),2n**53n+9n,max
     probes++
   }
 }
-assert.equal(r.nextChange({viewport:{x:1400,y:0,width:12,height:1}}),null)
+assert.equal(r.nextChange({outputWidth:1,viewport:{x:1400,y:0,width:12,height:1}}),null)
 r.close();scene.close()
 
 // A moving plate pixel is outside the viewport. A LIFT run reads it,
@@ -67,7 +67,7 @@ r.close();scene.close()
 const shifts=Array.from({length:384},(_,i)=>i%3===0?0:100)
 const lift=Buffer.concat([words(0x31504651,1720,720,384,1,0),base,track(100),Buffer.alloc(384*4),
   words(0x5446494c,2,2,...shifts,...Array(384).fill(0),0,1,0,0,1,1)])
-const lake=await openEdition(lift,{indexed}),detail=await lake.createRenderer()
+const lake=await openEdition(lift,{indexed,limits:{maxPixels:1}}),detail=await lake.createRenderer()
 for(let i=0;i<384;i++){
   const q={sample:i,viewport:{x:0,y:0,width:1,height:1}}
   assert.equal(Buffer.from(detail.draw(q)).readUInt32LE(),shifts[i]?ink(schedule[i]):0xff223344)

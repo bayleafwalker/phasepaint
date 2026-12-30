@@ -26,6 +26,7 @@ struct pp_renderer {
     const pp_scene *scene;
     uint64_t index[INDEX];
     uint32_t *ground;
+    uint32_t max_view;
     uint64_t *indexed;
     uint64_t hidden;
     bounds edits;
@@ -194,6 +195,7 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     pp_renderer *r = malloc(sizeof *r + (s->world?0:s->indexed?8*MAX_PIXELS:s->data[1]*s->data[2]*4));
     if (!r) return PP_NOMEM;
     r->scene = s;
+    r->max_view=0;
     r->indexed=NULL;
     if(s->indexed){
         r->indexed=malloc(q_layout()*sizeof(uint64_t));
@@ -210,9 +212,25 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     return PP_OK;
 }
 
+pp_result pp_create_indexed_view(const pp_scene *s, uint32_t max_pixels, pp_renderer **out) {
+    if (!out) return PP_INVALID;
+    *out=NULL;
+    if (!s || !max_pixels) return PP_INVALID;
+    if (!s->indexed) return PP_UNSUPPORTED;
+    if (max_pixels>131072) return PP_LIMIT;
+    // The existing per-renderer layer index supplies 128 u64 scratch words.
+    // Zero cache tags mean no source position has been sampled yet.
+    pp_renderer *r=calloc(1,sizeof *r+12*max_pixels);
+    if (!r) return PP_NOMEM;
+    r->scene=s;
+    r->max_view=max_pixels;
+    *out=r;
+    return PP_OK;
+}
+
 pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
     if (!r) return PP_INVALID;
-    if(r->scene->world||r->indexed)return PP_UNSUPPORTED;
+    if(r->scene->world||r->scene->indexed)return PP_UNSUPPORTED;
     pp_result result=pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
     if(result==PP_OK)r->retained=0;
     return result;
@@ -237,7 +255,7 @@ pp_result pp_update_ground(pp_renderer *r,pp_rect64 v,const pp_target *src) {
 }
 
 static int valid_mask(const pp_renderer *r,uint64_t hidden) {
-    if(r->scene->world||r->indexed)return !hidden;
+    if(r->scene->world||r->scene->indexed)return !hidden;
     uint32_t clocks=r->scene->data[4];
     return !hidden || (r->ground && (clocks==64 || !(hidden>>clocks)));
 }
@@ -272,7 +290,7 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
 }
 
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
-    if(r && r->indexed){
+    if(r && r->scene->indexed){
         if(!q||!target||!target->rgba||!pp_view_fits(q,PITCH,720))return PP_INVALID;
         if(hidden||q->phase_count)return PP_UNSUPPORTED;
         if(!pp_target_fits(target,q->output_width,q->output_height))return PP_LIMIT;
@@ -282,8 +300,13 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
         uint32_t cols=v.width<q->output_width?v.width:q->output_width;
         uint32_t rows=v.height<q->output_height?v.height:q->output_height;
         size_t pitch=PITCH;
+        if(r->max_view && q->output_width*q->output_height>r->max_view)return PP_LIMIT;
         if(cols*rows<=131072){
-            if(!q_view(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
+            if(r->max_view){
+                if(!q_compact(s->data,s->words,s->indexed,q_layout(),r->index,INDEX,
+                              r->frame+r->max_view,2*r->max_view,r->frame,r->max_view,
+                              q->sample,v.x,v.y,v.width,v.height,cols,rows))return PP_INTERNAL;
+            }else if(!q_view(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
                        r->frame,MAX_PIXELS,q->sample,v.x,v.y,v.width,v.height,cols,rows))
                 return PP_INTERNAL;
             local.world=(pp_rect64){0,0,cols,rows};
@@ -434,6 +457,7 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
 pp_result pp_next_filtered(const pp_renderer *r,const pp_request *q,uint64_t *delta,
                            uint64_t hidden,int include_events) {
     if (!r || !valid_mask(r,hidden) || (include_events!=0 && include_events!=1)) return PP_INVALID;
+    if(r->max_view && q && (uint64_t)q->output_width*q->output_height>r->max_view)return PP_LIMIT;
     return next_change(r->scene,q,delta,include_events,hidden);
 }
 

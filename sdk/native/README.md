@@ -76,7 +76,7 @@ The [Blood transport reader](../blood/indexed.blood) sizes a QFP2 payload
 before allocating its expanded words. Limits apply to both stored and
 expanded sizes. QFP2 input is capped at 35 MiB, expanded QFP1 at 32 MiB.
 The native scene retains the expanded program and an index of 106,530 u64
-entries. Each renderer owns an index copy and two 1,238,400-pixel surfaces.
+entries. Each general renderer owns an index copy and two 1,238,400-pixel surfaces.
 One holds the composite. The other alternates between the undisplaced
 plate and a map of the final track and palette key at each source pixel.
 For each axis take the smaller of source extent and output dimension.
@@ -119,7 +119,7 @@ These are single local runs. They exclude loading, display and energy.
 The measurement covers a downsampled overview. Rebuilding the key map
 each time a view switches size reduces the benefit. The alternating
 lighthouse run had a p95 of 11.320 ms against 10.588 ms for steady full
-draws. The SDK still allocates two full surfaces even for a tiny view.
+draws. That benchmark uses the general renderer.
 
 ## Spatial playback
 
@@ -221,3 +221,66 @@ Zero is a real ceiling. NULL omits the work policy. The check runs after
 validating and copying the program, before exposing a scene. A ceiling
 failure returns PP_LIMIT with a null scene. Input byte limits remain
 important. Use pp_describe_work on an already-open scene for discovery.
+
+## Compact indexed views
+
+For a fixed display choose a maximum **output** area between 1 and
+131,072 pixels. The camera can still pan anywhere across the full
+painting. The renderer borrows the scene index and allocates one header
+plus three u32 words per maximum pixel. Destroy all views before the
+scene. The general renderer remains available for full-size destinations.
+
+```c
+pp_renderer *view;
+pp_result rc = pp_create_indexed_view(scene, 137 * 55, &view);
+if (rc) return rc;
+pp_request request = {331, {0, 0, 1720, 720}, 137, 55, NULL, 0};
+rc = pp_render(view, &request, &target, NULL);
+pp_destroy_renderer(view);
+return rc;
+```
+
+Supply a caller-owned target as usual. pp_render and pp_next_filtered
+return PP_LIMIT for output larger than the declared capacity. The scene
+queries pp_next_change and pp_next_visual_change have no renderer cap.
+The native scene's original pp_limits.max_pixels still applies to source
+admission. Set the display bound separately at renderer creation.
+
+Blood computes the final source address after ordered LIFT runs, then
+reuses a cached track key if that address matches the previous draw.
+On a miss it scans up to 64 tracks in reverse order, skipping uncovered
+tiles and binary-searching the sorted addresses of remaining tracks.
+The cache key includes the source address so camera moves and displaced
+offscreen sources cannot reuse unrelated ink. The third word holds the
+composite pixel. Sprite compositing and sampling use the same code as
+the general projected path. A moving camera can incur more lookup work.
+
+### Memory and switching measurements
+
+Run `sh sdk/native/bench-memory.sh` after building the library. Each row
+runs in a fresh Linux process using raw QFP2, including file input, scene
+validation and 120 draws. Peak RSS is getrusage(RUSAGE_SELF). Timing
+uses CLOCK_MONOTONIC around pp_render, excluding 20 warmups. These are
+single local runs with one shared scene and round-robin 137 × 55 views.
+The operating system can leave untouched allocations nonresident.
+
+| Fixture | Views | General peak KiB | Compact peak KiB | General mean ms | Compact mean ms |
+|---|---:|---:|---:|---:|---:|
+| Displacement | 1 | 17,488 | 16,352 | 0.113 | 0.113 |
+| Displacement | 16 | 103,244 | 16,084 | 0.117 | 0.147 |
+| Lighthouse | 1 | 28,988 | 29,004 | 0.086 | 0.095 |
+| Lighthouse | 16 | 108,240 | 28,984 | 0.086 | 0.095 |
+
+Alternating the same renderer between 137 × 55 and 1720 × 720 took
+1.117 ms per displacement draw and 4.148 ms per lighthouse draw on
+average. Keeping separate compact and general renderers took 0.634 and
+3.634 ms. Lighthouse p95 rose from 8.016 to 8.895 ms with separate views.
+
+The [Wasm checks](check-compact.mjs) open 16 compact views, reuse closed
+slots and force linear-memory growth. The displacement instance used
+15,138,816 linear bytes with either one or 16 views because it could reuse
+the unpacking region. One full instance used 24,903,680 bytes. With the
+LF01 fixture compact storage grew from 7,274,496 to 8,585,216 bytes.
+For the lighthouse, the input region accommodated even the full surfaces.
+One view used 28,114,944 linear bytes in both modes. Decode-time memory
+and the retained program remain significant on small devices.

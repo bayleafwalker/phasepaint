@@ -58,6 +58,17 @@ int main(int argc, char **argv) {
         assert(!pp_render(r, &q, &dst, &bits) && !pp_next_change(s, &q, &delta) &&
                !pp_next_visual_change(s, &q, &visual));
     }
+    if (!memcmp(e.media.format, "QFP", 3) && w * h <= 131072) {
+        pp_renderer *small;
+        assert(!pp_create_indexed_view(s, w * h, &small));
+        pp_target reference = {malloc(dst.capacity), dst.capacity, dst.stride};
+        uint64_t wake;
+        assert(!pp_render(small, &q, &reference, NULL));
+        assert(!memcmp(reference.rgba, dst.rgba, dst.capacity));
+        assert(!pp_next_filtered(small, &q, &wake, 0, 1) && wake == delta);
+        free(reference.rgba);
+        pp_destroy_renderer(small);
+    }
     fprintf(stderr, "%llu %llu\n", (unsigned long long)delta, (unsigned long long)visual);
     for (unsigned i = 0; i < 64; i++)
         if (bits >> i & 1) {
@@ -65,8 +76,8 @@ int main(int argc, char **argv) {
             assert(!pp_event_name(s, i, name));
             fprintf(stderr, "%s\n", name);
         }
-    if (argc == 3 && !memcmp(e.media.format, "LF", 2) && w == e.width && h == e.height && q.world.width == w &&
-        q.world.height == h) {
+    if (argc == 3 && !memcmp(e.media.format, "LF", 2) && w == e.width && h == e.height &&
+        q.world.width == w && q.world.height == h) {
         size_t count = ((w + 7) / 8) * ((h + 7) / 8);
         uint32_t *cells = calloc(count, sizeof *cells);
         const uint32_t *surface;

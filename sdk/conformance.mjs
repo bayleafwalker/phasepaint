@@ -36,7 +36,7 @@ try{
     const life=await bytes('./life.wasm'),indexed=await bytes('./pack.wasm')
     window.editions={}
     for(const id of ['fjord','north-mole','light']){
-      const scene=await openEdition(await bytes('./'+id+'.pp'),{life,indexed})
+      const scene=await openEdition(await bytes('./'+id+'.pp'),{life,indexed,limits:id==='light'?{maxPixels:127*69}:{}})
       editions[id]={scene,renderer:await scene.createRenderer()}
     }
   })

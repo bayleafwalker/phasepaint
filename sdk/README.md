@@ -166,7 +166,7 @@ storage and [saved requests](media/PR01.md). No canvas is required.
 
 ```js
 import {openEdition} from './request.mjs'
-const scene = await openEdition(paintingBytes, {indexed: packWasmBytes})
+const scene = await openEdition(paintingBytes, {indexed: packWasmBytes, limits: {maxPixels: 430 * 180}})
 const renderer = await scene.createRenderer()
 const saved = scene.save({sample: 1000000000n, outputWidth: 430, outputHeight: 180})
 const target = new Uint8Array(430 * 180 * 4)
@@ -176,8 +176,18 @@ scene.close()
 ```
 
 The [native profile limits](native/#indexed-playback) describe the shared
-draw budget. Each Wasm instance has its own program and scratch memory.
-For QFP2 this includes the packed bytes alongside the expanded words.
+draw budget. With a maximum output area of 1 through 131,072 pixels,
+compact renderers share the scene's validated Wasm instance. Each
+reserves 12 bytes per maximum pixel and 1,024 bytes of clock scratch.
+Closing a view returns its slot to the scene for reuse. Capacity follows
+the peak simultaneous view count. Larger limits select independent full
+instances. The QFP2 input region is available for reuse after expansion.
+
+Inspect scene.info.memory for compact mode, surfaceBytes per view, slots
+and linearBytes. The last two report the shared arena for compact scenes
+or the first instance for full scenes. Linear memory excludes JS objects,
+host buffers and the display. See [measurements](native/#compact-indexed-views).
+
 Media discovery reads the LF01 rate for QFP1 and QFP2. Files without
 that extension use 12 Hz. Small CPU views use [direct sampling and
 viewport deadlines](native/#indexed-playback). The separate

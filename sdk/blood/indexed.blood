@@ -119,11 +119,10 @@ priv const Q_MAP: u64 = Q_TABLE
 priv const Q_BANK: u64 = Q_MAP+1
 priv const Q_STORAGE: u64 = Q_BANK+64
 
-priv fn q_ink(data:[u32], table:[u64], keys:[u32], pos:u64) -> u32 {
-    let code=keys[pos]
+priv fn q_ink(data:[u32], table:[u64], banks:[u64], base:u64, code:u32, pos:u64) -> u32 {
     if code==0 { return data[6+pos] }
     let track=(code>>12).to_u64()-1
-    let bank=table[Q_BANK+track]
+    let bank=banks[base+track]
     let key=code&4095
     let slot=(key&4080) | ((key+bank.to_u32())&15)
     let ink=data[(bank>>4)+slot.to_u64()]
@@ -175,10 +174,66 @@ pub fn q_view(data:[u32], mut table:[u64], mut keys:[u32], mut pixels:[u32], t:u
         at=steps+PERIOD
     }
     table[Q_MAP]=1
+    return q_project(data,table,table,Q_BANK,mut keys,mut pixels,t,x,y,w,h,ow,oh)
+}
+
+// A compact renderer borrows the scene index. Its only private lookup
+// storage is a pair (last source address + 1, final track key) per output.
+// Sorted track offsets let us resolve a miss in reverse painter order.
+priv fn q_lookup(data:[u32],table:[u64],scratch:[u64],pos:u64) -> u32 {
+    let band=pos/(24*WIDTH)
+    let bit=1u64<<((pos%WIDTH)/32)
+    let track=data[4].to_u64()
+    while track>0 {
+        track-=1
+        if (table[MASKS+track*BANDS+band]&bit)==0 { continue }
+        let at=scratch[track]
+        let n=data[at].to_u64()
+        let lo:u64=0
+        let hi=n
+        while lo<hi {
+            let mid=(lo+hi)/2
+            let cell=data[at+3+mid].to_u64()
+            if cell==pos { return ((track.to_u32()+1)<<12) | data[at+3+n+mid] }
+            if cell<pos { lo=mid+1 } else { hi=mid }
+        }
+    }
+    0
+}
+
+@export("q_compact")
+pub fn q_compact(data:[u32], table:[u64], mut scratch:[u64], mut keys:[u32], mut pixels:[u32],
+                 t:u64, left:u32, top:u32, width:u32, height:u32, cols:u32, rows:u32) -> u32 {
+    let x=left.to_u64()
+    let y=top.to_u64()
+    let w=width.to_u64()
+    let h=height.to_u64()
+    let ow=cols.to_u64()
+    let oh=rows.to_u64()
+    if x+w>WIDTH || y+h>HEIGHT || ow==0 || oh==0 || ow>w || oh>h || ow*oh>131072 ||
+       table.len()!=Q_STORAGE || scratch.len()<128 || keys.len()<2*ow*oh || pixels.len()<ow*oh { return 0 }
+    let at=6+SIZE
+    for track in 0..data[4].to_u64() {
+        scratch[track]=at
+        let words=data[at+1].to_u64()
+        let ramps=at+3+2*data[at].to_u64()
+        let steps=ramps+words*data[at+2].to_u64()
+        let pose=track_pose(table,track,t,table[CLOCKS+track])
+        let p=data[steps+pose].to_u64()
+        scratch[64+track]=((ramps+words*(p>>4))<<4) | (p&15)
+        at=steps+PERIOD
+    }
+    return q_project(data,table,scratch,64,mut keys,mut pixels,t,x,y,w,h,ow,oh)
+}
+
+priv fn q_project(data:[u32],table:[u64],banks:[u64],base:u64,mut keys:[u32],mut pixels:[u32],
+                  t:u64,x:u64,y:u64,w:u64,h:u64,ow:u64,oh:u64) -> u32 {
+    let compact=base==64
     for j in 0..oh {
         let start=(y+q_center(j,h,oh))*WIDTH+x
         for i in 0..ow {
-            pixels[j*ow+i]=q_ink(data,table,keys,start+q_center(i,w,ow))
+            let pos=start+q_center(i,w,ow)
+            pixels[j*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,banks,base,keys[pos],pos) }
         }
     }
     let tick=t%PERIOD
@@ -199,8 +254,20 @@ pub fn q_view(data:[u32], mut table:[u64], mut keys:[u32], mut pixels:[u32], t:u
             let b=q_edge((start%WIDTH).to_i64()+data[span+1].to_i64(),x,w,ow)
             for i in a..b {
                 let from=(row*WIDTH+x+q_center(i,w,ow)).to_i64()+delta
-                pixels[j*ow+i]=q_ink(data,table,keys,from.to_u64())
+                let pos=from.to_u64()
+                pixels[j*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,banks,base,keys[pos],pos) }
             }
+        }
+    }
+    // Resolve only the final address after all overlapping LIFT writes.
+    if compact {
+        for i in 0..(ow*oh) {
+            let address=pixels[i]
+            if keys[2*i]!=address+1 {
+                keys[2*i+1]=q_lookup(data,table,banks,address.to_u64())
+                keys[2*i]=address+1
+            }
+            pixels[i]=q_ink(data,table,banks,base,keys[2*i+1],address.to_u64())
         }
     }
     let list=table[128+tick]

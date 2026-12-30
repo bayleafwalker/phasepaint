@@ -71,6 +71,13 @@ for(const [id,bytes,hz] of [
     await assert.rejects(openEdition(wire,{indexed,limits:{[name]:cost[name]-1}}),/wake budget/)
   }
   const a=await scene.createRenderer(),b=await scene.createRenderer()
+  const capped=await openEdition(wire,{indexed,limits:{maxPixels:131072}})
+  const c=await capped.createRenderer()
+  assert.equal(capped.info.memory.surfaceBytes,12*131072)
+  // The light QFP2 input is large enough to hold even both full surfaces after expansion.
+  if(id==="light")assert.equal(capped.info.memory.linearBytes,scene.info.memory.linearBytes)
+  else assert.ok(capped.info.memory.linearBytes<scene.info.memory.linearBytes)
+  assert.equal(scene.info.memory.surfaceBytes,area*8)
   for(const sample of [0n,1n,383n,384n,1000000000n,max,0n]){
     const pixels=a.draw({sample})
     if(process.env.INJECT_INDEXED_PIXEL==='1')pixels[100]^=1
@@ -95,6 +102,8 @@ for(const [id,bytes,hz] of [
     assert.equal(b.draw(scene.restore(record),target),target)
     assert.ok(result.subarray(48).equals(target))
     assert.ok(crop(pixels,q).equals(target))
+    assert.deepEqual(c.draw(capped.restore(record),new Uint8Array(target.length)),target)
+    assert.equal(c.nextChange(q),b.nextChange(q))
     const wake=a.nextChange({sample})
     if(sample===max)assert.equal(wake,null)
     if(id==='sprite'||id==='reference'){
@@ -107,7 +116,17 @@ for(const [id,bytes,hz] of [
       [0,0,2,1,7,5],[0,0,1720,720,171,87],[22,91,661,174,661,174],
       [1702,703,18,17,5,50],[1,1,1719,719,71,41],[200,0,512,256,512,256],
       [0,0,513,256,513,256],[0,0,21,32,1,1]
-    ])match(b,pixels,{sample,viewport:{x,y,width,height},outputWidth,outputHeight})
+    ]){
+      const request={sample,viewport:{x,y,width,height},outputWidth,outputHeight}
+      match(b,pixels,request)
+      if(outputWidth*outputHeight<=131072)match(c,pixels,request)
+      else {
+        const sentinel=new Uint8Array(outputWidth*outputHeight*4).fill(42)
+        assert.throws(()=>c.draw(request,sentinel),RangeError)
+        assert.ok(sentinel.every(n=>n===42))
+        assert.throws(()=>c.nextChange(request),RangeError)
+      }
+    }
     comparisons+=2
   }
   if(id==='sprite'){
@@ -119,7 +138,7 @@ for(const [id,bytes,hz] of [
       checked++
     }
   }
-  a.close();b.close();scene.close()
+  c.close();capped.close();a.close();b.close();scene.close()
 }
 const huge=Buffer.concat([header,plate,words(1720,720),plate,words(54),Buffer.alloc(54*16,words(0,0,0,255)),cmds.subarray(4)])
 async function reject(bytes){

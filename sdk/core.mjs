@@ -188,10 +188,11 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
   const runtime=layers?life:cpuIndexed?indexed:null
   const wasm=layers||cpuIndexed?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
   const create=layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
-    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes):null
+    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,maxPixels):null
   let first=create?await create():null
+  let another=first?.another
   const index=layers?inspect(first):null
-  const info=Object.freeze({...details,hz:cpuIndexed?first.hz:details.hz,clocks,
+  const info=Object.freeze({...details,...(cpuIndexed?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})
   if(!create&&!backend)throw Error('Missing backend for '+info.profile)
   if(info.cost&&(info.cost.maxWakeEdges>maxWakeEdges||info.cost.maxWakeSpans>maxWakeSpans))
@@ -199,14 +200,14 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
   if(info.cost&&(info.cost.maxSpans>maxSpans||info.cost.maxSourceWrites>maxSourceWrites))
     throw RangeError('Exceeds draw budget')
   let closed=false
-  return Object.freeze({info,close(){closed=true;first=null},
+  return Object.freeze({info,close(){closed=true;first=null;another=null},
     async createRenderer({canvas}={}){
       if(closed)throw Error('Scene closed')
       let p=first
       first=null
-      if(!p)p=create?await create():await backend(media,canvas)
+      if(!p)p=another?another():create?await create():await backend(media,canvas)
       const context=create&&canvas?canvas.getContext('2d',{alpha:false}):null
-      if(create&&canvas&&!context)throw Error('Canvas unavailable')
+      if(create&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
       let image,window,edges,borrowed
       function live(){if(!p)throw Error('Renderer closed')}
       return Object.freeze({

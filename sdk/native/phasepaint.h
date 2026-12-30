@@ -42,6 +42,10 @@ pp_result pp_open_bounded(const uint8_t *, size_t, const pp_limits *, const pp_w
 pp_result pp_describe(const pp_scene *, pp_scene_info *);
 pp_result pp_event_name(const pp_scene *, uint32_t index, char name[49]);
 pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
+/* QFP only. Reserve 12 bytes per maximum output pixel, plus a fixed
+   renderer header. Requests exceeding the cap (1..131072) return PP_LIMIT.
+   The renderer borrows the scene index. Destroy it before closing the scene. */
+pp_result pp_create_indexed_view(const pp_scene *, uint32_t max_pixels, pp_renderer **);
 /* Copies opaque source-sized RGBA rows. NULL restores the flat background.
    Invalid input leaves the previous ground intact. */
 pp_result pp_set_ground(pp_renderer *, const pp_target *);

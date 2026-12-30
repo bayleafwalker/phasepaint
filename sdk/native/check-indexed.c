@@ -46,7 +46,9 @@ int main(int argc, char **argv) {
     memset(bytes, 0, n);
     free(bytes);
     pp_renderer *a, *b;
-    assert(!pp_create_renderer(scene, &a) && !pp_create_renderer(scene, &b));
+    assert(pp_create_indexed_view(scene, 0, &b) == PP_INVALID && !b);
+    assert(pp_create_indexed_view(scene, 131073, &b) == PP_LIMIT && !b);
+    assert(!pp_create_renderer(scene, &a) && !pp_create_indexed_view(scene, 64 * 37, &b));
     assert(pp_set_ground(a, NULL) == PP_UNSUPPORTED);
     pp_request q = {UINT64_MAX, {0, 0, 1720, 720}, 64, 37, NULL, 0};
     uint8_t first[64 * 37 * 4], second[sizeof first];
@@ -60,6 +62,17 @@ int main(int argc, char **argv) {
     q.sample = UINT64_MAX;
     assert(!pp_render(b, &q, &y, NULL) && !memcmp(first, second, sizeof first));
     assert(!pp_render(a, &q, &y, NULL) && !memcmp(first, second, sizeof first));
+    for (unsigned i = 0; i < 80; i++) {
+        q.sample = i * i + 383;
+        q.world = (pp_rect64){i * 4, i, 1720 - 4 * i, 720 - i};
+        assert(!pp_render(a, &q, &x, NULL) && !pp_render(b, &q, &y, NULL));
+        assert(!memcmp(first, second, sizeof first));
+    }
+    q.output_height++;
+    assert(pp_render(b, &q, &y, NULL) == PP_LIMIT);
+    assert(pp_next_filtered(b, &q, &delta, 0, 1) == PP_LIMIT);
+    assert(!memcmp(first, second, sizeof first));
+    q.output_height--;
     y.capacity--;
     assert(pp_render(a, &q, &y, NULL) == PP_LIMIT);
     q.phase_count = 1;

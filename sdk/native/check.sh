@@ -44,4 +44,5 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   node check-independent.mjs "$work"
   node check-indexed.mjs "$work"
   node check-indexed-time.mjs "$work"
+  node check-compact.mjs
 fi
