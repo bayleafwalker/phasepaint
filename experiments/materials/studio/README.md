@@ -15,7 +15,12 @@ letters become zero. **No signal** leaves the label in place and shows
 
 ## Try it locally
 
-From the repository root, serve the public files on loopback.
+For a single offline file, run `node offline/desk.mjs` from
+`experiments/materials` and open `offline/out/Drawing-desk.html`. Both
+the editor and the queue recording control work from a cold start.
+[The small kit](../offline/README.md) includes a talk to edit.
+
+For the modular version, serve the public files on loopback from the repository root.
 
 ```sh
 python3 -m http.server 8080 --bind 127.0.0.1
@@ -88,7 +93,8 @@ bindings show no sample selector. No queue simulator ships in the reader.
 
 ### Preview a recording while editing
 
-1. In the presentation, find the queue state you want to examine. Choose
+1. In the presentation choose **Drawn route** and find the queue state
+   you want to examine. Expand **Drawing layers and sharing** and choose
    **Save recording for preview**. This saves a `.queue.json` file with
    the recording and the position you chose.
 2. Open the drawing first. Choose **Open recording** under the canvas,

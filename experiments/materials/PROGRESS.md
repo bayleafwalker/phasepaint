@@ -184,3 +184,24 @@ experiment. A count alone cannot identify a letter. For the review, repeat
 the disconnected two-save journey and check the reverse seeks on the
 release files. Record any size change from this baseline. Keep the public
 article and the first offline edition as independent references.
+
+### A cold start for the editor
+
+[The queue kit](offline/README.md) takes 102,317 bytes zipped. The two
+applications run straight from disk. The editor alone is 78,650 bytes
+(26,094 gzip). Two builds produced identical archives. The five-painting
+workshop and the minimal edition produced the same 140,642-byte talk.
+
+In the [extracted kit test](acceptance/field-check.mjs), the desk opened
+the actual 10.1 s recording with 49 waiting. Its built-in example shows
+57 at 10 s. Editing Inbox changed only the label and revision. The route
+still cycled every 1,600 ms. A fresh browser opened the edited talk with
+57, switched to zero under one attempt and returned to 57. At 10.1 s
+the saved recording matched the original. Only three local HTML documents
+were requested across both browser processes.
+
+[The blank desk test](studio/offline-check.mjs) covered drawing, ink
+undo, editing the saved source and opening its exported reader on its own.
+For the 20:50 review, include the cold-start desk check alongside the talk
+and preserve the small kit as a separate baseline. A browser file picker
+and manual saves are still required. No shared server state is involved.

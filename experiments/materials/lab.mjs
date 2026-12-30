@@ -5,6 +5,8 @@ import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {build} from './offline/bundle.mjs';
+import {standaloneDesk} from './offline/desk.mjs';
+import {starters} from './offline/field.mjs';
 import {standalone as study} from './queue/build.mjs';
 import {standalone as spatial} from './spatial/build.mjs';
 import {example} from './studio/example.mjs';
@@ -14,7 +16,9 @@ const root=fileURLToPath(new URL('.',import.meta.url));
 const dir=join(root,'out/Phasepaint-lab');
 execFileSync(process.execPath,['publish.mjs','--harbour'],{cwd:root,stdio:'inherit'});
 const output={
+  ...starters(),
   'Letters-after-dark.html':build(),
+  'Drawing-desk.html':standaloneDesk(),
   'Letter-357.html':study(),
   'A-letter-in-transit.html':exportReader(example,'normal'),
   'Window-on-the-train.html':spatial(),
@@ -30,13 +34,16 @@ for(const file of [
   const target=join(dir,'materials',file);
   mkdirSync(dirname(target),{recursive:true});copyFileSync(join(root,file),target);
 }
+copyFileSync(join(root,'offline/exercise.txt'),join(dir,'Exercise.txt'));
 copyFileSync(join(root,'host/lab.html'),join(dir,'index.html'));
 writeFileSync(join(dir,'README.txt'),`Phasepaint · Letters after dark
 
-Open index.html to choose one of four self-contained experiments, or open
-Letters-after-dark.html directly. No account or network is needed for them.
+Open index.html to choose one of five self-contained experiments. Start
+with Exercise.txt to edit a recording-bound drawing in Drawing-desk.html
+and take it to Letters-after-dark.html. All three starter files sit beside
+this guide. No account or network is needed for the exercise.
 
-For the editor, room and history comparison, serve this extracted folder
+For the room, history comparison and modular editor, serve this folder
 over loopback. Open a terminal in Phasepaint-lab and run
 
 python3 -m http.server 8024 --bind 127.0.0.1

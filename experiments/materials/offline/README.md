@@ -29,6 +29,33 @@ Only open a trusted copy of the HTML. Its content security policy permits
 the embedded module by hash, permits WebAssembly and blocks connections.
 It provides no publisher authentication.
 
+## Take the editor along
+
+The [offline drawing desk](desk.mjs) contains its own recording reader.
+The [queue kit](field.mjs) pairs both applications with the sorting office,
+a pair of runs and an [exercise](exercise.txt). The ZIP builder takes only
+the named files and fixes their order and timestamps. It requires Python 3.
+Keep your own edits in a separate directory. The kit is generated from
+the public example and will refuse a different drawing.
+
+To check the archive after extraction, run these commands from
+`experiments/materials` in a fresh checkout with the repository dependencies.
+
+```sh
+node publish.mjs
+node offline/field.mjs
+dest="$(mktemp -d)"
+python3 -m zipfile -e offline/out/Phasepaint-queue-kit.zip "$dest"
+export CHROME="$(command -v chromium)"
+node acceptance/field-check.mjs "$dest/Phasepaint-queue-kit"
+node studio/offline-check.mjs
+```
+
+The first harness compares the two HTML documents and three starter
+files with a fresh build before opening them. The second starts from
+a blank canvas and reopens its exported reader after removing the desk
+and drawing. Both launch with networking already disabled.
+
 ## Reproduce
 
 From the repository root with Node 24, the existing Playwright development

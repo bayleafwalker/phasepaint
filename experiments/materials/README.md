@@ -43,6 +43,24 @@ views share that position. A missing reading says **Unavailable**.
 
 ### Edit the slide against its own data
 
+Both the desk and the talk can cold-start disconnected. To make the
+[desk](offline/desk.mjs) alone run `node offline/desk.mjs`. Its complete
+editor is `offline/out/Drawing-desk.html`. The standing example and the
+two fixed samples are part of the editor. Open a file to supply a different
+drawing or a queue recording.
+
+For a small kit with the two HTML files, editable drawing, two recorded
+runs, licences and [exercise](offline/exercise.txt), use Node 24 and Python 3.
+Run from `experiments/materials`.
+
+```sh
+node publish.mjs
+node offline/field.mjs
+```
+
+Extract `offline/out/Phasepaint-queue-kit.zip`. You can start with the
+included example files or save your own from the talk.
+
 1. Open **Drawn route** and expand **Drawing layers and sharing**. Save
    the drawing for editing. Drag the queue to a time of interest and
    **Save recording for preview**. Each file has a separate purpose.
@@ -86,7 +104,7 @@ dependencies in [the harbour instructions](harbour/README.md). Then run
 full workshop run `node lab.mjs` instead. It builds the large edition and
 adds the editor, history comparison, offline queue, standalone talk, drawn
 route and a WebGL2 window onto two large procedural worlds. Serve
-`out/Phasepaint-lab` or open its index for the four direct-file examples.
+`out/Phasepaint-lab` or open its index for the five direct-file examples.
 
 ### Put one figure on a page
 
@@ -172,6 +190,8 @@ node offline/bundle.mjs
 node offline/check.mjs
 node studio/check.mjs
 node studio/capture-check.mjs
+node studio/offline-check.mjs
+node acceptance/field-check.mjs
 node acceptance/check.mjs
 node host/edit-check.mjs
 node queue/browser.mjs

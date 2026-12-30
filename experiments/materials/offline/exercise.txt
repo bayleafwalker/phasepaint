@@ -1,0 +1,41 @@
+Where did the 23 go?
+Phasepaint · A queue you can edit
+
+Extract this folder. Both HTML files open directly in a recent Chromium
+browser. You can disconnect before opening either file. Keep your edited
+copies somewhere else so rebuilding the kit cannot replace them.
+
+1   Compare two runs
+
+Open Letters-after-dark.html. Select Drawn route. At ten seconds there are
+66 dead letters. Go to One attempt. There are 89. Move the queue slider to
+the end of each run. Both finish with 90. The retry policy changed when the
+system found out which letters it could deliver.
+
+2   Edit one object
+
+Open Drawing-desk.html. Click Open and choose Sorting-office.drawing.json.
+Choose Try again and click Open recording. Choose Retries.queue.json.
+
+Select Inbox. Rename it to Inbound. Try moving the box. Its arrows follow
+and it still shows 57 waiting at ten seconds. Press End on the queue slider
+and it should read 0. Reset, then replace the recording with
+One-attempt.queue.json. The ten-second reading is now 0. The drawing did
+not need another edit.
+
+3   Keep the change
+
+Click Save drawing. In Letters-after-dark.html select Drawn route, click
+Open drawing and choose the JSON you just saved. Return to Retries. You
+should see Inbound with 57 waiting. Click Download talk. Open that copy
+in a fresh window and go to One attempt. The name stays and the value
+changes.
+
+The moving dots illustrate paths. The counters come from sampled queue
+simulations. A recording only supplies the preview on the desk. A drawing
+remembers which signals to show. The talk includes its own seven runs.
+The desk's Export reader action creates a different, smaller document. It
+leaves private recording previews out. Check every layer before sharing.
+
+Source https://github.com/bayleafwalker/phasepaint/tree/research/materials/experiments/materials
+Article https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/

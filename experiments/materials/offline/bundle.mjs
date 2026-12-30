@@ -1,6 +1,7 @@
 // Adapt only the expected interfaces of this publication. Unknown import sites,
 // new asset requests and changed seams stop the build instead of going online.
 import assert from 'node:assert/strict';
+import {swap,cut,moduleBody,drawingParts,tracePart} from './parts.mjs';
 import { createHash } from 'node:crypto';
 import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
@@ -13,29 +14,6 @@ function inputs(source) {
 }
 const outDir=new URL('out/',import.meta.url);
 export const output=new URL('Letters-after-dark.html',outDir);
-
-function swap(s,needle,value,n=1) {
-  const parts=s.split(needle);
-  assert.equal(parts.length,n+1,'Changed host fragment: '+needle);
-  return parts.join(value);
-}
-
-function cut(s,left,right,replacement='') {
-  const start=s.indexOf(left), end=s.indexOf(right,start+left.length);
-  assert.ok(start>=0 && end>start && s.lastIndexOf(left)===start && s.lastIndexOf(right)===end,
-    'Changed host block: '+left+' … '+right);
-  return s.slice(0,start)+replacement+s.slice(end);
-}
-
-function moduleBody(name,body,exports) {
-  const seen=[];
-  body=body.replace(/^export ((?:async )?(?:class|function|const) (\w+))/gm,(_,declaration,id)=>{
-    seen.push(id);
-    return declaration;
-  });
-  assert.deepEqual(seen,exports,'Review exports in '+name);
-  return 'const '+name+'=(()=>{\n'+body+'\nreturn {'+seen.join(',')+'};\n})();\n';
-}
 
 function assets({bytes,text}) {
   const files={};
@@ -111,18 +89,12 @@ function host(text) {
 
 function assemble(files) {
   const {text}=files;
-  const trace=cut(text('recording/trace.mjs'),'export function record(','export function read(');
   const code=[
     assets(files),
     moduleBody('timing',text('host/time.mjs'),['Clock','timeAt','cueFor','checkScore']),
-    moduleBody('traceModule',trace,['read']),
+    tracePart(text),
     moduleBody('program',text('../living/lifeblood/program.mjs'),['openProgram']),
-    moduleBody('drawingModule',text('studio/reader.mjs'),['validateDrawing','drawScene']),
-    moduleBody('signalModule',text('host/signals.mjs'),['queueSignals']),
-    moduleBody('captureModule',swap(swap(text('host/capture.mjs'),
-      "import {read} from '../recording/trace.mjs';","const {read}=traceModule;"),
-      "import {queueSignals} from './signals.mjs';","const {queueSignals}=signalModule;"),
-      ['asBase64','makeCapture','openCapture']),
+    ...drawingParts(text),
     moduleBody('sheetsModule',swap(swap(swap(text('host/sheets.mjs'),
       "import {makeCapture,asBase64} from './capture.mjs';","const {makeCapture,asBase64}=captureModule;"),
       "import {validateDrawing,drawScene} from '../studio/reader.mjs';","const {validateDrawing,drawScene}=drawingModule;"),
