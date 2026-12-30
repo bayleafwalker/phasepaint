@@ -79,7 +79,7 @@ The last check needs Playwright, Chromium and the two native builds. It interrup
 - Open `fjord.html` in the generated site for [The Bells of Hestvik](panorama/), a declarative, navigable landscape with an offscreen reflection dependency.
 - [The Last Crossing](study/) composes a timed camera and dusk controls with the trusted Night Mail renderer.
 - [The Cobalt Hour](tiles/) uses a tiled 4K surface driven by the existing layered player.
-- [An independent Python decoder](independent/) reads raw LFB1. Run `node sdk/cross-reader.mjs` to check Blood output and event membership over 384 requests.
+- [An independent Python decoder](independent/) reads layered PP01, LFB1 and LFD1, and exchanges [saved requests](independent/#portable-conformance-corpus) with both SDKs. Run `node sdk/cross-reader.mjs` to check Blood output and event membership over 384 requests.
 
 For layered content, `renderer.damage(previousSample, nextSample)` returns a conservative rectangle in source pixels or null if no pixel can change. It includes both disappearing and appearing spans. Use it only between default-clock draws on the same retained surface. After changing phases, palette, destination or viewport, redraw the whole view. It excludes event changes.
 

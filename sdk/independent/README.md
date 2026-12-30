@@ -29,7 +29,74 @@ assert p.mask(phases=pairs) == 1
 layers_at_origin = p.stack(0, 0, phases=pairs)
 ```
 
-- `load(path)` recognizes bare LFB1 and gzip by content. `decode(raw)` accepts immutable, already decoded LFB1 bytes. Both validate the entire program before returning. Decode PP01 or LFD1 separately. The decoded length limit is 33,554,432 bytes.
+- `load(path)` recognizes bare LFB1 and gzip by content. `decode(raw)` accepts immutable, already decoded LFB1 bytes. Both validate the entire program before returning. Both also accept [LFD1](../../blood-native/transport/#wire-contract-and-checks) span transport. Use request.decode for PP01. The decoded length limit is 33,554,432 bytes.
 - `draw`, `events_at`, `mask` and `stack` take an unsigned 64-bit sample, default zero. An explicit `phases` sequence replaces the sample calculation. Supply one integer pair per clock in file order, with `0 <= n < d <= 4294967295`. The caller owns clock names and any signed wrapping. To replace a subset, edit a copy of `resolve(sample)` as above.
 - `draw` returns new bytes. Optional `crop=(x,y,w,h)` defaults to the full frame. Optional `size=(columns,rows)` defaults to the crop dimensions and is capped at 3440 by 1440. Optional `palette` contains opaque integer inks in 0xffBBGGRR order, background first and then one per layer. The evaluator paints the whole frame before sampling the viewport.
 - `mask` returns the event bits and `stack(x,y)` returns all covering layer bits at an original frame coordinate, including hidden layers. Bit zero denotes the first record in each case.
+
+## Saved layered views
+
+[request.py](request.py) opens bare or single-member gzip LFB1 and LFD1,
+with or without the [PP01 directory](../media/README.md). It binds the
+[PR01 request](../media/PR01.md) to the exact file length and CRC before
+resolving held clocks by name. This catches accidental edition changes.
+CRC provides no authentication. Supply trusted player code separately.
+
+```python
+import request
+
+with open("north-mole.pp", "rb") as f:
+    scene = request.decode(f.read(request.WIRE + 1))
+record = scene.save(287, crop=(13, 4, 52, 36), size=(31, 27),
+                    holds={"turn": (2, 5)})
+pixels, events = scene.evaluate(record)
+with open("moment.pr", "wb") as f:
+    f.write(record)
+```
+
+The example requires the SDK site's North Mole package, whose clocks
+are turn and swell. An unnamed program defaults to clock-0, clock-1 and
+so on. The API returns raw RGBA8 and an ordered tuple of active event
+names. Applying `hidden=("turn",)` to evaluate suppresses ink on that
+clock while preserving its events. Visibility is a separate host input.
+The saved record itself carries only the original view and clock holds.
+
+```sh
+python3 -B sdk/independent/request.py north-mole.pp moment.pr > moment.rgba
+python3 -B sdk/independent/request.py north-mole.pp moment.pr --events
+```
+
+## Portable conformance corpus
+
+Run from the repository root. Generation uses the native development
+toolchain. The output path must be new.
+
+```sh
+out=$(mktemp -d)
+PP_REQUEST_CORPUS="$out/requests.jsonl" sh sdk/native/check.sh
+cp sdk/independent/{lfb1,request,replay}.py "$out/"
+(cd "$out" && python3 -B replay.py requests.jsonl)
+```
+
+The copied directory is self-contained. Python 3.9+ suffices for replay.
+The SDK suite normally creates and replays its own temporary copy.
+`INJECT_REQUEST=1` corrupts one expected pixel to exercise the comparison.
+
+The first JSON line specifies version 1 and profile layered-pr01.
+An edition row selects the base64-encoded PP01 file for subsequent
+requests. Each request is hexadecimal PR01. A row with reject set to
+true must fail during restore. Each valid row supplies hidden clock
+names, expected top-down RGBA8 in base64 and expected event names in
+file order. Use the program's background ink as the opaque ground for
+visibility changes. Compare all bytes including alpha and all events.
+
+The four editions cover LFB1 and LFD1, raw and gzip package bodies,
+and coordinated permutations of clock names, schedules, layer indices
+and event indices. The 196 valid requests include 84 filtered views.
+All 27 rejection cases exercise the request or edition binding.
+Generation checks every positive record in both directions across
+Python, native Blood and Wasm. Native and Wasm additionally compare
+wake estimates. The Python reader independently evaluates pixels and
+events without scheduling. This is a separate implementation in the
+same project. Third-party reproduction and independent indexed and
+panoramic readers remain open.

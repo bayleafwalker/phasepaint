@@ -96,7 +96,7 @@ class Program:
         return sum(1 << i for i, layer in enumerate(self.layers)
                    if any(a <= cell < b for a, b in layer.runs(self._data, pairs)))
 
-    def draw(self, sample=0, *, phases=None, crop=None, size=None, palette=None):
+    def draw(self, sample=0, *, phases=None, crop=None, size=None, palette=None, hidden=()):
         pairs = self.resolve(sample, phases=phases)
         x, y, w, h = (0, 0, self.width, self.height) if crop is None else crop
         require(all(uint(v, 32) for v in (x, y, w, h)) and w and h
@@ -110,7 +110,11 @@ class Program:
                 "expected one opaque ink for background and each layer")
         inks = [struct.pack("<I", ink) for ink in palette]
         frame = bytearray(inks[0]) * (self.width * self.height)
+        hidden = frozenset(hidden)
+        require(all(uint(i, 32) and i < len(self.clocks) for i in hidden), "invalid hidden clock")
         for layer, ink in zip(self.layers, inks[1:]):
+            if layer.clock in hidden:
+                continue
             for a, b in layer.runs(self._data, pairs):
                 row, col = divmod(a, PITCH)
                 start = 4 * (row * self.width + col)
@@ -130,6 +134,37 @@ class Program:
         return bytes(out)
 
 
+def _expand_pose(source, dest, first, end, width, height):
+    """Expand one right-aligned LFD1 record from immutable input."""
+    pos = first
+    while pos < end and source[pos] == 0:
+        pos += 1
+
+    def positive():
+        nonlocal pos
+        value = 0
+        for shift in (0, 7, 14):
+            require(pos < end, "truncated LFD1 integer")
+            byte = source[pos]
+            pos += 1
+            value |= (byte & 127) << shift
+            if byte < 128:
+                require(byte != 0, "zero or nonminimal LFD1 integer")
+                return value
+        raise ValueError("oversized LFD1 integer")
+
+    previous = 0
+    for offset in range(first, end, 8):
+        start = previous + positive() - 1
+        length = positive()
+        row, x = divmod(start, width)
+        require(row < height and x + length <= width, "invalid LFD1 span")
+        a = row * PITCH + x
+        PAIR.pack_into(dest, offset, a, a + length)
+        previous = start + length
+    require(pos == end, "trailing LFD1 data")
+
+
 def decode(raw):
     """Validate all records, retaining the immutable bytes for lazy span reads."""
     require(isinstance(raw, bytes) and 32 <= len(raw) <= LIMIT and len(raw) % 4 == 0,
@@ -146,7 +181,11 @@ def decode(raw):
         return result
 
     magic, width, height, rate, nc, nl, ne, bg = take(8)
-    require(magic == 0x3142464C, "invalid LFB1 magic")
+    require(magic in (0x3142464C, 0x3144464C), "invalid layered magic")
+    expanded = bytearray(raw) if magic == 0x3144464C else None
+    if expanded is not None:
+        expanded[:4] = b"LFB1"
+        data = memoryview(expanded)
     require(1 <= width <= PITCH and 1 <= height <= 720 and 1 <= rate <= 1000,
             "invalid dimensions or rate")
     require(nc <= 64 and 1 <= nl <= 64 and ne <= 64, "invalid record counts")
@@ -180,6 +219,8 @@ def decode(raw):
         for end in offsets[1:]:
             require(cursor <= end <= words and (end - cursor) % 2 == 0,
                     f"invalid pose offset in layer {i}")
+            if expanded is not None:
+                _expand_pose(raw, expanded, 4 * cursor, 4 * end, width, height)
             previous = 0
             for a, b in PAIR.iter_unpack(data[4 * cursor:4 * end]):
                 row = a // PITCH
@@ -191,11 +232,13 @@ def decode(raw):
             cursor = end
         layers.append(Layer(ink, clock, offsets))
     require(cursor == words, "trailing words")
+    if expanded is not None:
+        data = memoryview(bytes(expanded))
     return Program(width, height, rate, bg, clocks, tuple(events), tuple(layers), data)
 
 
 def load(path):
-    """Read bare LFB1 or gzip by signature, bounding the decoded length."""
+    """Read bare LFB1, LFD1 or gzip by signature, bounding the decoded length."""
     with open(path, "rb") as stream:
         if stream.peek(2)[:2] == b"\x1f\x8b":
             with gzip.GzipFile(fileobj=stream) as member:

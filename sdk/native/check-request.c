@@ -5,7 +5,7 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
-    assert(argc == 3);
+    assert(argc == 3 || argc == 5);
     FILE *f = fopen(argv[1], "rb");
     assert(f && !fseek(f, 0, SEEK_END));
     size_t n = ftell(f);
@@ -38,8 +38,26 @@ int main(int argc, char **argv) {
     size_t w = q.output_width, h = q.output_height;
     pp_target dst = {malloc(w * h * 4), w * h * 4, w * 4};
     uint64_t bits, delta, visual;
-    assert(!pp_render(r, &q, &dst, &bits) && !pp_next_change(s, &q, &delta) &&
-           !pp_next_visual_change(s, &q, &visual));
+    if (argc == 5) {
+        // A host can apply a visibility filter after restoring a request.
+        assert(!memcmp(e.media.format, "LF", 2));
+        uint64_t hidden = strtoull(argv[3], NULL, 10);
+        uint32_t ink = strtoul(argv[4], NULL, 10);
+        size_t area = e.width * e.height;
+        uint32_t *plate = malloc(area * 4);
+        assert(plate);
+        for (size_t i = 0; i < area; i++)
+            plate[i] = ink;
+        pp_target ground = {(uint8_t *)plate, area * 4, e.width * 4};
+        assert(!pp_set_ground(r, &ground));
+        free(plate);
+        assert(!pp_render_filtered(r, &q, &dst, &bits, hidden));
+        assert(!pp_next_filtered(r, &q, &delta, hidden, 1));
+        assert(!pp_next_filtered(r, &q, &visual, hidden, 0));
+    } else {
+        assert(!pp_render(r, &q, &dst, &bits) && !pp_next_change(s, &q, &delta) &&
+               !pp_next_visual_change(s, &q, &visual));
+    }
     fprintf(stderr, "%llu %llu\n", (unsigned long long)delta, (unsigned long long)visual);
     for (unsigned i = 0; i < 64; i++)
         if (bits >> i & 1) {
@@ -47,7 +65,7 @@ int main(int argc, char **argv) {
             assert(!pp_event_name(s, i, name));
             fprintf(stderr, "%s\n", name);
         }
-    if (!memcmp(e.media.format, "LF", 2) && w == e.width && h == e.height && q.world.width == w &&
+    if (argc == 3 && !memcmp(e.media.format, "LF", 2) && w == e.width && h == e.height && q.world.width == w &&
         q.world.height == h) {
         size_t count = ((w + 7) / 8) * ((h + 7) / 8);
         uint32_t *cells = calloc(count, sizeof *cells);

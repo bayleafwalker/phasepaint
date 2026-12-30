@@ -40,6 +40,8 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   node check-media.mjs "$work"
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-request.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-request
   node check-request.mjs "$work"
+  python3 -B -m unittest discover -s ../independent
+  node check-independent.mjs "$work"
   node check-indexed.mjs "$work"
   node check-indexed-time.mjs "$work"
 fi
