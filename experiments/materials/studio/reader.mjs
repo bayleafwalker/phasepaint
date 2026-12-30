@@ -151,6 +151,11 @@ export function drawScene(root, drawing, cueId, ms = 0, signals = null) {
         node('polyline',{points:o.points.join(' '),fill:'none',stroke,'stroke-width':o.width,
           'stroke-linecap':'round','stroke-linejoin':'round'},g);
       } else {
+        // Give every authored shape a stable accessible object, not just
+        // bound readouts. Links and readouts replace this label below with
+        // their richer route/value description. Ink remains decorative.
+        g.setAttribute('role','img');
+        g.setAttribute('aria-label',o.text || o.id);
         const {x,y,w,h} = o;
         const attrs = o.type === 'text' ? {fill:'transparent'} : {fill,stroke,'stroke-width':2.5};
         if (o.type === 'ellipse') node('ellipse',{cx:x+w/2,cy:y+h/2,rx:w/2,ry:h/2,...attrs},g);

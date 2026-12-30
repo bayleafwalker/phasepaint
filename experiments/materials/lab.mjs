@@ -9,13 +9,18 @@ import {standaloneDesk} from './offline/desk.mjs';
 import {starters} from './offline/field.mjs';
 import {standalone as study} from './queue/build.mjs';
 import {standalone as spatial} from './spatial/build.mjs';
+import {standalone as events} from './event/build.mjs';
+import {exampleCases} from './event/cases.mjs';
 import {example} from './studio/example.mjs';
 import {exportReader} from './studio/present.mjs';
 
 const root=fileURLToPath(new URL('.',import.meta.url));
 const dir=join(root,'out/Phasepaint-lab');
 execFileSync(process.execPath,['publish.mjs','--harbour'],{cwd:root,stdio:'inherit'});
+const cases=exampleCases();
 const output={
+  'One-tick-later.html':events(cases),
+  ...Object.fromEntries(cases.map(({data})=>['letter-'+data.focus+'.queue-comparison.json',JSON.stringify(data)+'\n'])),
   ...starters(),
   'Letters-after-dark.html':build(),
   'Drawing-desk.html':standaloneDesk(),
@@ -38,7 +43,7 @@ copyFileSync(join(root,'offline/exercise.txt'),join(dir,'Exercise.txt'));
 copyFileSync(join(root,'host/lab.html'),join(dir,'index.html'));
 writeFileSync(join(dir,'README.txt'),`Phasepaint · Letters after dark
 
-Open index.html to choose one of five self-contained experiments. Start
+Open index.html to choose one of six self-contained experiments. Start
 with Exercise.txt to edit a recording-bound drawing in Drawing-desk.html
 and take it to Letters-after-dark.html. All three starter files sit beside
 this guide. No account or network is needed for the exercise.
@@ -60,6 +65,9 @@ large-window example needs WebGL2. The two painted histories need a secure
 context (localhost or HTTPS). See the included notices for artwork and code.
 
 Article https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/
-Source https://github.com/bayleafwalker/phasepaint/tree/research/materials/experiments/materials
+Source https://github.com/bayleafwalker/phasepaint/tree/main/experiments/materials
 `);
 console.log('Workshop written to',dir);
+execFileSync(process.execPath,['event/verify.mjs',...cases.map(({data})=>
+  join(dir,'letter-'+data.focus+'.queue-comparison.json'))],{cwd:root,stdio:'inherit'});
+execFileSync('python3',['offline/lab-pack.py',dir],{cwd:root,stdio:'inherit'});

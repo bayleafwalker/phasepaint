@@ -115,6 +115,7 @@ function phaseTables(block) {
 function material(layer, bank) {
   const {palette, ids, mask, block, phases, frames, lights} = bank
   const indices = layer.kind === 'cycle' ? undelta(block(layer.path,Int32Array)) : mask(layer.mask)
+  bank.touch?.(indices)
   const pulse = layer.signal && lights[layer.signal]
   const target = bank.words
   if (layer.kind === 'cycle') {
@@ -267,12 +268,14 @@ function wave(spec,indices,{block,bytes}) {
 }
 
 function effect(spec,bank) {
-  const {mask,bytes,width,original}=bank
+  const {mask,bytes,width,original,patchRows}=bank
   const indices=mask(spec.mask)
+  bank.touch?.(indices)
   if (spec.op==='wave') return wave(spec,indices,bank)
   if (spec.op==='patch') {
     const [top,bottom]=spec.rows
     const offset=4*(spec.offset[1]*width+spec.offset[0])
+    if (patchRows) return rowPatch(indices,bank,top,bottom,offset)
     const f=Math.fround
     const depth=Float32Array.from(indices,pos=>(Math.floor(pos/width)-top)/(bottom-top))
     return level => {
@@ -290,24 +293,188 @@ function effect(spec,bank) {
     }
   }
   const table=new Uint8ClampedArray(3*256)
-  const add=spec.op==='add'
   return level => {
-    const amount=level-(spec.neutral??0)
-    if (!amount) return
-    for (let c=0; c<3; c++) for (let i=0; i<256; i++) {
-      const change=add ? spec.delta[c] : (spec.color[c]-i)*spec.strength
-      table[c*256+i]=i+amount*change
-    }
-    for (let i=0; i<indices.length; i++) {
-      const pos=4*indices[i]
-      bytes[pos]=table[bytes[pos]]
-      bytes[pos+1]=table[256+bytes[pos+1]]
-      bytes[pos+2]=table[512+bytes[pos+2]]
+    if (colorTable(spec,level,table)) paintColor(bytes,indices,table)
+  }
+}
+
+function rowPatch(indices,{bytes,words,width,original},top,bottom,offset) {
+  const f=Math.fround
+  const plate=new Uint32Array(original.buffer)
+  const sourceOffset=offset/4
+  const rows=[]
+  for (let first=0; first<indices.length;) {
+    const row=Math.floor(indices[first]/width)
+    let end=first+1
+    while (end<indices.length && indices[end]<(row+1)*width) end++
+    rows.push({first,end,depth:f((row-top)/(bottom-top))})
+    first=end
+  }
+  return level=>{
+    if (!level) return
+    const front=f(level*9)
+    for (const {first,end,depth} of rows) {
+      const a=Math.min(1,f(front-depth*8))
+      if (a<=0) break
+      if (a===1) {
+        for (let i=first; i<end; i++) {
+          const pos=indices[i]
+          words[pos]=plate[pos+sourceOffset]
+        }
+      } else {
+        for (let i=first; i<end; i++) {
+          const pos=4*indices[i]
+          for (let c=0; c<3; c++) {
+            const old=bytes[pos+c]
+            bytes[pos+c]=f(old+f((original[pos+offset+c]-old)*a))
+          }
+        }
+      }
     }
   }
 }
 
-export async function openHarbour(name='talvisatama') {
+function colorTable(spec,level,table) {
+  const amount=level-(spec.neutral??0)
+  if (!amount) return false
+  for (let c=0; c<3; c++) for (let i=0; i<256; i++) {
+    const change=spec.op==='add' ? spec.delta[c] : (spec.color[c]-i)*spec.strength
+    table[c*256+i]=i+amount*change
+  }
+  return true
+}
+
+function paintColor(bytes,indices,table) {
+  for (let i=0; i<indices.length; i++) {
+    const pos=4*indices[i]
+    bytes[pos]=table[bytes[pos]]
+    bytes[pos+1]=table[256+bytes[pos+1]]
+    bytes[pos+2]=table[512+bytes[pos+2]]
+  }
+}
+
+// Partition adjacent point operations into disjoint regions. A region can
+// compose its byte tables exactly, clamping after each authored operation.
+// Neighborhood reads such as a patch are boundaries and keep their order.
+function mergeColors(specs,{mask,bytes,touch}) {
+  const count=1<<specs.length
+  const membership=new Uint8Array(bytes.length/4)
+  let visits=0
+  for (const [i,spec] of specs.entries()) {
+    const indices=mask(spec.mask)
+    touch?.(indices)
+    visits+=indices.length
+    for (const pixel of indices) membership[pixel]|=1<<i
+  }
+  const sizes=new Uint32Array(count)
+  for (const key of membership) sizes[key]++
+  if (membership.length-sizes[0]===visits) return
+  const groups=[]
+  const indices=new Array(count)
+  for (let key=1; key<count; key++) if (sizes[key]) {
+    const pixels=new Uint32Array(sizes[key])
+    groups.push({key,pixels,table:new Uint8Array(768)})
+    indices[key]=pixels
+  }
+  sizes.fill(0)
+  for (let i=0; i<membership.length; i++) {
+    const key=membership[i]
+    if (key) indices[key][sizes[key]++]=i
+  }
+  const tables=specs.map(()=>new Uint8ClampedArray(768))
+  return values=>{
+    let active=0
+    for (const [i,spec] of specs.entries())
+      if (colorTable(spec,values[spec.signal],tables[i])) active|=1<<i
+    if (!active) return
+    for (const {key,pixels,table} of groups) {
+      let bits=key&active
+      if (!bits) continue
+      let first=bits&-bits
+      const base=tables[31-Math.clz32(first)]
+      bits^=first
+      if (!bits) {
+        paintColor(bytes,pixels,base)
+        continue
+      }
+      table.set(base)
+      while (bits) {
+        first=bits&-bits
+        const next=tables[31-Math.clz32(first)]
+        for (let c=0; c<768; c+=256)
+          for (let i=c; i<c+256; i++) table[i]=next[c+table[i]]
+        bits^=first
+      }
+      paintColor(bytes,pixels,table)
+    }
+  }
+}
+
+function compileEffects(specs,bank,strategy) {
+  const sequential = spec => {
+    const paint=effect(spec,bank)
+    return (values,ages)=>paint(values[spec.signal],ages)
+  }
+  if (strategy==='sequential') return specs.map(sequential)
+  const result=[]
+  for (let start=0; start<specs.length;) {
+    let end=start
+    while (end<specs.length && end<start+8 && ['add','tint'].includes(specs[end].op)) end++
+    if (end===start) end++
+    const group=specs.slice(start,end)
+    const merged=group.length>2 && mergeColors(group,bank)
+    if (merged) result.push(merged)
+    else for (const spec of group) result.push(sequential(spec))
+    start=end
+  }
+  return result
+}
+
+function damageRegions(width,height) {
+  const size=64
+  const cols=Math.ceil(width/size), rows=Math.ceil(height/size)
+  const marked=new Uint8Array(cols*rows)
+  return {
+    touch(indices) {
+      for (const pos of indices) {
+        const col=Math.floor((pos%width)/size), row=Math.floor(pos/width/size)
+        marked[row*cols+col]=1
+      }
+    },
+    rectangles() {
+      // Join contiguous tiles horizontally, then identical stretches of the
+      // adjacent rows. Every rectangle stays inside the painting.
+      const rects=[]
+      let previous=new Map()
+      for (let row=0; row<rows; row++) {
+        const current=new Map()
+        for (let col=0; col<cols;) {
+          if (!marked[row*cols+col]) {col++; continue}
+          let end=col+1
+          while (end<cols && marked[row*cols+end]) end++
+          const x=col*size, y=row*size
+          const w=Math.min(width,end*size)-x, h=Math.min(height,y+size)-y
+          const id=col*cols+end
+          const prior=previous.get(id)
+          if (prior) {
+            prior.height+=h
+            current.set(id,prior)
+          } else {
+            const rect={x,y,width:w,height:h}
+            current.set(id,rect)
+            rects.push(rect)
+          }
+          col=end
+        }
+        previous=current
+      }
+      return Object.freeze(rects.map(Object.freeze))
+    }
+  }
+}
+
+export async function openHarbour(name='talvisatama',{colors='sequential',damage=false,patchRows=true}={}) {
+  if (colors!=='sequential' && colors!=='merged') throw Error('Unknown colour strategy')
   const {scene,block}=await readEdition(name)
   const {timeline,frames,fps}=scene
   const [width,height]=scene.size
@@ -322,29 +489,55 @@ export async function openHarbour(name='talvisatama') {
   const bytes=new Uint8ClampedArray(original.length)
   const words=new Uint32Array(bytes.buffer)
   const lights=Object.fromEntries(Object.entries(scene.lights).map(([k,id])=>[k,block(id,Float64Array)]))
-  const bank={width,height,block,frames,ids,palette,lights,bytes,words,original,
-    mask:regions(block),phases:phaseTables(block)}
+  const dirty=damage && scene.materials.every(layer=>layer.kind!=='snow') ? damageRegions(width,height) : null
+  const bank={width,height,block,frames,ids,palette,lights,bytes,words,original,patchRows,
+    mask:regions(block),phases:phaseTables(block),touch:dirty?.touch}
   const layers=[], snow=[]
   for (const layer of scene.materials) {
     if (layer.kind==='snow') snow.push(particles(layer,bank))
     else layers.push(material(layer,bank))
   }
   // The host exposes no axis overrides. Skip masks whose fixed gain is zero.
-  const effects=scene.effects
-    .filter(s=>s.op!=='add' || timeline.axes[s.signal]!==s.neutral)
-    .map(spec=>[spec.signal,effect(spec,bank)])
-  function draw(ms,branch=timeline.default_branch) {
+  const specs=scene.effects.filter(s=>s.op!=='add' || timeline.axes[s.signal]!==s.neutral)
+  const effects=compileEffects(specs,bank,colors)
+  const dirtyRects=dirty?.rectangles()??null
+  function wrapped(ms) {
     if (!Number.isFinite(ms) || Math.abs(ms)>Number.MAX_SAFE_INTEGER)
       throw new RangeError('Expected finite elapsed milliseconds in the safe integer range')
-    if (!branches.includes(branch)) throw Error('Unknown branch')
-    const time=(Math.floor(ms)%durationMs+durationMs)%durationMs
-    const tick=Math.floor(time*fps/1000)%frames
-    const {ages,values}=state(timeline,time,branch)
+    return (Math.floor(ms)%durationMs+durationMs)%durationMs
+  }
+  function local(tick) {
     bytes.set(original)
     for (const paint of layers) paint(tick)
-    for (const [signal,paint] of effects) paint(values[signal],ages)
+  }
+  function history(time,tick,branch) {
+    const {ages,values}=state(timeline,time,branch)
+    for (const paint of effects) paint(values,ages)
     for (const paint of snow) paint(tick,values[scene.snow])
+  }
+  function draw(ms,branch=timeline.default_branch) {
+    const time=wrapped(ms)
+    if (!branches.includes(branch)) throw Error('Unknown branch')
+    const tick=Math.floor(time*fps/1000)%frames
+    local(tick)
+    history(time,tick,branch)
     return bytes
   }
-  return Object.freeze({width,height,branches,durationMs,draw})
+  function drawPair(ms,first,second) {
+    const time=wrapped(ms)
+    if (![first,second].every(out=>out instanceof Uint8ClampedArray &&
+         out.length===bytes.length && out.buffer!==bytes.buffer) || first.buffer===second.buffer)
+      throw Error('Expected two separate full RGBA8 output buffers')
+    const tick=Math.floor(time*fps/1000)%frames
+    local(tick)
+    // The second output holds the local layers until the first history is
+    // complete. No third frame-sized allocation is needed.
+    second.set(bytes)
+    history(time,tick,branches[0])
+    first.set(bytes)
+    bytes.set(second)
+    history(time,tick,branches[1])
+    second.set(bytes)
+  }
+  return Object.freeze({width,height,branches,durationMs,draw,drawPair,dirtyRects})
 }

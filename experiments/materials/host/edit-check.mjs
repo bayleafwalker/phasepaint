@@ -63,6 +63,24 @@ try{
   await p.goto(work.origin+'/materials/#retries');
   await p.locator('#drawing').click();
   await waitPin(p,'inbox',57);
+  // A painting is optional presentation material. Corrupt one program after
+  // the talk has opened and prove the recording remains usable: the host
+  // should surface a local notice instead of turning a bad image into a dead
+  // presentation. Remove the fault and select the same painting again to
+  // verify recovery without reloading the document.
+  await p.route('**/reed-light.qfp.gz',route=>route.fulfill({
+    status:200, contentType:'application/octet-stream', body:Buffer.from('not a gzip stream')
+  }));
+  await p.selectOption('#painting','reed-light');
+  await p.getByText('This painting is unavailable. The recording still works.',{exact:true}).waitFor();
+  assert.equal(await readout(p,'inbox').textContent(),'57');
+  await p.locator('#next').click();
+  await waitPin(p,'inbox',0);
+  await p.unroute('**/reed-light.qfp.gz');
+  await p.selectOption('#painting','reed-light');
+  await p.locator('canvas[data-painting="reed-light"]').waitFor();
+  await p.locator('#prev').click();
+  await waitPin(p,'inbox',57);
   const local=p.locator('#route-file');
   await local.setInputFiles(asInput(draw));
   await p.getByText('Choose a drawing layer for this view below.').waitFor();
