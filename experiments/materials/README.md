@@ -112,7 +112,10 @@ dependencies in [the harbour instructions](harbour/README.md). Then run
 full workshop run `node lab.mjs` instead. It builds the large edition and
 adds the editor, history comparison, offline queue, standalone talk, drawn
 route and a WebGL2 window onto two large procedural worlds. Serve
-`out/Phasepaint-lab` or open its index for the five direct-file examples.
+`out/Phasepaint-lab` or open its index for six direct-file examples.
+The workshop ZIP at `out/Phasepaint-lab.zip` includes [One tick later](event/README.md)
+and two independently verified event histories. Run `node acceptance/lab-check.mjs`
+after packaging to exercise the extracted workshop.
 
 ### Put one figure on a page
 

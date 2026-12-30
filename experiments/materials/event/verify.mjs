@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, statSync } from "node:fs";
 import { record } from "../recording/trace.mjs";
+import { simulatePolicy, sameEvents } from "./policy-oracle.mjs";
 import { recompute } from "./cases.mjs";
 import { openComparison } from "./comparison.mjs";
 import { encodeEvents, SIGNALS, STEP_MS } from "./ledger.mjs";
@@ -16,6 +17,9 @@ for (const path of paths) {
   const result = openComparison(data);
   for (const [i, side] of result.sides.entries()) {
     const stored = data.branches[i];
+    const recorded = Array.from({ length: side.ledger.length }, (_, n) => side.ledger.eventAt(n));
+    assert.ok(sameEvents(simulatePolicy(data.initial, side.edits), recorded),
+      "Independent policy replay disagrees for branch " + (i + 1));
     const run = recompute(data.initial, side.edits);
     const comparedEvents = Buffer.from(encodeEvents(run.events));
     const comparedSamples = Buffer.from(record(run.samples.length, SIGNALS.length, STEP_MS, index => run.samples[index]));

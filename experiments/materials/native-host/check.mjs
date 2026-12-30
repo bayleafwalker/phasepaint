@@ -66,10 +66,13 @@ try {
   writeFileSync(input, JSON.stringify(fixture.drawing));
   writeFileSync(capture, fixture.capture);
   await desk.setInputFiles('#file', input);
+  await desk.waitForFunction(() => !document.getElementById('file').files.length);
   await desk.locator('#cues button').nth(1).click();
   await desk.setInputFiles('#capture-file', capture);
+  await desk.locator('#capture-panel').waitFor();
   await desk.waitForFunction(selector => document.querySelector(selector)?.textContent === '57', readout);
   await desk.press('#capture-time', 'ArrowRight');
+  await desk.waitForFunction(() => document.getElementById('capture-time').valueAsNumber === 10100);
   assert.equal(await desk.textContent(readout), '49');
   await desk.selectOption('#pick', 'worker');
   await desk.fill('#text', 'صندوق الفرز\nوردية 357 · 2');
@@ -172,6 +175,7 @@ try {
 
   const restored = await openDesk(browser);
   await restored.setInputFiles('#file', join(output, 'Editable.drawing.json'));
+  await restored.waitForFunction(() => !document.getElementById('file').files.length);
   await restored.locator('#cues button').nth(1).click();
   await restored.selectOption('#pick', 'worker');
   assert.equal(await restored.inputValue('#text'), 'صندوق الفرز\nوردية 357 · 2');

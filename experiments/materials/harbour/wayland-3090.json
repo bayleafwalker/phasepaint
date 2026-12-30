@@ -1,0 +1,106 @@
+{
+  "browser": "159.0.8154.112",
+  "windows": [
+    {
+      "mode": "held",
+      "frames": 0,
+      "pixels": 0,
+      "elapsed": 10004.899999999907,
+      "ms": 10084.162371000042,
+      "joules": 440.774,
+      "watts": 43.709530230054064,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "full",
+      "frames": 720,
+      "pixels": 891648000,
+      "elapsed": 30003.199999999953,
+      "ms": 30103.73545599985,
+      "joules": 1478.362,
+      "watts": 49.10892211901078,
+      "presentations": 720,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.72800000011921,
+      "p95Ms": 48.71999999997206,
+      "maxMs": 83.4550000000745
+    },
+    {
+      "mode": "dirty",
+      "frames": 718,
+      "pixels": 413935616,
+      "elapsed": 30001.800000000047,
+      "ms": 30546.086510000052,
+      "joules": 1293.117,
+      "watts": 42.333311652759996,
+      "presentations": 718,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.72799999988638,
+      "p95Ms": 55.63899999996647,
+      "maxMs": 125.18799999984913
+    },
+    {
+      "mode": "dirty",
+      "frames": 715,
+      "pixels": 412206080,
+      "elapsed": 30005.600000000093,
+      "ms": 30203.064245000016,
+      "joules": 1469.241,
+      "watts": 48.64542842679369,
+      "presentations": 714,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.72800000011921,
+      "p95Ms": 62.22099999990314,
+      "maxMs": 111.34599999990314
+    },
+    {
+      "mode": "full",
+      "frames": 699,
+      "pixels": 865641600,
+      "elapsed": 30003.899999999907,
+      "ms": 30153.07237900002,
+      "joules": 1468.648,
+      "watts": 48.706413115727266,
+      "presentations": 699,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.72800000011921,
+      "p95Ms": 69.55300000007264,
+      "maxMs": 187.77700000000186
+    },
+    {
+      "mode": "held",
+      "frames": 0,
+      "pixels": 0,
+      "elapsed": 10005.300000000047,
+      "ms": 10092.425904999953,
+      "joules": 398.017,
+      "watts": 39.437198127242716,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    }
+  ],
+  "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)"
+}

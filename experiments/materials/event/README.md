@@ -72,10 +72,24 @@ event counts, ticks, IDs and kind totals, then rejects bad magic and a
 truncated record. This is a format-level cross-check, not an independent
 queue simulation.
 
-`policy-oracle.mjs` is the complementary semantic control. It uses a separate
-ordered agenda and worker queue for the single A-lane study, with its own
-policy-change and retry handling. It matched the exact event projections of
-both branches for #10 and #357. It is intentionally limited to these frozen
-study rules and is not evidence that a production broker follows them.
+## Independent policy replay
+
+The Node verifier checks every decoded event against [a separate scheduler](policy-oracle.mjs)
+before rebuilding the two byte streams with the queue model. The independent
+scheduler keeps a sorted agenda and a single waiting list. It selects the
+oldest job from the lane that did not just run, falling back to the head
+when only one lane has work. It imports neither the model nor the ledger.
+
+Run `node --test event/policy-oracle.test.mjs` from `experiments/materials`.
+Alongside #10 and #357, the test covers all 72 static combinations with
+shared workers (243,492 ordered events) and two histories with three live
+edits each. At 120 A arrivals/s, classifying at tick 14,520 sends #260
+directly to dead letter. At 14,521 its delay is already committed and it
+rejoins at 16,320 despite a subsequent reduction to one attempt. The test
+also swaps two same-tick arrivals across lanes. The stream still passes
+both FIFO checks, but independent replay detects the wrong order.
+
+These checks cover the documented deterministic queue model. They do
+not establish how a deployed broker handles faults or concurrent arrivals.
 
 See the [file format](FORMAT.md) for the event layout and validity checks.

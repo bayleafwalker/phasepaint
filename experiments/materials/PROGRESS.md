@@ -381,3 +381,38 @@ The 20:50 handover is therefore reproducible from the branch tip, the
 standalone talk and lab archive are saved as separate Library deliverables,
 and the only material claims still open are real-device energy, broader font
 fallback and artist studies, plus policy semantics beyond the frozen oracle.
+
+## 30 December 2026 · Integration and follow-up
+
+With the pinned Harbour inputs, the original 70 tests passed without skips.
+Three new [policy checks](event/README.md) extend independent replay to all
+72 shared-worker settings and two histories with live policy changes.
+The independent verifier rejects swapped simultaneous arrivals even when
+both lane FIFOs are valid. Real brokers remain outside this model.
+
+The [physical playback run](harbour/DEVICE.md) captured board energy and
+Wayland presentation timestamps on a desktop GPU. Uploading fewer pixels
+did not establish an energy saving. Keep the hardware comparison separate
+from the headless WebGL readback and native handout tests.
+
+[Typography checks](native-host/README.md) cover two Linux font profiles,
+Chromium and Pango, including glyph fallback and PDF extraction.
+Line breaks varied across hosts. Check other operating systems before
+relying on a particular break. The [revision exercise](acceptance/REVISION.md)
+replays an authoring workflow in three disconnected editor sessions.
+The remaining usability question needs observations from artists.
+
+Run the additional checks from the materials directory after the default
+publication. The native host instructions list its dependencies. Use
+`node lab.mjs` last because it replaces the default edition with five paintings.
+
+```sh
+node event/build.mjs
+node event/verify.mjs event/dist/*.queue-comparison.json
+node event/browser.mjs
+node acceptance/revision-check.mjs
+node native-host/typography-check.mjs
+FONTCONFIG_FILE="$PWD/native-host/serif-proof.conf" node native-host/typography-check.mjs
+node lab.mjs
+node acceptance/lab-check.mjs
+```

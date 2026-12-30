@@ -127,3 +127,39 @@ For a cold network-isolated CLI check on Linux where user namespaces are
 available, prefix the demo command with `unshare -Urn`. The demo was
 rendered that way with no browser process. To inspect the PDF pages use
 `pdftoppm -r 85 -png path/to/Handout.pdf /tmp/phasepaint-proof`.
+
+## Compare text across the offline reader and the native handout
+
+From `experiments/materials`, use the same Python and Chromium settings as
+the handout check. Install Poppler's `pdffonts`, `pdftotext` and `pdftoppm`,
+Noto Sans, Noto CJK, DejaVu Sans and DejaVu Serif. The second invocation
+uses the system Fontconfig configuration at `/etc/fonts/fonts.conf` and
+changes the preferred family for that process only.
+
+```sh
+node native-host/typography-check.mjs
+FONTCONFIG_FILE="$PWD/native-host/serif-proof.conf" node native-host/typography-check.mjs
+```
+
+The check opens a disconnected HTML reader and prints its cue. It checks
+actual browser font runs, text direction, line breaks and overflow. Poppler
+checks both first pages for embedded fonts with Unicode maps and extractable
+multilingual text. It also rasterizes the native diagram to check for ink
+in each authored rectangle and any spill between them. The failure cases
+use a Unicode noncharacter and a deliberately undersized box. The latter
+must clip on both hosts and keep the original text in the native transcript.
+
+On Linux with Chromium 159, Pango 1.58.2 and Cairo 1.18.6, the Finnish,
+Arabic and mixed Japanese labels kept their two authored lines in both
+profiles. English flowed differently in the same 360-unit box.
+
+| Preferred family | Chromium rows | Native rows | Chromium fallback for Japanese |
+| --- | ---: | ---: | --- |
+| Noto Sans | 3 | 2 | Noto Sans CJK JP |
+| DejaVu Serif | 3 | 3 | Noto Sans CJK KR |
+
+All four labels fit in both configurations. Font fallback can select a
+different regional glyph style even with a Japanese language tag. Review
+regional forms with a fluent reader before distribution. These results
+cover two rendering hosts on Linux. Windows, macOS and mobile typography
+remain unmeasured.
