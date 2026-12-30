@@ -48,7 +48,7 @@ export function transfer(src,stride,{x,y,width,height,w,h},dst){
   }
 }
 
-export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false}={}){
+export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {instance}=await WebAssembly.instantiate(wasmBytes)
@@ -78,7 +78,13 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   // Drawing and tracing share scratch space. A full trace block can be
   // larger than the frame, so keep the retained ground beyond both.
   const traceBlock=4096
-  const scratchWords=Math.max(area,4*traceBlock)
+  const projected=!!e.program_project&&!ground&&!patches
+  if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid projection limit')
+  // An optional foundation is one byte per cell. The first layer starts
+  // immediately after the clocks and events in the validated program.
+  const foundationWords=data[8+3*clocks+54*eventCount+1]===64?Math.ceil(area/4):0
+  const capacityPixels=projected?Math.min(area,maxPixels):area
+  const scratchWords=Math.max(capacityPixels,4*traceBlock,foundationWords)
   const columns=Math.ceil(width/8),rows=Math.ceil(height/8)
   const cells=patches?columns*rows:0
   const batch=patches==='batch'
@@ -92,11 +98,11 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const staging=dirty+cells*4
   const records=new Uint32Array(e.memory.buffer,staging,capacity)
   const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
-  const frame=new Uint32Array(e.memory.buffer,pixels,area)
+  const frame=new Uint32Array(e.memory.buffer,pixels,capacityPixels)
   let rgba=patches?new Uint8ClampedArray(area*4):null
   const output=patches?new Uint32Array(rgba.buffer):null
   let retained=false,previous=0n,pending=null,revision=0,edit=null
-  const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
+  const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,capacityPixels*4)
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
   const result=new BigUint64Array(e.memory.buffer,mask,1)
   // Layer offsets are validated by the Blood index. Slot zero is the
@@ -156,11 +162,13 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
   function paint(t){
+    if(capacityPixels<area)throw RangeError("Full frame exceeds projection limit")
     retained=false
     if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,sample(t),inputs,0):
       e.program_draw(base,words,table,129,pixels,area,sample(t))))throw Error('Drawing failed')
   }
   function paintPhases(ratios,inks,hidden){
+    if(capacityPixels<area)throw RangeError("Full frame exceeds projection limit")
     retained=false
     // Resolve caller getters before touching the shared phase vector.
     inks=checkedInks(inks)
@@ -182,7 +190,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     return rgba
   }
   const memory=Object.freeze({linearBytes:e.memory.buffer.byteLength,programBytes:words*4,
-    shared:!ground&&!patches})
+    shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
     // Owned by this view until its next draw. Callers must not edit either array.
@@ -346,7 +354,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       paintPhases(ratios,inks,hidden)
       return copyFrame()
     },
-    // The full-size Wasm scratch never crosses the public boundary.
+    // The Wasm scratch never crosses the public boundary.
     // Read only the requested pixel centres before another view can draw.
     project(t,ratios,inks,hidden,view,target){
       const {x,y,width:w,height:h,w:cols,h:rows}=view
@@ -354,6 +362,20 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
           x+w>width||y+h>height||cols<1||rows<1||cols>3440||rows>1440||
           !(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
           target.byteLength<4*cols*rows)throw RangeError('Invalid projection')
+      if(cols*rows>maxPixels)throw RangeError('Projection exceeds output limit')
+      const cw=Math.min(w,cols),ch=Math.min(h,rows)
+      if(projected&&cw*ch<area){
+        if(hidden!==0n)throw RangeError('Expected grounded filter and valid clock mask')
+        inks=checkedInks(inks)
+        if(ratios)phases.set(encode(ratios,clocks))
+        try{
+          if(inks)apply(inks)
+          if(!e.program_project(base,words,table,129,pixels,cw*ch,sample(t),
+            inputs,ratios?phases.length:0,x,y,w,h,cw,ch))throw Error('Projection failed')
+        }finally{if(inks)apply(palette)}
+        transfer(bytes,cw,{x:0,y:0,width:cw,height:ch,w:cols,h:rows},target)
+        return target
+      }
       if(ratios)paintPhases(ratios,inks,hidden)
       else paint(t)
       transfer(bytes,width,{x,y,width:w,height:h,w:cols,h:rows},target)

@@ -310,6 +310,22 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     return PP_OK;
 }
 
+pp_result pp_create_layer_view(const pp_scene *s, uint32_t max_pixels, pp_renderer **out) {
+    if (!out) return PP_INVALID;
+    *out=NULL;
+    if (!s || !max_pixels) return PP_INVALID;
+    if (s->indexed || s->world) return PP_UNSUPPORTED;
+    if (max_pixels>3440*1440) return PP_LIMIT;
+    size_t area=s->data[1]*s->data[2];
+    pp_renderer *r=calloc(1,sizeof *r+4*(max_pixels<area?max_pixels:area));
+    if (!r) return PP_NOMEM;
+    r->scene=s;
+    r->max_view=max_pixels;
+    memcpy(r->index,s->index,sizeof r->index);
+    *out=r;
+    return PP_OK;
+}
+
 pp_result pp_create_indexed_view(const pp_scene *s, uint32_t max_pixels, pp_renderer **out) {
     if (!out) return PP_INVALID;
     *out=NULL;
@@ -328,7 +344,7 @@ pp_result pp_create_indexed_view(const pp_scene *s, uint32_t max_pixels, pp_rend
 
 pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
     if (!r) return PP_INVALID;
-    if(r->scene->world||r->scene->indexed)return PP_UNSUPPORTED;
+    if(r->scene->world||r->scene->indexed||r->max_view)return PP_UNSUPPORTED;
     pp_result result=pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
     if(result==PP_OK)r->retained=0;
     return result;
@@ -427,22 +443,32 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
     const pp_scene *s = r->scene;
     const uint32_t *d = s->data;
     size_t n = d[1]*d[2], w = q->output_width, h = q->output_height;
-    if(!pp_target_fits(target,w,h))return PP_LIMIT;
+    if(!pp_target_fits(target,w,h) || (r->max_view && w*h>r->max_view))return PP_LIMIT;
     r->retained=0;
+    uint32_t pairs[128];
+    size_t count=resolve_pairs(d,q,pairs);
+    pp_request local=*q;
+    pp_rect64 v=q->world;
+    size_t cols=v.width<w?v.width:w, rows=v.height<h?v.height:h;
+    size_t pitch=d[1];
+    if(!r->ground && cols*rows<n){
+        if(!program_project(d,s->words,r->index,INDEX,r->frame,cols*rows,q->sample,
+                            pairs,count,v.x,v.y,v.width,v.height,cols,rows))return PP_INTERNAL;
+        local.world=(pp_rect64){0,0,cols,rows};
+        pitch=cols;
+    }else if(r->ground){
+        if(!program_filtered(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,
+                             q->sample,pairs,count,hidden))return PP_INTERNAL;
+    }else if(!(count?program_draw_phases(d,s->words,r->index,INDEX,r->frame,n,pairs,count):
+                    program_draw(d,s->words,r->index,INDEX,r->frame,n,q->sample)))return PP_INTERNAL;
     uint64_t events;
-    if (q->phase_count) {
-        uint32_t pairs[128];
-        size_t count = resolve_pairs(d,q,pairs);
-        if (!(r->ground ? program_filtered(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,0,pairs,count,hidden) :
-              program_draw_phases(d,s->words,r->index,INDEX,r->frame,n,pairs,count)) ||
-            !program_events_phases(d,s->words,pairs,count,&events,1)) return PP_INTERNAL;
+    if (count) {
+        if(!program_events_phases(d,s->words,pairs,count,&events,1))return PP_INTERNAL;
     } else {
-        if (!(r->ground ? program_filtered(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,q->sample,d,0,hidden) :
-              program_draw(d,s->words,r->index,INDEX,r->frame,n,q->sample))) return PP_INTERNAL;
         events = program_events(d,s->words,q->sample);
         if (blood_last_trap_code()) return PP_INTERNAL;
     }
-    pp_transfer(r->frame,d[1],q,target);
+    pp_transfer(r->frame,pitch,&local,target);
     if (bits) *bits = events;
     return PP_OK;
 }
@@ -454,6 +480,7 @@ pp_result pp_patch(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t cou
 
 pp_result pp_patch_filtered(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t count,
                             const uint32_t **surface,uint64_t *bits,uint64_t hidden) {
+    if(r && r->max_view && !r->scene->indexed)return PP_UNSUPPORTED;
     if(!r || !valid(r->scene,q) || !cells || !surface || !valid_mask(r,hidden))return PP_INVALID;
     const pp_scene *s=r->scene;
     const uint32_t *d=s->data;

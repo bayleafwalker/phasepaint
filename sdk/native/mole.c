@@ -100,6 +100,7 @@ int main(int argc, char **argv) {
     // A one-shot host knows its output size before allocating scratch.
     pp_result result = PP_UNSUPPORTED;
     if (w*h <= 131072) result = pp_create_indexed_view(s, w*h, &r);
+    if (result == PP_UNSUPPORTED) result = pp_create_layer_view(s, w*h, &r);
     if (result == PP_UNSUPPORTED) result = pp_create_renderer(s, &r);
     if (result != PP_OK) {
         pp_close(s);

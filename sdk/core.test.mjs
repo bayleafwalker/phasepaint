@@ -338,3 +338,62 @@ test('editable and retained views keep private state, projections match shared p
   for(const r of [a,b,c])r.close()
   for(const s of scenes)s.close()
 })
+
+test('bounded Blood projection agrees with full draws across crops, clocks, palette and mixed scaling',async()=>{
+  const legacy=Buffer.from(life)
+  const pos=legacy.indexOf('program_project')
+  assert.ok(pos>=0)
+  legacy[pos]=88
+  const scene=await open(input,{life,limits:{maxPixels:4096}})
+  const reference=await open(input,{life:legacy})
+  assert.equal(scene.info.memory.projected,true)
+  assert.equal(scene.info.memory.capacityPixels,4096)
+  assert.equal(reference.info.memory.projected,false)
+  const a=await scene.createRenderer(),b=await reference.createRenderer()
+  let seed=431
+  const rnd=n=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)>>>8)%n
+  const count=new DataView(a.spanSource().copyProgram().buffer).getUint32(20,true)+1
+  for(let i=0;i<512;i++){
+    const x=rnd(96),y=rnd(48),width=rnd(96-x)+1,height=rnd(48-y)+1
+    const q={sample:i%3===0?2n**64n-1n:BigInt(rnd(3000)),viewport:{x,y,width,height},
+      outputWidth:1+rnd(128),outputHeight:1+rnd(32)}
+    if(i%2)q.phases={turn:[rnd(997),997]}
+    if(i%5===0)q.palette=Array.from({length:count},()=>0xff000000+rnd(0x1000000))
+    assert.deepEqual(a.draw(q),b.draw(q))
+    assert.equal(a.nextChange(q),b.nextChange(q))
+  }
+  assert.throws(()=>a.draw(),/output/)
+  assert.deepEqual(a.spanSource().copyFoundation(),b.spanSource().copyFoundation())
+  a.close();b.close();scene.close();reference.close()
+})
+
+test('small views keep enough scratch for a full static foundation and reject malformed projections',async()=>{
+  const area=1720*720
+  const words=Uint32Array.of(0x3142464c,1720,720,60,0,1,0,0xff000000,
+    0xff0000ff,64,1,13,15,area-1,area)
+  const scene=await open(new Uint8Array(words.buffer),{life,limits:{maxPixels:1}})
+  assert.equal(scene.info.memory.scratchBytes,area)
+  const r=await scene.createRenderer()
+  const q={viewport:{x:1719,y:719,width:1,height:1}}
+  assert.deepEqual([...r.draw(q)],[255,0,0,255])
+  const foundation=r.spanSource().copyFoundation()
+  assert.equal(foundation.length,area)
+  assert.equal(foundation.at(-1),1)
+  assert.deepEqual([...r.draw(q)],[255,0,0,255])
+  r.close()
+  scene.close()
+  const {instance:{exports:e}}=await WebAssembly.instantiate(life)
+  const base=e.memory.grow(1)*65536,table=base+128,out=table+2048
+  new Uint32Array(e.memory.buffer,base,words.length).set(words)
+  assert.equal(e.program_index(base,words.length,table,129),1)
+  const run=(x,y,w,h,cols,rows,n=1)=>e.program_project(base,words.length,table,129,
+    out,n,0n,base,0,x,y,w,h,cols,rows)
+  const pixel=new Uint32Array(e.memory.buffer,out,1)
+  assert.equal(run(1719,719,1,1,1,1),1)
+  assert.equal(pixel[0],0xff0000ff)
+  for(const args of [[0xffffffff,0,2,1,1,1],[0,720,1,1,1,1],[0,0,1,1,2,1,2],
+      [0,0,1,1,1,1,0],[0,0,1,1,1,0,0]]){
+    assert.equal(run(...args),0)
+    assert.equal(pixel[0],0xff0000ff)
+  }
+})

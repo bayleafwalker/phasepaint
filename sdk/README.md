@@ -520,7 +520,7 @@ JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
 comparison export conservatively wake at pose edges. The module including
-batch visibility queries and layer admission occupies 31,942 bytes. Occlusion by another layer, equal colours and
+batch visibility queries, layer admission and destination projection occupies 32,726 bytes with full link-time optimization. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
@@ -601,11 +601,54 @@ browser WebGL backend retains its existing device and canvas requirements.
 Rebuild pack.wasm from source with `bash web/build.sh`, then run the
 SDK build. The layered life.wasm module remains separate.
 
+## Destination-sized layered drawing
+
+For ordinary LFB1 and LFD1 views, Blood now projects the selected
+spans into a grid of `min(crop width, output width)` by
+`min(crop height, output height)`. It walks destination rows in order,
+locates the source row containing each pixel centre and advances a
+cursor past skipped spans. Each span in the selected row is clipped
+and converted to a half-open interval using the same edge rounding
+as wake queries. The painter's order is unchanged. The grid never
+expands either source dimension. If the host magnifies an axis, it
+replicates samples on that axis during final transfer. This preserves
+the existing draw budget for mixed downsampling and magnification.
+
+The full view, editable grounds and retained patches keep their existing
+full-frame semantics. The [native API](native/#compact-layered-views)
+can reserve a small surface explicitly. For Wasm use, for example,
+`open(input,{life,limits:{maxPixels:137*55}})`. Inspect
+`scene.info.memory.projected` for availability, `capacityPixels` for the
+source or capped output area and `scratchBytes` for the actual shared
+workspace. Scratch also accommodates the 64 KiB trace block and, for
+a static foundation, one byte per source cell. Older Wasm modules
+fall back to full-frame rendering.
+
+Run `node sdk/bench-layer-projection.mjs` to compare projection with the
+same Wasm module using the previous full-frame transfer. The benchmark
+alternates order, discards three warmup blocks, takes the median of nine
+blocks and checks the final frame of every block byte for byte. Local
+Node 24 measurements at 137 × 55 follow. They include transfer into
+caller-owned memory and exclude presentation.
+
+| Scene | Full source µs | Projected µs | Full / projected linear bytes |
+| --- | ---: | ---: | ---: |
+| Two moving span layers | 99 | 5 | 6,553,600 / 5,636,096 |
+| Checkerboard, 115,200 runs | 374 | 181 | 3,080,192 / 2,359,296 |
+| Last Ferry | 64 | 35 | 1,310,720 / 1,310,720 |
+
+The initial algorithm projected both axes of every run. On the
+checkerboard it took roughly three times the full draw time at this
+size. Skipping unsampled rows before projecting horizontal edges
+reversed that result. Cost still depends on span density. Magnifying
+both axes of the entire painting uses the same full-source path in
+both benchmark configurations.
+
 ## Sharing layered views
 
 Open one LFB1 or LFD1 scene and call `createRenderer()` for each camera.
 Within one JavaScript realm, ordinary views share the validated Blood
-program, index and source-sized scratch. Each draw completes synchronously.
+program, index and drawing scratch. Each draw completes synchronously.
 The host copies the selected pixel centres directly from Wasm into the
 destination. Each view retains its own canvas or borrowed result and wake
 cache. Closing the scene prevents new views. Existing views remain usable
@@ -615,8 +658,7 @@ until individually closed.
 `linearBytes` measures one Wasm instance and `programBytes` measures the
 expanded program. A supplied editable ground or retained patch mode gives
 each renderer its own instance. Different workers and separately opened
-scenes also have separate memory. A small output still requires painting
-the full source plane in Blood.
+scenes also have separate memory. Set `limits.maxPixels` to the largest output area the host needs to reduce scratch allocation.
 
 Run `node --expose-gc sdk/bench-layer-views.mjs` from the repository root.
 The fixture is the two-layer 640 × 360 detail program from the progressive

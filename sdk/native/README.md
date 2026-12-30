@@ -473,6 +473,22 @@ validating and copying the program, before exposing a scene. A ceiling
 failure returns PP_LIMIT with a null scene. Input byte limits remain
 important. Use pp_describe_work on an already-open scene for discovery.
 
+## Compact layered views
+
+For an LFB1 or LFD1 scene, `pp_create_layer_view(scene, max_pixels, &view)`
+allocates a renderer header plus four bytes per pixel up to the smaller
+of the source area and the requested cap. The cap must be in
+1 through 3,440 × 1,440. Rendering and filtered wake queries reject
+outputs above the cap with `PP_LIMIT`. Use `pp_create_renderer` when
+the application needs an editable ground or retained patch surface.
+Those operations return `PP_UNSUPPORTED` on a compact layered view.
+
+Both general and compact renderers use [Blood projection](../#destination-sized-layered-drawing)
+for smaller ungrounded grids. The command-line reader reserves a
+compact view for layered requests, including saved requests and
+continuous replay. Targets can have padded, unaligned rows. The
+renderer borrows the scene and must be destroyed before it is closed.
+
 ## Compact indexed views
 
 For a fixed display choose a maximum **output** area between 1 and

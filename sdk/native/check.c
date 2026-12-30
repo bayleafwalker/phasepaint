@@ -222,6 +222,31 @@ int main(void) {
     assert(pp_next_change(s,&q,&delta)==PP_OK && !delta);
     uint32_t cells[W/8*H/8];
     const uint32_t *surface=NULL;
+    // A compact view must never write the full source plane into its
+    // capped scratch, even when a caller switches to an editing API.
+    pp_renderer *compact_view=NULL;
+    assert(pp_create_layer_view(s,0,&compact_view)==PP_INVALID && !compact_view);
+    assert(pp_create_layer_view(s,3440*1440+1,&compact_view)==PP_LIMIT && !compact_view);
+    assert(pp_create_layer_view(s,113*11,&compact_view)==PP_OK);
+    assert(pp_set_ground(compact_view,&dst)==PP_UNSUPPORTED);
+    assert(pp_patch(compact_view,&q,cells,W/8*H/8,&surface,&bits)==PP_UNSUPPORTED && !surface);
+    assert(pp_render(compact_view,&q,&temp,&bits)==PP_LIMIT);
+    assert(pp_next_filtered(compact_view,&q,&delta,0,1)==PP_LIMIT);
+    pp_request cropped={UINT64_MAX,{3,7,81,39},113,11,phases,2};
+    uint8_t padded[11][459];
+    memset(padded,0xab,sizeof padded);
+    pp_target tile={&padded[0][0],sizeof padded,459};
+    assert(pp_render(compact_view,&cropped,&tile,&bits)==PP_OK && bits==1);
+    for(size_t j=0;j<11;j++){
+        size_t y=7+(2*j+1)*39/22;
+        for(size_t i=0;i<113;i++){
+            size_t x=3+(2*i+1)*81/226;
+            assert(!memcmp(padded[j]+4*i,frame+4*(y*W+x),4));
+        }
+        for(size_t i=452;i<459;i++)assert(padded[j][i]==0xab);
+    }
+    assert(pp_next_filtered(compact_view,&cropped,&delta,0,1)==PP_OK && !delta);
+    pp_destroy_renderer(compact_view);
     assert(pp_patch(r[0],&q,cells,W/8*H/8-1,&surface,&bits)==PP_INVALID && !surface);
     assert(pp_patch(r[0],&q,cells,W/8*H/8,&surface,&bits)==PP_OK && bits==1);
     assert(!memcmp(frame,surface,SIZE));

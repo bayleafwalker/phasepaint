@@ -200,7 +200,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   const runtime=layers?life:cpuIndexed?indexed:null
   const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
   // Share the first renderer's immutable layer bounds across all views.
-  if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true})
+  if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels})
   let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity):null)
   if(!first)first=create?await create():null

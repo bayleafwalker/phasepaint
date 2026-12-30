@@ -86,10 +86,7 @@ pub fn program_index(mut data: [u32], mut table: [u64]) -> u32 {
 
 @export("program_draw")
 pub fn program_draw(data: [u32], mut table: [u64], mut pixels: [u32], time: u64) -> u32 {
-    if data.len() < 8 || table.len() < TABLE || pixels.len() != data[1].to_u64()*data[2].to_u64() { return 0 }
-    let _ = life_choose(data,mut table,time,data[0..0],false)
-    life_paint(mut pixels,data,table,data[1].to_u64())
-    1
+    paint_frame(data,mut table,mut pixels,data[0..0],time,data[0..0],0,false)
 }
 
 @export("program_events")
@@ -99,10 +96,7 @@ pub fn program_events(data: [u32], time: u64) -> u64 {
 
 @export("program_draw_phases")
 pub fn program_draw_phases(data: [u32], mut table: [u64], mut pixels: [u32], inputs: [u32]) -> u32 {
-    if !life_inputs_valid(data,inputs) || table.len() < TABLE || pixels.len() != data[1].to_u64()*data[2].to_u64() { return 0 }
-    let _ = life_choose(data,mut table,0,inputs,false)
-    life_paint(mut pixels,data,table,data[1].to_u64())
-    1
+    paint_frame(data,mut table,mut pixels,data[0..0],0,inputs,0,true)
 }
 
 // All 64 bits may represent events. Keep failure separate from the mask.
@@ -138,10 +132,23 @@ pub fn program_over(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u
 // Suppress a clock's entire visual contribution, preserving event membership.
 @export("program_filtered")
 pub fn program_filtered(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u32], time: u64, inputs: [u32], hidden: u64) -> u32 {
-    if data.len() < 8 || table.len() < TABLE || pixels.len() != data[1].to_u64()*data[2].to_u64() ||
-        ground.len() != pixels.len() || (inputs.len() != 0 && !life_inputs_valid(data,inputs)) { return 0 }
+    if ground.len()!=pixels.len() { return 0 }
+    paint_frame(data,mut table,mut pixels,ground,time,inputs,hidden,false)
+}
+
+priv fn fill_ink(mut pixels:[u32], ink:u32) {
+    for i in 0..pixels.len() { pixels[i]=ink }
+}
+
+priv fn paint_frame(data: [u32], mut table: [u64], mut pixels: [u32], ground: [u32], time: u64, inputs: [u32], hidden: u64, explicit: bool) -> u32 {
+    if data.len()<8 || table.len()<TABLE || pixels.len()!=data[1].to_u64()*data[2].to_u64() ||
+        ((explicit || inputs.len()!=0) && !life_inputs_valid(data,inputs)) { return 0 }
     let _ = life_choose(data,mut table,time,inputs,false)
-    for i in 0..ground.len() { pixels[i] = ground[i] }
+    if ground.len()==0 {
+        fill_ink(mut pixels,data[7])
+    } else {
+        for i in 0..ground.len() { pixels[i] = ground[i] }
+    }
     life_visible(mut pixels,data,table,data[1].to_u64(),hidden)
     1
 }
@@ -226,7 +233,7 @@ pub fn program_patch_filtered(data: [u32], mut table: [u64], mut pixels: [u32], 
     for i in 0..blocks.len() { blocks[i]=reset }
     if reset==1 {
         if ground.len()==0 {
-            for i in 0..pixels.len() { pixels[i]=data[7] }
+            fill_ink(mut pixels,data[7])
         } else {
             for i in 0..pixels.len() { pixels[i]=ground[i] }
         }
@@ -517,5 +524,39 @@ pub fn program_bounds(data: [u32], offset: u32, mut out: [u32]) -> u32 {
     out[2] = data[base+poses]-data[base]
     out[3] = left | (top<<16)
     out[4] = right | (bottom<<16)
+    1
+}
+
+// Resolve only sampled cells of a validated opaque program. Projection is
+// non-expanding on each axis, keeping the source write budget conservative.
+// A host can enlarge the resulting rows and columns during presentation.
+@export("program_project")
+pub fn program_project(data:[u32], mut table:[u64], mut pixels:[u32], time:u64,
+                       inputs:[u32], x:u32, y:u32, w:u32, h:u32, cols:u32, rows:u32) -> u32 {
+    if data.len()<8 || table.len()<TABLE || cols==0 || rows==0 || cols>w || rows>h ||
+       x.to_u64()+w.to_u64()>data[1].to_u64() || y.to_u64()+h.to_u64()>data[2].to_u64() ||
+       pixels.len()!=cols.to_u64()*rows.to_u64() ||
+       (inputs.len()!=0 && !life_inputs_valid(data,inputs)) { return 0 }
+    let _=life_choose(data,mut table,time,inputs,false)
+    fill_ink(mut pixels,data[7])
+    for layer in 0..data[5].to_u64() {
+        let at=table[layer]
+        let paint=data[at]
+        let pose=at+3+table[64+layer]
+        let j=data[pose].to_u64()
+        let end=data[pose+1].to_u64()
+        for row in 0..rows.to_u64() {
+            if j==end { break }
+            let start=(y.to_u64()+(2*row+1)*h.to_u64()/(2*rows.to_u64()))*WIDTH+x.to_u64()
+            let stop=start+w.to_u64()
+            while j<end && data[j+1].to_u64()<=start { j+=2 }
+            while j<end && data[j].to_u64()<stop {
+                let left=sample_edge(data[j].to_u64(),start,w.to_u64(),cols.to_u64())
+                let right=sample_edge(data[j+1].to_u64(),start,w.to_u64(),cols.to_u64())
+                for k in left..right { pixels[row*cols.to_u64()+k]=paint }
+                j+=2
+            }
+        }
+    }
     1
 }
