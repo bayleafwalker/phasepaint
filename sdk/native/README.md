@@ -17,6 +17,42 @@ cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -lm -lz -o /tmp/rea
 
 The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
 
+## Install the native SDK
+
+Build the full headless SDK from the repository root with GNU tar and
+gzip. Choose an empty directory for the installation. The compiler,
+Blood and source tree are only needed on the build side.
+
+```sh
+sdk/native/package.sh /tmp/phasepaint.tar.gz
+prefix=$(mktemp -d)
+tar -xzf /tmp/phasepaint.tar.gz -C "$prefix"
+"$prefix/bin/phasepaint-render" experiments/living/lifeblood/programs/north-mole.qfp.gz 288 > /tmp/north-mole.rgba
+```
+
+The [installed guide](USING.md) covers linking, pixel ownership and
+replaying a PR01 file. The archive includes the sample C client, both
+licenses, public headers, pkg-config metadata, the static archive,
+the versioned shared object and the command-line renderer. Move the
+whole prefix together. The executable finds libphasepaint.so.1 relative
+to itself. Rebuild the package for each target system. A Nix build can
+still refer to the Nix store for its ELF interpreter, libc and zlib.
+The archive alone does not provide these system dependencies.
+
+Run `sdk/native/check-package.sh` with C11 and C++17 compilers plus
+pkg-config or pkgconf. This builds twice and compares the archives,
+extracts and moves the installation, then compiles clients in a fresh
+directory. The CLI, shared client and archive client each replay ten
+requests across QFP1, QFP2, LFB1, LFD1 and PN01. Mismatched editions
+must fail without writing a frame. With the shared library withheld,
+the CLI must fail and the archive client must still work. A separate
+[C++ consumer](check-client.cpp) checks padded rows, events and both
+wake deadlines after releasing the input and request bytes.
+
+This is project-local integration evidence. The test uses the same
+Linux workstation for producer and consumers. It does not establish
+independent implementation or compatibility with another distribution.
+
 ## ARM64 replay
 
 Run `sdk/native/check-arm64.sh` from the repository root on x86-64 Linux.

@@ -1,15 +1,26 @@
 #include "phasepaint.h"
-#include "media.h"
+#ifndef PP_DECODED_ONLY
+#include "request.h"
+#include <string.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
 
 int main(int argc, char **argv) {
-    if (argc != 3 && argc != 9) return 2;
+    int replay = 0;
+#ifndef PP_DECODED_ONLY
+    replay = argc == 4 && !strcmp(argv[2], "--request");
+#endif
+    if (!replay && argc != 3 && argc != 9) return 2;
+    if (pp_abi_version() != PP_ABI_VERSION) return 1;
     char *end;
     errno = 0;
-    uint64_t sample = strtoull(argv[2], &end, 10);
-    if (errno || *end || *argv[2]<'0' || *argv[2]>'9') return 2;
+    uint64_t sample = 0;
+    if (!replay) {
+        sample = strtoull(argv[2], &end, 10);
+        if (errno || *end || *argv[2]<'0' || *argv[2]>'9') return 2;
+    }
     FILE *f = fopen(argv[1],"rb");
     if (!f || fseek(f,0,SEEK_END)) return 2;
     long n = ftell(f);
@@ -24,12 +35,33 @@ int main(int argc, char **argv) {
 #ifdef PP_DECODED_ONLY
     if (pp_open(bytes,n,NULL,&s)) return 1;
 #else
-    if (pp_open_media(bytes,n,n,NULL,NULL,NULL,&s)) return 1;
+    pp_edition edition;
+    if (replay) {
+        if (pp_open_edition(bytes,n,n,NULL,NULL,&edition,&s)) return 1;
+    } else if (pp_open_media(bytes,n,n,NULL,NULL,NULL,&s)) return 1;
 #endif
     free(bytes);
     if (pp_describe(s,&info)) return 1;
     uint32_t w=info.width, h=info.height;
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
+#ifndef PP_DECODED_ONLY
+    pp_phase storage[64];
+    if (replay) {
+        uint8_t record[PP_REQUEST_BYTES + 1];
+        FILE *input = fopen(argv[3], "rb");
+        if (!input) return 2;
+        size_t length = fread(record, 1, sizeof record, input);
+        int failed = ferror(input);
+        fclose(input);
+        if (failed || pp_restore_request(&edition, record, length, storage, &req)) {
+            fputs("Invalid request or mismatched edition.\n", stderr);
+            pp_close(s);
+            return 2;
+        }
+        w = req.output_width;
+        h = req.output_height;
+    }
+#endif
     if (argc == 9) {
         uint32_t values[6];
         for(int i=0;i<6;i++){

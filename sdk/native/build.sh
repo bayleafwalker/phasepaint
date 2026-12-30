@@ -5,7 +5,8 @@ tmp=$(mktemp -d)
 work=$tmp/package
 trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp XDG_CACHE_HOME=$tmp/cache
-mkdir -p out
+out=${PP_BUILD_DIR:-out}
+mkdir -p "$out"
 ../blood/assemble.sh "$work" native
 (cd "$work"; blood build life --release --emit staticlib --emit-header abi.h -o liblife.a)
 cc=${CC:-clang}
@@ -36,11 +37,19 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
     set -- "$@" "$work/media.o"
 fi
 ar rcs "$work/libphasepaint.a" "$@"
-cp "$work/libphasepaint.a" out/
+cp "$work/libphasepaint.a" "$out/"
 echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > "$work/exports.map"
-"$cc" -shared -pthread -Wl,-z,defs -Wl,--version-script="$work/exports.map" -o out/libphasepaint.so "$@" -lm $libs
-cp phasepaint.h panorama.h media.h request.h out/
-cat > out/phasepaint.pc <<'PC'
+soname=
+if [ "${PP_VERSIONED:-0}" = 1 ]; then
+    soname=-Wl,-soname,libphasepaint.so.1
+fi
+"$cc" -shared -pthread -Wl,-z,defs -Wl,--version-script="$work/exports.map" $soname \
+    -o "$out/libphasepaint.so" "$@" -lm $libs
+if [ -n "$soname" ]; then
+    ln -sf libphasepaint.so "$out/libphasepaint.so.1"
+fi
+cp phasepaint.h panorama.h media.h request.h "$out/"
+cat > "$out/phasepaint.pc" <<'PC'
 prefix=${pcfiledir}
 Name: Phasepaint
 Description: Headless Lifeblood program decoder
@@ -50,6 +59,6 @@ Libs.private: -pthread -lm
 Cflags: -I${prefix}
 PC
 if [ -n "$libs" ]; then
-    sed -i "s|^Libs.private:.*|& $libs|" out/phasepaint.pc
+    sed -i "s|^Libs.private:.*|& $libs|" "$out/phasepaint.pc"
 fi
-"$cc" $flags -std=c11 -Wall -Wextra -Werror mole.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/mole
+"$cc" $flags -std=c11 -Wall -Wextra -Werror mole.c -L"$out" -lphasepaint -Wl,-rpath,'$ORIGIN' -o "$out/mole"

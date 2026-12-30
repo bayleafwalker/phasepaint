@@ -1,0 +1,43 @@
+// Produce inputs on the authoring side. Consumer runs need no JS or checkout.
+import {readFileSync,writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {gzipSync} from 'node:zlib'
+import {openEdition} from '../request.mjs'
+import {packMedia} from '../media/index.mjs'
+import {painting} from '../panorama/painting.mjs'
+
+const read=path=>readFileSync(new URL(path,import.meta.url))
+const life=read('../../experiments/living/lifeblood/life.wasm')
+const indexed=read('../../web/runtime.wasm')
+const write=(name,bytes)=>writeFileSync(join(process.argv[2],name),bytes)
+const words=(...values)=>Buffer.from(Uint32Array.from(values).buffer)
+const plate=Buffer.concat([words(0x31504651,1720,720,384,0,0),
+  Buffer.alloc(1720*720*4,words(0xff352ad7)),Buffer.alloc(384*4)])
+for(const [id,input] of [
+  ['lfb',read('../../experiments/living/lifeblood/programs/north-mole.qfp.gz')],
+  ['lfd',gzipSync(readFileSync(join(process.argv[2],'sample.lfd')))],
+  ['pn',gzipSync(painting())],
+  ['qfp1',gzipSync(plate)],
+  ['qfp2',read('../../experiments/longform/demo.qfp.gz')]
+]){
+  const wire=await packMedia(input,id.startsWith('lf')?{clocks:['turn','swell']}:{},{indexedHint:id==='qfp2'})
+  const edition=await openEdition(wire,{life,indexed})
+  const view=await edition.createRenderer()
+  const [a,b]=edition.info.clocks
+  const camera=id==='pn'?{viewport:{x:23920,y:18360,width:10240,height:5600}}:{}
+  const phases=a&&b?{[a]:[2,5],[b]:[1,2]}:{}
+  write(id+'.pp',wire)
+  for(const sample of [288n,2n**64n-1n]){
+    const q={...camera,sample,phases,outputWidth:137,outputHeight:55}
+    const name=id+'-'+sample
+    const saved=edition.save(q)
+    write(name+'.pr',saved)
+    write(name+'.rgba',view.draw(q))
+    const events=view.events(q).map(n=>n+'\n').join('')
+    write(name+'.events',events)
+    const delay=includeEvents=>(view.nextChange(q,includeEvents)??sample)-sample
+    write(name+'.schedule',delay(true)+' '+delay(false)+'\n'+events)
+  }
+  view.close()
+  edition.close()
+}
