@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto'
 import {chromium} from 'playwright'
 import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
@@ -76,7 +77,36 @@ try{
   })
   assert.ok(uploads.full>=2&&uploads.partial>0&&uploads.submitted<uploads.possible)
   console.log('Projected canvas uploads across 80 views and 80 repeats',uploads)
+  await page.evaluate(async()=>{
+    const {openEdition}=await import('./request.mjs')
+    const bytes=async file=>new Uint8Array(await (await fetch(file)).arrayBuffer())
+    const life=await bytes('./life.wasm')
+    const scene=await openEdition(await bytes('./north-mole.pp'),{
+      life,patches:'view',limits:{maxPixels:3440*1440}})
+    const canvas=document.createElement('canvas')
+    canvas.width=3440
+    canvas.height=1440
+    window.zoom={canvas,scene,r:await scene.createRenderer({canvas})}
+  })
   await page.context().setOffline(true)
+  for(const [sample,x,width] of [[0n,1,81],[288n,3,81],[331n,3,73],[2n**64n-1n,5,73]]){
+    const {record,digest}=await page.evaluate(async({sample,x,width})=>{
+      const {r,canvas,scene}=zoom
+      const q={sample,viewport:{x,y:5,width,height:39},outputWidth:3440,outputHeight:1440}
+      r.patch(q)
+      const image=canvas.getContext('2d').getImageData(0,0,3440,1440)
+      const hash=await crypto.subtle.digest('SHA-256',image.data)
+      return {record:Array.from(scene.save(q)),digest:Array.from(new Uint8Array(hash))}
+    },{sample,x,width})
+    const path=join(root,'zoom.pr')
+    writeFileSync(path,Buffer.from(record))
+    const result=spawnSync('sdk/native/out/check-request',[join(root,'north-mole.pp'),path],{maxBuffer:24*1024*1024})
+    assert.equal(result.status,0,result.stderr.toString())
+    assert.equal(result.stdout.length,record.length+3440*1440*4)
+    assert.deepEqual(createHash('sha256').update(result.stdout.subarray(record.length)).digest(),Buffer.from(digest))
+  }
+  await page.evaluate(()=>{zoom.r.close();zoom.scene.close();delete window.zoom})
+  console.log('Four offline 3440 × 1440 canvas readbacks matched native across camera changes')
   const records=[]
   for(const [id,q] of [
     ['light',{sample:18446744073709551615n,viewport:{x:421,y:102,width:703,height:355},

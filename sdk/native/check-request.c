@@ -68,6 +68,13 @@ int main(int argc, char **argv) {
             assert(events == bits && !memcmp(prior, dst.rgba, dst.capacity));
             for (size_t j = 0; j < count; j++) assert(cells[j] == (uint32_t)reset);
         }
+        pp_patch_layout layout = {0};
+        for (int first = 1; first >= 0; first--) {
+            uint64_t events;
+            assert(!pp_patch_sequence(r, &q, prior, w * h, cells, count, &layout, &events, hidden));
+            assert(events == bits && !memcmp(prior, dst.rgba, dst.capacity));
+            for (size_t j = 0; j < count; j++) assert(cells[j] == (uint32_t)first);
+        }
         free(cells);
         free(prior);
     }

@@ -503,6 +503,37 @@ compact view for layered requests, including saved requests and
 continuous replay. Targets can have padded, unaligned rows. The
 renderer borrows the scene and must be destroyed before it is closed.
 
+## Retained magnification
+
+Use `pp_patch_sequence` for repeated layered draws into one exclusive
+packed output. Supply the same buffers as for `pp_patch_view`, replacing
+the reset flag with a pointer to a zero-initialised `pp_patch_layout`.
+Keep one layout per output. Clear it to zero after replacing, editing
+or losing the pixels. It has no pointers or scene ownership. Invalid
+requests preserve the layout. The [sampling rules](../#magnification-and-repeated-views)
+allow arbitrary seeks and camera changes. Use `pp_patch_view` with
+reset zero to compare against arbitrary existing contents.
+
+From sdk/native, after `./check.sh`, run
+
+```sh
+clang -std=c11 -O2 bench-zoom.c out/libphasepaint.a -lm -pthread -o out/bench-zoom
+out/bench-zoom < out/north-mole.lfb
+```
+
+Local x86-64 results in median microseconds for alternating calls on
+the 81 × 39 crop follow. Both retained paths update the caller's
+destination in place. Direct draws copy the whole destination. Each
+block checks the three buffers and both change masks. Timings exclude
+presentation and the verification pass.
+
+| Output | Direct | Arbitrary prior | Retained layout |
+| --- | ---: | ---: | ---: |
+| 137 × 55 | 8.6 | 16.5 | 16.4 |
+| 639 × 359 | 23.3 | 310.5 | 12.8 |
+| 1,920 × 1,080 | 122.7 | 2,646.8 | 20.0 |
+| 3,440 × 1,440 | 310.0 | 6,374.5 | 42.5 |
+
 ## Compact indexed views
 
 For a fixed display choose a maximum **output** area between 1 and

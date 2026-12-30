@@ -70,6 +70,14 @@ pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64
    any changed pixel in the clipped block and 0 otherwise. */
 pp_result pp_patch_view(pp_renderer *, const pp_request *, uint32_t *prior, size_t length,
                         uint32_t *cells, size_t count, int reset, uint64_t *event_bits, uint64_t hidden);
+/* Keep one zero-initialized layout with each retained output. Zero it
+   again whenever its pixels are lost or modified. The renderer tracks
+   size changes and reuses equal pixel footprints between camera moves.
+   Same lengths, ownership, masks and event contract as pp_patch_view. */
+typedef struct { uint32_t width, height, cols, rows; } pp_patch_layout;
+pp_result pp_patch_sequence(pp_renderer *, const pp_request *, uint32_t *prior, size_t length,
+                            uint32_t *cells, size_t count, pp_patch_layout *layout,
+                            uint64_t *event_bits, uint64_t hidden);
 /* Full-size incremental render. Supply ceil(width/8)*ceil(height/8)
    u32 cells in row order. A set cell covers the clipped 8x8 block.
    Surface is borrowed and read-only until the next render or destruction.

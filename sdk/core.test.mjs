@@ -551,3 +551,78 @@ test('source strips preserve final ink on arbitrary seeks, partial blocks, groun
   assert.throws(()=>r.patch(),/pixel limit/)
   r.close();cap.close()
 })
+
+test('magnification preserves centre samples and exact damage through grid and aspect changes',async()=>{
+  const ground=new Uint8Array(Uint32Array.from({length:96*48},(_,i)=>0xff000000+i).buffer)
+  const scene=await open(input,{life,patches:'view',ground,limits:{maxPixels:3440*1440}})
+  const view=await scene.createRenderer(),ref=await scene.createRenderer()
+  let prev,lastW,lastH
+  for(const [w,h] of [[3440,1440],[367,113],[113,367],[3440,1],[1,1440],[31,8],[30,7]]){
+    const storage=new Uint8Array(w*h*4+9).fill(0xa5)
+    for(let i=0;i<8;i++){
+      const sample=i===7?2n**64n-1n:i*97
+      const viewport={x:i%3,y:i%4,width:i<3?81:i<6?67:1,height:i<3?39:i<6?35:1}
+      const q={sample,viewport,outputWidth:w,outputHeight:h}
+      const {rgba,blocks,columns}=view.patch(q)
+      const target=storage.subarray(i%4,i%4+w*h*4+2)
+      storage.fill(0xa5)
+      ref.draw(q,target)
+      assert.ok(storage.subarray(0,i%4).every(v=>v===0xa5))
+      assert.ok(storage.subarray(i%4+w*h*4).every(v=>v===0xa5))
+      assert.ok(Buffer.from(rgba.buffer).equals(target.subarray(0,w*h*4)))
+      const src=new Uint32Array(ref.draw({sample}).buffer)
+      const current=new Uint32Array(rgba.buffer)
+      const dirty=new Uint32Array(blocks.length)
+      for(let y=0;y<h;y++){
+        const row=(viewport.y+Math.floor((2*y+1)*viewport.height/(2*h)))*96+viewport.x
+        for(let x=0;x<w;x++){
+          const ink=src[row+Math.floor((2*x+1)*viewport.width/(2*w))]
+          if(current[y*w+x]!==ink)assert.fail('Incorrect centre sample at '+[x,y])
+          if(w!==lastW||h!==lastH||ink!==prev[y*w+x])dirty[(y>>3)*columns+(x>>3)]=1
+        }
+      }
+      assert.deepEqual(blocks,dirty)
+      prev=current.slice()
+      lastW=w;lastH=h
+    }
+  }
+  ref.close();view.close();scene.close()
+})
+
+test('old Wasm falls back to general comparison and malformed repeated grids leave history intact',async()=>{
+  const legacy=Buffer.from(life)
+  const at=legacy.indexOf('program_repeat')
+  assert.ok(at>0)
+  legacy[at]=88
+  const scene=await open(input,{life:legacy,patches:'view',limits:{maxPixels:513*198}})
+  const r=await scene.createRenderer(),q={outputWidth:513,outputHeight:198}
+  assert.ok(r.patch(q).blocks.every(Boolean))
+  assert.ok(!r.patch(q).blocks.some(Boolean))
+  r.close();scene.close()
+  const {instance:{exports:e}}=await WebAssembly.instantiate(life)
+  const start=e.memory.grow(1)*65536
+  const data=new Uint32Array(e.memory.buffer,start,128).fill(17)
+  for(const [cols,rows,n,count] of [[0,2,64,1],[2,2,63,1],[2,2,64,0],[1,9,64,1]]){
+    assert.equal(e.program_repeat(start,cols*rows,cols,rows,start+64,n,8,8,start+400,count),0)
+    assert.ok(data.every(v=>v===17))
+  }
+})
+
+test('incremental horizontal edges equal centre sampling across integer and fractional zoom',async()=>{
+  const {instance:{exports:e}}=await WebAssembly.instantiate(life)
+  const base=e.memory.grow(2)*65536
+  const grid=new Uint32Array(e.memory.buffer,base,1720)
+  const output=new Uint32Array(e.memory.buffer,base+8192,3440*4)
+  const dirty=new Uint32Array(e.memory.buffer,base+65536,430)
+  for(let i=0;i<grid.length;i++)grid[i]=0xff000000+i
+  const check=(cols,w)=>{
+    output.fill(0,0,w*4)
+    assert.equal(e.program_repeat(base,cols,cols,1,output.byteOffset,w*4,w,4,dirty.byteOffset,Math.ceil(w/8)),1)
+    for(let i=0;i<w;i++){
+      const expected=grid[Math.floor((2*i+1)*cols/(2*w))]
+      if(output[i]!==expected||output[3*w+i]!==expected)assert.fail('Incorrect horizontal edge at '+[cols,w,i])
+    }
+  }
+  for(let cols=1;cols<=96;cols++)for(let w=cols;w<=257;w++)check(cols,w)
+  for(let cols=1;cols<=1720;cols++)check(cols,3440)
+})

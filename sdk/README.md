@@ -520,7 +520,7 @@ JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
 comparison export conservatively wake at pose edges. The module including
-batch visibility queries, layer admission, destination projection and patch comparison occupies 29,617 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
+batch visibility queries, layer admission, destination projection and patch comparison occupies 30,827 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
@@ -751,7 +751,7 @@ merges identical runs on consecutive rows. Above 32 horizontal runs
 it submits the full frame.
 No change means no submission. Use `nextChange()` to avoid evaluating
 a view that cannot change. The comparison still evaluates the selected
-grid and scans the output. It can cost more CPU than an ordinary draw.
+grid. Arbitrary previous layouts require scanning the output. It can cost more CPU than an ordinary draw.
 
 `scene.info.memory.historyBytes` counts the additional Wasm reservation
 for previous pixels and the maximum mask across legal output shapes.
@@ -773,9 +773,9 @@ Node 24 medians at 320 × 180 in microseconds follow.
 
 | Scene | Ordinary draw | Destination patch |
 | --- | ---: | ---: |
-| Two moving span layers | 26 | 124 |
-| Static checkerboard | 518 | 590 |
-| Last Ferry | 316 | 121 |
+| Two moving span layers | 24 | 110 |
+| Static checkerboard | 556 | 739 |
+| Last Ferry | 51 | 90 |
 
 Last Ferry magnifies the source. The patch path performs magnification
 in Blood while the ordinary path expands pixels in the JS transfer.
@@ -783,6 +783,56 @@ This difference matters when interpreting the timing. Prefer ordinary
 draws for cheap dense updates unless end-to-end measurements favour
 patches. For stationary content consult the visual deadline before
 either operation.
+
+## Magnification and repeated views
+
+The direct host transfer computes the integer source column map once
+and copies repeated rows. The JS module caches one 6,880-byte map of
+relative columns. The native transfer reserves the same space on its
+stack. Neither map contains artwork. Packed copies preserve all four
+bytes of each sample. Odd destination offsets and native row padding
+are supported.
+
+For retained layered views the browser records the last output and
+sample grid dimensions. Native callers can use
+[`pp_patch_sequence`](native/#retained-magnification). If both shapes
+match and there are at least four output pixels per grid sample on
+average, Blood compares one old pixel per sample. All pixels in that
+sample's rectangle previously had the same value by construction.
+Blood expands a changed sample into the exact half-open rectangle
+and marks every 8 × 8 block it touches. For a grid of C columns
+and output width W, boundary x lies at floor((2xW + C − 1)/(2C)).
+The inner loop carries the quotient and remainder forward by adding
+2W per column. Halfway cases therefore agree with direct sampling.
+A different crop origin or
+time leaves the rectangle boundaries unchanged. A change to the grid
+shape triggers a general comparison, even when output size stays fixed.
+An output resize refreshes all blocks.
+
+Run `node sdk/bench-zoom.mjs` to alternate direct draws and patches on
+an 81 × 39 North Mole crop and two larger synthetic sources.
+To include a baseline, supply paths to a
+previous program.mjs and life.wasm as the two arguments. The harness
+checks the last frames in every block byte for byte. Local Node 24
+median microseconds against f4b4652, with caller-owned direct output
+and a retained display copy for patches, follow.
+
+| Input | Output | Previous direct | Direct | Previous patch | Patch |
+| --- | --- | ---: | ---: | ---: | ---: |
+| North Mole crop | 137 × 55 | 51 | 18 | 27 | 26 |
+| North Mole crop | 639 × 359 | 1,208 | 50 | 404 | 37 |
+| North Mole crop | 1,920 × 1,080 | 11,190 | 307 | 3,512 | 141 |
+| North Mole crop | 3,440 × 1,440 | 25,637 | 718 | 8,413 | 376 |
+| Highlight, 1,720 × 720 | 3,440 × 1,440 | 31,218 | 3,243 | 9,886 | 3,943 |
+| Scattered motion, 640 × 360 | 1,280 × 720 | 5,323 | 531 | 1,811 | 1,225 |
+| Scattered motion, 640 × 360 | 3,440 × 1,440 | 25,523 | 1,720 | 9,803 | 2,497 |
+
+The smaller crop benefits most from retained magnification. On the
+larger grids the direct path remains faster before presentation.
+These workloads exclude five million independently authored pixels,
+canvas upload, display timing, or power consumption. The browser
+conformance test separately compares four full ultrawide canvas
+readbacks to new native processes, including two grid shapes.
 
 ## Sharing layered views
 

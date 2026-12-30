@@ -44,11 +44,19 @@ static inline int pp_target_fits(const pp_target *target,size_t w,size_t h) {
 static inline void pp_transfer(const uint32_t *frame,size_t width,const pp_request *q,const pp_target *target) {
     size_t w=q->output_width,h=q->output_height;
     pp_rect64 v = q->world;
+    // The view was checked against the 3440-column output cap.
+    // These are relative source indices, independent of row padding.
+    uint16_t columns[3440];
+    if (w!=v.width)
+        for (size_t x=0; x<w; ++x) columns[x]=(2*x+1)*v.width/(2*w);
+    const uint32_t *previous=NULL;
     for (size_t y=0; y<h; ++y) {
         uint8_t *row = target->rgba+y*target->stride;
         const uint32_t *src = frame+(v.y+(2*y+1)*v.height/(2*h))*width+v.x;
         if (w==v.width) memcpy(row,src,w*4);
-        else for (size_t x=0; x<w; ++x) memcpy(row+4*x,src+(2*x+1)*v.width/(2*w),4);
+        else if (src==previous) memcpy(row,row-target->stride,w*4);
+        else for (size_t x=0; x<w; ++x) memcpy(row+4*x,src+columns[x],4);
+        previous=src;
     }
 }
 #endif

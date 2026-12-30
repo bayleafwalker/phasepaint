@@ -1,0 +1,66 @@
+#include "phasepaint.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// Every output word and mask bit is checked against full native frames.
+// The unaligned target must leave row padding and guard bytes intact.
+int main(void) {
+    uint8_t input[65536];
+    size_t size=fread(input,1,sizeof input,stdin);
+    pp_scene *scene;
+    pp_renderer *r,*reference;
+    assert(size && size<sizeof input && !ferror(stdin));
+    assert(!pp_open(input,size,NULL,&scene));
+    assert(!pp_create_renderer(scene,&reference));
+    assert(!pp_create_layer_view(scene,3440*1440,&r));
+    uint32_t source[96*48];
+    pp_target full={(uint8_t*)source,sizeof source,96*4};
+    const size_t shapes[][2]={{3440,1440},{257,117},{117,257},{3440,1},{1,1440},{9,7},{64,17}};
+    size_t tested=0;
+    for(size_t i=0;i<sizeof shapes/sizeof shapes[0];i++){
+        const size_t w=shapes[i][0],h=shapes[i][1],pitch=w*4+7;
+        size_t count=((w+7)/8)*((h+7)/8);
+        uint8_t *storage=malloc(h*pitch+2);
+        uint32_t *prior=calloc(w*h,4),*cells=malloc(count*4),*changed=malloc(count*4);
+        assert(storage && prior && cells && changed);
+        memset(storage,0xab,h*pitch+2);
+        pp_target target={storage+1,h*pitch,pitch};
+        pp_patch_layout layout={0};
+        for(size_t t=0;t<12;t++){
+            pp_request q={t==11?UINT64_MAX:t*181,{0,0,96,48},96,48,NULL,0};
+            uint64_t bits,expected;
+            assert(!pp_render(reference,&q,&full,&expected));
+            q.world=(pp_rect64){t%4,t%3,t<5?81:t<9?73:1,t<5?39:t<9?41:1};
+            q.output_width=w;
+            q.output_height=h;
+            assert(!pp_render(r,&q,&target,&bits) && bits==expected);
+            memset(changed,0,count*4);
+            for(size_t y=0;y<h;y++){
+                const size_t sy=q.world.y+(2*y+1)*q.world.height/(2*h);
+                uint8_t *row=target.rgba+y*pitch;
+                for(size_t x=0;x<w;x++){
+                    size_t sx=q.world.x+(2*x+1)*q.world.width/(2*w);
+                    uint32_t ink=source[sy*96+sx];
+                    assert(!memcmp(row+4*x,&ink,4));
+                    if(!t || ink!=prior[y*w+x])changed[(y/8)*((w+7)/8)+x/8]=1;
+                }
+                for(size_t j=4*w;j<pitch;j++)assert(row[j]==0xab);
+            }
+            assert(storage[0]==0xab && storage[h*pitch+1]==0xab);
+            pp_patch_layout saved=layout;
+            assert(pp_patch_sequence(r,&q,prior,w*h,cells,count-1,&layout,&bits,0)==PP_INVALID);
+            assert(!memcmp(&saved,&layout,sizeof saved));
+            assert(!pp_patch_sequence(r,&q,prior,w*h,cells,count,&layout,&bits,0));
+            assert(bits==expected && !memcmp(cells,changed,4*count));
+            for(size_t y=0;y<h;y++)assert(!memcmp(prior+y*w,target.rgba+y*pitch,4*w));
+            tested++;
+        }
+        free(changed);free(cells);free(prior);free(storage);
+    }
+    printf("%zu magnified native views matched source pixels, dirty cells, events and row guards\n",tested);
+    pp_destroy_renderer(r);
+    pp_destroy_renderer(reference);
+    pp_close(scene);
+}

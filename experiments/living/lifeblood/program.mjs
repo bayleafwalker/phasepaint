@@ -36,14 +36,38 @@ function encode(ratios,clocks){
   return words
 }
 
+// One bounded horizontal map per realm. It carries no scene or frame data.
+const columns=new Uint16Array(3440)
+let mappedWidth=0,mappedOutput=0
+
 // Copy a checked source rectangle with integer pixel-centre sampling.
 export function transfer(src,stride,{x,y,width,height,w,h},dst){
   if(!x&&!y&&width===w&&height===h&&stride===w){Uint8Array.prototype.set.call(dst,src.length===w*h*4?src:src.subarray(0,w*h*4));return}
+  if(w>columns.length||width>65535)throw RangeError('Invalid transfer width')
+  const packed=(src.byteOffset|dst.byteOffset)%4===0
+  const input=packed?new Uint32Array(src.buffer,src.byteOffset,Math.floor(src.byteLength/4)):null
+  const output=packed?new Uint32Array(dst.buffer,dst.byteOffset,w*h):null
+  if(mappedWidth!==width||mappedOutput!==w){
+    for(let i=0;i<w;i++)columns[i]=Math.floor((2*i+1)*width/(2*w))
+    mappedWidth=width
+    mappedOutput=w
+  }
+  let previous=-1
   for(let j=0;j<h;j++){
     const row=(y+Math.floor((2*j+1)*height/(2*h)))*stride+x
-    for(let i=0;i<w;i++){
-      const a=4*(row+Math.floor((2*i+1)*width/(2*w))),b=4*(j*w+i)
-      for(let k=0;k<4;k++)dst[b+k]=src[a+k]
+    const base=j*w
+    if(row===previous){
+      Uint8Array.prototype.copyWithin.call(dst,base*4,(base-w)*4,base*4)
+      continue
+    }
+    previous=row
+    if(packed){
+      for(let i=0;i<w;i++)output[base+i]=input[row+columns[i]]
+    }else{
+      for(let i=0;i<w;i++){
+        const a=4*(row+columns[i]),b=4*(base+i)
+        for(let k=0;k<4;k++)dst[b+k]=src[a+k]
+      }
     }
   }
 }
@@ -108,7 +132,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
   const frame=new Uint32Array(e.memory.buffer,pixels,capacityPixels)
   const prior=staging+capacity*4
-  let lastWidth=0,lastHeight=0,display
+  let lastWidth=0,lastHeight=0,lastCols=0,lastRows=0,display
   let rgba=patches&&!viewPatches?new Uint8ClampedArray(area*4):null
   const output=rgba?new Uint32Array(rgba.buffer):null
   let retained=false,previous=0n,pending=null,revision=0,edit=null
@@ -400,7 +424,9 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
         const reset=lastWidth!==cols||lastHeight!==rows||!display?.length
         if(display?.length!==cols*rows)display=new Uint32Array(cols*rows)
         lastWidth=0
-        if(!e.program_delta(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count,+reset))
+        const same=!reset&&lastCols===cw&&lastRows===ch&&e.program_repeat
+        if(!(same?e.program_repeat(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count):
+             e.program_delta(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count,+reset)))
           throw Error('Projected patch failed')
         const blocks=maskView.slice(0,count)
         const source=new Uint32Array(e.memory.buffer,prior,cols*rows)
@@ -418,6 +444,8 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
         }
         lastWidth=cols
         lastHeight=rows
+        lastCols=cw
+        lastRows=ch
         return {rgba:new Uint8ClampedArray(display.buffer),blocks,columns,rows:lines,width:cols,height:rows}
       }
       if(viewPatches)lastWidth=0

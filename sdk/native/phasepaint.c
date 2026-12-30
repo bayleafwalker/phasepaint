@@ -405,13 +405,27 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
 
 static pp_result layer_output(pp_renderer *r,const pp_request *q,const pp_target *target,
                               uint64_t *bits,uint64_t hidden,uint32_t *prior,size_t length,
-                              uint32_t *cells,size_t count_cells,int reset);
+                              uint32_t *cells,size_t count_cells,int reset,int same);
 
 pp_result pp_patch_view(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
                         uint32_t *cells,size_t count,int reset,uint64_t *bits,uint64_t hidden) {
     if(!r || !q || !prior || !cells || (reset!=0 && reset!=1))return PP_INVALID;
     if(r->scene->indexed || r->scene->world)return PP_UNSUPPORTED;
-    return layer_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset);
+    return layer_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,0);
+}
+
+pp_result pp_patch_sequence(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
+                            uint32_t *cells,size_t count,pp_patch_layout *layout,
+                            uint64_t *bits,uint64_t hidden) {
+    if(!r || !q || !prior || !cells || !layout)return PP_INVALID;
+    if(r->scene->indexed || r->scene->world)return PP_UNSUPPORTED;
+    uint32_t w=q->output_width,h=q->output_height;
+    pp_patch_layout next={w,h,q->world.width<w?q->world.width:w,q->world.height<h?q->world.height:h};
+    int reset=layout->width!=w || layout->height!=h;
+    int same=!reset && layout->cols==next.cols && layout->rows==next.rows;
+    pp_result result=layer_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,same);
+    if(result==PP_OK)*layout=next;
+    return result;
 }
 
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
@@ -450,12 +464,12 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
         return result;
     }
     if(!target || !target->rgba)return PP_INVALID;
-    return layer_output(r,q,target,bits,hidden,NULL,0,NULL,0,0);
+    return layer_output(r,q,target,bits,hidden,NULL,0,NULL,0,0,0);
 }
 
 static pp_result layer_output(pp_renderer *r,const pp_request *q,const pp_target *target,
                               uint64_t *bits,uint64_t hidden,uint32_t *prior,size_t length,
-                              uint32_t *cells,size_t count_cells,int reset) {
+                              uint32_t *cells,size_t count_cells,int reset,int same) {
     if (!r || !valid(r->scene,q) || !valid_mask(r,hidden)) return PP_INVALID;
     const pp_scene *s = r->scene;
     const uint32_t *d = s->data;
@@ -490,8 +504,9 @@ static pp_result layer_output(pp_renderer *r,const pp_request *q,const pp_target
         if (blood_last_trap_code()) return PP_INTERNAL;
     }
     if(prior){
-        if(!program_delta(r->frame,cols*rows,cols,rows,prior,length,w,h,
-                          cells,count_cells,reset))return PP_INTERNAL;
+        int ok=same?program_repeat(r->frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells):
+                    program_delta(r->frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells,reset);
+        if(!ok)return PP_INTERNAL;
     }else pp_transfer(r->frame,pitch,&local,target);
     if (bits) *bits = events;
     return PP_OK;
