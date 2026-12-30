@@ -286,6 +286,27 @@ export function readDirectory(input,totalBytes){
   check(start===totalBytes,'Trailing PP01 data')
   return Object.freeze(parts)
 }
+// Combine the prefix and verified DATA checksums without reading DATA twice.
+// Each cached column advances one bit of CRC state by 2^k zero bytes.
+// The DATA checksum already includes the initial and final complements.
+const shifts=[]
+function advance(columns,n){
+  let out=0
+  for(let i=0;n;i++,n>>>=1)if(n&1)out^=columns[i]
+  return out
+}
+function packageCRC(wire,data,dataCRC){
+  let n=crc(wire.subarray(0,wire.length-data.length))
+  for(let k=0,len=data.length;len;k++,len>>>=1){
+    if(!shifts[k]){
+      const prev=shifts[k-1]
+      shifts[k]=prev?prev.map(v=>advance(prev,v)):
+        Uint32Array.from({length:32},(_,i)=>((1<<i)>>>8)^table[(1<<i)&255])
+    }
+    if(len&1)n=advance(shifts[k],n)
+  }
+  return (n^dataCRC)>>>0
+}
 function sections(bytes){
   return readDirectory(bytes.subarray(0,directoryBytes),bytes.length).map(({offset,length,crc32})=>{
     const part=bytes.subarray(offset,offset+length)
@@ -305,12 +326,12 @@ export async function prepareMedia(input,limits,panoramaLimits,identity,openStre
   for(const [key,n] of Object.entries(policy))
     check(Object.hasOwn(bounds,key)&&Number.isSafeInteger(n)&&n>0&&n<=bounds[key],'Invalid media limit '+key)
   const wire=copy(input,policy.maxBytes)
-  if(identity){
-    identity.id=crc(wire)
-    identity.size=wire.length
-  }
   const packaged=tag(wire)==='PP01'
   const [meta,data]=packaged?sections(wire):[null,wire]
+  if(identity){
+    identity.id=packaged&&data.length>=4096?packageCRC(wire,data,read(wire,44)):crc(wire)
+    identity.size=wire.length
+  }
   const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream)
   const panoramic=bytes&&tag(bytes)==='PN01'
   const panorama=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes,panoramaLimits):null

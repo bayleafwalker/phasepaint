@@ -63,6 +63,27 @@ async function peakReader(page,cdp){
   return ()=>Number(readFileSync('/proc/'+pid+'/status','utf8').match(/^VmHWM:\s+(\d+) kB/m)[1])
 }
 
+// Instrument only the temporary served copies. Require unique anchors
+// so a change of SDK layout cannot silently invalidate stage timings.
+const stages=process.env.PP_STAGES==='1'
+if(stages)assert.ok(compare,'Set PP_WORKER=1 to profile both upgrade paths')
+const marks={
+  'host.mjs':[['if(patch.fullPin&&await digest(wire)','verify']],
+  'core.mjs':[['let {media,panorama,first,reopen}=','media'],['const index=layers?inspect(first)','inspect'],
+    ['const info=Object.freeze({...details','ready']],
+  'program.mjs':[['const {instance}=await WebAssembly.instantiate','wasm'],
+    ['if(!e.program_index(','blood'],['const data=new Uint32Array(e.memory.buffer,base,words)','indexed']],
+  'element.mjs':[['candidate.draw(request)','draw'],['renderer.close();scene.close()','drawn']]
+}
+function instrument(name,bytes){
+  let source=bytes.toString()
+  for(const [anchor,stage] of marks[name]){
+    assert.equal(source.split(anchor).length,2,anchor)
+    source=source.replace(anchor,"performance.mark('pp-"+stage+"');"+anchor)
+  }
+  return Buffer.from(source)
+}
+
 async function pair(dir,mode){
   const assets=new Map()
   for(const name of readdirSync(dir,{recursive:true})){
@@ -70,6 +91,7 @@ async function pair(dir,mode){
       '.pp':'application/octet-stream','.lfr':'application/octet-stream'}[extname(name)]
     if(!type)continue
     let body=readFileSync(join(dir,name))
+    if(stages&&marks[name])body=instrument(name,body)
     if(name==='index.html'){
       let html=body.toString().replace('<phase-paint ','<phase-paint stats ')
       if(mode==='worker')html=html.replace(' stats ',' stats detail-worker ')
@@ -163,7 +185,9 @@ async function pair(dir,mode){
         const record=Array.from(el.saveView())
         const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
         const hash=await crypto.subtle.digest('SHA-256',rgba)
-        return {...window.stats,record,hash:Array.from(new Uint8Array(hash))}
+        const marks=Object.fromEntries(performance.getEntriesByType('mark')
+          .filter(m=>m.startTime>=window.stats.start).map(m=>[m.name,m.startTime]))
+        return {...window.stats,marks,record,hash:Array.from(new Uint8Array(hash))}
       })
       const view=path('view.pr')
       writeFileSync(view,Uint8Array.from(result.record))
@@ -180,7 +204,16 @@ async function pair(dir,mode){
         assert.equal(names.includes('/base.pp'),mode!=='direct')
       }else assert.deepEqual(names,[])
       const total=entries=>entries.reduce((n,r)=>n+r.size,0)
-      rows.push({mode,warm,openingBytes:total(log.slice(0,split)),moreBytes:total(log.slice(split)),
+      const timings={}
+      if(stages){
+        const list=['verify','media','wasm','blood','indexed','inspect','ready','draw','drawn']
+        for(let i=1;i<list.length;i++){
+          const elapsed=result.marks['pp-'+list[i]]-result.marks['pp-'+list[i-1]]
+          assert.ok(elapsed>=0,'Missing or unordered marker '+list[i])
+          timings[list[i-1]+'Ms']=elapsed
+        }
+      }
+      rows.push({mode,warm,...timings,openingBytes:total(log.slice(0,split)),moreBytes:total(log.slice(split)),
         firstMs:result.ready[0],motionMs:result.motion,
         upgradeMs:result.start?result.ready[1]-result.start:0,maxGapMs:result.gap,maxSubmitGapMs:result.submitGap??0,openingKiB:opening,peakKiB:final,
         growthKiB:final-opening})

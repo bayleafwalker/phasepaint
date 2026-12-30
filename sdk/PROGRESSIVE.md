@@ -134,5 +134,31 @@ can affect the gap measurements.
 
 Each route verifies the final pixel buffer against a fresh native process.
 The worker tests also interrupt a pending upgrade, force a missing module
-and block worker construction. The larger question for the next measurement
-is how much of the remaining gap belongs to indexing versus the first draw.
+and block worker construction.
+
+### Upgrade stages
+
+```sh
+PP_STAGES=1 PP_STRESS=1 PP_WORKER=1 PP_REPEATS=5 PP_MBPS=500 node sdk/bench-progressive.mjs
+```
+
+The benchmark marks temporary served copies. Each duration runs from the
+named mark to the next. Missing or reordered marks fail the run. Instrumentation
+changes script sizes, so use ordinary runs for payload accounting.
+
+For the 4,430,003-byte synthetic detail package, the cold median media
+opening stage included the private snapshot, file and section checks,
+discovery and retrieval of the cached Wasm module. It took 12.1 ms on the
+main path and 14.4 ms after worker reconstruction over three runs. With
+the reader reusing the checked DATA CRC for PR01 identity, five runs gave
+6.8 and 8.1 ms respectively. The worker path also spent 3.8 ms on the
+separate target digest, 2.0 ms instantiating and copying, 0.7 ms in Blood
+indexing, 2.6 ms inspecting poses and 0.9 ms on the initial detail draw.
+The longest submission gap on that path had a median of 18.1 ms.
+These local Chromium timings include scheduling variance. They measure
+submission and give no evidence of physical presentation timing.
+
+The PP01 reader still validates both sections. For DATA of at least
+4,096 bytes it combines the checksum of the directory and metadata with
+the verified DATA checksum using cached zero-byte shifts. Raw files and
+smaller packages retain the direct checksum. The wire format is unchanged.

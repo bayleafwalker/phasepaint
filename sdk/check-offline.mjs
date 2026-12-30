@@ -1,9 +1,10 @@
+import {execFileSync} from 'node:child_process'
 import {chromium} from 'playwright'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {pathToFileURL} from 'node:url'
-import {execFileSync} from 'node:child_process'
+import {fixtures,portableCheck} from './portable-check.mjs'
 import assert from 'node:assert/strict'
 import {verifyProbe} from './verify-probe.mjs'
 import {offline} from './offline.mjs'
@@ -13,14 +14,7 @@ const path=name=>join(root,name)
 let browser
 try{
   writeFileSync(path('reader.html'),await offline())
-  execFileSync('python3',['-B','-c',`
-import gzip,sys
-from pathlib import Path
-sys.path.insert(0,'blood-native/transport')
-from lfd import transform
-Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living/lifeblood/programs/north-mole.qfp.gz').read_bytes())))
-`,path('sample.lfd')])
-  execFileSync(process.execPath,['sdk/native/check-package.mjs',root])
+  fixtures(root)
   browser=await chromium.launch({executablePath:process.env.CHROME})
   const page=await browser.newPage({offline:true,hasTouch:true,viewport:{width:390,height:844},reducedMotion:'reduce'})
   const errors=[]
@@ -41,6 +35,16 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
     const download=page.waitForEvent('download')
     await page.click('#save')
     return readFileSync(await (await download).path())
+  }
+  await assert.rejects(portableCheck(root,'true'),/Native frame length/)
+  const kit=await portableCheck(root)
+  for(const fail of [true,false]){
+    const html=fail?kit.replace('if(!same(actual,','actual[0]^=1; if(!same(actual,'):kit
+    writeFileSync(path('kit.html'),html)
+    await page.goto(pathToFileURL(path('kit.html')).href)
+    await page.waitForSelector('#qualification[data-result]',{timeout:30000})
+    assert.match(await page.textContent('#qualification'),fail?/Failed .*Pixels differ/:/Passed .*20 saved/)
+    assert.deepEqual(errors,[])
   }
   await page.goto(pathToFileURL(path('reader.html')).href)
   assert.deepEqual(errors,[])

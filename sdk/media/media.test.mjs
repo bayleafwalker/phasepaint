@@ -193,3 +193,19 @@ test('bulk and small CRC paths agree with zlib across offsets and tails',()=>{
     }
   }
 })
+
+test('PP01 request identity matches the complete wire across DATA lengths and alignments',async()=>{
+  const {prepareMedia}=await import('./index.mjs')
+  for(const n of [4092,4096,4100,8192,65532,65536,65540,1048588,4430000]){
+    const data=new Uint8Array(n)
+    data.set(gunzipSync(mole).subarray(0,32))
+    for(let i=32;i<n;i++)data[i]=i*79+(i>>>7)
+    for(const title of ['M','Mole','Ääni']){
+      const wire=await packMedia(data,{...names,title})
+      const identity={}
+      await prepareMedia(wire,{},undefined,identity)
+      assert.deepEqual(identity,{id:crc32(wire),size:wire.length})
+      await assert.rejects(prepareMedia(mut(wire,wire.length-1),{},undefined,{}),/checksum/)
+    }
+  }
+})

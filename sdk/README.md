@@ -222,6 +222,28 @@ It opens a bundled local file in disconnected Chromium, rejects altered
 colour and alpha samples, forces a context loss and switches between
 CPU and GPU paintings.
 
+### Portable playback check
+
+From the repository root with the native reader built, run
+
+```sh
+node sdk/portable-check.mjs sdk/native/out/check.html
+```
+
+Open the resulting file directly in a browser. It includes the ordinary
+offline reader, five PP01 editions and the output of 20 fresh native
+processes. No checkout, server or report upload is needed on the receiving
+device. The check starts with the maximum sample, seeks backwards, exercises
+held clocks and compares the saved request bytes, active events and every
+canvas byte at 137 × 55. The reader stays available after the check.
+
+Headless Chromium and Firefox 162.0.2 passed all 20 views across QFP1,
+QFP2, PN01, LFD1 and LFB1 on Linux. The Chromium suite also flips one
+readback byte and requires the page to report failure. This tests the
+portable CPU profiles on two browser engines. Both use the same Blood
+implementation. Physical display timing, independent decoder agreement
+and GPU extensions need separate checks.
+
 ### Offline CPU checks
 
 Run `node sdk/check-offline.mjs` with Playwright, Chromium and a built
