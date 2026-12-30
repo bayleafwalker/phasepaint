@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {timedProbe,timedSummary,checkpoints,wakeDelay} from './probe.mjs'
 
 const max=(1n<<64n)-1n
-async function simulate({sample=0n,hz=10,change=null,cost=0}={}){
+async function simulate({sample=0n,hz=10,change=null,cost=0,seconds}={}){
   const scene={info:{hz,format:'PN01'},save:()=>[1]}
   const q={sample,outputWidth:1,outputHeight:1}
   const waits=[]
@@ -20,7 +20,7 @@ async function simulate({sample=0n,hz=10,change=null,cost=0}={}){
   const report=await timedProbe(scene,renderer,q,canvas,ms=>{
     waits.push(ms)
     now+=ms||10
-  },()=>now)
+  },()=>now,seconds)
   return {report,waits,reads,...timedSummary(report)}
 }
 test('static playback sleeps through the measurement with a single witness',async()=>{
@@ -56,4 +56,17 @@ test('a long sleep never truncates the last fractional millisecond',()=>{
   assert.equal(wakeDelay(1000/12),84)
   assert.equal(wakeDelay(3),0)
   assert.equal(wakeDelay(1e15),2147483646)
+})
+test('long measurements bound witness replays and separate timers from frame callbacks',async()=>{
+  for(const seconds of [120,300]){
+    const busy=await simulate({seconds,hz:100,change:1n})
+    assert.equal(busy.reads,31)
+    assert.equal(busy.draws,seconds*100)
+    assert.deepEqual(busy.wakes,{frames:busy.draws,timers:0})
+    const idle=await simulate({seconds})
+    assert.equal(idle.report.elapsedMs,seconds*1000)
+    assert.deepEqual(idle.wakes,{frames:0,timers:1})
+    assert.equal(idle.reads,1)
+  }
+  await assert.rejects(simulate({seconds:301}),/Unsupported measurement/)
 })

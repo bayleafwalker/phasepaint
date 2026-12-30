@@ -54,7 +54,7 @@ export function summary({rows}){
 // outlast the entire measurement, so the caller caps the final timer.
 export function wakeDelay(ms){return ms>25?Math.min(Math.ceil(ms),2147483646):0}
 
-export function timedSummary({rows,hz,samples}){
+export function timedSummary({rows,hz,samples,wakes}){
   let late=0,overdue=0,scheduled=0
   for(const row of rows){
     overdue+=row.offset-scheduled
@@ -63,23 +63,29 @@ export function timedSummary({rows,hz,samples}){
   }
   overdue+=Math.max(0,samples-scheduled)
   const sorted=rows.map(r=>r.submitMs).sort((a,b)=>a-b)
-  return {samples,draws:rows.length,late,overdue,held:samples-rows.length-overdue,
+  return {samples,wakes,draws:rows.length,late,overdue,held:samples-rows.length-overdue,
     p95Ms:sorted[Math.ceil(rows.length*.95)-1]}
 }
 
-export function checkpoints(rows){
+export function checkpoints(rows,seconds=30){
+  const bucket=1000*(seconds/30)
   return rows.filter((row,i)=>!i||i===rows.length-1||
-    Math.floor(row.atMs/1000)!==Math.floor(rows[i-1].atMs/1000))
+    Math.floor(row.atMs/bucket)!==Math.floor(rows[i-1].atMs/bucket))
 }
 
-export async function timedProbe(scene,renderer,q,canvas,wait,clock){
+export function sampleWindow(seconds,hz,start){
+  if(![30,120,300].includes(seconds))throw RangeError('Unsupported measurement duration')
+  return Math.min(seconds*hz,Number(last-start+1n))
+}
+
+export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
   const {hz,format}=scene.info
-  const samples=Math.min(30*hz,Number(last-q.sample+1n))
+  const samples=sampleWindow(seconds,hz,q.sample)
   const duration=samples*1000/hz
   const rows=[]
   await wait(0)
   const start=clock()
-  let atMs=0,due=0
+  let atMs=0,due=0,frames=0,timers=0
   while(atMs<duration){
     const offset=Math.floor(atMs*hz/1000)
     if(offset>=samples)break
@@ -93,17 +99,20 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock){
       rows.push({offset,atMs,submitMs,next:due===samples?null:due})
     }
     const remaining=due*1000/hz-(clock()-start)
-    await wait(wakeDelay(remaining))
+    const delay=wakeDelay(remaining)
+    if(delay)timers++
+    else frames++
+    await wait(delay)
     atMs=clock()-start
   }
   const elapsedMs=clock()-start
   // Repaint witnesses separately so readback does not affect timed draws.
-  for(const row of checkpoints(rows)){
+  for(const row of checkpoints(rows,seconds)){
     await wait(0)
     const request={...q,sample:q.sample+BigInt(row.offset)}
     renderer.draw(request)
     row.rgbaCRC32=crc(canvas.getContext('2d').getImageData(0,0,q.outputWidth,q.outputHeight).data)
     row.events=renderer.events(request)
   }
-  return {version:2,format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
+  return {version:3,seconds,wakes:{frames,timers},format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
 }

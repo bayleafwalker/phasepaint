@@ -5,12 +5,13 @@ import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {openEdition} from './request.mjs'
 import {crc} from './media/index.mjs'
-import {lengthAt,summary,checkpoints,timedSummary} from './probe.mjs'
+import {lengthAt,summary,sampleWindow,checkpoints,timedSummary} from './probe.mjs'
 
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const ms=value=>Number.isFinite(value)&&value>=0
 export async function verifyProbe(file,report,reader='sdk/native/out/mole'){
-  const timed=report.version===2
+  const timed=report.version===2||report.version===3
+  const seconds=report.version===3?report.seconds:30
   if(!timed)assert.equal(report.version,1)
   assert.ok(Array.isArray(report.request)&&report.request.length<=3632&&
     report.request.every(v=>Number.isInteger(v)&&v>=0&&v<=255),'Invalid request bytes')
@@ -25,14 +26,19 @@ export async function verifyProbe(file,report,reader='sdk/native/out/mole'){
     assert.equal(report.hz,scene.info.hz)
     const {rows,hz,samples}=report
     if(timed){
-      assert.equal(samples,Math.min(30*hz,Number((1n<<64n)-q.sample)))
+      assert.equal(samples,sampleWindow(seconds,hz,q.sample))
+      if(report.version===3){
+        const {frames,timers}=report.wakes??{}
+        assert.ok([frames,timers,frames+timers].every(n=>Number.isSafeInteger(n)&&n>=0)&&
+          frames+timers>=rows.length,'Invalid wake counts')
+      }
       assert.ok(ms(report.elapsedMs)&&report.elapsedMs>=samples*1000/hz,'Short measurement')
       assert.ok(Array.isArray(rows)&&rows.length>0&&rows.length<=samples,'Invalid measurement length')
     }else assert.ok(Array.isArray(rows)&&rows.length===lengthAt(q.sample),'Incomplete playback report')
     renderer=await scene.createRenderer()
     const record=join(dir,'view.pr')
     let deadline
-    const witnesses=timed?new Set(checkpoints(rows)):null
+    const witnesses=timed?new Set(checkpoints(rows,seconds)):null
     let earliest=0,due=0
     for(const [i,row] of rows.entries()){
       if(timed){

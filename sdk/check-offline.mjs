@@ -156,7 +156,7 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
   }
   const check=async(button='#probe')=>{
     await page.click(button)
-    await page.waitForSelector('#download:visible',{timeout:60000})
+    await page.waitForSelector('#download:visible',{timeout:330000})
     const download=page.waitForEvent('download')
     await page.click('#download')
     return JSON.parse(readFileSync(await (await download).path()))
@@ -208,9 +208,14 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
       const fault=structuredClone(report)
       fault.rows[1].events=[]
       await assert.rejects(verifyProbe(path('lfb.pp'),fault),/Events at 288/)
+      const seconds=Number(process.env.PP_SECONDS??30)
+      await page.selectOption('#seconds',String(seconds))
       const timed=await check('#timed')
+      assert.equal(timed.seconds,seconds)
+      await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,wakes:{frames:0,timers:0}}),/Invalid wake/)
+      await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,seconds:3600}),/Unsupported measurement/)
       const measured=await verifyProbe(path('lfb.pp'),timed)
-      assert.equal(measured.samples,30*timed.hz)
+      assert.equal(measured.samples,seconds*timed.hz)
       assert.ok(measured.nativeChecks>=2)
       assert.equal(measured.draws+measured.held+measured.overdue,measured.samples)
       assert.ok((await pixels()).equals(before))

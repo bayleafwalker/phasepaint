@@ -136,12 +136,16 @@ cameras and samples above.
 
 ### Measuring real-time playback offline
 
-Choose **Measure 30 seconds** to run the applied view at the authored
-rate. The reader pauses normal playback, measures the scene, checks
+Choose 30, 120 or 300 seconds and press **Measure playback** to run
+the applied view at the authored rate. The reader pauses normal playback, measures the scene, checks
 selected frames in a second pass and restores the original view. The
 test stops early at the unsigned 64-bit sample limit. Cancel or hide the
-page to interrupt even a long sleep. Save the version 2 JSON report and
-run the same `verify-probe.mjs` command as above.
+page to interrupt even a long sleep. Save the version 3 JSON report and
+run the same `verify-probe.mjs` command as above. The verifier still
+reads version 2 reports from 30-second runs. The new counters record
+timer and animation callbacks during the measurement, including the
+final wake and excluding startup and verification. These count browser
+callbacks. OS wakeups and display presentation need separate instruments.
 
 The reader uses elapsed time to choose a sample and follows the same
 timer and animation callback policy as normal playback. It omits normal
@@ -160,8 +164,9 @@ ways the host spends the sample slots.
 
 The verifier checks offsets against elapsed times, timing order and every
 reported deadline against the SDK. It compares pixels and events at the
-first submission of each active second and the last submission, up to 31
-samples, in fresh native processes. The checksums come from a separate
+first submission in each occupied interval and the last submission,
+up to 31 samples, in fresh native processes. The interval is one second
+for the short run, four seconds for two minutes and ten for five minutes. The checksums come from a separate
 repaint. They cannot establish what was scanned out during the timed run
 or whether a host omitted records. Use the consecutive check to exercise
 every sample of a short sequence.
@@ -174,8 +179,12 @@ slots. Both submitted 361 draws, with zero late submissions and a
 0.2 ms p95. All 31 witnesses per run matched native playback. An early
 timer can push the remaining fraction of a millisecond onto an animation
 callback. The shared scheduler now rounds up for waits over 25 ms.
-These short local runs do not establish device power or presentation
-timing.
+A two-minute run with `PP_SECONDS=120 node sdk/check-offline.mjs`
+covered 17,280 slots in the same view. Chromium submitted 1,441 draws
+with zero late submissions, held 15,838 slots and passed one scheduled
+slot. The timed loop used 1,440 timer callbacks and one animation
+callback. Submission p95 was 0.2 ms. All 31 native checks matched.
+These local runs do not establish device power or presentation timing.
 
 ## Application interface
 
