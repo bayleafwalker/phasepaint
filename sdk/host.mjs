@@ -33,9 +33,20 @@ export async function load(url,{signal,limits,workers=0,onFallback}={}){
     async createRenderer({canvas}={}){
       if(closed||signal?.aborted)throw Error('Scene closed')
       if(!canvas)return scene.createRenderer()
+      if(workers==='auto'&&globalThis.navigator?.hardwareConcurrency===1)return scene.createRenderer({canvas})
       try{
-        const {openParallelPanorama}=await import('./panorama/parallel.mjs')
-        const view=await openParallelPanorama(data,{workers,canvas,limits})
+        const {openParallelPanorama,adaptiveView}=await import('./panorama/parallel.mjs')
+        const auto=workers==='auto'
+        const half=Math.floor((limits?.maxSpanCacheBytes??1048576)/2)
+        const view=await openParallelPanorama(data,auto?
+          {workers:2,canvas,limits:{...limits,maxSpanCacheBytes:half}}:{workers,canvas,limits})
+        if(auto){
+          try{
+            const direct=await scene.createRenderer({canvas,spanCacheBytes:half})
+            if(closed||signal?.aborted){direct.close();throw Error('Scene closed')}
+            return adaptiveView(direct,view,undefined,canvas.width*canvas.height>=2560*1080)
+          }catch(error){view.close();throw error}
+        }
         if(closed||signal?.aborted){view.close();throw Error('Scene closed')}
         return view
       }catch(error){

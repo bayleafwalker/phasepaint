@@ -111,3 +111,51 @@ export async function openParallelPanorama(input,{workers=2,canvas,limits={},par
     }
   })
 }
+
+// Compare successive real submissions, never render a sample twice for timing.
+// Prefer the cheaper direct path whenever it has ample headroom.
+export function adaptiveView(direct,pool,now=()=>performance.now(),wide=false){
+  const budget=1000/pool.info.hz
+  const times=[]
+  let warmup=7
+  let mode=wide?2:0,last=0,trial=false,baseline,reference=wide?budget*.5:undefined,age=0,busy=false,closed=false
+  function observe(ms){
+    if(mode&&warmup){warmup--;return}
+    times.push(ms)
+    if(times.length<7)return
+    const median=times.sort((a,b)=>a-b)[3]
+    times.length=0
+    if(trial){
+      const serial=mode?baseline:median,parallel=mode?median:baseline
+      mode=serial>budget*.52&&parallel<serial*.88?2:0
+      reference=mode?parallel:serial
+      age=0
+      trial=false
+    }else if(!mode&&median<=budget*.52){
+      age=0
+      reference=undefined
+    }else if(!reference||++age>=14||median>reference*1.35||(mode&&median<reference*.65)){
+      trial=true
+      baseline=median
+      mode=mode?0:2
+    }
+  }
+  return Object.freeze({
+    info:pool.info,
+    get workers(){return last},
+    nextChange:r=>direct.nextChange(r),
+    async draw(request,target){
+      if(closed||busy)throw Error(closed?'Renderer closed':'Frame already in flight')
+      busy=true
+      try{
+        const start=now()
+        if(mode)await pool.draw(request,target)
+        else direct.draw(request,target)
+        last=mode
+        observe(now()-start)
+        return target
+      }finally{busy=false}
+    },
+    close(){if(!closed){closed=true;pool.close();direct.close()}}
+  })
+}

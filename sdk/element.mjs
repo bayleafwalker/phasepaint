@@ -43,8 +43,9 @@ export class PhasePaint extends HTMLElement {
       this.dispatchEvent(new CustomEvent('error',{detail:error}))
     }
     try{
-      const workers=Number(this.getAttribute('workers'))
-      if(!Number.isInteger(workers)||workers<0||workers>4)throw RangeError('Expected 0–4 workers')
+      const setting=this.getAttribute('workers')
+      const workers=setting==='auto'?setting:Number(setting)
+      if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
       scene=await load(src,{signal,workers,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
@@ -87,6 +88,7 @@ export class PhasePaint extends HTMLElement {
             if(measure){
               const submitMs=performance.now()-start
               this.dispatchEvent(new CustomEvent('framesubmit',{detail:{
+                ...(workers==='auto'?{workers:renderer.workers??0}:{}),
                 sample,hz,selectedMs:selected,submitMs,width:canvas.width,height:canvas.height
               }}))
               if(signal.aborted)return

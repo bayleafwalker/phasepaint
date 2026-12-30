@@ -19,6 +19,7 @@ try{
     return new Map(processInfo.map(p=>[p.id,p]))
   }
   const page=await browser.newPage({viewport:{width:3440,height:1550},reducedMotion:'no-preference'})
+  const concurrency=await page.evaluate(()=>navigator.hardwareConcurrency)
   const origin='https://cadence.test/'
   const errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
@@ -30,7 +31,7 @@ try{
     return route.fulfill({path:join(root,url.pathname)})
   })
   await page.goto(origin)
-  for(const workers of [0,2,4,4,2,0]){
+  for(const workers of [0,2,4,'auto','auto',4,2,0]){
     await page.evaluate(async workers=>{
       await import('./element.mjs')
       const el=document.createElement('phase-paint')
@@ -88,7 +89,7 @@ try{
     const submitted=rows.length,onTime=submitted-late
     const sorted=rows.map(r=>r.submitMs).sort((a,b)=>a-b)
     const round=n=>Math.round(n*100)/100
-    console.log(JSON.stringify({cpus,workers,slots,submitted,skipped:slots-submitted,late,onTime,
+    console.log(JSON.stringify({cpus,concurrency,workers,parallelFrames:workers==='auto'?rows.filter(r=>r.workers===2).length:undefined,slots,submitted,skipped:slots-submitted,late,onTime,
       p95:round(sorted[Math.ceil(sorted.length*.95)-1]),elapsedMs:round(elapsedMs),
       cpuMs:round(cpuMs),rendererMs:round(rendererMs),cpuPerSubmit:round(cpuMs/submitted),entered,exited}))
     assert.deepEqual(errors,[])

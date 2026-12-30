@@ -372,7 +372,7 @@ CPUs. Each launches a fresh browser. The browser and its children inherit
 the process affinity. Restricting them to one logical CPU forces threads
 to share it. It does not simulate a phone. After eight warmup submissions
 per configuration, the harness observes at least 48 sample intervals.
-It runs 0, 2, 4, 4, 2 and 0 workers in that order. Here 0 means direct.
+It now runs 0, 2, 4, auto, auto, 4, 2 and 0 in that order. The original measurements below predate auto. Here 0 means direct.
 
 The Hestvik overview requests a change every sample. Submission is late
 when its elapsed completion time reaches the next 24 Hz sample boundary.
@@ -413,3 +413,51 @@ All 21 late calls came in one of the two direct windows. Both worker
 counts again met 98 of 98 deadlines. The two-worker run consumed 33.88
 CPU ms per submission and four consumed 36.73. A short run with no
 misses gives limited evidence about sustained playback.
+
+### Adaptive browser playback
+
+Use `workers="auto"` on the element or pass `{workers:'auto'}` to
+`load` with a canvas-backed PN01 renderer. Await each draw before
+submitting another. Pass an output buffer to retain the pixels. With
+`stats`, the element reports the actual count in `framesubmit.detail.workers`.
+Fixed counts and the synchronous default are unchanged.
+
+When the browser reports one logical CPU, auto uses direct rendering
+throughout. Otherwise it opens two workers alongside the direct view.
+The views split the span cache allowance equally. Each keeps its own
+output storage, so switching can retain two frames of RGBA plus the
+canvas and parsed scene copies. Use direct mode on memory-constrained
+hosts. At 2560 × 1080 pixels or more the pool draws first. Smaller views
+start direct. These thresholds are tunable host policy.
+
+The selector times groups of seven real draws and ignores the first
+seven worker timings for startup. When direct draws take at most 52%
+of a sample interval it stays direct. Otherwise it compares medians
+and prefers workers if they save over 12%. After a comparison it checks
+again after 98 draws or sooner on large timing shifts. A comparison
+uses successive requests with potentially different content, so rapid
+camera changes can confound it. No sample is replayed for calibration.
+The controller sees submission duration only. It cannot infer energy
+or display timing.
+
+One paired Chromium run at 3440 × 1440 and 24 Hz, across 98 slots
+per mode, gave the following on-time submissions.
+
+| Logical CPUs | Direct | Two workers | Four workers | Auto | Auto CPU ms per submission |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 96 | 31 | 46 | 91 | 28.67 |
+| 4 | 54 | 98 | 98 | 98 | 36.53 |
+
+Auto stayed direct on one CPU and used two workers on four. Fixed two
+workers cost 34.90 CPU ms per submission on four CPUs. The short windows
+include run-to-run variance even on the same path. An earlier selector
+that always started direct and immediately compared cold workers met
+84 of 98 slots on four CPUs. The current startup choice avoids that
+comparison on this workload. These windows exclude the initial eight
+draws and end before the periodic recheck.
+
+`node sdk/check-parallel.mjs` separately drives two switches with
+synthetic timing and real browser workers. It compares all RGBA bytes
+and wake deadlines against direct playback over 42 moving camera
+requests including a held clock and the maximum sample. Sustained
+changes in device contention still need measurement.

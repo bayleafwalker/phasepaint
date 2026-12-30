@@ -380,10 +380,11 @@ export function openPanorama(bytes,limits={}){
   const maxPixels=bounded(limits.maxPixels,3440*1440)
   const cacheBytes=limits.maxSpanCacheBytes??1048576
   check(int(cacheBytes,0,Number.MAX_SAFE_INTEGER),'Invalid span cache limit')
-  const capacity=Math.min(65536,Math.floor((cacheBytes-8*cost.shapes)/12))
   let closed=false
   return Object.freeze({info,close(){closed=true},
-    async createRenderer({canvas}={}){
+    async createRenderer({canvas,spanCacheBytes=cacheBytes}={}){
+      check(int(spanCacheBytes,0,cacheBytes),'Invalid renderer span cache limit')
+      const capacity=Math.min(65536,Math.floor((spanCacheBytes-8*cost.shapes)/12))
       check(!closed,'Scene closed')
       const ctx=canvas?.getContext('2d',{alpha:false})
       check(!canvas||ctx,'Expected 2D canvas')
