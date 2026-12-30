@@ -55,16 +55,24 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 import {probe,summary,timedProbe,timedSummary,wakeDelay} from 'pp/probe'
 import {openEdition} from 'pp/request'
 const $=id=>document.getElementById(id)
-const canvas=document.querySelector('canvas'), max=(1n<<64n)-1n
+let canvas=document.querySelector('canvas')
+const max=(1n<<64n)-1n
 const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 const runtime={life:unpack('@@life@@'),indexed:unpack('@@indexed@@')}
+const cycle='@@cycle@@'
+if(cycle){
+  const assets={cycle:unpack(cycle),plate:new TextDecoder().decode(unpack('@@plate@@'))}
+  runtime.backend=async(media,target)=>(await import('pp/graphics')).openDevice(media,target,assets)
+}
+let lost=false
 let scene,renderer,q,deadline,draws,raf,timer,start,origin,running=false
 const fields=['x','y','width','height','outputWidth','outputHeight']
-function full(){return {x:0,y:0,width:scene.info.width,height:scene.info.height}}
-function overview(){
-  const {width,height}=scene.info
-  const scale=Math.min(1,1280/width,720/height)
-  return {viewport:full(),outputWidth:Math.max(1,Math.floor(width*scale)),outputHeight:Math.max(1,Math.floor(height*scale))}
+
+function overview(edition=scene){
+  const {width,height}=edition.info
+  const outputWidth=Math.min(width,1280,Math.max(1,Math.round(width*720/height)))
+  const outputHeight=Math.min(height,720,Math.max(1,Math.round(height*1280/width)))
+  return {viewport:{x:0,y:0,width,height},outputWidth,outputHeight}
 }
 function syncCamera(){
   for(const key of fields)$(key).value=q.viewport[key]??q[key]
@@ -112,7 +120,7 @@ $('camera').onsubmit=e=>{
     if(n>=d||d>0xffffffff)return report(Error('Each hold needs 0 ≤ numerator < denominator ≤ 4294967295.'))
     phases[input.dataset.clock]=[n,d]
   }
-  try{apply({sample:q.sample,viewport:{x,y,width,height},outputWidth,outputHeight,phases})}
+  try{apply({sample:q.sample,viewport:{x,y,width,height},outputWidth,outputHeight,...(scene.info.clocks.length?{phases}:{})})}
   catch{report(Error('Keep the camera inside the world and the output between 1 × 1 and 3440 × 1440.'))}
 }
 $('reset').onclick=()=>{syncCamera();$('error').textContent=''}
@@ -130,7 +138,7 @@ function focusAt(u,v,scale){
 }
 $('closer').onclick=()=>focusAt(.5,.5,.5)
 $('wider').onclick=()=>focusAt(.5,.5,2)
-canvas.onkeydown=e=>{
+function keydown(e){
   if(!scene||$('controls').disabled||e.ctrlKey||e.altKey||e.metaKey)return
   const {width,height}=q.viewport
   const dx=Math.max(1,Math.round(width/4))/width,dy=Math.max(1,Math.round(height/4))/height
@@ -141,12 +149,38 @@ canvas.onkeydown=e=>{
   ]).get(e.key)
   if(move){e.preventDefault();focusAt(...move)}
 }
-canvas.onclick=e=>{
+function clickCanvas(e){
   const box=canvas.getBoundingClientRect()
   const scale=Math.min(box.width/canvas.width,box.height/canvas.height)
   const u=.5+(e.clientX-box.left-box.width/2)/(canvas.width*scale)
   const v=.5+(e.clientY-box.top-box.height/2)/(canvas.height*scale)
   if(u>=0&&u<1&&v>=0&&v<1)focusAt(u,v,.5)
+}
+function install(target){
+  canvas.replaceWith(target)
+  canvas=target
+  lost=false
+  target.onclick=clickCanvas
+  target.onkeydown=keydown
+  target.addEventListener('webglcontextlost',event=>{
+    if(target!==canvas)return
+    event.preventDefault()
+    lost=true
+    cancelFrame?.()
+    report(Error('Graphics context lost. Waiting for recovery or another painting.'))
+    lock(false)
+  })
+  target.addEventListener('webglcontextrestored',async()=>{
+    if(target!==canvas)return
+    try{
+      const replacement=await scene.createRenderer({canvas:target})
+      if(target!==canvas){replacement.close();return}
+      renderer=replacement
+      lost=false
+      show(q)
+    }catch(error){report(error)}
+    finally{if(target===canvas)lock(false)}
+  })
 }
 function pause(){
   clearTimeout(timer)
@@ -158,10 +192,10 @@ function report(e){
   pause()
   $('error').textContent=e.message
 }
-function show(next){
+function show(next,drawn=false){
   const {outputWidth:w,outputHeight:h,sample}=next
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-  renderer.draw(next)
+  if(!drawn)renderer.draw(next)
   deadline=renderer.nextChange(next)
   q=next
   draws++
@@ -231,7 +265,7 @@ function download(bytes,name){
 let runReport,cancelFrame
 function lock(busy){
   $('painting').disabled=busy
-  $('seconds').disabled=$('timed').disabled=$('probe').disabled=$('view').disabled=$('controls').disabled=busy||!scene
+  $('seconds').disabled=$('timed').disabled=$('probe').disabled=$('view').disabled=$('controls').disabled=busy||lost||!scene
 }
 function frame(delay=0){
   return new Promise((resolve,reject)=>{
@@ -275,7 +309,7 @@ async function measure(timed){
   finally{
     lock(false)
     $('cancel').hidden=true
-    show(q)
+    if(!lost)show(q)
   }
 }
 async function load(input,file,saved){
@@ -288,15 +322,24 @@ async function load(input,file,saved){
     }else{
       if(file.size>36*1024*1024)throw Error('Oversized painting')
       const next=await openEdition(await file.arrayBuffer(),runtime)
-      let view
-      try{view=await next.createRenderer({canvas})}
-      catch(e){next.close();throw e}
+      // Context types cannot be switched on a live canvas. Draw once
+      // before replacing the old edition, so a failed load keeps it usable.
+      const target=canvas.cloneNode(false)
+      let view,initial
+      try{
+        initial=saved?next.restore(saved):{sample:0n,...overview(next)}
+        target.width=initial.outputWidth
+        target.height=initial.outputHeight
+        view=await next.createRenderer({canvas:target})
+        view.draw(initial)
+      }catch(e){view?.close();next.close();throw e}
+      install(target)
       renderer?.close()
       scene?.close()
       scene=next
       renderer=view
       draws=0
-      show(saved?scene.restore(saved):{sample:0n,...overview()})
+      show(initial,true)
     }
     syncCamera()
     $('download').hidden=true

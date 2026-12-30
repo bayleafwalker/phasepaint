@@ -5,11 +5,11 @@ import {posix} from 'node:path'
 
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const life='../experiments/living/lifeblood/'
-export async function offline(painting,view){
+export async function offline(painting,view,{spatial=false}={}){
   const wasm=read(life+'life.wasm'),indexed=read('../web/runtime.wasm')
   if(view&&!painting)throw Error('A saved view requires its painting')
   if(painting){
-    const scene=await openEdition(painting,{life:wasm,indexed})
+    const scene=await openEdition(painting,{life:wasm,indexed,backend:spatial?()=>{throw Error("Browser required")}:undefined})
     try{if(view)scene.restore(view)}
     finally{scene.close()}
   }
@@ -19,7 +19,13 @@ export async function offline(painting,view){
       .replace(/'(\.\.?\/[^']+?)\.mjs'/g,(_,path)=>"'pp/"+posix.join(posix.dirname(name),path)+"'")
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')
   }
+  if(spatial){
+    const {graphicsSource}=await import('./build.mjs')
+    imports['pp/graphics']='data:text/javascript;base64,'+Buffer.from(graphicsSource()).toString('base64')
+  }
   const embedded={
+    cycle:spatial?read('../blood.wasm').toString('base64'):'',
+    plate:spatial?read('../experiments/giga/plate.frag').toString('base64'):'',
     modules:JSON.stringify({imports}),life:wasm.toString('base64'),
     indexed:indexed.toString('base64'),
     painting:painting?Buffer.from(painting).toString('base64'):'',
@@ -30,7 +36,8 @@ export async function offline(painting,view){
   return read('offline.html').toString().replace(/@@(\w+)@@/g,(_,key)=>embedded[key])
 }
 if(import.meta.main){
-  const [out,painting,view]=process.argv.slice(2)
-  if(!out||process.argv.length>5)throw Error('Usage: node sdk/offline.mjs reader.html [painting.pp [view.pr]]')
-  writeFileSync(out,await offline(painting&&readFileSync(painting),view&&readFileSync(view)))
+  const spatial=process.argv[2]==='--spatial'
+  const [out,painting,view,...extra]=process.argv.slice(spatial?3:2)
+  if(!out||extra.length)throw Error('Usage: node sdk/offline.mjs [--spatial] reader.html [painting.pp [view.pr]]')
+  writeFileSync(out,await offline(painting&&readFileSync(painting),view&&readFileSync(view),{spatial}))
 }

@@ -44,8 +44,8 @@ enable saving. Both forms use the portable reader for LFB1, LFD1,
 QFP1, QFP2 and PN01. Indexed playback uses Blood software projection.
 Panoramas can use workers. The same attributes also work for the two
 trusted SP01 extensions with WebGL2. Use the [GLES3 reader](spatial/#replay-an-embedded-view)
-for native replay of those views. The standalone CPU reader and single-file
-offline page cover the five portable formats only.
+for native replay of those views. The standalone CPU reader covers the five portable formats. The
+[offline page](#offline-spatial-playback) can include both graphics extensions.
 
 After `viewready`, call `element.saveView()` to obtain a fresh Uint8Array
 of PR01 bytes. The call throws before a portable frame is available.
@@ -106,7 +106,7 @@ Playback starts paused. Hiding the page pauses it until you choose Play.
 The first overview fits inside 1280 × 720. A saved request overrides that
 size. The status shows submitted draws and the next possible change.
 The reader uses the SDK's CPU path for QFP1, QFP2, LFB1, LFD1 and PN01.
-Trusted shader extensions require their own host. Bundling adds base64
+Bundling adds base64
 overhead and keeps an encoded copy of the painting in the document. For
 large scenes, carry the reusable reader and the original media separately.
 
@@ -115,6 +115,42 @@ other people's data. A file received as HTML has the usual trust requirements
 of an application. The compiler validates an optional request against the
 included painting before writing. No server, site cache or external module
 is needed. The browser needs import maps, WebAssembly and gzip decompression.
+
+### Offline spatial playback
+
+Use `--spatial` to include the reviewed WebGL2 renderer, shader and
+Blood palette kernel in the HTML. The first command below builds the
+static editions. The second makes a reusable reader and the third puts
+The Night Mail in one file. Append a matching PR01 path to start at a
+specific camera and time.
+
+```sh
+node sdk/build.mjs /tmp/paint
+node sdk/offline.mjs --spatial spatial.html
+node sdk/offline.mjs --spatial train.html /tmp/paint/mail.pp
+```
+
+Open the file directly. No server or network is required. The SP01
+descriptor selects one of two built-in works. It cannot provide shader
+source. WebGL2 is needed only for these two works. If it is unavailable,
+opening one leaves the current CPU painting usable. A lost graphics
+context pauses playback. Recovery redraws the saved position.
+
+For SP01 reports, `node sdk/verify-probe.mjs mail.pp playback.json`
+uses `sdk/spatial/night-mail` from `sdk/spatial/build.sh`. At each
+checked instant it compares a grid of up to 32 × 18 pixel centres with
+a fresh native GLES draw. Each RGB channel may differ by one level and
+alpha must match exactly. Differences between those locations can go
+undetected. CPU reports continue to use full-frame checksums and exact
+native comparisons. All timing figures measure submission. The comparison
+reads pixels in a separate pass.
+
+Run `node sdk/check-offline-spatial.mjs` after building the GLES reader.
+It opens a bundled local file in disconnected Chromium, rejects altered
+colour and alpha samples, forces a context loss and switches between
+CPU and GPU paintings.
+
+### Offline CPU checks
 
 Run `node sdk/check-offline.mjs` with Playwright, Chromium and a built
 `sdk/native/out/mole`. The test opens file URLs with networking disabled,

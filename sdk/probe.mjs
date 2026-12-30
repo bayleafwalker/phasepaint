@@ -5,6 +5,30 @@ import {crc} from './media/index.mjs'
 const last=(1n<<64n)-1n
 export function lengthAt(sample){return Number(last-sample<59n?last-sample+1n:60n)}
 
+// A bounded top-down colour grid for graphics hosts whose rounding can
+// differ. The exact CPU report retains its full-frame checksum instead.
+export function witnessGrid(rgba,width,height,bottomUp=false){
+  const cols=Math.min(32,width),rows=Math.min(18,height),values=[]
+  for(let j=0;j<rows;j++){
+    const y=Math.floor((j+.5)*height/rows)
+    const start=(bottomUp?height-1-y:y)*width
+    for(let i=0;i<cols;i++){
+      const at=4*(start+Math.floor((i+.5)*width/cols))
+      values.push(rgba[at],rgba[at+1],rgba[at+2],rgba[at+3])
+    }
+  }
+  return values
+}
+
+function capture(format,canvas,{outputWidth:w,outputHeight:h}){
+  if(format!=='SP01')return {rgbaCRC32:crc(canvas.getContext('2d').getImageData(0,0,w,h).data)}
+  const gl=canvas.getContext('webgl2')
+  const rgba=new Uint8Array(4*w*h)
+  gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+  if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)throw Error('Graphics readback failed')
+  return {grid:witnessGrid(rgba,w,h,true)}
+}
+
 export async function probe(scene,renderer,q,canvas,frame,clock){
   const count=lengthAt(q.sample)
   const rows=[]
@@ -32,11 +56,10 @@ export async function probe(scene,renderer,q,canvas,frame,clock){
     if(row.draw){
       await frame()
       renderer.draw(at(i))
-      const context=canvas.getContext('2d')
-      checksum=crc(context.getImageData(0,0,q.outputWidth,q.outputHeight).data)
+      checksum=capture(scene.info.format,canvas,q)
       events=renderer.events(at(i))
     }
-    row.rgbaCRC32=checksum
+    Object.assign(row,checksum)
     row.events=events
   }
   return {version:1,format:scene.info.format,hz:scene.info.hz,
@@ -111,7 +134,7 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
     await wait(0)
     const request={...q,sample:q.sample+BigInt(row.offset)}
     renderer.draw(request)
-    row.rgbaCRC32=crc(canvas.getContext('2d').getImageData(0,0,q.outputWidth,q.outputHeight).data)
+    Object.assign(row,capture(format,canvas,q))
     row.events=renderer.events(request)
   }
   return {version:3,seconds,wakes:{frames,timers},format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}

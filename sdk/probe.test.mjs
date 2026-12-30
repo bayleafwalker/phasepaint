@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {timedProbe,timedSummary,checkpoints,wakeDelay} from './probe.mjs'
+import {witnessGrid,timedProbe,timedSummary,checkpoints,wakeDelay} from './probe.mjs'
 
 const max=(1n<<64n)-1n
 async function simulate({sample=0n,hz=10,change=null,cost=0,seconds}={}){
@@ -69,4 +69,16 @@ test('long measurements bound witness replays and separate timers from frame cal
     assert.equal(idle.reads,1)
   }
   await assert.rejects(simulate({seconds:301}),/Unsupported measurement/)
+})
+
+test('spatial witnesses use pixel centres and flip only GPU scanlines',()=>{
+  const width=67,height=39
+  const pixels=Uint8Array.from({length:width*height*4},(_,i)=>
+    [Math.floor(i/4)%width,Math.floor(i/4/width),0,255][i%4])
+  const grid=witnessGrid(pixels,width,height)
+  assert.equal(grid.length,32*18*4)
+  assert.deepEqual(grid.slice(0,4),[1,1,0,255])
+  assert.deepEqual(grid.slice(-4),[65,37,0,255])
+  assert.deepEqual(witnessGrid(pixels,width,height,true).slice(0,4),[1,37,0,255])
+  assert.deepEqual(witnessGrid(pixels,1,1),[0,0,0,255])
 })

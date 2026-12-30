@@ -6,6 +6,10 @@ import {basicMole} from './edition.mjs'
 import {packMedia,spatialMedia} from './media/index.mjs'
 
 const read=path=>readFileSync(new URL(path,import.meta.url))
+export function graphicsSource(){
+  return ['../wasm.js','../web/runtime.js','../web/night.js','../web/device.js']
+    .map(read).join('\n')+'\nexport {openDevice,scanout}\n'
+}
 export async function build(out){
   mkdirSync(join(out,'media'),{recursive:true})
   const put=(name,data)=>writeFileSync(join(out,name),data)
@@ -19,8 +23,7 @@ export async function build(out){
   for(const name of ['core.mjs','indexed.mjs','request.mjs','media/index.mjs','media/record.mjs','host.mjs','element.mjs','index.html'])
     put(name,read(name))
   for(const name of ['program.mjs','life.wasm'])put(name,read(life+name))
-  put('webgl.mjs',['../wasm.js','../web/runtime.js','../web/night.js','../web/device.js']
-    .map(read).join('\n')+'\nexport {openDevice,scanout}\n')
+  put('webgl.mjs',graphicsSource())
   for(const [name,src] of Object.entries({'cycle.wasm':'../blood.wasm','pack.wasm':'../web/runtime.wasm',
     'night.txt':'../experiments/giga/plate.frag','LICENSE':'../LICENSE','BLOOD-LICENSE.txt':'../BLOOD-LICENSE.txt'}))
     put(name,read(src))
