@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; style-src 'unsafe-inline'; form-action 'none'">
+<title>Phasepaint · When a mark shows</title>
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}body{max-width:60rem;margin:auto;padding:1rem;background:#111b20;color:#efeee5;font:1rem/1.5 system-ui}
+h1{font:2rem Georgia,serif}nav,form,label{display:flex;flex-wrap:wrap;gap:.65rem;align-items:center;margin:.45rem 0}
+input,select,button{color:inherit;background:#203440;border:1px solid #6f8990;padding:.4rem;border-radius:.3rem;font:inherit;max-width:100%}
+button{cursor:pointer}button:disabled{opacity:.5}#scan{background:#ffcf80;color:#111b20}
+output,p,label,figcaption{overflow-wrap:anywhere;min-width:0}output{color:#ffcf80;display:block;margin:1rem 0}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}figure{margin:0}
+canvas{width:100%;display:block;image-rendering:pixelated}
+.strip{display:flex;width:100%;height:1.6rem;gap:0;align-items:stretch}
+.strip span{min-width:0}.visible{background:#65d5bf}.covered{background:#58697a}.same{background:#e2af6c}
+small{color:#bdd1db}
+</style>
+<h1>When a mark shows</h1>
+<p>Follow a changed pixel through the revised painting. The outline follows its motion even behind another layer.</p>
+<output id="error" role="alert">Opening both editions…</output>
+<main hidden>
+<form>
+<label>Layer <select id="layer"></select></label>
+<label>Mark <input id="cell" type="number" min="1" value="1" style="width:6em"></label>
+<span id="count"></span>
+<label>First sample <input id="start" value="0" inputmode="numeric" size="21"></label>
+<label>Samples <input id="length" type="number" min="1" max="4096" value="720" style="width:6em"></label>
+<label hidden id="pin"><input type="checkbox" checked id="hold">Keep saved clock holds</label>
+<button id="scan">Inspect</button>
+</form>
+<output id="totals"></output>
+<div class="strip"></div>
+<small>Teal · visible &nbsp; Slate · covered &nbsp; Gold · same colour</small>
+<nav><button id="prior">Previous change</button><button id="next">Next change</button>
+<button id="visible">First visible</button></nav>
+<label>Seek <input type="range" id="seek" min="0" value="0" style="flex:1"></label>
+<output id="status" aria-live="polite"></output>
+<section><figure><figcaption>Before transfer</figcaption><canvas></canvas></figure>
+<figure><figcaption>After transfer</figcaption><canvas></canvas></figure></section>
+<p id="effect"></p>
+<nav><button id="beforePack">Save revision .pp</button><button id="before">Before .pr</button>
+<button id="after">After .pr</button></nav>
+<small>Open the before request with the revision saved here. Use corrected.pp for the after request.
+The requests preserve the crop and sample without the outline.</small>
+</main>
+<script type="module">
+import {crc,openMedia} from 'data:text/javascript;base64,MEDIA_MODULE'
+import {requestCodec} from 'data:text/javascript;base64,RECORD_MODULE'
+import {openProgram} from 'data:text/javascript;base64,PROGRAM_MODULE'
+import {scanCell,inspectCell} from 'data:text/javascript;base64,VISIBILITY_MODULE'
+const data=/*DATA*/
+const ui=id=>document.getElementById(id)
+const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+function save(name,bytes){
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([bytes]))
+  a.download=name
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+async function start(){
+  const wasm=decode(data.wasm)
+  const editions=await Promise.all(data.wires.map(async text=>{
+    const wire=decode(text)
+    const {bytes,width,height,clocks}=await openMedia(wire)
+    const codec=requestCodec({id:crc(wire),size:wire.length,width,height,clocks},crc)
+    return {wire,codec,clocks,program:await openProgram(wasm,bytes)}
+  }))
+  const [a,b]=editions.map(e=>e.program)
+  const saved=data.request?editions[1].codec.restore(decode(data.request)):null
+  const holds={}
+  editions[1].clocks.forEach((name,i)=>{
+    if(saved?.phases?.[name])holds[i]=saved.phases[name]
+  })
+  ui('pin').hidden=!Object.keys(holds).length
+  if(saved)ui('start').value=String(saved.sample)
+  const owner=i=>data.names[i]??'background'
+  for(const {layer} of data.marks)ui('layer').add(new Option(owner(layer)))
+  ui('beforePack').onclick=()=>save('revision.pp',editions[0].wire)
+  let first,mark,runs,pins
+  function show(sample){
+    const {x,y,status,back,front,combined,ratios}=inspectCell(a,b,mark,sample,pins)
+    ui('seek').value=Number(sample-first)
+    ui('status').textContent='Sample '+sample+' · '+(mark.point[2]?'added':'erased')+' at ('+x+', '+y+') · '+
+      (status==='covered'?'covered by '+owner(front):status==='same'?'same colour':'visible')
+    ui('effect').textContent='Front layer '+owner(back)+' → '+owner(front)+'. All edits together '+
+      (combined?'change':'preserve')+' the colour here.'
+    const viewport={x:Math.max(0,x-11),y:Math.max(0,y-11)}
+    viewport.width=Math.min(a.width,x+12)-viewport.x
+    viewport.height=Math.min(a.height,y+12)-viewport.y
+    const request={sample,viewport,phases:pins?saved.phases:{}}
+    document.querySelectorAll('canvas').forEach((canvas,i)=>{
+      const p=editions[i].program
+      const rgba=p.drawPhases(ratios)
+      const w=viewport.width,h=viewport.height
+      canvas.width=w*9
+      canvas.height=h*9
+      const ctx=canvas.getContext('2d')
+      const pixels=ctx.createImageData(w*9,h*9)
+      const dst=new Uint32Array(pixels.data.buffer),src=new Uint32Array(rgba.buffer,rgba.byteOffset,rgba.length/4)
+      for(let j=0;j<h*9;j++)for(let k=0;k<w*9;k++)
+        dst[j*w*9+k]=src[(viewport.y+Math.floor(j/9))*p.width+viewport.x+Math.floor(k/9)]
+      ctx.putImageData(pixels,0,0)
+      ctx.strokeStyle='#ffcb73'
+      ctx.strokeRect((x-viewport.x)*9+.5,(y-viewport.y)*9+.5,8,8)
+      const key=i?'after':'before'
+      ui(key).onclick=()=>save(key+'.pr',editions[i].codec.save(request))
+    })
+    const prior=runs.findLast(r=>r.start<sample),next=runs.find(r=>r.start>sample)
+    ui('prior').disabled=!prior
+    ui('next').disabled=!next
+    ui('prior').onclick=()=>show(prior.start)
+    ui('next').onclick=()=>show(next.start)
+  }
+  function inspect(){
+    try{
+      const group=data.marks[ui('layer').selectedIndex]
+      const point=group.points[Number(ui('cell').value)-1]
+      if(!point||!/^\d{1,20}$/.test(ui('start').value)||BigInt(ui('start').value)>=(1n<<64n))throw Error('Choose a valid mark and unsigned 64-bit sample.')
+      const at=BigInt(ui('start').value)
+      const selected={layer:group.layer,path:group.path,point}
+      const held=Object.keys(holds).length&&ui('hold').checked?holds:undefined
+      const result=scanCell(a,b,selected,at,Number(ui('length').value),held)
+      first=at;mark=selected;runs=result.runs;pins=held
+      const t=result.totals
+      ui('totals').textContent=t.visible+' visible · '+t.covered+' covered · '+t.same+' same colour · '+t.combined+' changed by all edits'
+      const strip=document.createDocumentFragment()
+      for(const r of runs){
+        const span=document.createElement('span')
+        span.className=r.status
+        span.style.flex=String(r.end-r.start+1n)
+        span.title=r.start+'–'+r.end+' · '+r.status
+        span.onclick=()=>show(r.start)
+        strip.append(span)
+      }
+      document.querySelector('.strip').replaceChildren(strip)
+      const visible=runs.find(r=>r.status==='visible')
+      ui('visible').disabled=!visible
+      ui('visible').onclick=()=>show(visible.start)
+      ui('seek').max=String(runs.at(-1).end-first)
+      show(first)
+      ui('error').textContent=''
+      for(const id of ['before','after','seek'])ui(id).disabled=false
+    }catch(error){
+      ui('error').textContent=error.message
+      for(const id of ['prior','next','visible','before','after','seek'])ui(id).disabled=true
+    }
+  }
+  ui('seek').oninput=()=>show(first+BigInt(ui('seek').value))
+  ui('layer').onchange=()=>{
+    const size=data.marks[ui('layer').selectedIndex].points.length
+    ui('cell').max=size
+    ui('cell').value=1
+    ui('count').textContent='of '+size
+    inspect()
+  }
+  ui('cell').onchange=ui('hold').onchange=inspect
+  document.querySelector('form').onsubmit=e=>{e.preventDefault();inspect()}
+  ui('layer').onchange()
+  document.querySelector('main').hidden=false
+}
+start().catch(e=>ui('error').textContent=e.message)
+</script>
+</html>

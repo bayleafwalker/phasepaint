@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {archive,replay} from './gestures.mjs'
 import {authoredLinks} from './revision.mjs'
-import {compareEditions} from './editions.mjs'
+import {compareEditions,compileEdition} from './editions.mjs'
 import {validate} from '../../experiments/living/validate.mjs'
 import {createHistory} from '../../experiments/living/edit.mjs'
 import {pack} from '../../experiments/living/bundle.mjs'
@@ -218,6 +218,41 @@ export async function follow(result,wires,record,subject){
   }finally{view?.close();later?.close();earlier.close()}
 }
 
+// Align both crops in world space before comparing. Empty padding cannot
+// count as a brush correction, including when a clipped mark was extended.
+export function changedCells(revision,corrected){
+  const marks=[]
+  for(const [layer,b] of corrected.scene.layers.entries()){
+    const a=revision.scene.layers[layer]
+    if(a.coverage===b.coverage&&a.rect.every((n,i)=>n===b.rect[i]))continue
+    const [x,y,w]=b.rect,[left,top,width,height]=a.rect
+    const before=bytes(a),after=bytes(b),points=[]
+    for(let i=0;i<after.length;i++){
+      const u=x+i%w,v=y+Math.floor(i/w)
+      const was=u<left||v<top||u>=left+width||v>=top+height?0:before[u-left+(v-top)*width]
+      if(was!==after[i])points.push([u,v,after[i]===255])
+    }
+    if(points.length)marks.push({layer,path:b.path??[[0,0]],points})
+  }
+  return marks
+}
+
+async function visibility(revision,corrected,wire,request){
+  const marks=changedCells(revision,corrected)
+  if(!marks.length)return
+  const local=file=>readFileSync(new URL(file,import.meta.url))
+  const baseline=await compileEdition(revision)
+  const data={marks,names:names(corrected.scene),wasm:life.toString('base64'),
+    wires:[baseline,wire].map(w=>Buffer.from(w).toString('base64')),
+    request:request&&Buffer.from(request).toString('base64')}
+  return local('visibility.html').toString()
+    .replace('MEDIA_MODULE',()=>local('../../sdk/media/index.mjs').toString('base64'))
+    .replace('RECORD_MODULE',()=>local('../../sdk/media/record.mjs').toString('base64'))
+    .replace('VISIBILITY_MODULE',()=>local('visibility.mjs').toString('base64'))
+    .replace('PROGRAM_MODULE',()=>local('../../experiments/living/lifeblood/program.mjs').toString('base64'))
+    .replace('/*DATA*/',()=>JSON.stringify(data).replaceAll('<','\\u003c'))
+}
+
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const [dir,journal,source,...args]=process.argv.slice(2)
   const other=args.at(-2)==='--revision-journal'?archive(args.splice(-2)[1]):undefined
@@ -246,6 +281,8 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
         report.frame=frame
       }
       save('corrected.html',await offline(wires[1],request))
+      const preview=await visibility(revision,corrected,wires[1],request)
+      if(preview)save('visibility.html',preview)
     }
     save('review.json',JSON.stringify(report,null,2))
     console.log(corrected?'Compiled corrected edition':report.conflicts.filter(c=>!c.choice).length+' unresolved cells')

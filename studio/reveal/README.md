@@ -254,6 +254,45 @@ includes the resulting camera origin, event names and RGBA SHA-256.
 The saved camera represents one instant. Further playback follows the
 revised clocks from there.
 
+### Inspect a transferred mark during playback
+
+A transfer that changes coverage also writes `visibility.html`. Open it
+offline to compare the revised scene immediately before and after the
+merge. Both sides use the same timing and pose paths. This isolates
+the correction from earlier changes to position, ink and lighting.
+
+Choose a layer and a changed pixel. The strip covers 720 samples by
+default, five seconds at 144 Hz. Choose up to 4,096 consecutive samples
+starting at any unsigned 64-bit sample. The interval ends at the final
+sample if reached first. A supplied painted view sets the starting
+sample and any held clocks. Clear **Keep saved clock holds** to inspect
+the ordinary schedule. The crop follows the selected cell, including
+when a later layer hides it.
+
+- **Visible** means reversing just this edit would change the final colour.
+- **Covered** means a higher layer owns the cell.
+- **Same colour** means the exposed correction matches the ink below.
+- **Changed by all edits** compares the actual before and after colours
+  at that point. Another edit crossing this point can change the total
+  even while the selected cell stays covered.
+
+Use **Next change** to move between changes of ownership, visibility or
+combined effect. **First visible** searches only the chosen interval.
+The two PR01 downloads preserve the selected instant, holds and local
+crop without its outline. Save the revision PP01 from this page for the
+before request. Pair the after request with `corrected.pp`. A PR01 records
+one crop and does not continue following a moving mark.
+
+The [visibility check](visibility.test.mjs) compares all 720 samples of
+a synthetic moving light against native playback of both packs. It
+also compares every pixel centre of the enlarged browser crops against
+fresh native draws at four boundaries. Run the tests with PLAYER, CHROME
+and the native SDK reader available.
+
+```sh
+node --test --test-isolation=none studio/reveal/*.test.mjs
+```
+
 ## Reopen a marked branch and inspect its edition
 
 Save the original bundle in the [living editor](../../experiments/living/).

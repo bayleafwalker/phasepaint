@@ -127,6 +127,26 @@ test('offline transfer builds a matching native view at the last sample',{skip:!
           return [...canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data]
         })
         assert.deepEqual(Buffer.from(visible),pixels)
+        for(const choice of ['omit','extend']){
+          await page.goto(pathToFileURL(join(dir,choice,'visibility.html')).href)
+          await page.waitForSelector('#hold:visible',{timeout:5000})
+          assert.equal(await page.inputValue('#start'),String(request.sample))
+          assert.equal(await page.getAttribute('#seek','max'),'0')
+          assert.equal(await page.textContent('#error'),'')
+          const savedView=async()=>{
+            const download=page.waitForEvent('download')
+            await page.click('#after')
+            return readFileSync(await (await download).path())
+          }
+          const edition=await open(choice+'/corrected.pp')
+          const pinned=edition.restore(await savedView())
+          assert.deepEqual({...pinned.phases},{boat:[1,3]})
+          await page.uncheck('#hold')
+          const free=edition.restore(await savedView())
+          assert.deepEqual({...free.phases},{})
+          assert.equal(free.sample,pinned.sample)
+          edition.close()
+        }
       }finally{await browser.close()}
     }
   }finally{rmSync(dir,{recursive:true,force:true})}

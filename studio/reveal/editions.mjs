@@ -36,7 +36,7 @@ function read(path){
 }
 function compiler(temp){
   const shapes=new Map()
-  return async function compile(input,groups,measure){
+  return async function compile(input,{groups,measure,wireOnly=false}={}){
     const {scene,drivers}=input
     prepare(scene)
     assert.deepEqual(drivers.map(d=>d.id),scene.clocks.map(c=>c.id),'Supply drivers in clock order')
@@ -51,13 +51,20 @@ function compiler(temp){
     assert.equal(program.layers.length,scene.layers.length)
     const ratios=drivers.map(()=>[0,1])
     assert.deepEqual(program.drawPhases(ratios),renderValidated(scene,Object.fromEntries(drivers.map(({id},i)=>[id,ratios[i]]))))
-    if(!groups)return {program,raw:expanded.length,gzip:pack.length}
-    measure(program,pack.length,expanded.length)
+    if(!groups&&!wireOnly)return {program,raw:expanded.length,gzip:pack.length}
+    measure?.(program,pack.length,expanded.length)
     const names=drivers.map(d=>d.id)
     const clocks=names.every(id=>/^[a-z][a-z0-9-]{0,47}$/.test(id))?names:undefined
     const wire=await packMedia(pack,{clocks})
+    if(wireOnly)return wire
     return {anchors:anchors(program,shapes),wire:Buffer.from(wire).toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
   }
+}
+export async function compileEdition(input){
+  if(!player)throw Error('Set PLAYER to the native Blood compiler')
+  const temp=mkdtempSync(join(tmpdir(),'reveal-wire-'))
+  try{return await compiler(temp)(input,{wireOnly:true})}
+  finally{rmSync(temp,{recursive:true,force:true})}
 }
 async function measureSequence(inputs,journal,compile){
   const {source,gestures,drivers}=archive(journal)
@@ -88,13 +95,13 @@ export async function compareEditions(dest,inputs,journal,exampleMode=false){
     const sequence=journal?await measureSequence(inputs,journal,compile):null
     const mark=sequence?null:isolateMark(...inputs)
     const spans=[],raw=[],gzip=[]
-    for(const [i,input] of inputs.entries())editions.push(await compile(input,groups[i],(program,length,bytes)=>{
+    for(const [i,input] of inputs.entries())editions.push(await compile(input,{groups:groups[i],measure(program,length,bytes){
       if(!mark)return
       const runs=markSpans(program,mark.layer)
       spans.push(runs)
       raw.push(bytes)
       gzip.push(length)
-    }))
+    }}))
     if(mark)Object.assign(mark,{...countSpans(...spans),raw,gzip})
     const {scene,drivers:revised}=inputs[1]
     const source={scene,drivers:revised}
