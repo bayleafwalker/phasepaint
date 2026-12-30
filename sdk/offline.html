@@ -249,13 +249,15 @@ function install(target){
 let idleTimer
 function scheduleTrim(){
   clearTimeout(idleTimer)
-  if(running||lost||!renderer?.trimIndexed||!q||$('controls').disabled||
+  if(running||lost||!renderer?.trimScratch||!q||$('controls').disabled||
     renderer.reclaimableBytes<4*1048576)return
   const {viewport,outputWidth,outputHeight}=q
-  if(Math.min(viewport.width,outputWidth)*Math.min(viewport.height,outputHeight)>131072)return
+  const size=scene.info.profile==='layers'?outputWidth*outputHeight:
+    Math.min(viewport.width,outputWidth)*Math.min(viewport.height,outputHeight)
+  if(size>131072)return
   idleTimer=setTimeout(()=>{
     try{
-      const released=renderer.trimIndexed(24*1048576)
+      const released=renderer.trimScratch(24*1048576)
       if(released)$('status').textContent+=' · released '+(released/1048576).toFixed(2)+' MiB Wasm'
     }catch{
       $('status').textContent+=' · kept current index'

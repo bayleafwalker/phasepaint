@@ -76,11 +76,20 @@ export function transfer(src,stride,{x,y,width,height,w,h},dst){
 function memoryInfo(stats,details){
   return Object.freeze({...details,get linearBytes(){return stats.linearBytes}})
 }
+// Isolate the temporary view from the live renderer closure. Even a
+// detached typed array can keep a replaced Wasm memory reachable.
+function eventNames(data,clocks,eventCount){
+  return Array.from({length:eventCount},(_,i)=>{
+    const at=8+3*clocks+54*i+5
+    return String.fromCharCode(...data.subarray(at+1,at+1+data[at]))
+  })
+}
+
 export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
-  const {instance}=await WebAssembly.instantiate(wasmBytes)
-  const e=instance.exports
+  const {module,instance}=await WebAssembly.instantiate(wasmBytes)
+  let e=instance.exports
   e.__wasm_call_ctors?.()
   const words=decoded.length/4
   // Reserve aligned space for the index, one event mask and up to 64 pairs.
@@ -91,10 +100,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   if(!e.program_index(base,words,table,129))throw Error('Invalid LFB1 program')
   const data=new Uint32Array(e.memory.buffer,base,words)
   const [,width,height,hz,clocks,,eventCount]=data
-  const names=Array.from({length:eventCount},(_,i)=>{
-    const at=8+3*clocks+54*i+5
-    return String.fromCharCode(...data.subarray(at+1,at+1+data[at]))
-  })
+  const names=eventNames(data,clocks,eventCount)
   const mask=table+129*8,inputs=mask+8
   const area=width*height
   if(ground!==undefined){
@@ -137,7 +143,8 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   // up front and reuse the arena when a later destination shrinks.
   const sourceDirty=staging+capacity*4
   const prior=sourceDirty+sourceCells*4
-  const stats={linearBytes:e.memory.buffer.byteLength}
+  const baseline=e.memory.buffer.byteLength
+  const stats={linearBytes:baseline}
   let records,maskView,frame,bytes,phases,result,header
   function bind(){
     const buffer=e.memory.buffer
@@ -267,10 +274,35 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     pending=null
     return reset
   }
+  // Recreate only the resident program and its current ground. An edit
+  // may still be pending in the compositor when the host pauses a view.
+  function trim(maxExtraBytes){
+    if(!Number.isSafeInteger(maxExtraBytes)||maxExtraBytes<0)throw RangeError('Invalid trim budget')
+    const released=stats.linearBytes-baseline
+    if(!released||baseline>maxExtraBytes)return 0
+    const fresh=new WebAssembly.Instance(module).exports
+    fresh.__wasm_call_ctors?.()
+    if(fresh.memory.buffer.byteLength!==base)throw Error('Incompatible program layout')
+    fresh.memory.grow((baseline-base)/65536)
+    new Uint32Array(fresh.memory.buffer,base,words).set(header)
+    if(!fresh.program_index(base,words,table,129))throw Error('Layer index rebuild failed')
+    if(ground)new Uint8Array(fresh.memory.buffer,under,area*4).set(
+      new Uint8Array(e.memory.buffer,under,area*4))
+    e=fresh
+    bind()
+    retained=false
+    previous=0n
+    pending=null
+    lastWidth=0
+    display=rgba=null
+    return released
+  }
   const memory=memoryInfo(stats,{programBytes:words*4,
     shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
+    trim:viewPatches?trim:undefined,
+    get scratchBytes(){return stats.linearBytes-baseline},
     // Owned by this view until its next draw. Callers must not edit either array.
     patch(t,ratios,hidden=0n){
       if(viewPatches||!cells||!e.program_patch)throw Error('Open with patches enabled and a patch-capable player')

@@ -734,8 +734,10 @@ compact storage. Each policy matched the archive digests.
 
 ### Releasing indexed scratch
 
-An adaptive indexed CPU renderer exposes `reclaimableBytes` and
-`trimIndexed(maxExtraBytes)`. The first counts allocated Wasm scratch pages.
+Adaptive indexed and projected layered CPU renderers expose
+`reclaimableBytes` and `trimScratch(maxExtraBytes)`. Indexed renderers
+retain `trimIndexed` as an alias. The first property counts allocated
+scratch space in bytes rounded to Wasm pages.
 The second is a synchronous host operation for paused views. It returns
 the number of bytes released from the renderer, or zero when there is no
 scratch or the replacement index exceeds the supplied headroom. The
@@ -743,8 +745,8 @@ optional argument defaults to the largest safe integer. Check for the
 method before use on other profiles. Keep the current frame on screen.
 
 ```js
-if (renderer.trimIndexed && renderer.reclaimableBytes >= 4 * 1024 ** 2) {
-  renderer.trimIndexed(24 * 1024 ** 2)
+if (renderer.trimScratch && renderer.reclaimableBytes >= 4 * 1024 ** 2) {
+  renderer.trimScratch(24 * 1024 ** 2)
 }
 ```
 
@@ -789,6 +791,67 @@ with allocator reuse and collection. This headless run excludes a browser
 compositor. Chromium checked the paused canvas, saved bytes and next native
 frame after a timed release. The offline camera corpus also passed all 126
 requests while dropping scratch every seventh request.
+
+### Releasing layered history
+
+Layered `patches:'view'` renderers and their `'auto'` equivalents support
+the same idle API. Use `renderer.memory.linearBytes` for the individual
+renderer, including after creating a replacement. Scene metadata still
+describes the first instance. For layered views the offline reader uses
+the **output** pixel count for the 131,072 pixel idle threshold. An
+ultrawide expansion of a small source needs full destination history.
+
+The replacement copies the current resident program and edited ground
+into a fresh instance of the same Blood module, validates its layer index
+and discards stale damage masks. It preserves edit revisions, including
+changes made after the last draw. A sibling view keeps its own history.
+The host retains its saved request and visible canvas. Rebuilding is
+synchronous. Starting playback cancels the pending timer. A failed
+allocation leaves the previous renderer available.
+
+Closing a renderer instead releases its entire Wasm arena once unreferenced.
+Keep the scene open and recreate a renderer for the next request.
+PR01 records framing and clock holds. A host that needs private ground
+edits after close must keep and reapply them. Trimming retains those edits
+without a separate host copy.
+
+```sh
+for profile in layers indexed
+do
+  for policy in keep trim close
+  do
+    node --expose-gc sdk/bench-indexed-trim.mjs "$policy" "$profile"
+  done
+done
+```
+
+The layered benchmark uses North Mole with an explicit clock hold.
+Each policy cycles three times through a 358 × 150 view, a 3440 × 1440
+view and the small view again. All compare the saved request, deadline,
+events and frame checksum. The close timing includes creating a renderer.
+The scene and wire data remain resident. A zero in the Wasm column
+refers only to the renderer. Timing excludes garbage collection and display.
+
+Local Node 24.22.2 observations, with each row in a fresh process.
+Idle RSS ranges cover three cycles. Resume is the median first update.
+
+| Profile | Policy | Idle Wasm MiB | Idle process RSS MiB | Resume ms |
+| --- | --- | ---: | ---: | ---: |
+| LFB1 | Keep | 20.44 | 88–108 | 0.11 |
+| LFB1 | Trim | 1.50 | 69–91 | 0.36 |
+| LFB1 | Close | 0 | 72–93 | 1.43 |
+| QFP2 | Keep | 25.44 | 113–133 | 2.17 |
+| QFP2 | Trim | 15.94 | 108–128 | 2.78 |
+| QFP2 | Close | 0 | 90–114 | 112.58 |
+
+The layered trim took a median 0.13 ms and briefly held 21.94 MiB of
+Wasm memory. Indexed trim took 12.10 ms in this run. Node reported
+0.29–0.49 MiB of idle JS array buffers for trimmed and closed layered
+views. A negative control retaining the old layered arena observed
+23,003,136 live bytes instead of 1,572,864 and failed the check.
+Chromium also preserved paused canvas pixels and matched the next
+native frame after the idle timer fired for LFB1, LFD1 and QFP2.
+Device-specific collection and presentation latency remain open.
 
 ### Measuring real-time playback offline
 
@@ -1398,7 +1461,7 @@ For layered views, `scene.info.memory.historyBytes` bounds the additional
 Wasm data for previous pixels, the maximum mask across legal output shapes
 and the optional source mask described below. Masks are reserved at open.
 Pixel storage grows in 64 KiB Wasm pages as larger views arrive and stays
-available until the instance is released. `scene.info.memory.linearBytes`
+available until [trim](#releasing-layered-history) or close. `scene.info.memory.linearBytes`
 tracks the first instance, including its initial memory and page rounding.
 Additional layered renderers with patches enabled have their own arenas.
 The host also keeps four bytes per current output pixel and returns

@@ -1114,3 +1114,50 @@ test('indexed idle trim releases the large grid and survives failed replacement'
   assert.throws(()=>r.trimIndexed(),/closed/)
   peer.close();scene.close()
 })
+
+test('layered trim isolates views and preserves live ground, clocks and pending edits',async t=>{
+  const {strips}=await import('./layer-fixture.mjs')
+  const width=259,height=131
+  const ground=new Uint8Array(width*height*4).fill(255)
+  const wire=strips({width,height,spots:37})
+  const scene=await open(wire,{life,ground,patches:'auto',limits:{maxPixels:3440*1440}})
+  const ref=await open(wire,{life,ground})
+  const a=await scene.createRenderer(),b=await scene.createRenderer(),oracle=await ref.createRenderer()
+  const base=scene.info.memory.linearBytes
+  const q={outputWidth:3440,outputHeight:1440,sample:1n}
+  const small={outputWidth:width,outputHeight:height,sample:27n,hidden:['clock-0']}
+  const initial=b.updateView(small).rgba.slice()
+  a.updateView(q)
+  const peak=scene.info.memory.linearBytes
+  assert.ok(peak-base>18000000)
+  assert.equal(a.reclaimableBytes,peak-base)
+  assert.equal(a.trimScratch(base-1),0)
+  assert.equal(a.updateView(q).uploadCalls,0)
+  const edit={x:0,y:0,width:16,height:16}
+  const pixels=new Uint8Array(16*16*4).fill(255)
+  for(let i=0;i<pixels.length;i+=4)pixels[i]=19
+  for(const view of [a,oracle])view.updateGround(edit,pixels)
+  const fault=t.mock.method(WebAssembly.Memory.prototype,'grow',()=>{throw RangeError('interrupted')})
+  try{assert.throws(()=>a.trimScratch(),/interrupted/)}
+  finally{fault.mock.restore()}
+  assert.equal(scene.info.memory.linearBytes,peak)
+  assert.deepEqual(a.updateView(small).rgba,oracle.draw(small))
+  for(const view of [a,oracle])view.updateGround({...edit,x:42},pixels)
+  assert.equal(a.trimScratch(base),peak-base)
+  assert.equal(a.reclaimableBytes,0)
+  assert.equal(a.trimScratch(),0)
+  const patch=a.updateView(small)
+  assert.ok(patch.fullUpload)
+  assert.deepEqual(patch.rgba,oracle.draw(small))
+  assert.notDeepEqual(patch.rgba,initial)
+  assert.deepEqual(b.updateView(small).rgba,initial)
+  assert.equal(b.updateView(small).uploadCalls,0)
+  assert.equal(a.spanSource().groundPatch(1).x,42)
+  for(const r of [{...small,hidden:[],phases:{'clock-0':[7,11]}},
+    {...small,palette:[0xff010203,0xff123456,0xff889900,0xff112233]},q]){
+    assert.deepEqual(a.updateView(r).rgba,oracle.draw(r))
+    assert.equal(a.nextChange(r),oracle.nextChange(r))
+  }
+  for(const view of [a,b,oracle])view.close()
+  scene.close();ref.close()
+})

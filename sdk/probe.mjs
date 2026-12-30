@@ -31,7 +31,7 @@ function capture(format,canvas,{outputWidth:w,outputHeight:h}){
 
 // Both timing passes begin with a full frame. Freeze the measured count
 // before repainting the witnesses so readback work stays out of it.
-function measurement(renderer,retain,scene){
+function measurement(renderer,retain){
   if(renderer.updateView){
     renderer.invalidate()
     let uploadPixels=0,uploadCalls=0
@@ -48,7 +48,7 @@ function measurement(renderer,retain,scene){
         }
       },
       finish:()=>({presentation:{mode:retain?'retained':'full',uploadPixels,uploadCalls,
-        linearBytes:scene.info.memory.linearBytes}})
+        linearBytes:renderer.memory.linearBytes}})
     }
   }
   if(!renderer.updatePanorama)return {draw:r=>renderer.draw(r),finish:()=>({})}
@@ -67,7 +67,7 @@ function measurement(renderer,retain,scene){
 }
 
 export async function probe(scene,renderer,q,canvas,frame,clock,retain=false){
-  const run=measurement(renderer,retain,scene)
+  const run=measurement(renderer,retain)
   const count=lengthAt(q.sample)
   const rows=[]
   let deadline,previous
@@ -146,7 +146,7 @@ export function sampleWindow(seconds,hz,start){
 }
 
 export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30,retain=false){
-  const run=measurement(renderer,retain,scene)
+  const run=measurement(renderer,retain)
   const {hz,format}=scene.info
   const samples=sampleWindow(seconds,hz,q.sample)
   const duration=samples*1000/hz

@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs'
 import {crc32} from 'node:zlib'
 import {openEdition} from './request.mjs'
 
-const policy=process.argv[2]
-assert.ok(global.gc&&['keep','trim'].includes(policy),'Use node --expose-gc sdk/bench-indexed-trim.mjs keep|trim')
+const [policy,profile='indexed']=process.argv.slice(2)
+assert.ok(global.gc&&['keep','trim','close'].includes(policy)&&['indexed','layers'].includes(profile),'Use node --expose-gc sdk/bench-indexed-trim.mjs keep|trim|close [indexed|layers]')
 const memories=[],seen=new WeakSet(),held=[]
 const proto=WebAssembly.Memory.prototype
 const buffer=Object.getOwnPropertyDescriptor(proto,'buffer')
@@ -29,40 +29,46 @@ async function measure(stage,expected){
   assert.equal(linear,expected)
 }
 
+const layers=profile==='layers'
 const indexed=readFileSync('web/runtime.wasm')
-const scene=await openEdition(readFileSync('experiments/longform/demo.qfp.gz'),{
-  indexed,limits:{maxPixels:3440*1440},patches:'auto',indexedScratch:'adaptive'})
-const memory=scene.info.memory,r=await scene.createRenderer()
+const life=readFileSync('experiments/living/lifeblood/life.wasm')
+const scene=await openEdition(readFileSync(layers?'experiments/living/lifeblood/programs/north-mole.qfp.gz':
+  'experiments/longform/demo.qfp.gz'),{indexed,life,limits:{maxPixels:3440*1440},patches:'auto',indexedScratch:'adaptive'})
+let r=await scene.createRenderer()
 const q={outputWidth:358,outputHeight:150,sample:617n}
+if(layers)q.phases={[scene.info.clocks[0]]:[2,5]}
 const record=scene.save(q)
 const checksum=crc32(r.updateView(q).rgba)
-const deadline=r.nextChange(q)
-const low=memory.linearBytes
+const deadline=r.nextChange(q),events=r.events(q)
+const low=r.memory.linearBytes
 await measure('small',low)
 const times=[]
 for(let cycle=0;cycle<3;cycle++){
   r.updateView({outputWidth:3440,outputHeight:1440,sample:382n})
-  await measure('wide',memory.linearBytes)
+  await measure('wide',r.memory.linearBytes)
   assert.equal(crc32(r.updateView(q).rgba),checksum)
-  const high=memory.linearBytes
+  const high=r.memory.linearBytes
   await measure('returned',high)
   const reclaimable=r.reclaimableBytes
   const start=performance.now()
-  if(policy==='trim')assert.equal(r.trimIndexed(),reclaimable)
+  if(policy==='trim')assert.equal(r.trimScratch(),reclaimable)
+  if(policy==='close'){r.close();r=null}
   const trimMs=performance.now()-start
-  await measure('idle',policy==='trim'?high-reclaimable:high)
+  await measure('idle',policy==='close'?0:policy==='trim'?high-reclaimable:high)
   const request=scene.restore(record)
   const begin=performance.now()
+  if(!r)r=await scene.createRenderer()
   const result=r.updateView(request)
   const resumeMs=performance.now()-begin
-  assert.equal(result.uploadPixels,policy==='trim'?358*150:0)
+  assert.equal(result.uploadPixels,policy==='keep'?0:358*150)
   assert.equal(crc32(result.rgba),checksum)
   assert.equal(r.nextChange(request),deadline)
+  assert.deepEqual(r.events(request),events)
   assert.deepEqual(scene.save(request),record)
-  await measure('resumed',policy==='trim'?low:high)
+  await measure('resumed',policy==='keep'?high:low)
   times.push({trimMs,resumeMs})
 }
 r.close()
 scene.close()
 await measure('closed',0)
-console.log(policy,times)
+console.log(profile,policy,times)

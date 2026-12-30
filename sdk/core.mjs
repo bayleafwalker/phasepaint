@@ -271,15 +271,18 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
         }
         return result
       }
+      function trimScratch(maxExtraBytes=Number.MAX_SAFE_INTEGER){
+        live()
+        const released=p.trim(maxExtraBytes)
+        if(released)image=borrowed=frame=null
+        return released
+      }
       return Object.freeze({
         close(){p?.close?.();p=null;image=null;borrowed=null;frame=null},
+        get memory(){live();return p.memory},
         get reclaimableBytes(){live();return p.scratchBytes??0},
-        trimIndexed:p.trim?function(maxExtraBytes=Number.MAX_SAFE_INTEGER){
-          live()
-          const released=p.trim(maxExtraBytes)
-          if(released)image=borrowed=frame=null
-          return released
-        }:undefined,
+        trimScratch:p.trim?trimScratch:undefined,
+        trimIndexed:cpuIndexed&&p.trim?trimScratch:undefined,
         updateGround(rect,value){
           live()
           if(!layers)throw Error('Ground requires layers')
