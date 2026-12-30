@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Called by check-package.sh in a directory of Wasm-authored PR01 requests.
+set -euo pipefail
+arm=$1
+src=$(realpath "$(dirname "$0")")
+mapfile -t inputs < "$PP_LINUX_INPUTS"
+c=${inputs[6]}/lib
+z=${inputs[7]}/lib
+cc=${CLANG:-clang}
+orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc
+if [[ -f $orig ]]; then cc=$(cat "$orig")/bin/clang; fi
+if [[ -z ${PP_X86_ARCHIVE:-} ]]; then
+    PP_X86_ARCHIVE=$PWD/x86.tar.gz
+    PP_LINUX_ARCH=x86_64 PP_LINUX_INPUTS= "$src/package.sh" "$PP_X86_ARCHIVE"
+fi
+mkdir x86
+tar xzf "$PP_X86_ARCHIVE" -C x86
+diff -r x86/include "$arm/include"
+cmp x86/lib/pkgconfig/phasepaint.pc "$arm/lib/pkgconfig/phasepaint.pc"
+test -s "$arm/share/licenses/phasepaint/LLVM-LICENSE.txt"
+for pkg in x86 "$arm"; do
+    machine=AArch64
+    if [[ $pkg == x86 ]]; then machine='Advanced Micro Devices X86-64'; fi
+    reader=$pkg/bin/phasepaint-render
+    readelf -h "$reader" "$pkg/lib/libphasepaint.so" "$pkg/lib/libphasepaint.a" > header
+    awk -v arch="$machine" '/Machine:/{if (!index($0,arch)) exit 1; count++} END{if(count<4)exit 1}' header
+    readelf -lW "$reader" > segments
+    readelf -dW "$reader" > dynamic
+    readelf -dW "$pkg/lib/libphasepaint.so" > library
+    grep -Fq 'Library soname: [libphasepaint.so.1]' library
+    if grep INTERP segments || grep NEEDED dynamic || grep -E 'RPATH|RUNPATH' library ||
+        grep -al '/nix/store/' "$reader" "$pkg/lib/libphasepaint.so" "$pkg/lib/libphasepaint.a"; then
+        exit 1
+    fi
+    nm -D --defined-only "$pkg/lib/libphasepaint.so" | awk '$3~/^pp_/ {print $3}' | sort > symbols
+    if [[ $pkg == x86 ]]; then cp symbols reference; else cmp symbols reference; fi
+done
+
+# Build a consumer against the extracted headers only. Check both library
+# forms with the same PR01 bytes, event names and wake deltas as Wasm.
+cp "$src/check-request.c" .
+"$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
+    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c check-request.c -o host.o
+for kind in so a; do
+    ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
+        -rpath "$arm/lib:$c:$z" -o "host.$kind" "$c/Scrt1.o" "$c/crti.o" host.o \
+        "$arm/lib/libphasepaint.$kind" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
+        "$z/libz.so.1" "$c/crtn.o"
+done
+count=0
+for record in *.pr; do
+    base=${record%.pr}
+    scene=${base%-*}.pp
+    x86/bin/phasepaint-render "$scene" --request "$record" > ref 2> names
+    cmp "$base.rgba" ref
+    cmp "$base.events" names
+    qemu-aarch64 "$arm/bin/phasepaint-render" "$scene" --request "$record" > actual 2> events
+    cmp ref actual
+    cmp names events
+    cat "$record" ref > expected
+    for kind in so a; do
+        qemu-aarch64 "./host.$kind" "$scene" "$record" > actual 2> schedule
+        cmp expected actual
+        cmp "$base.schedule" schedule
+    done
+    ((++count))
+done
+[[ $count == 10 ]]
+status=0
+qemu-aarch64 "$arm/bin/phasepaint-render" pn.pp --request lfb-288.pr > bad 2> error || status=$?
+[[ $status == 2 && ! -s bad ]]
+grep -q 'mismatched edition' error
+echo "Both standalone readers and both ARM64 SDK links matched $count saved requests"
+if [[ -n ${PP_GUEST_KERNEL:-} ]]; then "$src/check-guest.sh" "$arm/bin/phasepaint-render"; fi

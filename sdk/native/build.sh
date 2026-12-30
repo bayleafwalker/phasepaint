@@ -53,11 +53,11 @@ cat > "$out/phasepaint.pc" <<'PC'
 prefix=${pcfiledir}
 Name: Phasepaint
 Description: Headless Lifeblood program decoder
-Version: 0.1.0
 Libs: -L${prefix} -lphasepaint
 Libs.private: -pthread -lm
 Cflags: -I${prefix}
 PC
+printf 'Version: %s\n' "$(cat VERSION)" >> "$out/phasepaint.pc"
 if [ -n "$libs" ]; then
     sed -i "s|^Libs.private:.*|& $libs|" "$out/phasepaint.pc"
 fi

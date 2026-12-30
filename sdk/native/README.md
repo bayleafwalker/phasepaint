@@ -55,7 +55,7 @@ independent implementation or compatibility with another distribution.
 
 ## Standalone Linux playback
 
-The x86-64 Linux distribution includes a static position-independent
+Each x86-64 and ARM64 Linux distribution includes a static position-independent
 command-line reader. Only the executable, scene and optional PR01 request
 need to be available at playback. Keep the included licenses when copying
 the files. The SDK provides the same API through a separate glibc build
@@ -73,11 +73,11 @@ usual native build tools. [linux-inputs.sh](linux-inputs.sh) resolves
 musl, zlib and the guest glibc from the project's locked nixpkgs. Save
 its output and set PP_LINUX_INPUTS to the absolute filename for offline
 builds while those paths remain available. Blood compiles the CLI kernel
-for x86_64-unknown-linux-musl. The glibc shared library resolves libc.so.6,
+for the selected Linux musl target. The glibc shared library resolves libc.so.6,
 libm.so.6 and libz.so.1 from the application environment. On NixOS,
 make those libraries available to the loader or use the standard build.
 
-### Isolation and guest checks
+### x86-64 isolation and guest checks
 
 ```sh
 PP_PORTABLE_LINUX=1 sdk/native/check-package.sh
@@ -104,6 +104,48 @@ Linux 6.18.70 ran as guest on a 6.18.71 host. INJECT_GUEST_PIXEL=1 made
 the guest check fail at nine matches. This verifies a separate kernel
 and filesystem on the workstation. Performance, physical device behaviour
 and other Linux distributions still require direct measurement.
+
+## ARM64 distribution
+
+Cross-build on x86-64 Linux with the standalone prerequisites above,
+LLVM objcopy and qemu-aarch64. The ARM64 build uses the same pinned
+nixpkgs revision for both target C libraries and LLVM compiler-rt.
+Set LLVM_OBJCOPY to an absolute executable path if llvm-objcopy is
+outside PATH. Resolve separate PP_LINUX_INPUTS lists for each target.
+
+```sh
+export PP_PORTABLE_LINUX=1
+sdk/native/package.sh /tmp/phasepaint-x86.tar.gz
+export PP_LINUX_ARCH=aarch64
+sdk/native/package.sh /tmp/phasepaint-arm.tar.gz
+PP_X86_ARCHIVE=/tmp/phasepaint-x86.tar.gz \
+  PP_COMPARE_ARCHIVE=/tmp/phasepaint-arm.tar.gz \
+  PP_GUEST_KERNEL=/path/to/arm64/Image sdk/native/check-package.sh
+```
+
+Omit PP_GUEST_KERNEL to test with user-mode emulation alone. With a
+kernel, the check also requires qemu-system-aarch64 and cpio. Choose
+an uncompressed ARM64 Linux Image with support for the QEMU virt
+machine, initramfs and PL011 console. Without PP_X86_ARCHIVE, the test
+builds its own x86-64 counterpart. Use trusted local package archives.
+
+[Cross-package checks](check-arm-package.sh) compare the installed
+headers, pkg-config metadata, architecture of each ELF object and
+exported shared-library symbols. Both standalone readers consume the
+same ten saved requests. Two C clients compiled against the extracted
+ARM64 headers then replay them using the archive and shared library.
+The checks cover PR01 serialization, pixel bytes, event membership
+and visual and event wake deadlines. The guest runs only the static
+musl reader. Both SDK library forms target glibc.
+
+The local ARM64 Linux 6.18.71 guest matched ten of ten requests.
+Supplying the ARM64 archive as the x86-64 reference failed the ELF check.
+This is software emulation on an x86-64 workstation. A physical ARM
+device and an unrelated consumer remain separate validation targets.
+
+The [compiler-rt notice](LLVM-LICENSE.txt) accompanies the ARM64
+builtins linked into the CLI. Its source is the [LLVM 23.1.7 compiler-rt
+license](https://github.com/llvm/llvm-project/blob/llvmorg-23.1.7/compiler-rt/LICENSE.TXT).
 
 ## ARM64 replay
 

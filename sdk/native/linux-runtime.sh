@@ -9,7 +9,33 @@ if [[ -z ${PP_LINUX_INPUTS:-} ]]; then
     PP_LINUX_INPUTS=$d/paths
 fi
 mapfile -t inputs < "$PP_LINUX_INPUTS"
-[[ ${#inputs[@]} == 8 ]]
+arch=${PP_LINUX_ARCH:-x86_64}
+cc=${CLANG:-clang}
+orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc
+if [[ -f $orig ]]; then cc=$(cat "$orig")/bin/clang; fi
+builtins=()
+if [[ $arch == aarch64 ]]; then
+    [[ ${#inputs[@]} == 11 ]] || { echo "Expected ARM64 inputs" >&2; exit 2; }
+    builtins=("${inputs[10]}/lib/linux/libclang_rt.builtins-aarch64.a")
+    install -m 644 LLVM-LICENSE.txt "$root/share/licenses/phasepaint/"
+    ../blood/assemble.sh "$d/gnu" native
+    (cd "$d/gnu"
+     HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
+        --release --emit staticlib --emit-header abi.h -o liblife.a)
+    for f in phasepaint media panorama; do
+        "$cc" --target=aarch64-unknown-linux-gnu -I"$d/gnu" -isystem "${inputs[8]}/include" \
+            -isystem "${inputs[9]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \
+            -ffp-contract=off -fno-math-errno -c "$f.c" -o "$d/gnu/$f.o"
+    done
+    (
+        cd "$d/gnu"
+        ld.lld -r -o combined.o phasepaint.o panorama.o liblife.a
+        "${LLVM_OBJCOPY:-llvm-objcopy}" --wildcard --keep-global-symbol='pp_*' combined.o kernel.o
+        ar rcsD "$root/lib/libphasepaint.a" kernel.o media.o
+    )
+else
+    [[ ${#inputs[@]} == 8 ]] || { echo "Expected x86-64 inputs" >&2; exit 2; }
+fi
 musl=${inputs[0]}/lib
 libc=${inputs[6]}/lib
 notices=$root/share/licenses/phasepaint
@@ -26,13 +52,10 @@ ld.lld -shared -z defs --version-script="$d/exports.map" --soname=libphasepaint.
 # Build the CLI separately. Blood and its host must agree on the libc ABI.
 ../blood/assemble.sh "$d/musl" native
 (cd "$d/musl"
- HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target x86_64-unknown-linux-musl \
+ HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target "${arch}-unknown-linux-musl" \
     --release --emit staticlib --emit-header abi.h -o liblife.a)
-cc=${CLANG:-clang}
-orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc
-if [[ -f $orig ]]; then cc=$(cat "$orig")/bin/clang; fi
 for f in phasepaint media panorama mole; do
-    "$cc" --target=x86_64-unknown-linux-musl -I"$d/musl" -isystem "${inputs[1]}/include" \
+    "$cc" --target="${arch}-unknown-linux-musl" -I"$d/musl" -isystem "${inputs[1]}/include" \
         -isystem "${inputs[4]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \
         -ffunction-sections -fdata-sections -ffp-contract=off -fno-math-errno \
         -c "$f.c" -o "$d/$f.o"
@@ -40,4 +63,4 @@ done
 ld.lld -static -pie --no-dynamic-linker -z relro -z now -s --gc-sections \
     -o "$root/bin/phasepaint-render" "$musl/rcrt1.o" "$musl/crti.o" \
     "$d/mole.o" "$d/phasepaint.o" "$d/panorama.o" "$d/media.o" "$d/musl/liblife.a" \
-    "${inputs[3]}/lib/libz.a" "$musl/libc.a" "$musl/crtn.o"
+    "${inputs[3]}/lib/libz.a" "$musl/libc.a" "${builtins[@]}" "$musl/crtn.o"

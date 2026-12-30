@@ -13,16 +13,30 @@ trap 'rm -rf "$tmp"' EXIT
 cd "$(dirname "$0")"
 out="$tmp/build"
 root="$tmp/root"
-PP_BUILD_DIR="$out" PP_DECODED_ONLY=0 PP_VERSIONED=1 ./build.sh
+case "${PP_LINUX_ARCH:-x86_64}" in
+    x86_64)
+        PP_BUILD_DIR="$out" PP_DECODED_ONLY=0 PP_VERSIONED=1 ./build.sh ;;
+    aarch64)
+        if [ "${PP_PORTABLE_LINUX:-0}" != 1 ]; then
+            echo "Cross compilation requires PP_PORTABLE_LINUX=1" >&2
+            exit 2
+        fi
+        out=. ;;
+    *) echo "Unsupported Linux target" >&2; exit 2 ;;
+esac
 mkdir -p "$root/lib/pkgconfig" "$root/include/phasepaint" "$root/bin" \
     "$root/share/phasepaint" "$root/share/licenses/phasepaint"
-install -m 644 "$out"/*.h "$root/include/phasepaint/"
-install -m 644 "$out/libphasepaint.a" "$root/lib/"
-install -m 755 "$out/libphasepaint.so" "$root/lib/libphasepaint.so.1"
+for h in phasepaint.h request.h media.h panorama.h; do
+    install -m 644 "$out/$h" "$root/include/phasepaint/"
+done
+if [ "$out" != . ]; then
+    install -m 644 "$out/libphasepaint.a" "$root/lib/"
+    install -m 755 "$out/libphasepaint.so" "$root/lib/libphasepaint.so.1"
+fi
 ln -s libphasepaint.so.1 "$root/lib/libphasepaint.so"
 install -m 644 ../../LICENSE ../../BLOOD-LICENSE.txt "$root/share/licenses/phasepaint/"
 install -m 644 mole.c USING.md "$root/share/phasepaint/"
-version=$(sed -n 's/^Version: //p' "$out/phasepaint.pc")
+version=$(cat VERSION)
 cat > "$root/lib/pkgconfig/phasepaint.pc" <<'PC'
 prefix=${pcfiledir}/../..
 libdir=${prefix}/lib

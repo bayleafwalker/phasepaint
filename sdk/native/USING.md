@@ -1,7 +1,7 @@
 # Phasepaint native SDK
 
 Extract into an empty prefix. Keep bin, lib, include and share together.
-In the standalone x86-64 edition, identified by the musl notice under
+In the standalone x86-64 and ARM64 editions, identified by the musl notice under
 share/licenses/phasepaint, bin/phasepaint-render contains its own musl
 and zlib. You can run that executable alone on compatible Linux kernels.
 Keep the license notices with copies. Applications linking the SDK

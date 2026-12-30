@@ -30,6 +30,10 @@ node check-package.mjs "$work/client"
 cp check-client.cpp "$work/client/"
 cd "$work/client"
 prefix="$work/relocated"
+if [[ ${PP_LINUX_ARCH:-x86_64} == aarch64 ]]; then
+    "$repo/sdk/native/check-arm-package.sh" "$prefix"
+    exit 0
+fi
 unset LD_LIBRARY_PATH LD_PRELOAD CPATH C_INCLUDE_PATH LIBRARY_PATH PKG_CONFIG_PATH
 export PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig"
 pc=${PKG_CONFIG:-pkg-config}
