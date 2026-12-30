@@ -366,3 +366,18 @@ same digest and metadata in every cue's inspection report. Invalid recording
 data appeared as **Unavailable** in both the PDF and reading-order transcript;
 re-exporting with the repaired recording restored the typed value. This is a
 portable handoff and recovery contract, not browser/native pixel parity.
+
+## 30 December 2026 · Final publication recipe
+
+The final integration was repeated from a fresh shallow clone of the research
+branch with Node 24 and `npm ci`. The complete test glob reported 63 passes and
+7 intentional skips for absent optional Harbour packs. The static publisher,
+offline bundle/check, browser recovery harness and native handout check then
+passed in sequence. The disconnected reader made zero sidecar requests and
+the publication check verified the three small painting frames, eight cues,
+keyboard presentation, independent clocks and 320–1280 px layouts.
+
+The 20:50 handover is therefore reproducible from the branch tip, the
+standalone talk and lab archive are saved as separate Library deliverables,
+and the only material claims still open are real-device energy, broader font
+fallback and artist studies, plus policy semantics beyond the frozen oracle.
