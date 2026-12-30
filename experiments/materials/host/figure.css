@@ -1,0 +1,28 @@
+:host{display:block;color:#193e42;background:#fffdf6;border:1px solid #bec9c2;font:15px/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;container-type:inline-size}
+*{box-sizing:border-box}
+section {padding:clamp(12px,3.8cqw,26px)}
+.rule,.detail{font-size:.87em;color:#3c5759;white-space:pre-wrap}
+dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:17px 0}
+dl div{padding:10px 12px;border:1px solid #dedfd4;background:#f6f5eb}
+dt{font-weight:550;font-size:.9em}dd{font:500 clamp(23px,6cqw,43px)/1.14 ui-monospace,monospace;margin:7px 0 2px}
+dl .focus{background:#123d40;color:#fff4d8;border-color:#123d40}
+.focus dd{color:#ffd180}
+svg{display:block;width:100%;height:78px;background:repeating-linear-gradient(#20332213 0 1px, transparent 1px 25%)}
+path{fill:none;stroke-width:2.5;vector-effect:non-scaling-stroke}
+.waiting-line{stroke:#13706d}.dead-line{stroke:#b74725;stroke-dasharray:5 4}
+.cursor{stroke:#183438;stroke-width:1.75}
+.legend,.transport{display:flex;align-items:center;margin:.45rem 0 1rem;gap:14px}
+.legend{font-size:.8em;flex-wrap:wrap;row-gap:2px}
+.legend span:not(:last-child)::before{content:'';display:inline-block;width:16px;border-top:solid 3px #13706d;vertical-align:middle;margin-right:5px}
+.legend span:nth-child(2)::before{border-top:dashed 3px #b74725}
+.scale{margin-left:auto}
+.transport{gap:10px}
+button,input{font:inherit;cursor:pointer}
+button{color:#143937;background:transparent;padding:.65rem .9rem;border:1px solid #bcbfb4;border-radius:4px;min-height:44px}
+.play{background:#145952;color:white;border-color:#145952;min-width:5.25rem}
+button:hover{filter:brightness(.92)}
+input{min-width:1em;flex:1;accent-color:#165c55;min-height:32px}
+output{min-width:5ch;text-align:right}
+:focus-visible{outline:3px solid #c57d22;outline-offset:3px}
+@container(max-width:410px){dl{grid-template-columns:1fr 1fr}dl div{padding:8px}.transport{flex-wrap:wrap}input{flex-basis:100%;order:-1}output{flex:1;text-align:center}.scale{margin-left:0}}
+@media print{.transport input,button{display:none}.transport{justify-content:end}dl .focus, .focus dd{background:white;color:#123d40}}

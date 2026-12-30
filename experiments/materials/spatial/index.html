@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <title>Windows that wake · Phasepaint</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="spatial.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <span>Phasepaint / Spatial studies</span
+        ><span id="size">Viewport experiment</span>
+      </header>
+      <section class="heading">
+        <h1>Windows that wake</h1>
+        <p>
+          Only the outlined part of this painting moves. Pan away and the player
+          can sleep. Bring it back and it catches up in one draw.
+        </p>
+      </section>
+      <nav aria-label="World and viewport">
+        <select id="scene" aria-label="Painting">
+          <option value="mail">The Night Mail · 1.98 GP</option>
+          <option value="field">Drifting Static · 4.95 TP</option>
+        </select>
+        <div class="group" id="presets">
+          <button value="overview">Overview</button>
+          <button value="park">Park</button>
+          <button value="edge">Cross edge</button>
+          <button value="active">In motion</button>
+          <button value="detail">Detail</button>
+        </div>
+      </nav>
+      <div id="stage">
+        <canvas
+          id="canvas"
+          width="860"
+          height="360"
+          tabindex="0"
+          aria-label="World viewport. Drag or use arrow keys to pan. Plus and minus zoom. Click to mark a world cell."
+        ></canvas>
+        <div id="outline" hidden></div>
+        <div id="marker" hidden><span id="label"></span></div>
+        <p id="warning" role="status">Loading the local shader…</p>
+      </div>
+      <div class="tools">
+        <div class="group">
+          <button id="minus" aria-label="Zoom out">−</button
+          ><button id="plus" aria-label="Zoom in">+</button>
+        </div>
+        <span id="view"></span>
+        <button id="focus">Centre on pin</button>
+        <span id="pin"></span>
+      </div>
+      <div class="timeline">
+        <button id="play">Play</button>
+        <input
+          id="scrub"
+          aria-label="Phase within the 24 second cycle"
+          type="range"
+          min="0"
+          max="5759"
+          step="1"
+          value="0"
+        />
+        <form id="seek">
+          <label for="tick">Tick</label>
+          <input
+            id="tick"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            maxlength="16"
+            value="0"
+          />
+          <button>Seek</button>
+        </form>
+      </div>
+      <p role="alert" id="error"></p>
+      <div class="meters">
+        <div><span>Scheduler</span><strong id="status">Paused</strong></div>
+        <div><span>Moving region</span><strong id="coverage">—</strong></div>
+        <div><span>Draw calls</span><strong id="draws">0</strong></div>
+        <div><span>Last draw area</span><strong id="pixels">—</strong></div>
+      </div>
+      <p class="hint">
+        Drag to pan. Click to mark a cell. Zoom or change views to check the
+        pin. The bar shows the last sampled phase at 240 ticks/s. A parked view
+        requests no animation frames.
+      </p>
+      <details>
+        <summary>What is moving?</summary>
+        <p>
+          The Night Mail uses the public procedural plate. This edition holds
+          the rest of the world at tick zero and lets the town lights and
+          windows move. Drifting Static uses the same noise function over a
+          larger field, with a moving patch near its far corner. Zoom into the
+          patch before playing.
+        </p>
+        <p>
+          The moving rectangle is an author decision. The original painting also
+          moves outside these bounds. This experiment makes no claim that a host
+          can infer safe boundaries for an arbitrary shader.
+        </p>
+        <p>
+          A camera change repaints the whole viewport. At a fixed camera, WebGL
+          draws only the samples inside the moving rectangle. A parked view
+          catches up when it returns. The counters record submitted draw areas.
+          They cannot measure energy or physical display updates.
+        </p>
+      </details>
+      <footer>WebGL2 · Integer world coordinates · Local rendering</footer>
+    </main>
+    <script type="module" src="app.mjs"></script>
+  </body>
+</html>

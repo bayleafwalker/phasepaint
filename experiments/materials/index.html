@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letters after dark · Phasepaint</title>
+<link rel="stylesheet" href="host/edition.css">
+<script type="module" src="host/talk.mjs"></script>
+</head>
+<body>
+<header><a class="brand" href="index.html">Phasepaint</a><nav aria-label="Editions"><a aria-current="page" href="index.html">Talk</a><a href="figure.html">Figure</a><a href="handout.html">Handout</a><a href="room.html">Room</a></nav></header>
+<main>
+<div class="line"><p class="folio">Letters after dark  /  <span id="number"></span></p>
+<div class="buttons"><button id="prev" aria-label="Previous view">←</button><button id="next" aria-label="Next view">→</button></div></div>
+<div class="spread">
+<section class="copy">
+<h1 id="heading" aria-live="polite">Letters after dark</h1>
+<p class="intro" id="caption"></p>
+<div class="still"><canvas id="art" role="img" aria-label="Last Ferry, a night crossing" width="160" height="80"></canvas>
+<p id="notice" role="status"></p></div>
+<div class="line picturebar"><label>Painting <select id="painting" aria-label="Painting"><option value="last-ferry">Last Ferry</option></select></label>
+<button id="motion">Pause painting</button></div>
+</section>
+<section class="body">
+<div class="buttons tools" role="group" aria-label="Material"><button id="counts" aria-pressed="true">Recorded run</button><button id="drawing" aria-pressed="false">Drawn route</button></div>
+<div id="table"></div>
+<div id="drawing-panel" hidden>
+  <div id="sketch"></div>
+  <div class="transport">
+    <button id="route-play" disabled>Play</button>
+    <input id="route-time" type="range" min="0" step="100" max="17000" disabled aria-label="Recorded queue time">
+    <output id="route-clock" for="route-time" aria-live="off">—</output>
+    <button id="route-reset" disabled>Reset</button>
+  </div>
+  <p id="observations" aria-live="off"></p>
+  <p id="route-key">The counts follow the recording. The moving dots illustrate the route.</p>
+  <div class="buttons route-tools">
+    <label class="picker">Open drawing<input id="route-file" type="file" accept=".json,application/json"></label>
+    <button id="save-talk" disabled>Download talk</button>
+    <button id="restore" hidden>Restore drawing</button>
+  </div>
+  <p id="route-status" role="status"></p>
+  <details id="mapping"><summary>Drawing layers and sharing</summary>
+    <p id="route-title"></p>
+    <label>Layer on this view <select id="route-view"></select></label>
+    <button id="all-views">Use on all views</button>
+    <p>Your file stays in this tab. The talk download includes every drawing layer, the eight views and three paintings. It opens at this view’s pinned time.</p>
+    <button id="save-source" disabled>Save drawing for editing</button>
+    <button id="save-run" disabled>Save recording for preview</button>
+  </details>
+</div>
+<div class="line foot"><span id="status" role="status">Opening the recording…</span><a id="open" href="figure.html">Open figure ↗</a></div>
+</section></div>
+<nav id="tabs" aria-label="Jump to a view"></nav>
+<footer><span>Use ← and → to present. The painting and the queue have separate controls.</span>
+<button type="button" id="prepare">Prepare for offline presentation</button>
+<a href="https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/">Research note ↗</a></footer>
+</main></body></html>

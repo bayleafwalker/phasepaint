@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Phasepaint · Drawing desk</title>
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="studio.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="mast">
+      <svg width="35" height="35" viewBox="0 0 32 32" aria-hidden="true">
+        <path fill="#185947" d="M1 1h14v14H1zm16 16h14v14H17z"/>
+        <circle cx="24" cy="8" r="7" fill="#c65c39"/>
+        <path d="M1 31L15 17v14Z" fill="#172e31"/>
+      </svg>
+      <div class="heading">
+        <span class="eyebrow">Phasepaint / Drawing desk</span>
+        <input id="title" aria-label="Drawing title" maxlength="100" placeholder="Untitled drawing" dir="auto">
+      </div>
+    </div>
+    <div class="bar" role="group" aria-label="File">
+      <button id="new">New</button><button id="open">Open</button>
+      <input type="file" id="file" accept=".json" hidden>
+      <button id="save">Save drawing</button><button id="print">Print</button>
+      <button id="export" class="primary">Export reader ↓</button>
+    </div>
+  </header>
+  <noscript>Serve this folder over HTTP and enable JavaScript. No internet connection is required.</noscript>
+  <main>
+    <section class="work" aria-label="Drawing and cues">
+      <div class="toolbar">
+        <div id="tools" class="bar" role="group" aria-label="Drawing tools">
+          <button data-tool="select" aria-pressed="true"><svg viewBox="0 0 20 20"><path d="M4 3l12 8-6 1-3 5z"/></svg>Move</button>
+          <button data-tool="text"><svg viewBox="0 0 20 20"><path d="M4 7V4h12v3M10 4v12m-3 0h6"/></svg>Text</button>
+          <button data-tool="box"><svg viewBox="0 0 20 20"><rect x="2" y="4" width="16" height="12" rx="2"/></svg>Box</button>
+          <button data-tool="ellipse"><svg viewBox="0 0 20 20"><ellipse cx="10" cy="10" rx="8" ry="6"/></svg>Oval</button>
+          <button data-tool="link"><svg viewBox="0 0 20 20"><path d="M2 14h6V6h9M14 3l3 3-3 3"/></svg>Connect</button>
+          <button data-tool="ink"><svg viewBox="0 0 20 20"><path d="M2 13Q7-4 8 9t7 0l3 5"/></svg>Ink</button>
+        </div>
+        <div class="bar"><button id="undo">Undo</button><button id="redo">Redo</button></div>
+      </div>
+      <div class="surface">
+        <div class="instruction">
+          <label>New objects
+            <select id="scope">
+              <option value="shared">All cues</option><option value="local">This cue only</option>
+            </select>
+          </label>
+          <span id="hint"></span>
+        </div>
+        <div id="stage" tabindex="0" aria-label="Drawing canvas. Use the Object menu to select by keyboard.">
+          <div id="picture"></div>
+          <div id="selection" hidden><span id="resize" title="Drag to resize"></span></div>
+          <textarea id="direct" aria-label="Edit on canvas" dir="auto" maxlength="2048" hidden></textarea>
+        </div>
+        <div class="samplebar" id="samplebar" hidden>
+          <div class="bar" id="held-controls">
+            <label>Queue simulation <select id="snapshot"></select></label>
+            <span>Fixed sample · The marks have their own clock.</span>
+          </div>
+          <div id="capture-status">
+            <strong id="capture-name"></strong>
+            <span id="capture-clock"></span>
+            <span id="capture-error" role="alert"></span>
+          </div>
+          <div class="bar" id="capture-actions" hidden>
+            <input id="capture-file" type="file" accept=".queue.json" hidden>
+            <button id="capture-open">Open recording</button>
+            <button id="capture-close" hidden>Close recording</button>
+          </div>
+          <div id="capture-panel" hidden>
+            <div class="recording">
+              <label for="capture-time">Queue</label>
+              <input id="capture-time" type="range" min="0" max="0" value="0" step="100" aria-label="Recorded queue time">
+              <button id="capture-reset">Reset</button>
+            </div>
+            <div>Preview only · The drawing stays separate. Reader exports and prints show No signal.</div>
+          </div>
+        </div>
+        <div class="transport">
+          <label for="time" id="mark-label" hidden>Marks</label><button id="play">Play</button>
+          <input type="range" min="0" max="12000" value="0" step="10" id="time" aria-label="Mark time">
+          <span id="clock">0.00 s</span>
+          <button id="present">Present</button>
+        </div>
+      </div>
+      <div class="cuehead">
+        <span class="eyebrow">Presentation cues</span>
+        <div class="bar">
+          <button id="add-cue">+ Cue</button><button id="copy-cue">Duplicate</button>
+          <button id="drop-cue">Remove</button>
+        </div>
+      </div>
+      <div id="cues" class="bar" role="group" aria-label="Presentation cues"></div>
+      <p id="reader-caption" dir="auto" hidden></p>
+      <div class="cuefields">
+        <label>Cue title<input id="cue-title" dir="auto" maxlength="80"></label>
+        <label>Reader caption<textarea id="caption" rows="2" maxlength="500" dir="auto"></textarea></label>
+      </div>
+    </section>
+    <aside aria-label="Object inspector">
+      <div class="row"><label for="pick" class="eyebrow">Object</label><span id="origin"></span></div>
+      <select id="pick"></select>
+      <div id="empty">Select a shape or make a new one. Use the menu above to reach objects behind others.</div>
+      <section id="inspector">
+        <div class="row"><code id="object-id"></code><label class="lock"><input id="lock" type="checkbox"> Locked</label></div>
+        <fieldset id="properties">
+          <div id="type-panel">
+            <label>Text<textarea id="text" rows="3" maxlength="2048" dir="auto"></textarea></label>
+            <div class="text-fields">
+              <label>Size<input type="number" id="size" min="12" max="84"></label>
+              <label>Align<select id="align"><option value="start">Start</option><option value="center">Centre</option><option value="end">End</option></select></label>
+              <label>Language<input id="lang" maxlength="35" spellcheck="false"></label>
+            </div>
+            <label class="binding">Queue readout
+              <select id="binding">
+                <option value="">Text only</option>
+                <option value="arrived">Arrived · messages</option>
+                <option value="waiting">Waiting · messages</option>
+                <option value="busy">Busy · workers</option>
+                <option value="delayed">Delayed · messages</option>
+                <option value="done">Done · messages</option>
+                <option value="dead">Dead · messages</option>
+              </select>
+            </label>
+            <p id="overflow" role="alert" hidden>Text clipped. Enlarge the shape or reduce the type size.</p>
+          </div>
+          <div id="link-panel">
+            <div class="pair">
+              <label>From<select id="from"></select></label>
+              <label>To<select id="to"></select></label>
+            </div>
+            <div class="pair">
+              <label>Route<select id="route"><option value="straight">Direct</option><option value="elbow">Elbow</option></select></label>
+              <label>Loop, ms<input id="period" type="number" min="400" max="30000" step="100"></label>
+            </div>
+            <div class="row">
+              <label class="lock"><input type="checkbox" id="animate"> Moving mark</label>
+              <label class="lock"><input type="checkbox" id="reverse"> Reverse</label>
+            </div>
+          </div>
+          <label id="stroke-panel">Stroke width<input type="number" id="width" min="1" max="24"></label>
+          <div class="geometry" id="geometry">
+            <label>X<input type="number" id="x" min="0" max="960"></label>
+            <label>Y<input type="number" id="y" min="0" max="540"></label>
+            <label>W<input type="number" id="w" min="36" max="960"></label>
+            <label>H<input type="number" id="h" min="24" max="540"></label>
+          </div>
+          <div class="swatches" id="swatches" role="group" aria-label="Ink colour">
+            <button data-tone="pine" aria-label="Pine"></button>
+            <button data-tone="ocean" aria-label="Ocean"></button>
+            <button data-tone="amber" aria-label="Amber"></button>
+            <button data-tone="rust" aria-label="Rust"></button>
+            <button data-tone="plum" aria-label="Plum"></button>
+            <button data-tone="graphite" aria-label="Graphite"></button>
+          </div>
+          <div class="pair">
+            <button id="clone">Copy to cue</button><button id="delete">Delete</button>
+          </div>
+        </fieldset>
+      </section>
+      <details>
+        <summary>Review a proposed edit</summary>
+        <p>Paste a JSON change from another tool or write one yourself. Compare the same instant before applying it. Nothing leaves this page.</p>
+        <button id="sample">Use selected object</button>
+        <textarea id="proposal" rows="6" aria-label="Proposed edits in JSON" spellcheck="false" maxlength="64000"></textarea>
+        <button id="preview">Preview edits</button>
+      </details>
+      <details>
+        <summary>Editing without a mouse</summary>
+        <p>With a drawing tool focused, press Shift + Enter to insert at the centre. For a link, select two shapes in the Object menu after choosing Connect. Ink needs a pointer.</p>
+        <p>With the canvas focused, use arrows to move, Shift for ten units, Enter to write and Delete to remove. Escape cancels. Undo with Ctrl or Cmd + Z, redo with Shift.</p>
+      </details>
+    </aside>
+  </main>
+  <div id="notice" role="alert" hidden></div>
+  <footer>
+    <span id="revision"></span>
+    <span id="status" role="status">Editable example · Save drawing for a reusable JSON file.</span>
+  </footer>
+  <dialog id="review">
+    <h2>Review changes</h2>
+    <div id="comparison">
+      <div>Before<div id="before"></div></div>
+      <div>Proposed<div id="after"></div></div>
+    </div>
+    <ol id="changes"></ol>
+    <div class="bar"><button id="discard">Discard</button><button class="primary" id="accept">Apply changes</button></div>
+  </dialog>
+</body>
+</html>

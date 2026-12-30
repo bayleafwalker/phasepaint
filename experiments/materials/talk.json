@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "start": "retries",
+  "cues": [
+    {
+      "id": "headroom",
+      "run": "valid",
+      "atMs": 10000,
+      "drawing": "normal",
+      "focus": "busy",
+      "heading": "Ninety letters a second",
+      "caption": "Five workers each take 50 ms. On a good day they can handle a hundred letters a second. Four are still being processed when the post stops arriving.",
+      "label": "Headroom"
+    },
+    {
+      "id": "saturation",
+      "run": "saturation",
+      "atMs": 10000,
+      "drawing": "normal",
+      "focus": "waiting",
+      "heading": "Every address is right",
+      "caption": "Turn the feed up to 120 letters a second. At ten seconds, 199 letters are waiting. None have failed.",
+      "label": "Saturation"
+    },
+    {
+      "id": "bad-data",
+      "run": "invalid",
+      "atMs": 10000,
+      "drawing": "drain",
+      "focus": "dead",
+      "heading": "A street that doesn't exist",
+      "caption": "Make every tenth address impossible to deliver. At 60 letters a second the waiting line stays empty even as the pile of dead letters grows.",
+      "label": "Bad data"
+    },
+    {
+      "id": "retries",
+      "run": "retries",
+      "atMs": 10000,
+      "drawing": "retry",
+      "focus": "waiting",
+      "heading": "Where did the 23 go?",
+      "caption": "At 90 a second, giving each letter three attempts leaves 66 dead letters. Try the next view at the same instant, then let both runs finish.",
+      "label": "Retries"
+    },
+    {
+      "id": "one-try",
+      "run": "once",
+      "atMs": 10000,
+      "drawing": "drain",
+      "focus": "dead",
+      "heading": "Twenty-three more dead letters",
+      "caption": "Only one attempt. Now 89 letters have failed. In both runs 810 will be delivered and 90 will fail. We changed how long we waited to find out.",
+      "label": "One attempt"
+    },
+    {
+      "id": "interruption",
+      "run": "retries",
+      "atMs": 10000,
+      "drawing": "retry",
+      "focus": "waiting",
+      "heading": "A question from the floor",
+      "caption": "Leave this view open. The ferry has its own clock. Come back in five minutes and there should still be 57 letters waiting.",
+      "label": "Question"
+    },
+    {
+      "id": "outage",
+      "run": "outage",
+      "atMs": 14000,
+      "drawing": "retry",
+      "focus": "done",
+      "heading": "The directory was down",
+      "caption": "From second four until second six, even valid addresses fail. Letter 357 reaches a worker on its third try at 6.839 s. It succeeds at 6.889 s.",
+      "label": "Outage"
+    },
+    {
+      "id": "classify",
+      "run": "classified",
+      "atMs": 14000,
+      "drawing": "drain",
+      "focus": "dead",
+      "heading": "Too early on the third try",
+      "caption": "Stop retrying known bad addresses. The shorter line lets letter 357 exhaust all its attempts by 5.506 s. Thirteen more valid letters fail. How long should the worker wait?",
+      "label": "Classification"
+    }
+  ]
+}

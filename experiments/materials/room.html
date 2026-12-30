@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening Room · Phasepaint</title><link rel="stylesheet" href="host/edition.css"><link rel="stylesheet" href="host/room.css">
+<script type="module" src="host/room.mjs"></script></head>
+<body><header><a class="brand" href="index.html">Phasepaint</a><nav aria-label="Editions"><a href="index.html">Talk</a><a href="figure.html">Figure</a><a href="handout.html">Handout</a><a href="room.html" aria-current="page">Room</a></nav></header>
+<main><div class="line"><h1 id="title">Listening Room</h1><label>Painting <select id="scene"></select></label></div>
+<section class="screen" id="screen"><canvas id="canvas" width="160" height="80" role="img"></canvas><p role="status" id="notice">Opening…</p></section>
+<div class="line controls"><button id="motion" class="primary">Pause motion</button><button id="expand">Full screen</button>
+<label id="history" hidden>History <select id="branch"></select></label>
+<div class="buttons" id="markers" hidden><button data-time="138000">02:18 · Wake</button><button data-time="200000">03:20 · Water</button><button data-time="690000">11:30 · Lights</button></div>
+<button id="sync">Use UTC</button><span class="stamp" id="time"></span></div>
+<p id="description"></p>
+<section class="listen"><div><h2>Listen</h2><p id="provider"></p></div>
+<div class="audio"><div class="buttons"><label class="picker">Choose a local audio file<input type="file" id="file" accept="audio/*"></label>
+<button id="connect" disabled>Listen</button><a id="visit" hidden target="_blank" rel="noopener noreferrer">Open station ↗</a></div>
+<audio id="sound" preload="none" controls hidden></audio><p id="audio-state" role="status">Silent</p></div></section>
+</main></body></html>

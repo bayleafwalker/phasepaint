@@ -1,0 +1,94 @@
+:root {
+  color-scheme: dark;
+  --bg: #0e1320;
+  --text: #f3efe3;
+  --muted: #b6bed0;
+  --edge: #36435b;
+  --accent: #ffcb89;
+  font: 16px/1.45 system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+}
+* { box-sizing: border-box }
+body, figure, p { margin: 0 }
+main { width: min(1190px, 94vw); margin: clamp(16px, 3vw, 36px) auto }
+header, footer, figcaption, .player, .switch, .compare, .changes, #markers {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header, footer, figcaption { justify-content: space-between; flex-wrap: wrap }
+.eyebrow, footer { font-size: 13px }
+.eyebrow { letter-spacing: .13em; text-transform: uppercase; color: var(--accent) }
+.eyebrow span { color: var(--muted); margin: 0 5px }
+h1 { margin: 20px 0 4px; font: 400 clamp(30px, 4.3vw, 55px)/1.07 Georgia, serif; text-wrap: balance }
+#lead, #description, #count, footer { color: var(--muted) }
+.stage { position: relative; margin-top: 20px; overflow: hidden; background: #070d18; --at:50% }
+canvas { display: block; width: 100%; height: auto }
+[hidden] { display: none !important }
+#left, #diff, #split, #message, .seam { position: absolute; inset: 0 }
+#left { clip-path: inset(0 calc(100% - var(--at)) 0 0) }
+#message { display: grid; place-items: center; padding: 18px; text-align: center; background: var(--bg) }
+.seam {
+  left: var(--at);
+  right: auto;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--text);
+  box-shadow: 0 0 4px #0008;
+}
+.seam span {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 36px;
+  height: 36px;
+  text-align: center;
+  line-height: 31px;
+  border-radius: 50%;
+  font-size: 22px;
+  background: var(--text);
+  color: var(--bg);
+}
+input, button { margin: 0; cursor: pointer; font: inherit; accent-color: var(--accent) }
+#split { opacity: 0; cursor: ew-resize; width: 100%; height: 100%; touch-action: pan-y }
+.stage:has(#split:focus-visible) { outline: 3px solid var(--accent); outline-offset: 3px }
+figcaption { margin-top: 10px }
+button {
+  background: transparent;
+  border: 1px solid var(--edge);
+  color: var(--text);
+  font-size: 14px;
+  padding: 8px 14px;
+  border-radius: 5px;
+  min-height: 38px;
+}
+button:hover, button:focus-visible { color: var(--accent); border-color: var(--accent) }
+button:focus-visible, input:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+button:disabled { opacity: .58; cursor: default }
+button[aria-pressed=true], #play { background: var(--accent); color: var(--bg); border-color: var(--accent) }
+.compare, .switch { gap: 4px }
+#count, time { font: 14px/1.4 ui-monospace, monospace; font-variant-numeric: tabular-nums }
+.player { margin: 16px 0 12px; padding-top: 16px; border-top: 1px solid var(--edge) }
+#play { min-width: 76px }
+#seek { display: block; flex: 1; min-width: 0; height: 36px }
+#markers { flex-wrap: wrap; gap: 6px }
+#markers button { font-size: 13px; min-height: 34px; padding: 6px 11px }
+#description { margin-top: 16px; max-width: 78ch; min-height: 2.9em }
+footer { margin-top: 24px; padding-top: 14px; border-top: 1px solid var(--edge) }
+a { color: inherit; text-underline-offset: 3px }
+a:hover { color: var(--accent) }
+@media (max-width: 680px) {
+  header { gap: 16px }
+  .eyebrow { font-size: 11px }
+  .switch, .compare { width: 100% }
+  .changes { width: 100%; justify-content: space-between }
+  .switch button, .compare button { flex: 1 1 auto }
+  .player { gap: 8px }
+  button { font-size: 13px; padding: 8px 9px }
+  #play { min-width: 62px }
+  #count, time { font-size: 12px }
+  #lead, #description { font-size: 14px }
+}
+noscript { position: absolute; inset: 0; display: grid; place-items: center; padding: 18px; background: var(--bg) }
