@@ -10,6 +10,7 @@ import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
 import {gunzipSync} from 'node:zlib'
+import {openEdition} from '../../sdk/request.mjs'
 import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 import {inspectRevision,correspondences,projectView} from './revision.mjs'
 
@@ -151,6 +152,7 @@ try{
   await el('sourceFile').setInputFiles(inputFile)
   assert.deepEqual(readFileSync(await (await awaited).path()),edited)
   source.scene.layers.find(l=>l.id==='lamp').rect[0]+=6
+  source.layerLinks=[['lamp','lamp']]
   const moved=join(temp,'moved.html')
   writeFileSync(inputFile,JSON.stringify(source))
   run('editions.mjs',moved,earlier,inputFile)
@@ -160,7 +162,80 @@ try{
   await el('track').selectOption({label:'lamp → lamp'})
   assert.match(await el('tracking').innerText(),/identical translated shape .*86, 43/)
   assert.match(await el('newStack').innerText(),/lamp/)
+  assert.match(await el('tracking').innerText(),/Authored/)
   assert.equal(JSON.parse(await download('save')).x,86)
+  // The chosen lamp moved six pixels. Reopen the browser downloads in
+  // a fresh native process with no editor or playback history.
+  const life=readFileSync('experiments/living/lifeblood/life.wasm')
+  const oldMedia=await download('oldMedia'),newMedia=await download('newMedia')
+  const oldScene=await openEdition(oldMedia,{life}),newScene=await openEdition(newMedia,{life})
+  const verify=async(sample,held)=>{
+    const record=await download('newRecord')
+    assert.throws(()=>oldScene.restore(record))
+    const req=newScene.restore(record)
+    assert.equal(req.sample,sample)
+    // At u64 max the scheduled boat is four pixels left of its pinned pose.
+    assert.deepEqual(req.viewport,{x:held.boat?78:74,y:35,width:17,height:17})
+    assert.deepEqual({...req.phases},held)
+    const r=await newScene.createRenderer()
+    const expected=Buffer.from(r.draw(req))
+    const canvas=await el('b').evaluate(c=>{
+      const ctx=c.getContext('2d'),out=[]
+      for(let y=5;y<170;y+=10)for(let x=5;x<170;x+=10)
+        out.push(...ctx.getImageData(x,y,1,1).data)
+      return out
+    })
+    assert.deepEqual(expected,Buffer.from(canvas))
+    r.close()
+    const pp=join(temp,'lamp.pp'),pr=join(temp,'lamp.pr')
+    writeFileSync(pp,newMedia)
+    writeFileSync(pr,record)
+    const args=[pp,'--request',pr]
+    assert.deepEqual(execFileSync('sdk/native/out/mole',args),expected)
+    if(process.env.PP_ARM_READER)
+      assert.deepEqual(execFileSync('qemu-aarch64',[process.env.PP_ARM_READER,...args]),expected)
+    return record
+  }
+  await verify(0n,{boat:[9,36],flight:[9,36],glint:[0,4]})
+  await el('seek').fill('18446744073709551615')
+  assert(await el('newRecord').isDisabled())
+  await el('go').click()
+  await verify(2n**64n-1n,{})
+  await el('usePins').check()
+  await verify(2n**64n-1n,{boat:[9,36]})
+  const portable=await download('oldRecord')
+  await el('file').setInputFiles({name:'earlier.pr',mimeType:'application/octet-stream',buffer:portable})
+  await tab.waitForFunction(()=>document.querySelector('#track').value==='')
+  assert.deepEqual(await download('oldRecord'),portable)
+  await el('track').selectOption({label:'lamp → lamp'})
+  const wrong=await verify(2n**64n-1n,{boat:[9,36]})
+  await el('file').setInputFiles({name:'wrong.pr',mimeType:'application/octet-stream',buffer:wrong})
+  await tab.waitForFunction(()=>document.querySelector('#message').textContent.includes('PR01'))
+  assert(await el('newRecord').isEnabled())
+  assert.match(await el('framing').innerText(),/revised .78, 35.*with pins/)
+  const receipt=JSON.parse(await download('history'))
+  assert.deepEqual(receipt.record.layers,['lamp','lamp'])
+  assert.deepEqual(receipt.record.before,[80,43])
+  assert.deepEqual(receipt.record.after,[86,43])
+  assert.equal(receipt.imported,portable.toString('base64'))
+  assert.equal(receipt.requests.new,wrong.toString('base64'))
+  await tab.reload()
+  await tab.waitForFunction(()=>document.querySelector('#message').textContent.startsWith('Ready'))
+  const wide=oldScene.save({...oldScene.restore(portable),viewport:{x:60,y:30,width:40,height:26},
+    outputWidth:320,outputHeight:208})
+  await el('file').setInputFiles({name:'wide.pr',mimeType:'application/octet-stream',buffer:Buffer.from(wide)})
+  await tab.waitForFunction(()=>document.querySelector('#message').textContent.startsWith('Pixel'))
+  await el('track').selectOption({label:'lamp → lamp'})
+  const resized=newScene.restore(await download('newRecord'))
+  assert.deepEqual(resized.viewport,{x:66,y:30,width:40,height:26})
+  assert.deepEqual([resized.outputWidth,resized.outputHeight],[320,208])
+  oldScene.close()
+  newScene.close()
+  await tab.reload()
+  await tab.waitForFunction(()=>document.querySelector('#message').textContent.startsWith('Ready'))
+  await el('file').setInputFiles({name:'pick.json',mimeType:'application/json',buffer:original})
+  await tab.waitForFunction(()=>document.querySelector('#track').value==='')
+  await el('track').selectOption({label:'lamp → lamp'})
   await el('visit').click()
   assert.match(await el('difference').innerText(),/Sample 324/)
   await el('after').click({position:{x:1,y:1}})
@@ -285,5 +360,6 @@ try{
   assert.deepEqual(byPhase,Buffer.from(engine.draw(end)))
   assert(await tab.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
   assert.deepEqual(errors,[])
+  console.log('Reopened four editor exports on x86-64'+(process.env.PP_ARM_READER?' and emulated ARM64':''))
   console.log('Reordered clocks, ambiguous matches, unreachable crossing, 5184 samples, native stack, adjusted source recompilation, changed events, offline save and reload, covered and exposed brush cost, multi-stroke retiming and recovery passed')
 }finally{await browser.close();rmSync(temp,{recursive:true,force:true})}

@@ -15,7 +15,7 @@ export async function build(out){
   put('fjord.html',read('fjord.html'))
   put('fjord.css',read('fjord.css'))
   const life='../experiments/living/lifeblood/'
-  for(const name of ['core.mjs','indexed.mjs','request.mjs','media/index.mjs','host.mjs','element.mjs','index.html'])
+  for(const name of ['core.mjs','indexed.mjs','request.mjs','media/index.mjs','media/record.mjs','host.mjs','element.mjs','index.html'])
     put(name,read(name))
   for(const name of ['program.mjs','life.wasm'])put(name,read(life+name))
   put('webgl.mjs',['../wasm.js','../web/runtime.js','../web/night.js','../web/device.js']

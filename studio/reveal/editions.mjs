@@ -9,7 +9,8 @@ import {execFileSync} from 'node:child_process'
 import {gunzipSync} from 'node:zlib'
 import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 import {prepare,renderValidated} from '../../experiments/living/render.mjs'
-import {correspondences} from './revision.mjs'
+import {packMedia} from '../../sdk/media/index.mjs'
+import {correspondences,authoredLinks} from './revision.mjs'
 import {glasswater,drivers} from '../../experiments/living/crossing/glasswater.mjs'
 import assert from 'node:assert/strict'
 
@@ -53,7 +54,10 @@ async function compile(input,groups,measure){
   assert.deepEqual(program.drawPhases(ratios),renderValidated(scene,Object.fromEntries(drivers.map(({id},i)=>[id,ratios[i]]))))
   if(!groups)return {program,raw:expanded.length,gzip:pack.length}
   measure(program,pack.length,expanded.length)
-  return {anchors:anchors(program,shapes),pack:pack.toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
+  const names=drivers.map(d=>d.id)
+  const clocks=names.every(id=>/^[a-z][a-z0-9-]{0,47}$/.test(id))?names:undefined
+  const wire=await packMedia(pack,{clocks})
+  return {anchors:anchors(program,shapes),wire:Buffer.from(wire).toString('base64'),drivers,names:scene.layers.map(l=>l.id),groups}
 }
 async function measureSequence(inputs){
   const {source,gestures,drivers}=archive(journal)
@@ -92,8 +96,11 @@ try{
   const {scene,drivers:revised}=inputs[1]
   const source={scene,drivers:revised}
   const sourceHash=createHash('sha256').update(JSON.stringify(source)).digest('hex')
-  const data=JSON.stringify({editions,mark,sequence,example:!old,sourceHash,source:old?null:source,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
+  const links=authoredLinks(editions[0].names,editions[1].names,inputs[1].layerLinks)
+  const data=JSON.stringify({editions,links,mark,sequence,example:!old,sourceHash,source:old?null:source,wasm:wasm.toString('base64')}).replaceAll('<','\\u003c')
   const html=local('editions.html').toString()
+    .replace('MEDIA_MODULE',()=>local('../../sdk/media/index.mjs').toString('base64'))
+    .replace('RECORD_MODULE',()=>local('../../sdk/media/record.mjs').toString('base64'))
     .replace('/*READER*/',()=>[life('program.mjs'),life('reveal.mjs'),local('revision.mjs'),local('retime.mjs'),local('impact.mjs')].join('\n'))
     .replace('/*DATA*/',()=>data)
   writeFileSync(dest,html,{flag:'wx'})

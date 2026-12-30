@@ -57,6 +57,7 @@ artwork is private.
 ```sh
 node studio/reveal/editions.mjs "$out/review.html"
 node studio/reveal/editions.mjs "$out/custom.html" earlier.json revised.json
+sdk/native/build.sh
 node studio/reveal/check-editions.mjs
 ```
 
@@ -77,6 +78,56 @@ ink. Ambiguous shapes remain labelled. A shared name cannot guarantee a
 shared meaning. Review the two stacks before saving. Keep the earlier
 view and use **Save revised pack** followed by **Save revised view**.
 Open the revised pack first in the standalone inspector, then its view.
+
+## Carry a camera into a revision
+
+In **Through the lens**, select the subject to follow or click the
+revised canvas to set a point. The menu groups authored links, inferred
+translations and ambiguous choices. Matching uses the actual Blood pose
+silhouettes. The artist still chooses the pair. An optional top-level
+field in the revised author file can identify one-to-one correspondences.
+
+```json
+{"layerLinks":[["egret","heron"],["lamp","lamp"]]}
+```
+
+Links refer to layer IDs in the earlier and revised scenes respectively.
+Unknown or repeated endpoints fail the build. A link alone cannot tell
+where a point went when the silhouette changed. Use manual placement in
+that case. Both paintings must have the same world dimensions.
+
+Save the **Revised .pp** painting and **Revised .pr** request together.
+The same controls for the earlier painting preserve the comparison.
+The revised PP01 embeds the exact gzip pack with the clock names in
+revision order. If any driver ID falls outside the PP01 naming grammar,
+the whole directory uses positional names. The editor still projects the
+assignment by driver ID. The raw gzip export is a different file identity.
+
+* **Saved pose** holds all clocks at their displayed ratios with sample zero.
+* **Compare sample** follows both schedules at the specified unsigned
+  64-bit sample. **Keep pinned clocks when seeking** carries held ratios
+  through clock reassignment while leaving other clocks free.
+* **Open earlier view** accepts an earlier PR01 for the exact embedded
+  edition. Its centre selects the subject. Translation preserves the
+  viewport extent and output size, clamping the camera to the world
+  edges. New lenses clip their 17 × 17 crop at the edges. PR01 stores
+  the resulting camera at this instant. Following a moving subject at
+  another sample requires another evaluation in the editor.
+* **Save transfer history** records both JSON views, identities, layer
+  choice, clock assignments, dropped clocks and both requests in base64.
+  A supplied original PR01 is preserved separately. Keep the two paintings
+  alongside this local record. For replay, use the individual PR01 files.
+
+```sh
+sdk/native/out/mole revised.pp --request revised.pr > revised.rgba
+```
+
+The offline Chromium check moves a lamp six pixels, compares the lens
+with SDK and native pixels, reopens a pinned request at the maximum
+sample and translates a 40 × 26 camera with 320 × 208 output. It also
+checks rejection of an incompatible edition. Set PP_ARM_READER to the
+absolute path of the extracted ARM64 phasepaint-render to repeat four
+of the native comparisons through qemu-aarch64.
 
 ## Restore a missing crossing
 

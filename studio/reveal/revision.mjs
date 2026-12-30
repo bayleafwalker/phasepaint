@@ -90,3 +90,67 @@ export function translatedPoint(origin,anchor,x,y,width,height){
   const a=x+anchor[1]-origin[1],b=y+anchor[2]-origin[2]
   return a<0||b<0||a>=width||b>=height?null:{x:a,y:b}
 }
+
+// Resolve only unheld clocks from the host sample, even beyond 2^53.
+export function lensTurns(program,turns,sample,pins){
+  return program.schedule.map(([m,s,o],i)=>{
+    const [n,d,held]=turns[i]
+    if(sample===null||pins&&held)return [n,d,true]
+    return [Number((sample*BigInt(s)+BigInt(o))%BigInt(m)),m,false]
+  })
+}
+
+// Translate the original framing by the selected subject's displacement.
+// A full-size source window stays in bounds. A new lens clips at the edge.
+export function lensRequest(meta,turns,sample,point,prior){
+  const {width,height}=meta.program
+  const axis=(at,limit,key,extent)=>{
+    if(prior){
+      const size=prior.viewport[extent],start=prior.viewport[key]+at-prior[key]
+      return [Math.max(0,Math.min(limit-size,start)),size]
+    }
+    const start=Math.max(0,at-8)
+    return [start,Math.min(limit,at+9)-start]
+  }
+  const [x,w]=axis(point.x,width,'x','width'),[y,h]=axis(point.y,height,'y','height')
+  const phases=Object.fromEntries(turns.flatMap(([n,d,held],i)=>held?[[meta.clocks[i],[n,d]]]:[]))
+  return {sample:sample??0n,viewport:{x,y,width:w,height:h},outputWidth:prior?.outputWidth??w,
+    outputHeight:prior?.outputHeight??h,phases}
+}
+
+export function importedLens(meta,bytes){
+  const {sample,viewport,outputWidth,outputHeight,phases={}}=meta.codec.restore(bytes)
+  const x=viewport.x+Math.floor(viewport.width/2),y=viewport.y+Math.floor(viewport.height/2)
+  const holds=meta.clocks.map(name=>Object.hasOwn(phases,name)?[...phases[name],true]:[0,1,false])
+  return {view:{version:1,identity:meta.identity,x,y,turns:lensTurns(meta.program,holds,sample,true)},
+    prior:{sample,x,y,viewport,outputWidth,outputHeight,original:btoa(String.fromCharCode(...bytes))}}
+}
+
+// An explicit link documents the artist's intent. It still needs a
+// matching silhouette at the requested pose to locate a particular pixel.
+export function authoredLinks(from,to,links=[]){
+  if(!Array.isArray(links)||links.length>from.length)throw Error('Invalid layer links')
+  const used=new Set(),matched=new Set()
+  return links.map(pair=>{
+    if(!Array.isArray(pair)||pair.length!==2)throw Error('Expected [earlier, revised] layer names')
+    const i=from.indexOf(pair[0]),j=to.indexOf(pair[1])
+    if(i<0||j<0||used.has(i)||matched.has(j))throw Error('Choose a distinct existing layer for each link')
+    used.add(i)
+    matched.add(j)
+    return [i,j]
+  })
+}
+
+export function linkKinds(matches,links){
+  const count=side=>{
+    const counts=new Map()
+    for(const entry of matches)counts.set(entry[side],(counts.get(entry[side])??0)+1)
+    return counts
+  }
+  const sources=count('i'),targets=count('j')
+  return matches.map(({i,j})=>{
+    if(links.some(([a,b])=>i===a&&j===b))return 'Authored'
+    if(sources.get(i)>1||targets.get(j)>1||links.some(([a,b])=>i===a||j===b))return 'Ambiguous'
+    return 'Inferred'
+  })
+}

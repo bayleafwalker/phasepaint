@@ -22,13 +22,13 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 </style>
 <h1>Carry a crossing forward</h1>
 <p>Open a saved view from the earlier painting. The earlier painting stays unchanged. Review the clock assignments before saving a separate view for the revision.</p>
-<nav><button id="inspect" disabled>Compare at zero phase</button><button id="open">Open earlier view</button><input id="file" type="file" hidden accept=".json"><button id="example" hidden>Try the gate</button></nav>
+<nav><button id="inspect" disabled>Compare at zero phase</button><button id="open">Open earlier view</button><input id="file" type="file" hidden accept=".json,.pr"><button id="example" hidden>Try the gate</button></nav>
 <output id="initialDifference"></output>
 <output role="status" id="message">Opening both paintings…</output>
 <main hidden>
 <section>
 <article><h2>Earlier painting</h2><canvas id="before"></canvas><output id="oldStack"></output><p id="oldTime"></p><button id="old">Save original view</button></article>
-<article><h2>Revision</h2><canvas id="after"></canvas><output id="newStack"></output><p id="newTime"></p><nav><button id="save">Save revised view</button><button id="pack">Save revised pack</button></nav></article>
+<article><h2>Revision</h2><canvas id="after"></canvas><output id="newStack"></output><p id="newTime"></p><nav><button id="save">Save revised view</button><button id="pack">Save revised pack</button><button id="history">Save transfer history</button></nav></article>
 </section>
 <aside id="gestures" hidden>
 <h2>Which strokes survive?</h2>
@@ -50,7 +50,14 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 <div><output id="difference"></output><nav><button id="still">Saved pose</button><button id="visit">Visit earlier crossing</button></nav>
 <label>Sample at 144 Hz <input id="seek" value="0" inputmode="numeric"></label>
 <nav><button id="minus">−1</button><button id="go">Compare sample</button><button id="plus">+1</button></nav>
-<p>The lens compares a 17 × 17 area at the same sample in each export. Seeking leaves your view and pins unchanged.</p></div></div></aside>
+<label><input id="usePins" type="checkbox"> Keep pinned clocks when seeking</label>
+<p>The lens compares a 17 × 17 area at the same sample in each export. Seeking leaves your view and pins unchanged.</p></div></div>
+<h3>Replay this view</h3>
+<p>Save a painting and its matching request. The saved pose holds every clock. At a sample, clocks follow the painting unless you choose to keep pins. Imported cameras keep their output size. The lens shows the centre detail. Open an earlier .pr here to carry its camera into a revision.</p>
+<output id="framing"></output>
+<nav><button id="oldMedia">Earlier .pp</button><button id="oldRecord">Earlier .pr</button>
+<button id="newMedia">Revised .pp</button><button id="newRecord">Revised .pr</button></nav>
+</aside>
 <aside id="adjust" hidden><h2>Bring the revised pair into playback</h2>
 <p>This changes one clock across the whole painting, including events. Pair counts cover the selected pixel. Event changes cover the whole painting. The earlier and revised packs stay untouched.</p>
 <label><input id="duration" type="checkbox"> Match or exceed the earlier fraction of samples</label>
@@ -65,18 +72,22 @@ aside{border-top:1px solid #42505c;margin-top:24px;padding-top:10px}
 <aside><h2>Layer changes</h2><p>Names and shapes suggest correspondence. A possible rename means the same geometry was found under a different name. Check its meaning before carrying it forward.</p><ul id="changes"></ul></aside>
 </main>
 <script type="module">
+import {crc,openMedia} from 'data:text/javascript;base64,MEDIA_MODULE'
+import {requestCodec} from 'data:text/javascript;base64,RECORD_MODULE'
 /*READER*/
 const data=/*DATA*/
 const ui=id=>document.getElementById(id)
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 const wasm=decode(data.wasm)
 async function openEdition(meta){
-  const packed=decode(meta.pack)
-  const raw=await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
-  const program=await openProgram(wasm,new Uint8Array(raw))
+  const wire=decode(meta.wire)
+  const {bytes,clocks,width,height}=await openMedia(wire)
+  const packed=wire.subarray(new DataView(wire.buffer).getUint32(36,true))
+  const codec=requestCodec({id:crc(wire),size:wire.length,width,height,clocks},crc)
+  const program=await openProgram(wasm,bytes)
   const digest=await crypto.subtle.digest('SHA-256',program.copyProgram())
   const identity=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
-  return {...meta,program,identity,packed}
+  return {...meta,program,identity,packed,wire,clocks,codec}
 }
 function display(meta,view,side,stackId,timeId){
   const {x,y,turns}=view,phases=turns.map(t=>t.slice(0,2)),p=meta.program
@@ -102,16 +113,15 @@ function display(meta,view,side,stackId,timeId){
   }
   return mask
 }
-function compareSequence(from,to,sample){
+function compareSequence(from,to,sample,old,next){
   const seq=data.sequence
   if(!seq)return
   const p=from.program,q=to.program
   const time=sample??0n
-  const measure=program=>strokeImpact(p,seq,program.schedule.map(clock=>{
-    const [period,step,offset]=clock.map(BigInt)
-    return [(time*step+offset)%period,period]
-  }),q)
-  const before=measure(p),after=measure(q)
+  const pins=sample!==null&&ui('usePins').checked
+  const measure=(program,turns)=>strokeImpact(p,seq,lensTurns(program,turns,time,pins)
+    .map(t=>t.slice(0,2)),q)
+  const before=measure(p,old),after=measure(q,next)
   const delta=n=>(n>0?'+':'')+n
   ui('sequenceTime').textContent='Sample '+time+' · original → revised timing · retime alone '+
     delta(to.packed.length-seq.originalGzip)+' gzip bytes'
@@ -128,15 +138,12 @@ function compareSequence(from,to,sample){
   }))
   ui('gestures').hidden=false
 }
-function compareInk(from,to,turns,sample){
-  compareSequence(from,to,sample)
+function compareInk(from,to,turns,next,sample){
+  compareSequence(from,to,sample,turns,next)
   const m=data.mark
   if(!m)return
   const p=from.program,q=to.program
-  const phase=sample===null?turns.map(t=>t.slice(0,2)):p.schedule.map(entry=>{
-    const [period,step,offset]=entry.map(BigInt)
-    return [(sample*step+offset)%period,period]
-  })
+  const phase=lensTurns(p,turns,sample,ui('usePins').checked).map(t=>t.slice(0,2))
   // Count actual colour differences before the renderer reuses its buffers.
   // A second draw isolates ownership even for identical foreground ink.
   function differences(palette){
@@ -157,18 +164,37 @@ function compareInk(from,to,turns,sample){
     ' changed colour · '+(exposed-changed)+' same colour · '+(m.added+m.removed-exposed)+' covered'
   ui('brush').hidden=false
 }
-function lens(from,to,old,next,follow){
+function lens(from,to,old,next,follow,playback){
+  const block=message=>{
+    ui('framing').textContent=message
+    for(const id of ['oldRecord','newRecord','history'])ui(id).disabled=true
+  }
+  ui('oldMedia').onclick=()=>download('earlier.pp',from.wire,'application/octet-stream')
+  ui('newMedia').onclick=()=>download('revised.pp',to.wire,'application/octet-stream')
   function draw(sample){
-    compareInk(from,to,old.turns,sample)
+    playback.sample=sample
+    if(sample!==null)ui('seek').value=String(sample)
+    const pins=ui('usePins').checked
+    block('No matched view at this sample.')
+    const descriptions=[],requests={}
+    compareInk(from,to,old.turns,next.turns,sample)
     const read=(id,meta,state,layer)=>{
       const ctx=ui(id).getContext('2d')
       ctx.clearRect(0,0,170,170)
-      const point=follow?translatedPoint(follow.anchor,anchorAt(meta,layer,state.turns,sample),
+      const turns=lensTurns(meta.program,state.turns,sample,pins)
+      const point=follow?translatedPoint(follow.anchor,anchorAt(meta,layer,turns),
         old.x,old.y,meta.program.width,meta.program.height):state
       if(!point)return null
       const {x,y}=point
       const p=meta.program
-      const rgba=sample===null?p.drawPhases(state.turns.map(t=>t.slice(0,2))):p.draw(sample)
+      const rgba=p.drawPhases(turns.map(t=>t.slice(0,2)))
+      const request=lensRequest(meta,turns,sample,point,playback.prior)
+      const v=request.viewport,side=id==='a'?'old':'new'
+      const record=meta.codec.save(request)
+      requests[side]=btoa(String.fromCharCode(...record))
+      const title=side==='old'?'earlier':'revised'
+      descriptions.push(title+' ('+v.x+', '+v.y+') '+v.width+' × '+v.height)
+      ui(side+'Record').onclick=()=>download(title+'.pr',record,'application/octet-stream')
       const values=new Array(289)
       for(let j=-8;j<=8;j++)for(let i=-8;i<=8;i++){
         if(x+i<0||x+i>=p.width||y+j<0||y+j>=p.height)continue
@@ -186,6 +212,10 @@ function lens(from,to,old,next,follow){
       ui('difference').textContent='The silhouette changed or left the picture. Choose a fixed point to compare.'
       return
     }
+    playback.requests=requests
+    for(const id of ['oldRecord','newRecord','history'])ui(id).disabled=false
+    ui('framing').textContent=descriptions.join(' → ')+(sample===null?' · frozen pose':
+      ' · sample '+sample+(pins?' with pins':' on schedule'))
     const common=a.filter((rgb,i)=>b[i]!==undefined).length
     const changes=a.filter((rgb,i)=>b[i]!==undefined&&b[i]!==rgb).length
     ui('difference').textContent=(sample===null?'Saved pose':'Sample '+sample)+' · '+changes+' of '+common+' pixels differ'
@@ -193,6 +223,7 @@ function lens(from,to,old,next,follow){
   function seek(delta){
     const value=ui('seek').value
     if(!/^\d{1,20}$/.test(value)||BigInt(value)+delta<0n||BigInt(value)+delta>0xffffffffffffffffn){
+      block('Enter a valid sample before saving.')
       ui('difference').textContent='Enter a sample from 0 to 18446744073709551615.'
       return
     }
@@ -200,6 +231,8 @@ function lens(from,to,old,next,follow){
     ui('seek').value=String(sample)
     draw(sample)
   }
+  ui('seek').oninput=()=>block('Compare this sample before saving.')
+  ui('usePins').onchange=()=>draw(playback.sample)
   ui('go').onclick=()=>seek(0n)
   ui('seek').onkeydown=e=>{if(e.key==='Enter')seek(0n)}
   ui('minus').onclick=()=>seek(-1n)
@@ -207,7 +240,7 @@ function lens(from,to,old,next,follow){
   ui('still').onclick=()=>draw(null)
   ui('visit').disabled=from.visit===undefined
   ui('visit').onclick=()=>{ui('seek').value=from.visit;seek(0n)}
-  draw(null)
+  draw(playback.sample)
 }
 function download(name,contents,type='application/json'){
   const link=document.createElement('a')
@@ -312,7 +345,9 @@ function repairControls(to,x,y,mask,share){
     }
   }
 }
-function review(from,to,view){
+function review(from,to,view,prior=null){
+  const playback={sample:prior?.sample??null,prior}
+  ui('usePins').checked=!!prior
   const {x,y,turns}=view
   const valid=(n,d)=>Number.isInteger(n)&&n>=0&&n<d
   if(view.version!==1||view.identity!==from.identity||!valid(x,from.program.width)||!valid(y,from.program.height)||
@@ -347,23 +382,42 @@ function review(from,to,view){
     track.replaceChildren(new Option('Fixed screen point',''))
     if(manual)track.add(new Option('Manual point','manual'))
     for(let i=from.names.length-1;i>=0;i--){
-      if(!(before&(1n<<BigInt(i))))continue
       const anchor=anchorAt(from,i,turns)
       for(let j=0;j<to.names.length;j++){
         const point=translatedPoint(anchor,anchorAt(to,j,projected),x,y,to.program.width,to.program.height)
         if(!point)continue
         const key=i+'-'+j
         matches.set(key,{anchor,i,j,point})
-        track.add(new Option(from.names[i]+' → '+to.names[j],key))
       }
     }
+    const groups=new Map(['Authored','Inferred','Ambiguous'].map(name=>{
+      const group=document.createElement('optgroup')
+      group.label=name
+      return [name,group]
+    }))
+    const kinds=linkKinds([...matches.values()],data.links)
+    let index=0
+    for(const [key,match] of matches){
+      const {i,j}=match
+      match.kind=kinds[index++]
+      if(!(before&(1n<<BigInt(i)))){matches.delete(key);continue}
+      groups.get(match.kind).append(new Option(from.names[i]+' → '+to.names[j],key))
+    }
+    for(const group of groups.values())if(group.children.length)track.append(group)
     track.value=manual?'manual':matches.has(selected)?selected:''
     const follow=matches.get(track.value)
     const point=manual||follow?.point||{x,y}
     const next={version:1,identity:to.identity,...point,turns:projected}
+    const record={from:from.identity,to:to.identity,before:[x,y],after:[point.x,point.y],
+      method:manual?'manual':follow?.kind??'fixed',
+      layers:follow?[from.names[follow.i],to.names[follow.j]]:null,
+      clocks:bindings.map((i,j)=>[i===null?null:from.drivers[i].id,to.drivers[j].id]),dropped}
+    ui('history').onclick=()=>download('crossing-transfer.json',JSON.stringify({
+      version:1,original:view,revised:next,record,imported:prior?.original,requests:playback.requests
+    }))
     ui('tracking').textContent=(manual?'Author placed':follow?'Author selected · identical translated shape':
       selected&&!matches.has(selected)?'Previous match unavailable · fixed screen point':'Fixed screen point')+
-      ' · revision ('+point.x+', '+point.y+')'
+      ' · revision ('+point.x+', '+point.y+')'+(follow?' · '+follow.kind:'')
     const after=display(to,next,'after','newStack','newTime')
     const result=inspectRevision(from,to,before,after,bindings)
     for(const row of result.rows){
@@ -372,7 +426,7 @@ function review(from,to,view){
       ui('changes').append(item)
     }
     repairControls(to,next.x,next.y,after,from.share)
-    lens(from,to,view,next,follow)
+    lens(from,to,view,next,follow,playback)
     const pins=projected.filter(t=>t[2]).length
     ui('message').textContent='Pixel '+x+', '+y+' · '+pins+' pinned clock'+(pins===1?'':'s')+' in the revision'
     ui('save').onclick=()=>download('revised-crossing.json',JSON.stringify(next))
@@ -428,7 +482,10 @@ async function startReview(){
     if(!file)return
     try{
       if(file.size>8192)throw Error('View exceeds 8 KiB')
-      review(from,to,JSON.parse(await file.text()))
+      if(file.name.toLowerCase().endsWith('.pr')){
+        const {view,prior}=importedLens(from,new Uint8Array(await file.arrayBuffer()))
+        review(from,to,view,prior)
+      }else review(from,to,JSON.parse(await file.text()))
       ui('initialDifference').textContent=''
     }catch(error){ui('message').textContent=error.message}
   }
