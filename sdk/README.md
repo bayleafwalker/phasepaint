@@ -680,8 +680,58 @@ Counting rows before merging had sent 56.6% of the North Mole area in an
 earlier run. In the fixed sample 12 → 24 regression, merging first reduces
 686,080 pixels to 5,504. The dense indexed view still submitted every
 pixel. Small timing differences in one pair say little about device power
-or screen cadence. Compare with the 137 × 55 checks, where North Mole
+or screen cadence. Before adaptive indexed scratch, the 137 × 55 checks for North Mole
 used 1.5625 MiB of Wasm memory and the indexed edition still used 25.25 MiB.
+
+### Adaptive indexed scratch
+
+For CPU QFP1 and QFP2, use `indexedScratch:'adaptive'` with
+`openEdition` or `open` when the first camera can be small but the host
+needs to support a later full view. The offline reader uses this policy.
+When opening without a saved request or choosing Overview, it caps indexed
+output width at the canvas CSS width times device pixel ratio, up to 1280.
+Saved PR01 dimensions and explicit camera controls always take precedence.
+
+The SDK default `'fixed'` keeps predictable preallocation. Explicit compact
+budgets up to 131,072 cells still use shared slots. GPU scanout and older
+modules without compact lookup or lazy plate support retain fixed storage.
+The policy changes neither the media nor the saved request.
+
+Each adaptive private instance starts with the normal validated index.
+Blood's compact lookup uses 12 bytes per sampled centre plus 1,024 bytes.
+For a projected grid above 131,072 centres the same arena switches once
+to a 1720 × 720 key map and four bytes per sampled centre. An ordinary
+full compositor draw needs both entire surfaces. The density probe lives
+outside the arena. Growth preserves active clocks, the compact key prefix
+and the host's previous output. A failed growth leaves the old view usable.
+`surfaceBytes` describes maximum surface payload. `linearBytes` reports
+the allocated Wasm pages of the first instance. Reopening releases the
+high-water allocation once the old renderer and scene are closed and
+their buffers released.
+
+Run `node sdk/bench-indexed-scratch.mjs` to compare 252 saved requests per
+edition, alternating policy order and checking pixels and deadlines.
+One local Node 24.22.2 run on the QFP2 long-form fixture gave the following
+medians after the first draw of each stage. The initial viewport covered
+the entire world. The zoomed pan sampled an 811 × 461 crop.
+
+| Stage | Fixed MiB | Adaptive MiB | Fixed ms | Adaptive ms |
+| --- | ---: | ---: | ---: | ---: |
+| 358 × 150 overview | 25.25 | 16.56 | 0.538 | 0.537 |
+| 358 × 150 aligned pan | 25.25 | 16.56 | 0.532 | 0.662 |
+| 358 × 150 zoomed pan | 25.25 | 16.56 | 0.518 | 1.060 |
+| 1280 × 536 | 25.25 | 23.31 | 6.644 | 6.650 |
+| 3440 × 1440 | 25.25 | 25.44 | 14.449 | 14.580 |
+| Return after invalidation | 25.25 | 25.44 | 0.524 | 0.525 |
+
+The maximum returned RGBA and mask payload for the overview was 218,220
+bytes in both modes. At ultrawide it reached 19,814,400 bytes. The two
+policies can differ by a few Wasm pages at peak because the adaptive
+arena starts on a page boundary. Host buffers, Canvas, process RSS and
+physical presentation are outside the Wasm figures. The timing covers
+headless updates and presentation planning. Chromium also replayed all
+126 [camera requests](corpus/) offline with fixed, adaptive and capped
+compact storage. Each policy matched the archive digests.
 
 ### Measuring real-time playback offline
 

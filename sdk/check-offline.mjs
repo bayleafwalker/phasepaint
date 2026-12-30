@@ -55,6 +55,11 @@ try{
     await load('painting',name+'.pp')
     assert.equal(await page.textContent('#error'),'')
     assert.equal(await page.isVisible('#retain'),true)
+    if(name.startsWith('qfp')){
+      const [width,height]=await page.locator('canvas').evaluate(c=>[c.width,c.height])
+      assert.ok(width<=390&&width*height<=131072)
+      assert.equal(height,Math.round(width*720/1720))
+    }
     for(const step of [1,97]){
       const base=name+'-'+step
       await load('view',base+'.resume')

@@ -169,7 +169,7 @@ export async function openIdentified(input,options){
   return {scene,...identity}
 }
 
-async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,patches=false}={},identity){
+async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch='fixed',backend,ground,patches=false}={},identity){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
       throw RangeError('Invalid ground size')
@@ -182,6 +182,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   if(maxGridPixels!==undefined&&(!Number.isSafeInteger(maxGridPixels)||maxGridPixels<1||
       maxGridPixels>131072||indexedScanout||indexed===undefined))
     throw RangeError('Grid budget requires indexed CPU and 1..131072 cells')
+  if(!['fixed','adaptive'].includes(indexedScratch))throw RangeError('Unknown indexed scratch policy')
+  const dynamic=indexedScratch==='adaptive'&&!indexedScanout
   const capacity=indexedScanout?1720*720:Math.min(maxPixels,maxGridPixels??maxPixels)
   let indexedModule
   const stream=indexed===undefined?null:async source=>{
@@ -189,7 +191,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
       throw RangeError('World exceeds limits')
     const {openIndexedStream}=await import('./indexed.mjs')
     indexedModule??=new Uint8Array(typeof indexed==='function'?await indexed():indexed)
-    return openIndexedStream(indexedModule,source,capacity)
+    return openIndexedStream(indexedModule,source,capacity,dynamic)
   }
   let {media,panorama,first,reopen}=await prepareMedia(input,policy,
     {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream)
@@ -218,7 +220,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   // Share the first renderer's immutable layer bounds across all views.
   if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels})
   let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches,maxPixels}):cpuIndexed?
-    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity):null)
+    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic):null)
   if(!first)first=create?await create():null
   // A shared index owns its expanded words. No future view reopens the input.
   if(layers&&first.memory?.shared){

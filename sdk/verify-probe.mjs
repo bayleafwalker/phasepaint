@@ -64,7 +64,7 @@ export async function verifyProbe(file,report,reader,{scan=false,replayDamage=fa
   let scene,renderer,retained
   try{
     scene=await openEdition(readFileSync(file),{
-      patches:'auto',limits:{maxPixels:3440*1440},
+      patches:'auto',indexedScratch:'adaptive',limits:{maxPixels:3440*1440},
       backend:()=>{throw Error('Spatial reference requires native GLES')},
       life:read('../experiments/living/lifeblood/life.wasm'),indexed:read('../web/runtime.wasm')})
     const q=scene.restore(Uint8Array.from(report.request))

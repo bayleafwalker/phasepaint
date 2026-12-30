@@ -65,7 +65,7 @@ const $=id=>document.getElementById(id)
 let canvas=document.querySelector('canvas')
 const max=(1n<<64n)-1n
 const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
-const runtime={patches:'auto',limits:{maxPixels:3440*1440},life:unpack('@@life@@'),indexed:unpack('@@indexed@@')}
+const runtime={patches:'auto',indexedScratch:'adaptive',limits:{maxPixels:3440*1440},life:unpack('@@life@@'),indexed:unpack('@@indexed@@')}
 const cycle='@@cycle@@'
 if(cycle){
   const assets={cycle:unpack(cycle),plate:new TextDecoder().decode(unpack('@@plate@@'))}
@@ -76,9 +76,13 @@ let scene,renderer,q,deadline,draws,raf,timer,start,origin,running=false
 const fields=['x','y','width','height','outputWidth','outputHeight']
 
 function overview(edition=scene){
-  const {width,height}=edition.info
-  const outputWidth=Math.min(width,1280,Math.max(1,Math.round(width*720/height)))
-  const outputHeight=Math.min(height,720,Math.max(1,Math.round(height*1280/width)))
+  const {width,height,format}=edition.info
+  // Only choose a size when opening without a PR01 or explicitly fitting.
+  // Never rewrite a saved camera on a smaller display.
+  const available=Math.round(canvas.clientWidth*devicePixelRatio)
+  const cap=(format==='QFP1'||format==='QFP2')&&available>0?Math.min(1280,available):1280
+  const outputWidth=Math.min(width,cap,Math.max(1,Math.round(width*720/height)))
+  const outputHeight=Math.min(height,720,Math.max(1,Math.round(height*cap/width)))
   return {viewport:{x:0,y:0,width,height},outputWidth,outputHeight}
 }
 function syncCamera(){

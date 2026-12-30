@@ -1026,3 +1026,53 @@ test('the 33rd separate patch replaces the entire upload plan with one frame',as
     r.close();scene.close()
   }
 })
+
+test('adaptive indexed scratch grows with sampled centres, then preserves the full index',async t=>{
+  const {openEdition}=await import('./request.mjs')
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const limits={maxPixels:3440*1440}
+  const options={indexed,limits,patches:'auto',indexedScratch:'adaptive'}
+  await assert.rejects(openEdition(input,{life,indexedScratch:'unknown'}),/indexed scratch policy/)
+  for(const wire of [file('packs/north-mole.qfp.gz'),readFileSync(new URL('../experiments/longform/demo.qfp.gz',import.meta.url))]){
+    const scene=await openEdition(wire,options),normal=await openEdition(wire,{indexed})
+    const r=await scene.createRenderer(),peer=await scene.createRenderer(),ref=await normal.createRenderer()
+    const memory=scene.info.memory,base=memory.linearBytes
+    assert.ok(base+9000000<normal.info.memory.linearBytes,'reserved both full surfaces')
+    const at=(w,h,x=0)=>({outputWidth:w,outputHeight:h,sample:BigInt(w*h+x),
+      viewport:{x,y:0,width:1720-x,height:720}})
+    function check(q){
+      const request=scene.restore(normal.save(q))
+      const expected=ref.draw(request)
+      assert.equal(r.nextChange(request),ref.nextChange(request))
+      const result=r.updateView(request)
+      assert.deepEqual(result.rgba,expected)
+      assert.equal(r.updateView(request).uploadCalls,0)
+      return memory.linearBytes
+    }
+    const first=check(at(137,55))
+    assert.ok(first<=base+2*65536)
+    assert.equal(check(at(137,55,1)),first)
+    const magnified={...at(3440,1440),viewport:{x:70,y:20,width:96,height:48}}
+    assert.equal(check(magnified),first)
+    const edge=check(at(512,256))
+    assert.ok(edge>first&&edge<=base+25*65536)
+    assert.equal(check(at(127,53,17)),edge)
+    const fail=t.mock.method(WebAssembly.Memory.prototype,'grow',()=>{throw RangeError('growth denied')})
+    try{
+      assert.throws(()=>r.updateView(at(513,256)),/growth denied/)
+      assert.equal(check(at(127,53,17)),edge)
+    }finally{fail.mock.restore()}
+    const large=check(at(513,256))
+    assert.ok(large>edge&&large<base+6000000)
+    assert.deepEqual(peer.draw(at(30,52)),ref.draw(at(30,52)))
+    assert.equal(memory.linearBytes,large)
+    assert.deepEqual(r.draw({sample:8}),ref.draw({sample:8}))
+    const peak=memory.linearBytes
+    assert.ok(peak>large&&peak<=base+8*1720*720+2*65536)
+    r.invalidate()
+    assert.equal(check(at(137,55)),peak)
+    assert.equal(check({...at(1720,720),sample:(1n<<64n)-1n}),peak)
+    assert.equal(check(at(513,256,1)),peak)
+    r.close();peer.close();ref.close();scene.close();normal.close()
+  }
+})
