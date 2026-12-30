@@ -1,8 +1,9 @@
+import {simulate,SAMPLE_MS} from '../queue/model.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {example} from './example.mjs';
 import {validateDrawing} from './reader.mjs';
-import {exportReader} from './present.mjs';
+import {exportReader,queueSnapshot} from './present.mjs';
 import {
   Journal, activeItems, allItems, bounds, deleteItem, duplicateCue, move, previewEdits,
 } from './document.mjs';
@@ -109,4 +110,66 @@ test('the offline reader quotes markup as text and leaves author-only locks behi
   assert.equal(first,'retry');
   assert.ok(!Object.hasOwn(delivered.items[1],'locked'));
   assert.throws(()=>exportReader(d,'missing'));
+});
+
+test('the two named previews reproduce all six fields of the 10 s simulation rows',()=>{
+  const keys=['arrived','waiting','busy','delayed','done','dead'];
+  for (const [name,rules] of [['retries',{}],['valid',{bad:0}]]) {
+    const row=simulate(rules).samples[10000/SAMPLE_MS];
+    const sample=queueSnapshot(name);
+    assert.deepEqual(Object.keys(sample.signals),keys);
+    for(const [i,key] of keys.entries()){
+      assert.deepEqual(sample.signals[key],{type:'u32',unit:key==='busy'?'workers':'messages',value:row[i]});
+    }
+  }
+  assert.equal(queueSnapshot('valid').signals.waiting.value,0);
+  assert.equal(queueSnapshot('retries').signals.waiting.value,57);
+  assert.equal(queueSnapshot('missing').signals,null);
+  assert.throws(()=>queueSnapshot('unknown'));
+});
+
+test('only label-bearing objects accept one exact typed queue binding',()=>{
+  const d=fresh();
+  for(const signal of Object.keys(queueSnapshot().signals)) {
+    const binding={signal,type:'u32',unit:signal==='busy'?'workers':'messages'};
+    for(const o of allItems(d).filter(o=>Object.hasOwn(o,'text'))) o.binding=binding;
+    validateDrawing(d);
+  }
+  const b={signal:'waiting',type:'u32',unit:'messages'};
+  for (const invalid of [null,undefined,[],{},'waiting',{...b,type:'text'},{...b,signal:'ageMs'},
+    {...b,signal:'busy'},{...b,unit:'workers'},{...b,unit:'message'},{...b,value:57},
+    {signal:'waiting',type:'u32'},{...b,signal:'constructor'},{...b,rule:'reroute'}]) {
+    const broken=fresh();broken.items[0].binding=invalid;
+    assert.throws(()=>validateDrawing(broken));
+  }
+  for(const type of ['link','ink']){
+    const broken=fresh();
+    allItems(broken).find(o=>o.type===type).binding=b;
+    assert.throws(()=>validateDrawing(broken),/Unsupported property/);
+  }
+  const legacy=fresh();
+  delete legacy.items[0].binding;
+  assert.equal(validateDrawing(legacy),legacy);
+});
+
+test('bindings stay attached to stable objects across undo, source and public delivery',()=>{
+  const journal=new Journal(fresh());
+  const binding={signal:'busy',type:'u32',unit:'workers'};
+  journal.commit(d=>d.items[1].binding=binding);
+  journal.step(false);
+  assert.ok(!journal.current.items[1].binding);
+  journal.step(true);
+  const reopened=validateDrawing(JSON.parse(JSON.stringify(journal.current)));
+  assert.equal(reopened.items[1].id,'worker');
+  assert.deepEqual(reopened.items[1].binding,binding);
+  const edit={...proposal('worker',{text:'Työntekijä'}),revision:reopened.revision};
+  const {candidate}=previewEdits(reopened,'normal',edit);
+  assert.deepEqual(candidate.items[1].binding,binding);
+  assert.throws(()=>previewEdits(reopened,'normal',{...proposal('worker',{binding:null}),revision:reopened.revision}));
+  const html=exportReader(candidate,'retry','missing');
+  const [delivered,first,sample]=JSON.parse(html.match(/id="drawing">([^<]+)</)[1]);
+  assert.equal(first,'retry');
+  assert.equal(sample,'missing');
+  assert.deepEqual(delivered.items[1].binding,binding);
+  assert.throws(()=>exportReader(reopened,'retry','unknown'));
 });

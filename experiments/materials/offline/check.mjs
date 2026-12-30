@@ -143,6 +143,22 @@ try {
     await el('drawing').click();
     const id={normal:'heading-1',retry:'heading-2',drain:'heading-3'}[c.drawing];
     await page.locator('#sketch [data-id="'+id+'"]').waitFor();
+    const values=await el('route-time').evaluate(range=>{
+      const nodes=Array.from(document.querySelectorAll('#sketch [data-readout]'));
+      const rows=[];
+      // Use backwards seeks to catch accidental dependence on playback history.
+      for(let ms=+range.max;ms>=0;ms-=+range.step){
+        range.valueAsNumber=ms;
+        range.dispatchEvent(new Event('input',{bubbles:true}));
+        rows.push(Object.fromEntries(nodes.map(n=>[n.dataset.readout,n.isConnected?n.textContent:null])));
+      }
+      return rows.reverse();
+    });
+    const names=['arrived','waiting','busy','delayed','done','dead'];
+    const expected=all.map(row=>Object.fromEntries(names.flatMap((name,i)=>
+      (name==='delayed'&&c.drawing!=='retry')||(name==='dead'&&c.drawing==='normal')?[]:[[name,String(row[i])]])));
+    assert.deepEqual(values,expected,c.id+' retained bound readouts');
+    await el('route-reset').click();
     await el('counts').click();
     await checkCue(c.id);
   }
@@ -164,7 +180,7 @@ try {
   assert.deepEqual((await fresh.locator('phase-figure dd').allTextContents()).map(Number),pins.classify);
   assert.deepEqual(errors,[]);
   assert.deepEqual(requests.map(url=>url.split('#')[0]),[output.href,output.href]);
-  console.log(checked,'counter samples, eight cues and all three 2 s painting frames matched.');
+  console.log(checked,'counter samples in both directions, eight cues and all three 2 s painting frames matched.');
   console.log('Keyboard, independent clocks, offline hash entry, drawn routes and 320–1280 px layouts passed.');
   console.log('Two file: document loads, zero sidecars, zero network requests.');
 }finally{await browser.close();}

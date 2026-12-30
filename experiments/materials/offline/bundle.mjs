@@ -6,9 +6,11 @@ import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
-const source=new URL('../dist/materials/',import.meta.url);
-const bytes=path=>readFileSync(new URL(path,source));
-const text=path=>bytes(path).toString('utf8').replaceAll('\r\n','\n');
+function inputs(source) {
+  const bytes=path=>readFileSync(new URL(path,source));
+  const text=path=>bytes(path).toString('utf8').replaceAll('\r\n','\n');
+  return {bytes,text};
+}
 const outDir=new URL('out/',import.meta.url);
 export const output=new URL('Letters-after-dark.html',outDir);
 
@@ -35,7 +37,7 @@ function moduleBody(name,body,exports) {
   return 'const '+name+'=(()=>{\n'+body+'\nreturn {'+seen.join(',')+'};\n})();\n';
 }
 
-function assets() {
+function assets({bytes,text}) {
   const files={};
   function add(path) {
     const key=new URL(path,'file:///materials/').href;
@@ -65,7 +67,7 @@ function embedded(url) {
 }\n`;
 }
 
-function painting() {
+function painting(text) {
   let s=text('host/paint.mjs');
   s=swap(s,"import { openProgram } from '../../living/lifeblood/program.mjs';","const {openProgram}=program;");
   s=swap(s,'const response=await fetch(url);','const response=embedded(url);');
@@ -74,7 +76,7 @@ function painting() {
   return moduleBody('paint',s,['picture','paintSurface']);
 }
 
-function queue() {
+function queue(text) {
   let s=text('host/figure.mjs');
   s=swap(s,"import {read} from '../recording/trace.mjs';",'const {read}=traceModule;');
   s=swap(s,"import {Clock, cueFor, checkScore} from './time.mjs';",'const {Clock,cueFor,checkScore}=timing;');
@@ -85,16 +87,18 @@ function queue() {
   s=swap(s,'new URL(src,document.baseURI)',"new URL(src,'file:///materials/')");
   s=swap(s,'url.origin!==location.origin',"url.protocol!=='file:'||url.host");
   s=swap(s,"const response=await fetch(url,{mode:'same-origin',redirect:'error'});",'const response=embedded(url);');
-  return moduleBody('figureModule',s,['publication','checkedRow']);
+  return moduleBody('figureModule',s,['bytes','publication','checkedRow']);
 }
 
-function host() {
+function host(text) {
   let s=text('host/talk.mjs');
-  s=swap(s,"import {publication} from './figure.mjs';",'const {publication}=figureModule;');
+  s=swap(s,"import {publication,bytes} from './figure.mjs';",'const {publication}=figureModule;');
   s=swap(s,"import {Clock} from './time.mjs';",'const {Clock}=timing;');
-  s=swap(s,"import {paintSurface} from './paint.mjs';",'const {paintSurface}=paint;');
+  s=swap(s,"import {paintSurface,picture} from './paint.mjs';",'const {paintSurface,picture}=paint;');
   s=swap(s,"  $('open').href='figure.html#'+cue.id;",'');
-  s=swap(s,"import('../studio/reader.mjs'),import('../studio/example.mjs')",'drawingModule,exampleModule',2);
+  s=swap(s,"import('./sheets.mjs')",'Promise.resolve(sheetsModule)');
+  s=swap(s,"saved??{drawing:JSON.parse(decode(await bytes(new URL('studio/drawing.json',document.baseURI),2000000)))}","saved");
+  s=swap(s,"template??decode(await bytes(new URL('Letters-after-dark.html',document.baseURI),4000000))","template");
   // Keep the room manifest, station and optional painting packs entirely out.
   s=swap(s,"const {paintings}=await (await fetch('room.json')).json();",
     "const paintings=[{id:'north-mole',title:'North Mole'},{id:'reed-light',title:'Reed Light'}];");
@@ -105,23 +109,34 @@ function host() {
   return s;
 }
 
-function assemble() {
+function assemble(files) {
+  const {text}=files;
   const trace=cut(text('recording/trace.mjs'),'export function record(','export function read(');
   const code=[
-    assets(),
+    assets(files),
     moduleBody('timing',text('host/time.mjs'),['Clock','timeAt','cueFor','checkScore']),
     moduleBody('traceModule',trace,['read']),
     moduleBody('program',text('../living/lifeblood/program.mjs'),['openProgram']),
     moduleBody('drawingModule',text('studio/reader.mjs'),['validateDrawing','drawScene']),
-    moduleBody('exampleModule',text('studio/example.mjs'),['example']),
-    painting(),queue(),host(),
+    moduleBody('signalModule',text('host/signals.mjs'),['queueSignals']),
+    moduleBody('captureModule',swap(swap(text('host/capture.mjs'),
+      "import {read} from '../recording/trace.mjs';","const {read}=traceModule;"),
+      "import {queueSignals} from './signals.mjs';","const {queueSignals}=signalModule;"),
+      ['asBase64','makeCapture','openCapture']),
+    moduleBody('sheetsModule',swap(swap(swap(text('host/sheets.mjs'),
+      "import {makeCapture,asBase64} from './capture.mjs';","const {makeCapture,asBase64}=captureModule;"),
+      "import {validateDrawing,drawScene} from '../studio/reader.mjs';","const {validateDrawing,drawScene}=drawingModule;"),
+      "import {queueSignals} from './signals.mjs';","const {queueSignals}=signalModule;"),['sheets']),
+    painting(text),queue(text),host(text),
   ].join('\n');
   assert.doesNotMatch(code,/<\/script|\b(?:fetch|import|export|XMLHttpRequest|WebSocket|EventSource)\b|\b(?:talvisatama|kipinakoski)\b/i);
   return code;
 }
 
-export function build() {
-  const script=assemble();
+export function build(source=new URL('../dist/materials/',import.meta.url)) {
+  const files=inputs(source);
+  const {text}=files;
+  const script=assemble(files);
   const hash=createHash('sha256').update(script).digest('base64');
   const policy="default-src 'none'; script-src 'sha256-"+hash+"' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
   const css=text('host/edition.css');
@@ -140,7 +155,8 @@ export function build() {
   s=swap(s,'</main>', '<details class="licences"><summary>Software licences</summary><pre>'+notices+'</pre></details></main>');
   s=swap(s,'<body>','<body><noscript>Enable JavaScript to play this offline talk.</noscript>');
   assert.doesNotMatch(s,/<(?:link|script|a\s)|(?:src|href)\s*=/i);
-  return swap(s,'</body>','<script type="module">'+script+'</script></body>');
+  const data=Buffer.from(JSON.stringify({drawing:JSON.parse(text('studio/drawing.json'))})).toString('base64');
+  return swap(s,'</body>','<div id="material-data" hidden>'+data+'</div><script type="module">'+script+'</script></body>');
 }
 
 if (process.argv[1]===fileURLToPath(import.meta.url)) {

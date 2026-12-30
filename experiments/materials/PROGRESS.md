@@ -111,9 +111,9 @@ power consumption or support in the unpublished local SDK.
 
 ### Where to take the work next
 
-1. Load a saved drawing into a talk without editing a module. Bind named
-   text and highlights to typed signals by stable ID. A missing measurement
-   should be visibly unavailable. Test direct cue entry and saved overrides.
+1. [Drawings and recorded readouts](#30-december-2026--the-recording-on-the-desk)
+   now travel between the desk and the talk. Test author comprehension of
+   names and units before adding more ways to encode a reading.
 2. Seek both sides of a branch at the first event that differs. Compare
    sparse event recording, sampled runs and recomputation. The native
    reader currently handles point samples only.
@@ -125,3 +125,62 @@ power consumption or support in the unpublished local SDK.
 5. Exercise a clean static release and offline restart. Record the size of
    authoring, playback, optional artwork and the acquisition cost per view
    separately. Document remaining real-device and artist studies.
+
+## 30 December 2026 · The recording on the desk
+
+At **Retries**, the sorting office has 57 messages waiting, five workers
+busy, eight messages on delay, 764 delivered and 66 dead. Rename Inbox,
+move its box, scrub the recording and take the drawing back to the talk.
+The readout follows the same object. Its binding names a signal, unsigned
+32-bit value type and unit. Only the recording supplies the number.
+
+- [Browser round trip](host/edit-check.mjs) covered a new layer name,
+  per-view choices, two successive disconnected HTML downloads and a return
+  to the editor with the saved recording positioned at 10.1 seconds.
+  The desk also checked all 171 samples of the retry run after disconnect.
+- [Offline playback](offline/check.mjs) checked 1,368 cue/sample positions
+  forwards in the counters and backwards in the drawing. [Failure tests](acceptance/)
+  caught an extra stylesheet request on every navigation. Keeping the sheet
+  mounted eliminated those requests. All eight views now work in a prepared
+  tab without transport. Missing, truncated and unbalanced runs clear the
+  old reading. Repairing the source and revisiting the cue restores it.
+- [C99, Node and Chromium](recording/FIFO.md) agreed on 14,532 typed
+  readings at 2,422 selected times across seven runs. C resolves signals.
+  The browser lays out the text and renders the drawing.
+
+### What the presenter pays for
+
+Small publication, Chromium 158, cache disabled. Each row after the cold
+open gives additional resource bodies, excluding HTTP headers. The estimate
+uses the smaller of original and individually gzipped bytes per resource.
+Run `node publish.mjs`, `node check.mjs` and `node offline/bundle.mjs`.
+
+| Action | Requests | Body bytes | Estimated compressed bytes |
+| --- | ---: | ---: | ---: |
+| Open the talk at the interruption | 14 | 81,447 | 45,412 |
+| Show the drawing | 5 | 25,945 | 10,051 |
+| Prepare everything for disconnection | 9 | 160,484 | 83,623 |
+| Total for that tab | 28 | 267,876 | 139,086 |
+
+Preparation also fetches the complete download template for saving offline.
+This duplicates some bytes. Taking just the one-file talk costs 140,642
+bytes, or 69,436 bytes at gzip level 9. The preview modules add 6,667 bytes
+to the desk before compression and 2,895 bytes with individual gzip.
+The shared Wasm binary loads once per tab across all three small paintings.
+
+### Handover for the event comparison and 20:50 review
+
+[Three regression cases](queue/branch-time.test.mjs) constrain the next
+reader. At 3,600 ticks per second, classifying at tick 540 sends #10 straight
+to review. Waiting one tick commits a retry. The first sampled difference
+is at 200 ms. For #357, end the classified outage at ticks 19,820 and
+19,821. Both display as 5,506 ms. Only one event changes, from delivery to
+a dead letter. The first distinct sample appears at 5,600 ms. Switching
+off the unclassified outage at tick 21,561 changes the policy while leaving
+the entire event history and the sampled bytes unchanged.
+
+Keep the exact ticks, event ordering and decision cause in the next
+experiment. A count alone cannot identify a letter. For the review, repeat
+the disconnected two-save journey and check the reverse seeks on the
+release files. Record any size change from this baseline. Keep the public
+article and the first offline edition as independent references.

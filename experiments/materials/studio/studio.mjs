@@ -1,6 +1,6 @@
 import { example } from './example.mjs';
 import { drawScene, validateDrawing } from './reader.mjs';
-import { exportReader, installPrint } from './present.mjs';
+import { exportReader, installPrint, queueSnapshot } from './present.mjs';
 import {
   Journal, activeItems, bounds, clamp, deleteItem, duplicateCue,
   hasLabel, move, nextId, previewEdits,
@@ -20,6 +20,80 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let journal = new Journal(example), cueId=example.cues[0].id, selected='worker', dirty=false;
 let tool='select', first=null, drag=null, pending=null;
 let ms=620, playing=!reduced.matches, timer, last=0, inView=true;
+let sample=queueSnapshot(), preview=null, captureGeneration=0;
+const signals=()=>preview ? preview.signals : sample.signals;
+// A local recording is for inspection only. Neither its identity nor a
+// captured value goes into a source download, standalone export or print.
+const publicSample=()=>preview ? queueSnapshot('missing') : sample;
+
+$('snapshot').replaceChildren(...sample.options.map(([key,label])=>new Option(label,key)));
+$('snapshot').onchange=()=>{
+  if (preview) return;
+  $('capture-error').textContent='';
+  sample=queueSnapshot($('snapshot').value);
+  paint();
+  message('This fixed sample changes the queue readouts. It leaves the drawing clock alone.');
+};
+// Start the optional import with the desk so a later disconnect does not
+// prevent opening a local recording. A studio-only directory still works.
+const recordingSupport=import('../host/capture.mjs').then(({openCapture})=>{
+  $('capture-actions').hidden=false;
+  return openCapture;
+}).catch(()=>null);
+
+function clearRecording(){
+  ++captureGeneration;
+  preview=null;
+  $('capture-name').textContent=$('capture-clock').textContent=$('capture-error').textContent='';
+  $('capture-time').max=$('capture-time').value='0';
+  $('capture-time').removeAttribute('aria-valuetext');
+  $('held-controls').hidden=$('snapshot').disabled=false;
+  $('capture-panel').hidden=$('capture-close').hidden=$('mark-label').hidden=true;
+  $('capture-open').textContent='Open recording';
+}
+function seekRecording(atMs) {
+  const {run}=preview;
+  const seconds=t=>(t/1000).toFixed(1)+' s';
+  preview.signals=run.at(atMs);
+  $('capture-clock').textContent=seconds(atMs)+' / '+seconds(run.durationMs);
+  $('capture-time').value=String(atMs);
+  $('capture-time').setAttribute('aria-valuetext',$('capture-clock').textContent);
+  paint();
+}
+$('capture-open').onclick=()=>$('capture-file').click();
+$('capture-file').onchange=async()=>{
+  const file=$('capture-file').files[0];
+  if (!file) return;
+  $('capture-file').value='';
+  const generation=++captureGeneration;
+  try {
+    if (!/\.queue\.json$/i.test(file.name)) throw Error('Choose a .queue.json recording.');
+    if (file.size>2_000_000) throw Error('Maximum queue file size is 2 MB.');
+    const open=await recordingSupport;
+    if (!open) throw Error('Recording reader unavailable.');
+    const bytes=await file.arrayBuffer();
+    if (generation!==captureGeneration) return;
+    const run=open(new Uint8Array(bytes));
+    preview={run};
+    $('capture-error').textContent='';
+    $('capture-name').textContent='Recording · '+run.name;
+    $('held-controls').hidden=$('snapshot').disabled=true;
+    $('capture-panel').hidden=$('capture-close').hidden=$('mark-label').hidden=false;
+    $('capture-open').textContent='Replace recording';
+    $('capture-time').max=String(run.durationMs);
+    $('capture-time').step=String(run.step);
+    seekRecording(run.atMs);
+    message('Previewing the recording locally. The marks have their own clock.');
+  } catch(e) {
+    if (generation!==captureGeneration) return;
+    const reason=e instanceof SyntaxError ? 'Malformed JSON.' : e.message.replace(/([^.!?])$/,'$1.');
+    $('capture-error').textContent='Could not open recording. '+reason+' '+
+      (preview?'Keeping the previous recording.':'Fixed sample unchanged.');
+  }
+};
+$('capture-time').oninput=()=>{if(preview)seekRecording($('capture-time').valueAsNumber);};
+$('capture-reset').onclick=()=>seekRecording(preview.run.atMs);
+$('capture-close').onclick=()=>{clearRecording();paint();message('Back to the fixed queue sample.');};
 const hints = {
   select:'Drag to move. Double-click a label to write.',
   box:'Click to place a box or drag to set its size.',
@@ -47,7 +121,8 @@ function setValue(key,value) {
   if ($(key).value!==String(value)) $(key).value=value;
 }
 function paint(d=drawing()) {
-  const svg=drawScene($('picture'),d,cueId,ms);
+  const svg=drawScene($('picture'),d,cueId,ms,signals());
+  $('samplebar').hidden=!preview && !svg.querySelector('[data-signal]');
   const target=object(d);
   $('selection').hidden=presenting || !target || !$('direct').hidden;
   if (!target) return;
@@ -78,7 +153,7 @@ function schedule(){
     const now=performance.now();
     ms+=now-last;
     last=now;
-    if (!drag) drawScene($('picture'),drawing(),cueId,ms);
+    if (!drag) drawScene($('picture'),drawing(),cueId,ms,signals());
     clock();
   },40);
 }
@@ -108,6 +183,7 @@ function controls() {
   $('lock').checked=$('properties').disabled=!!o.locked;
   $('link-panel').hidden=o.type!=='link';
   $('type-panel').hidden=!hasLabel(o);
+  if (hasLabel(o)) setValue('binding',o.binding?.signal || '');
   $('stroke-panel').hidden=o.type!=='ink';
   $('geometry').hidden=o.type==='link';
   if (o.type==='link') {
@@ -215,6 +291,11 @@ for (const key of ['size','align','lang','x','y','w','h','from','to','route','pe
     } else o[key]=$(key).type==='number'?+v:v;
   });
 }
+$('binding').onchange=()=>editObject(o=>{
+  const signal=$('binding').value;
+  if (!signal) delete o.binding;
+  else o.binding={signal,type:'u32',unit:signal==='busy'?'workers':'messages'};
+});
 $('animate').onchange=()=>editObject(o=>o.moving=$('animate').checked);
 $('reverse').onchange=()=>editObject(o=>o.reverse=$('reverse').checked);
 for (const b of swatches) b.onclick=()=>editObject(o=>o.tone=b.dataset.tone);
@@ -442,8 +523,8 @@ $('preview').onclick=()=>attempt(()=>{
   const {candidate,changes}=previewEdits(drawing(),cueId,proposal);
   pending={proposal,cueId,original:drawing(),running:playing};
   playing=false;schedule();
-  drawScene($('before'),drawing(),cueId,ms);
-  drawScene($('after'),candidate,cueId,ms);
+  drawScene($('before'),drawing(),cueId,ms,signals());
+  drawScene($('after'),candidate,cueId,ms,signals());
   $('changes').replaceChildren(...changes.map(c=>{
     const row=document.createElement('li');
     row.textContent=(c.shared?'All cues':'This cue')+' · '+c.id+' · '+c.field+'   '+JSON.stringify(c.from)+' → '+JSON.stringify(c.to);
@@ -470,6 +551,8 @@ function replace(d){
   validateDrawing(d);
   if (dirty && !window.confirm('Replace this unsaved drawing? Save a copy first to keep it.')) return;
   journal=new Journal(d);
+  clearRecording();
+  sample=queueSnapshot();$('snapshot').value=sample.id;
   selected=null;cueId=d.cues[0].id;ms=0;dirty=false;
   $('proposal').value='';$('scope').value='shared';$('time').max='12000';
   chooseTool('select');refresh();message('Opened '+(d.title || 'Untitled')+'.');
@@ -499,10 +582,10 @@ $('save').onclick=()=>attempt(()=>{
   dirty=false;refresh();message('Download requested. Keep the JSON file for future edits.');
 });
 $('export').onclick=()=>attempt(()=>{
-  download(drawing().id+'.html',exportReader(drawing(),cueId),'text/html;charset=utf-8');
-  message('Standalone reader requested. Open the HTML directly, even offline.');
+  download(drawing().id+'.html',exportReader(drawing(),cueId,publicSample().id),'text/html;charset=utf-8');
+  message(preview?'Standalone reader requested with No signal. The recording stays here.':'Standalone reader requested. Open the HTML directly, even offline.');
 });
-installPrint(drawing,()=>ms);
+installPrint(drawing,()=>ms,publicSample);
 $('print').onclick=()=>window.print();
 chooseTool('select');
 refresh();

@@ -5,23 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gzipSync } from 'node:zlib';
-import { createServer } from 'node:http';
+import { testHost } from './test-host.mjs';
 import { example } from './example.mjs';
 import { exportReader } from './present.mjs';
 
 const tmp=await mkdtemp(join(tmpdir(),'phasepaint-studio-'));
 const errors=[];
-const server=createServer(async (req,res)=>{
-  try {
-    const file=req.url==='/'?'index.html':req.url.slice(1);
-    if (!/^[a-z-]+\.(?:html|css|mjs)$/.test(file)) throw Error('Unsupported path');
-    const data=await readFile(new URL(file,import.meta.url));
-    res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html':file.endsWith('.css')?'text/css':'text/javascript'});
-    res.end(data);
-  } catch {res.writeHead(404);res.end();}
-});
-await new Promise(r=>server.listen(0,'127.0.0.1',r));
-const origin='http://127.0.0.1:'+server.address().port+'/';
+const {server,origin}=await testHost();
 let browser;
 function observe(page) {
   page.setDefaultTimeout(5000);
@@ -54,6 +44,7 @@ try {
   const p=await context.newPage();
   observe(p);
   await p.goto(origin);
+  await p.locator('#capture-open').waitFor();
   const parity=await p.evaluate(async()=>{
     const {drawScene}=await import('./reader.mjs');
     const {example}=await import('./example.mjs');
@@ -71,6 +62,46 @@ try {
     return checked;
   });
   assert.equal(parity,36,'direct rendering and retained updates agree');
+  // One retained SVG must respond to changed or removed observations on a
+  // held clock without silently reusing stale data or manufacturing zero.
+  const typed=await p.evaluate(async()=>{
+    const {drawScene}=await import('./reader.mjs');
+    const {example}=await import('./example.mjs');
+    const root=document.createElement('div');
+    Object.assign(root.style,{position:'absolute',left:'-2100px',top:0,width:'960px'});
+    document.body.append(root);
+    try {
+      const d=structuredClone(example);
+      Object.assign(d.items[0],{x:924,y:516,w:36,h:24,text:'Inbox '.repeat(60)});
+      const svg=drawScene(root,d,'normal',123);
+      const group=svg.querySelector('[data-id=inbox]');
+      const value=group.querySelector('[data-readout=waiting]');
+      const label=group.querySelector('foreignObject div');
+      const valid={type:'u32',unit:'messages',value:57};
+      const missing=[null,{},[],{waiting:null},{waiting:57},{waiting:{type:'u32',unit:'messages'}},
+        Object.create({waiting:valid}),{waiting:Object.create(valid)},
+        {waiting:{...valid,type:'i32'}},{waiting:{...valid,unit:'workers'}},
+        ...[NaN,Infinity,-1,1.5,4294967296,'0',true].map(value=>({waiting:{...valid,value}}))];
+      const check=(signals,expected)=>{
+        const output=drawScene(root,d,'normal',123,signals);
+        const box=value.getBBox();
+        if (svg!==output || group!==output.querySelector('[data-id=inbox]') ||
+          value!==group.querySelector('[data-readout]')) throw Error('Lost bound node identity');
+        if (box.width<=0 || box.x<0 || box.y<0 || box.x+box.width>960 || box.y+box.height>540)
+          throw Error('Clipped readout '+expected+' '+JSON.stringify([box.x,box.y,box.width,box.height]));
+        if (value.textContent!==expected || group.dataset.available!==String(expected!=='Unavailable') ||
+          !group.getAttribute('aria-label').includes(expected)) throw Error('Bad displayed value: '+value.textContent);
+      };
+      const packet={waiting:valid};
+      check(packet,'57');
+      packet.waiting.value=0; check(packet,'0');
+      packet.waiting.value=4294967295; check(packet,'4294967295');
+      for(const absent of missing)check(absent,'Unavailable');
+      check({waiting:{...valid,value:57,atMs:10000}},'57');
+      return {missing:missing.length,clippedLabel:label.scrollHeight>label.clientHeight};
+    } finally {root.remove();}
+  });
+  assert.deepEqual(typed,{missing:17,clippedLabel:true});
   const el=id=>p.locator('#'+id);
   const mark=id=>p.locator('#picture [data-id="'+id+'"]');
   const cue=i=>p.locator('#cues button').nth(i).click();
@@ -99,6 +130,26 @@ try {
   await context.setOffline(true);
   const requests=[];
   context.on('request',req=>{if(/^https?:/.test(req.url())) requests.push(req.url());});
+
+  const readout=id=>mark(id).locator('[data-readout]').textContent();
+  const priorRevision=await el('revision').textContent();
+  assert.equal(await readout('inbox'),'57');
+  await el('snapshot').selectOption('valid');
+  assert.equal(await readout('inbox'),'0');
+  await el('snapshot').selectOption('missing');
+  assert.equal(await readout('inbox'),'Unavailable');
+  await el('snapshot').selectOption('retries');
+  assert.equal(await el('revision').textContent(),priorRevision);
+  assert.equal(await cx(),held,'a held phase survives a signal change');
+  await el('binding').selectOption('busy');
+  assert.equal(await readout('worker'),'5');
+  assert.match(await mark('worker').getAttribute('aria-label'),/5 workers/);
+  await el('undo').click();
+  assert.equal(await el('binding').inputValue(),'');
+  await el('redo').click();
+  assert.equal(await el('binding').inputValue(),'busy');
+  await el('binding').selectOption('');
+  assert.equal(await mark('worker').textContent(),'Worker');
 
   // Move an endpoint and type on the page. A different cue uses the same port.
   const path=()=>mark('take').locator('polyline').first().getAttribute('points');
@@ -138,6 +189,9 @@ try {
   await cue(0);assert.equal(await mark(ink).count(),0);
   await cue(1);assert.equal(await mark(ink).count(),1);
 
+  await el('pick').selectOption('shelf');
+  await el('binding').selectOption('delayed');
+  assert.equal(await readout('shelf'),'8');
   // The comparison renders the same absolute phase on both sides.
   await el('pick').selectOption('worker');
   await p.getByText('Review a proposed edit').click();
@@ -147,6 +201,7 @@ try {
   await el('proposal').fill(JSON.stringify(prop));
   await el('preview').click();
   assert.ok(await el('review').isVisible());
+  for(const name of ['before','after']) assert.equal(await el(name).locator('[data-readout=delayed]').textContent(),'8');
   assert.equal(await p.locator('#before [data-id=take] circle').getAttribute('cx'),await p.locator('#after [data-id=take] circle').getAttribute('cx'));
   await el('discard').click();assert.equal(await mark('worker').textContent(),'Työntekijä');
   await el('preview').click();await el('accept').click();
@@ -158,11 +213,15 @@ try {
   await el('proposal').fill(JSON.stringify(prop));await el('preview').click();
   assert.match(await el('notice').textContent(),/locked/);
   assert.ok(await el('text').isDisabled());
+  assert.ok(await el('binding').isDisabled());
   await el('proposal').fill('private discarded proposal');
   const source=await download(p,'#save');
   const payload=await readFile(source,'utf8');
   assert.ok(!payload.includes('private discarded'));
+  const shelf=JSON.parse(payload).cues[1].items.find(o=>o.id==='shelf');
+  assert.deepEqual(shelf.binding,{signal:'delayed',type:'u32',unit:'messages'});
   await el('new').click();
+  assert.ok(await el('samplebar').isHidden());
   await el('file').setInputFiles(source);
   await el('file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"format":"unknown"}')});
   assert.match(await el('notice').textContent(),/Unsupported drawing/);
@@ -174,6 +233,8 @@ try {
   assert.equal(await mark('review').count(),1);
   await p.keyboard.press('Escape');
   await cue(1);
+  assert.equal(await readout('shelf'),'8');
+  await el('snapshot').selectOption('missing');
   const html=await download(p,'#export');
   const copy=await readFile(html,'utf8');
   assert.ok(!copy.includes('private discarded'));
@@ -182,6 +243,16 @@ try {
   assert.equal(await r.locator('#view [data-id=shelf]').count(),1);
   assert.equal(await r.locator('#view [data-id=worker]').textContent(),'Työntekijä');
   assert.equal(await r.locator('#view [data-id="'+ink+'"]').count(),1);
+  const value=key=>r.locator('#view [data-readout='+key+']').textContent();
+  assert.equal(await value('waiting'),'Unavailable');
+  assert.equal(await value('delayed'),'Unavailable');
+  assert.match(await r.locator('ul').textContent(),/Unavailable/);
+  await r.selectOption('#snapshot','valid');
+  assert.equal(await value('waiting'),'0');
+  await r.selectOption('#snapshot','retries');
+  assert.equal(await value('waiting'),'57');
+  assert.equal(await value('delayed'),'8');
+  await r.locator('h1').click();
   await r.keyboard.press('ArrowLeft');
   assert.equal(await r.locator('#view [data-id=shelf]').count(),0);
   const rstart=await r.locator('[data-id=take] circle').getAttribute('cx');
@@ -191,6 +262,14 @@ try {
   for(const w of [320,375,1024]) await fits(r,w);
   await r.locator('summary').click();
   assert.match(await r.locator('ul').textContent(),/Inbox → Työntekijä/);
+  assert.match(await r.locator('ul').textContent(),/57 messages/);
+  const fields=await r.evaluate(()=>{
+    window.dispatchEvent(new Event('beforeprint'));
+    const rows=[...document.querySelectorAll('.sheets [data-readout=waiting]')].map(e=>e.textContent);
+    window.dispatchEvent(new Event('afterprint'));
+    return rows;
+  });
+  assert.deepEqual(fields,['57','57','57']);
   const pdf=await r.pdf({preferCSSPageSize:true,printBackground:true});
   assert.equal((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) || []).length,3,'one printed sheet per cue');
   if (process.env.PDF) await writeFile(process.env.PDF,pdf);
@@ -223,6 +302,7 @@ try {
   const safe=await download(p,'#export');
   await r.goto(pathToFileURL(safe).href);
   assert.equal(await r.evaluate(()=>window.injected),undefined);
+  assert.ok(await r.locator('#samplebar').isHidden());
   assert.match(await r.locator('#view [data-id="'+text+'"]').textContent(),/<\/script>/);
   assert.deepEqual(requests,[],'no network traffic after loading editor');
   await context.setOffline(false);
@@ -230,7 +310,7 @@ try {
   await r.locator('input[type=file]').setInputFiles(source);
   await r.locator('#view [data-id=worker]').getByText('Työntekijä',{exact:true}).waitFor();
   assert.deepEqual(errors,[]);
-  console.log('Passed desktop, narrow, keyboard, authoring, proposal, reopen, offline file, print and markup checks.');
+  console.log('Passed desktop, narrow, keyboard, authoring, signals, proposal, reopen, offline file, print and markup checks.');
   const sourceBytes=JSON.stringify(example);
   const shipped=exportReader(example,'normal');
   for (const [label,text] of [['Example drawing',sourceBytes],['Example reader',shipped]]) {

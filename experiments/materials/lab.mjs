@@ -24,7 +24,7 @@ cpSync(join(root,'dist'),dir,{recursive:true});
 for(const [path,data] of Object.entries(output))writeFileSync(join(dir,path),data);
 for(const file of [
   'harbour/index.html','harbour/viewer.css','harbour/viewer.mjs','harbour/NOTICE.txt',
-  'studio/index.html','studio/reader.html','studio/document.mjs','studio/open.mjs','studio/present.mjs',
+  'studio/index.html','studio/example.mjs','studio/reader.html','studio/document.mjs','studio/open.mjs','studio/present.mjs',
   'studio/studio.css','studio/studio.mjs'
 ]){
   const target=join(dir,'materials',file);

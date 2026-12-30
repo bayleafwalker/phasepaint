@@ -56,8 +56,32 @@
           <div id="selection" hidden><span id="resize" title="Drag to resize"></span></div>
           <textarea id="direct" aria-label="Edit on canvas" dir="auto" maxlength="2048" hidden></textarea>
         </div>
+        <div class="samplebar" id="samplebar" hidden>
+          <div class="bar" id="held-controls">
+            <label>Queue simulation <select id="snapshot"></select></label>
+            <span>Fixed sample · The marks have their own clock.</span>
+          </div>
+          <div id="capture-status">
+            <strong id="capture-name"></strong>
+            <span id="capture-clock"></span>
+            <span id="capture-error" role="alert"></span>
+          </div>
+          <div class="bar" id="capture-actions" hidden>
+            <input id="capture-file" type="file" accept=".queue.json" hidden>
+            <button id="capture-open">Open recording</button>
+            <button id="capture-close" hidden>Close recording</button>
+          </div>
+          <div id="capture-panel" hidden>
+            <div class="recording">
+              <label for="capture-time">Queue</label>
+              <input id="capture-time" type="range" min="0" max="0" value="0" step="100" aria-label="Recorded queue time">
+              <button id="capture-reset">Reset</button>
+            </div>
+            <div>Preview only · The drawing stays separate. Reader exports and prints show No signal.</div>
+          </div>
+        </div>
         <div class="transport">
-          <button id="play">Play</button>
+          <label for="time" id="mark-label" hidden>Marks</label><button id="play">Play</button>
           <input type="range" min="0" max="12000" value="0" step="10" id="time" aria-label="Mark time">
           <span id="clock">0.00 s</span>
           <button id="present">Present</button>
@@ -91,6 +115,17 @@
               <label>Align<select id="align"><option value="start">Start</option><option value="center">Centre</option><option value="end">End</option></select></label>
               <label>Language<input id="lang" maxlength="35" spellcheck="false"></label>
             </div>
+            <label class="binding">Queue readout
+              <select id="binding">
+                <option value="">Text only</option>
+                <option value="arrived">Arrived · messages</option>
+                <option value="waiting">Waiting · messages</option>
+                <option value="busy">Busy · workers</option>
+                <option value="delayed">Delayed · messages</option>
+                <option value="done">Done · messages</option>
+                <option value="dead">Dead · messages</option>
+              </select>
+            </label>
             <p id="overflow" role="alert" hidden>Text clipped. Enlarge the shape or reduce the type size.</p>
           </div>
           <div id="link-panel">

@@ -10,7 +10,8 @@ const route = (id, from, to, tone, period = 1600) =>
 export const example = {
   format: 'phasepaint.drawing/1', id: 'mail', revision: 1, title: 'A letter in transit',
   items: [
-    box('inbox', 65, 214, 200, 'Inbox', 'pine'),
+    { ...box('inbox', 65, 214, 200, 'Inbox', 'pine'),
+      binding: { signal: 'waiting', type: 'u32', unit: 'messages' } },
     box('worker', 380, 214, 200, 'Worker', 'ocean'),
     box('delivered', 695, 214, 200, 'Delivered', 'pine'),
     route('take', 'inbox', 'worker', 'pine'),

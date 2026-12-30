@@ -38,7 +38,11 @@ async function tab(width=1280) {
 const open=async(p,path)=>{
   requests.length=0;
   await p.goto(origin+'/materials/'+path,{waitUntil:'networkidle'});
-  const resources=[...new Set(requests.filter(x=>x!=='/favicon.ico'))].map(x=>readFileSync(join(dir,x)));
+  cost(path);
+};
+function cost(path,first=0) {
+  const paths=requests.slice(first).filter(x=>x!=='/favicon.ico');
+  const resources=paths.map(x=>readFileSync(join(dir,x)));
   console.log(path,resources.length,'assets',resources.reduce((n,x)=>n+x.length,0),'bytes',
     resources.reduce((n,x)=>n+Math.min(x.length,gzipSync(x).length),0),'bytes if individually compressed when smaller');
 };
@@ -76,8 +80,19 @@ try{
   assert.notEqual(await pixels(p),a);
   assert.equal(await el.evaluate(e=>e.positionMs),10000);
   await p.locator('#motion').click();
+  const initial=requests.length;
+  await p.locator('#drawing').click();
+  await p.locator('#sketch [data-id=inbox] [data-readout]').waitFor();
+  cost('Add drawn route',initial);
+  const loaded=requests.length;
+  await p.locator('#counts').click();
   await p.locator('#prepare').click();
   await p.getByText('All views ready in this tab').waitFor();
+  cost('Add offline preparation',loaded);
+  cost('Whole prepared tab');
+  assert.equal(requests.filter(x=>x.endsWith('life.wasm')).length,1,'share runtime bytes');
+  assert.equal(requests.filter(x=>x.endsWith('.frames')).length,7,'each run once');
+  const prepared=requests.length;
   await p.context().setOffline(true);
   for(const [id,value] of [['one-try','0'],['outage','0'],['retries','57'],['interruption','57']]){
     await p.locator('#tabs a[href="#'+id+'"]').click();
@@ -95,6 +110,7 @@ try{
   await el.locator('button.pin').click();
   assert.equal(await el.evaluate(e=>e.positionMs),10000);
   await fits(p);
+  assert.equal(requests.length,prepared,'prepared cue and recording changes stay in this tab');
   await p.close();
 
   const h=await tab();

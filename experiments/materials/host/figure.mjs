@@ -7,7 +7,7 @@ const names=['in','wait','work','back','done','dead'];
 const seconds=ms=>(ms/1000).toFixed(1)+' s';
 const now=()=>Math.floor(performance.now());
 const makeTag=(name,text)=>{const node=document.createElement(name);node.textContent=text;return node;};
-async function bytes(url,limit) {
+export async function bytes(url,limit) {
   if (url.origin!==location.origin || url.username || url.password) throw Error('Use a local publication');
   const response=await fetch(url,{mode:'same-origin',redirect:'error'});
   if(!response.ok||!response.body) throw Error('Recording unavailable');
@@ -43,11 +43,15 @@ export async function publication(src) {
     const load=async id=>{
       const cue=cueFor(score.cues,id);
       const key=cue.run;
-      if(!data.has(key)) data.set(key,bytes(new URL(key+'.frames',url),1024*1024).then(read)
-        .catch(e=>{data.delete(key);throw e;}));
-      const trace=await data.get(key);
-      if(trace.width!==8||trace.count>20000||trace.step!==100||trace.durationMs<cue.atMs) throw Error('Unsupported recording');
-      return {cue,trace,info:score.runs[key]};
+      if(!data.has(key)) data.set(key,bytes(new URL(key+'.frames',url),1024*1024)
+        .then(input=>{
+          const trace=read(input);
+          if(trace.width!==8||trace.count>20000||trace.step!==100||
+             score.cues.some(c=>c.run===key&&c.atMs>trace.durationMs))throw Error('Unsupported recording');
+          for(let i=0;i<trace.count;i++)checkedRow(trace,i*trace.step);
+          return {trace,recording:()=>input.slice()};
+        }).catch(e=>{data.delete(key);throw e;}));
+      return {cue,...await data.get(key),info:score.runs[key]};
     };
     return {score,load};
   })().catch(e=>{catalog.delete(url.href);throw e;}));
@@ -64,13 +68,27 @@ export function checkedRow(trace,ms) {
 class PhaseFigure extends HTMLElement {
   static observedAttributes=['src','view'];
   connectedCallback(){
-    if(!this.shadowRoot)this.attachShadow({mode:'open'});
+    if(!this.shadowRoot){
+      const root=this.attachShadow({mode:'open'});
+      // Keep the stylesheet mounted across views, including after disconnect.
+      root.innerHTML=`<link rel="stylesheet" href="${sheet}"><div></div>`;
+      this.content=root.lastElementChild;
+    }
     this.visible=!document.hidden;
     this.onVisibility=()=>this.schedule();
     document.addEventListener('visibilitychange',this.onVisibility);
-    this.observer=new IntersectionObserver(([entry])=>{this.visible=entry.isIntersecting;this.schedule();});
-    this.observer.observe(this);
+    this.observer=new IntersectionObserver(entries=>{
+      for(const entry of entries) if(entry.target===this.surface)this.visible=entry.isIntersecting;
+      this.schedule();
+    });
+    this.followVisibilityOf(this);
     this.show();
+  }
+  // A second view can borrow this clock while the figure itself is hidden.
+  followVisibilityOf(surface) {
+    this.surface=surface;
+    this.observer.disconnect();
+    this.observer.observe(surface);
   }
   disconnectedCallback(){
     ++this.generation;
@@ -85,7 +103,7 @@ class PhaseFigure extends HTMLElement {
     clearTimeout(this.timer);
     this.clock=null;
     this.trace=null;
-    this.shadowRoot.replaceChildren(makeTag('p','Opening recording…'));
+    this.content.replaceChildren(makeTag('p','Opening recording…'));
     try{
       const pub=await publication(this.getAttribute('src')||'runs/views.json');
       const id=this.getAttribute('view')||pub.score.start;
@@ -102,13 +120,12 @@ class PhaseFigure extends HTMLElement {
     clearTimeout(this.timer);
     this.clock=null;
     this.trace=null;
-    this.shadowRoot.replaceChildren(makeTag('p','This view could not be verified. No counts to show.'));
+    this.content.replaceChildren(makeTag('p','This view could not be verified. No counts to show.'));
     this.dispatchEvent(new CustomEvent('unavailable',{detail:error.message}));
   }
   mount(){
-    const root=this.shadowRoot;
-    root.innerHTML=`<link rel="stylesheet" href="${sheet}">
-    <section aria-label="Recorded queue"><div class="rule"></div>
+    const root=this.content;
+    root.innerHTML=`<section aria-label="Recorded queue"><div class="rule"></div>
     <dl>${labels.map((s,i)=>`<div class="${names[i]}" data-field="${keys[i]}"><dt>${s}</dt><dd></dd></div>`).join('')}</dl>
     <div class="chart"><svg viewBox="0 0 640 64" aria-label="Waiting and dead letters over the recorded interval" role="img" preserveAspectRatio="none">
       <path class="waiting-line"/><path class="dead-line"/><path class="cursor" d="M0 0V64"/></svg></div>
@@ -165,6 +182,9 @@ class PhaseFigure extends HTMLElement {
     cursor.setAttribute('transform','translate('+(640*t/this.trace.durationMs)+' 0)');
     slider.value=String(t);slider.setAttribute('aria-valuetext',seconds(t));
     time.textContent=seconds(t); play.textContent=this.clock.running?'Pause':ms===this.trace.durationMs?'Replay':'Play';
+    this.dispatchEvent(new CustomEvent('sample',{detail:{
+      id:this.cue.id,ms:t,step:this.trace.step,durationMs:this.trace.durationMs,running:this.clock.running
+    }}));
   }
   schedule(){
     clearTimeout(this.timer);

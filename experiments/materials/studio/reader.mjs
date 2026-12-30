@@ -47,7 +47,15 @@ export function validateDrawing(d) {
         for (const p of o.points) check(Array.isArray(p) && p.length === 2 &&
           num(p[0],0,960) && num(p[1],0,540), 'Ink lies outside the page');
       } else {
-        keys(o, common + 'x y w h text size align lang');
+        keys(o, common + 'x y w h text size align lang binding');
+        if (Object.hasOwn(o,'binding')) {
+          const b=o.binding;
+          keys(b,'signal type unit');
+          check(Object.keys(b).length===3 &&
+            ['arrived','waiting','busy','delayed','done','dead'].includes(b.signal) &&
+            b.type==='u32' && b.unit===(b.signal==='busy'?'workers':'messages'),
+            'Expected a named queue signal, u32 and the matching unit');
+        }
         check(['box','text','ellipse'].includes(o.type), 'Unknown object type');
         check(num(o.x,0,960) && num(o.y,0,540) && num(o.w,36,960-o.x) && num(o.h,24,540-o.y),
           'Object lies outside the page');
@@ -74,7 +82,7 @@ export function validateDrawing(d) {
 
 // Stateless with respect to time. One retained tree per host, rebuilt on
 // identity, revision or cue change. The host decides when to advance time.
-export function drawScene(root, drawing, cueId, ms = 0) {
+export function drawScene(root, drawing, cueId, ms = 0, signals = null) {
   if (!Number.isFinite(ms)) throw new Error('Expected a time in milliseconds');
   const cache = drawScene.cache ??= new WeakMap();
   let view = cache.get(root);
@@ -98,7 +106,7 @@ export function drawScene(root, drawing, cueId, ms = 0) {
     };
     const objects = [...drawing.items,...cue.items];
     const byId = new Map(objects.map(o => [o.id,o]));
-    const marks = [];
+    const marks = [], readouts = [];
     function edge(o,dx,dy) {
       const ratio = o.type === 'ellipse' ? Math.hypot(dx/o.w,dy/o.h) :
         Math.max(Math.abs(dx/o.w),Math.abs(dy/o.h));
@@ -147,7 +155,10 @@ export function drawScene(root, drawing, cueId, ms = 0) {
         const attrs = o.type === 'text' ? {fill:'transparent'} : {fill,stroke,'stroke-width':2.5};
         if (o.type === 'ellipse') node('ellipse',{cx:x+w/2,cy:y+h/2,rx:w/2,ry:h/2,...attrs},g);
         else node('rect',{x,y,width:w,height:h,rx:14,...attrs},g);
-        const box = node('foreignObject',{x,y,width:w,height:h},g);
+        // The count owns a separate lane. A very long label can clip in its
+        // own box but cannot turn a missing observation into a visible zero.
+        const band = o.binding ? Math.max(18,Math.min(42,h*.43)) : 0;
+        const box = node('foreignObject',{x,y,width:w,height:h-band},g);
         const label = document.createElement('div');
         label.setAttribute('dir','auto');
         label.lang = o.lang;
@@ -158,11 +169,51 @@ export function drawScene(root, drawing, cueId, ms = 0) {
           font:(o.size>=30?'650 ':'520 ')+o.size+'px/1.16 system-ui, sans-serif'});
         label.textContent=o.text;
         box.append(label);
+        if (o.binding) {
+          const {signal}=o.binding;
+          g.setAttribute('data-signal',signal);
+          g.setAttribute('role','img');
+          // Keep the entire word Unavailable visible on tiny authored shapes.
+          // The backing may extend past a narrow shape, never past the page.
+          const lane = o.type==='ellipse' ? w*.72 : w-8;
+          const width = Math.max(106,lane);
+          const cx = Math.max(width/2,Math.min(960-width/2,x+w/2));
+          const cy = y+h-band*.5;
+          if (width>lane) node('rect',{x:cx-width/2,y:cy-band*.5,width,height:band,rx:4,
+            fill:'#fffdf7','pointer-events':'none'},g);
+          g.append(document.createTextNode(' '));
+          const row = node('text',{x:cx,y:cy,'text-anchor':'middle','dominant-baseline':'central',
+            'font-family':'ui-monospace, monospace','font-weight':'650','pointer-events':'none'},g);
+          const number = node('tspan',{'data-readout':signal},row);
+          const suffix = node('tspan',{'font-size':'75%','font-weight':'500'},row);
+          readouts.push({o,g,row,number,suffix,band,width,stroke});
+        }
       }
     }
     root.replaceChildren(svg);
-    view = {drawing,revision:drawing.revision,cueId,svg,marks};
+    view = {drawing,revision:drawing.revision,cueId,svg,marks,readouts};
     cache.set(root,view);
+  }
+  for (const r of view.readouts) {
+    const {o,g,row,number,suffix,band,width,stroke}=r;
+    const {signal,type,unit}=o.binding;
+    const record = signals && typeof signals==='object' && !Array.isArray(signals) &&
+      Object.hasOwn(signals,signal) ? signals[signal] : null;
+    const valid = record && typeof record==='object' && !Array.isArray(record) &&
+      Object.hasOwn(record,'type') && Object.hasOwn(record,'unit') && Object.hasOwn(record,'value') &&
+      record.type===type && record.unit===unit && Number.isInteger(record.value) &&
+      record.value>=0 && record.value<=0xffffffff;
+    const value = valid ? String(record.value) : 'Unavailable';
+    if (r.previous===value) continue;
+    r.previous=value;
+    g.setAttribute('data-available',valid?'true':'false');
+    g.setAttribute('aria-label',[o.text || o.id,signal,valid ? value+' '+unit : 'Unavailable ('+unit+')'].join(' · '));
+    const named=valid && (value.length+.75*(signal.length+1))*10<=width;
+    const chars=value.length+(named ? .75*(signal.length+1) : 0);
+    row.setAttribute('font-size',String(Math.floor(Math.min(25,band*.7,width/(chars*.69)))));
+    row.setAttribute('fill',valid?stroke:'#922b1e');
+    number.textContent=value;
+    suffix.textContent=named?' '+signal:'';
   }
   for (const {dot,segments,length,period} of view.marks) {
     let pos = ((ms%period+period)%period)/period * length;

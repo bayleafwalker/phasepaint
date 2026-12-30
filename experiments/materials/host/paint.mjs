@@ -28,6 +28,12 @@ async function bytes(url, cap, gzip=false) {
   return result;
 }
 const catalog = new Map();
+// The three programs need separate memory. Their Wasm input bytes are identical.
+let runtime;
+function runtimeBytes(){
+  return runtime??=bytes(new URL('../../living/lifeblood/life.wasm',import.meta.url),128*1024)
+    .catch(error=>{runtime=null;throw error;});
+}
 async function load(id) {
   if (id==='talvisatama'||id==='kipinakoski') {
     const {openHarbour}=await import('../harbour/harbour.mjs');
@@ -37,7 +43,7 @@ async function load(id) {
   }
   if(!names.has(id)) throw RangeError('Unknown painting');
   const [wasm,body]=await Promise.all([
-    bytes(new URL('../../living/lifeblood/life.wasm',import.meta.url),128*1024),
+    runtimeBytes(),
     bytes(new URL('../../living/'+names.get(id),import.meta.url),2*1024*1024,true)
   ]);
   const painter=await openProgram(wasm,body);

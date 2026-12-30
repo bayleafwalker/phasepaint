@@ -36,8 +36,47 @@ At the **Retries** cue there are 57 letters waiting. Go to **One attempt**
 and return directly to **Retries**. The counts come back. The painting's
 phase continues. Prepare all views before disconnecting a served talk.
 A figure reads only one run. The handout loads every run without a painting.
-The **Drawn route** panel uses the same SVG material as the drawing desk.
-Its moving marks are illustrations. Use the recorded run for counts.
+In **Drawn route**, the sorting office reads six signals from the same
+recording. The moving dots are illustrations. Hold the ferry, seek to the
+end of the queue, switch to **Recorded run** and press **Reset**. Both
+views share that position. A missing reading says **Unavailable**.
+
+### Edit the slide against its own data
+
+1. Open **Drawn route** and expand **Drawing layers and sharing**. Save
+   the drawing for editing. Drag the queue to a time of interest and
+   **Save recording for preview**. Each file has a separate purpose.
+2. Open the drawing first in the [desk](studio/README.md), then its
+   `.queue.json` recording. Choose **Worker** and change the name to
+   **Sorter**. The arrows still meet the same object. Scrub or change
+   **Queue readout** to test a different binding. Save the drawing.
+3. Back in the talk choose **Open drawing**. A matching layer opens by
+   ID. Pick a layer for this view or **Use on all views** if you started
+   with a different drawing. **Restore drawing** undoes these overrides.
+4. Choose **Download talk**. Open the resulting HTML on another machine.
+   It contains all drawing layers, the mapping, the seven published runs
+   and three paintings. It starts at the selected view's pinned time.
+   The three small painting choices travel with the file. If you selected
+   a larger scene, the offline file opens on Last Ferry.
+
+The desk's local recording is a preview. Neither a saved drawing nor an
+exported reader carries that recording. The talk supplies its own data.
+Inspect all layers before sharing. Text on a different cue is still part
+of the drawing. Downloaded files are local until you share them.
+
+To make that drawing the default for a static site, keep the source outside
+`dist` and run the following from `experiments/materials`.
+
+```sh
+node publish.mjs --drawing=/path/to/office.drawing.json
+node offline/bundle.mjs
+```
+
+The publisher builds the site and offline download in a temporary directory
+before replacing `dist`. Errors during validation or bundling leave the
+previous build intact. Publishing again without `--drawing` restores the
+[default drawing](host/office.mjs). See the [walkthrough](acceptance/)
+and [counter reader for C99](recording/FIFO.md).
 
 ### Bring the harbour and the waterfall
 
@@ -61,7 +100,7 @@ The source is a same-origin manifest. A view can be addressed independently.
 </phase-figure>
 ```
 
-Use the `ready` and `unavailable` events, change the `view` attribute,
+Use the `ready`, `sample` and `unavailable` events, change the `view` attribute,
 call `seek(integerMilliseconds)` or read `positionMs`. Direct navigation
 uses the cue's absolute pin. [The presentation](talk.json) keeps captions,
 view names, focus targets and pins separate from [the rules](queue/model.mjs)
@@ -132,6 +171,9 @@ node host/audio-check.mjs
 node offline/bundle.mjs
 node offline/check.mjs
 node studio/check.mjs
+node studio/capture-check.mjs
+node acceptance/check.mjs
+node host/edit-check.mjs
 node queue/browser.mjs
 node spatial/render-check.mjs
 node spatial/browser.mjs

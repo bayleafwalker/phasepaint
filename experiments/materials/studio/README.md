@@ -6,10 +6,12 @@ One drawing explains three routes through a sorting office. Change the name on
 the blue box once. All three views pick up the new name and the arrows keep
 their endpoints. Add a red pencil mark to the second view and it stays there.
 
-The dots follow authored paths. They cannot tell you how many letters are in
-an inbox or whether a retry worked. For those questions use the
-[queue model](../queue/) and [sampled recording](../recording/). This is
-a companion drawing experiment. Existing painting decoders need no changes.
+The Inbox count comes from the [queue model](../queue/). The travelling dots
+follow roads the author drew. Pause the dots and change **Queue simulation**
+from **Retries** to **All valid**. At the same ten-second instant, 57 waiting
+letters become zero. **No signal** leaves the label in place and shows
+**Unavailable**. A host can also supply observations from a
+[sampled recording](../recording/). Existing painting decoders need no changes.
 
 ## Try it locally
 
@@ -53,6 +55,67 @@ open drawing. Opening a different file starts a fresh history. Downloads
 contain the drawing, with no pending proposals, editor history or clipboard
 contents. An exported reader also omits lock flags. The material remains
 inspectable in its HTML. Treat every cue as public when sharing.
+
+### Bind a count without writing code
+
+1. Choose **Worker** in the Object menu. Under **Queue readout**, choose
+   **Busy · workers**. The box still says Worker. Its readout shows 5 busy
+   workers for **Retries**, 4 for **All valid**, and **Unavailable** when
+   you choose **No signal**. Try changing its name to Sorter.
+2. **Undo** and **Redo** apply to the binding like any other edit. Choose
+   **Text only** to remove the binding. A locked object keeps its binding.
+   The lock leaves the host free to update the value.
+3. Save and reopen the drawing JSON. The label keeps its ID and signal
+   reference. It stores no observation values. The desk starts the preview
+   again at **Retries**. When using a fixed sample, a standalone HTML export
+   opens on that sample. The reader can change it, view the full text under
+   **Read labels and routes**, and print every cue with its sample named.
+
+The two built-in snapshots each use 90 arrivals per second, five workers and
+a 50 ms service time. The retry run has one permanently invalid letter per ten
+and allows three attempts. The other run has valid addresses throughout.
+Both are held samples of a simulation, taken after events at 10 seconds.
+
+| Sample | Arrived | Waiting | Busy workers | Delayed | Done | Dead |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Retries | 900 | 57 | 5 | 8 | 764 | 66 |
+| All valid | 900 | 0 | 4 | 0 | 896 | 0 |
+
+The slider controls the travelling marks. Moving it cannot change the held
+queue sample. The selector changes the observation without editing the
+drawing or moving the animation clock. Ordinary drawings with no visible
+bindings show no sample selector. No queue simulator ships in the reader.
+
+### Preview a recording while editing
+
+1. In the presentation, find the queue state you want to examine. Choose
+   **Save recording for preview**. This saves a `.queue.json` file with
+   the recording and the position you chose.
+2. Open the drawing first. Choose **Open recording** under the canvas,
+   beside **Queue simulation**. The control appears when a visible label
+   has a queue readout. The run name and time replace the fixed samples.
+3. Drag **Queue**, or focus the slider and use the arrow keys to step
+   through the run in tenths of a second. **Reset** returns to the saved
+   instant. Watch Inbox while changing cues, editing a label, or binding
+   another readout. The lower slider and **Play** still control only the
+   travelling marks.
+4. **Close recording** restores your previous fixed sample. Opening another
+   drawing or starting a new one also releases the recording. A broken
+   replacement leaves the current view intact and shows the reason.
+
+The recording stays in memory. Loading or scrubbing it leaves the drawing
+revision and undo history alone. Save the drawing to keep your labels and
+bindings. Keep the recording as a separate file to repeat the preview.
+During preview the desk prints and exports with **No signal**, so no
+recorded counts or run names accompany the drawing.
+
+The desk loads [the recording reader](../host/capture.mjs),
+[signal mapping](../host/signals.mjs) and [trace reader](../recording/trace.mjs)
+at startup. After **Open recording** appears, you can disconnect and still
+open a local file of up to 2 MB. Serve these three modules at their original
+relative paths to enable the control. Hosting the studio directory alone
+still supports drawing and the two fixed samples. A missing recording
+reader can produce a 404 for the optional module at startup.
 
 ### Draw from scratch
 
@@ -102,7 +165,7 @@ proposal cannot quietly reapply in that editing session.
 
 An edit can change label text, size, alignment, language and colour. A link
 allows colour, period, motion and reversal. Ink allows colour and width. No
-proposal can edit the model, geometry, target IDs, locks or cues. The protocol
+proposal can edit the model, bindings, geometry, target IDs, locks or cues. The protocol
 takes up to 32 edits. Revisions are a local concurrency check. Two independent
 copies can reuse the same ID and revision, so always review the shown changes.
 Anyone able to edit source JSON can also change the locks.
@@ -119,18 +182,52 @@ import { example } from './example.mjs';
 
 const root = document.querySelector('#diagram');
 const material = validateDrawing(example);
-drawScene(root, material, 'retry', 620);
-drawScene(root, material, 'retry', 840);
-drawScene(root, material, 'drain', 840);
+const sample = { waiting: { type: 'u32', unit: 'messages', value: 57 } };
+drawScene(root, material, 'retry', 620, sample);
+drawScene(root, material, 'retry', 840, sample);
+drawScene(root, material, 'drain', 840, null);
 ```
 
 `drawScene` returns the responsive SVG. The first call validates the input.
-Time changes update existing marks in place. A new drawing, revision or cue
-rebuilds the tree. Jumping straight to a view does not depend on prior cues.
+Time and signal changes update the retained nodes in place. A new drawing,
+revision or cue rebuilds the tree. Jumping straight to a view does not depend on prior cues.
 Positions use the fractional part of time divided by the link's period,
 measured along the path length. The sample hosts start at 620 ms, honour
 reduced motion by starting paused and stop visual timers while hidden,
 outside the viewport, paused or displaying a still.
+
+### Signal interface
+
+Only text, boxes and ellipses accept a binding. The example uses this exact
+optional property on the `inbox` object.
+
+```json
+{"binding":{"signal":"waiting","type":"u32","unit":"messages"}}
+```
+
+All three fields are required. No extra fields are allowed. The six public
+signals are `arrived`, `waiting`, `busy`, `delayed`, `done` and `dead`.
+The unit for `busy` is `workers`. All others use `messages`. Source files
+with invalid bindings fail validation. Earlier drawings without bindings
+remain valid.
+
+Supply a plain signal map as the fifth argument to `drawScene`. A usable
+observation supplies its own type, unit and integer value from 0 to
+4,294,967,295. Unrelated signals and extra observation metadata are ignored.
+Each call is a complete sample. Omitting the argument or removing a field
+clears any previous count for that signal. A wrong type, mismatched unit,
+fractional value or out-of-range value displays **Unavailable**. A valid
+zero displays **0**. Decimal strings are never coerced to numbers.
+
+The SVG group retains its `data-id`. Bound groups expose `data-signal`,
+`data-available` and an accessible name with the original label, signal,
+value and unit. A child `[data-readout]` contains the exact count or
+**Unavailable**. A separate line keeps it visible even when the main text
+clips. On very narrow shapes this line can extend outside the shape, so
+leave space around small labels. Use an ordinary label for a static
+annotation. Reserve a readout for a value the host can supply.
+
+### Publish
 
 To publish from an ordinary static build, run these commands from this folder.
 
@@ -183,6 +280,7 @@ development dependency and a local Chromium executable. From this folder run
 ```sh
 node --test studio.test.mjs
 CHROME="$(command -v chromium)" node check.mjs
+CHROME="$(command -v chromium)" node capture-check.mjs
 node sizes.mjs
 ```
 
@@ -190,24 +288,35 @@ The browser check creates its own loopback server and temporary files. Set
 `SCREENSHOT` or `PDF` to an output path to keep a visual sample. The PDF
 includes the edits made during the test.
 
-The seven source tests cover scope and identity, duplicate cues, geometry,
-transactions, stale and invalid proposals, malformed drawings and export
-escaping. The Chromium check compares 36 fresh SVG renders with retained
-updates through an eight-hour time jump. It exercises editing, undo, resize,
+The ten source tests cover scope and identity, duplicate cues, geometry,
+transactions, stale and invalid proposals, malformed drawings, export
+escaping and binding validation. They compare all 12 held counts with the
+event model. The Chromium check compares 36 fresh SVG renders with retained
+updates through an eight-hour time jump. It checks 17 absent or malformed
+observations, zero and the maximum u32, retained node identity and a clipped
+label at the bottom right corner of the page. It exercises editing, undo, resize,
 native text, clipping, ink, a locked object, proposal review, source
 round-trip, malformed input, a new drawing, a standalone offline file and
 three PDF pages. It checks widths from 320 to 1,280 CSS pixels. No HTTP
 requests were observed after disconnecting through the offline export checks.
+
+The recording check opens a file after disconnection and compares all 171
+waiting counts with the queue model. It exercises keyboard seeking, editing,
+proposal review, rejected replacements, narrow layouts and the studio-only
+fallback. It checks the source, print view and offline HTML for unintended
+recording details.
+
 These are functional checks in one browser. They do not measure an eight-hour
 session, mobile power, typing speed or cross-platform type layout.
 
 | Asset | Files | Raw bytes | Gzip bytes |
 | --- | ---: | ---: | ---: |
-| Shared SVG renderer and validator | 1 | 8,887 | 3,607 |
-| Example drawing JSON | 1 | 2,973 | 907 |
-| Standalone HTML with example | 1 | 18,098 | 6,707 |
-| Separate reader with example | 5 | 19,787 | 8,404 |
-| Editor with example | 7 | 59,558 | 21,974 |
+| Shared SVG renderer and validator | 1 | 11,970 | 4,686 |
+| Example drawing JSON | 1 | 3,035 | 943 |
+| Standalone HTML with example | 1 | 23,101 | 8,396 |
+| Separate reader with example | 5 | 25,023 | 10,287 |
+| Editor with example | 7 | 71,811 | 25,706 |
+| Editor with example and recording support | 10 | 78,478 | 28,601 |
 
 These are alternative packages, with some parts shared. The table counts
 file contents and sums independent gzip level 9 streams, excluding HTTP
