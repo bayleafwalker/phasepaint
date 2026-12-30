@@ -20,6 +20,46 @@ The element waits for visibility, honours reduced motion, provides a play button
 
 North Mole starts with moving water. Load detail adds the lamp and signal motion. The example uses two complete, compatible layered editions. It checks dimensions, cadence and clock names, then draws at the current sample before releasing the prior renderer. The author is responsible for preserving the meaning of the clocks. The base is 2,083 bytes, the full edition 2,246. Fetching both costs more than loading just the full edition. This tests failure recovery. A shared section or delta would better serve large optional additions.
 
+## Offline reader
+
+Use Node 24 from the repository root to create a file you can open directly
+in a browser. The first command builds a reusable reader. The second includes
+a painting and the third opens a specific saved view.
+
+```sh
+node sdk/offline.mjs reader.html
+node sdk/offline.mjs north-mole.html experiments/living/lifeblood/programs/north-mole.qfp.gz
+node sdk/offline.mjs window.html harbour.pp window.pr
+```
+
+Open the generated HTML file, choose a local painting if needed, then select
+Play. Step advances one sample. Seek accepts a decimal unsigned 64-bit sample.
+Choosing a PR01 file restores the camera, output size and clock holds. Save
+view downloads a PR01 for the exact edition, usable with the
+[native reader](native/USING.md#resume-playback). Keep the original media
+bytes alongside that record. Opening another edition invalidates the pairing.
+
+Playback starts paused. Hiding the page pauses it until you choose Play.
+The first overview fits inside 1280 × 720. A saved request overrides that
+size. The status shows submitted draws and the next possible change.
+The reader uses the SDK's CPU path for QFP1, QFP2, LFB1, LFD1 and PN01.
+Trusted shader extensions require their own host. Bundling adds base64
+overhead and keeps an encoded copy of the painting in the document. For
+large scenes, carry the reusable reader and the original media separately.
+
+The HTML contains executable SDK code. Use your own trusted build to open
+other people's data. A file received as HTML has the usual trust requirements
+of an application. The compiler validates an optional request against the
+included painting before writing. No server, site cache or external module
+is needed. The browser needs import maps, WebAssembly and gzip decompression.
+
+Run `node sdk/check-offline.mjs` with Playwright, Chromium and a built
+`sdk/native/out/mole`. The test opens file URLs with networking disabled,
+compares 35 frames, checks matching and mismatched records, reopens a paused
+selection in native playback and in a new bundle, and checks that a static
+view advances without extra draws. A narrow desktop viewport exercises layout.
+Physical phone performance and file-opening policies remain unmeasured.
+
 ## Application interface
 
 In the generated directory the host helper handles asset loading.

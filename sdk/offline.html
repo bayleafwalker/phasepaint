@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Phasepaint · Offline reader</title>
+<style>
+body{background:#121c22;color:#e6e5d8;font:1rem/1.5 system-ui;margin:auto;padding:1rem;max-width:90rem}
+h1{font:normal 1.6rem Georgia,serif}section,fieldset{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;border:0;padding:0;margin:1rem 0}
+input,button{font:inherit;color:inherit;background:#203440;border:1px solid #526976;padding:.35rem;border-radius:.3rem;max-width:100%;box-sizing:border-box}
+label,form{min-width:0;max-width:100%}button{cursor:pointer;padding-inline:1rem}button:enabled:hover{background:#365266}
+:disabled{opacity:.55}canvas{display:block;width:100%;max-height:65vh;object-fit:contain;image-rendering:pixelated;background:#0b1216}
+output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
+</style>
+<h1>Phasepaint · Offline reader</h1>
+<section><label>Painting <input type=file id=painting></label>
+<label>Saved view <input type=file id=view disabled></label></section>
+<p role=alert id=error></p>
+<canvas aria-label="Painting" width=640 height=180></canvas>
+<fieldset disabled id=controls>
+<button id=play>Play</button><button id=step>Step</button>
+<form><label>Sample <input id=sample size=20 inputmode=numeric value=0></label>
+<button>Seek</button></form>
+<button id=save>Save view</button>
+</fieldset>
+<output id=status>Choose a local painting. You can then load a matching PR01 view.</output>
+<details><summary>Licences</summary><pre>@@license@@</pre></details>
+<script type=importmap>@@modules@@</script>
+<script type=module>
+import {openEdition} from 'pp/request'
+const $=id=>document.getElementById(id)
+const canvas=document.querySelector('canvas'), max=(1n<<64n)-1n
+const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
+const runtime={life:unpack('@@life@@'),indexed:unpack('@@indexed@@')}
+let scene,renderer,q,deadline,draws,raf,timer,start,origin,running=false
+function pause(){
+  clearTimeout(timer)
+  cancelAnimationFrame(raf)
+  running=false
+  $('play').textContent='Play'
+}
+function report(e){
+  pause()
+  $('error').textContent=e.message
+}
+function show(next){
+  const {outputWidth:w,outputHeight:h,sample}=next
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
+  renderer.draw(next)
+  deadline=renderer.nextChange(next)
+  q=next
+  draws++
+  $('sample').value=String(sample)
+  $('status').textContent=[scene.info.format,w+' × '+h,scene.info.hz+' Hz',draws+(draws===1?' draw':' draws'),
+    'Next change '+(deadline??'on input'),...renderer.events(next)].join(' · ')
+  $('error').textContent=''
+  $('step').disabled=$('play').disabled=sample===max
+}
+function tick(){
+  if(!running)return
+  try{
+    const hz=scene.info.hz
+    const t=origin+BigInt(Math.floor((performance.now()-start)*hz/1000))
+    if(t>=max){show({...q,sample:max});pause();return}
+    if(deadline!==null&&t>=deadline)show({...q,sample:t})
+    // Even when every pose is held, retain the logical playback position.
+    const ms=Number((deadline??max)-origin)*1000/hz-(performance.now()-start)
+    if(ms>25)timer=setTimeout(tick,Math.min(ms,2147483646))
+    else raf=requestAnimationFrame(tick)
+  }catch(e){report(e)}
+}
+function freeze(){
+  if(!running)return
+  const t=origin+BigInt(Math.floor((performance.now()-start)*scene.info.hz/1000))
+  pause()
+  show({...q,sample:t>max?max:t})
+}
+$('play').onclick=()=>{
+  if(running)return freeze()
+  origin=q.sample
+  start=performance.now()
+  running=true
+  $('play').textContent='Pause'
+  tick()
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)freeze()})
+$('step').onclick=()=>{freeze();if(q.sample<max)show({...q,sample:q.sample+1n})}
+$('sample').onfocus=freeze
+document.querySelector('form').onsubmit=e=>{
+  e.preventDefault()
+  const value=$('sample').value
+  pause()
+  if(!/^\d{1,20}$/.test(value)||BigInt(value)>max)return report(Error('Enter an unsigned 64-bit sample.'))
+  show({...q,sample:BigInt(value)})
+}
+$('save').onclick=()=>{
+  freeze()
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([scene.save(q)]))
+  a.download='view-'+q.sample+'.pr'
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+}
+async function load(input,file,saved){
+  freeze()
+  $('painting').disabled=$('view').disabled=$('controls').disabled=true
+  try{
+    if(input===$('view')){
+      if(file.size>3632)throw Error('Oversized PR01')
+      show(scene.restore(new Uint8Array(await file.arrayBuffer())))
+    }else{
+      if(file.size>36*1024*1024)throw Error('Oversized painting')
+      const next=await openEdition(await file.arrayBuffer(),runtime)
+      let view
+      try{view=await next.createRenderer({canvas})}
+      catch(e){next.close();throw e}
+      renderer?.close()
+      scene?.close()
+      scene=next
+      renderer=view
+      draws=0
+      const {width,height}=scene.info
+      const scale=Math.min(1,1280/width,720/height)
+      show(saved?scene.restore(saved):{sample:0n,outputWidth:Math.max(1,Math.floor(width*scale)),outputHeight:Math.max(1,Math.floor(height*scale))})
+    }
+  }catch(e){report(e)}
+  finally{
+    input.value=''
+    $('painting').disabled=false
+    $('view').disabled=$('controls').disabled=!scene
+  }
+}
+for(const input of [$('painting'),$('view')])input.onchange=()=>{
+  if(input.files[0])load(input,input.files[0])
+}
+const bundled='@@painting@@',saved='@@view@@'
+if(bundled)await load($('painting'),new Blob([unpack(bundled)]),saved?unpack(saved):null)
+</script>
+</html>
