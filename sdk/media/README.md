@@ -19,7 +19,7 @@ Names in this example illustrate host bindings. Pass clock names in the program'
 | First four bytes after inflation | Profile | Description |
 | --- | --- | --- |
 | LFB1 or LFD1 | layers | [Exact phase bindings and events](LFB1.md). Blood expands LFD1 while indexing its own copy. |
-| QFP1 or QFP2 | indexed | 1720 × 720, nominal 12 Hz. Reports track count. QFP2 stays block encoded until scanout preparation. |
+| [QFP1 or QFP2](QFP.md) | indexed | 1720 × 720, nominal 12 Hz. Reports track count. QFP2 stays block encoded until scanout preparation. |
 | PN01 | spatial | [Declarative panorama](../panorama/). Its title and ordered clocks must match any PP01 metadata. |
 | SP01 | spatial | Exactly eight bytes. The second little-endian u32 selects a trusted host renderer from the table below. |
 

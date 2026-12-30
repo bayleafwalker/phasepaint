@@ -1,13 +1,15 @@
-"""Offline PP01 and PR01 reader for the LFB1 and LFD1 profiles."""
+"""Offline PP01 and PR01 reader for layered and indexed programs."""
 
 import argparse
 from dataclasses import dataclass
+from typing import Union
 import json
 import re
 import struct
 import sys
 import zlib
 
+import indexed
 import lfb1
 from lfb1 import require, uint
 
@@ -56,10 +58,10 @@ def inflate(data):
         return data
     reader = zlib.decompressobj(31)
     try:
-        result = reader.decompress(data, lfb1.LIMIT + 1)
+        result = reader.decompress(data, (35 << 20) + 1)
     except zlib.error as exc:
         raise ValueError("corrupt gzip member") from exc
-    require(len(result) <= lfb1.LIMIT and reader.eof and not reader.unused_data,
+    require(len(result) <= (35 << 20) and reader.eof and not reader.unused_data,
             "oversized, truncated or concatenated gzip member")
     return result
 
@@ -74,7 +76,7 @@ class Request:
 
 @dataclass(frozen=True)
 class Edition:
-    program: lfb1.Program
+    program: Union[lfb1.Program, indexed.Indexed]
     title: str
     clocks: tuple
     checksum: int
@@ -118,6 +120,9 @@ class Edition:
 
     def evaluate(self, record, *, hidden=()):
         q = self.restore(record)
+        if isinstance(self.program, indexed.Indexed):
+            require(not hidden, "indexed visibility unavailable")
+            return self.program.draw(q.sample, crop=q.crop, size=q.size), ()
         fixed = dict(q.holds)
         phases = [fixed.get(k, v) for k, v in zip(self.clocks, self.program.resolve(q.sample))]
         hidden = frozenset(hidden)
@@ -130,7 +135,8 @@ class Edition:
 def decode(wire):
     require(isinstance(wire, bytes) and 4 <= len(wire) <= WIRE, "invalid wire length")
     meta, data = sections(wire)
-    p = lfb1.decode(inflate(data))
+    raw = inflate(data)
+    p = indexed.Indexed(raw) if raw[:4] in (b"QFP1", b"QFP2") else lfb1.decode(raw)
     clocks = meta.get("clocks", [f"clock-{i}" for i in range(len(p.clocks))])
     require(isinstance(clocks, list) and len(clocks) == len(p.clocks)
             and all(isinstance(k, str) and re.fullmatch("[a-z][a-z0-9-]{0,47}", k) for k in clocks)
@@ -144,7 +150,7 @@ def read(path, limit):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Render a saved layered request offline")
+    parser = argparse.ArgumentParser(description="Render a saved request offline")
     parser.add_argument("edition")
     parser.add_argument("request")
     parser.add_argument("--events", action="store_true")

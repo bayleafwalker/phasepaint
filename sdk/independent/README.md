@@ -1,4 +1,4 @@
-# Independent LFB1 decoder
+# Independent layered and indexed decoders
 
 This Python 3.9+ standard-library implementation uses the [LFB1 specification](../media/LFB1.md) and the North Mole and Reed Light input files. No player, compiler, SDK code or generated decoder tables are required. The specification supplies North Mole's expected checksums and events. Reed Light exercises internal consistency only. Synthetic programs cover cases including wraparound, occlusion, invalid spans in unreachable poses and the aggregate cell limit.
 
@@ -33,6 +33,23 @@ layers_at_origin = p.stack(0, 0, phases=pairs)
 - `draw`, `events_at`, `mask` and `stack` take an unsigned 64-bit sample, default zero. An explicit `phases` sequence replaces the sample calculation. Supply one integer pair per clock in file order, with `0 <= n < d <= 4294967295`. The caller owns clock names and any signed wrapping. To replace a subset, edit a copy of `resolve(sample)` as above.
 - `draw` returns new bytes. Optional `crop=(x,y,w,h)` defaults to the full frame. Optional `size=(columns,rows)` defaults to the crop dimensions and is capped at 3440 by 1440. Optional `palette` contains opaque integer inks in 0xffBBGGRR order, background first and then one per layer. The evaluator paints the whole frame before sampling the viewport.
 - `mask` returns the event bits and `stack(x,y)` returns all covering layer bits at an original frame coordinate, including hidden layers. Bit zero denotes the first record in each case.
+
+## Indexed views
+
+[Indexed playback](indexed.py) supports the [QFP1 and QFP2 software
+profile](../media/QFP.md) with the same request module. The evaluator
+rebuilds the whole source before applying displacement, sprites and
+pixel-centre sampling. Indexed PR01
+has no holds, hidden layers or events.
+
+```python
+import request
+
+scene = request.decode(request.read("blood-native/packs/demo.qfp.gz", request.WIRE))
+moment = scene.save(617, crop=(100, 30, 500, 300), size=(137, 55))
+pixels, events = scene.evaluate(moment)
+assert len(pixels) == 30140 and events == ()
+```
 
 ## Saved layered views
 
@@ -73,16 +90,16 @@ toolchain. The output path must be new.
 
 ```sh
 out=$(mktemp -d)
-PP_REQUEST_CORPUS="$out/requests.jsonl" sh sdk/native/check.sh
-cp sdk/independent/{lfb1,request,replay}.py "$out/"
-(cd "$out" && python3 -B replay.py requests.jsonl)
+PP_REQUEST_CORPUS="$out/requests.jsonl" PP_INDEXED_CORPUS="$out/indexed.jsonl" sh sdk/native/check.sh
+cp sdk/independent/{lfb1,indexed,request,replay}.py "$out/"
+(cd "$out" && python3 -B replay.py requests.jsonl && python3 -B replay.py indexed.jsonl)
 ```
 
 The copied directory is self-contained. Python 3.9+ suffices for replay.
 The SDK suite normally creates and replays its own temporary copy.
 `INJECT_REQUEST=1` corrupts one expected pixel to exercise the comparison.
 
-The first JSON line specifies version 1 and profile layered-pr01.
+The first JSON line specifies version 1 and profile layered-pr01 or indexed-pr01.
 An edition row selects the base64-encoded PP01 file for subsequent
 requests. Each request is hexadecimal PR01. A row with reject set to
 true must fail during restore. Each valid row supplies hidden clock
@@ -90,7 +107,7 @@ names, expected top-down RGBA8 in base64 and expected event names in
 file order. Use the program's background ink as the opaque ground for
 visibility changes. Compare all bytes including alpha and all events.
 
-The four editions cover LFB1 and LFD1, raw and gzip package bodies,
+The four layered editions cover LFB1 and LFD1, raw and gzip package bodies,
 and coordinated permutations of clock names, schedules, layer indices
 and event indices. The 196 valid requests include 84 filtered views.
 All 27 rejection cases exercise the request or edition binding.
@@ -98,5 +115,11 @@ Generation checks every positive record in both directions across
 Python, native Blood and Wasm. Native and Wasm additionally compare
 wake estimates. The Python reader independently evaluates pixels and
 events without scheduling. This is a separate implementation in the
-same project. Third-party reproduction and independent indexed and
-panoramic readers remain open.
+same project.
+
+The indexed corpus covers six editions, 42 saved views and six damaged
+requests. Set INJECT_REPLAY_PIXEL=1 during generation to corrupt the first
+pixel. The suite also checks 14 invalid indexed editions and nine
+full-frame checksums. The author consulted the Blood implementation
+while filling gaps in the specification. Third-party reproduction and
+independent panoramic decoding remain open.

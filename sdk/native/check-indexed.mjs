@@ -37,6 +37,8 @@ const track=(ink)=>words(2,16,1,0,1,0,1,...Array.from({length:16},(_,i)=>ink+i),
 const overlap=Buffer.concat([words(0x31504651,1720,720,384,2,1),plate,
   track(0xff001100),track(0x88123400),words(2,1,0xaaff3344,0x66009922),
   words(2,0,-1,0,137,0,0,0,199),cmds.subarray(4),words(0x544e4954,0,1)])
+const corpus=[{version:1,profile:'indexed-pr01'}]
+let accepted=0,rejected=0
 let expectedDeadlines
 let comparisons=0,desktop=0,invalid=0,views=0,checked=0
 function crop(pixels,q){
@@ -63,6 +65,7 @@ for(const [id,bytes,hz] of [
   ['mole',gunzipSync(readFileSync('../../experiments/living/lifeblood/packs/north-mole.qfp.gz')),144]
 ]){
   const gzip=gzipSync(bytes),wire=await packMedia(gzip)
+  corpus.push({edition:Buffer.from(wire).toString('base64')})
   const scene=await openEdition(wire,{indexed})
   const {cost}=scene.info
   assert.equal(scene.info.hz,hz)
@@ -100,6 +103,16 @@ for(const [id,bytes,hz] of [
     assert.equal(b.draw(scene.restore(record),target),target)
     assert.ok(result.subarray(48).equals(target))
     assert.ok(crop(pixels,q).equals(target))
+    const witness=Buffer.from(target)
+    if(process.env.INJECT_REPLAY_PIXEL==='1'&&!accepted)witness[0]^=1
+    corpus.push({request:Buffer.from(record).toString('hex'),hidden:[],events:[],rgba:witness.toString('base64')})
+    accepted++
+    if(sample===1n){
+      const damaged=Buffer.from(record)
+      damaged[12]^=1
+      corpus.push({request:damaged.toString('hex'),reject:true})
+      rejected++
+    }
     assert.deepEqual(c.draw(capped.restore(record),new Uint8Array(target.length)),target)
     assert.equal(c.nextChange(q),b.nextChange(q))
     const wake=a.nextChange({sample})
@@ -144,6 +157,17 @@ async function reject(bytes){
   writeFileSync(file,bytes)
   const n=spawnSync('out/mole',[file,'0'])
   assert.equal(n.status,1,n.stderr?.toString())
+  const probe=spawnSync('python3',['-B','-c',`
+import sys
+sys.path.insert(0,'../independent')
+import request
+try:
+    request.decode(request.read(sys.argv[1],request.WIRE))
+except ValueError:
+    sys.exit(0)
+sys.exit(1)
+`,file])
+  assert.equal(probe.status,0,probe.stderr.toString())
   invalid++
 }
 await reject(huge)
@@ -162,3 +186,9 @@ for(const [i,v] of [[6+area,0],[6+area+4,2049],[6+area+5,1],[6+area+8,256]]){
 for(const gap of [0,0xffffffff])
   await reject(Buffer.concat([words(0x32504651,2,0,raw.length/4-2),raw.subarray(0,-8),words(5,2,1,gap)]))
 console.log({comparisons,desktop,invalid,views,checked})
+const output=process.env.PP_INDEXED_CORPUS??dir+'/indexed.jsonl'
+writeFileSync(output,corpus.map(row=>JSON.stringify(row)+'\n').join(''),{flag:'wx'})
+const replay=spawnSync('python3',['-B','../independent/replay.py',output],{encoding:'utf8'})
+assert.equal(replay.status,0,replay.stderr)
+assert.equal(replay.stdout.trim(),accepted+' accepted, '+rejected+' rejected')
+console.log({accepted,rejected})
