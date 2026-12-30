@@ -35,16 +35,21 @@ Libs.private: -pthread -lm -lz
 Cflags: -I${includedir}
 PC
 printf 'Version: %s\n' "$version" >> "$root/lib/pkgconfig/phasepaint.pc"
-# Pass the link input by relative path so compiler wrappers cannot
-# append a temporary build directory to the installed search path.
-(
-    cd "$root"
-    "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror share/phasepaint/mole.c \
-        -Iinclude/phasepaint -Wl,./lib/libphasepaint.so -Wl,-rpath,'$ORIGIN/../lib' \
-        -o bin/phasepaint-render
-)
+if [ "${PP_PORTABLE_LINUX:-0}" = 1 ]; then
+    # Dynamic SDK and standalone tool use separate libc targets.
+    ./linux-runtime.sh "$tmp"
+else
+    # Pass the link input by relative path so compiler wrappers cannot
+    # append a temporary build directory to the installed search path.
+    (
+        cd "$root"
+        "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror share/phasepaint/mole.c \
+            -Iinclude/phasepaint -Wl,./lib/libphasepaint.so -Wl,-rpath,'$ORIGIN/../lib' \
+            -o bin/phasepaint-render
+    )
+fi
 # Only package the public installation tree. Normalise tar ownership and dates.
-tar --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH:-0}" \
+tar --mode='a-s' --sort=name --owner=0 --group=0 --numeric-owner --mtime="@${SOURCE_DATE_EPOCH:-0}" \
     -C "$root" -cf "$tmp/sdk.tar" bin include lib share
 gzip -n -9 "$tmp/sdk.tar"
 cp "$tmp/sdk.tar.gz" "$dest"

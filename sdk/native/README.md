@@ -53,6 +53,58 @@ This is project-local integration evidence. The test uses the same
 Linux workstation for producer and consumers. It does not establish
 independent implementation or compatibility with another distribution.
 
+## Standalone Linux playback
+
+The x86-64 Linux distribution includes a static position-independent
+command-line reader. Only the executable, scene and optional PR01 request
+need to be available at playback. Keep the included licenses when copying
+the files. The SDK provides the same API through a separate glibc build
+for clients that want to link the library.
+
+```sh
+PP_PORTABLE_LINUX=1 sdk/native/package.sh /tmp/phasepaint-portable.tar.gz
+prefix=$(mktemp -d)
+tar -xzf /tmp/phasepaint-portable.tar.gz -C "$prefix"
+"$prefix/bin/phasepaint-render" experiments/living/lifeblood/programs/north-mole.qfp.gz 288 > /tmp/view.rgba
+```
+
+The build needs Bash, Nix with flakes, Clang and LLD in addition to the
+usual native build tools. [linux-inputs.sh](linux-inputs.sh) resolves
+musl, zlib and the guest glibc from the project's locked nixpkgs. Save
+its output and set PP_LINUX_INPUTS to the absolute filename for offline
+builds while those paths remain available. Blood compiles the CLI kernel
+for x86_64-unknown-linux-musl. The glibc shared library resolves libc.so.6,
+libm.so.6 and libz.so.1 from the application environment. On NixOS,
+make those libraries available to the loader or use the standard build.
+
+### Isolation and guest checks
+
+```sh
+PP_PORTABLE_LINUX=1 sdk/native/check-package.sh
+PP_PORTABLE_LINUX=1 PP_GUEST_KERNEL=/path/to/bzImage sdk/native/check-package.sh
+```
+
+Both commands need Bubblewrap with user namespaces. The second also
+needs qemu-system-x86_64, GNU cpio and an x86-64 kernel supporting an
+initramfs and serial console. Set PP_COMPARE_ARCHIVE to an absolute path
+to compare a specific file with the two clean builds.
+
+The [isolation test](check-linux.sh) inspects ELF dependencies and runs
+each request twice in empty, network-isolated filesystems. One mounts
+only the standalone reader and its two inputs. The other adds a small C
+host, its loader, libphasepaint and system libraries. Withhold the loader
+and the dynamic host must fail. The [guest test](check-guest.sh) boots
+a separate kernel under software emulation with 256 MiB of guest RAM
+and no network or disk. Its [test init](guest-init.c) launches a fresh
+reader for each request and compares every byte of RGBA and event output.
+
+Local x86-64 runs matched 20 isolated views and ten guest views across
+LFB1, LFD1, PN01, QFP1 and QFP2 at sample 288 and the maximum u64 sample.
+Linux 6.18.70 ran as guest on a 6.18.71 host. INJECT_GUEST_PIXEL=1 made
+the guest check fail at nine matches. This verifies a separate kernel
+and filesystem on the workstation. Performance, physical device behaviour
+and other Linux distributions still require direct measurement.
+
 ## ARM64 replay
 
 Run `sdk/native/check-arm64.sh` from the repository root on x86-64 Linux.

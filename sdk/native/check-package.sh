@@ -5,9 +5,16 @@ repo=$(realpath ../..)
 work=$(mktemp -d /tmp/phasepaint-install.XXXXXXXX)
 trap 'rm -rf "$work"' EXIT
 export TMPDIR="$work"
+if [[ ${PP_PORTABLE_LINUX:-0} == 1 && -z ${PP_LINUX_INPUTS:-} ]]; then
+    ./linux-inputs.sh > "$work/paths"
+    export PP_LINUX_INPUTS="$work/paths"
+fi
 ./package.sh "$work/sdk.tar.gz"
-./package.sh "$work/second.tar.gz"
+mkdir "$work/inherit"
+chmod g+s "$work/inherit"
+TMPDIR="$work/inherit" ./package.sh "$work/second.tar.gz"
 cmp "$work/sdk.tar.gz" "$work/second.tar.gz"
+if [[ -n ${PP_COMPARE_ARCHIVE:-} ]]; then cmp "$work/sdk.tar.gz" "$PP_COMPARE_ARCHIVE"; fi
 mkdir "$work/initial" "$work/client"
 tar -xzf "$work/sdk.tar.gz" -C "$work/initial"
 mv "$work/initial" "$work/relocated"
@@ -31,10 +38,18 @@ cc=${CC:-clang}
 reader="$prefix/bin/phasepaint-render"
 lib="$prefix/lib/libphasepaint.so.1"
 readelf -d "$reader" > dynamic
-grep -Fq 'Shared library: [libphasepaint.so.1]' dynamic
-grep -Fq '$ORIGIN/../lib' dynamic
-if grep -F -e "$repo" -e "$work" dynamic; then exit 1; fi
 cp "$prefix/share/phasepaint/mole.c" .
+if [[ ${PP_PORTABLE_LINUX:-0} == 1 ]]; then
+    "$repo/sdk/native/check-linux.sh" "$prefix"
+    if [[ -n ${PP_GUEST_KERNEL:-} ]]; then "$repo/sdk/native/check-guest.sh" "$reader"; fi
+    # Local Nix compiler drivers need an explicit system zlib search path.
+    mapfile -t inputs < "$PP_LINUX_INPUTS"
+    export LD_LIBRARY_PATH="${inputs[7]}/lib"
+else
+    grep -Fq 'Shared library: [libphasepaint.so.1]' dynamic
+    grep -Fq '$ORIGIN/../lib' dynamic
+    if grep -F -e "$repo" -e "$work" dynamic; then exit 1; fi
+fi
 "$cc" -std=c11 -Wall -Werror mole.c $("$pc" --cflags --libs phasepaint) \
     -Wl,-rpath,"$prefix/lib" -o shared
 # Use the archive explicitly. pkg-config --static alone can still choose the .so.
@@ -74,7 +89,7 @@ echo 'C++ host matched 10 padded views, events and both wake deadlines'
 verify "$reader"
 verify ./shared
 mv "$lib" "$work/withheld"
-if "$reader" lfb.pp 288 > bad 2> error; then exit 1; fi
+if ./shared lfb.pp 288 > bad 2> error; then exit 1; fi
 grep -q libphasepaint.so.1 error
 verify ./archive
 echo 'Relocated CLI, shared client and archive client matched 30 saved frames and events'

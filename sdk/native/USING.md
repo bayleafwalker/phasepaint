@@ -1,9 +1,13 @@
 # Phasepaint native SDK
 
 Extract into an empty prefix. Keep bin, lib, include and share together.
-The binaries target the Linux architecture and libc of the build machine.
-Use a compatible libc and zlib. Blood, Node and a window system are
-unnecessary for playback.
+In the standalone x86-64 edition, identified by the musl notice under
+share/licenses/phasepaint, bin/phasepaint-render contains its own musl
+and zlib. You can run that executable alone on compatible Linux kernels.
+Keep the license notices with copies. Applications linking the SDK
+use the separate glibc libraries. They need a compatible glibc and zlib.
+The standard edition also needs the build platform’s Linux loader for
+the CLI. Both editions run without Blood, Node or a window system.
 
 From the extracted directory, render a sample, a crop, or a saved PR01
 request paired with its exact edition. The examples use files you supply.
