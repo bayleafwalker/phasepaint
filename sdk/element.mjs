@@ -2,6 +2,35 @@ import {load,get} from './host.mjs'
 
 const max=(1n<<64n)-1n
 
+// A cancelled decoder occupies its slot until it has actually unwound.
+// A queued cancellation never instantiates the module.
+const restores=new Set()
+let activeRestores=0
+function pump(){
+  while(activeRestores<2&&restores.size){
+    const job=restores.values().next().value
+    restores.delete(job)
+    activeRestores++
+    job()
+  }
+}
+function enqueue(signal,restore){
+  return new Promise((resolve,reject)=>{
+    const cancel=()=>{
+      if(restores.delete(run))reject(signal.reason)
+    }
+    function run(){
+      signal.removeEventListener('abort',cancel)
+      Promise.resolve().then(()=>{signal.throwIfAborted();return restore()})
+        .then(resolve,reject).finally(()=>{activeRestores--;pump()})
+    }
+    signal.throwIfAborted()
+    signal.addEventListener('abort',cancel,{once:true})
+    restores.add(run)
+    pump()
+  })
+}
+
 const layerCosts=['maxSpans','maxSourceWrites','maxWakeEdges','maxWakeSpans']
 function readLimits(raw,keys){
   const values=JSON.parse(raw)
@@ -14,7 +43,7 @@ function readLimits(raw,keys){
 }
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','view-src','portable','bounded-playback','playback-limits','detail-work','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
+  static observedAttributes=['src','view-src','suspend-after','portable','bounded-playback','playback-limits','detail-work','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
   #ready(){
     if(!this.#session?.save||this.#session.signal.aborted)throw Error('No portable frame available')
@@ -37,8 +66,8 @@ export class PhasePaint extends HTMLElement {
     return this.#ready().save()
   }
   #visible=false
-  #observer=new IntersectionObserver(([entry])=>{
-    this.#visible=entry.isIntersecting
+  #observer=new IntersectionObserver(entries=>{
+    this.#visible=entries.at(-1).isIntersecting
     if(this.#visible&&!this.#session)this.#start()
     this.#session?.sync?.()
   })
@@ -79,7 +108,11 @@ export class PhasePaint extends HTMLElement {
       const policy=this.getAttribute('playback-limits')
       const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxPixels','maxGridPixels','maxEdges'])
       const bounded=policy!==null||this.hasAttribute('bounded-playback')
-      const portable=bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
+      const delay=this.getAttribute('suspend-after')
+      if(delay!==null&&(!/^\d+$/.test(delay)||Number(delay)>2147483647))
+        throw RangeError('Expected suspend-after in milliseconds')
+      const privateRenderer=delay!==null
+      const portable=privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
       const updates=this.getAttribute('updates')??'full'
       if(!['auto','full'].includes(updates))throw RangeError('Expected auto or full updates')
@@ -92,7 +125,7 @@ export class PhasePaint extends HTMLElement {
       const patchURL=this.getAttribute('detail-patch')
       const patch=patchURL&&{url:patchURL,worker:this.hasAttribute('detail-worker'),
         pin:this.getAttribute('detail-pin'),basePin:this.getAttribute('detail-base'),fullPin:this.getAttribute('detail-full')}
-      scene=await load(src,{signal,portable,patch,patches,limits,workers,onFallback:error=>{
+      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
@@ -216,7 +249,7 @@ export class PhasePaint extends HTMLElement {
       }
       let starting=!!saved
       const render=async(frameTime)=>{
-        if(pending||lost||signal.aborted||document.hidden||!this.#visible)return
+        if(pending||renderer.suspended||lost||signal.aborted||document.hidden||!this.#visible)return
         try{
           // Select at the browser frame timestamp. Callback arrival includes
           // unrelated work on the page. Wake timers still use actual time.
@@ -328,14 +361,72 @@ export class PhasePaint extends HTMLElement {
           fail(error)
         }
       }
+      let idle,restore,inspection,failed=false
+      const visible=()=>!lost&&!document.hidden&&this.#visible&&!signal.aborted
+      const notify=(state,bytes)=>this.dispatchEvent(new CustomEvent('residencychange',{detail:{state,bytes}}))
+      signal.addEventListener('abort',()=>{clearTimeout(idle);restore?.abort()},{once:true})
+      const park=()=>{
+        idle=undefined
+        if(visible()||signal.aborted||renderer.suspended||!renderer.suspend)return
+        try{
+          inspection=session.save?session.inspect():null
+          const bytes=renderer.suspend()
+          notify('suspended',bytes)
+        }catch(error){this.dispatchEvent(new CustomEvent('suspenderror',{detail:error}))}
+      }
+      const wake=async()=>{
+        const view=renderer
+        const controller=restore=new AbortController()
+        notify('queued')
+        try{
+          await enqueue(controller.signal,()=>{
+            notify('restoring')
+            return view.resume({signal:controller.signal})
+          })
+          if(signal.aborted||renderer!==view)return
+          inspection=null
+          if(presented){last=undefined;next=undefined}
+          direct=fullUploads=0
+          notify('resident',view.memory.linearBytes)
+        }catch(error){
+          if(signal.aborted||renderer!==view)return
+          if(controller.signal.aborted)notify('cancelled')
+          else{
+            failed=true
+            jump?.reject(error)
+            jump=undefined
+            this.dispatchEvent(new CustomEvent('restoreerror',{detail:error}))
+          }
+        }finally{
+          restore=null
+          if(!signal.aborted)sync()
+        }
+      }
       const sync=session.sync=()=>{
         cancel()
-        settle(playing&&!lost&&!document.hidden&&this.#visible&&!signal.aborted)
+        const showing=visible()
+        settle(playing&&showing&&!renderer.suspended&&!restore)
         button.textContent=button.disabled?'End':playing?'Pause':'Play'
-        if(!lost&&!document.hidden&&this.#visible&&!signal.aborted)frame=requestAnimationFrame(render)
+        if(!showing){
+          restore?.abort()
+          failed=false
+          if(privateRenderer&&renderer.suspend&&!renderer.suspended&&idle===undefined&&!signal.aborted)
+            idle=setTimeout(park,Number(delay))
+          return
+        }
+        clearTimeout(idle)
+        idle=undefined
+        if(renderer.suspended||restore){
+          button.disabled=false
+          button.textContent=failed?'Retry restore':'Restoring…'
+          if(!restore&&!failed)wake()
+          return
+        }
+        frame=requestAnimationFrame(render)
       }
       session.play=value=>{
-        if(playing===value||value&&button.disabled&&!jump)return
+        if(!failed&&(playing===value||value&&button.disabled&&!jump))return
+        failed=false
         playing=value
         sync()
       }
@@ -344,6 +435,7 @@ export class PhasePaint extends HTMLElement {
         return playback?scene.preflightPlayback(request,limits):scene.preflight(request,limits)
       }
       session.inspect=()=>{
+        if(renderer.suspended)return {...structuredClone(inspection),playing}
         // Read a single presentation instant even if a held pose is sleeping.
         const request=scene.restore(session.save())
         const {format,title,clocks}=scene.info
@@ -385,17 +477,18 @@ export class PhasePaint extends HTMLElement {
       }
       session.set=request=>session.restore(scene.save(request))
       session.seek=(sample,view,holds)=>new Promise((resolve,reject)=>{
+        failed=false
         jump?.reject(new DOMException('Superseded seek','AbortError'))
         jump={sample,view,holds,resolve,reject}
         sync()
       })
-      button.onclick=()=>session.play(!playing)
+      button.onclick=()=>session.play(failed?playing:!playing)
       document.addEventListener('visibilitychange',sync,{signal})
       motion.addEventListener('change',()=>{if(motion.matches){playing=false;sync()}},{signal})
-      if(retained)canvas.addEventListener('contextrestored',()=>{
+      if(retained||privateRenderer)canvas.addEventListener('contextrestored',()=>{
         direct=0;fullUploads=0
-        renderer.invalidate()
-        last=null
+        if(retained&&!renderer.suspended)renderer.invalidate()
+        last=privateRenderer&&presented?undefined:null
         next=undefined
         sync()
       },{signal})
@@ -446,7 +539,7 @@ export class PhasePaint extends HTMLElement {
                 if(signal.aborted)return
               }
             }
-            edition??=await load(detail,{signal,portable,patches,limits,expected:patch?.fullPin})
+            edition??=await load(detail,{signal,portable,privateRenderer,patches,limits,expected:patch?.fullPin})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')
@@ -454,6 +547,7 @@ export class PhasePaint extends HTMLElement {
             if(signal.aborted)return
             // The layer renderer fills a private buffer before presentation. Failure must keep the original usable.
             if(document.hidden||!this.#visible)throw Error('Painting hidden during upgrade')
+            if(renderer.suspended||restore)throw Error('Wait for playback restoration')
             settle(playing)
             const request=requestAt(position())
             if(admit)edition.preflightPlayback({...request,outputWidth:canvas.width,outputHeight:canvas.height})

@@ -169,7 +169,7 @@ export async function openIdentified(input,options){
   return {scene,...identity}
 }
 
-async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch='fixed',backend,ground,patches=false}={},identity){
+async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch='fixed',privateRenderer=false,backend,ground,patches=false}={},identity){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
       throw RangeError('Invalid ground size')
@@ -218,9 +218,9 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   const runtime=layers?life:cpuIndexed?indexed:null
   const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
   // Share the first renderer's immutable layer bounds across all views.
-  if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels})
+  if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels,privateRenderer})
   let create=reopen??(layers?(_,check,snapshot)=>openProgram(wasm,bytes,snapshot?.data??ground,
-    {patches,maxPixels,groundRevision:snapshot?.revision??0}):cpuIndexed?
+    {patches,maxPixels,privateRenderer,groundRevision:snapshot?.revision??0}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic):null)
   if(!first)first=create?await create():null
   // A shared index owns its expanded words. No future view reopens the input.
@@ -231,7 +231,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
     media=null
     bytes=null
   }
-  if(first?.another){media=null;bytes=null;create=first.another}
+  if(first?.another&&!privateRenderer){media=null;bytes=null;create=first.another}
   const index=layers?inspect(first):null
   const info=Object.freeze({...details,...(maxGridPixels===undefined?{}:{maxGridPixels:capacity}),...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})
@@ -257,7 +257,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
       const context=software&&canvas?canvas.getContext('2d',{alpha:false}):null
       if(software&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
       let image,window,edges,borrowed,frame,rects
-      const privateCPU=layers?!p.memory.shared:cpuIndexed&&!indexedScanout&&!p.another
+      const privateCPU=layers?!p.memory.shared:cpuIndexed&&!indexedScanout&&(privateRenderer||!p.another)
       let parked,restoring=false
       function live(){if(!p)throw Error(parked?'Renderer suspended':'Renderer closed')}
       function release(){

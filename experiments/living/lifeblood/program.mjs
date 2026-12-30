@@ -85,7 +85,7 @@ function eventNames(data,clocks,eventCount){
   })
 }
 
-export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0}={}){
+export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0,privateRenderer=false}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {module,instance}=await WebAssembly.instantiate(wasmBytes)
@@ -299,7 +299,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     return released
   }
   const memory=memoryInfo(stats,{programBytes:words*4,
-    shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
+    shared:!ground&&!patches&&!privateRenderer,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
     trim:viewPatches?trim:undefined,

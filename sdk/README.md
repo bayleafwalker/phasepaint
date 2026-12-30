@@ -923,6 +923,39 @@ Capture includes browser compositing, PNG encoding and communication.
 The reader's second animation callback is a separate scheduling observation.
 Neither measurement establishes physical scanout or mobile wake latency.
 
+### Offscreen galleries
+
+```html
+<phase-paint src="harbour.pp" autoplay suspend-after="5000"></phase-paint>
+```
+
+With the element module loaded, this opts into portable CPU playback and
+releases a private Wasm arena after five seconds offscreen or in a hidden
+document. The delay accepts whole milliseconds from 0 through 2147483647.
+Omit it to keep the default residency policy. QFP1, QFP2, LFB1 and LFD1
+can release their arenas. PN01 and graphics contexts keep their existing
+lifecycle. Portable playback can change backend selection. Private arenas
+also forgo workspace sharing between views of the same scene.
+
+The scene, canvas and last submitted request stay available. Visible time
+pauses through restoration. Only the latest pending seek is presented.
+Restores run in arrival order with two active per element module, including
+cancelled work until it unwinds. This limit excludes initial loads. Listen
+for `residencychange` and read `detail.state` (queued, restoring, resident,
+cancelled or suspended). Suspended and resident events include arena
+`detail.bytes`. A `restoreerror` leaves the retry button available.
+A `suspenderror` reports a failed release.
+
+Run `node sdk/check-gallery.mjs` with the native example built. In three
+local Chromium runs ten 137 × 55 views held 34,144,256 bytes of live Wasm
+linear memory together. After a 30 ms delay offscreen and forced collection,
+no observed Wasm memories remained live. Returning offline restored all ten
+in 80–125 ms from scroll request to last frame submission. Every canvas
+matched native pixels. The check interrupts ten restores, supersedes a
+seek, injects a decoder failure, clears a held frame and removes a view
+during restoration. These measurements exclude physical presentation,
+process memory and device power.
+
 ### Measuring real-time playback offline
 
 Choose 30, 120 or 300 seconds and press **Measure playback** to run
