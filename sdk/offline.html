@@ -244,11 +244,30 @@ function install(target){
     finally{if(target===canvas)lock(false)}
   })
 }
+// Rebuild only after returning to a compact grid and settling there.
+// Keep the canvas and saved request intact. Playback always wins the timer.
+let idleTimer
+function scheduleTrim(){
+  clearTimeout(idleTimer)
+  if(running||lost||!renderer?.trimIndexed||!q||$('controls').disabled||
+    renderer.reclaimableBytes<4*1048576)return
+  const {viewport,outputWidth,outputHeight}=q
+  if(Math.min(viewport.width,outputWidth)*Math.min(viewport.height,outputHeight)>131072)return
+  idleTimer=setTimeout(()=>{
+    try{
+      const released=renderer.trimIndexed(24*1048576)
+      if(released)$('status').textContent+=' · released '+(released/1048576).toFixed(2)+' MiB Wasm'
+    }catch{
+      $('status').textContent+=' · kept current index'
+    }
+  },5000)
+}
 function pause(){
   clearTimeout(timer)
   cancelAnimationFrame(raf)
   running=false
   $('play').textContent='Play'
+  scheduleTrim()
 }
 function report(e){
   pause()
@@ -276,6 +295,7 @@ function show(next,drawn=false){
   if(!running)$('error').textContent=''
   $('step').disabled=sample===max
   $('play').disabled=still||sample===max
+  if(!running)scheduleTrim()
 }
 function tick(longTimer=false){
   if(!running)return
@@ -312,6 +332,7 @@ $('play').onclick=()=>{
   origin=q.sample
   start=performance.now()
   running=true
+  clearTimeout(idleTimer)
   $('play').textContent='Pause'
   tick()
 }
@@ -350,6 +371,7 @@ function lock(busy){
   $('transfer').disabled=$('sameBudget').disabled=busy||lost||$('editions').hidden
   $('view').disabled=$('controls').disabled=busy||lost||!scene
   $('seconds').disabled=$('timed').disabled=$('probe').disabled=busy||lost||!scene||still
+  scheduleTrim()
 }
 function frame(delay=0){
   return new Promise((resolve,reject)=>{

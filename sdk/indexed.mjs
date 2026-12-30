@@ -102,16 +102,20 @@ export async function openIndexed(wasm,bytes,maxPixels=3440*1440,dynamic=false){
 }
 
 async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic){
-  const e=(await WebAssembly.instantiate(wasm)).instance.exports
+  const {module,instance}=await WebAssembly.instantiate(wasm)
+  let e=instance.exports
   e.__wasm_call_ctors()
   const area=1720*720
-  function alloc(size){
-    const p=e.blood_alloc(size,16)
+  function alloc(size,target=e){
+    const p=target.blood_alloc(size,16)
     if(!p)throw RangeError('Indexed allocation failed')
     return p
   }
-  const data=alloc(4*words)
-  const count=Number(e.q_layout()),table=alloc(8*count),bounds=alloc(32),scratch=alloc(94*8)
+  const count=Number(e.q_layout())
+  function layout(target){
+    return [4*words,8*count,32,94*8].map(size=>alloc(size,target))
+  }
+  const [data,table,bounds,scratch]=layout(e)
   if(packed)await unpack(e,bytes,packed.blocks,data,words,table,count,consume)
   else {
     const dst=new Uint8Array(e.memory.buffer,data,4*words)
@@ -163,6 +167,32 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic){
       source=small?start+1024:start
       frame=source+(small?8*limit:4*area)
       rgba=undefined
+    }
+    // Wasm pages cannot shrink. Rebuild only the validated index, leaving
+    // the old arena and presentation history live until replacement succeeds.
+    function trim(maxExtraBytes){
+      if(!Number.isSafeInteger(maxExtraBytes)||maxExtraBytes<0)throw RangeError('Invalid trim budget')
+      if(!limit||start>maxExtraBytes)return 0
+      const fresh=new WebAssembly.Instance(module).exports
+      fresh.__wasm_call_ctors()
+      const offsets=layout(fresh)
+      if(offsets.some((v,i)=>v!==[data,table,bounds,scratch][i]))
+        throw Error('Incompatible indexed allocation layout')
+      new Uint8Array(fresh.memory.buffer,data,words*4).set(new Uint8Array(e.memory.buffer,data,words*4))
+      if(fresh.q_index(data,words,table,count,bounds,4)!==hz)
+        throw Error('Indexed rebuild failed')
+      const nextProbe=fresh.q_dense?alloc(1024,fresh):undefined
+      if(nextProbe!==probe||fresh.memory.buffer.byteLength!==start)
+        throw Error('Incompatible indexed scratch layout')
+      const released=stats.linearBytes-start
+      e=fresh
+      stats.linearBytes=start
+      limit=0
+      small=true
+      source=frame=start+1024
+      rgba=undefined
+      invalidate()
+      return released
     }
     function next(t,v){
       const delta=e.q_wake(data,words,table,count,scratch,94,t,v.x,v.y,v.width,v.height)
@@ -247,7 +277,8 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic){
       camera=next
       return history
     }
-    return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,another:compact?create:null,
+    return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,trim:growable?trim:undefined,another:compact?create:null,
+      get scratchBytes(){return growable?stats.linearBytes-start:0},
       close(){
         if(compact&&start!==undefined)free.push(start)
         if(!growable&&probe!==undefined)probes.push(probe)

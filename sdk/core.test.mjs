@@ -1076,3 +1076,41 @@ test('adaptive indexed scratch grows with sampled centres, then preserves the fu
     r.close();peer.close();ref.close();scene.close();normal.close()
   }
 })
+
+test('indexed idle trim releases the large grid and survives failed replacement',async t=>{
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const wire=readFileSync(new URL('../experiments/longform/demo.qfp.gz',import.meta.url))
+  const options={indexed,limits:{maxPixels:3440*1440},patches:'auto',indexedScratch:'adaptive'}
+  const scene=await open(wire,options),r=await scene.createRenderer(),peer=await scene.createRenderer()
+  const memory=scene.info.memory,base=memory.linearBytes
+  const small={outputWidth:137,outputHeight:55,sample:617n}
+  const large={outputWidth:3440,outputHeight:1440,sample:383n}
+  const expected=peer.draw(small)
+  assert.equal(r.trimIndexed(),0)
+  assert.throws(()=>r.trimIndexed(-1),RangeError)
+  r.updateView(large)
+  const peak=memory.linearBytes
+  assert.deepEqual(r.updateView(small).rgba,expected)
+  assert.equal(r.trimIndexed(base-1),0)
+  assert.equal(memory.linearBytes,peak)
+  const fail=t.mock.method(WebAssembly,'Instance',function(){throw Error('refused replacement')})
+  try{assert.throws(()=>r.trimIndexed(),/refused replacement/)}
+  finally{fail.mock.restore()}
+  assert.equal(r.updateView(small).uploadCalls,0)
+  assert.equal(r.trimIndexed(base),peak-base)
+  assert.equal(memory.linearBytes,base)
+  assert.equal(r.nextChange(small),peer.nextChange(small))
+  const resumed=r.updateView(small)
+  assert.equal(resumed.uploadPixels,137*55)
+  assert.deepEqual(resumed.rgba,expected)
+  assert.ok(memory.linearBytes<=base+2*65536)
+  const end={...large,sample:2n**64n-1n}
+  assert.deepEqual(r.draw(end),peer.draw(end))
+  assert.equal(memory.linearBytes,peak)
+  assert.equal(r.trimIndexed(),peak-base)
+  assert.equal(r.trimIndexed(),0)
+  assert.deepEqual(r.draw(small),expected)
+  r.close()
+  assert.throws(()=>r.trimIndexed(),/closed/)
+  peer.close();scene.close()
+})

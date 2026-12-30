@@ -273,6 +273,13 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
       }
       return Object.freeze({
         close(){p?.close?.();p=null;image=null;borrowed=null;frame=null},
+        get reclaimableBytes(){live();return p.scratchBytes??0},
+        trimIndexed:p.trim?function(maxExtraBytes=Number.MAX_SAFE_INTEGER){
+          live()
+          const released=p.trim(maxExtraBytes)
+          if(released)image=borrowed=frame=null
+          return released
+        }:undefined,
         updateGround(rect,value){
           live()
           if(!layers)throw Error('Ground requires layers')

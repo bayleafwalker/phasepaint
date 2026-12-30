@@ -705,9 +705,8 @@ full compositor draw needs both entire surfaces. The density probe lives
 outside the arena. Growth preserves active clocks, the compact key prefix
 and the host's previous output. A failed growth leaves the old view usable.
 `surfaceBytes` describes maximum surface payload. `linearBytes` reports
-the allocated Wasm pages of the first instance. Reopening releases the
-high-water allocation once the old renderer and scene are closed and
-their buffers released.
+the allocated Wasm pages of the first instance. The renderer keeps its
+largest grid until [idle reclamation](#releasing-indexed-scratch) or close.
 
 Run `node sdk/bench-indexed-scratch.mjs` to compare 252 saved requests per
 edition, alternating policy order and checking pixels and deadlines.
@@ -732,6 +731,64 @@ physical presentation are outside the Wasm figures. The timing covers
 headless updates and presentation planning. Chromium also replayed all
 126 [camera requests](corpus/) offline with fixed, adaptive and capped
 compact storage. Each policy matched the archive digests.
+
+### Releasing indexed scratch
+
+An adaptive indexed CPU renderer exposes `reclaimableBytes` and
+`trimIndexed(maxExtraBytes)`. The first counts allocated Wasm scratch pages.
+The second is a synchronous host operation for paused views. It returns
+the number of bytes released from the renderer, or zero when there is no
+scratch or the replacement index exceeds the supplied headroom. The
+optional argument defaults to the largest safe integer. Check for the
+method before use on other profiles. Keep the current frame on screen.
+
+```js
+if (renderer.trimIndexed && renderer.reclaimableBytes >= 4 * 1024 ** 2) {
+  renderer.trimIndexed(24 * 1024 ** 2)
+}
+```
+
+Wasm cannot shrink an existing memory. The SDK instantiates the same
+compiled module, copies the resident program and calls Blood's index
+validator before swapping the instance. It needs no fetch, decompression
+or playback history. A failed rebuild throws and leaves the existing
+renderer usable. The next update redraws the view in full. Release borrowed
+frames when done. Holding a view into old Wasm memory can delay collection.
+
+The offline reader waits five seconds after pausing on a grid of at most
+131,072 centres with at least 4 MiB of scratch. It allows up to 24 MiB
+of additional Wasm memory for the replacement. Resuming, measuring,
+loading a file or losing the canvas cancels the pending timer. Hosts with
+little temporary headroom should skip this operation. The budget covers
+one replacement arena. Garbage collection controls when pages return to
+the system. The canvas, JS arrays and engine overhead have separate costs.
+
+```sh
+node --expose-gc sdk/bench-indexed-trim.mjs keep
+node --expose-gc sdk/bench-indexed-trim.mjs trim
+```
+
+Each process runs three cycles from 358 × 150 to 3440 × 1440 and back
+on the long-form QFP2 edition. The benchmark checks the restored PR01,
+pixel checksum and deadline, tracks live Wasm memories through weak
+references and requests collection between stages. With
+`INJECT_RETAIN=1` the trim run deliberately keeps the old memory and
+must fail its idle check. A local Node 24.22.2 run produced these ranges.
+
+| Measurement | Keep | Trim |
+| --- | ---: | ---: |
+| Idle Wasm | 25.44 MiB | 15.94 MiB |
+| Resumed Wasm | 25.44 MiB | 16.56 MiB |
+| Idle process RSS | 115–135 MiB | 109–129 MiB |
+| Idle JS array buffers | 1.28–1.49 MiB | 1.08–1.28 MiB |
+| Rebuild time | none | 9.15–9.48 ms |
+| First update after pause | 1.29–1.73 ms | 2.05–2.44 ms |
+
+The two Wasm arenas briefly total 41.38 MiB on this fixture. RSS varies
+with allocator reuse and collection. This headless run excludes a browser
+compositor. Chromium checked the paused canvas, saved bytes and next native
+frame after a timed release. The offline camera corpus also passed all 126
+requests while dropping scratch every seventh request.
 
 ### Measuring real-time playback offline
 

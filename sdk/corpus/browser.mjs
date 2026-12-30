@@ -99,17 +99,24 @@ try{
     }else assert.deepEqual(reason,expected[label]??expected[format],name)
   }
   assert.equal(Object.keys(totals[1]).length,30)
-  for(const policy of ['compact','adaptive','fixed']){
+  for(const policy of ['compact','adaptive','fixed','trim']){
     const paths=await page.evaluate(async({cameras,files,policy})=>{
       const bytes=path=>Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0))
       let frames=0,paintings=0
       for(const name of new Set(cameras.map(row=>row.painting))){
         const scene=await openEdition(bytes(name),{...modules,patches:'view',
-          indexedScratch:policy==='adaptive'?'adaptive':'fixed',
+          indexedScratch:policy==='adaptive'||policy==='trim'?'adaptive':'fixed',
           limits:{...policy==='compact'?{maxGridPixels:137*55}:{},maxPixels:3440*1440}})
         const renderer=await scene.createRenderer()
         try{
+          if(policy==='trim')renderer.updateIndexed({outputWidth:1720,outputHeight:720})
+          let index=0
           for(const row of cameras.filter(r=>r.painting===name)){
+            if(policy==='trim'&&index++%7===0){
+              const available=renderer.reclaimableBytes
+              if(!available||renderer.trimIndexed()!==available||renderer.reclaimableBytes)
+                throw Error('Camera trim failed '+row.request)
+            }
             const q=scene.restore(bytes(row.request))
             const {rgba}=renderer.updateIndexed(q)
             const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',rgba))
