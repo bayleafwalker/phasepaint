@@ -223,3 +223,73 @@ runs drain at the same instant with identical final counts. One extra
 retry makes 432 of 900 letters finish later. At 60/s, tick 18,780
 exercises multiple completions at the same instant. Test tie ordering
 before exposing a step-by-event control.
+
+## 30 December 2026 · Events are not samples
+
+The [portable event comparison](event/README.md) keeps the scheduler recipe,
+exact ordered events and MTS1 sampled counters in one bounded JSON package.
+It seeks by event ordinal or integer tick, so a seek can stop part-way through
+a tick and expose the first decision affected by an edit.
+
+| Case | First event difference | First sampled difference | Event payload / gzip | Sample payload / gzip |
+| --- | --- | --- | ---: | ---: |
+| #10 | No. 38 at tick 540 | 200 ms, 50 ms later | 25,640 / 13,433 B | 2,335 / 1,314 B |
+| #357 | No. 1,591 at tick 19,820 | 5,600 ms, 94.444 ms later | 24,848 / 12,837 B | 2,262 / 1,268 B |
+
+The exact JavaScript projection was recomputed from the pinned queue model and
+matched all four histories. The existing independent C99 MTS1 reader matched
+684 sampled rows and 5,472 typed values. This is not an independent C event
+decoder yet. The offline Chromium harness opened one local document, stepped
+the comparisons, saved and reopened them, and left the old comparison visible
+after a malformed upload. The standalone HTML is 177,923 B, or 80,484 B at
+gzip level 9. The portable format and validity rules are in [FORMAT.md](event/FORMAT.md).
+
+## 30 December 2026 · Idle work is a scheduling problem
+
+The harbour optimisation keeps the old full-frame implementation as the
+reference and adds explicit opt-ins. `drawPair` paints the shared local
+materials once before applying two branch histories. Merged colour tables,
+row patches and dirty rectangles preserve the pinned RGBA hashes across all
+2,640 reference images. Dirty writes cover 576,512 of 1,238,400 pixels in
+12 conservative rectangles for Kipinäkoski. Snow disables that option because
+its particles can move outside stationary effect masks.
+
+The controlled viewer clock is the strongest result. One visible branch made
+24 visual callbacks and 24 canvas writes in one logical second, while a split
+view made 24 callbacks and 48 writes. The old control made 60 callbacks and
+48 writes in both states. Scrolling the stage away produced zero callbacks,
+writes or pending tasks while the clock advanced 28,812,345 ms. These are
+operation counts, not battery or energy measurements. The candidate colour,
+patch and pair strategies remain opt-in because their timing advantage varied
+by scene and they are not a substitute for a real device study. Details and
+reproduction commands are in [PERFORMANCE.md](harbour/PERFORMANCE.md).
+
+## 30 December 2026 · A second host is a handout, not parity theatre
+
+[`native-host/`](native-host/README.md) now exports a saved drawing to a
+selectable Cairo/Pango PDF, UTF-8 reading-order transcript, inspection JSON,
+editable drawing source and an optional directly sought GLES3 painting view.
+The browser → native handout → browser journey resolved four connector paths
+and moving marks within 0.0001 drawing units after edits. Finnish, Arabic and
+Japanese labels shaped with zero missing glyphs. A truncated recording kept
+the diagram printable and rendered the bound value as **Unavailable**.
+
+Seven native GLES and browser WebGL views covered the checked-in shader in
+the 1.98 gigapixel Night Mail and 4.95 terapixel Drifting Static worlds.
+Across 293,576 RGBA channel values, 3,423 differed by exactly one level
+between Mesa llvmpipe and Chromium ANGLE SwiftShader. A seek to tick
+5,760,000,000,137 matched tick 137 within the native renderer. Typography
+still depends on local fonts and can wrap differently across hosts, so this
+does not claim SDK pixel parity.
+
+## Handover for the 20:50 review
+
+The research branch now has three independently usable additions: event-level
+branch inspection, measured harbour scheduling and a native handout/GLES host.
+Run the clean-checkout recipe with Node 24, `npm ci`, `TEST_CHROME=/tmp/chromium`
+and `node --test */*.test.mjs`. Optional harbour pack tests require the pinned
+Listening Room checkout described in [harbour/README.md](harbour/README.md);
+the generated packs are intentionally ignored. The published article and
+both main branches remain untouched. Remaining work is real-device energy,
+independent event decoding in C, broader font fallback tests and artist
+authoring trials.

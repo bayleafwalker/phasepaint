@@ -39,6 +39,9 @@ kettle while leaving the waterfall alone. The comparison divider and time
 slider both accept arrow keys. The slider moves a second per key press or
 one millisecond with Shift. Starting playback hides the comparison overlay.
 The player pauses when the tab becomes hidden.
+While the comparison is playing outside the viewport, its clock continues
+and its frame callbacks stop. Returning to the painting draws at the current
+phase. Selecting either side all the way across draws one history per frame.
 
 For a one-painting build add `--only talvisatama` or `--only kipinakoski`.
 Generated files under `packs/` are ignored. The demo initially selects
@@ -71,6 +74,8 @@ directly.
 | durationMs | 960,000 ms shared by both histories |
 | branches | Harbour uses `crossing`, `cancelled`. Falls uses `tended`, `unattended`. Each defaults to the first. |
 | draw(ms, branch) | A borrowed Uint8ClampedArray containing opaque row-major RGBA8. Copy with `.slice()` before retaining it across draws. The host supplies elapsed milliseconds. Fractional values floor to integer milliseconds. Finite values within the safe integer range wrap both ways. |
+| drawPair(ms, first, second) | Draws both histories in branch order into two caller-owned Uint8ClampedArray frame buffers. The buffers must be distinct and each have `width * height * 4` bytes. The local materials are painted once and both histories then apply their own world effects. |
+| dirtyRects | A frozen rectangle list when opening a compatible painting with `{damage:true}`. Otherwise null. See the [rendering experiment](PERFORMANCE.md). |
 
 One host time drives both histories. Sample the same time with the other
 branch to compare. When time advances, the 576-step local loop runs at
@@ -92,16 +97,16 @@ host. Keep a static poster in hosts that support older browsers.
 
 | Painting | Packet | Reader plus packet | Decoded packet |
 | --- | ---: | ---: | ---: |
-| Talvisatama | 983,864 B | 997,035 B | 6,967,188 B |
-| Kipinäkoski | 1,071,161 B | 1,084,332 B | 5,050,672 B |
+| Talvisatama | 983,864 B | 1,003,365 B | 6,967,188 B |
+| Kipinäkoski | 1,071,161 B | 1,090,662 B | 5,050,672 B |
 
-These are local file sizes. The 13,171-byte JS reader is counted once per
+These are local file sizes. The 19,501-byte JS reader is counted once per
 cold load, before optional HTTP compression. The comparator initially
-requests five files totalling 1,010,823 B for the harbour including HTML,
-CSS and both modules. No other painting is fetched until requested.
-Header bytes, a surrounding site and the licence notice are excluded. With gzip-9 on
-the four text files, a local HTTP server sent 994,104 B of response bodies
-for the first view. Swapping to the falls fetched one additional packet.
+requests five files for the harbour including HTML, CSS and both modules.
+The first view totals 1,018,277 B, or 996,269 B with gzip-9 on the four text
+files and the original packet. No other painting is fetched until requested.
+Header bytes, a surrounding site and the licence notice are excluded.
+Swapping to the falls fetches one additional packet.
 Swapping back reused the browser cache under an immutable response policy.
 The decoded column describes the packet alone. The reader also holds
 the plate, its working output, masks and lookup tables. Each full RGBA
@@ -170,7 +175,7 @@ python check.py --source "$LR" --full --output /tmp/harbour-check.json
 ```
 
 The pack-dependent Node tests explicitly skip missing editions. A full
-run includes six passing tests. The browser harness routes every request
+run includes eight passing tests. The browser harness routes every request
 to local fixtures, opens the selected painting and disconnects before
 sampling. It compares SHA-256 hashes of complete canvas readbacks to
 fresh calls to Listening Room's `Scene.rgba_at`. Each painting gets 660
@@ -193,9 +198,9 @@ match exactly. The two samples are separated by 23 complete local loops.
 See the [measured comparison](measurements.json) and [licensing and
 source record](NOTICE.txt).
 
-## Playback costs
+## Playback costs on the first release
 
-The final local run in headless Chromium 158.0.8127.0 matched all 2,640
+The first release run in headless Chromium 158.0.8127.0 matched all 2,640
 reference images after the network was disconnected. Median and 95th
 percentile timings below are in milliseconds on a shared machine.
 
@@ -216,3 +221,7 @@ substantially. The host samples current time and skips missed frames.
 These measurements establish transfer sizes and correctness at sampled
 times. Real display smoothness, power draw, Safari and phones remain
 untested.
+
+The [next rendering experiment](PERFORMANCE.md) compares the paired draw,
+point effects, patch rows, sparse writes and playback scheduling with their
+controls. It also checks the paired canvases against the pinned source.

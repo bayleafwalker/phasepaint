@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>One tick later | Phasepaint</title>
+  <!-- policy -->
+  <!-- styles -->
+</head>
+<body>
+<main>
+  <p class="brand">Phasepaint queue study</p>
+  <h1>One tick later</h1>
+  <p>Two queue histories share a prefix. A policy edit moves by one tick, or 1/3,600 of a second. Follow the first decision affected by that edit.</p>
+  <div class="controls">
+    <div><label for="example">Comparison</label><select id="example">
+      <option value="0">Letter #10 · classify invalid work</option>
+      <option value="1">Letter #357 · recover from the outage</option>
+    </select></div>
+    <label>Open saved comparison <input id="file" type="file" accept=".json,application/json"></label>
+    <button id="save" type="button">Save comparison JSON</button>
+  </div>
+  <p id="file-status" role="status"></p>
+  <section aria-labelledby="split-title">
+    <h2 id="split-title">First difference</h2>
+    <p id="headline"></p>
+    <p id="cause"></p>
+    <p id="first-sample"></p>
+    <div class="controls">
+      <button id="jump-event" type="button">Go to first differing event</button>
+      <button id="jump-sample" type="button">Go to first differing sample</button>
+    </div>
+  </section>
+  <section aria-labelledby="cursor-title">
+    <h2 id="cursor-title">Inspect the history</h2>
+    <form class="controls" id="step-form">
+      <button id="prev" type="button" aria-label="Previous event">Previous</button>
+      <label>Event number <input id="ordinal" type="number" min="1" step="1" required></label>
+      <button id="seek-event" type="submit">Seek to event</button>
+      <button id="next" type="button" aria-label="Next event">Next</button>
+    </form>
+    <form class="controls" id="time-form">
+      <label>Exact tick <input id="tick" type="number" min="0" step="1" required></label>
+      <button id="seek-tick" type="submit">Seek to tick</button>
+    </form>
+    <p id="position" role="status"></p>
+    <div class="branches">
+      <article>
+        <h3>Earlier edit</h3>
+        <p id="policy-a"></p>
+        <p id="event-a"></p>
+        <table>
+          <caption id="caption-a"></caption>
+          <thead><tr><th scope="col">Signal</th><th scope="col">Exact</th><th scope="col">Sampled</th></tr></thead>
+          <tbody id="counts-a"></tbody>
+        </table>
+        <details><summary id="trail-title-a">Letter history</summary><ol id="trail-a"></ol></details>
+      </article>
+      <article>
+        <h3>Later edit</h3>
+        <p id="policy-b"></p>
+        <p id="event-b"></p>
+        <table>
+          <caption id="caption-b"></caption>
+          <thead><tr><th scope="col">Signal</th><th scope="col">Exact</th><th scope="col">Sampled</th></tr></thead>
+          <tbody id="counts-b"></tbody>
+        </table>
+        <details><summary id="trail-title-b">Letter history</summary><ol id="trail-b"></ol></details>
+      </article>
+    </div>
+  </section>
+  <details>
+    <summary>What each representation preserves</summary>
+    <p>Exact events preserve the letter, attempt, worker, tick and decision in order. A seek by event can stop part-way through a tick. A seek by time includes every event at that tick.</p>
+    <p>MTS1 holds the last 100 ms sample. It has no letter identifiers. When a sample and an exact event land at the same tick, the sample includes the rest of that tick as well.</p>
+    <p>The JSON metadata retains each policy change at its original integer tick. The repository’s recomputation check runs those edits with the pinned queue model and checks both histories. This file reads the bundled events and checks the samples against them on open.</p>
+    <p id="sizes"></p>
+  </details>
+</main>
+<!-- data -->
+<!-- script -->
+</body>
+</html>

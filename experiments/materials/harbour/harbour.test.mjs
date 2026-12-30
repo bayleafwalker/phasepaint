@@ -123,4 +123,27 @@ for (const [name,{branches,checks}] of Object.entries(witnesses)) {
       assert.throws(()=>draw(invalid),/elapsed milliseconds/)
     assert.equal(fetch.mock.callCount(),1)
   })
+  test(name+' paired histories reproduce pinned images with independent outputs',{skip}, async t=>{
+    t.mock.method(globalThis,'fetch',url=>new Response(readFileSync(url)))
+    const room=await openHarbour(name,{colors:'merged',damage:true,patchRows:true})
+    const area=room.width*room.height
+    const left=new Uint8ClampedArray(area*4)
+    const right=new Uint8ClampedArray(area*4)
+    for (const [ms,,hashA,hashB] of checks) {
+      room.drawPair(ms+room.durationMs,left,right)
+      assert.equal(digest(left),hashA)
+      assert.equal(digest(right),hashB)
+      assert.equal(digest(room.draw(ms,branches[1])),hashB)
+      assert.equal(digest(left),hashA)
+    }
+    assert.throws(()=>room.drawPair(0,left,left),/separate/)
+    assert.throws(()=>room.drawPair(0,left,right.subarray(4)),/separate/)
+    assert.throws(()=>room.drawPair(0,room.draw(0),right),/separate/)
+    assert.throws(()=>room.drawPair(Infinity,left,right),/finite/)
+    if (name==='talvisatama') assert.equal(room.dirtyRects,null)
+    else {
+      assert.equal(room.dirtyRects.length,12)
+      assert.equal(room.dirtyRects.reduce((n,r)=>n+r.width*r.height,0),576512)
+    }
+  })
 }

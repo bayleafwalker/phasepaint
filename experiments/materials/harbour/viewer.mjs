@@ -31,8 +31,8 @@ const stage=document.querySelector('.stage')
 const number=new Intl.NumberFormat('en')
 const format=ms=>[Math.floor(ms/60000),Math.floor(ms/1000)%60].map(n=>String(n).padStart(2,'0')).join(':')
 
-let room, edition, sample, first, second, difference, markers=[]
-let playing=false, animation=0, anchor=0, began=0, marked=false, generation=0
+let room, edition, sample, first, second, difference, markers=[], drawn=[]
+let playing=false, timer, anchor=0, marked=false, generation=0, onScreen=true
 
 function divider(value) {
   get('split').value=value
@@ -41,6 +41,7 @@ function divider(value) {
   document.querySelector('.seam').hidden=marked || value===0 || value===100
   for (const [id,at] of [['first',100],['middle',edition.divider],['second',0]])
     get(id).setAttribute('aria-pressed',String(!marked && value===at))
+  if (playing && onScreen && !document.hidden) visibleBranches(value)
 }
 
 function highlight(show) {
@@ -49,48 +50,85 @@ function highlight(show) {
   get('diff').hidden=!show
   get('split').disabled=show
   divider(Number(get('split').value))
+  if (show) compare()
+}
+
+function paintBranch(index) {
+  if (drawn[index]===sample) return
+  const image=index===0?first:second
+  const context=index===0?left:right
+  image.data.set(room.draw(sample,room.branches[index]))
+  context.putImageData(image,0,0)
+  drawn[index]=sample
+}
+
+function visibleBranches(value) {
+  if (value===100) paintBranch(0)
+  else if (value===0) paintBranch(1)
+  else paintBoth()
+}
+
+function paintBoth() {
+  if (drawn.includes(sample)) {
+    paintBranch(0)
+    paintBranch(1)
+    return
+  }
+  room.drawPair(sample,first.data,second.data)
+  left.putImageData(first,0,0)
+  right.putImageData(second,0,0)
+  drawn[0]=drawn[1]=sample
 }
 
 function compare() {
+  paintBoth()
   const a=new Uint32Array(first.data.buffer), b=new Uint32Array(second.data.buffer)
-  const dst=new Uint32Array(difference.data.buffer)
+  if (marked && !difference) difference=diff.createImageData(room.width,room.height)
+  const dst=marked?new Uint32Array(difference.data.buffer):null
   let count=0
   for (let i=0; i<a.length; i++) {
     if (a[i]!==b[i]) {
-      dst[i]=0xff89cbff
+      if (dst) dst[i]=0xff89cbff
       count++
-    } else dst[i]=0xff000000|((a[i]>>>2)&0x3f3f3f)
+    } else if (dst) dst[i]=0xff000000|((a[i]>>>2)&0x3f3f3f)
   }
   get('count').textContent=count ? number.format(count)+' pixels differ' : 'Identical pixels'
-  diff.putImageData(difference,0,0)
+  if (marked) diff.putImageData(difference,0,0)
 }
 
 function render(ms) {
   sample=ms
-  // The reader lends one frame. Preserve the first history before drawing the second.
-  first.data.set(room.draw(ms,room.branches[0]))
-  second.data.set(room.draw(ms,room.branches[1]))
-  left.putImageData(first,0,0)
-  right.putImageData(second,0,0)
+  if (playing) visibleBranches(Number(get('split').value))
+  else compare()
   get('seek').value=ms
-  get('clock').textContent=format(ms)
-  get('seek').setAttribute('aria-valuetext',format(ms))
-  if (!playing) compare()
+  const time=format(ms)
+  if (get('clock').textContent!==time || !get('seek').hasAttribute('aria-valuetext')) {
+    get('clock').textContent=time
+    get('seek').setAttribute('aria-valuetext',time)
+  }
   const active=edition.markers.findIndex(([when])=>when===ms)
   markers.forEach((button,i)=>button.setAttribute('aria-pressed',String(active===i)))
   const text=active<0 ? 'Left · '+edition.left+'     /     Right · '+edition.right : edition.markers[active][2]
   if (get('description').textContent!==text) get('description').textContent=text
 }
 
-function playFrame(now) {
-  if (!playing) return
-  const ms=Math.floor(Math.max(began,now)-anchor)%room.durationMs
+function schedule() {
+  clearTimeout(timer)
+  if (!playing || !onScreen || document.hidden) return
+  const elapsed=Math.max(0,performance.now()-anchor)
+  const next=(Math.floor(elapsed*24/1000)+1)*1000/24
+  timer=setTimeout(playFrame,Math.max(1,Math.ceil(next-elapsed)))
+}
+
+function playFrame() {
+  if (!playing || !onScreen || document.hidden) return
+  const ms=Math.floor(Math.max(0,performance.now()-anchor))%room.durationMs
   if (Math.floor(ms*24/1000)!==Math.floor(sample*24/1000)) render(ms)
-  animation=requestAnimationFrame(playFrame)
+  schedule()
 }
 
 function pause() {
-  cancelAnimationFrame(animation)
+  clearTimeout(timer)
   get('play').textContent='Play'
   get('mark').disabled=false
   if (playing) {
@@ -111,9 +149,8 @@ function play() {
   get('mark').disabled=true
   get('play').textContent='Pause'
   get('count').textContent='Pause to compare'
-  began=performance.now()
-  anchor=began-sample
-  animation=requestAnimationFrame(playFrame)
+  anchor=performance.now()-sample
+  schedule()
 }
 
 async function select(name) {
@@ -137,7 +174,8 @@ async function select(name) {
     get('second').textContent=edition.right
     first=left.createImageData(room.width,room.height)
     second=right.createImageData(room.width,room.height)
-    difference=diff.createImageData(room.width,room.height)
+    difference=null
+    drawn=[]
     markers=edition.markers.map(([time,label])=>{
       const button=document.createElement('button')
       button.textContent=format(time)+' · '+label
@@ -180,4 +218,9 @@ for (const [id,value] of [['first',100],['middle',50],['second',0]]) {
 }
 for (const button of group) button.onclick=()=>select(button.dataset.room)
 document.addEventListener('visibilitychange',()=>{ if (document.hidden && playing) pause() })
+new IntersectionObserver(([entry])=>{
+  onScreen=entry.isIntersecting
+  if (onScreen && playing) playFrame()
+  else schedule()
+}).observe(stage)
 select('talvisatama')
