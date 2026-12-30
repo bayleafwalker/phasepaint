@@ -66,6 +66,14 @@ def verify(edition, report, *, scan_holds=False, scan_poses=False):
             hz == (p.rate if isinstance(p, request.lfb1.Program) else p.hz), "wrong edition")
     rows = report.get("rows")
     require(type(rows) is list and rows and all(type(r) is dict for r in rows), "missing rows")
+    if "panorama" in report:
+        work = report["panorama"]
+        size = q.size[0] * q.size[1]
+        draws = sum(r.get("draw") is True for r in rows) if version == 1 else len(rows)
+        require(edition.format == "PN01" and type(work) is dict
+                and work.get("mode") in ("full", "retained") and uint(work.get("pixelsDrawn"), 53)
+                and size <= work["pixelsDrawn"] <= draws * size
+                and (work["mode"] != "full" or work["pixelsDrawn"] == draws * size), "invalid panorama work")
     remaining = 2**64 - q.sample
     checks = scanned = 0
 

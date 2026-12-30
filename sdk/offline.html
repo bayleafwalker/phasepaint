@@ -28,6 +28,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 <form><label>Sample <input id=sample size=20 inputmode=numeric value=0></label>
 <button>Seek</button></form>
 <button id=save>Save view</button>
+<label id=panorama hidden><input type=checkbox id=retain checked> Reuse unchanged areas</label>
 <button id=smaller hidden></button>
 <button id=closer>Zoom in</button><button id=wider>Zoom out</button><button id=fit>Overview</button>
 <details><summary>Camera and clock holds</summary>
@@ -205,6 +206,20 @@ function install(target){
   lost=false
   target.onclick=clickCanvas
   target.onkeydown=keydown
+  target.addEventListener('contextlost',()=>{
+    if(target!==canvas||!renderer.updatePanorama)return
+    lost=true
+    cancelFrame?.()
+    report(Error('Canvas lost. Waiting for recovery or another painting.'))
+    lock(false)
+  })
+  target.addEventListener('contextrestored',()=>{
+    if(target!==canvas||!renderer.updatePanorama)return
+    renderer.invalidate()
+    lost=false
+    try{show(q)}catch(e){report(e)}
+    finally{lock(false)}
+  })
   target.addEventListener('webglcontextlost',event=>{
     if(target!==canvas)return
     event.preventDefault()
@@ -235,10 +250,18 @@ function report(e){
   pause()
   $('error').textContent=e.message
 }
+function retained(view){
+  return !!view.updatePanorama&&$('retain').checked
+}
+function draw(view,request){
+  if(retained(view))view.updatePanorama(request)
+  else view.draw(request)
+}
+$('retain').onchange=()=>renderer.invalidate()
 function show(next,drawn=false){
   const {outputWidth:w,outputHeight:h,sample}=next
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-  if(!drawn)renderer.draw(next)
+  if(!drawn)draw(renderer,next)
   deadline=renderer.nextChange(next)
   q=next
   draws++
@@ -349,18 +372,22 @@ async function measure(timed){
   const seconds=Number($('seconds').value)
   $('result').textContent=timed?'Measuring up to '+seconds+' seconds of playback…':'Checking up to 60 samples…'
   try{
-    runReport=await (timed?timedProbe:probe)(scene,renderer,q,canvas,frame,()=>performance.now(),seconds)
+    const args=[scene,renderer,q,canvas,frame,()=>performance.now()]
+    runReport=timed?await timedProbe(...args,seconds,retained(renderer)):
+      await probe(...args,retained(renderer))
+    const work=runReport.panorama
+    const area=draws=>work?' · '+work.mode+' · '+(100*work.pixelsDrawn/(draws*q.outputWidth*q.outputHeight)).toFixed(1)+'% repainted':''
     if(timed){
       const {samples,draws,late,overdue,held,p95Ms}=timedSummary(runReport)
       $('result').textContent=[samples+' samples',draws+' drawn',late+' late',held+' held',
-        overdue+' past deadline',runReport.wakes.timers+' timers ('+runReport.wakes.retries+' retries)',runReport.wakes.frames+' frame callbacks','p95 submission '+p95Ms.toFixed(2)+' ms'].join(' · ')
+        overdue+' past deadline',runReport.wakes.timers+' timers ('+runReport.wakes.retries+' retries)',runReport.wakes.frames+' frame callbacks','p95 submission '+p95Ms.toFixed(2)+' ms'].join(' · ')+area(draws)
       $('download').hidden=false
       return
     }
     const {draws,skipped,p95Ms,intervalMs}=summary(runReport)
     $('result').textContent=['From sample '+q.sample,draws+' drawn',skipped+' skipped',
       'p95 submission '+p95Ms.toFixed(2)+' ms',
-      intervalMs===null?'Last sample':'Mean callback interval '+intervalMs.toFixed(2)+' ms'].join(' · ')
+      intervalMs===null?'Last sample':'Mean callback interval '+intervalMs.toFixed(2)+' ms'].join(' · ')+area(draws)
     $('download').hidden=false
   }catch(e){$('result').textContent=e.message}
   finally{
@@ -410,13 +437,14 @@ async function load(input,file,saved){
         target.width=initial.outputWidth
         target.height=initial.outputHeight
         view=await next.createRenderer({canvas:target})
-        view.draw(initial)
+        draw(view,initial)
       }catch(e){view?.close();next.close();throw e}
       install(target)
       renderer?.close()
       scene?.close()
       scene=next
       renderer=view
+      $('panorama').hidden=!view.updatePanorama
       draws=0
       describe(fit)
       show(initial,true)

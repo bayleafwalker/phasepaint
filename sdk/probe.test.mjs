@@ -147,3 +147,21 @@ test('a slightly early timer gets one bounded retry without changing fast playba
   assert.equal(wakeDelay(-1,true),0)
   assert.equal(wakeDelay(9,true),0)
 })
+
+test('panorama work counts measured submissions only, including a cold first frame',async()=>{
+  const q={sample:max-2n,outputWidth:3,outputHeight:2}
+  const scene={info:{hz:10,format:'PN01'},save:()=>[1]}
+  const canvas={getContext:()=>({getImageData:()=>({data:new Uint8Array(24)})})}
+  let clock=0,cold=false,calls=0
+  const view={invalidate(){cold=true},events:()=>[],nextChange:r=>r.sample===max?null:r.sample+1n,
+    draw(){throw Error('bypassed retained draw')},
+    updatePanorama(){
+      const pixelsDrawn=cold?6:1
+      calls++
+      cold=false
+      return {pixelsDrawn}
+    }}
+  const report=await timedProbe(scene,view,q,canvas,()=>{clock+=100},()=>clock,30,true)
+  assert.ok(calls>3)
+  assert.deepEqual(unpackReport(packReport(report)).panorama,{mode:'retained',pixelsDrawn:8})
+})

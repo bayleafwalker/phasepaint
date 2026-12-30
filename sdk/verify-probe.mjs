@@ -52,7 +52,7 @@ export function scanPoses(renderer,q,{samples,rows}){
   return {runs,missed,delayed,maxDelaySamples,staleSamples,staleEventSamples}
 }
 
-export async function verifyProbe(file,report,reader,{scan=false}={}){
+export async function verifyProbe(file,report,reader,{scan=false,replayDamage=false}={}){
   report=unpackReport(report)
   const timed=report.version===2||report.version===3
   const seconds=report.version===3?report.seconds:30
@@ -61,7 +61,7 @@ export async function verifyProbe(file,report,reader,{scan=false}={}){
     report.request.every(v=>Number.isInteger(v)&&v>=0&&v<=255),'Invalid request bytes')
   assert.ok(statSync(file).size<=36*1024*1024)
   const dir=mkdtempSync(join(tmpdir(),'pp-verify-'))
-  let scene,renderer
+  let scene,renderer,retained
   try{
     scene=await openEdition(readFileSync(file),{
       backend:()=>{throw Error('Spatial reference requires native GLES')},
@@ -80,6 +80,19 @@ export async function verifyProbe(file,report,reader,{scan=false}={}){
       assert.ok(ms(report.elapsedMs)&&report.elapsedMs>=samples*1000/hz,'Short measurement')
       assert.ok(Array.isArray(rows)&&rows.length>0&&rows.length<=samples,'Invalid measurement length')
     }else assert.ok(Array.isArray(rows)&&rows.length===lengthAt(q.sample),'Incomplete playback report')
+    const work=report.panorama
+    let pixelsDrawn=0
+    if(work!==undefined){
+      const size=q.outputWidth*q.outputHeight
+      const draws=timed?rows.length:rows.filter(r=>r.draw).length
+      assert.ok(scene.info.format==='PN01'&&['retained','full'].includes(work?.mode)&&
+        Number.isSafeInteger(work.pixelsDrawn)&&work.pixelsDrawn>=size&&work.pixelsDrawn<=draws*size&&
+        (work.mode!=='full'||work.pixelsDrawn===draws*size),'Invalid panorama work')
+    }
+    if(replayDamage){
+      assert.ok(work,'Expected panorama work data')
+      if(work.mode==='retained')retained=await scene.createRenderer()
+    }
     const spatial=scene.info.format==='SP01'
     if(scan)assert.ok(timed&&!spatial,'Pose scan requires timed CPU playback')
     reader??=spatial?'sdk/spatial/night-mail':'sdk/native/out/mole'
@@ -103,7 +116,10 @@ export async function verifyProbe(file,report,reader,{scan=false}={}){
         due=next===null?samples:Math.min(samples,Number(next-q.sample))
         assert.ok(due>row.offset)
         assert.equal(row.next,due===samples?null:due,'Incorrect wake')
-        if(!witnesses.has(row))continue
+        if(!witnesses.has(row)){
+          if(retained)pixelsDrawn+=retained.updatePanorama({...q,sample:q.sample+BigInt(row.offset)}).pixelsDrawn
+          continue
+        }
       }
       const request={...q,sample:q.sample+BigInt(timed?row.offset:i)}
       if(!timed){
@@ -120,6 +136,12 @@ export async function verifyProbe(file,report,reader,{scan=false}={}){
         assert.equal(row.deadline,deadline===null?null:String(deadline),'Deadline at '+request.sample)
       }
       const rgba=spatial?null:renderer.draw(request)
+      if(retained&&(timed||row.draw)){
+        const update=retained.updatePanorama(request)
+        pixelsDrawn+=update.pixelsDrawn
+        const pixels=Buffer.from(update.pixels.buffer,update.pixels.byteOffset,update.pixels.byteLength)
+        assert.ok(pixels.equals(Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength)),'Retained pixels at '+request.sample)
+      }
       if(!spatial)assert.equal(row.rgbaCRC32,crc(rgba),'Pixels at '+request.sample)
       assert.deepEqual(row.events,renderer.events(request),'Events at '+request.sample)
       // Use a fresh process for every sample. Reusing the browser's
@@ -141,10 +163,13 @@ export async function verifyProbe(file,report,reader,{scan=false}={}){
       assert.equal(native.stderr.toString(),row.events.map(e=>e+'\n').join(''),'Native events at '+request.sample)
       assert.ok(native.stdout.equals(Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength)),'Native pixels at '+request.sample)
     }
-    if(timed)return {format:report.format,nativeChecks:witnesses.size,...timedSummary(report),
+    if(retained)assert.equal(pixelsDrawn,work.pixelsDrawn,'Panorama work differs on replay')
+    const detail=work?{panorama:{mode:work.mode,pixelsDrawn:work.pixelsDrawn}}:{}
+    if(timed)return {format:report.format,...detail,nativeChecks:witnesses.size,...timedSummary(report),
       ...(scan?{poses:scanPoses(renderer,q,report)}:{})}
-    return {format:report.format,samples:report.rows.length,nativeChecks:report.rows.length,...summary(report)}
+    return {format:report.format,...detail,samples:report.rows.length,nativeChecks:report.rows.length,...summary(report)}
   }finally{
+    retained?.close()
     renderer?.close()
     scene?.close()
     rmSync(dir,{recursive:true,force:true})
@@ -152,8 +177,9 @@ export async function verifyProbe(file,report,reader,{scan=false}={}){
 }
 if(import.meta.main){
   const scan=process.argv[2]==='--scan-poses'
-  const [file,path,reader]=process.argv.slice(scan?3:2)
-  if(!file||!path)throw Error('Usage: node sdk/verify-probe.mjs [--scan-poses] painting.pp playback.json [reader]')
+  const replayDamage=process.argv[2]==='--replay-damage'
+  const [file,path,reader]=process.argv.slice(scan||replayDamage?3:2)
+  if(!file||!path)throw Error('Usage: node sdk/verify-probe.mjs [--scan-poses|--replay-damage] painting.pp playback.json [reader]')
   assert.ok(statSync(path).size<=8*1024*1024)
-  console.log(await verifyProbe(file,JSON.parse(readFileSync(path)),reader,{scan}))
+  console.log(await verifyProbe(file,JSON.parse(readFileSync(path)),reader,{scan,replayDamage}))
 }

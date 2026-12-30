@@ -54,6 +54,7 @@ try{
   for(const name of ['qfp1','qfp2','pn','lfd','lfb']){
     await load('painting',name+'.pp')
     assert.equal(await page.textContent('#error'),'')
+    assert.equal(await page.isVisible('#retain'),name==='pn')
     for(const step of [1,97]){
       const base=name+'-'+step
       await load('view',base+'.resume')
@@ -236,7 +237,7 @@ try{
     const file=path(name+'.json')
     writeFileSync(file,JSON.stringify(report))
     return JSON.parse(execFileSync('python3',['-B','sdk/independent/playback.py',
-      path(name+'.pp'),file,...(scan?['--scan-poses']:[])]))
+      path(name+'.pp'),file,...(scan?['--scan-poses']:[])],{stdio:'pipe'}))
   }
   const check=async(button='#probe')=>{
     await page.click(button)
@@ -264,6 +265,33 @@ try{
     const result=await verifyProbe(path(name+'.pp'),report)
     assert.equal(result.samples,60)
     assert.equal(result.nativeChecks,60)
+    if(name==='pn'){
+      assert.equal(report.panorama.mode,'retained')
+      const compare=work=>verifyProbe(path('pn.pp'),work,undefined,{replayDamage:true})
+      await compare(report)
+      const bad=structuredClone(report)
+      bad.panorama.pixelsDrawn+=bad.panorama.pixelsDrawn===137*55*result.draws?-1:1
+      await assert.rejects(compare(bad),/work differs on replay/)
+      bad.panorama.pixelsDrawn=0
+      await assert.rejects(compare(bad),/Invalid panorama work/)
+      assert.throws(()=>independent(name,bad),/invalid panorama work/)
+      await page.uncheck('#retain')
+      const full=await check()
+      assert.deepEqual(full.request,report.request)
+      assert.deepEqual(full.panorama,{mode:'full',pixelsDrawn:137*55*result.draws})
+      assert.deepEqual(full.rows.map(r=>r.rgbaCRC32),report.rows.map(r=>r.rgbaCRC32))
+      await compare(full)
+      await page.check('#retain')
+      await page.evaluate(()=>{
+        const canvas=document.querySelector('canvas')
+        canvas.dispatchEvent(new Event('contextlost'))
+        if(!document.getElementById('controls').disabled)throw Error('Playback still enabled')
+        canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height)
+        canvas.dispatchEvent(new Event('contextrestored'))
+      })
+      assert.ok((await pixels()).equals(before))
+      console.log('Offline PN01 full and retained reports agreed through 60 samples and restoration')
+    }
     assert.deepEqual(independent(name,report),{
       format:report.format,witnesses:60,heldSamplesChecked:result.skipped})
     console.log(JSON.stringify(result))
@@ -272,7 +300,7 @@ try{
       await page.fill('#sample',String((1n<<64n)-12n))
       await page.click('form button')
       const tail=await check('#timed')
-      const replay=await verifyProbe(path(name+'.pp'),tail)
+      const replay=await verifyProbe(path(name+'.pp'),tail,undefined,{replayDamage:name==='pn'})
       assert.equal(independent(name,tail,true).witnesses,replay.nativeChecks)
       assert.equal(replay.samples,12)
       assert.equal(replay.draws+replay.held+replay.overdue,12)

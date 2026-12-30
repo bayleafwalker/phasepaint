@@ -580,6 +580,57 @@ report, an empty native response, a corrupt skipped checksum, a missing
 event and a mismatched edition. These draw counts apply to the particular
 cameras and samples above.
 
+### Reusing panorama pixels offline
+
+The single-file reader enables **Reuse unchanged areas** for PN01.
+Clear it for a full draw at every scheduled change. Both modes use
+the same PR01 view, clock holds, work limits and wake policy. The
+setting belongs to the reader and leaves the saved view portable.
+Camera changes, resizing and canvas restoration rebuild the picture.
+
+Both playback checks begin with a full frame and report the fraction
+of submitted output area recomposed. A report's optional `panorama`
+object contains `mode` (`full` or `retained`) and `pixelsDrawn`.
+Divide by the number of draws times the output width and height.
+This counts conservative [clipped regions](panorama/#horizontal-damage),
+including unchanged pixels inside them. It excludes later witness
+repaints. Changed pixels, canvas upload area and physical display
+refreshes are different quantities.
+
+The ordinary JS and Python verifiers check the count against the
+dimensions and number of submissions. The optional command below
+also repeats the exact sequence of retained draws, checks the total
+and compares retained pixels with full draws at witness positions.
+It can cost as much as the original render. Use the same reader
+revision for this check because the cost heuristic can evolve.
+Older reports without work counts still support ordinary verification.
+
+```sh
+node sdk/verify-probe.mjs --replay-damage painting.pp playback.json
+node sdk/panorama/bench-offline.mjs
+PP_REVERSE=1 node sdk/panorama/bench-offline.mjs
+```
+
+The [benchmark](panorama/bench-offline.mjs) opens a fresh bundled
+file with networking disabled for each mode and checks that the
+saved request is unchanged. Set `PP_CLOCK=all` for dense playback,
+or supply a single clock name. Two local Chromium 159 runs at
+3440 × 1440 followed the boat clock for 30 seconds from sample zero,
+holding the other clocks at zero. Each run covered 720 slots at 24 Hz.
+
+| Order | Mode | Draws | Late draws | Past deadline | Median submit | Repainted |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Full first | Full | 671 | 356 | 49 | 29.4 ms | 100% |
+| Full first | Retained | 716 | 9 | 4 | 8.9 ms | 3.2% |
+| Retained first | Retained | 700 | 48 | 20 | 8.9 ms | 3.2% |
+| Retained first | Full | 494 | 402 | 226 | 32.0 ms | 100% |
+
+Each report matched 31 native witnesses. The second retained run
+also reproduced its 111,776,028 recomposed pixels on replay. The
+second pair ran alongside other tests. Load varied, and these
+numbers describe one sparse view in a headless browser. They
+cannot establish screen cadence, battery use or gains on dense views.
+
 ### Measuring real-time playback offline
 
 Choose 30, 120 or 300 seconds and press **Measure playback** to run

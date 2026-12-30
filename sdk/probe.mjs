@@ -29,7 +29,26 @@ function capture(format,canvas,{outputWidth:w,outputHeight:h}){
   return {grid:witnessGrid(rgba,w,h,true)}
 }
 
-export async function probe(scene,renderer,q,canvas,frame,clock){
+// Both timing passes begin with a full frame. Freeze the measured count
+// before repainting the witnesses so readback work stays out of it.
+function measurement(renderer,retain){
+  if(!renderer.updatePanorama)return {draw:r=>renderer.draw(r),finish:()=>({})}
+  renderer.invalidate()
+  let pixelsDrawn=0
+  return {
+    draw(r){
+      if(retain)pixelsDrawn+=renderer.updatePanorama(r).pixelsDrawn
+      else{
+        renderer.draw(r)
+        pixelsDrawn+=r.outputWidth*r.outputHeight
+      }
+    },
+    finish:()=>({panorama:{mode:retain?'retained':'full',pixelsDrawn}})
+  }
+}
+
+export async function probe(scene,renderer,q,canvas,frame,clock,retain=false){
+  const run=measurement(renderer,retain)
   const count=lengthAt(q.sample)
   const rows=[]
   let deadline,previous
@@ -41,7 +60,7 @@ export async function probe(scene,renderer,q,canvas,frame,clock){
     const start=clock()
     let drawn
     if(draw){
-      renderer.draw(request)
+      run.draw(request)
       drawn=clock()
       deadline=renderer.nextChange(request)
     }
@@ -50,19 +69,20 @@ export async function probe(scene,renderer,q,canvas,frame,clock){
       deadline:deadline===null?null:String(deadline)})
     previous=start
   }
+  const work=run.finish()
   let checksum,events
   for(let i=0;i<count;i++){
     const row=rows[i]
     if(row.draw){
       await frame()
-      renderer.draw(at(i))
+      run.draw(at(i))
       checksum=capture(scene.info.format,canvas,q)
       events=renderer.events(at(i))
     }
     Object.assign(row,checksum)
     row.events=events
   }
-  return {version:1,format:scene.info.format,hz:scene.info.hz,
+  return {...work,version:1,format:scene.info.format,hz:scene.info.hz,
     request:Array.from(scene.save(q)),rows}
 }
 
@@ -106,7 +126,8 @@ export function sampleWindow(seconds,hz,start){
   return Math.min(seconds*hz,Number(last-start+1n))
 }
 
-export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
+export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30,retain=false){
+  const run=measurement(renderer,retain)
   const {hz,format}=scene.info
   const samples=sampleWindow(seconds,hz,q.sample)
   const duration=samples*1000/hz
@@ -120,7 +141,7 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
     const early=longTimer&&offset<due
     if(offset>=due){
       const request={...q,sample:q.sample+BigInt(offset)}
-      renderer.draw(request)
+      run.draw(request)
       const next=renderer.nextChange(request)
       const submitMs=clock()-start-atMs
       due=next===null? samples : Math.min(samples,Number(next-q.sample))
@@ -137,15 +158,16 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
     atMs=clock()-start
   }
   const elapsedMs=clock()-start
+  const work=run.finish()
   // Repaint witnesses separately so readback does not affect timed draws.
   for(const row of checkpoints(rows,seconds)){
     await wait(0)
     const request={...q,sample:q.sample+BigInt(row.offset)}
-    renderer.draw(request)
+    run.draw(request)
     Object.assign(row,capture(format,canvas,q))
     row.events=renderer.events(request)
   }
-  return {version:3,seconds,wakes:{frames,timers,retries},format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
+  return {...work,version:3,seconds,wakes:{frames,timers,retries},format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
 }
 
 // A timed run can submit 300,000 draws. Keep both measured doubles and
