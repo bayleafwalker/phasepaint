@@ -169,7 +169,7 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
   const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
-  const media=await openMedia(input,policy)
+  let media=await openMedia(input,policy)
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
     if(media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))throw RangeError('Wake limits require a layered scene or indexed CPU')
     for(const n of [maxWakeEdges,maxWakeSpans])
@@ -181,7 +181,7 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
     return openPanorama(media.bytes,{maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges})
   }
   if(maxEdges!==undefined)throw RangeError('Edge limit requires PN01')
-  const {bytes,...details}=media
+  let {bytes,...details}=media
   const clocks=Object.freeze([...details.clocks])
   const layers=details.profile==='layers'
   const cpuIndexed=details.profile==='indexed'&&indexed!==undefined
@@ -191,6 +191,8 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,maxPixels):null
   let first=create?await create():null
   let another=first?.another
+  // A shared index owns its expanded words. No future view reopens the input.
+  if(another){media=null;bytes=null}
   const index=layers?inspect(first):null
   const info=Object.freeze({...details,...(cpuIndexed?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})

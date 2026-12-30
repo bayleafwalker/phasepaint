@@ -285,11 +285,21 @@ Alternating the same renderer between 137 × 55 and 1720 × 720 took
 average. Keeping separate compact and general renderers took 0.634 and
 3.634 ms. Lighthouse p95 rose from 8.016 to 8.895 ms with separate views.
 
-The [Wasm checks](check-compact.mjs) open 16 compact views, reuse closed
-slots and force linear-memory growth. The displacement instance used
-15,138,816 linear bytes with either one or 16 views because it could reuse
-the unpacking region. One full instance used 24,903,680 bytes. With the
-LF01 fixture compact storage grew from 7,274,496 to 8,585,216 bytes.
-For the lighthouse, the input region accommodated even the full surfaces.
-One view used 28,114,944 linear bytes in both modes. Decode-time memory
-and the retained program remain significant on small devices.
+The [Wasm checks](check-compact.mjs) open 16 compact 137 × 55 views,
+reuse closed slots and force linear-memory growth. The indexed Wasm
+reader now stages packed blocks in 64 KiB of future index storage.
+Blood carries cumulative deltas across chunks and checks each extent.
+A QFP2 fixture spanning every splittable block type uses the same
+linear space as its raw QFP1 equivalent and produces identical pixels.
+
+| Wasm linear bytes | Previous compact × 1 | Compact × 1 | Compact × 16 | Full × 1 |
+| --- | ---: | ---: | ---: | ---: |
+| Displacement | 15,138,816 | 11,403,264 | 12,713,984 | 21,168,128 |
+| Lighthouse | 28,114,944 | 16,711,680 | 18,022,400 | 26,476,544 |
+| North Mole LF01 | 7,274,496 | 7,274,496 | 8,585,216 | 16,973,824 |
+
+Previous figures use the loader at 5776d4e. These counts exclude host
+buffers, the browser and the display. The JS host still inflates a complete
+payload. A compact scene releases that reference after indexing. Full
+instances still need the payload to open another independent view.
+Native decoding already reads directly from the caller's supplied bytes.

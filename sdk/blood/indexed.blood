@@ -4,6 +4,62 @@ priv fn qword(b:[u8], i:u64) -> u64 {
     b[i].to_u64() | (b[i+1].to_u64()<<8) | (b[i+2].to_u64()<<16) | (b[i+3].to_u64()<<24)
 }
 
+// The native reader passes one whole block. Wasm stages long, splittable
+// blocks in the future index storage and carries the previous delta sum.
+priv fn q_expand(b:[u8], at:u64, mut dst:[u32], used:u64, kind:u64, n:u64, carry:bool) -> bool {
+    if used+n>dst.len() { return false }
+    if kind==6 {
+        let from=qword(b,at)
+        let shift=qword(b,at+4)
+        for i in 0..(n-PERIOD) { dst[used+i]=dst[from+i] }
+        for i in 0..PERIOD {
+            dst[used+n-PERIOD+i]=dst[from+n-PERIOD+(shift+i)%PERIOD]
+        }
+    } else if kind==3 || kind==4 {
+        let rows=n/kind
+        for c in 0..kind {
+            for r in 0..rows {
+                let j=used+r*kind+c
+                let v=qword(b,at+4*(c*rows+r))
+                let base=if kind==3 && c==0 && r>0 { dst[j-3].to_u64() } else { 0 }
+                dst[j]=((v+base)&0xffffffff).to_u32()
+            }
+        }
+    } else {
+        for j in 0..n {
+            let v=if kind==1 { qword(b,at+4*b[at+1024+j].to_u64()) }
+                else if kind==2 { b[at+2*j].to_u64()+256*b[at+2*j+1].to_u64() }
+                else { qword(b,at+4*j) }
+            if kind==5 && (j>0 || carry) {
+                if v==0 { return false }
+                v+=dst[used+j-1].to_u64()
+                if v>0xffffffff { return false }
+            }
+            dst[used+j]=v.to_u32()
+        }
+    }
+    true
+}
+
+priv fn q_payload(b:[u8], at:u64, used:u64, kind:u64, n:u64) -> u64 {
+    if kind>6 || n==0 || used+n>8388608 { return 0 }
+    let size=if kind==1 { 1024+n } else if kind==2 { 2*n } else if kind==6 { 8 } else { 4*n }
+    if at+size>b.len() { return 0 }
+    if (kind==3 || kind==4) && (n%kind!=0 || n/kind>2048) { return 0 }
+    if kind==6 && (n<=PERIOD || qword(b,at)+n>used || qword(b,at+4)>=PERIOD) { return 0 }
+    size
+}
+
+@export("q_chunk")
+pub fn q_chunk(b:[u8], mut dst:[u32], offset:u32, code:u32, count:u32, carry:u32) -> u32 {
+    let used=offset.to_u64()
+    let kind=code.to_u64()
+    let n=count.to_u64()
+    if carry!=0 && (kind!=5 || used==0) { return 0 }
+    if b.len()==0 || q_payload(b,0,used,kind,n)!=b.len() { return 0 }
+    if q_expand(b,0,mut dst,used,kind,n,carry!=0) { 1 } else { 0 }
+}
+
 @export("q_unpack")
 pub fn q_unpack(b:[u8], mut dst:[u32]) -> u64 {
     if b.len()<8 || qword(b,0)!=0x32504651 { return 0 }
@@ -16,43 +72,10 @@ pub fn q_unpack(b:[u8], mut dst:[u32]) -> u64 {
         let kind=qword(b,at)
         let n=qword(b,at+4)
         at+=8
-        if kind>6 || n==0 || used+n>8388608 { return 0 }
-        let size=if kind==1 { 1024+n } else if kind==2 { 2*n } else if kind==6 { 8 } else { 4*n }
-        if at+size>b.len() { return 0 }
-        if (kind==3 || kind==4) && (n%kind!=0 || n/kind>2048) { return 0 }
-        if kind==6 && (n<=PERIOD || qword(b,at)+n>used || qword(b,at+4)>=PERIOD) { return 0 }
+        let size=q_payload(b,at,used,kind,n)
+        if size==0 { return 0 }
         if dst.len()!=0 {
-            if used+n>dst.len() { return 0 }
-            if kind==6 {
-                let from=qword(b,at)
-                let shift=qword(b,at+4)
-                for i in 0..(n-PERIOD) { dst[used+i]=dst[from+i] }
-                for i in 0..PERIOD {
-                    dst[used+n-PERIOD+i]=dst[from+n-PERIOD+(shift+i)%PERIOD]
-                }
-            } else if kind==3 || kind==4 {
-                let rows=n/kind
-                for c in 0..kind {
-                    for r in 0..rows {
-                        let j=used+r*kind+c
-                        let v=qword(b,at+4*(c*rows+r))
-                        let base=if kind==3 && c==0 && r>0 { dst[j-3].to_u64() } else { 0 }
-                        dst[j]=((v+base)&0xffffffff).to_u32()
-                    }
-                }
-            } else {
-                for j in 0..n {
-                    let v=if kind==1 { qword(b,at+4*b[at+1024+j].to_u64()) }
-                        else if kind==2 { b[at+2*j].to_u64()+256*b[at+2*j+1].to_u64() }
-                        else { qword(b,at+4*j) }
-                    if kind==5 && j>0 {
-                        if v==0 { return 0 }
-                        v+=dst[used+j-1].to_u64()
-                        if v>0xffffffff { return 0 }
-                    }
-                    dst[used+j]=v.to_u32()
-                }
-            }
+            if !q_expand(b,at,mut dst,used,kind,n,false) { return 0 }
         }
         used+=n
         at+=size

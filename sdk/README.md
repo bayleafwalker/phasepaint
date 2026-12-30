@@ -181,7 +181,10 @@ compact renderers share the scene's validated Wasm instance. Each
 reserves 12 bytes per maximum pixel and 1,024 bytes of clock scratch.
 Closing a view returns its slot to the scene for reuse. Capacity follows
 the peak simultaneous view count. Larger limits select independent full
-instances. The QFP2 input region is available for reuse after expansion.
+instances. Both paths stage QFP2 blocks through at most 64 KiB of the
+future index. Compact scenes also drop the host payload after opening.
+Full scenes keep it to construct independent instances. This still needs
+the entire transport on the host before decoding.
 
 Inspect scene.info.memory for compact mode, surfaceBytes per view, slots
 and linearBytes. The last two report the shared arena for compact scenes

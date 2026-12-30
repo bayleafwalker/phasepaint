@@ -1,3 +1,28 @@
+import {indexedBlocks} from './media/index.mjs'
+
+// The table is unused until q_index. Borrow its first 64 KiB for input.
+// Transposed tables and rotated references must arrive as complete blocks.
+function unpack(e,bytes,blocks,data,words,table,count){
+  const capacity=65536
+  if(count*8<capacity)throw RangeError('Indexed staging space too small')
+  const staging=new Uint8Array(e.memory.buffer,table,capacity)
+  for(const {kind,n,pos,start} of blocks){
+    const stride=kind===1?1:kind===2?2:4
+    const prefix=kind===1?1024:0
+    if(prefix)staging.set(bytes.subarray(pos,pos+prefix))
+    const step=kind===6?n:(capacity-prefix)/stride
+    for(let i=0;i<n;i+=step){
+      const size=Math.min(step,n-i)
+      const length=kind===6?8:size*stride
+      const from=pos+prefix+i*stride
+      staging.set(bytes.subarray(from,from+length),prefix)
+      if(!e.q_chunk(table,prefix+length,data,words,start+i,kind,size,kind===5&&i!==0))
+        throw RangeError('Invalid QFP2 payload')
+    }
+  }
+  staging.fill(0)
+}
+
 // Full renderers own an arena. Compact views share immutable input and
 // index tables within a scene and borrow disjoint scratch slots.
 // All input and table bounds are checked before exposing a draw function.
@@ -11,32 +36,17 @@ export async function openIndexed(wasm,bytes,maxPixels=3440*1440){
   const e=(await WebAssembly.instantiate(wasm)).instance.exports
   e.__wasm_call_ctors()
   const area=1720*720
-  // After QFP2 expansion nothing reads the input slice again. Reuse its
-  // aligned storage before growing linear memory for indexes or views.
-  let spare=0,end=0
   function alloc(size){
-    if(spare && spare+size<=end){
-      const p=spare
-      spare+=Math.ceil(size/16)*16
-      new Uint8Array(e.memory.buffer,p,size).fill(0)
-      return p
-    }
     const p=e.blood_alloc(size,16)
     if(!p)throw RangeError('Indexed allocation failed')
     return p
   }
-  const input=alloc(bytes.length)
-  new Uint8Array(e.memory.buffer,input,bytes.length).set(bytes)
-  let data=input,words=bytes.length/4
-  if(bytes[3]===50){
-    words=Number(e.q_unpack(input,bytes.length,0,0))
-    if(!words)throw RangeError('Invalid QFP2 layout')
-    data=alloc(4*words)
-    if(e.q_unpack(input,bytes.length,data,words)!==BigInt(words))throw RangeError('Invalid QFP2 payload')
-    spare=input
-    end=input+bytes.length
-  }
+  const packed=bytes[3]===50?indexedBlocks(bytes):null
+  const words=packed?packed.length:bytes.length/4
+  const data=alloc(4*words)
   const count=Number(e.q_layout()),table=alloc(8*count),bounds=alloc(32),scratch=alloc(94*8)
+  if(packed)unpack(e,bytes,packed.blocks,data,words,table,count)
+  else new Uint8Array(e.memory.buffer,data,bytes.length).set(bytes)
   const hz=e.q_index(data,words,table,count,bounds,4)
   if(!hz)throw RangeError('Invalid QFP1 program')
   const [maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans]=Array.from(new BigUint64Array(e.memory.buffer,bounds,4),Number)

@@ -74,9 +74,7 @@ for(const [id,bytes,hz] of [
   const capped=await openEdition(wire,{indexed,limits:{maxPixels:131072}})
   const c=await capped.createRenderer()
   assert.equal(capped.info.memory.surfaceBytes,12*131072)
-  // The light QFP2 input is large enough to hold even both full surfaces after expansion.
-  if(id==="light")assert.equal(capped.info.memory.linearBytes,scene.info.memory.linearBytes)
-  else assert.ok(capped.info.memory.linearBytes<scene.info.memory.linearBytes)
+  assert.ok(capped.info.memory.linearBytes<scene.info.memory.linearBytes)
   assert.equal(scene.info.memory.surfaceBytes,area*8)
   for(const sample of [0n,1n,383n,384n,1000000000n,max,0n]){
     const pixels=a.draw({sample})

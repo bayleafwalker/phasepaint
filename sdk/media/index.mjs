@@ -49,7 +49,7 @@ async function inflate(bytes,max){
 
 // Access only structural words. References point strictly backwards, so
 // even chained rotations need no recursion or full 32 MiB expansion.
-function indexedWords(bytes,max){
+export function indexedBlocks(bytes,max=32*MiB){
   const v=view(bytes),count=read(bytes,4)
   check(count>=1&&count<=2048,'Invalid QFP2 block count')
   let pos=8,used=0
@@ -68,6 +68,12 @@ function indexedWords(bytes,max){
     used+=n
   }
   check(pos===bytes.length&&used>=6+1720*720,'Invalid QFP2 length')
+  return {blocks,length:used}
+}
+
+function indexedWords(bytes,max){
+  const {blocks,length:used}=indexedBlocks(bytes,max)
+  const v=view(bytes),count=blocks.length
   const get=i=>{
     check(i>=0&&i<used,'Truncated QFP2 directory')
     for(;;){
