@@ -595,7 +595,7 @@ parallel workers and power need separate measurements.
 ## Retaining panorama rows
 
 For serial PN01 playback use `<phase-paint updates="auto" …>` or call
-`const {pixels, rowsDrawn} = view.updatePanorama(request)`. The renderer
+`const {pixels, rowsDrawn, pixelsDrawn} = view.updatePanorama(request)`. The renderer
 owns the returned RGBA bytes. Treat them as read-only until the next draw
 and use `pixels.slice()` to keep a frame. Call `view.invalidate()` after
 external writes, canvas clears or context restoration. The element handles
@@ -607,13 +607,14 @@ The renderer keeps previous clock steps, evaluated colours and reflected
 row origins alongside the existing image. It marks both footprints of
 a moving shape, compares rounded ripple offsets and clears a mark when
 a stable opaque rectangle spans the row including the ripple margin.
-Dirty rows replay the original composition order. The canvas receives a
-single strip between the first and last dirty rows, or no upload when
-everything holds. A strip may contain unchanged rows between moving areas.
+Dirty rows replay the original composition order. The canvas receives up
+to two [horizontal regions](#horizontal-damage) between the first and
+last dirty rows, or no upload when everything holds. Each region may
+contain unchanged rows between moving areas.
 
 With all clocks running the initial browser implementation recomposed a
 median 1,384 of 1,440 rows. Tracking damage cost more than it saved.
-When at least 90% of rows require work, the serial reader now uses full
+When at least 90% of pixels require work, the serial reader now uses full
 draws for up to 15 subsequent consecutive samples before checking again.
 Holds and nonconsecutive requests cancel the shortcut. This is a cost
 heuristic. It can cause extra draws during a newly quiet interval.
@@ -622,6 +623,7 @@ Rebuild the harness above, then repeat with `PP_CLOCK=boat` and
 `PP_CLOCK=tide` to hold all other clocks at zero. The retained path
 also checks every frame against the native digest. Local Chromium 159
 median wall milliseconds for 40 updates after five warmups follow.
+These earlier measurements use whole rows at revision `5a44040`.
 The retained column includes detection. Both columns exclude canvas
 submission. Rows count recomposition, including deliberate full draws.
 
@@ -641,3 +643,54 @@ draws, so warm caches may help it. Treat small differences as unresolved.
 All three workloads matched the native reader at both grids. The offline
 element check also reads back the retained canvas after repeated and
 reversed seeks and checks that a repeated sample triggers no upload.
+
+## Horizontal damage
+
+Serial retained playback records the left and right limits of both the
+old and new footprints of each moving shape. It includes the full ripple
+margin for reflected shapes and uses the same pixel-centre convention as
+the rasterizer. One signed difference array needs four bytes per output
+column plus four bytes, at most 13,764 bytes per tracked update. A prefix
+scan finds the outer extent and the largest untouched gap. For a gap of
+at least 32 pixels the renderer clips to two disjoint strips. Smaller
+gaps share one upload. Below 32 pixels wide the renderer uses whole rows.
+
+The clear, cached opaque runs, gradients and translucent spans all use
+the same clip. The two strips share one traversal of polygon edges.
+Full-frame work limits still apply. The bounds are conservative across
+rows, so a hidden change can widen another object's update.
+`pixelsDrawn` counts the recomposed area, including unchanged pixels
+inside it. Submitted area can be larger because each rectangle spans
+the intervening clean rows as well.
+
+Run the comparison from the repository root with a local copy of the
+earlier reader. Only supply trusted reader code.
+
+```sh
+git show 5a44040:sdk/panorama/index.mjs > sdk/native/out/rows.mjs
+node sdk/panorama/bench-strips.mjs sdk/native/out/rows.mjs
+```
+
+The [comparison](bench-strips.mjs) alternates reader order every sample
+and compares every pixel read back from the two canvases. Use
+`PP_BAD_STRIP=1` to inject a difference in the gap. The synthetic scene
+has two objects under a translucent wash. Other cases use the unchanged
+panorama. Each case measures 40 updates after five warmups at 3440 × 1440.
+Wall time includes tracking, drawing and Canvas submission. Readback is
+outside the timer and can affect browser acceleration. These headless
+Chromium 159 measurements do not establish presentation latency or power.
+
+Two local runs, showing median milliseconds and median canvas pixels
+submitted per update. All 180 canvas comparisons matched in each run.
+
+| Motion | Whole rows, ms | Clipped, ms | Whole rows, pixels | Clipped, pixels |
+| --- | --- | --- | ---: | ---: |
+| Separated objects | 8.90 / 9.20 | 1.70 / 1.90 | 4,953,600 | 358,800 |
+| Boat | 19.70 / 18.90 | 9.45 / 9.20 | 1,761,280 | 154,112 |
+| Tide | 21.70 / 21.45 | 20.80 / 21.00 | 1,795,680 | 1,795,680 |
+| All clocks | 29.65 / 30.05 | 29.55 / 30.90 | 4,953,600 | 4,953,600 |
+
+The separated case used two uploads, together taking a median 0.2 ms
+in both runs versus 1.2 ms for the earlier single upload. Boat motion
+used one narrower upload. Full-width motion saw no reduction in area
+and the all-clock timing difference changed sign across runs.

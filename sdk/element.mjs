@@ -170,7 +170,7 @@ export class PhasePaint extends HTMLElement {
       const submit=(view,q)=>{
         if(retained&&id==='panorama'){
           const result=view.updatePanorama(q)
-          updateMode=result.rowsDrawn===canvas.height?'draw':'patch'
+          updateMode=result.pixelsDrawn===canvas.width*canvas.height?'draw':'patch'
           return result
         }
         if(retained&&profile==='indexed'){

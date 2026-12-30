@@ -70,3 +70,56 @@ test('dense fallback retries after 15 frames and cancels on holds or seeks',asyn
   frame(1,8)
   frame(12,0)
 })
+
+test('separated strips clip cached spans, gradients and uploads without bridging the gap',async()=>{
+  const fixed=Array.from({length:84},()=>[0,0,0,0,512,128])
+  const s=openPanorama(new TextEncoder().encode('PN01'+JSON.stringify(['Separated',512,128,24,
+    [['move',2]],[[0xaabbcc,0xaabbcc,0,0,255,-1,0],[0x223344,0xdead00,0,128,103,-1,0]],
+    [[-1,0,[0,0],fixed],[0,0,[0,0,5,0],[[1,0,5,0,13,128],[1,1,480,0,500,128]]]],
+    null,[[-1,0,[0,0],[[1,2,0,0,512,0,512,128,0,128]]]]])))
+  const sent=[],screen=new Uint8ClampedArray(512*128*4)
+  const canvas={width:512,height:128,getContext:()=>({
+    createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),
+    putImageData({data},dx,dy,x=0,y=0,w=512,h=128){
+      sent.push([x,y,w,h])
+      for(let j=y;j<y+h;j++){
+        const at=4*(512*j+x)
+        screen.set(data.subarray(at,at+4*w),at)
+      }
+    }
+  })}
+  const v=await s.createRenderer({canvas}),ref=await s.createRenderer({spanCacheBytes:0})
+  for(let sample=0;sample<20;sample++){
+    sent.length=0
+    const {pixels,pixelsDrawn}=v.updatePanorama({sample})
+    assert.deepEqual(pixels,ref.draw({sample}))
+    assert.deepEqual(screen,pixels)
+    if(sample){
+      assert.deepEqual(sent,[[5,0,13,128],[480,0,25,128]])
+      assert.equal(pixelsDrawn,38*128)
+    }
+  }
+})
+
+test('cropped strips track signed translations and reflected polygon edges across distant seeks',async()=>{
+  const wire=new TextEncoder().encode('PN01'+JSON.stringify(['Crossings',1103,127,24,
+    [['move',137],['tint',59],['tide',31]],
+    [[0xa0f31b,0x7700ee,0,127,255,-1,0],[0xcc2222,0xffffff,0,0,101,1,7]],
+    [[-1,0,[0,0],[[0,0,0,0,1103,127]]],
+     [0,0,[-53,9,38,-6,0,13],[[1,2,10,5,100,45,43,20,7,47],
+       [1,1,900,-8,995,50],[1,0,1003,10,1103,41]]]],
+    [61,2,7,2],[]]))
+  const scene=openPanorama(wire)
+  const v=await scene.createRenderer(),ref=await scene.createRenderer({spanCacheBytes:0})
+  for(const w of [31,32,63,347,1711]){
+    let clipped=0
+    for(let i=0;i<32;i++){
+      const q={sample:(1n<<64n)-1n-BigInt(i*779),outputWidth:w,outputHeight:69,
+        viewport:{x:58,y:3,width:1001,height:121}}
+      const {pixels,pixelsDrawn,rowsDrawn}=v.updatePanorama(q)
+      if(pixelsDrawn<w*rowsDrawn)clipped++
+      assert.deepEqual(pixels,ref.draw(q))
+    }
+    if(w>=347)assert.ok(clipped>=30)
+  }
+})

@@ -147,6 +147,29 @@ function position(path,step,n){
   return [path[a]+Math.floor((path[b]-path[a])*(q%n)/n),
     path[a+1]+Math.floor((path[b+1]-path[a+1])*(q%n)/n)]
 }
+// Accumulate projected x intervals once per shape, independently of height.
+// Both old and new reflection origins lie within the ripple margin.
+function markColumns(d,v,left,right){
+  const column=x=>clamp(Math.ceil((2*(x-v.x)*v.w-v.width)/(2*v.width)),v.w)
+  const lo=column(left),hi=column(right)
+  if(lo<hi){d.columns[lo]++;d.columns[hi]--}
+}
+// Keep only the largest interior gap. Thus a pixel is composited at most
+// once per span and the canvas receives at most two rectangles per call.
+function strips(columns,w){
+  if(!columns||w<32)return null
+  let first=w,last=0,depth=0,a=0,b=0
+  for(let i=0;i<w;i++){
+    depth+=columns[i]
+    if(!depth)continue
+    if(first===w)first=i
+    else if(i-last>b-a){a=last;b=i}
+    last=i+1
+  }
+  if(first===w)return null
+  if(b-a>=32)return [first,a,b,last]
+  return first===0&&last===w?null:[first,last]
+}
 function compilePass(world,layers,projection,steps,plan,limit,free,damage){
   const {rows,reverse}=projection
   const reach=reverse?2*world.mirror[2]:0
@@ -165,6 +188,7 @@ function compilePass(world,layers,projection,steps,plan,limit,free,damage){
       // A departing shape can disappear entirely from the new command list.
       if(moved&&right+ox>x-reach&&left+ox<x+width+reach){
         const lo=lower(rows,top+oy),hi=lower(rows,bottom+oy)
+        if(lo<hi)markColumns(damage,plan.v,left+ox-reach,right+ox+reach)
         damage.rows.fill(1,reverse?plan.v.h-hi:lo,reverse?plan.v.h-lo:hi)
       }
       if(right+x1<=x-reach||left+x0>=x+width+reach)continue
@@ -180,13 +204,19 @@ function compilePass(world,layers,projection,steps,plan,limit,free,damage){
       if(damage){
         const lo=reverse?plan.v.h-end:first,hi=reverse?plan.v.h-first:end
         const wide=type===0&&left+dx<=x-reach&&right+dx>=x+width+reach
-        if(moved||damage.colors[shape.paint]!==damage.previous.colors[shape.paint])
+        if(moved||damage.colors[shape.paint]!==damage.previous.colors[shape.paint]){
+          markColumns(damage,plan.v,left+dx-reach,right+dx+reach)
           damage.rows.fill(1,lo,hi)
-        else if(wide&&world.paints[shape.paint][4]===255)
+        }else if(wide&&world.paints[shape.paint][4]===255)
           damage.rows.fill(0,lo,hi)
         else if(reverse&&!wide&&damage.origins){
-          for(let j=first;j<end;j++)
-            if(projection.origins[j]!==damage.origins[j])damage.rows[plan.v.h-1-j]=1
+          let touched=false
+          for(let j=first;j<end;j++){
+            if(projection.origins[j]===damage.origins[j])continue
+            damage.rows[plan.v.h-1-j]=1
+            touched=true
+          }
+          if(touched)markColumns(damage,plan.v,left+dx-reach,right+dx+reach)
         }
       }
       if(!free)commands.push({shape,first,end,dx,dy,fixed:c<0&&!reverse})
@@ -237,15 +267,22 @@ function solid(pixels,lo,hi,value){
   else pixels.fill(value,lo,hi)
 }
 function raster(world,plan,pixels,colors,cache,dirty){
+  const clip=dirty?.clip
   // parse caps polygons at 64 vertices. Keep intersections in a fixed
   // signed buffer, including negative off-camera world coordinates.
   const {w,h}=plan.v,crossings=new Int32Array(64)
   // An opaque command ends the current run of translucent commands.
   // Within a run, remember one proven uniform interval per screen row.
   const uniform=new Int32Array(3*h)
+  const xmin=clip?clip[0]:0,xmax=clip?clip[1]:w
+  const split=clip?.length===4
   let epoch=1
   if(dirty){
-    for(let i=0;i<h;i++)if(dirty[i])pixels.fill(pack(0),i*w,(i+1)*w)
+    for(let i=0;i<h;i++)if(dirty.rows[i]){
+      if(clip){
+        for(let k=0;k<clip.length;k+=2)pixels.fill(pack(0),i*w+clip[k],i*w+clip[k+1])
+      }else pixels.fill(pack(0),i*w,(i+1)*w)
+    }
   }else pixels.fill(pack(0))
   for(const {commands,projection:p} of plan.passes){
     const {rows,origins,reverse,scale,half,denominator}=p
@@ -254,8 +291,15 @@ function raster(world,plan,pixels,colors,cache,dirty){
       if(fixed&&cache&&cache.ranges[slot+1]){
         epoch++
         const {spans,ranges}=cache
-        for(let i=ranges[slot];i<ranges[slot+1];i+=3)
-          if(!dirty||dirty[Math.floor(spans[i]/w)])solid(pixels,spans[i],spans[i+1],spans[i+2])
+        for(let i=ranges[slot];i<ranges[slot+1];i+=3){
+          const y=Math.floor(spans[i]/w)
+          if(dirty&&!dirty.rows[y])continue
+          if(!clip)solid(pixels,spans[i],spans[i+1],spans[i+2])
+          else for(let k=0;k<clip.length;k+=2){
+            const lo=Math.max(spans[i],y*w+clip[k]),hi=Math.min(spans[i+1],y*w+clip[k+1])
+            if(lo<hi)solid(pixels,lo,hi,spans[i+2])
+          }
+        }
         continue
       }
       const {type,points,left,right,top,bottom,paint}=shape
@@ -265,7 +309,7 @@ function raster(world,plan,pixels,colors,cache,dirty){
       const save=fixed&&cache?.building&&alpha===255&&clock<0&&cache.at<cache.spans.length
       const start=save?cache.at:0
       for(let j=first;j<end;j++){
-        if(dirty&&!dirty[reverse?h-1-j:j])continue
+        if(dirty&&!dirty.rows[reverse?h-1-j:j])continue
         const y=rows[j]-dy,row=(reverse?h-1-j:j)*w
         const base=origins[j]-dx
         const color=clock<0&&y0!==y1?blend(a,b,clamp(Math.floor(255*(y-y0)/(y1-y0)),255)):constant
@@ -290,9 +334,14 @@ function raster(world,plan,pixels,colors,cache,dirty){
         }else{
           crossings[0]=left;crossings[1]=right
         }
-        for(let i=0;i<count;i+=2){
-          const lo=clamp(Math.ceil(((crossings[i]-base)*scale-half)/denominator),w)
-          const hi=clamp(Math.ceil(((crossings[i+1]-base)*scale-half)/denominator),w)
+        // A span that reaches across the gap gets one extra iteration.
+        // Keep ordinary and full-width draws on a single span loop.
+        for(let i=0,second=false;i<count;){
+          const lo=Math.max(second?clip[2]:xmin,Math.ceil(((crossings[i]-base)*scale-half)/denominator))
+          const stop=Math.ceil(((crossings[i+1]-base)*scale-half)/denominator)
+          const hi=Math.min(second?clip[3]:xmax,stop)
+          second=split&&!second&&stop>clip[2]
+          if(!second)i+=2
           if(hi<=lo)continue
           if(alpha===255){
             const value=pack(color)
@@ -455,11 +504,11 @@ export function openPanorama(bytes,limits={}){
         const direct=same&&sample!==null&&previous.sample!==null&&sample===previous.sample+1n?
           previous.direct:0
         const damage=same&&!direct?
-          {previous,colors,rows:new Uint8Array(h),origins:mirror&&steps[world.mirror[1]]!==previous.steps[world.mirror[1]]?previous.origins:null}:null
+          {previous,colors,columns:new Int32Array(w+1),rows:new Uint8Array(h),origins:mirror&&steps[world.mirror[1]]!==previous.steps[world.mirror[1]]?previous.origins:null}:null
         compilePass(world,world.layers,normal,steps,plan,budget,free,damage)
         if(mirror)compilePass(world,world.layers,mirror,steps,plan,budget,free,damage)
         compilePass(world,world.overlay,normal,steps,plan,budget,free,damage)
-        return {plan,colors,dirty:damage?.rows,state:retain?{v,steps,colors,origins:mirror?.origins,sample,direct:Math.max(0,direct-1)}:null}
+        return {plan,colors,dirty:damage,state:retain?{v,steps,colors,origins:mirror?.origins,sample,direct:Math.max(0,direct-1)}:null}
       }
       function paint(plan,colors,dst,dirty,retain=false){
         const {w,h}=plan.v
@@ -528,9 +577,12 @@ export function openPanorama(bytes,limits={}){
         if(ctx&&(!image||image.width!==w||image.height!==h))image=ctx.createImageData(w,h)
         if(!image&&(!scratch||scratch.length!==n))scratch=new Uint8ClampedArray(n)
         const dst=image?.data??scratch
-        const rowsDrawn=dirty?dirty.reduce((a,b)=>a+b,0):h
-        if(dirty&&state.sample!==null&&rowsDrawn*10>=h*9)state.direct=15
-        if(rowsDrawn)paint(plan,colors,dst,rowsDrawn===h?null:dirty,retain)
+        const rowsDrawn=dirty?dirty.rows.reduce((a,b)=>a+b,0):h
+        const clip=dirty&&rowsDrawn?strips(dirty.columns,w):null
+        if(dirty)dirty.clip=clip
+        const pixelsDrawn=rowsDrawn*(clip?clip[1]-clip[0]+(clip.length===4?clip[3]-clip[2]:0):w)
+        if(dirty&&state.sample!==null&&pixelsDrawn*10>=w*h*9)state.direct=15
+        if(rowsDrawn)paint(plan,colors,dst,pixelsDrawn===w*h?null:dirty,retain)
         if(ctx){
           // Shrink before growing so a rotation cannot exceed the pixel budget.
           if(canvas.height>h)canvas.height=h
@@ -538,14 +590,16 @@ export function openPanorama(bytes,limits={}){
           if(canvas.height!==h)canvas.height=h
           if(!dirty)ctx.putImageData(image,0,0)
           else if(rowsDrawn){
-            const first=dirty.indexOf(1)
-            ctx.putImageData(image,0,0,0,first,w,dirty.lastIndexOf(1)-first+1)
+            const first=dirty.rows.indexOf(1),height=dirty.rows.lastIndexOf(1)-first+1
+            if(!clip)ctx.putImageData(image,0,0,0,first,w,height)
+            else for(let k=0;k<clip.length;k+=2)
+              ctx.putImageData(image,0,0,clip[k],first,clip[k+1]-clip[k],height)
           }
         }
         if(target)target.set(dst)
         if(retain){
           previous=state
-          return {pixels:dst,rowsDrawn}
+          return {pixels:dst,rowsDrawn,pixelsDrawn}
         }
         return target??dst
       }
