@@ -1,0 +1,129 @@
+# A handout from the drawing desk
+
+Export one view of a saved drawing to a landscape PDF using Cairo and
+Pango. The output folder also holds the complete editable drawing, a UTF-8
+transcript in authored order and an inspection JSON with the resolved
+anchors and recording point. The optional painting page uses a Linux
+GLES3 pbuffer. It can start at any supported tick, from a cold process.
+
+## Try it
+
+Run from `experiments/materials` on Linux. Use Node 24, Python 3, Cairo
+1.16+, Pango 1.50+, PangoCairo and GObject shared libraries. The painting
+page needs Mesa EGL and GLES3. On Debian-family systems the relevant
+runtime packages are `libcairo2`, `libpango-1.0-0`,
+`libpangocairo-1.0-0`, `libglib2.0-0t64`, `libegl1`, `libegl-mesa0`
+and `libgles2`. Package names vary by release. Install local fonts with
+Arabic and Japanese glyphs for the multilingual example. The example
+uses the local Noto fonts on the tested host. No Python packages are
+needed. Use `PP_NATIVE_PYTHON` to point to a different Python executable.
+
+```sh
+mkdir -p native-host/out
+LIBGL_ALWAYS_SOFTWARE=1 node native-host/handout.mjs --demo \
+  --world mail --tick 5760000000137 --out native-host/out/multilingual
+```
+
+Open `Handout.pdf` in a PDF reader. Page one is the route, page two
+gives its reading order and page three is the frozen painting viewport.
+Open `Editable.drawing.json` in the offline drawing desk to change a
+label, move a box or choose another cue. Save the drawing and print a
+new handout from it. The PDF has selectable text. Use
+`Reading-order.txt` for the authored text sequence with no dependency
+on the PDF reader's extraction order.
+
+To print an authored cue and bind it to a recording, save a drawing and
+a `.queue.json` file from the talk or extract them from the queue kit.
+These commands use the starter names from that kit.
+
+```sh
+node native-host/handout.mjs --drawing Sorting-office.drawing.json \
+  --cue retry --run Retries.queue.json --sample 10137 --time 1170 \
+  --out native-host/out/retries
+```
+
+The drawing clock here is at 1,170 ms. The queue holds the recording's
+10,100 ms observation at the requested 10,137 ms. Omit `--sample` to
+use the recording's saved pin. The recording itself and its original
+filename stay out of the handout. Missing or invalid recording data
+leaves the diagram available, with **Unavailable** on each bound object.
+Re-export to a new directory with a repaired recording to recover.
+Invalid drawing data terminates the export. An existing output directory
+is kept intact. Inspect all cues in the editable source before sharing.
+
+Use `--world field` for Drifting Static. The default camera shows the
+moving rectangle. `--view X,Y,W,H` selects an explicit integer
+rectangle in either world. The output stays at 860 × 360 pixels and no
+world-sized image is created. `inspection.json` records the coordinates,
+phase, local GL renderer and RGBA digest. The cropped `painting.png`
+also works as a standalone still.
+
+To make a portable handout bundle for every cue in a saved drawing, pass
+`--all-cues`. The output is a new directory containing one subdirectory per
+stable cue ID and a `manifest.json` listing each cue's title, object IDs and
+typed readings. The same recording and painting options apply to every cue.
+
+```sh
+node native-host/handout.mjs --drawing Sorting-office.drawing.json \
+  --run Retries.queue.json --all-cues --world mail --tick 137 \
+  --out native-host/out/all-cues
+```
+
+The bundle is deliberately a directory rather than a single PDF: a presenter
+can replace one cue, inspect its JSON, or reopen its editable source without
+invalidating the others. Existing output directories are rejected.
+
+Each bundle cue also has a `painting` entry when a world was requested. It
+records the world identifier, safe-integer tick, world dimensions, camera
+rectangle, RGBA digest and native GL driver. That makes a large-world handoff
+inspectable from `manifest.json` without opening every PDF, and lets a second
+host verify that it sought the same terapixel viewport rather than merely
+reusing a screenshot.
+
+## Check both hosts
+
+Use `npm ci` at the repository root. Start the check with Poppler
+(`pdftotext`), a C99 compiler and Chromium available.
+
+```sh
+CHROME="$(command -v chromium)" LIBGL_ALWAYS_SOFTWARE=1 node native-host/check.mjs
+```
+
+The check launches the existing standalone browser desk offline. It
+changes Arabic text, moves its box and reverses the retry connector,
+then downloads the actual editable file. The native host resolves the
+four paths and their moving marks. The check compares their anchors with
+the SVG desk to 0.0001 drawing units. A fresh offline desk opens the
+native output and reproduces the edited state. Finnish, Arabic and
+Japanese remain present with explicit line breaks, and combining marks
+and angle brackets survive as text. Ink on the retry cue stays outside
+the normal cue. The C99 reader, desk and handout agree on 49 waiting
+around 10.1 seconds and distinguish the drained zero from unavailable.
+The same check exports all three demo cues as a bundle and verifies every
+manifest entry against its per-cue inspection report.
+
+The browser/native check also corrupts an optional painting resource after the
+talk is open. The talk reports that painting as unavailable while the queue
+recording remains readable and navigable; removing the fault and selecting the
+same painting again recovers it without reloading the document.
+
+The two spatial hosts run the same checked-in procedural shader. The
+test checks seven separate views across the 1.98 gigapixel Night Mail
+and the 4.95 terapixel Drifting Static, including the edge of motion,
+a wide overview and a camera close to the far corner. At tick
+5,760,000,000,137 the native output matches tick 137 within the same
+renderer. Phase 4,991 produces changed pixels. Across 293,576 RGBA
+channel values, Mesa llvmpipe and Chromium ANGLE SwiftShader differed
+in 3,423. The maximum difference was one of 255. The original viewer's
+unbounded animation and the portable SDK are outside this comparison.
+
+Pango uses local font selection and line layout. Cairo and Chromium
+can wrap or clip the same authored rectangle differently.
+`inspection.json` makes native line breaks, glyph coverage and logical
+clipping visible. The PDF diagram preserves the authored bounds. The
+transcript provides the full text if a label exceeds them.
+
+For a cold network-isolated CLI check on Linux where user namespaces are
+available, prefix the demo command with `unshare -Urn`. The demo was
+rendered that way with no browser process. To inspect the PDF pages use
+`pdftoppm -r 85 -png path/to/Handout.pdf /tmp/phasepaint-proof`.

@@ -233,6 +233,15 @@ clips. On very narrow shapes this line can extend outside the shape, so
 leave space around small labels. Use an ordinary label for a static
 annotation. Reserve a readout for a value the host can supply.
 
+Every authored box, oval or text object is also exposed as `role="img"` with
+its stable `data-id` and authored label, including objects without a binding.
+Links replace that label with their endpoint route (for example, `Inbox →
+Worker`); bound objects add the signal and current value or **Unavailable**.
+Ink remains `aria-hidden` because its geometry is a visual annotation rather
+than a second spoken description. The offline check exports a 375-pixel reader
+and verifies these labels, the missing-signal state and the decorative ink
+boundary after a cold start.
+
 ### Publish
 
 To publish from an ordinary static build, run these commands from this folder.

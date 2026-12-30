@@ -41,6 +41,14 @@ def trial(browser, size):
     disconnected = True
     page.get_by_text('Mark changes').click()
     assert page.locator('#diff').is_visible()
+    highlights = page.locator('#diff').evaluate("""canvas => {
+      const {width,height}=canvas
+      const pixels=canvas.getContext('2d').getImageData(0,0,width,height).data
+      let n=0
+      for (const word of new Uint32Array(pixels.buffer)) if (word===0xff89cbff) n++
+      return n
+    }""")
+    assert highlights == 81_910, highlights
     assert page.locator('#split').is_disabled()
     page.locator('#second').click()
     assert page.locator('#split').input_value() == '0'

@@ -223,3 +223,161 @@ runs drain at the same instant with identical final counts. One extra
 retry makes 432 of 900 letters finish later. At 60/s, tick 18,780
 exercises multiple completions at the same instant. Test tie ordering
 before exposing a step-by-event control.
+
+## 30 December 2026 · Events are not samples
+
+The [portable event comparison](event/README.md) keeps the scheduler recipe,
+exact ordered events and MTS1 sampled counters in one bounded JSON package.
+It seeks by event ordinal or integer tick, so a seek can stop part-way through
+a tick and expose the first decision affected by an edit.
+
+| Case | First event difference | First sampled difference | Event payload / gzip | Sample payload / gzip |
+| --- | --- | --- | ---: | ---: |
+| #10 | No. 38 at tick 540 | 200 ms, 50 ms later | 25,640 / 13,433 B | 2,335 / 1,314 B |
+| #357 | No. 1,591 at tick 19,820 | 5,600 ms, 94.444 ms later | 24,848 / 12,837 B | 2,262 / 1,268 B |
+
+The exact JavaScript projection was recomputed from the pinned queue model and
+matched all four histories. The existing independent C99 MTS1 reader matched
+684 sampled rows and 5,472 typed values. A separate policy oracle also matched
+all four exact histories using an ordered agenda and worker queue without
+importing the production scheduler or ledger; its scope is the frozen single
+A-lane study, not a production-broker proof. The offline Chromium harness
+opened one local document, stepped the comparisons, saved and reopened them,
+and left the old comparison visible after a malformed upload. The standalone
+HTML is 177,923 B, or 80,484 B at gzip level 9. The portable format and
+validity rules are in [FORMAT.md](event/FORMAT.md).
+
+## 30 December 2026 · Idle work is a scheduling problem
+
+The harbour optimisation keeps the old full-frame implementation as the
+reference and adds explicit opt-ins. `drawPair` paints the shared local
+materials once before applying two branch histories. Merged colour tables,
+row patches and dirty rectangles preserve the pinned RGBA hashes across all
+2,640 reference images. Dirty writes cover 576,512 of 1,238,400 pixels in
+12 conservative rectangles for Kipinäkoski. Snow disables that option because
+its particles can move outside stationary effect masks.
+
+The controlled viewer clock is the strongest result. One visible branch made
+24 visual callbacks and 24 canvas writes in one logical second, while a split
+view made 24 callbacks and 48 writes. The old control made 60 callbacks and
+48 writes in both states. Scrolling the stage away produced zero callbacks,
+writes or pending tasks while the clock advanced 28,812,345 ms. These are
+operation counts, not battery or energy measurements. The candidate colour,
+patch and pair strategies remain opt-in because their timing advantage varied
+by scene and they are not a substitute for a real device study. Details and
+reproduction commands are in [PERFORMANCE.md](harbour/PERFORMANCE.md).
+
+## 30 December 2026 · A second host is a handout, not parity theatre
+
+[`native-host/`](native-host/README.md) now exports a saved drawing to a
+selectable Cairo/Pango PDF, UTF-8 reading-order transcript, inspection JSON,
+editable drawing source and an optional directly sought GLES3 painting view.
+The browser → native handout → browser journey resolved four connector paths
+and moving marks within 0.0001 drawing units after edits. Finnish, Arabic and
+Japanese labels shaped with zero missing glyphs. A truncated recording kept
+the diagram printable and rendered the bound value as **Unavailable**.
+
+Seven native GLES and browser WebGL views covered the checked-in shader in
+the 1.98 gigapixel Night Mail and 4.95 terapixel Drifting Static worlds.
+Across 293,576 RGBA channel values, 3,423 differed by exactly one level
+between Mesa llvmpipe and Chromium ANGLE SwiftShader. A seek to tick
+5,760,000,000,137 matched tick 137 within the native renderer. Typography
+still depends on local fonts and can wrap differently across hosts, so this
+does not claim SDK pixel parity.
+
+## Handover for the 20:50 review
+
+The research branch now has independently usable event, harbour, authoring and
+native-host paths: event-level branch inspection, measured harbour scheduling,
+an accessible recorded-data drawing desk, and a native handout/GLES host.
+Run the clean-checkout recipe with Node 24, `npm ci`, `TEST_CHROME=/tmp/chromium`
+and `node --test */*.test.mjs`. Optional harbour pack tests require the pinned
+Listening Room checkout described in [harbour/README.md](harbour/README.md);
+the generated packs are intentionally ignored. The published article and
+both main branches remain untouched. Remaining work is real-device energy
+measurement, broader font-fallback tests, richer authoring trials, and
+validation of policy semantics outside the frozen single-lane oracle.
+
+## 30 December 2026 · The wire has an independent reader
+
+The event study now includes [`mev1.c`](event/mev1.c), a bounded C99 reader
+for the MEV1 byte format. It validates the header, exact record count,
+monotone ticks, message IDs, event kind/reason, worker and attempt fields,
+then exposes a small JSON summary. The test compiles it with `cc`, feeds all
+four exact histories and rejects bad magic and truncation. Seven event tests
+pass. This is independent wire validation, not an independent reimplementation
+of the queue policy; `ledger.mjs` remains the semantic reader.
+
+## 30 December 2026 · A handout can contain the whole talk
+
+The native host now supports `--all-cues`. It exports each authored cue into
+its own directory with a PDF, editable drawing, reading-order transcript and
+inspection report, plus a bundle manifest keyed by stable cue and object IDs.
+The existing offline browser → native PDF → browser check now verifies every
+demo cue as well as the single-cue path. This makes the native host useful as
+a portable handout path without pretending it is the browser SDK.
+
+The public harbour viewer now opts into conservative dirty rectangles for the
+waterfall. A browser harness measured 5,273,984 submitted pixels per canvas
+over the controlled playback window, compared with 6,192,000 for five full
+frames, while retaining the exact 78,241-pixel history difference at the
+Kipinäkoski witness. The harness waits for the named painting to finish
+loading and therefore does not turn network or decode latency into a timing
+assertion. This remains a submitted-area measurement, not an energy claim.
+
+## 30 December 2026 · A measured WebGL room host
+
+`harbour/webgl.mjs` is a deliberately small second presentation host. It keeps
+the Harbour room as the source of truth, uploads the first RGBA frame to a
+WebGL2 texture, and then uses `UNPACK_ROW_LENGTH`/skip offsets to upload only
+the room's conservative dirty rectangles. A Chromium harness read the texture
+back after three seeks (tended 450,000 ms; unattended 690,000 ms; tended
+810,000 ms). The first frame submitted 1,238,400 pixels in one upload; both
+dirty frames submitted 576,512 pixels in 12 uploads, and all three SHA-256
+readbacks matched the room's exact RGBA output. This demonstrates a measured
+browser GPU upload path, not SDK parity or an energy result; the canvas still
+depends on WebGL2 and the room's existing CPU render.
+
+## 30 December 2026 · The authoring surface is inspectable offline
+
+Authored boxes, ovals and text now expose stable object IDs and `role="img"`
+labels in the browser and standalone reader. Signal-bound objects include the
+typed value or **Unavailable**, while ink remains decorative (`aria-hidden`) to
+avoid duplicate narration. The cold offline harness verified complex markup,
+keyboard creation, ink undo/redo, a missing-signal state, source re-edit and
+isolated reading with 10/10 studio tests passing. This is an accessibility and
+failure-surface improvement; it is not a claim that arbitrary user SVG or
+markup is safe to execute.
+
+## 30 December 2026 · A handoff can survive a bad painting
+
+The browser talk now has a cold recovery check for optional painting material.
+After the talk is open, the harness replaces `reed-light.qfp.gz` with a corrupt
+body. The recording remains readable at 57 waiting, navigation still reaches
+the next cue at zero, and the same painting recovers after the fault is removed
+without reloading the document. This keeps the data/presentation boundary
+explicit: a bad image is reported locally and does not erase the talk state.
+
+The native handout bundle now records each cue's painting handoff in
+`manifest.json`: world ID, requested tick, full world dimensions, camera,
+RGBA digest and native driver. A cold `publishAll` export sought the
+4.95-terapixel Drifting Static world at tick 5,760,000,000,137 and verified the
+same digest and metadata in every cue's inspection report. Invalid recording
+data appeared as **Unavailable** in both the PDF and reading-order transcript;
+re-exporting with the repaired recording restored the typed value. This is a
+portable handoff and recovery contract, not browser/native pixel parity.
+
+## 30 December 2026 · Final publication recipe
+
+The final integration was repeated from a fresh shallow clone of the research
+branch with Node 24 and `npm ci`. The complete test glob reported 63 passes and
+7 intentional skips for absent optional Harbour packs. The static publisher,
+offline bundle/check, browser recovery harness and native handout check then
+passed in sequence. The disconnected reader made zero sidecar requests and
+the publication check verified the three small painting frames, eight cues,
+keyboard presentation, independent clocks and 320–1280 px layouts.
+
+The 20:50 handover is therefore reproducible from the branch tip, the
+standalone talk and lab archive are saved as separate Library deliverables,
+and the only material claims still open are real-device energy, broader font
+fallback and artist studies, plus policy semantics beyond the frozen oracle.

@@ -63,12 +63,12 @@ def fixtures(page):
     return requests
 
 
-def check_page(page, name, rows):
+def check_page(page, name, rows, colors='sequential', damage=False, patch_rows=False, pair=False):
     requests = fixtures(page)
-    opened = page.evaluate("""async name => {
+    opened = page.evaluate("""async ({name,colors,damage,patchRows}) => {
       const {openHarbour}=await import('./harbour.mjs')
       const start=performance.now()
-      const reader=await openHarbour(name)
+      const reader=await openHarbour(name,{colors,damage,patchRows})
       const ms=performance.now()-start
       const canvas=document.querySelector('canvas')
       canvas.width=reader.width
@@ -78,26 +78,39 @@ def check_page(page, name, rows):
       window.rig={reader,context,image}
       return {ms,branches:reader.branches,duration:reader.durationMs,
               width:reader.width,height:reader.height}
-    }""", name)
+    }""", dict(name=name, colors=colors, damage=damage, patchRows=patch_rows))
     expected = [rows[0][1], rows[1][1]]
     assert (opened['branches'], opened['duration'], opened['width'], opened['height']) == (
         expected, 960_000, 1720, 720)
     assert requests == ['', 'harbour.mjs', f'packs/{name}.harbour.gz'], requests
     page.context.set_offline(True)
-    result = page.evaluate("""async rows => {
+    result = page.evaluate("""async ({rows,pair}) => {
       const {reader,context,image}=window.rig
-      const {draw,width,height}=reader
+      const {draw,width,height,dirtyRects}=reader
+      let initial=true
+      function put(){
+        if (initial || !dirtyRects) context.putImageData(image,0,0)
+        else for (const {x,y,width,height} of dirtyRects)
+          context.putImageData(image,0,0,x,y,width,height)
+        initial=false
+      }
       const hash=async b=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',b)),
                                      n=>n.toString(16).padStart(2,'0')).join('')
       const failures=[], samples=[]
+      const outputs=pair ? [new Uint8ClampedArray(image.data.length),new Uint8ClampedArray(image.data.length)] : []
+      let prepared
       // Each draw must restore all pixels, even if a caller modified the result.
       draw(0).fill(0)
       for (const [ms,branch,sha] of rows) {
         const start=performance.now()
-        const pixels=draw(ms,branch)
+        if (pair && prepared!==ms) {
+          reader.drawPair(ms,...outputs)
+          prepared=ms
+        }
+        const pixels=pair ? outputs[reader.branches.indexOf(branch)] : draw(ms,branch)
         samples.push(performance.now()-start)
         if (pixels!==image.data) image.data.set(pixels)
-        context.putImageData(image,0,0)
+        put()
         const out=context.getImageData(0,0,width,height).data
         if (await hash(out)!==sha) failures.push([ms,branch])
       }
@@ -107,11 +120,11 @@ def check_page(page, name, rows):
         const t=performance.now()
         const pixels=draw(ms)
         if(pixels!==image.data)image.data.set(pixels)
-        context.putImageData(image,0,0)
+        put()
         times.push(performance.now()-t)
       }
       return {failures,samples,times}
-    }""", rows)
+    }""", dict(rows=rows, pair=pair))
     assert requests == ['', 'harbour.mjs', f'packs/{name}.harbour.gz'], requests
     page.close()
     return dict(scene=name, checked=len(rows), failures=result['failures'],
@@ -126,6 +139,10 @@ def main():
     parser.add_argument('--only', choices=build.ART)
     parser.add_argument('--full', action='store_true', help='Exercise all 576 local ticks and random seeks')
     parser.add_argument('--output', type=Path, help='Optional report JSON')
+    parser.add_argument('--colors', choices=('sequential', 'merged'), default='sequential')
+    parser.add_argument('--damage', action='store_true', help='Use conservative dirty rectangles when available')
+    parser.add_argument('--patch-rows', action='store_true', help='Evaluate propagating patches by row')
+    parser.add_argument('--pair', action='store_true', help='Sample both histories from one pass over their shared layers')
     args = parser.parse_args()
     from playwright.sync_api import sync_playwright
     results = []
@@ -139,12 +156,13 @@ def main():
                 target = Path(tmp) / 'oracle.json'
                 build.run(args.source, name, 'check', target, *times)
                 rows = json.loads(target.read_text())
-                result = check_page(browser.new_page(), name, rows)
+                result = check_page(browser.new_page(), name, rows, args.colors, args.damage, args.patch_rows, args.pair)
                 print(json.dumps(result), flush=True)
                 results.append(result)
             browser.close()
     if args.output:
-        args.output.write_text(json.dumps(dict(chromium=version, scenes=results), indent=2)+'\n')
+        args.output.write_text(json.dumps(dict(chromium=version, colors=args.colors, damage=args.damage,
+                                              patchRows=args.patch_rows, pair=args.pair, scenes=results), indent=2)+'\n')
     if any(row['failures'] for row in results):
         raise SystemExit('Mismatch between the browser and the reference')
 

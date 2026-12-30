@@ -77,6 +77,14 @@ included example files or save your own from the talk.
    The three small painting choices travel with the file. If you selected
    a larger scene, the offline file opens on Last Ferry.
 
+If an optional painting fails after the talk has opened, the recording and
+navigation remain usable. The browser harness in `host/edit-check.mjs`
+corrupts one painting, observes the local failure notice, advances the queue,
+and then recovers the same painting without reloading. The native handout
+bundle makes the equivalent portable: `manifest.json` records each cue's
+large-world seek, camera and RGBA digest, while an invalid recording is kept
+as **Unavailable** and can be repaired by exporting to a new directory.
+
 The desk's local recording is a preview. Neither a saved drawing nor an
 exported reader carries that recording. The talk supplies its own data.
 Inspect all layers before sharing. Text on a different cue is still part
@@ -206,3 +214,11 @@ any of its inputs. To roll back a publication, restore the previous complete
 static directory. Keep different revisions in separate directories to avoid
 mixing new view descriptions with earlier recordings. No database or schema
 migration is involved.
+
+For the final cross-host check, run the browser recovery and native handoff
+checks as well:
+
+```sh
+TEST_CHROME="$CHROME" node host/edit-check.mjs
+CHROME="$CHROME" LIBGL_ALWAYS_SOFTWARE=1 node native-host/check.mjs
+```
