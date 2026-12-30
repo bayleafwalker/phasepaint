@@ -17,6 +17,25 @@ cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -lm -lz -o /tmp/rea
 
 The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
 
+## Continuous playback from a browser request
+
+The installed [reader](USING.md#resume-playback) can feed raw RGBA to a
+video pipe or texture consumer. One PR01 sets the initial sample, camera
+and holds. A positive sample stride selects successive frames. The host
+controls pacing. The reader consults `pp_next_change` after drawing so an
+event edge can wake a held view even when its pixels stay unchanged.
+A stride crossing several edges evaluates the requested sample directly.
+The event stream describes membership at displayed samples only.
+
+`check-package.sh` compares ten sequences with unconditional Wasm renders
+across QFP1, QFP2, LFB1, LFD1 and PN01. Each sequence starts at sample
+287 and contains twelve frames at stride one or 97. The second uses a
+partial hold where available. The first crosses North Mole’s light at
+288. An intentionally frozen reader diverged on the second frame at
+byte 35,485. The isolated Linux test mounts only the reader, edition and
+request. The ARM64 check runs the extracted reader under QEMU. Neither
+test measures presentation latency or physical device power.
+
 ## Install the native SDK
 
 Build the full headless SDK from the repository root with GNU tar and

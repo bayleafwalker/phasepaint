@@ -47,6 +47,7 @@ for kind in so a; do
         "$arm/lib/libphasepaint.$kind" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
         "$z/libz.so.1" "$c/crtn.o"
 done
+bash "$src/check-play.sh" qemu-aarch64 "$arm/bin/phasepaint-render"
 count=0
 for record in *.pr; do
     base=${record%.pr}

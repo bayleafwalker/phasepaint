@@ -48,3 +48,24 @@ pp_render. Keep phase storage alive while using restored requests.
 Destroy all renderers before closing their shared scene. The host chooses
 the clock, file access and presentation. See the four public headers for
 bounds, work limits, event names and wake queries.
+
+## Resume playback
+
+```sh
+bin/phasepaint-render harbour.pp --play window.pr 120 2 > clip.rgba 2> active.tsv
+```
+
+This writes 120 consecutive raw frames starting at the saved sample,
+advancing two samples per frame. Use the saved output dimensions. For a
+60 Hz scene this example gives four seconds at 30 fps. The consumer
+paces presentation. Each line on standard error gives the decimal
+sample, a tab and one active event name. A held event repeats on every
+frame where it is active.
+
+Count and step must be positive decimal integers. The entire interval
+must fit in unsigned 64-bit sample space. The reader validates the
+interval and edition before emitting any frames. It keeps the saved
+camera and phase holds, reuses one renderer and repeats the previous
+buffer until the next possible visual or event change. The output
+still includes every requested frame. Budget four bytes per output
+pixel per frame when writing to disk.

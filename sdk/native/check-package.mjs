@@ -38,6 +38,20 @@ for(const [id,input] of [
     const delay=includeEvents=>(view.nextChange(q,includeEvents)??sample)-sample
     write(name+'.schedule',delay(true)+' '+delay(false)+'\n'+events)
   }
+  // Unconditional Wasm draws catch a native player sleeping past an edge.
+  for(const step of [1n,97n]){
+    const q={...camera,sample:287n,outputWidth:137,outputHeight:55,
+      phases:step===97n&&b?{[b]:[1,2]}:{}}
+    const prefix=id+'-'+step
+    write(prefix+'.resume',edition.save(q))
+    const frames=[],events=[]
+    for(let i=0;i<12;i++,q.sample+=step){
+      frames.push(Buffer.from(view.draw(q)))
+      for(const name of view.events(q))events.push(q.sample+'\t'+name+'\n')
+    }
+    write(prefix+'.frames',Buffer.concat(frames))
+    write(prefix+'.active',events.join(''))
+  }
   view.close()
   edition.close()
 }

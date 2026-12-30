@@ -91,6 +91,7 @@ for record in *.pr; do
 done
 echo 'C++ host matched 10 padded views, events and both wake deadlines'
 verify "$reader"
+bash "$repo/sdk/native/check-play.sh" "$reader"
 verify ./shared
 mv "$lib" "$work/withheld"
 if ./shared lfb.pp 288 > bad 2> error; then exit 1; fi

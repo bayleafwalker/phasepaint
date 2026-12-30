@@ -45,3 +45,11 @@ if "${jail[@]}" --ro-bind "$PWD/host" /reader "${files[@]}" /reader /scene --req
 fi
 grep -q 'No such file or directory' error
 echo '20 isolated replays matched. The dynamically linked control failed without its loader.'
+for record in *.resume; do
+    base=${record%.resume}
+    "${jail[@]}" --ro-bind "$reader" /reader --ro-bind "$PWD/${base%-*}.pp" /scene \
+        --ro-bind "$PWD/$record" /request /reader /scene --play /request 12 "${base##*-}" > actual 2> events
+    cmp "$base.frames" actual
+    cmp "$base.active" events
+done
+echo '120 continuous frames matched without network or host libraries.'

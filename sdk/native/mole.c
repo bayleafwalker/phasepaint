@@ -6,11 +6,24 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
+#include <inttypes.h>
+
+#ifndef PP_DECODED_ONLY
+static int positive(const char *arg, uint64_t *value) {
+    char *end;
+    errno = 0;
+    *value = strtoull(arg, &end, 10);
+    return !errno && *arg >= '0' && *arg <= '9' && !*end && *value;
+}
+#endif
 
 int main(int argc, char **argv) {
-    int replay = 0;
+    int replay = 0, play = 0;
+    uint64_t count = 1, step = 1;
 #ifndef PP_DECODED_ONLY
-    replay = argc == 4 && !strcmp(argv[2], "--request");
+    play = argc == 6 && !strcmp(argv[2], "--play");
+    if (play && (!positive(argv[4], &count) || !positive(argv[5], &step))) return 2;
+    replay = play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;
     if (pp_abi_version() != PP_ABI_VERSION) return 1;
@@ -58,6 +71,11 @@ int main(int argc, char **argv) {
             pp_close(s);
             return 2;
         }
+        if (count - 1 > (UINT64_MAX - req.sample) / step) {
+            fputs("Playback would exceed the last sample.\n", stderr);
+            pp_close(s);
+            return 2;
+        }
         w = req.output_width;
         h = req.output_height;
     }
@@ -88,13 +106,29 @@ int main(int argc, char **argv) {
         return 1;
     }
     pp_target dst = {malloc(4*w*h),4*w*h,4*w};
-    uint64_t events;
-    if (pp_render(r,&req,&dst,&events)) return 1;
-    for (uint32_t i=0; i<info.events; ++i) {
-        char name[49];
-        if ((events>>i & 1) && !pp_event_name(s,i,name)) fprintf(stderr,"%s\n",name);
+    uint64_t events = 0, remaining = 0;
+    int ok = dst.rgba != NULL;
+    for (uint64_t frame = 0; ok && frame < count; ++frame) {
+        // A zero deadline holds through the last representable sample.
+        if (!frame || (remaining && remaining <= step)) {
+            if (pp_render(r, &req, &dst, &events) ||
+                (frame + 1 < count && pp_next_change(s, &req, &remaining))) {
+                ok = 0;
+                break;
+            }
+        } else if (remaining) {
+            remaining -= step;
+        }
+        for (uint32_t i = 0; i < info.events; ++i) {
+            char name[49];
+            if ((events >> i & 1) && !pp_event_name(s, i, name)) {
+                if (play) fprintf(stderr, "%" PRIu64 "\t", req.sample);
+                fprintf(stderr, "%s\n", name);
+            }
+        }
+        ok = fwrite(dst.rgba, 1, dst.capacity, stdout) == dst.capacity && !fflush(stdout);
+        if (frame + 1 < count) req.sample += step;
     }
-    int ok = fwrite(dst.rgba,1,dst.capacity,stdout)==dst.capacity && !fflush(stdout);
     free(dst.rgba);
     pp_destroy_renderer(r);
     pp_close(s);
