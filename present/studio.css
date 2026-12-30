@@ -1,0 +1,35 @@
+.editing main{width:95%;max-width:1800px;display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:24px;align-items:start}
+.editing #surface{width:100%;margin:0 auto}
+.editing #chapters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.editing .pp:not(.theatre) :is([data-inspect],.hint,.explore:is(button)){display:none}
+.editing .pp:not(.theatre) .art{touch-action:none}
+.editing .pp:not(.theatre) [data-edit]{cursor:move}
+.editing .pp:not(.theatre) [data-edit]:hover,.editing .pp:not(.theatre) [data-selected]{outline:2px solid #68efcf;outline-offset:4px}
+#editor{padding:18px;border:1px solid var(--line);background:var(--panel);border-radius:14px;max-height:calc(100dvh - 120px);overflow:auto;scrollbar-width:thin;font-size:14px}
+#editor header,#editor .pair,#editor .tabs,#editor .swatches div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#editor header{margin-bottom:10px;font-size:16px}
+#editor header button{min-height:32px;padding:4px 8px}
+#editor .tabs{gap:2px;border-bottom:1px solid var(--line);margin-bottom:12px}
+#editor .tabs button{border-radius:0;color:var(--muted);padding:4px 6px;font-size:13px;border-bottom:2px solid transparent}
+#editor .tabs [aria-pressed=true]{color:var(--mint);border-bottom-color:currentColor}
+#editor .fields{display:grid;grid-template-columns:100%;gap:13px}
+#editor .fields button{min-height:34px;background:#223750;color:#e8fafa;padding:5px 10px;font-size:13px}
+#editor .fields button:hover{background:#315272}
+#editor label{display:grid;gap:5px;font-size:13px;color:#c3d6e8}
+#editor label.switch{display:flex;gap:10px;align-items:center}
+#editor input[type=checkbox]{accent-color:var(--mint);width:18px;height:18px}
+#editor label:not(.switch) input,#editor textarea,#editor select{background:#0b1726;padding:8px 10px;border:1px solid #354965;border-radius:6px;color:var(--paper);width:100%;font-size:14px;min-width:0}
+#editor textarea{min-height:86px;resize:vertical;font-weight:400}
+#editor textarea.source{height:45dvh;white-space:pre;font:12px/1.5 monospace}
+#editor .pair label{flex:1;min-width:0}
+#editor p{font-size:13px;font-weight:450;color:var(--muted);overflow-wrap:anywhere}
+#editor .warning{position:sticky;bottom:0;background:#68efcf;color:#082138;border-radius:7px;padding:10px;margin-top:8px}
+#editor .swatches div{justify-content:flex-end;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding:6px}
+#editor .swatches span{margin-right:auto;overflow-wrap:anywhere}
+#editor .swatches input{background:none;border:none;width:30px;height:30px;padding:0;cursor:pointer}
+@media(min-width:981px){.editing #surface{position:sticky;top:16px}}
+@media(max-width:980px){
+  .editing main{display:block;width:93%}
+  #editor{max-height:none;margin-top:18px}
+  .editing #chapters{display:none}
+}

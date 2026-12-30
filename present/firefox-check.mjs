@@ -1,0 +1,146 @@
+// Node 24, stock Firefox with WebDriver BiDi. Serve the repository over loopback.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { standalone } from './export.mjs';
+
+const base = new URL(process.argv[2] || 'http://127.0.0.1:8792/present/');
+assert.ok(base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname));
+if (!base.pathname.endsWith('/')) base.pathname += '/';
+const lock = JSON.parse(readFileSync(new URL('./examples/lock.json', import.meta.url)));
+const post = JSON.parse(readFileSync(new URL('./examples/post.json', import.meta.url)));
+
+async function exercise(small) {
+  const $ = sel => document.querySelector(sel);
+  const wait = async f => {
+    const until = performance.now() + 5000;
+    while (!f()) {
+      if (performance.now() > until) throw Error('Timed out: ' + f + ' / ' + document.body.innerText.slice(0, 170));
+      await new Promise(resolve => setTimeout(resolve, 30));
+    }
+  };
+  const time = () => +$('input[type=range]').value;
+  const seek = ms => {
+    const input = $('input[type=range]');
+    input.value = ms;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  await wait(() => $('input[type=range]') && $('main svg [data-id]'));
+  if (small) {
+    const counts = () => [time(), ...['skip', 'retry'].map(id =>
+      +$('[data-id=' + id + '-total] text:nth-child(2)').textContent)];
+    const initial = counts();
+    seek(14000);
+    const end = counts();
+    $('.track button').click();
+    await wait(() => time() > 0 && time() < 14000);
+    $('.track button').click();
+    seek(10000);
+    return [initial, end, counts(), $('figcaption b').textContent];
+  }
+  const bob = () => $('[data-id=sisu]').getAttribute('transform');
+  const start = [time(), $('h1').textContent, bob()];
+  $('.next').click();
+  const next = time();
+  seek(5500);
+  const held = bob();
+  $('.air').click();
+  await wait(() => bob() !== held);
+  $('.air').click();
+  const paused = time(), still = bob();
+  $('.start').click();
+  await wait(() => time() > paused);
+  $('.start').click();
+  const airHeld = still === bob();
+  $('.tags').click();
+  return [start, next, paused, held === start[2], airHeld, $('[data-note]').getAttribute('display')];
+}
+
+const tmp = mkdtempSync(join(tmpdir(), 'phasepaint-firefox-'));
+const profile = join(tmp, 'profile');
+let firefox, socket;
+try {
+  mkdirSync(profile);
+  writeFileSync(join(profile, 'user.js'), [
+    'user_pref("network.proxy.type", 1);',
+    'user_pref("network.proxy.http", "127.0.0.1");',
+    'user_pref("network.proxy.http_port", 1);',
+    'user_pref("network.proxy.ssl", "127.0.0.1");',
+    'user_pref("network.proxy.ssl_port", 1);',
+    'user_pref("network.proxy.no_proxies_on", "localhost,127.0.0.1,::1");',
+  ].join('\n'));
+  firefox = spawn(process.env.FIREFOX || 'firefox', ['-headless', '-no-remote', '-profile', profile,
+    '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const endpoint = await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(Error('Firefox BiDi unavailable')), 15000);
+    firefox.once('error', e => { clearTimeout(timer); reject(e); });
+    firefox.stderr.on('data', chunk => {
+      const match = String(chunk).match(/WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)/);
+      if (match) { clearTimeout(timer); resolve(match[1]); }
+    });
+  });
+  socket = new WebSocket(endpoint + '/session');
+  await once(socket, 'open');
+  let id = 0;
+  const requests = [];
+  socket.onmessage = event => {
+    const msg = JSON.parse(event.data);
+    if (msg.method === 'network.beforeRequestSent') requests.push(msg.params.request.url);
+  };
+  async function send(method, params = {}) {
+    socket.send(JSON.stringify({ id: ++id, method, params }));
+    const signal = AbortSignal.timeout(15000);
+    while (true) {
+      const [event] = await once(socket, 'message', { signal });
+      const reply = JSON.parse(event.data);
+      if (reply.id !== id) continue;
+      assert.equal(reply.type, 'success', reply.message);
+      return reply.result;
+    }
+  }
+  const { capabilities } = await send('session.new', { capabilities: {} });
+  const { contexts: [{ context }] } = await send('browsingContext.getTree');
+  await send('session.subscribe', { events: ['network.beforeRequestSent'], contexts: [context] });
+  for (const local of [false, true]) for (const small of [false, true]) {
+    const at = small ? 10000 : 8500, air = 1350;
+    const url = new URL(small ? 'figure.html?show=post' : './?show=lock', base);
+    url.searchParams.set('at', at);
+    url.searchParams.set('air', air);
+    const file = join(tmp, small ? 'figure.html' : 'talk.html');
+    if (local) writeFileSync(file, await standalone(small ? post : lock,
+      { small, options: { at, air, play: false, breeze: false } }));
+    const target = local ? pathToFileURL(file).href : url.href;
+    requests.length = 0;
+    await send('browsingContext.navigate', { context, url: target, wait: 'complete' });
+    const answer = await send('script.evaluate', { target: { context }, awaitPromise: true,
+      expression: '(' + exercise + ')(' + small + ').then(JSON.stringify)' });
+    assert.equal(answer.type, 'success', answer.exceptionDetails?.text);
+    assert.deepEqual(JSON.parse(answer.result.value), small
+      ? [[10000, 692, 655], [14000, 797, 810], [10000, 692, 655], post.cues[4].title]
+      : [[8500, lock.cues[2].title, 'translate(0 -2)'], 16100, 5500, true, true, 'none']);
+    if (local) {
+      assert.deepEqual(requests.filter(u => u !== target), []);
+      const result = await send('script.evaluate', { target: { context }, awaitPromise: false,
+        expression: "performance.getEntriesByType('resource').length" });
+      assert.equal(result.result.value, 0);
+    } else {
+      const fixture = new URL(small ? 'examples/post.json' : 'examples/lock.json', base);
+      assert.ok(requests.includes(fixture.href), 'Missing network observation for ' + fixture.href);
+      assert.ok(requests.every(u => u.startsWith(base.origin + '/') || u.startsWith('data:')));
+    }
+    console.log('Firefox', capabilities.browserVersion, local ? 'file' : 'HTTP', small ? 'figure' : 'talk', 'passed');
+  }
+  await send('session.end');
+} finally {
+  socket?.close();
+  if (firefox?.pid && firefox.exitCode === null) {
+    const done = once(firefox, 'exit');
+    firefox.kill();
+    await done;
+  }
+  rmSync(tmp, { recursive: true, force: true });
+}
