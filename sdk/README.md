@@ -601,6 +601,42 @@ browser WebGL backend retains its existing device and canvas requirements.
 Rebuild pack.wasm from source with `bash web/build.sh`, then run the
 SDK build. The layered life.wasm module remains separate.
 
+## Sharing layered views
+
+Open one LFB1 or LFD1 scene and call `createRenderer()` for each camera.
+Within one JavaScript realm, ordinary views share the validated Blood
+program, index and source-sized scratch. Each draw completes synchronously.
+The host copies the selected pixel centres directly from Wasm into the
+destination. Each view retains its own canvas or borrowed result and wake
+cache. Closing the scene prevents new views. Existing views remain usable
+until individually closed.
+
+`scene.info.memory.shared` describes this policy for layered scenes.
+`linearBytes` measures one Wasm instance and `programBytes` measures the
+expanded program. A supplied editable ground or retained patch mode gives
+each renderer its own instance. Different workers and separately opened
+scenes also have separate memory. A small output still requires painting
+the full source plane in Blood.
+
+Run `node --expose-gc sdk/bench-layer-views.mjs` from the repository root.
+The fixture is the two-layer 640 × 360 detail program from the progressive
+benchmark. Each view writes a different sample into a caller-owned
+137 × 55 buffer. A local Node 24 run gave these retained byte counts.
+
+| Allocation | One view before | One view shared | 16 views before | 16 views shared |
+| --- | ---: | ---: | ---: | ---: |
+| Wasm linear memory | 6,553,600 | 6,553,600 | 104,857,600 | 6,553,600 |
+| JS ArrayBuffer growth | 5,425,886 | 74,374 | 19,702,046 | 526,474 |
+
+The benchmark records live Wasm memories through weak references and
+samples Node's ArrayBuffer counter after forced collection. It checks the
+combined pixel checksum, redraws in reverse order after scene closure,
+then checks that no Wasm memory remains reachable after closing the views.
+The source input is allocated before the baseline. These figures exclude
+ordinary JS objects and browser or compositor resources. They describe
+one scene with multiple views. A gallery of distinct paintings still
+pays for each program.
+
 ## Peak memory during opening
 
 Run `node sdk/bench-open.mjs` on Linux. Set PP_REPEATS to an odd count

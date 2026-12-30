@@ -36,6 +36,18 @@ function encode(ratios,clocks){
   return words
 }
 
+// Copy a checked source rectangle with integer pixel-centre sampling.
+export function transfer(src,stride,{x,y,width,height,w,h},dst){
+  if(!x&&!y&&width===w&&height===h&&stride===w){Uint8Array.prototype.set.call(dst,src.length===w*h*4?src:src.subarray(0,w*h*4));return}
+  for(let j=0;j<h;j++){
+    const row=(y+Math.floor((2*j+1)*height/(2*h)))*stride+x
+    for(let i=0;i<w;i++){
+      const a=4*(row+Math.floor((2*i+1)*width/(2*w))),b=4*(j*w+i)
+      for(let k=0;k<4;k++)dst[b+k]=src[a+k]
+    }
+  }
+}
+
 export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
@@ -81,8 +93,8 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const records=new Uint32Array(e.memory.buffer,staging,capacity)
   const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
   const frame=new Uint32Array(e.memory.buffer,pixels,area)
-  const rgba=new Uint8ClampedArray(area*4)
-  const output=new Uint32Array(rgba.buffer)
+  let rgba=patches?new Uint8ClampedArray(area*4):null
+  const output=patches?new Uint32Array(rgba.buffer):null
   let retained=false,previous=0n,pending=null,revision=0,edit=null
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
@@ -143,7 +155,35 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   }
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
-  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,
+  function paint(t){
+    retained=false
+    if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,sample(t),inputs,0):
+      e.program_draw(base,words,table,129,pixels,area,sample(t))))throw Error('Drawing failed')
+  }
+  function paintPhases(ratios,inks,hidden){
+    retained=false
+    // Resolve caller getters before touching the shared phase vector.
+    inks=checkedInks(inks)
+    phases.set(encode(ratios,clocks))
+    try{
+      if(inks)apply(inks)
+      if(hidden!==0n){
+        if(!ground||!e.program_filtered||typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks))
+          throw RangeError('Expected grounded filter and valid clock mask')
+        if(!e.program_filtered(base,words,table,129,pixels,area,under,area,0n,inputs,phases.length,hidden))
+          throw Error('Filtered draw failed')
+      }else if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,0n,inputs,phases.length):
+        e.program_draw_phases(base,words,table,129,pixels,area,inputs,phases.length)))throw Error('Invalid phase vector')
+    }finally{if(inks)apply(palette)}
+  }
+  function copyFrame(){
+    rgba??=new Uint8ClampedArray(area*4)
+    rgba.set(bytes)
+    return rgba
+  }
+  const memory=Object.freeze({linearBytes:e.memory.buffer.byteLength,programBytes:words*4,
+    shared:!ground&&!patches})
+  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
     // Owned by this view until its next draw. Callers must not edit either array.
     patch(t,ratios,hidden=0n){
@@ -273,8 +313,8 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       if(!e.program_spans)throw Error('Missing resident span support')
       if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
         throw RangeError('Expected grounded filter and valid clock mask')
-      if(ratios!==undefined)phases.set(encode(ratios,clocks))
       inks=checkedInks(inks)
+      if(ratios!==undefined)phases.set(encode(ratios,clocks))
       // The private trace scratch can always hold 64 triplets. Never
       // expose its backing buffer or leave a stale incremental surface.
       retained=false
@@ -294,31 +334,30 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       return !!e.program_difference(base,words,header[offsets+prior],header[offsets+prior+1],
         header[offsets+pose],header[offsets+pose+1],x,y,width,height,w,h)
     },
-    copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
+    copyProgram(){return new Uint8Array(e.memory.buffer,base,4*words).slice()},
     draw(t){
-      retained=false
-      if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,sample(t),inputs,0):e.program_draw(base,words,table,129,pixels,area,sample(t))))throw Error('Drawing failed')
-      rgba.set(bytes)
-      return rgba
+      paint(t)
+      return copyFrame()
     },
     events(t){
       return active(e.program_events(base,words,sample(t)))
     },
     drawPhases(ratios,inks,hidden=0n){
-      retained=false
-      phases.set(encode(ratios,clocks))
-      inks=checkedInks(inks)
-      try{
-        if(inks)apply(inks)
-        if(hidden!==0n){
-          if(!ground||!e.program_filtered||typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks))
-            throw RangeError('Expected grounded filter and valid clock mask')
-          if(!e.program_filtered(base,words,table,129,pixels,area,under,area,0n,inputs,phases.length,hidden))
-            throw Error('Filtered draw failed')
-        }else if(!(ground?e.program_over(base,words,table,129,pixels,area,under,area,0n,inputs,phases.length):e.program_draw_phases(base,words,table,129,pixels,area,inputs,phases.length)))throw Error('Invalid phase vector')
-        rgba.set(bytes)
-        return rgba
-      }finally{if(inks)apply(palette)}
+      paintPhases(ratios,inks,hidden)
+      return copyFrame()
+    },
+    // The full-size Wasm scratch never crosses the public boundary.
+    // Read only the requested pixel centres before another view can draw.
+    project(t,ratios,inks,hidden,view,target){
+      const {x,y,width:w,height:h,w:cols,h:rows}=view
+      if(![x,y,w,h,cols,rows].every(Number.isSafeInteger)||x<0||y<0||w<1||h<1||
+          x+w>width||y+h>height||cols<1||rows<1||cols>3440||rows>1440||
+          !(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
+          target.byteLength<4*cols*rows)throw RangeError('Invalid projection')
+      if(ratios)paintPhases(ratios,inks,hidden)
+      else paint(t)
+      transfer(bytes,width,{x,y,width:w,height:h,w:cols,h:rows},target)
+      return target
     },
     // Independent layer toggles on opaque native ink. Share the existing
     // trace block with drawing and invalidate its incremental state.

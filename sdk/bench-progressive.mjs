@@ -1,3 +1,4 @@
+import {pattern} from './layer-fixture.mjs'
 // Local static HTTP, real Chromium cache, observed renderer high-water mark.
 // No request interception. A short reply deliberately violates Content-Length.
 import {chromium} from 'playwright'
@@ -22,29 +23,6 @@ const delay=Number(process.env.PP_DELAY??20)
 const rate=Number(process.env.PP_MBPS??10)
 assert.ok(Number.isInteger(repeats)&&repeats>0&&repeats<=21&&repeats%2)
 assert.ok(Number.isFinite(delay)&&delay>=0&&delay<=500&&rate>=1&&rate<=10000)
-
-// Each edition has the same changing lower layer. Detail adds another
-// independent colour and clock. Each pose has one span per scanline.
-function pattern(layers){
-  const words=[0x3142464c,640,360,60,2,layers,0,0xff121212,1024,1,0,512,1,0]
-  let seed=431
-  for(let layer=0;layer<layers;layer++){
-    const count=layer?512:1024
-    words.push(layer?0xff00ccff:0xffaabbcc,layer,count)
-    const table=words.length
-    for(let i=0;i<=count;i++)words.push(0)
-    for(let i=0;i<count;i++){
-      words[table+i]=words.length
-      for(let y=0;y<360;y++){
-        seed=(Math.imul(seed,1664525)+1013904223)>>>0
-        const x=1720*y+(seed>>>16)%610
-        words.push(x,x+30)
-      }
-    }
-    words[table+count]=words.length
-  }
-  return new Uint8Array(Uint32Array.from(words).buffer)
-}
 
 async function peakReader(page,cdp){
   const pids=new Set()

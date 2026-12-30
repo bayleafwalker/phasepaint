@@ -1,6 +1,6 @@
 // Lifeblood host contract. No DOM, I/O, wall clock or implicit playback.
 import {prepareMedia} from './media/index.mjs'
-import {openProgram} from './program.mjs'
+import {openProgram,transfer} from './program.mjs'
 
 const MAX=(1n<<64n)-1n
 function sample(value=0n){
@@ -154,16 +154,6 @@ function deadline(p,edges,clocks,r,events){
   }
   return next>MAX?null:next
 }
-function transfer(src,stride,{x,y,width,height,w,h},dst){
-  if(!x&&!y&&width===w&&height===h&&stride===w){dst.set(src.subarray(0,w*h*4));return}
-  for(let j=0;j<h;j++){
-    const row=(y+Math.floor((2*j+1)*height/(2*h)))*stride+x
-    for(let i=0;i<w;i++){
-      const a=4*(row+Math.floor((2*i+1)*width/(2*w))),b=4*(j*w+i)
-      for(let k=0;k<4;k++)dst[b+k]=src[a+k]
-    }
-  }
-}
 export async function open(input,options){
   return load(input,options)
 }
@@ -215,9 +205,16 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity):null)
   if(!first)first=create?await create():null
   // A shared index owns its expanded words. No future view reopens the input.
+  if(layers&&first.memory?.shared){
+    // One synchronous Wasm workspace, independent destinations and deadlines.
+    const shared=first
+    create=()=>shared
+    media=null
+    bytes=null
+  }
   if(first?.another){media=null;bytes=null;create=first.another}
   const index=layers?inspect(first):null
-  const info=Object.freeze({...details,...(cpuIndexed?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
+  const info=Object.freeze({...details,...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})
   if(!create&&!backend)throw Error('Missing backend for '+info.profile)
   if(info.cost&&(info.cost.maxWakeEdges>maxWakeEdges||info.cost.maxWakeSpans>maxWakeSpans))
@@ -240,10 +237,10 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
       const software=!!create&&!p.gl
       const context=software&&canvas?canvas.getContext('2d',{alpha:false}):null
       if(software&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
-      let image,window,edges,borrowed
+      let image,window,edges,borrowed,frame
       function live(){if(!p)throw Error('Renderer closed')}
       return Object.freeze({
-        close(){p?.close?.();p=null;image=null;borrowed=null},
+        close(){p?.close?.();p=null;image=null;borrowed=null;frame=null},
         updateGround(rect,value){
           live()
           if(!layers)throw Error('Ground requires layers')
@@ -326,13 +323,24 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
             target.buffer===borrowed||target.byteLength<v.w*v.h*4))throw RangeError('Expected caller-owned RGBA8 output')
           const ratios=layers?turns(p,clocks,r):null
           const hidden=visibility(clocks,r)
-          const src=cpuIndexed?p.draw(t,v):ratios?p.drawPhases(ratios,r.palette,hidden):p.draw(t)
-          borrowed=src.buffer
-          if(!target&&!context&&!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&
-            v.width===v.w&&v.height===v.h)return src
+          const full=!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&v.width===v.w&&v.height===v.h
           if(context&&(!image||image.width!==v.w||image.height!==v.h))image=context.createImageData(v.w,v.h)
-          const dst=target??image?.data??new Uint8ClampedArray(v.w*v.h*4)
-          transfer(src,v.pitch??p.width,v,dst)
+          let dst=target??image?.data
+          if(layers&&p.memory?.shared){
+            if(!dst&&full){
+              frame??=new Uint8ClampedArray(v.w*v.h*4)
+              dst=frame
+              borrowed=frame.buffer
+            }
+            dst??=new Uint8ClampedArray(v.w*v.h*4)
+            p.project(t,ratios,r.palette,hidden,v,dst)
+          }else{
+            const src=cpuIndexed?p.draw(t,v):ratios?p.drawPhases(ratios,r.palette,hidden):p.draw(t)
+            borrowed=src.buffer
+            if(!dst&&full)return src
+            dst??=new Uint8ClampedArray(v.w*v.h*4)
+            transfer(src,v.pitch??p.width,v,dst)
+          }
           if(context){
             if(image.data!==dst)image.data.set(dst.subarray(0,image.data.length))
             context.putImageData(image,0,0)

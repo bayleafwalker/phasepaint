@@ -292,3 +292,49 @@ test('Blood layer bounds reject bad extents, segments and scratch lengths',async
     words[i]=old
   }
 })
+
+test('shared layered views keep separate outputs and survive a nested palette read',async()=>{
+  const scene=await open(input,{life})
+  assert.equal(scene.info.memory.shared,true)
+  const [a,b]=await Promise.all([scene.createRenderer(),scene.createRenderer()])
+  const initial=a.draw({sample:1}),saved=initial.slice()
+  const original=a.spanSource().copyProgram()
+  const palette=Array.from({length:new DataView(original.buffer).getUint32(20,true)+1},(_,i)=>0xff010000+i)
+  const request={phases:{turn:[2,5],swell:[1,3]},palette}
+  const expected=b.draw(request).slice()
+  const nested=palette.slice()
+  Object.defineProperty(nested,0,{get(){
+    b.draw({phases:{turn:[0,1],swell:[0,1]}})
+    return palette[0]
+  }})
+  const dest=new Uint8ClampedArray(initial.length)
+  dest.set=()=>{throw Error('must not pass private memory to caller methods')}
+  a.draw({...request,palette:nested},dest)
+  assert.deepEqual(dest.slice(),expected)
+  assert.deepEqual(initial,saved)
+  assert.deepEqual(b.spanSource().copyProgram(),original)
+  assert.throws(()=>a.draw({...request,hidden:['turn']}))
+  assert.deepEqual(b.spanSource().copyProgram(),original)
+  assert.throws(()=>a.draw({},initial),/caller-owned/)
+  a.close()
+  scene.close()
+  assert.deepEqual(b.draw({sample:1}),saved)
+  b.close()
+})
+
+test('editable and retained views keep private state, projections match shared playback',async()=>{
+  const scenes=await Promise.all([{}, {patches:true},{ground:new Uint8Array(18432).fill(255)}]
+    .map(options=>open(input,{life,...options})))
+  assert.deepEqual(scenes.map(s=>s.info.memory.shared),[true,false,false])
+  const [a,b,c]=await Promise.all(scenes.map(s=>s.createRenderer()))
+  for(const sample of [0n,288n,2n**64n-1n]){
+    const q={sample,viewport:{x:3,y:9,width:87,height:33},outputWidth:113,outputHeight:21}
+    const out=new Uint8Array(4*113*21+1).fill(37)
+    a.draw(q,out)
+    assert.equal(out.at(-1),37)
+    assert.deepEqual(out.slice(0,-1),new Uint8Array(b.draw(q)))
+    assert.deepEqual(b.patch({sample}).rgba,a.draw({sample}))
+  }
+  for(const r of [a,b,c])r.close()
+  for(const s of scenes)s.close()
+})
