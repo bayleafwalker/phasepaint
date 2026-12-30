@@ -146,6 +146,39 @@ Replay the downloaded file with the same edition on a disconnected host.
 phasepaint-render fjord.pp --request window.pr > window.rgba
 ```
 
+## Seeking in an embedded painting
+
+After `viewready`, a host can control a `portable` or `view-src` element
+without replacing its source. For example, freeze a frame, save its
+camera and time for a second machine, then resume playback.
+
+```js
+painting.pause()
+await painting.seek(18446744073709551600n)
+const moment = painting.saveView()
+painting.play()
+```
+
+`seek(sample)` takes an absolute sample in the painting's timebase.
+Use a nonnegative safe integer or a BigInt through 2⁶⁴−1. Invalid samples
+reject with RangeError. A seek preserves the camera and fixed clocks
+and normally preserves the play state. Reaching the final sample stops
+playback. Seek back and call `play()` to continue.
+
+Await the returned promise for the submitted sample as a BigInt.
+A hidden element waits for visibility. During a worker draw, saves still
+describe the last submitted view. A newer seek, source replacement or
+removal cancels a pending seek with AbortError. An already running worker
+may finish its submission before the replacement draws. A scrub control
+should handle that cancellation. To capture exactly the requested sample
+even on a slowly changing painting, pause before seeking.
+
+`node sdk/conformance.mjs` checks 20 offline jumps against fresh native
+processes across indexed, layered and worker-backed panoramic playback.
+The cases include backward seeks from the maximum sample, named holds
+and cropped outputs. A controlled delayed draw checks replacement while
+the renderer is busy.
+
 ## Offline reader
 
 Use Node 24 from the repository root to create a file you can open directly

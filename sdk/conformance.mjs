@@ -199,6 +199,54 @@ try{
       await embed.context().setOffline(false)
     }
   }
+  // Jump across the u64 range with the network disconnected. Preserve
+  // holds and camera, and compare each new PR01 with a fresh native process.
+  for(const {id,file,saved} of records){
+    await mount(id,file)
+    await embed.context().setOffline(true)
+    const views=await embed.evaluate(async()=>{
+      const el=document.querySelector('phase-paint')
+      const canvas=el.querySelector('canvas')
+      el.pause()
+      const views=[]
+      for(const sample of [0n,2n**64n-1n,300n,287n]){
+        const before=el.saveView()
+        const superseded=el.seek(12).catch(error=>error.name)
+        const done=el.seek(sample)
+        const pending=el.saveView()
+        if(!before.every((v,i)=>pending[i]===v))throw Error('Premature export')
+        if(await superseded!=='AbortError'||await done!==sample)throw Error('Seek ordering')
+        if(el.querySelector('button').disabled!==(sample===2n**64n-1n))throw Error('End state')
+        const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
+        views.push([Array.from(el.saveView()),btoa(String.fromCharCode(...image.data))])
+      }
+      for(const value of [-1,1.1,Number.MAX_SAFE_INTEGER+1,'1',2n**64n]){
+        if(await el.seek(value).catch(e=>e.name)!=='RangeError')throw Error('Invalid sample accepted')
+      }
+      el.play()
+      if(el.querySelector('button').textContent!=='Pause')throw Error('Play failed')
+      el.pause()
+      const abort=el.seek(9).catch(e=>e.name)
+      el.remove()
+      if(await abort!=='AbortError')throw Error('Seek survived removal')
+      return views
+    })
+    for(const [i,[bytes,rgba]] of views.entries()){
+      const sample=[0n,2n**64n-1n,300n,287n][i]
+      const expected=await page.evaluate(([id,saved,sample])=>{
+        const {scene}=editions[id]
+        return Array.from(scene.save({...scene.restore(Uint8Array.from(saved)),sample}))
+      },[id,saved,sample])
+      assert.deepEqual(bytes,expected)
+      const path=join(root,'seek.pr')
+      writeFileSync(path,Buffer.from(bytes))
+      const native=spawnSync('sdk/native/out/mole',[join(root,id+'.pp'),'--request',path])
+      assert.equal(native.status,0,native.stderr.toString())
+      assert.ok(native.stdout.equals(Buffer.from(rgba,'base64')),id+' seek mismatch')
+    }
+    await embed.context().setOffline(false)
+  }
+  console.log('20 offline element seeks matched native with retained cameras and clock holds')
   assert.match(await mount('north-mole','view-0.pr'),/incompatible/)
   assert.match(await mount('north-mole','large.pr'),/Oversized/)
   assert.match(await mount('north-mole',null,'invalid'),/updates/)
@@ -502,7 +550,11 @@ try{
       export function load(){
         return {info:{profile:'layers',width:8,height:8,clocks:[],hz:60},close(){},
           restore(){return {sample:617n,outputWidth:8,outputHeight:8}},
-          createRenderer(){return {draw({sample}){window.samples.push(Number(sample))},
+          save({sample}){return sample},
+          createRenderer(){return {draw({sample}){
+            window.samples.push(Number(sample))
+            if(sample===900n)return new Promise(resolve=>window.finishDraw=resolve)
+          },
             nextChange({sample}){return sample+1n},close(){}}}}
       }`})
     return route.fulfill({contentType:'text/html',body:`
@@ -538,6 +590,36 @@ try{
     return window.samples
   })
   assert.deepEqual(sequence,[...Array.from({length:120},(_,i)=>617+i),740,741])
+  // Supersede a worker draw, let the queued callback fire while busy,
+  // then ensure the replacement still commits exactly once.
+  const race=await jitter.evaluate(async()=>{
+    const el=document.querySelector('phase-paint')
+    const step=()=>{
+      if(queue.size!==1)throw Error('Expected one pending frame, got '+queue.size)
+      const [id,fn]=queue.entries().next().value
+      queue.delete(id)
+      window.now+=20
+      return fn(window.now)
+    }
+    const first=el.seek(900).catch(error=>error.name)
+    const drawing=step()
+    const before=el.saveView()
+    el.pause()
+    const second=el.seek(42n)
+    await step()
+    window.finishDraw()
+    await drawing
+    await step()
+    const result=[before,await first,await second,el.saveView(),queue.size]
+    el.play()
+    const playing=el.seek(288n)
+    await step()
+    result.push(await playing,el.saveView())
+    await step()
+    result.push(el.saveView(),queue.size)
+    return result
+  })
+  assert.deepEqual(race,[741n,'AbortError',42n,42n,0,288n,288n,289n,1])
   await jitter.close()
   // A 26 ms draw plus a 2 ms deadline lookup at 24 Hz should request
   // the next animation frame immediately. The old host waited another

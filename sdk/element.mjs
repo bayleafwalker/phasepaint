@@ -5,10 +5,19 @@ const max=(1n<<64n)-1n
 export class PhasePaint extends HTMLElement {
   static observedAttributes=['src','view-src','portable','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
+  #ready(){
+    if(!this.#session?.save||this.#session.signal.aborted)throw Error('No portable frame available')
+    return this.#session
+  }
+  play(){this.#ready().play(true)}
+  pause(){this.#ready().play(false)}
+  async seek(sample){
+    if(Number.isSafeInteger(sample))sample=BigInt(sample)
+    if(typeof sample!=='bigint'||sample<0n||sample>max)throw RangeError('Expected unsigned 64-bit sample')
+    return this.#ready().seek(sample)
+  }
   saveView(){
-    const save=this.#session?.save
-    if(!save)throw Error('No portable frame available')
-    return save()
+    return this.#ready().save()
   }
   #visible=false
   #observer=new IntersectionObserver(([entry])=>{
@@ -68,7 +77,7 @@ export class PhasePaint extends HTMLElement {
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
       const saved=record?scene.restore(record):null
-      const origin=saved?.sample??0n
+      let origin=saved?.sample??0n
       const position=(elapsed=ms)=>{
         const t=origin+BigInt(Math.floor(elapsed*hz/1000))
         return t>max?max:t
@@ -98,7 +107,8 @@ export class PhasePaint extends HTMLElement {
         return now
       }
       // Undefined means unqueried. Null holds until the renderer changes.
-      let pending=false,next,presented
+      let pending=false,next,presented,jump
+      signal.addEventListener('abort',()=>jump?.reject(signal.reason),{once:true})
       // A saved camera can make distributed motion as expensive to
       // present as a full draw. Periodically seed fresh patch history
       // so a quiet interval returns to incremental presentation.
@@ -165,8 +175,10 @@ export class PhasePaint extends HTMLElement {
             ms=selected+lag
             starting=false
           }
-          const sample=position(selected)
-          if(sample!==last&&(next===undefined||(next!==null&&sample>=next))){
+          const target=jump
+          if(target)selected=0
+          const sample=target?.sample??position(selected)
+          if(target||sample!==last&&(next===undefined||(next!==null&&sample>=next))){
             const measure=this.hasAttribute('stats')
             const start=measure||grid?performance.now():0
             const request=requestAt(sample)
@@ -177,12 +189,24 @@ export class PhasePaint extends HTMLElement {
               if(lost||signal.aborted)return
               cancel()
             }
+            // Commit the new epoch only after successful presentation.
+            // A queued replacement may have arrived during a worker draw.
+            if(target&&target===jump){
+              origin=sample
+              ms=0
+              stamp=playing&&!document.hidden&&this.#visible?performance.now():null
+              button.disabled=false
+              button.textContent=playing?'Pause':'Play'
+              jump=undefined
+              target.resolve(sample)
+            }
             const first=last===null
             remember(request)
             last=sample
             next=undefined
             const submitMs=measure||grid?performance.now()-start:0
-            if(grid&&playing)grid.observe(selected+lag-Number(sample-origin)*1000/hz+submitMs,submitMs)
+            if(jump){sync();return}
+            if(grid&&playing&&!target)grid.observe(selected+lag-Number(sample-origin)*1000/hz+submitMs,submitMs)
             if(portable&&first){
               this.dispatchEvent(new Event('viewready'))
               if(signal.aborted)return
@@ -197,6 +221,7 @@ export class PhasePaint extends HTMLElement {
               if(signal.aborted)return
             }
           }
+          if(jump)return
           if(sample===max){
             playing=false
             stamp=null
@@ -204,6 +229,7 @@ export class PhasePaint extends HTMLElement {
             button.textContent='End'
           }
           if(!playing)return
+          cancel()
           if(next===undefined)next=renderer.nextChange(presented,false)
           // Even a final held pose must stop at the end of the u64 domain.
           if(next!==null||Number(max-origin)*1000/hz-ms<=2147483647){
@@ -215,7 +241,7 @@ export class PhasePaint extends HTMLElement {
             if(delay<lead)frame=requestAnimationFrame(render)
             else timer=setTimeout(()=>{frame=requestAnimationFrame(render)},delay)
           }
-        }catch(error){fail(error)}
+        }catch(error){jump?.reject(error);fail(error)}
       }
       const sync=session.sync=()=>{
         cancel()
@@ -223,7 +249,17 @@ export class PhasePaint extends HTMLElement {
         button.textContent=button.disabled?'End':playing?'Pause':'Play'
         if(!lost&&!document.hidden&&this.#visible&&!signal.aborted)frame=requestAnimationFrame(render)
       }
-      button.onclick=()=>{playing=!playing;sync()}
+      session.play=value=>{
+        if(playing===value||value&&button.disabled&&!jump)return
+        playing=value
+        sync()
+      }
+      session.seek=sample=>new Promise((resolve,reject)=>{
+        jump?.reject(new DOMException('Superseded seek','AbortError'))
+        jump={sample,resolve,reject}
+        sync()
+      })
+      button.onclick=()=>session.play(!playing)
       document.addEventListener('visibilitychange',sync,{signal})
       motion.addEventListener('change',()=>{if(motion.matches){playing=false;sync()}},{signal})
       if(patches&&profile==='layers')canvas.addEventListener('contextrestored',()=>{
