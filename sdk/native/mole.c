@@ -4,7 +4,7 @@
 #include <errno.h>
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 2;
+    if (argc != 3 && argc != 9) return 2;
     char *end;
     errno = 0;
     uint64_t sample = strtoull(argv[2], &end, 10);
@@ -25,6 +25,22 @@ int main(int argc, char **argv) {
     if (pp_describe(s,&info) || pp_create_renderer(s,&r)) return 1;
     uint32_t w=info.width, h=info.height;
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
+    if (argc == 9) {
+        uint32_t values[6];
+        for(int i=0;i<6;i++){
+            const char *arg=argv[3+i];
+            unsigned long long value=strtoull(arg,&end,10);
+            if(errno || *arg<'0' || *arg>'9' || *end || value>UINT32_MAX)return 2;
+            values[i]=(uint32_t)value;
+        }
+        req.world=(pp_rect64){values[0],values[1],values[2],values[3]};
+        req.output_width=w=values[4];
+        req.output_height=h=values[5];
+    }
+    if(!w||!h||w>3440||h>1440){
+        fputs("Supply x y width height output_width output_height with output up to 3440 x 1440.\n",stderr);
+        return 2;
+    }
     pp_target dst = {malloc(4*w*h),4*w*h,4*w};
     uint64_t events;
     if (pp_render(r,&req,&dst,&events)) return 1;

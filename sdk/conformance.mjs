@@ -1,9 +1,10 @@
 import {chromium} from 'playwright'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {painting} from './panorama/painting.mjs'
 import {build} from './build.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'phasepaint-sdk-'))
@@ -23,6 +24,32 @@ try{
   await page.goto(origin+'fjord.html')
   await page.waitForSelector('phase-paint canvas',{timeout:5000})
   const fjord=page.locator('canvas')
+  const pn=join(root,'viewport.pn')
+  writeFileSync(pn,painting())
+  assert.equal(spawnSync('sdk/native/out/mole',[pn,'0']).status,2)
+  await page.evaluate(async()=>{
+    const {open}=await import('./core.mjs')
+    const scene=await open(new Uint8Array(await (await fetch('./viewport.pn')).arrayBuffer()))
+    window.pn=await scene.createRenderer()
+  })
+  await page.context().setOffline(true)
+  for(const [sample,x,y,width,height,outputWidth,outputHeight] of [
+    ['0',0,0,68800,28800,344,144],
+    ['18446744073709551615',42240,18360,2064,5760,86,240],
+    ['331',23920,18360,10240,5600,256,140]]){
+    const req={sample,viewport:{x,y,width,height},outputWidth,outputHeight}
+    const expected=await page.evaluate(q=>{
+      const pixels=window.pn.draw({...q,sample:BigInt(q.sample)})
+      let raw=''
+      for(let i=0;i<pixels.length;i+=8192)raw+=String.fromCharCode(...pixels.subarray(i,i+8192))
+      return btoa(raw)
+    },req)
+    const native=spawnSync('sdk/native/out/mole',[pn,sample,...[x,y,width,height,outputWidth,outputHeight].map(String)])
+    assert.equal(native.status,0,native.stderr.toString())
+    assert(native.stdout.equals(Buffer.from(expected,'base64')),'PN01 cross-host mismatch at '+sample)
+  }
+  await page.context().setOffline(false)
+  console.log('Offline PN01 overview, reflection and moving detail matched fresh native processes')
   const still=await fjord.screenshot()
   await page.getByText('Play',{exact:true}).click()
   await page.waitForTimeout(500)

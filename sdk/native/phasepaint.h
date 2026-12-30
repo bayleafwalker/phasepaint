@@ -28,7 +28,8 @@ typedef struct { uint8_t *rgba; size_t capacity, stride; } pp_target;
 pp_result pp_ink(uint32_t *frame,size_t area,uint32_t width,uint32_t clear,
                  uint32_t ink,const uint32_t *runs,size_t words);
 uint32_t pp_abi_version(void);
-/* Input is uncompressed LFB1 or LFD1. NULL limits select the profile maxima.
+/* Input is uncompressed LFB1, LFD1 or PN01. For PN01 max_pixels limits
+   destination area. Layer-only operations do not apply to spatial scenes. NULL limits select the profile maxima.
    The immutable scene owns a copy. Close after destroying all renderers. */
 pp_result pp_open(const uint8_t *, size_t, const pp_limits *, pp_scene **);
 /* Conservative per draw and per destination deadline bounds. All four

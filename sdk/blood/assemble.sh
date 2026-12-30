@@ -3,14 +3,15 @@
 set -eu
 case "$1" in /*) work=$1 ;; *) work=$PWD/$1 ;; esac
 case "$2" in
-  native) link='' ;;
-  wasm) link='common: Link { ld_flags: ["--export-memory"] },' ;;
+  native) extra=sdk/blood/panorama.blood; link='' ;;
+  wasm) extra=; link='common: Link { ld_flags: ["--export-memory"] },' ;;
   *) exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
 mkdir -p "$work/src"
 abi=experiments/living/lifeblood/abi.blood
-exports=$(awk -F '"' '/^@export\("[a-z_]+"\)$/ {printf "%s\"%s\"",sep,$2; sep=", "} END {if(!sep) exit 1}' "$abi")
+set -- "$abi" $extra
+exports=$(awk -F '"' '/^@export\("[a-z_]+"\)$/ {printf "%s\"%s\"",sep,$2; sep=", "} END {if(!sep) exit 1}' "$@")
 cat > "$work/package.blood" <<PACKAGE
 Package {
     name: "life",
@@ -29,5 +30,5 @@ PACKAGE
   cat blood-native/life/kernel.blood
   echo 'priv const RATE: u64 = 128'
   echo 'priv const TABLE: u64 = 129'
-  cat blood-native/life/program.blood blood-native/life/transport.blood "$abi"
+  cat blood-native/life/program.blood blood-native/life/transport.blood "$@"
 } > "$work/src/life.blood"

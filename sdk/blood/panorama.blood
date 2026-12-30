@@ -1,0 +1,134 @@
+// Private native ABI. Inputs come from the bounded PN01 reader.
+// Floor instead of truncation matters on leftward and upward segments.
+@export("pn_floor")
+pub fn pn_floor(a:i64,b:i64) -> i64 {
+    if b<=0 { return 0 }
+    if a<0 { return -1-((-1-a)/b) }
+    a/b
+}
+
+@export("pn_column")
+pub fn pn_column(edge:i64,width:i64,cols:i64) -> i64 {
+    if edge<=0 { return 0 }
+    if edge>=width { return cols }
+    (edge*2*cols+width-1)/(2*width)
+}
+
+@export("pn_triangle")
+pub fn pn_triangle(step:u64,period:u64) -> u64 {
+    if period==0 { return 0 }
+    let a=(step%period)*2
+    if a>period { return 2*period-a }
+    a
+}
+
+@export("pn_mix")
+pub fn pn_mix(a:u32,b:u32,t:u32) -> u32 {
+    if t==0 { return a }
+    if t>=255 { return b }
+    let s=255u32-t
+    let r=((a>>16)*s+(b>>16)*t+127)/255
+    let g=(((a>>8)&255)*s+((b>>8)&255)*t+127)/255
+    let blue=((a&255)*s+(b&255)*t+127)/255
+    (r<<16)|(g<<8)|blue
+}
+
+// The destination can be a padded or unaligned host row. Touch only the
+// clipped interval. Opaque media never borrow alpha from an earlier frame.
+@export("pn_paint")
+pub fn pn_paint(mut row:[u8],start:u64,end:u64,ink:u32,alpha:u32) -> u32 {
+    if start>end || end>row.len()/4 || alpha>255 { return 0 }
+    let last:u32=0xffffffffu32
+    let color=ink
+    for i in start..end {
+        let p=i*4
+        if alpha<255 {
+            let prior=(row[p].to_u32()<<16)|(row[p+1].to_u32()<<8)|row[p+2].to_u32()
+            if prior!=last {
+                color=pn_mix(prior,ink,alpha)
+                last=prior
+            }
+        }
+        row[p]=(color>>16).to_u8()
+        row[p+1]=((color>>8)&255).to_u8()
+        row[p+2]=(color&255).to_u8()
+        row[p+3]=255
+    }
+    1
+}
+
+// Within one path segment, each rounded coordinate is monotone. Stop at
+// the next knot even when both endpoint positions happen to coincide.
+@export("pn_path_wait")
+pub fn pn_path_wait(dx:i64,dy:i64,u:i64,n:i64,count:i64) -> i64 {
+    if n<=0 || count<=0 || u<0 || u>=n { return 1 }
+    let lo:i64=1
+    let hi=(n-u+count-1)/count
+    let x=pn_floor(dx*u,n)
+    let y=pn_floor(dy*u,n)
+    while lo<hi {
+        let mid=(lo+hi)/2
+        let v=u+mid*count
+        if pn_floor(dx*v,n)==x && pn_floor(dy*v,n)==y { lo=mid+1 }
+        else { hi=mid }
+    }
+    lo
+}
+
+@export("pn_tint")
+pub fn pn_tint(a:u32,b:u32,step:u64,n:u64) -> u32 {
+    if n==0 { return a }
+    pn_mix(a,b,(255*pn_triangle(step,n)/n).to_u32())
+}
+
+@export("pn_color_wait")
+pub fn pn_color_wait(a:u32,b:u32,u:u64,n:u64) -> u64 {
+    if u>=n { return 1 }
+    let lo:u64=1
+    let hi=n-u
+    if u*2<n { hi=(n+1)/2-u }
+    let old=pn_tint(a,b,u,n)
+    while lo<hi {
+        let mid=(lo+hi)/2
+        if pn_tint(a,b,u+mid,n)==old { lo=mid+1 }
+        else { hi=mid }
+    }
+    lo
+}
+
+// Reverse scanout rows map into the same integral world as direct rows.
+// Band identifiers intentionally wrap to 32 bits to match Math.imul.
+@export("pn_ripple")
+pub fn pn_ripple(id:u64,step:u64,n:u64,amp:i64) -> i64 {
+    let a=pn_triangle(step+((id*31237)&0xffffffffu64),n).to_i64()
+    let b=pn_triangle(step+((id*571)&0xffffffffu64),n).to_i64()
+    pn_floor(amp*(4*a+2*b-3*n.to_i64()),2*n.to_i64())
+}
+
+// Even-odd fill. Upward and downward crossings use the same half-open
+// rule. Keep the sorted list in the caller's fixed 64-entry scratch row.
+@export("pn_crossings")
+pub fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
+    if z.len()<6 || z.len()>128 || z.len()%2!=0 || edges.len()<z.len()/2 { return 0 }
+    let n:u64=0
+    let k=z.len()-2
+    for j in 0..(z.len()/2) {
+        let i=j*2
+        let ay=z[k+1].to_i64()
+        let by=z[i+1].to_i64()
+        if (ay<=y)!=(by<=y) {
+            let tx=z[k].to_i64()
+            let num=(z[i].to_i64()-tx)*(y-ay)
+            let x=if by>ay { tx-pn_floor(-num,by-ay) } else { tx-pn_floor(num,ay-by) }
+            let at=n
+            while at>0 && edges[at-1].to_i64()>x {
+                edges[at]=edges[at-1]
+                at=at-1
+            }
+            edges[at]=x.to_i32()
+            n+=1
+        }
+        k=i
+    }
+    n.to_u32()
+}

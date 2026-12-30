@@ -1,0 +1,30 @@
+#ifndef PP_PANORAMA_H
+#define PP_PANORAMA_H
+#include "phasepaint.h"
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct pp_panorama pp_panorama;
+typedef struct {
+    uint64_t writes, edges;
+} pp_panorama_work;
+/* Decoded PN01. Immutable after open. All dimensions in info are world
+   dimensions. A phase prefix can include {0,0} to keep a clock running. */
+pp_result pp_panorama_open(const uint8_t *, size_t, pp_panorama **);
+pp_result pp_panorama_open_limited(const uint8_t *, size_t, const pp_limits *, pp_panorama **);
+/* Borrow until pp_close. NULL for non-spatial scenes. */
+const pp_panorama *pp_scene_panorama(const pp_scene *);
+void pp_panorama_close(pp_panorama *);
+pp_result pp_panorama_describe(const pp_panorama *, pp_scene_info *);
+pp_result pp_panorama_clock(const pp_panorama *, uint32_t, char name[49], uint32_t *period);
+/* Estimate includes the clear. Zero wake delta means held to the end of
+   sample time. Supply NULL budget for profile ceilings. */
+pp_result pp_panorama_estimate(const pp_panorama *, const pp_request *, pp_panorama_work *);
+pp_result pp_panorama_next(const pp_panorama *, const pp_request *, uint64_t *delta);
+pp_result pp_panorama_render(const pp_panorama *, const pp_request *, const pp_panorama_work *,
+                             const pp_target *);
+#ifdef __cplusplus
+}
+#endif
+#endif

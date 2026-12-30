@@ -1,0 +1,532 @@
+// Fixed grammar: no recursive JSON tree, callbacks or external assets.
+#include "panorama.h"
+#include "abi.h"
+#include "surface.h"
+#include <math.h>
+
+enum {
+    COORD = 4000000,
+    PERIOD_MAX = 10000000,
+    PAINTS = 2048,
+    GROUPS = 2048,
+    SHAPES = 20000,
+    POINTS = 300000,
+    WRITES = 320000000,
+    EDGES = 12000000
+};
+typedef struct {
+    int a, b, y0, y1, alpha, c, offset;
+} pn_ink;
+typedef struct {
+    int ink, type, l, t, r, b, at, n;
+} shape;
+typedef struct {
+    int c, offset, path, n, first, end, minx, miny, maxx, maxy;
+} group;
+struct pp_panorama {
+    int w, h, hz, clocks, period[32], inks, groups, items, used, split, line, tide, amp, pitch;
+    char names[32][49];
+    pn_ink *colors;
+    group *layers;
+    shape *shapes;
+    int *points;
+    int bytes;
+    uint32_t max_output;
+};
+void pp_panorama_close(pp_panorama *p) {
+    if (!p)
+        return;
+    free(p->colors);
+    free(p->layers);
+    free(p->shapes);
+    free(p->points);
+    free(p);
+}
+typedef struct {
+    const uint8_t *s, *end;
+    int bad;
+} reader;
+static int peek(reader *r) {
+    while (r->s < r->end && (*r->s == ' ' || *r->s == '\t' || *r->s == '\n' || *r->s == '\r'))
+        r->s++;
+    return r->s == r->end ? -1 : *r->s;
+}
+static void take(reader *r, int token) {
+    if (peek(r) != token)
+        r->bad = 1;
+    else
+        r->s++;
+}
+static int more(reader *r) {
+    if (r->bad || peek(r) == ']')
+        return 0;
+    take(r, ',');
+    return !r->bad;
+}
+static int num(reader *r, int lo, int hi) {
+    int sign = peek(r) == '-' ? -1 : 1;
+    if (sign < 0)
+        r->s++;
+    if (r->s == r->end || *r->s < '0' || *r->s > '9') {
+        r->bad = 1;
+        return 0;
+    }
+    int x = *r->s++ - '0';
+    if (x)
+        while (r->s < r->end && *r->s >= '0' && *r->s <= '9') {
+            x = x * 10 + (*r->s++ - '0');
+            if (x > 0xffffff) {
+                r->bad = 1;
+                return 0;
+            }
+        }
+    x *= sign;
+    if (x < lo || x > hi)
+        r->bad = 1;
+    return x;
+}
+static int field(reader *r, int lo, int hi) {
+    take(r, ',');
+    return num(r, lo, hi);
+}
+static int text(reader *r, char *name) {
+    take(r, '"');
+    int units = 0;
+    while (!r->bad && r->s < r->end) {
+        unsigned c = *r->s++;
+        if (c == '"') {
+            if (name)
+                name[units] = 0;
+            return !name || units > 0;
+        }
+        if (c < 32)
+            return 0;
+        if (c == '\\') {
+            if (r->s == r->end)
+                return 0;
+            c = *r->s++;
+            if (c == 'u') {
+                c = 0;
+                for (int k = 0; k < 4; k++) {
+                    if (r->s == r->end)
+                        return 0;
+                    int d = *r->s++;
+                    if (d >= '0' && d <= '9')
+                        d -= '0';
+                    else if ((d | 32) >= 'a' && (d | 32) <= 'f')
+                        d = (d | 32) - 'a' + 10;
+                    else
+                        return 0;
+                    c = c * 16 + d;
+                }
+            } else if (!c || !strchr("\"\\/bfnrt", c) || name)
+                return 0;
+        } else if (c >= 128) {
+            if (c < 194 || c > 244)
+                return 0;
+            int k = c < 224 ? 1 : c < 240 ? 2 : 3;
+            unsigned min = k == 1 ? 128 : k == 2 ? 2048 : 65536;
+            c &= 127u >> (k + 1);
+            while (k--) {
+                if (r->s == r->end || (*r->s & 192) != 128)
+                    return 0;
+                c = (c << 6) | (*r->s++ & 63);
+            }
+            if (c < min || c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff))
+                return 0;
+        }
+        if (name) {
+            if (units >= 48 ||
+                !((c >= 'a' && c <= 'z') || (units && (c == '-' || (c >= '0' && c <= '9')))))
+                return 0;
+            name[units] = (char)c;
+        }
+        units += 1 + (c > 65535);
+        if (units > 160)
+            return 0;
+    }
+    return 0;
+}
+static int min_i(int a, int b) { return a < b ? a : b; }
+static int max_i(int a, int b) { return a > b ? a : b; }
+static int coords(reader *r, pp_panorama *p, int comma) {
+    int start = p->used;
+    do {
+        if (p->used >= POINTS + GROUPS * 128 || p->used >= p->bytes / 2 || p->used - start >= 128)
+            return 0;
+        if (comma)
+            take(r, ',');
+        p->points[p->used++] = num(r, -COORD, COORD);
+        comma = 1;
+    } while (!r->bad && peek(r) == ',');
+    take(r, ']');
+    return r->bad ? 0 : p->used - start;
+}
+static int groups(reader *r, pp_panorama *p, int *total) {
+    take(r, '[');
+    if (peek(r) != ']')
+        do {
+            if (p->groups >= GROUPS || p->groups >= p->bytes / 8)
+                return 0;
+            group *g = p->layers + p->groups++;
+            take(r, '[');
+            g->c = num(r, -1, p->clocks - 1);
+            g->offset = field(r, 0, PERIOD_MAX);
+            take(r, ',');
+            take(r, '[');
+            g->path = p->used;
+            g->n = coords(r, p, 0);
+            if (g->n < 2 || g->n % 2)
+                return 0;
+            const int *path = p->points + g->path;
+            g->minx = g->maxx = path[0];
+            g->miny = g->maxy = path[1];
+            if (g->c >= 0)
+                for (int j = 2; j < g->n; j += 2) {
+                    g->minx = min_i(g->minx, path[j]);
+                    g->maxx = max_i(g->maxx, path[j]);
+                    g->miny = min_i(g->miny, path[j + 1]);
+                    g->maxy = max_i(g->maxy, path[j + 1]);
+                }
+            take(r, ',');
+            take(r, '[');
+            g->first = p->items;
+            do {
+                if (p->items >= SHAPES || p->items >= p->bytes / 8)
+                    return 0;
+                shape *s = p->shapes + p->items++;
+                take(r, '[');
+                s->ink = num(r, 0, p->inks - 1);
+                s->type = field(r, 0, 2);
+                s->at = p->used;
+                s->n = coords(r, p, 1);
+                if (!s->n || s->n % 2 || (s->type == 2 ? s->n < 6 : s->n != 4) ||
+                    (*total += s->n) > POINTS)
+                    return 0;
+                const int *a = p->points + s->at;
+                if (s->type != 2 && (a[0] >= a[2] || a[1] >= a[3]))
+                    return 0;
+                s->l = s->r = a[0];
+                s->t = s->b = a[1];
+                for (int j = 2; j < s->n; j += 2) {
+                    s->l = min_i(s->l, a[j]);
+                    s->r = max_i(s->r, a[j]);
+                    s->t = min_i(s->t, a[j + 1]);
+                    s->b = max_i(s->b, a[j + 1]);
+                }
+            } while (more(r));
+            g->end = p->items;
+            take(r, ']');
+            take(r, ']');
+        } while (more(r));
+    take(r, ']');
+    return !r->bad;
+}
+static int parse(reader *r, pp_panorama *p) {
+    take(r, '[');
+    if (!text(r, NULL))
+        return 0;
+    p->w = field(r, 1, COORD);
+    p->h = field(r, 1, COORD);
+    p->hz = field(r, 1, 240);
+    take(r, ',');
+    take(r, '[');
+    if (peek(r) != ']')
+        do {
+            if (p->clocks >= 32)
+                return 0;
+            int i = p->clocks++;
+            take(r, '[');
+            if (!text(r, p->names[i]))
+                return 0;
+            for (int j = 0; j < i; j++)
+                if (!strcmp(p->names[i], p->names[j]))
+                    return 0;
+            p->period[i] = field(r, 1, PERIOD_MAX);
+            take(r, ']');
+        } while (more(r));
+    take(r, ']');
+    take(r, ',');
+    take(r, '[');
+    do {
+        if (p->inks >= PAINTS || p->inks >= p->bytes / 8)
+            return 0;
+        pn_ink *a = p->colors + p->inks++;
+        take(r, '[');
+        a->a = num(r, 0, 0xffffff);
+        a->b = field(r, 0, 0xffffff);
+        a->y0 = field(r, -COORD, COORD);
+        a->y1 = field(r, a->y0, COORD);
+        a->alpha = field(r, 1, 255);
+        a->c = field(r, -1, p->clocks - 1);
+        a->offset = field(r, 0, PERIOD_MAX);
+        take(r, ']');
+    } while (more(r));
+    int total = 0;
+    take(r, ']');
+    take(r, ',');
+    if (!groups(r, p, &total))
+        return 0;
+    p->split = p->groups;
+    take(r, ',');
+    if (peek(r) == 'n') {
+        if (r->end - r->s < 4 || memcmp(r->s, "null", 4))
+            return 0;
+        r->s += 4;
+    } else {
+        take(r, '[');
+        p->line = num(r, 1, p->h - 1);
+        p->tide = field(r, 0, p->clocks - 1);
+        p->amp = field(r, 0, p->w);
+        p->pitch = field(r, 1, p->h);
+        take(r, ']');
+    }
+    take(r, ',');
+    if (!groups(r, p, &total))
+        return 0;
+    take(r, ']');
+    return !r->bad && peek(r) < 0;
+}
+pp_result pp_panorama_open(const uint8_t *data, size_t n, pp_panorama **out) {
+    return pp_panorama_open_limited(data, n, NULL, out);
+}
+pp_result pp_panorama_open_limited(const uint8_t *data, size_t n, const pp_limits *limits,
+                                   pp_panorama **out) {
+    if (!out)
+        return PP_INVALID;
+    *out = NULL;
+    if (!data || n < 6)
+        return PP_INVALID;
+    if (n > 3 * 1024 * 1024 || (limits && (n > limits->max_bytes || !limits->max_pixels)))
+        return PP_LIMIT;
+    if (memcmp(data, "PN01", 4))
+        return PP_UNSUPPORTED;
+    pp_panorama *p = calloc(1, sizeof *p);
+    if (!p)
+        return PP_NOMEM;
+    p->bytes = n;
+    p->max_output = limits ? limits->max_pixels : 3440 * 1440;
+    p->layers = calloc(min_i(n / 8, GROUPS), sizeof(group));
+    p->colors = calloc(min_i(n / 8, PAINTS), sizeof(pn_ink));
+    p->shapes = calloc(min_i(n / 8, SHAPES), sizeof(shape));
+    p->points = calloc(min_i(n / 2, POINTS + GROUPS * 128), sizeof(int));
+    if (!p->layers || !p->colors || !p->shapes || !p->points) {
+        pp_panorama_close(p);
+        return PP_NOMEM;
+    }
+    reader r = {data + 4, data + n, 0};
+    if (!parse(&r, p)) {
+        pp_panorama_close(p);
+        return PP_INVALID;
+    }
+    *out = p;
+    return PP_OK;
+}
+pp_result pp_panorama_describe(const pp_panorama *p, pp_scene_info *out) {
+    if (!p || !out)
+        return PP_INVALID;
+    *out = (pp_scene_info){p->w, p->h, p->hz, p->clocks, p->groups, 0};
+    return PP_OK;
+}
+pp_result pp_panorama_clock(const pp_panorama *p, uint32_t i, char name[49], uint32_t *period) {
+    if (!p || i >= (unsigned)p->clocks || !name || !period)
+        return PP_INVALID;
+    memcpy(name, p->names[i], 49);
+    *period = p->period[i];
+    return PP_OK;
+}
+
+typedef struct {
+    int w, h, x, y, vw, vh, step[32], held[32], rows[1440], origins[1440], count;
+} view;
+static int setup(const pp_panorama *p, const pp_request *q, view *v) {
+    if (!p || !q || !pp_view_fits(q, p->w, p->h) || q->phase_count > (unsigned)p->clocks ||
+        (q->phase_count && !q->phases))
+        return 0;
+    v->w = q->output_width;
+    v->h = q->output_height;
+    v->x = q->world.x;
+    v->y = q->world.y;
+    v->vw = q->world.width;
+    v->vh = q->world.height;
+    for (int i = 0; i < p->clocks; i++) {
+        pp_phase a = (unsigned)i < q->phase_count ? q->phases[i] : (pp_phase){0, 0};
+        if (a.numerator && (a.numerator >= a.denominator))
+            return 0;
+        v->held[i] = a.denominator || p->period[i] == 1;
+        v->step[i] = a.denominator ? (uint64_t)a.numerator * p->period[i] / a.denominator
+                                   : q->sample % p->period[i];
+    }
+    return 1;
+}
+static void project(const pp_panorama *p, view *v, int mirror) {
+    v->count = 0;
+    for (int j = 0; j < v->h; j++) {
+        int y = v->y + (int64_t)(2 * (mirror ? v->h - 1 - j : j) + 1) * v->vh / (2 * v->h);
+        if (mirror && y < p->line)
+            break;
+        v->rows[j] = mirror ? 2 * p->line - 1 - y : y;
+        v->origins[j] = v->x;
+        if (mirror) {
+            uint32_t id = (y - p->line) / p->pitch;
+            int n = p->period[p->tide];
+            uint64_t step = v->step[p->tide];
+            v->origins[j] += pn_ripple(id, step, n, p->amp);
+        }
+        v->count++;
+    }
+}
+static int lower(const view *v, int y) {
+    int a = 0, b = v->count;
+    while (a < b) {
+        int m = (a + b) / 2;
+        if (v->rows[m] < y)
+            a = m + 1;
+        else
+            b = m;
+    }
+    return a;
+}
+static int tint(const pn_ink *a, int step, int n) { return pn_tint(a->a, a->b, step, n); }
+static int round_up(double n) { return (int)n + (n > (int)n); }
+static void row(const pp_panorama *p, const view *v, const pp_target *out, const shape *s, int j,
+                int dx, int dy, int mirror, int color) {
+    const pn_ink *a = p->colors + s->ink;
+    int y = v->rows[j] - dy, x = v->origins[j] - dx;
+    if (a->c < 0 && a->y0 != a->y1) {
+        int t = y <= a->y0 ? 0 : y >= a->y1 ? 255 : (int64_t)255 * (y - a->y0) / (a->y1 - a->y0);
+        color = pn_mix(a->a, a->b, t);
+    }
+    int edges[64] = {s->l, s->r}, n = 2;
+    if (s->type == 1) {
+        double f = (double)(2 * y - s->t - s->b + 1) / (s->b - s->t);
+        double d = (s->r - s->l) * sqrt(1 - f * f);
+        edges[0] = round_up((s->l + s->r - d - 1) / 2);
+        edges[1] = round_up((s->l + s->r + d - 1) / 2);
+    } else if (s->type == 2) {
+        n = pn_crossings(p->points + s->at, s->n, y, edges, 64);
+    }
+    uint8_t *dst = out->rgba + (mirror ? v->h - 1 - j : j) * out->stride;
+    for (int k = 0; k + 1 < n; k += 2) {
+        int lo = pn_column(edges[k] - x, v->vw, v->w),
+            hi = pn_column(edges[k + 1] - x, v->vw, v->w);
+        if (lo < hi)
+            pn_paint(dst, v->w * 4, lo, hi, color, a->alpha);
+    }
+}
+static void translation(const pp_panorama *p, const group *g, int step, int *x, int *y) {
+    const int *a = p->points + g->path;
+    int n = g->c < 0 ? 1 : p->period[g->c];
+    int q = ((step + g->offset) % n) * (g->n / 2), i = 2 * (q / n), b = (i + 2) % g->n;
+    *x = a[i] + pn_floor((int64_t)(a[b] - a[i]) * (q % n), n);
+    *y = a[i + 1] + pn_floor((int64_t)(a[b + 1] - a[i + 1]) * (q % n), n);
+}
+// Recompute commands for the drawing pass to keep storage independent of
+// the number of visible shapes. No target access during preflight.
+static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out) {
+    pp_panorama_work work = {v->w * v->h, 0};
+    for (int pass = 0; pass < 3; pass++) {
+        int mirror = pass == 1;
+        if (mirror && !p->line)
+            continue;
+        int reach = mirror ? 2 * p->amp : 0;
+        project(p, v, mirror);
+        for (int i = pass == 2 ? p->split : 0; i < (pass == 2 ? p->groups : p->split); i++) {
+            const group *g = p->layers + i;
+            int dx, dy;
+            translation(p, g, g->c < 0 ? 0 : v->step[g->c], &dx, &dy);
+            for (int k = g->first; k < g->end; k++) {
+                const shape *s = p->shapes + k;
+                if (s->r + dx <= v->x - reach || s->l + dx >= v->x + v->vw + reach)
+                    continue;
+                int first = lower(v, s->t + dy), end = lower(v, s->b + dy);
+                if (first == end)
+                    continue;
+                int64_t cols = ((int64_t)(s->r - s->l) * v->w + v->vw - 1) / v->vw;
+                work.writes += (end - first) * (cols < v->w ? cols : v->w);
+                work.edges += (end - first) * (s->type == 2 ? s->n / 2 : 1);
+                if (!out)
+                    continue;
+                const pn_ink *a = p->colors + s->ink;
+                int color = a->c < 0 ? a->a : tint(a, v->step[a->c] + a->offset, p->period[a->c]);
+                for (int j = first; j < end; j++)
+                    row(p, v, out, s, j, dx, dy, mirror, color);
+            }
+        }
+    }
+    return work;
+}
+pp_result pp_panorama_estimate(const pp_panorama *p, const pp_request *q, pp_panorama_work *work) {
+    view v;
+    if (!work || !setup(p, q, &v))
+        return PP_INVALID;
+    if ((unsigned)(v.w * v.h) > p->max_output)
+        return PP_LIMIT;
+    *work = walk(p, &v, NULL);
+    return work->writes > WRITES || work->edges > EDGES ? PP_LIMIT : PP_OK;
+}
+pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
+                             const pp_panorama_work *limit, const pp_target *out) {
+    view v;
+    if (!setup(p, q, &v) || !out || !out->rgba || !pp_target_fits(out, v.w, v.h))
+        return PP_INVALID;
+    if ((unsigned)(v.w * v.h) > p->max_output)
+        return PP_LIMIT;
+    pp_panorama_work cost = walk(p, &v, NULL);
+    if (cost.writes > WRITES || cost.edges > EDGES ||
+        (limit && (cost.writes > limit->writes || cost.edges > limit->edges)))
+        return PP_LIMIT;
+    for (int i = 0; i < v.h; i++)
+        pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255);
+    walk(p, &v, out);
+    return PP_OK;
+}
+
+pp_result pp_panorama_next(const pp_panorama *p, const pp_request *q, uint64_t *delta) {
+    view v;
+    if (!delta || !setup(p, q, &v))
+        return PP_INVALID;
+    if ((unsigned)(v.w * v.h) > p->max_output)
+        return PP_LIMIT;
+    int wait = PERIOD_MAX + 1;
+    unsigned char paints[PAINTS] = {0}, paths[GROUPS] = {0};
+    for (int reverse = 0; reverse <= (p->line != 0); reverse++) {
+        project(p, &v, reverse);
+        int reach = reverse ? (3 * p->amp + 1) / 2 : 0;
+        for (int i = 0; i < (reverse ? p->split : p->groups); i++) {
+            const group *g = p->layers + i;
+            for (int j = g->first; j < g->end; j++) {
+                const shape *s = p->shapes + j;
+                if (lower(&v, s->t + g->miny) == lower(&v, s->b + g->maxy))
+                    continue;
+                int l = s->l + g->minx - v.x - reach, r = s->r + g->maxx - v.x + reach;
+                if (pn_column(l, v.vw, v.w) >= pn_column(r, v.vw, v.w))
+                    continue;
+                if (reverse && p->amp && !v.held[p->tide])
+                    wait = 1;
+                paths[i] = 1;
+                paints[s->ink] = 1;
+            }
+        }
+    }
+    for (int i = 0; wait > 1 && i < p->groups; i++) {
+        const group *g = p->layers + i;
+        int c = g->c;
+        if (!paths[i] || c < 0 || v.held[c] || (g->minx == g->maxx && g->miny == g->maxy))
+            continue;
+        int n = p->period[c], count = g->n / 2, u = (v.step[c] + g->offset) % n * count;
+        const int *z = p->points + g->path;
+        int a = 2 * (u / n), b = (a + 2) % g->n;
+        wait = min_i(wait, pn_path_wait(z[b] - z[a], z[b + 1] - z[a + 1], u % n, n, count));
+    }
+    for (int i = 0; wait > 1 && i < p->inks; i++) {
+        const pn_ink *a = p->colors + i;
+        int c = a->c;
+        if (!paints[i] || c < 0 || v.held[c] || a->a == a->b)
+            continue;
+        int n = p->period[c];
+        wait = min_i(wait, pn_color_wait(a->a, a->b, (v.step[c] + a->offset) % n, n));
+    }
+    *delta = wait > PERIOD_MAX || (uint64_t)wait > UINT64_MAX - q->sample ? 0 : wait;
+    return PP_OK;
+}

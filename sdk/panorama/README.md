@@ -65,11 +65,11 @@ The 68,800 × 28,800 scene contains 8,121 shapes, 61 translation groups and 11 c
 
 At sample zero the maximum-size overview estimate was 65,590,113 writes and 1,674,703 edge visits. One local Node 24 software run recorded median draw times of 14.2, 24.2 and 57.7 ms at 860 × 360, 1720 × 720 and 3440 × 1440. Each used three warmups and eleven timed draws stepping by 57 samples. These measurements omit display and energy. Full-resolution playback did not sustain 24 draws/s in that run.
 
-The tests cover malformed commands, limits, independent views, a maximum-time seek, four exact overlap checks, phase override and a changed sail visible only through its reflection. A second independent decoder and broader hardware testing remain open.
+The tests cover malformed commands, limits, independent views, a maximum-time seek, four exact overlap checks, phase override and a changed sail visible only through its reflection. An external specification-only decoder and broader hardware testing remain open.
 
 ## Static delivery
 
-Run `node sdk/build.mjs /tmp/paint` and serve that directory over HTTP. Open `fjord.html` to play the 130,530-byte PP01 edition through the shared element. Its browser host caps the backing width at 1,720 pixels. The standalone reader accepts PN01, while the SDK also handles gzip and PP01 discovery. This reader currently runs in JavaScript.
+Run `node sdk/build.mjs /tmp/paint` and serve that directory over HTTP. Open `fjord.html` to play the 130,530-byte PP01 edition through the shared element. Its browser host caps the backing width at 1,720 pixels. The standalone reader accepts PN01, while the SDK also handles gzip and PP01 discovery. The browser uses JavaScript. The [native library](../native/#spatial-playback) reads the same decoded data with Blood and C.
 
 ## Viewport deadlines
 
@@ -94,5 +94,4 @@ sleep with unconditional draws. A synthetic 96-sample cycle requested
 nine draws on a reflection-only crop and one on an empty crop. Tests
 also cover material changes, missed path knots, resizing, pinned phases,
 a ten-million-sample period and the end of unsigned 64-bit time. These
-are scheduling checks on the portable JavaScript reader. Native PN01
-playback remains open.
+are scheduling checks on the portable JavaScript reader. The native SDK checks the same deadlines with [shared fixtures](../native/check-panorama.mjs).

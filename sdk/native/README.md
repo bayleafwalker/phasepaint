@@ -7,7 +7,7 @@ sdk/native/check.sh
 sdk/native/out/mole sdk/native/out/north-mole.lfb 288 > /tmp/north-mole.rgba
 ```
 
-The example writes 96 × 48 top-down RGBA8 to stdout and prints `passing-light` to stderr. [mole.c](mole.c) is a regular C11 application. Its only Phasepaint include is [phasepaint.h](phasepaint.h). To build just the library and example run `sdk/native/build.sh`. Keep the header, two libraries and pkg-config file in `out/` together for a relocatable development package.
+The example writes 96 × 48 top-down RGBA8 to stdout and prints `passing-light` to stderr. [mole.c](mole.c) is a regular C11 application. Its only Phasepaint include is [phasepaint.h](phasepaint.h). To build just the library and example run `sdk/native/build.sh`. Keep both headers, two libraries and pkg-config file in `out/` together for a relocatable development package.
 
 ```sh
 export PKG_CONFIG_PATH="$PWD/sdk/native/out"
@@ -17,7 +17,63 @@ cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -o /tmp/read-scene-
 
 The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
 
-## Ownership and limits
+## Spatial playback
+
+Open decoded [PN01](../panorama/) bytes with the same pp_open, pp_describe,
+pp_create_renderer, pp_render and pp_next_visual_change calls used for
+layered scenes. World dimensions can reach 4,000,000 on each axis.
+Supply a bounded output, at most 3440 × 1440. For this profile max_pixels
+limits the destination area, including through the borrowed panorama API.
+A native renderer never allocates a world-sized surface.
+
+~~~sh
+node --input-type=module -e "import {painting} from './sdk/panorama/painting.mjs'; process.stdout.write(painting())" > /tmp/scene.pn
+sdk/native/out/mole /tmp/scene.pn 331 23920 18360 10240 5600 256 140 > /tmp/detail.rgba
+~~~
+
+After the sample, arguments are the world rectangle and two output
+dimensions. The same optional crop works on a layered input. Omitting
+the crop requests native size and fails before allocating a large output.
+
+Use [panorama.h](panorama.h) to borrow the spatial scene with
+pp_scene_panorama. Its lifetime ends with pp_close. Query clock names
+and periods with pp_panorama_clock. Supply a phase prefix in file order.
+Use {0,0} or omit trailing clocks to follow the sample. Other ratios
+require a numerator smaller than a positive denominator, both u32.
+The JS host also accepts signed and wider ratios. Spatial scenes have
+no events or layer visibility controls. Layer-specific work, patch,
+control and ground operations are unavailable.
+
+pp_panorama_estimate computes the requested view's writes and shape
+edges, including the mirror pass. pp_panorama_render accepts an optional
+tighter budget, including literal zeroes. It checks all commands before
+writing to the destination. The generic pp_render uses the profile
+ceilings of 320 million writes and 12 million edges per frame. The
+decoder recomputes commands during drawing to keep scratch storage
+bounded. The input reader accepts up to 3 MiB of decoded PN01 and
+uses integer JSON literals. Use the canonical encoder for portability.
+The JS parser can also accept integral values written as decimals or
+exponents. PP01 extraction and gzip decompression stay with the host.
+
+[Blood](../blood/panorama.blood) handles projection rounding, ripple
+displacement, polygon crossings, colour mixing, pixel writes and
+segment and colour deadlines. [C](panorama.c) handles parsing, bounds,
+pass traversal, ellipse math and the library interface. This extension
+builds into the native library only. Browser PN01 uses the independent
+JavaScript implementation.
+
+The [native checks](check-panorama.mjs) compare 397 requests and
+5,452,589 pixels against JS, including partial phases, reflections,
+a 64-edge self-intersection, an extreme world and maximum sample time.
+They also check both work counts, deadlines, unaligned rows, unchanged
+padding and 24 invalid or over-budget cases. Run
+`(cd sdk/native && node check-panorama.mjs --inject)` to demonstrate
+a deliberate pixel mismatch. The [browser suite](../conformance.mjs)
+checks three disconnected views against fresh native processes.
+These checks cover this Linux build. Ellipse rounding on other platforms
+and independent third-party implementations remain open.
+
+## Layered ownership and limits
 
 - Supply a decoded LFB1 or LFD1 byte slice. The host owns decompression and file I/O. Use a bounded decompressor for untrusted input. The example uses local fixtures. The library copies at most 32 MiB at open, expands LFD1 in place and applies the Blood index checks. Pass NULL limits for profile maxima or set both fields to tighter ceilings for input bytes and source pixels.
 - The scene is immutable. It can supply many independent renderers. All renderers share the scene’s 512-byte layer bounds index. Each retains one RGBA working surface at the painting's native size, up to 1,720 × 720, and a private pose index. Serialize access to each renderer. Destroy all renderers before closing their scene.
