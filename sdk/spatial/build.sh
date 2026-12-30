@@ -23,4 +23,14 @@ elif [[ -d /nix/store ]]; then
         break
     done
 fi
-"$cc" -std=c11 -O2 -ffp-contract=off -Wall -Wextra -Werror -I"$tmp" night.c main.c "${flags[@]}" -lEGL -lGLESv2 -lm -o night-mail
+if ! echo '#include <zlib.h>' | "$cc" -E -x c - >/dev/null 2>&1; then
+    for pc in /nix/store/*-zlib-*-dev/share/pkgconfig/zlib.pc; do
+        [[ -f "$pc" ]] || continue
+        inc=$(sed -n 's/^includedir=//p' "$pc")
+        lib=$(sed -n 's/^sharedlibdir=//p' "$pc")
+        [[ -f "$inc/zlib.h" && -f "$lib/libz.so" ]] || continue
+        flags+=("-I$inc" "-L$lib" -Wl,-rpath,"$lib")
+        break
+    done
+fi
+"$cc" -std=c11 -O2 -ffp-contract=off -Wall -Wextra -Werror -I"$tmp" night.c record.c main.c "${flags[@]}" -lEGL -lGLESv2 -lz -lm -o night-mail

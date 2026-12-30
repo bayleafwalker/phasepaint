@@ -106,7 +106,27 @@ done:
     return error;
 }
 
+static size_t read_file(const char *path,uint8_t *dst,size_t cap){
+    FILE *f=fopen(path,"rb");
+    if(!f)return 0;
+    size_t n=fread(dst,1,cap,f);
+    int valid=!ferror(f)&&n<cap;
+    fclose(f);
+    return valid?n:0;
+}
+
 int main(int argc,char **argv){
+    if(argc==4&&!strcmp(argv[2],"--request")){
+        uint8_t wire[PP_NIGHT_MAX_WIRE+1],saved[49];
+        size_t n=read_file(argv[1],wire,sizeof wire);
+        size_t len=read_file(argv[3],saved,sizeof saved);
+        pp_night_view r;
+        if(!pp_night_restore(wire,n,saved,len,&r)||!pp_night_valid(&r)){
+            fprintf(stderr,"Invalid spatial edition or saved view.\n");
+            return 2;
+        }
+        return render(&r,0);
+    }
     if(argc==2&&!strcmp(argv[1],"--inks")){
         uint8_t bytes[1024];
         for(unsigned t=0;t<5760;t++){

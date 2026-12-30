@@ -9,7 +9,9 @@ export async function openEdition(input,options={}){
     input.length<=(options.limits?.maxBytes??Infinity) && options.ground===undefined))throw RangeError('Invalid or incompatible PR01 request')
   const {scene,id,size}=await openIdentified(input,options)
   const {format,width,height,clocks}=scene.info
-  if(!['LFB1','LFD1','PN01','QFP1','QFP2'].includes(format)){
+  // Only hosts supplying a reviewed graphics backend can bind SP01.
+  const spatial=format==='SP01'&&typeof options.backend==='function'&&size<=65536
+  if(!spatial&&!['LFB1','LFD1','PN01','QFP1','QFP2'].includes(format)){
     scene.close()
     throw RangeError('Unsupported request profile')
   }

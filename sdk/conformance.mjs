@@ -170,6 +170,42 @@ try{
   compareNative(upgraded,'north-mole')
   assert.notDeepEqual(baseView.saved,upgraded.saved)
   assert.deepEqual(upgraded.saved,fresh.saved)
+  for(const id of ['mail','field']){
+    const saved=await embed.evaluate(async id=>{
+      const {load}=await import('./host.mjs')
+      const edition=await load(id+'.pp',{portable:true})
+      try{return Array.from(edition.save({sample:331n,viewport:{x:31,y:17,width:1300,height:800},
+        outputWidth:130,outputHeight:80}))}finally{edition.close()}
+    },id)
+    const name=id+'.pr'
+    writeFileSync(join(root,name),Buffer.from(saved))
+    const result=await embed.evaluate(async({id,name})=>{
+      const el=document.createElement('phase-paint')
+      el.style.display='block'
+      el.setAttribute('src',id+'.pp')
+      el.setAttribute('view-src',name)
+      const ready=new Promise((resolve,reject)=>{
+        el.addEventListener('error',e=>reject(e.detail),{once:true})
+        el.addEventListener('viewready',()=>{
+          const c=el.querySelector('canvas'),gl=c.getContext('webgl2')
+          const bytes=new Uint8Array(c.width*c.height*4)
+          gl.readPixels(0,0,c.width,c.height,gl.RGBA,gl.UNSIGNED_BYTE,bytes)
+          let rows=''
+          for(let j=c.height-1;j>=0;j--)
+            rows+=String.fromCharCode(...bytes.subarray(j*c.width*4,(j+1)*c.width*4))
+          resolve({saved:Array.from(el.saveView()),rgba:btoa(rows)})
+        },{once:true})
+      })
+      document.body.replaceChildren(el)
+      return ready
+    },{id,name})
+    assert.deepEqual(result.saved,saved)
+    const gpu=spawnSync('sdk/spatial/night-mail',[join(root,id+'.pp'),'--request',join(root,name)])
+    assert.equal(gpu.status,0,gpu.stderr.toString())
+    const pixels=Buffer.from(result.rgba,'base64')
+    assert.equal(gpu.stdout.length,pixels.length)
+    assert.ok(pixels.every((v,i)=>Math.abs(v-gpu.stdout[i])<=(i%4===3?0:1)))
+  }
   await embed.close()
   console.log('Embedded PR01 views matched native indexed, layered and parallel panorama pixels and reached the u64 endpoint')
   console.log('Offline PN01 overview, reflection and moving detail matched fresh native processes')
@@ -197,13 +233,14 @@ try{
     ['mail',1920,12460,16600,3440,1440,344,144],
     ['mail',1920,12460,16600,3440,1440,430,180],
     ['mail',5131,21219,19300,2481,1251,333,141],
-    ['field',73,3439656,1439856,344,144,344,144]
+    ['field',73,3439656,1439856,344,144,344,144],
+    ['mail','18446744073709551615',0,0,68800,28800,344,144]
   ]
   await page.evaluate(async()=>{
     const {load}=await import('./host.mjs')
     window.views={}
     for(const id of ['north-mole','mail','field','light']){
-      const scene=await load(id+'.pp')
+      const scene=await load(id+'.pp',{portable:id==='mail'||id==='field'})
       const canvas=document.createElement('canvas')
       const renderer=await scene.createRenderer({canvas})
       views[id]={scene,canvas,renderer}
@@ -358,6 +395,13 @@ try{
     const n=spawnSync('sdk/spatial/night-mail',[...(id==='field'?['--field']:[]),...args.map(String)])
     assert.equal(n.status,0,n.stderr?.toString())
     const b=Buffer.from(await page.evaluate(r=>renderView(r),request),'base64')
+    const saved=await page.evaluate(([id,t,x,y,width,height,outputWidth,outputHeight])=>
+      Array.from(views[id].scene.save({sample:BigInt(t),viewport:{x,y,width,height},outputWidth,outputHeight})),request)
+    const pr=join(root,'spatial.pr')
+    writeFileSync(pr,Buffer.from(saved))
+    const replay=spawnSync('sdk/spatial/night-mail',[join(root,id+'.pp'),'--request',pr])
+    assert.equal(replay.status,0,replay.stderr.toString())
+    assert(replay.stdout.equals(n.stdout),'Native spatial restore changed pixels')
     assert.equal(n.stdout.length,b.length)
     let sum=0,max=0,big=0
     for(let i=0;i<b.length;i++){

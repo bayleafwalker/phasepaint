@@ -42,8 +42,10 @@ record triggers the element's error and poster fallback.
 Use `portable` without `view-src` to start from the default view and
 enable saving. Both forms use the portable reader for LFB1, LFD1,
 QFP1, QFP2 and PN01. Indexed playback uses Blood software projection.
-Panoramas can use workers. The trusted Mail and Field shaders use the
-ordinary element without these attributes.
+Panoramas can use workers. The same attributes also work for the two
+trusted SP01 extensions with WebGL2. Use the [GLES3 reader](spatial/#replay-an-embedded-view)
+for native replay of those views. The standalone CPU reader and single-file
+offline page cover the five portable formats only.
 
 After `viewready`, call `element.saveView()` to obtain a fresh Uint8Array
 of PR01 bytes. The call throws before a portable frame is available.
