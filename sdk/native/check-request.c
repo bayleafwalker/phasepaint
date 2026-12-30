@@ -107,13 +107,28 @@ int main(int argc, char **argv) {
         pp_renderer *fresh;
         assert(!pp_create_renderer(s, &fresh));
         pp_target reference = {malloc(dst.capacity), dst.capacity, dst.stride};
+        // Repeat the same arbitrary seeks through a second, enlarged view.
+        const size_t ow=w*2-1, oh=h*2-1, n=ow*oh, cn=((ow+7)/8)*((oh+7)/8);
+        uint32_t *scaled=malloc(n*4), *oracle=malloc(n*4), *mask=malloc(cn*4), *wanted=malloc(cn*4);
+        assert(scaled && oracle && mask && wanted);
+        assert(pp_expand_patch(surface,w,h,cells,count-1,scaled,n,ow,oh,mask,cn,1)==PP_INVALID);
+        assert(pp_expand_patch(surface,w,h,cells,count,scaled,n,ow,oh,mask,cn-1,1)==PP_INVALID);
+        assert(pp_expand_patch(surface,w,h,cells,count,scaled,n-1,ow,oh,mask,cn,1)==PP_INVALID);
+        assert(pp_expand_patch(surface,w,h,cells,count,scaled,n,ow,oh,mask,cn,2)==PP_INVALID);
         for (unsigned j = 0; j < 20; j++) {
             q.sample += 37;
             uint64_t expected;
             assert(!pp_render(fresh, &q, &reference, &expected));
             assert(!pp_patch(r, &q, cells, count, &surface, &events) && events == expected &&
                    !memcmp(surface, reference.rgba, reference.capacity));
+            pp_request zoom=q;
+            zoom.output_width=ow;
+            zoom.output_height=oh;
+            assert(!pp_patch_view(fresh,&zoom,oracle,n,wanted,cn,!j,NULL,0));
+            assert(!pp_expand_patch(surface,w,h,cells,count,scaled,n,ow,oh,mask,cn,!j));
+            assert(!memcmp(scaled,oracle,4*n) && !memcmp(mask,wanted,4*cn));
         }
+        free(scaled);free(oracle);free(mask);free(wanted);
         free(reference.rgba);
         pp_destroy_renderer(fresh);
         free(cells);

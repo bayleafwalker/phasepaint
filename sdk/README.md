@@ -520,7 +520,7 @@ JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
 comparison export conservatively wake at pose edges. The module including
-batch visibility queries, layer admission, destination projection and patch comparison occupies 30,827 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
+batch visibility queries, layer admission, destination projection and patch comparison occupies 31,659 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
@@ -667,9 +667,9 @@ composition with one attribute.
 ```
 
 The default is `updates="full"`. Automatic updates keep one private
-source surface per renderer for LFB1 and LFD1. A saved `view-src`
-request continues to use direct projection. Other profiles keep their
-own renderers. In a custom host use `open(bytes,{life,patches:true})`,
+source surface per renderer for LFB1 and LFD1. With a saved `view-src`
+the element uses [adaptive magnification](#adaptive-magnification).
+Other profiles keep their own renderers. In a custom host use `open(bytes,{life,patches:true})`,
 create a source-sized canvas renderer and call `view.patch({sample})`.
 The same method works headlessly. Source patches require the source
 area to fit the output budget. Call `invalidate()` after losing canvas
@@ -754,7 +754,8 @@ a view that cannot change. The comparison still evaluates the selected
 grid. Arbitrary previous layouts require scanning the output. It can cost more CPU than an ordinary draw.
 
 `scene.info.memory.historyBytes` counts the additional Wasm reservation
-for previous pixels and the maximum mask across legal output shapes.
+for previous pixels, the maximum mask across legal output shapes and
+the optional source mask described below.
 The host also keeps four bytes per current output pixel and returns
 one word per block. The source-sized `patches:true` and `'batch'`
 paths remain available for incremental source composition. See
@@ -833,6 +834,64 @@ These workloads exclude five million independently authored pixels,
 canvas upload, display timing, or power consumption. The browser
 conformance test separately compares four full ultrawide canvas
 readbacks to new native processes, including two grid shapes.
+
+## Adaptive magnification
+
+```html
+<phase-paint src="harbour.pp" view-src="wall.pr" updates="auto" autoplay></phase-paint>
+```
+
+With a saved view, the element checks the PR01 record size, magic,
+output dimensions and checksum to set the initial pixel budget.
+`scene.restore()` still verifies the full record, painting identity and
+clock bindings. The layered player uses destination patches. Other
+profiles keep their existing drawing paths. With `stats`, adaptive
+layered submissions report `updateMode` as `draw` or `patch`.
+
+The Wasm binding reserves a source mask only for a painting of at
+least 16,384 pixels that fits the view budget and has expansion
+support. The mask costs four bytes per 8 × 8 source cell, rounding up
+each axis. The retained source uses existing drawing scratch. A view
+showing the entire source with neither axis reduced and no palette
+override can reuse source damage. On sparse changes Blood compares
+only samples inside affected cells and repaints their exact enlarged
+footprints. Covered motion can produce no destination changes. Above
+one eighth of source cells marked, the existing dense comparison runs.
+Crops, new grids, palette overrides and edits can invalidate source
+history. The complete comparison restores it without dropping visible
+changes. [Native callers](native/#expanding-source-damage) can pass the
+source patch directly.
+
+Three consecutive whole-canvas uploads in a saved layered view switch
+the element to direct drawing for 24 submissions. It then seeds fresh
+history and checks again. The policy counts uploads, including a reset.
+It makes no timing prediction. A scene that suddenly quiets can spend
+up to 24 more submissions on the direct path. Manual `view.patch()`
+always returns its requested damage mask.
+
+### Canvas measurements
+
+`PP_FRAMES=360 node sdk/bench-layer-canvas.mjs --zoom` alternates
+full, auto, auto and full in headless Chromium. Each block measures
+360 submissions after 12 warmups, then checks the final canvas against
+an ordinary draw. Both sources use a saved 3,440 × 1,440 destination.
+Ranges below cover the two runs of each mode.
+
+| Source | Mode | Median submit ms | p95 ms | Pixels submitted per run | Patch calls |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1,720 × 720 highlight | full | 3.8–3.9 | 4.1–4.6 | 1,783,296,000 | 0 |
+| 1,720 × 720 highlight | auto | 0.6 | 0.7–0.8 | 158,400–158,464 | 360 |
+| 640 × 360 scattered | full | 2.3 | 2.6–3.0 | 1,783,296,000 | 0 |
+| 640 × 360 scattered | auto | 2.3–2.4 | 3.8–4.0 | 1,783,296,000 | 39 |
+
+Sparse submission time fell, though the browser submitted only 55.8–57.5
+frames/s in automatic mode against 58.9–59.7 with full draws. Scattered
+motion reached 60 submissions/s in both modes and had higher p95 cost
+in auto. These measurements exclude actual display timing and power.
+`node sdk/bench-layer-canvas.mjs --zoom --mixed` alternates dense and
+sparse content and reads back every frame for correctness. One run
+matched 180 of 180 frames across 93 patch and 87 direct submissions.
+The additional readbacks make this unsuitable for timing comparisons.
 
 ## Sharing layered views
 

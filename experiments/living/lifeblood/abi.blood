@@ -655,7 +655,7 @@ pub fn program_view(data:[u32], mut table:[u64], mut pixels:[u32], time:u64,
 @export("program_delta")
 pub fn program_delta(grid:[u32], cols:u32, rows:u32, mut prior:[u32], w:u32, h:u32,
                      mut blocks:[u32], reset:u32) -> u32 {
-    compare_grid(grid,cols,rows,mut prior,w,h,mut blocks,reset,false)
+    compare_grid(grid,cols,rows,mut prior,w,h,mut blocks,reset,false,grid[0..0])
 }
 
 // The caller owns a previous output expanded from exactly this grid shape.
@@ -663,44 +663,84 @@ pub fn program_delta(grid:[u32], cols:u32, rows:u32, mut prior:[u32], w:u32, h:u
 @export("program_repeat")
 pub fn program_repeat(grid:[u32], cols:u32, rows:u32, mut prior:[u32], w:u32, h:u32,
                       mut blocks:[u32]) -> u32 {
-    compare_grid(grid,cols,rows,mut prior,w,h,mut blocks,0,true)
+    compare_grid(grid,cols,rows,mut prior,w,h,mut blocks,0,true,grid[0..0])
+}
+
+// A retained source patch conservatively marks all altered samples.
+// Compare the final colour before updating its destination footprint.
+@export("program_expand")
+pub fn program_expand(grid:[u32], cols:u32, rows:u32, mut prior:[u32], w:u32, h:u32,
+                      mut blocks:[u32], damage:[u32], reset:u32) -> u32 {
+    if damage.len()==0 { return 0 }
+    compare_grid(grid,cols,rows,mut prior,w,h,mut blocks,reset,true,damage)
 }
 
 priv fn compare_grid(grid:[u32], cols:u32, rows:u32, mut prior:[u32], w:u32, h:u32,
-                     mut blocks:[u32], reset:u32, repeat:bool) -> u32 {
+                     mut blocks:[u32], reset:u32, repeat:bool, damage:[u32]) -> u32 {
     if cols==0 || rows==0 || cols>w || rows>h || w>3440 || h>1440 || reset>1 ||
        grid.len()!=cols.to_u64()*rows.to_u64() || prior.len()!=w.to_u64()*h.to_u64() { return 0 }
     let stride=(w.to_u64()+7)/8
     if blocks.len()!=stride*((h.to_u64()+7)/8) { return 0 }
+    let tile_cols=(cols.to_u64()+7)/8
+    let sparse=false
+    if damage.len()!=0 {
+        if damage.len()!=tile_cols*((rows.to_u64()+7)/8) { return 0 }
+        if reset==0 {
+            let count:u64=0
+            for i in 0..damage.len() {
+                if damage[i]!=0 { count+=1 }
+                if count*8>damage.len() { break }
+            }
+            sparse=count*8<=damage.len()
+        }
+    }
     fill_ink(mut blocks,reset)
-    if (repeat || reset==1) && grid.len()*4<=prior.len() {
+    if sparse || ((repeat || reset==1) && grid.len()*4<=prior.len()) {
         let pitch=w.to_u64()
         // Increment floor((2*x*pitch + cols - 1)/(2*cols)) exactly.
         let divisor=2*cols.to_u64()
         let step=pitch/cols.to_u64()
         let extra=2*(pitch%cols.to_u64())
-        for row in 0..rows.to_u64() {
-            let top=sample_edge(row,0,rows.to_u64(),h.to_u64())
-            let bottom=sample_edge(row+1,0,rows.to_u64(),h.to_u64())
-            let left:u64=0
-            let remainder=cols.to_u64()-1
-            for col in 0..cols.to_u64() {
-                let right=left+step
-                remainder+=extra
-                if remainder>=divisor { remainder-=divisor; right+=1 }
-                let ink=grid[row*cols.to_u64()+col]
-                if reset!=0 || prior[top*pitch+left]!=ink {
-                    for j in top..bottom {
-                        for i in (j*pitch+left)..(j*pitch+right) { prior[i]=ink }
-                    }
-                    if reset==0 {
-                        for j in (top/8)..((bottom+7)/8) {
-                            for i in (left/8)..((right+7)/8) { blocks[j*stride+i]=1 }
+        let tile:u64=0
+        while true {
+            let x:u64=0
+            let y:u64=0
+            let end_x=cols.to_u64()
+            let end_y=rows.to_u64()
+            if sparse {
+                while tile<damage.len() && damage[tile]==0 { tile+=1 }
+                if tile==damage.len() { break }
+                x=tile%tile_cols*8
+                y=tile/tile_cols*8
+                if x+8<end_x { end_x=x+8 }
+                if y+8<end_y { end_y=y+8 }
+                tile+=1
+            }
+            let first=2*x*pitch+cols.to_u64()-1
+            for row in y..end_y {
+                let top=sample_edge(row,0,rows.to_u64(),h.to_u64())
+                let bottom=sample_edge(row+1,0,rows.to_u64(),h.to_u64())
+                let left=first/divisor
+                let remainder=first%divisor
+                for col in x..end_x {
+                    let right=left+step
+                    remainder+=extra
+                    if remainder>=divisor { remainder-=divisor; right+=1 }
+                    let ink=grid[row*cols.to_u64()+col]
+                    if reset!=0 || prior[top*pitch+left]!=ink {
+                        for j in top..bottom {
+                            for i in (j*pitch+left)..(j*pitch+right) { prior[i]=ink }
+                        }
+                        if reset==0 {
+                            for j in (top/8)..((bottom+7)/8) {
+                                for i in (left/8)..((right+7)/8) { blocks[j*stride+i]=1 }
+                            }
                         }
                     }
+                    left=right
                 }
-                left=right
             }
+            if !sparse { break }
         }
         return 1
     }

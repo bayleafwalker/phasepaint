@@ -190,6 +190,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
     for(const n of [maxWakeEdges,maxWakeSpans])
       if(n!==undefined&&(!Number.isSafeInteger(n)||n<0))throw RangeError('Invalid wake budget')
   }
+  if(patches==='auto')patches=media.profile==='layers'?'view':false
   if(patches==='view'&&(media.profile!=='layers'||limits.maxPixels===undefined))
     throw RangeError('Projected patches require layers and an explicit maxPixels')
   if(ground&&media.profile!=='layers')throw Error('Ground requires layers')
@@ -278,7 +279,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
             const result=p.project(sample(r.sample),turns(p,clocks,r),r.palette,visibility(clocks,r),v,null)
             borrowed=result.rgba.buffer
             if(context){
-              try{presentPatch(context,result)}
+              try{result.fullUpload=presentPatch(context,result)}
               catch(error){p.invalidate();throw error}
             }
             return result
@@ -377,9 +378,9 @@ function presentPatch(context,{rgba,width,height,columns,rows,blocks}){
   for(let i=0;i<blocks.length;i++){
     if(blocks[i]&&(i%columns===0||!blocks[i-1])&&++runs>32)break
   }
-  if(!runs)return
+  if(!runs)return false
   const image=new ImageData(rgba,width,height)
-  if(runs>32||blocks.every(Boolean)){context.putImageData(image,0,0);return}
+  if(runs>32||blocks.every(Boolean)){context.putImageData(image,0,0);return true}
   function matches(y,left,right){
     const row=y*columns
     if((left&&blocks[row+left-1])||(right<columns&&blocks[row+right]))return false
@@ -397,6 +398,7 @@ function presentPatch(context,{rgba,width,height,columns,rows,blocks}){
       context.putImageData(image,0,0,start*8,y*8,Math.min(width,x*8)-start*8,Math.min(height,end*8)-y*8)
     }
   }
+  return false
 }
 
 export const Phasepaint=Object.freeze({open})

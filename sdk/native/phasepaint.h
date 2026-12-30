@@ -89,6 +89,15 @@ pp_result pp_patch(pp_renderer *, const pp_request *, uint32_t *cells, size_t co
    restores every hidden clock, reporting the newly visible cells. */
 pp_result pp_patch_filtered(pp_renderer *, const pp_request *, uint32_t *cells, size_t count,
                             const uint32_t **surface, uint64_t *event_bits, uint64_t hidden);
+/* Expand a complete pp_patch surface (cols * rows words) and its source
+   cell mask into an equal or larger packed output. Use disjoint buffers.
+   Pass reset=1 on first use, changed geometry or lost output. For reset=0
+   the source mask must cover every difference since the preceding output.
+   Destination cells describe exact visible changes except on reset. */
+pp_result pp_expand_patch(const uint32_t *source,uint32_t cols,uint32_t rows,
+                          const uint32_t *damage,size_t damage_count,
+                          uint32_t *prior,size_t length,uint32_t width,uint32_t height,
+                          uint32_t *cells,size_t count,int reset);
 /* Earliest possible pose or event edge, in samples from now. Zero means
    held through UINT64_MAX, or awaiting the next external phase update. */
 pp_result pp_next_change(const pp_scene *, const pp_request *, uint64_t *delta);

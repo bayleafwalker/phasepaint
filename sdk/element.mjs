@@ -54,14 +54,15 @@ export class PhasePaint extends HTMLElement {
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
       const updates=this.getAttribute('updates')??'full'
       if(!['auto','full'].includes(updates))throw RangeError('Expected auto or full updates')
-      const patches=updates==='auto'&&!record
+      const patches=updates==='auto'?(record?'auto':true):false
+      const limits=patches&&record?{maxPixels:(await import('./request.mjs')).outputLimit(record)}:undefined
       const setting=this.getAttribute('workers')
       const workers=setting==='auto'?setting:Number(setting)
       if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
       const patchURL=this.getAttribute('detail-patch')
       const patch=patchURL&&{url:patchURL,worker:this.hasAttribute('detail-worker'),
         pin:this.getAttribute('detail-pin'),basePin:this.getAttribute('detail-base'),fullPin:this.getAttribute('detail-full')}
-      scene=await load(src,{signal,portable,patch,patches,workers,onFallback:error=>{
+      scene=await load(src,{signal,portable,patch,patches,limits,workers,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
@@ -97,7 +98,25 @@ export class PhasePaint extends HTMLElement {
       }
       // Undefined means unqueried. Null holds until the renderer changes.
       let pending=false,next,presented
-      const submit=(view,q)=>patches&&profile==='layers'?view.patch(q):view.draw(q)
+      // A saved camera can make distributed motion as expensive to
+      // present as a full draw. Periodically seed fresh patch history
+      // so a quiet interval returns to incremental presentation.
+      let fullUploads=0,direct=0,updateMode
+      const submit=(view,q)=>{
+        if(view!==renderer){direct=0;fullUploads=0}
+        if(!patches||profile!=='layers'||direct){
+          if(direct)direct--
+          updateMode='draw'
+          return view.draw(q)
+        }
+        updateMode='patch'
+        const result=view.patch(q)
+        if(saved){
+          fullUploads=result.fullUpload?fullUploads+1:0
+          if(fullUploads===3){direct=24;fullUploads=0}
+        }
+        return result
+      }
       const requestAt=sample=>saved?{...saved,sample}:grid?{sample,...grid.dimensions}:{sample}
       const remember=request=>{
         presented=request
@@ -144,6 +163,7 @@ export class PhasePaint extends HTMLElement {
             if(measure){
               this.dispatchEvent(new CustomEvent('framesubmit',{detail:{
                 ...(workers==='auto'?{workers:renderer.workers??0}:{}),
+                ...(patches&&profile==='layers'?{updateMode}:{}),
                 sample,hz,selectedMs:selected,submitMs,width:canvas.width,height:canvas.height
               }}))
               if(signal.aborted)return
@@ -179,6 +199,7 @@ export class PhasePaint extends HTMLElement {
       document.addEventListener('visibilitychange',sync,{signal})
       motion.addEventListener('change',()=>{if(motion.matches){playing=false;sync()}},{signal})
       if(patches&&profile==='layers')canvas.addEventListener('contextrestored',()=>{
+        direct=0;fullUploads=0
         renderer.invalidate()
         last=null
         next=undefined
@@ -223,7 +244,7 @@ export class PhasePaint extends HTMLElement {
                 if(signal.aborted)return
               }
             }
-            edition??=await load(detail,{signal,portable,patches,expected:patch?.fullPin})
+            edition??=await load(detail,{signal,portable,patches,limits,expected:patch?.fullPin})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')

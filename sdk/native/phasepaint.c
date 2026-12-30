@@ -512,6 +512,20 @@ static pp_result layer_output(pp_renderer *r,const pp_request *q,const pp_target
     return PP_OK;
 }
 
+pp_result pp_expand_patch(const uint32_t *source,uint32_t cols,uint32_t rows,
+                          const uint32_t *damage,size_t damage_count,
+                          uint32_t *prior,size_t length,uint32_t width,uint32_t height,
+                          uint32_t *cells,size_t count,int reset) {
+    if(!source || !damage || !prior || !cells || (reset!=0 && reset!=1) ||
+       !cols || !rows || cols>PITCH || rows>720 || width<cols || height<rows ||
+       width>3440 || height>1440 || length!=width*height ||
+       damage_count!=((cols+7)/8)*((rows+7)/8) || count!=((width+7)/8)*((height+7)/8))
+        return PP_INVALID;
+    if(!program_expand(source,cols*rows,cols,rows,prior,length,width,height,
+                       cells,count,damage,damage_count,reset))return PP_INTERNAL;
+    return PP_OK;
+}
+
 pp_result pp_patch(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t count,
                    const uint32_t **surface,uint64_t *bits) {
     return pp_patch_filtered(r,q,cells,count,surface,bits,0);

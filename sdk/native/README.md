@@ -534,6 +534,25 @@ presentation and the verification pass.
 | 1,920 × 1,080 | 122.7 | 2,646.8 | 20.0 |
 | 3,440 × 1,440 | 310.0 | 6,374.5 | 42.5 |
 
+## Expanding source damage
+
+For a complete layered view at source size or larger, call
+`pp_patch_filtered` on a general renderer and pass its borrowed
+surface and source mask to `pp_expand_patch` before the next render.
+Supply the source width and height in pixels and both cell counts in
+32-bit words. Destination storage is tightly packed RGBA, one word
+per output pixel, and must be disjoint from both masks and the source.
+The output width and height must each be at least the corresponding
+source extent and fit within 3,440 × 1,440.
+
+Use reset 1 initially and whenever dimensions or buffer contents
+change outside this sequence. Otherwise pass 0 and keep the last
+output intact. If any intervening source patch was skipped, reset or
+supply the union of all skipped and current damage. The function can
+only see the source cells it receives. It marks every destination
+block on reset and exactly the visibly changed blocks thereafter.
+Use `pp_patch_sequence` for crops or mixed-axis reductions.
+
 ## Compact indexed views
 
 For a fixed display choose a maximum **output** area between 1 and

@@ -626,3 +626,86 @@ test('incremental horizontal edges equal centre sampling across integer and frac
   for(let cols=1;cols<=96;cols++)for(let w=cols;w<=257;w++)check(cols,w)
   for(let cols=1;cols<=1720;cols++)check(cols,3440)
 })
+
+test('magnified source damage agrees with full comparison through camera, ink and visibility changes',async()=>{
+  const {strips}=await import('./layer-fixture.mjs')
+  const baseline=Buffer.from(life)
+  const pos=baseline.indexOf('program_expand')
+  assert.ok(pos>0)
+  baseline[pos]=88
+  const width=259,height=131
+  const ground=new Uint8Array(width*height*4).fill(255)
+  for(const spots of [1,37,131]){
+    const data=strips({width,height,spots})
+    const scenes=await Promise.all([life,baseline].map(life=>open(data,{life,ground,
+      patches:'view',limits:{maxPixels:619*303}})))
+    assert.equal(scenes[0].info.memory.historyBytes-scenes[1].info.memory.historyBytes,4*33*17)
+    const views=await Promise.all(scenes.map(s=>s.createRenderer()))
+    for(let i=0;i<80;i++){
+      const q={sample:i===79?2n**64n-1n:i*31,outputWidth:619,outputHeight:303}
+      if(i%5===3)q.hidden=['clock-0']
+      if(i%9===2)q.phases={'clock-0':[i,79]}
+      if(i%17===6)q.viewport={x:1,y:5,width:239,height:111}
+      if(i%23===8)q.palette=[0xff010203,0xff123456,0xff889900,0xff112233]
+      if(i%13===7){q.outputWidth=311;q.outputHeight=150}
+      if(i%19===5)q.outputHeight=109
+      for(const r of views){
+        if(i%14===7)r.updateGround({x:258,y:130,width:1,height:1},Uint8Array.of(i,55,77,255))
+        if(i%11===5)r.spanSource().select({sample:8})
+        if(i%23===3)r.setGround(ground)
+        if(i%13===4)r.invalidate()
+        if(i%17===9)r.draw(q)
+      }
+      const [a,b]=views.map(r=>r.patch(q))
+      assert.ok(Buffer.from(a.rgba.buffer).equals(new Uint8Array(b.rgba.buffer)),'sample '+i)
+      assert.deepEqual(a.blocks,b.blocks)
+      assert.ok(views[0].patch(q).blocks.every(v=>!v))
+    }
+    views.forEach(r=>r.close())
+    scenes.forEach(s=>s.close())
+  }
+})
+
+test('saved output reservation validates dimensions and checksum before allocation',async()=>{
+  const {openEdition,outputLimit}=await import('./request.mjs')
+  const {crc}=await import('./media/index.mjs')
+  const scene=await openEdition(input,{life})
+  const bytes=scene.save({sample:7n,outputWidth:117,outputHeight:245})
+  assert.equal(outputLimit(bytes),117*245)
+  assert.throws(()=>outputLimit(bytes.slice(1)))
+  bytes[12]^=1
+  assert.throws(()=>outputLimit(bytes))
+  for(const [offset,n] of [[36,0],[40,1441],[36,3441],[0,0]]){
+    const altered=scene.save({sample:1n})
+    const v=new DataView(altered.buffer)
+    v.setUint32(offset,n,true)
+    v.setUint32(altered.length-4,crc(altered.subarray(0,-4)),true)
+    assert.throws(()=>outputLimit(altered))
+  }
+  scene.close()
+})
+
+test('sparse expansion checks both partial edges and suppresses completely occluded ground damage',async()=>{
+  const width=259,height=131,area=width*height
+  const last=1720*(height-1)+width-1
+  const data=Uint32Array.of(0x3142464c,width,height,60,0,1,0,0xff121212,
+    0xff030201,64,1,13,15,last,last+1)
+  const ground=new Uint8Array(area*4).fill(255)
+  const q={outputWidth:801,outputHeight:399}
+  const scene=await open(new Uint8Array(data.buffer),{life,patches:'view',ground,limits:{maxPixels:801*399}})
+  const r=await scene.createRenderer()
+  assert.ok(r.patch(q).blocks.every(Boolean))
+  const value=Uint8Array.of(101,102,103,255)
+  const rect={x:width-1,y:height-1,width:1,height:1}
+  r.updateGround(rect,value)
+  assert.ok(r.patch(q).blocks.every(v=>!v))
+  rect.x--
+  r.updateGround(rect,value)
+  const {blocks,columns,rgba}=r.patch(q)
+  assert.equal(blocks.reduce((sum,v)=>sum+v,0),1)
+  assert.equal(blocks[blocks.length-2],1)
+  assert.equal(columns,101)
+  assert.deepEqual([...rgba.slice(-4)],[1,2,3,255])
+  assert.deepEqual([...rgba.slice(-16,-12)],[...value])
+  r.close();scene.close()
+})

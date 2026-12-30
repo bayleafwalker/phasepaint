@@ -39,8 +39,9 @@ export function strips({width=637,height=357,spacing=2,spots=1}={}){
     for(let y=0;y<height;y++)for(let x=y%spacing;x<width;x+=spacing)run(y,x,1)
   })
   layer(0xff88aacc,0,64,(i,run)=>{
-    for(let k=0;k<spots;k++){
-      const y=Math.floor((k+1)*height/spots)-1
+    const count=typeof spots==='function'?spots(i):spots
+    for(let k=0;k<count;k++){
+      const y=Math.floor((k+1)*height/count)-1
       const x=(width-1+i*29+k*43)%width
       run(y,x,11)
     }

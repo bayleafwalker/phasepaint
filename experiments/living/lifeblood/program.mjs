@@ -123,7 +123,8 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   if(batch&&!e.program_gather)throw Error('Missing cell gather support')
   // 16 records per texture row. Cap staging at one quarter of a frame.
   const capacity=batch?Math.floor(area/4160)*1040:0
-  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+history)/16384))*65536
+  const sourceCells=history>=area&&area>=16384&&e.program_expand&&e.program_patch_filtered?columns*rows:0
+  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+history+sourceCells)/16384))*65536
   const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
   const dirty=under+(ground?area*4:0)
@@ -132,6 +133,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
   const frame=new Uint32Array(e.memory.buffer,pixels,capacityPixels)
   const prior=staging+capacity*4
+  const sourceDirty=prior+history*4
   let lastWidth=0,lastHeight=0,lastCols=0,lastRows=0,display
   let rgba=patches&&!viewPatches?new Uint8ClampedArray(area*4):null
   const output=rgba?new Uint32Array(rgba.buffer):null
@@ -223,31 +225,35 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     rgba.set(bytes)
     return rgba
   }
+  function compose(t,ratios,hidden,ptr,size){
+    const at=sample(t)
+    if(ratios!=null)phases.set(encode(ratios,clocks))
+    if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
+      throw RangeError('Expected grounded filter and valid clock mask')
+    const reset=retained?0:1
+    const filtered=hidden||previous||pending
+    if(filtered&&!e.program_patch_filtered)throw Error('Missing clock patch support')
+    retained=false
+    const length=ratios==null?0:phases.length
+    if(filtered){
+      const bounds=pending?BigInt(pending.x)|(BigInt(pending.y)<<16n)|
+        (BigInt(pending.right)<<32n)|(BigInt(pending.bottom)<<48n):0n
+      if(!e.program_patch_filtered(base,words,table,129,pixels,area,under,ground?area:0,at,
+          inputs,length,ptr,size,reset,previous,hidden,bounds))throw Error('Filtered patch failed')
+    }else if(!e.program_patch(base,words,table,129,pixels,area,under,ground?area:0,at,
+        inputs,length,ptr,size,reset))throw Error('Patch failed')
+    previous=hidden
+    pending=null
+    return reset
+  }
   const memory=Object.freeze({linearBytes:e.memory.buffer.byteLength,programBytes:words*4,
-    shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells):0})
+    shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
     // Owned by this view until its next draw. Callers must not edit either array.
     patch(t,ratios,hidden=0n){
       if(viewPatches||!cells||!e.program_patch)throw Error('Open with patches enabled and a patch-capable player')
-      const at=sample(t)
-      if(ratios!==undefined)phases.set(encode(ratios,clocks))
-      if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
-        throw RangeError('Expected grounded filter and valid clock mask')
-      const reset=retained?0:1
-      const filtered=hidden||previous||pending
-      if(filtered&&!e.program_patch_filtered)throw Error('Missing clock patch support')
-      retained=false
-      const length=ratios===undefined?0:phases.length
-      if(filtered){
-        const bounds=pending?BigInt(pending.x)|(BigInt(pending.y)<<16n)|
-          (BigInt(pending.right)<<32n)|(BigInt(pending.bottom)<<48n):0n
-        if(!e.program_patch_filtered(base,words,table,129,pixels,area,under,ground?area:0,at,
-            inputs,length,dirty,cells,reset,previous,hidden,bounds))throw Error('Filtered patch failed')
-      }else if(!e.program_patch(base,words,table,129,pixels,area,under,ground?area:0,at,
-          inputs,length,dirty,cells,reset))throw Error('Patch failed')
-      previous=hidden
-      pending=null
+      const reset=compose(t,ratios,hidden,dirty,cells)
       if(batch){
         const result=reset?0:e.program_gather(pixels,area,dirty,cells,width,height,staging,capacity)
         const count=result?result-1:0
@@ -401,7 +407,11 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
           target.byteLength<4*cols*rows)))throw RangeError('Invalid projection')
       if(cols*rows>maxPixels)throw RangeError('Projection exceeds output limit')
       const cw=Math.min(w,cols),ch=Math.min(h,rows)
-      if(projected&&cw*ch<area){
+      const expand=delta&&sourceCells&&cw*ch===area&&inks===undefined
+      if(expand){
+        compose(t,ratios,hidden,sourceDirty,sourceCells)
+      }else if(projected&&cw*ch<area){
+        retained=false
         if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
           throw RangeError('Expected grounded filter and valid clock mask')
         inks=checkedInks(inks)
@@ -425,9 +435,14 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
         if(display?.length!==cols*rows)display=new Uint32Array(cols*rows)
         lastWidth=0
         const same=!reset&&lastCols===cw&&lastRows===ch&&e.program_repeat
-        if(!(same?e.program_repeat(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count):
-             e.program_delta(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count,+reset)))
-          throw Error('Projected patch failed')
+        let ok
+        if(expand&&(same||reset))
+          ok=e.program_expand(pixels,area,cw,ch,prior,cols*rows,cols,rows,dirty,count,sourceDirty,sourceCells,+reset)
+        else if(same)
+          ok=e.program_repeat(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count)
+        else
+          ok=e.program_delta(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count,+reset)
+        if(!ok)throw Error('Projected patch failed')
         const blocks=maskView.slice(0,count)
         const source=new Uint32Array(e.memory.buffer,prior,cols*rows)
         // Beyond sparse damage, one bulk copy beats per-cell JS loops.
@@ -446,6 +461,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
         lastHeight=rows
         lastCols=cw
         lastRows=ch
+        retained=!!expand
         return {rgba:new Uint8ClampedArray(display.buffer),blocks,columns,rows:lines,width:cols,height:rows}
       }
       if(viewPatches)lastWidth=0

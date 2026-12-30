@@ -17,3 +17,15 @@ export async function openEdition(input,options={}){
   }
   return Object.freeze({...scene,...requestCodec({id,size,width,height,clocks},crc)})
 }
+
+// A saved view can cap the host's reservation before opening media.
+// This never replaces scene.restore(), which also checks identity and clocks.
+export function outputLimit(record){
+  const invalid=()=>{throw RangeError('Invalid or incompatible PR01 request')}
+  if(!(record instanceof Uint8Array)||record.length<48||record.length>3632||(record.length-48)%56)invalid()
+  const v=new DataView(record.buffer,record.byteOffset,record.length)
+  const width=v.getUint32(36,true),height=v.getUint32(40,true)
+  if(v.getUint32(0,false)!==0x50523031||!width||!height||width>3440||height>1440||
+    v.getUint32(record.length-4,true)!==crc(record.subarray(0,-4)))invalid()
+  return width*height
+}
