@@ -154,9 +154,9 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
     await page.click('#wider')
     assert.equal(await page.inputValue('#width'),String(w))
   }
-  const check=async()=>{
-    await page.click('#probe')
-    await page.waitForSelector('#download:visible',{timeout:15000})
+  const check=async(button='#probe')=>{
+    await page.click(button)
+    await page.waitForSelector('#download:visible',{timeout:60000})
     const download=page.waitForEvent('download')
     await page.click('#download')
     return JSON.parse(readFileSync(await (await download).path()))
@@ -166,6 +166,9 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
   await page.click('#cancel')
   assert.match(await page.textContent('#result'),/cancelled/)
   assert.ok(await page.isEnabled('#play'))
+  await page.click('#timed')
+  await page.click('#cancel')
+  assert.match(await page.textContent('#result'),/cancelled/)
   for(const name of ['qfp1','qfp2','pn','lfd','lfb']){
     await load('painting',name+'.pp')
     await load('view',name+'-1.resume')
@@ -177,6 +180,17 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
     assert.equal(result.samples,60)
     assert.equal(result.nativeChecks,60)
     console.log(JSON.stringify(result))
+    if(name!=='lfb'){
+      // A short real-time run exercises the other formats at the u64 tail.
+      await page.fill('#sample',String((1n<<64n)-12n))
+      await page.click('form button')
+      const tail=await check('#timed')
+      const replay=await verifyProbe(path(name+'.pp'),tail)
+      assert.equal(replay.samples,12)
+      assert.equal(replay.draws+replay.held+replay.overdue,12)
+      assert.ok(replay.nativeChecks>=1)
+      if(name==='qfp1')assert.equal(replay.held,11)
+    }
     if(name==='qfp1'){
       assert.equal(result.skipped,59)
       await assert.rejects(verifyProbe(path(name+'.pp'),{...report,rows:report.rows.slice(1)}),/Incomplete/)
@@ -194,8 +208,22 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
       const fault=structuredClone(report)
       fault.rows[1].events=[]
       await assert.rejects(verifyProbe(path('lfb.pp'),fault),/Events at 288/)
+      const timed=await check('#timed')
+      const measured=await verifyProbe(path('lfb.pp'),timed)
+      assert.equal(measured.samples,30*timed.hz)
+      assert.ok(measured.nativeChecks>=2)
+      assert.equal(measured.draws+measured.held+measured.overdue,measured.samples)
+      assert.ok((await pixels()).equals(before))
+      console.log('Timed playback',measured)
+      for(const [field,value,error] of [['offset',1,/Incorrect sample/],['next',0,/Incorrect wake/],
+        ['rgbaCRC32',-1,/Pixels at/],['submitMs',-1,/Invalid elapsed/]]){
+        const invalid=structuredClone(timed)
+        invalid.rows[0][field]=value
+        await assert.rejects(verifyProbe(path('lfb.pp'),invalid),error)
+      }
       await load('view','lfb-18446744073709551615.pr')
       assert.equal((await verifyProbe(path('lfb.pp'),await check())).samples,1)
+      assert.equal((await verifyProbe(path('lfb.pp'),await check('#timed'))).samples,1)
     }
   }
   assert.deepEqual(errors,[])

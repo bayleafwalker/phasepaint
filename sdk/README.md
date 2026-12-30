@@ -99,7 +99,7 @@ frame at a time. This can take much longer than the device check. CRC32
 detects accidental differences. The verifier cannot authenticate a report
 or establish that its timings are genuine.
 
-Each run advances one authored sample per animation callback for 60
+**Check playback** advances one authored sample per animation callback for 60
 consecutive samples or through the last unsigned 64-bit sample, whichever
 comes first. This deliberately gives every host the same poses. The
 first pass records draw submission and the next-change query separately in `drawMs` and `wakeMs`. Older reports contain only their sum. The 95th
@@ -133,6 +133,49 @@ The suite also exercises cancellation, a final-sample report, a truncated
 report, an empty native response, a corrupt skipped checksum, a missing
 event and a mismatched edition. These draw counts apply to the particular
 cameras and samples above.
+
+### Measuring real-time playback offline
+
+Choose **Measure 30 seconds** to run the applied view at the authored
+rate. The reader pauses normal playback, measures the scene, checks
+selected frames in a second pass and restores the original view. The
+test stops early at the unsigned 64-bit sample limit. Cancel or hide the
+page to interrupt even a long sleep. Save the version 2 JSON report and
+run the same `verify-probe.mjs` command as above.
+
+The reader uses elapsed time to choose a sample and follows the same
+timer and animation callback policy as normal playback. It omits normal
+status text updates during measurement. Each row gives the selected
+offset from the initial PR01, elapsed milliseconds, time to draw and
+query the deadline, and the next required offset within the test window.
+A null next offset ends the schedule. The counters distinguish three
+ways the host spends the sample slots.
+
+- **Drawn** counts submissions. A late submission finished on or after
+  the next sample boundary. Late draws are a subset of draws.
+- **Held** counts slots covered by an earlier draw's deadline.
+- **Past deadline** counts unsampled slots on or after the scheduled
+  wake. A conservative deadline can precede a visible change, so this
+  count does not establish how many distinct images a viewer missed.
+
+The verifier checks offsets against elapsed times, timing order and every
+reported deadline against the SDK. It compares pixels and events at the
+first submission of each active second and the last submission, up to 31
+samples, in fresh native processes. The checksums come from a separate
+repaint. They cannot establish what was scanned out during the timed run
+or whether a host omitted records. Use the consecutive check to exercise
+every sample of a short sequence.
+
+One offline Chromium run of the 137 × 55 North Mole view starting at
+sample 287 covered 4,320 sample slots in 30 seconds. Before rounding
+long timer delays up to whole milliseconds, 298 slots passed after a
+scheduled wake. The next run recorded one such slot and 3,958 held
+slots. Both submitted 361 draws, with zero late submissions and a
+0.2 ms p95. All 31 witnesses per run matched native playback. An early
+timer can push the remaining fraction of a millisecond onto an animation
+callback. The shared scheduler now rounds up for waits over 25 ms.
+These short local runs do not establish device power or presentation
+timing.
 
 ## Application interface
 

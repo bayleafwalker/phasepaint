@@ -49,3 +49,61 @@ export function summary({rows}){
     p95Ms:timings[Math.ceil(timings.length*.95)-1],
     intervalMs:rows.length>1?rows.slice(1).reduce((sum,r)=>sum+r.intervalMs,0)/(rows.length-1):null}
 }
+
+// Use the same wake policy as ordinary offline playback. A long hold can
+// outlast the entire measurement, so the caller caps the final timer.
+export function wakeDelay(ms){return ms>25?Math.min(Math.ceil(ms),2147483646):0}
+
+export function timedSummary({rows,hz,samples}){
+  let late=0,overdue=0,scheduled=0
+  for(const row of rows){
+    overdue+=row.offset-scheduled
+    if((row.atMs+row.submitMs)*hz>=(row.offset+1)*1000)late++
+    scheduled=row.next??samples
+  }
+  overdue+=Math.max(0,samples-scheduled)
+  const sorted=rows.map(r=>r.submitMs).sort((a,b)=>a-b)
+  return {samples,draws:rows.length,late,overdue,held:samples-rows.length-overdue,
+    p95Ms:sorted[Math.ceil(rows.length*.95)-1]}
+}
+
+export function checkpoints(rows){
+  return rows.filter((row,i)=>!i||i===rows.length-1||
+    Math.floor(row.atMs/1000)!==Math.floor(rows[i-1].atMs/1000))
+}
+
+export async function timedProbe(scene,renderer,q,canvas,wait,clock){
+  const {hz,format}=scene.info
+  const samples=Math.min(30*hz,Number(last-q.sample+1n))
+  const duration=samples*1000/hz
+  const rows=[]
+  await wait(0)
+  const start=clock()
+  let atMs=0,due=0
+  while(atMs<duration){
+    const offset=Math.floor(atMs*hz/1000)
+    if(offset>=samples)break
+    if(offset>=due){
+      const request={...q,sample:q.sample+BigInt(offset)}
+      renderer.draw(request)
+      const next=renderer.nextChange(request)
+      const submitMs=clock()-start-atMs
+      due=next===null? samples : Math.min(samples,Number(next-q.sample))
+      if(due<=offset)throw Error('Non-advancing playback deadline')
+      rows.push({offset,atMs,submitMs,next:due===samples?null:due})
+    }
+    const remaining=due*1000/hz-(clock()-start)
+    await wait(wakeDelay(remaining))
+    atMs=clock()-start
+  }
+  const elapsedMs=clock()-start
+  // Repaint witnesses separately so readback does not affect timed draws.
+  for(const row of checkpoints(rows)){
+    await wait(0)
+    const request={...q,sample:q.sample+BigInt(row.offset)}
+    renderer.draw(request)
+    row.rgbaCRC32=crc(canvas.getContext('2d').getImageData(0,0,q.outputWidth,q.outputHeight).data)
+    row.events=renderer.events(request)
+  }
+  return {version:2,format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
+}

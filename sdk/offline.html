@@ -43,6 +43,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 <output id=status>Choose a local painting. You can then load a matching PR01 view.</output>
 <section>
 <button id=probe disabled>Check playback</button>
+<button id=timed disabled>Measure 30 seconds</button>
 <button id=cancel hidden>Cancel</button>
 <button id=download hidden>Save report</button>
 <output id=result></output>
@@ -50,7 +51,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 <details><summary>Licences</summary><pre>@@license@@</pre></details>
 <script type=importmap>@@modules@@</script>
 <script type=module>
-import {probe,summary} from 'pp/probe'
+import {probe,summary,timedProbe,timedSummary,wakeDelay} from 'pp/probe'
 import {openEdition} from 'pp/request'
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'), max=(1n<<64n)-1n
@@ -178,7 +179,7 @@ function tick(){
     if(deadline!==null&&t>=deadline)show({...q,sample:t})
     // Even when every pose is held, retain the logical playback position.
     const ms=Number((deadline??max)-origin)*1000/hz-(performance.now()-start)
-    if(ms>25)timer=setTimeout(tick,Math.min(ms,2147483646))
+    if(wakeDelay(ms))timer=setTimeout(tick,wakeDelay(ms))
     else raf=requestAnimationFrame(tick)
   }catch(e){report(e)}
 }
@@ -229,13 +230,15 @@ function download(bytes,name){
 let runReport,cancelFrame
 function lock(busy){
   $('painting').disabled=busy
-  $('probe').disabled=$('view').disabled=$('controls').disabled=busy||!scene
+  $('timed').disabled=$('probe').disabled=$('view').disabled=$('controls').disabled=busy||!scene
 }
-function frame(){
+function frame(delay=0){
   return new Promise((resolve,reject)=>{
-    const id=requestAnimationFrame(()=>{cancelFrame=null;resolve()})
+    const done=()=>{cancelFrame=null;resolve()}
+    const id=delay?setTimeout(done,delay):requestAnimationFrame(done)
     cancelFrame=()=>{
-      cancelAnimationFrame(id)
+      if(delay)clearTimeout(id)
+      else cancelAnimationFrame(id)
       cancelFrame=null
       reject(Error('Playback check cancelled.'))
     }
@@ -244,14 +247,23 @@ function frame(){
 $('cancel').onclick=()=>cancelFrame?.()
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelFrame?.()})
 $('download').onclick=()=>download(JSON.stringify(runReport),'playback.json')
-$('probe').onclick=async()=>{
+$('probe').onclick=()=>measure(false)
+$('timed').onclick=()=>measure(true)
+async function measure(timed){
   freeze()
   lock(true)
   $('download').hidden=true
   $('cancel').hidden=false
-  $('result').textContent='Checking up to 60 samples…'
+  $('result').textContent=timed?'Measuring up to 30 seconds of playback…':'Checking up to 60 samples…'
   try{
-    runReport=await probe(scene,renderer,q,canvas,frame,()=>performance.now())
+    runReport=await (timed?timedProbe:probe)(scene,renderer,q,canvas,frame,()=>performance.now())
+    if(timed){
+      const {samples,draws,late,overdue,held,p95Ms}=timedSummary(runReport)
+      $('result').textContent=[samples+' samples',draws+' drawn',late+' late',held+' held',
+        overdue+' past deadline','p95 submission '+p95Ms.toFixed(2)+' ms'].join(' · ')
+      $('download').hidden=false
+      return
+    }
     const {draws,skipped,p95Ms,intervalMs}=summary(runReport)
     $('result').textContent=['From sample '+q.sample,draws+' drawn',skipped+' skipped',
       'p95 submission '+p95Ms.toFixed(2)+' ms',
