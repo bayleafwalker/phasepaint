@@ -15,7 +15,35 @@ export async function openEdition(input,options={}){
     scene.close()
     throw RangeError('Unsupported request profile')
   }
-  return Object.freeze({...scene,...requestCodec({id,size,width,height,clocks},crc)})
+  const codec=requestCodec({id,size,width,height,clocks},crc)
+  if(spatial||!scene.info.cost)return Object.freeze({...scene,...codec})
+  // PN01 plans commands without allocating a destination or drawing rows.
+  const planner=format==='PN01'?await scene.createRenderer({spanCacheBytes:0}):null
+  return portable(scene,codec,planner,options.limits?.maxPixels??3440*1440)
+}
+
+function portable(scene,codec,planner,maxPixels){
+  let closed=false
+  function preflight(request={},limits={}){
+    if(closed)throw Error('Scene closed')
+    const q=codec.restore(codec.save(request))
+    const pixels=q.outputWidth*q.outputHeight
+    if(pixels>maxPixels)throw RangeError('View exceeds the resident pixel budget')
+    const outputBytes=4*pixels
+    const {maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}=scene.info.cost
+    const work=planner?{scope:'request',outputBytes,...planner.estimate(q)}:
+      {scope:'scene',outputBytes,maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}
+    if(!limits||![null,Object.prototype].includes(Object.getPrototypeOf(limits)))
+      throw RangeError('Invalid work limits')
+    for(const [name,value] of Object.entries(limits)){
+      if(!Object.hasOwn(work,name)||name==='scope'||!Number.isSafeInteger(value)||value<0)
+        throw RangeError('Invalid work limit '+name)
+      if(work[name]>value)throw RangeError('View exceeds '+name)
+    }
+    return work
+  }
+  return Object.freeze({...scene,...codec,preflight,
+    close(){closed=true;planner?.close();scene.close()}})
 }
 
 // A saved view can cap the host's reservation before opening media.

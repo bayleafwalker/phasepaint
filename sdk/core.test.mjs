@@ -709,3 +709,32 @@ test('sparse expansion checks both partial edges and suppresses completely occlu
   assert.deepEqual([...rgba.slice(-16,-12)],[...value])
   r.close();scene.close()
 })
+
+test('portable preflight checks an exact destination before drawing',async()=>{
+  const {openEdition}=await import('./request.mjs')
+  const {painting}=await import('./panorama/painting.mjs')
+  for(const [media,spatial] of [[input,false],[painting(),true]]){
+    const scene=await openEdition(media,{life,limits:{maxPixels:1024}})
+    const q={sample:7n,outputWidth:32,outputHeight:32}
+    const work=scene.preflight(q)
+    assert.equal(work.outputBytes,4096)
+    assert.equal(work.scope,spatial?'request':'scene')
+    const r=await scene.createRenderer()
+    if(spatial){
+      const {writes,edges}=r.estimate(q)
+      assert.deepEqual(work,{scope:'request',outputBytes:4096,writes,edges})
+    }else assert.equal(work.maxSourceWrites,scene.info.cost.maxSourceWrites)
+    for(const [name,value] of Object.entries(work)){
+      if(name==='scope')continue
+      assert.deepEqual(scene.preflight(q,{[name]:value}),work)
+      assert.throws(()=>scene.preflight(q,{[name]:value-1}),RangeError)
+    }
+    assert.throws(()=>scene.preflight(q,{missing:1}),RangeError)
+    assert.throws(()=>scene.preflight({...q,outputWidth:33}),RangeError)
+    assert.throws(()=>scene.preflight({...q,phases:{unknown:[0,1]}}),RangeError)
+    assert.equal(r.draw(q).length,work.outputBytes)
+    r.close()
+    scene.close()
+    assert.throws(()=>scene.preflight(q),/closed/)
+  }
+})

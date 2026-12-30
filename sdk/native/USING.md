@@ -52,6 +52,16 @@ respectively. A null value means no scheduled wake before the end.
 Sample numbers and non-null deadlines are decimal strings to preserve
 all 64 bits. Convert them to BigInt in JavaScript. No frame is drawn.
 
+The `work` object gives packed RGBA `outputBytes` for the requested
+destination. For layered and indexed paintings, `scope` is `scene`.
+The four ceilings from `pp_describe_work` are `maxSpans`,
+`maxSourceWrites`, `maxWakeEdges` and `maxWakeSpans`. For PN01,
+`scope` is `request`. The `writes` and `edges` estimates from
+`pp_panorama_estimate` include reflections and apply only to this
+camera, output, sample and holds. An over-budget panorama exits 2
+without JSON. Recheck changes before relying on these counts. They
+exclude memory for decoding, scratch buffers and display resources.
+
 `--save` writes binary PR01 bytes for the same edition. Both commands
 accept the same edits. If present, `--from file.pr` must come first.
 Without a record, start at sample zero with the entire world visible.

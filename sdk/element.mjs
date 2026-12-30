@@ -16,6 +16,7 @@ export class PhasePaint extends HTMLElement {
     if(typeof sample!=='bigint'||sample<0n||sample>max)throw RangeError('Expected unsigned 64-bit sample')
     return this.#ready().seek(sample)
   }
+  preflightView(request,limits){return this.#ready().preflight(request,limits)}
   inspectView(){return this.#ready().inspect()}
   async setPhases(changes){return this.#ready().phases(changes)}
   async restoreView(bytes){return this.#ready().restore(bytes)}
@@ -292,12 +293,17 @@ export class PhasePaint extends HTMLElement {
         playing=value
         sync()
       }
+      session.preflight=(request,limits)=>{
+        if(!scene.preflight)throw Error('No portable work bounds for this renderer')
+        return scene.preflight(request,limits)
+      }
       session.inspect=()=>{
         // Read a single presentation instant even if a held pose is sleeping.
         const request=scene.restore(session.save())
         const {format,title,clocks}=scene.info
         const nextVisualChange=renderer.nextChange(request,false)
         return {format,title,width,height,hz,clocks:[...clocks],playing,request,
+          work:scene.preflight?.(request)??null,
           events:profile==='layers'?[...renderer.events(request)]:[],
           nextVisualChange,nextChange:profile==='layers'?renderer.nextChange(request):nextVisualChange}
       }

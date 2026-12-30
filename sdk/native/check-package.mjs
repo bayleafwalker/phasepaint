@@ -34,7 +34,7 @@ for(const [id,input] of [
     const saved=edition.save(q)
     const {format,title,width,height,hz,clocks}=edition.info
     write(name+'.json',JSON.stringify({format,title,width,height,hz,clocks,
-      request:edition.restore(saved),events:view.events(q),
+      request:edition.restore(saved),work:edition.preflight(q),events:view.events(q),
       nextChange:view.nextChange(q),nextVisualChange:view.nextChange(q,false)},
       (_,value)=>typeof value==='bigint'?String(value):value))
     write(name+'.pr',saved)

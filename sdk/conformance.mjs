@@ -264,11 +264,21 @@ try{
         const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
         return {saved:Array.from(el.saveView()),image:btoa(String.fromCharCode(...image.data))}
       }
+      const before=snapshot()
+      const planned=el.preflightView(request,{outputBytes:31*19*4})
       const first=el.setView(request)
+      try{
+        el.preflightView(request,{outputBytes:31*19*4-1})
+        throw Error('Over-budget view passed')
+      }catch(e){if(e.name!=='RangeError')throw e}
+      if(JSON.stringify(snapshot())!==JSON.stringify(before))throw Error('Preflight changed playback')
       request.viewport.x=0
       if(await first!==request.sample)throw Error('View sample changed')
       const a=snapshot()
       const current=el.inspectView()
+      if(JSON.stringify(planned)!==JSON.stringify(current.work))throw Error('Work changed after seek')
+      if(current.work.outputBytes!==31*19*4||
+        current.work.scope!==(current.format==='PN01'?'request':'scene'))throw Error('Incorrect work bounds')
       if(current.request.sample!==request.sample)throw Error('Incorrect snapshot')
       if(current.format==='PN01'){
         const pending=el.setView(current.request).catch(e=>e.name)
@@ -310,7 +320,25 @@ try{
   writeFileSync(join(root,'budget.pp'),'PN01'+JSON.stringify([
     'Budget',64,64,24,[],[[1,1,0,0,255,-1,0]],
     [[-1,0,[0,0],Array(65).fill([0,0,0,0,64,64])]],null,[]]))
+  // 66 destination passes including the clear. Straddle the 320M ceiling.
   const budget=await mount('budget')
+  for(const w of [3367,3368]){
+    const native=spawnSync('sdk/native/out/mole',[join(root,'budget.pp'),'--inspect','--view',
+      '0','0','64','64',String(w),'1440'])
+    const browser=await embed.evaluate(width=>{
+      try{return document.querySelector('phase-paint').preflightView({outputWidth:width,outputHeight:1440})}
+      catch(e){return e.message}
+    },w)
+    if(w*1440*66<=320000000){
+      assert.equal(native.status,0)
+      assert.equal(browser.writes,w*1440*66)
+      assert.deepEqual(JSON.parse(native.stdout).work,browser)
+    }else{
+      assert.equal(native.status,2)
+      assert.equal(native.stdout.length,0)
+      assert.equal(browser,'PN01 draw budget exceeded')
+    }
+  }
   assert.ok(budget.saved)
   assert.deepEqual(await embed.evaluate(async()=>{
     const el=document.querySelector('phase-paint')

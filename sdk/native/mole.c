@@ -1,6 +1,7 @@
 #include "phasepaint.h"
 #ifndef PP_DECODED_ONLY
 #include "request.h"
+#include "panorama.h"
 #include <string.h>
 #endif
 #include <stdio.h>
@@ -101,7 +102,23 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     pp_control_state state = {0};
     if (pp_next_change(scene, &q, &wake) || pp_next_visual_change(scene, &q, &visual) ||
         (info->events && pp_control(scene, &q, &state))) return 1;
-    printf("{\"format\":\"%s\",\"title\":", m->format);
+    const pp_panorama *world = pp_scene_panorama(scene);
+    pp_panorama_work view;
+    pp_work bounds;
+    if (world) {
+        pp_result rc = pp_panorama_estimate(world, &q, &view);
+        if (rc != PP_OK) return rc == PP_LIMIT ? 2 : 1;
+    } else if (pp_describe_work(scene, &bounds)) return 1;
+    printf("{\"work\":{\"outputBytes\":%u,", 4*q.output_width*q.output_height);
+    if (world) {
+        printf("\"scope\":\"request\",\"writes\":%" PRIu64 ",\"edges\":%" PRIu64,
+               view.writes, view.edges);
+    } else {
+        printf("\"scope\":\"scene\",\"maxSpans\":%" PRIu64 ",\"maxSourceWrites\":%" PRIu64
+               ",\"maxWakeEdges\":%" PRIu64 ",\"maxWakeSpans\":%" PRIu64,
+               bounds.max_spans, bounds.max_source_writes, bounds.max_wake_edges, bounds.max_wake_spans);
+    }
+    printf("},\"format\":\"%s\",\"title\":", m->format);
     title(m->title);
     printf(",\"width\":%u,\"height\":%u,\"hz\":%u,\"clocks\":[",info->width,info->height,info->hz);
     for (unsigned j=0; j<m->clocks; j++) printf("%s\"%s\"",j?",":"",m->names[j]);

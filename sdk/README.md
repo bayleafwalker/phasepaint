@@ -222,6 +222,38 @@ layered and parallel panorama elements. It compares PR01 bytes and
 pixels with fresh renders, checks rejection of a different painting's
 record, then restores the first view on the same canvas.
 
+## Checking a portable view before drawing
+
+Use `scene.preflight(request, limits)` after `openEdition` with a CPU
+decoder, or call `preflightView` on a ready portable element. Supply the
+same complete request as for `setView`. Nothing is drawn or queued.
+
+```js
+const request = {...painting.inspectView().request, outputWidth: 430, outputHeight: 180}
+const work = painting.preflightView(request, {outputBytes: 430 * 180 * 4})
+await painting.setView(request)
+```
+
+`inspectView().work` and the [Linux reader](native/USING.md#inspect-or-edit-a-portable-view)
+report the same quantities. The optional second argument accepts any
+subset of the numeric fields for that profile as inclusive integer caps.
+Unknown fields, invalid requests and exceeded budgets throw RangeError.
+A failed check leaves the visible frame and pending seeks alone.
+
+| Field | Applies to | Meaning |
+| --- | --- | --- |
+| `outputBytes` | All five CPU formats | Exact packed RGBA8 destination size |
+| `maxSpans`, `maxSourceWrites`, `maxWakeEdges`, `maxWakeSpans` | LFB1, LFD1, QFP1, QFP2 | Scene bounds for drawing and deadline queries |
+| `writes`, `edges` | PN01 | Projected work for this request, including off-camera contributions to reflections |
+
+`scope` is `scene` for the four scene bounds and `request` for PN01.
+Always recalculate destination size after resizing. For PN01 check each
+new sample, camera or phase input before relying on its counts. These
+one-shot checks do not install ongoing limits. Set `limits` when opening
+the edition for persistent limits. The counters exclude decoder memory,
+scratch, display resources and scheduling overhead. Trusted shader
+extensions have no CPU estimate and report null in the element.
+
 ## Reading and driving individual clocks
 
 After `viewready`, call `inspectView()` to discover a portable painting's
@@ -559,7 +591,7 @@ scene.close()
 
 In the staged build, North Mole's initial page, JS modules, Blood Wasm and base total 44,271 uncompressed file bytes. The core Wasm is 13,462 bytes. Concatenating the three core JS modules and using gzip -9 yielded 7,436 bytes. Including the element, host and WebGL module yielded 15,173 bytes of compressed JS. These are build sizes. Actual per-request transfer and device energy require the [ultrawide study](../ULTRAWIDE.md).
 
-North Mole's validated layer bounds are 259 spans and 14,615 source pixel writes per draw, including the clear. For the local River Hours LFD1 the bounds were 31,094 and 126,630. The same API rendered that 320 × 180 file and recovered the first frame after a seek. `limits.maxSpans` and `maxSourceWrites` constrain layered drawing after validation. The figures exclude indexing, output resampling, memory copies and ancillary work. Other profiles have no equivalent whole-draw estimate. This kit has no general guarantee for untrusted input or zero allocation.
+North Mole's validated layer bounds are 259 spans and 14,615 source pixel writes per draw, including the clear. For the local River Hours LFD1 the bounds were 31,094 and 126,630. The same API rendered that 320 × 180 file and recovered the first frame after a seek. `limits.maxSpans` and `maxSourceWrites` constrain layered drawing after validation. The figures exclude indexing, output resampling, memory copies and ancillary work. Indexed CPU playback reports its own bounds and PN01 estimates work for each [requested view](#checking-a-portable-view-before-drawing). This kit has no general guarantee for untrusted input or zero allocation.
 
 ```sh
 node sdk/core.test.mjs
