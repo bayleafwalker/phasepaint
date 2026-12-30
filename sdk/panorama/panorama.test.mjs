@@ -216,3 +216,25 @@ test('work bands charge the complete view and keep exact rows as the camera move
   limited.close()
   r.close()
 })
+
+test('aligned caller storage paints directly and unaligned views preserve neighbours',async()=>{
+  const r=await scene.createRenderer()
+  const ref=await scene.createRenderer({spanCacheBytes:0})
+  const n=4*detail.outputWidth*detail.outputHeight
+  const memory=new Uint8Array(n+16)
+  for(const offset of [4,1,8,3]){
+    memory.fill(117)
+    const target=memory.subarray(offset,offset+n+2)
+    if(offset%4===0)target.set=()=>assert.fail('unexpected frame copy')
+    const q={...detail,sample:BigInt(offset)}
+    assert.equal(r.draw(q,target),target)
+    assert.deepEqual(target.subarray(0,n),new Uint8Array(ref.draw(q)))
+    assert.ok(memory.subarray(0,offset).every(v=>v===117))
+    assert.ok(memory.subarray(offset+n).every(v=>v===117))
+    const snapshot=memory.slice()
+    r.draw(full)
+    assert.deepEqual(memory,snapshot)
+  }
+  r.close()
+  ref.close()
+})

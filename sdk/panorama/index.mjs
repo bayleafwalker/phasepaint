@@ -476,6 +476,11 @@ export function openPanorama(bytes,limits={}){
           const {plan,steps}=prepare(r)
           const {w,h}=plan.v,n=w*h*4
           if(target!==undefined)check((target instanceof Uint8Array||target instanceof Uint8ClampedArray)&&target.length>=n,'Invalid output buffer')
+          // Keep the destination local. A later draw may only reuse our own scratch.
+          if(!ctx&&target&&target.byteOffset%4===0){
+            paint(plan,steps,target)
+            return target
+          }
           if(ctx&&(!image||image.width!==w||image.height!==h))image=ctx.createImageData(w,h)
           if(!image&&(!scratch||scratch.length!==n))scratch=new Uint8ClampedArray(n)
           const dst=image?.data??scratch

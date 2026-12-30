@@ -542,3 +542,52 @@ whole test browser process tree. Firefox reported a software compositor
 framebuffer mapping warning. Treat these as local submission observations.
 The two browsers used different harnesses. Physical display timing,
 visual acceptability and energy consumption remain open.
+
+## Portable frame costs
+
+A serial renderer created without a canvas can paint straight into
+four-byte-aligned caller storage. For example, allocate an ImageData
+once and pass its data to every draw. Unaligned views still work via
+scratch and a copy. A canvas-bound renderer continues to own its image.
+Only the prefix covering the requested output is written.
+
+```js
+const view = await scene.createRenderer()
+const frame = ctx.createImageData(1280, 535)
+function present(sample) {
+  view.draw({sample, outputWidth: frame.width, outputHeight: frame.height}, frame.data)
+  ctx.putImageData(frame, 0, 0)
+}
+```
+
+With the native SDK built, run from the repository root with Playwright
+and Chromium available. Set CHROME to use a local Chromium executable.
+
+```sh
+clang -std=c11 -O2 -Wall -Wextra -Werror sdk/native/bench-portable.c \
+  -Lsdk/native/out -lphasepaint -Wl,-rpath,'$ORIGIN' -o sdk/native/out/bench-portable
+node sdk/panorama/bench-portable.mjs
+```
+
+The [native harness](../native/bench-portable.c) times full PN01 draws
+in a resident Linux process. The [browser harness](bench-portable.mjs)
+alternates direct and borrowed-buffer draws at the same sample. Each
+direct frame, copied frame and canvas readback must match the native
+RGBA digest. Set PP_BAD_PORTABLE=1 to inject a channel error at sample 1.
+Both runs matched all 90 requests, including five warmups per grid.
+Timings exclude hashing, pipe transfers and scene opening.
+
+Median wall milliseconds over 40 adjacent samples per grid in two local
+x86-64 runs with headless Chromium 159. Each column pair follows run order.
+
+| Grid | Native draw | Browser direct | Browser draw plus copy | Copy alone | Canvas submit | Readback |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1280 × 535 | 9.29 / 9.48 | 7.6 / 7.4 | 7.7 / 7.6 | 0.1 / 0.1 | 0.1 / 0.2 | 0.9 / 0.9 |
+| 3440 × 1440 | 27.91 / 29.15 | 29.9 / 29.2 | 30.4 / 30.25 | 0.85 / 0.85 | 1.1 / 1.0 | 6.3 / 6.2 |
+
+The direct path avoids copying 19,814,400 bytes per ultrawide frame.
+Rasterization dominated both runs. Host contention varied substantially,
+with ultrawide native p95 reaching 73.6 ms. These measurements cover
+serial full draws only. Forced readback can change browser acceleration
+and stalls the pipeline. Physical presentation, retained updates,
+parallel workers and power need separate measurements.
