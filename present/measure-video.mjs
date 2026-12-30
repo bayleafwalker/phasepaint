@@ -1,9 +1,9 @@
-// Optional local experiment. The only persisted frames are in a temporary MP4.
+// Optional local experiment. An optional argument keeps the verified MP4 for a device run.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { copyFileSync, constants, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
@@ -76,8 +76,10 @@ try {
     quality.push({ cue: show.cues[j].id, frame: selected[j],
       rgbPSNR: Number((10 * Math.log10(255 ** 2 * stride / sum)).toFixed(2)) });
   }
+  if(process.argv[2])copyFileSync(video,process.argv[2],constants.COPYFILE_EXCL);
+  const videoSha256=createHash('sha256').update(readFileSync(video)).digest('hex');
   console.log(JSON.stringify({ node: process.version, chromium: browser.version(), version,
-    source: describe(source), reader: describe(reader), mp4: statSync(video).size, info, quality }, null, 2));
+    source: describe(source), reader: describe(reader), mp4: statSync(video).size, videoSha256, info, quality }, null, 2));
 } finally {
   if (encoder && encoder.exitCode === null) encoder.kill();
   await browser?.close();

@@ -1,6 +1,6 @@
 # Phasepaint Present
 
-[Open the workshop](https://bayleafwalker.github.io/phasepaint/present/) · [Read the format](FORMAT.md) · [Import a drawing](IMPORT.md) · [Video comparison](VIDEO.md)
+[Open the workshop](https://bayleafwalker.github.io/phasepaint/present/) · [Read the format](FORMAT.md) · [Import a drawing](IMPORT.md) · [Video comparison](VIDEO.md) · [Display measurements](DISPLAY.md)
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.
 
@@ -98,6 +98,7 @@ With repository development dependencies, Python 3 and the browsers installed, r
 ```sh
 export CHROME="$(command -v chromium)"
 node present/player-check.mjs
+node present/cadence-check.mjs
 node present/mole-check.mjs
 node present/workshop-check.mjs
 node present/speaker-check.mjs

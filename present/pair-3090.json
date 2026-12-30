@@ -1,0 +1,159 @@
+{
+  "sha256": {
+    "video": "594f41a652fd41a8873ee21d77d5b293dbc117c92ca4e325e53c3585444b5932",
+    "spec": "b2de0a48d30c9eca990d41759e2fa8a95bb260f0ae7a5cc723b6de36245cec5e",
+    "reader": "47aedb39949ba5749b92dccd0e3380cf06c66d887e2c190c3bff52624e8fd53d",
+    "player": "2927a903d4a064e87b5fc8bc8d64538f6bfb12b0be195f8727216b30a19a3ced",
+    "figure": "20bdcb4c1bbd7c4ba3f59dc0121d5c1d00f7cba6d337aa07ce2663d1e4c0745f",
+    "inspect": "55bbb77a52609c70d10ce4fe47177700c4093db3fa4518657be7266e909bf535",
+    "before": "f470227014ba680e567d53cd5b6731ab1e1bea258ec739c2892291277b354d9b"
+  },
+  "device": "NVIDIA GeForce RTX 3090",
+  "decoder": {},
+  "windows": [
+    {
+      "mode": "held",
+      "elapsed": 10000.199999999255,
+      "frames": 0,
+      "slots": 0,
+      "groupCpu": {
+        "limit": "120000 100000",
+        "periods": 100,
+        "throttled": 11,
+        "usageMs": 6746.727,
+        "throttledMs": 1030.281
+      },
+      "ms": 10043.919536999427,
+      "joules": 1166.118,
+      "watts": 116.10188589268331,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "before",
+      "elapsed": 34007.60000000056,
+      "frames": 1610,
+      "slots": 813,
+      "groupCpu": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 75,
+        "usageMs": 16214.347,
+        "throttledMs": 5202.518
+      },
+      "ms": 34084.80748300068,
+      "joules": 4027.744,
+      "watts": 118.16830715587233,
+      "presentations": 1611,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 20.864000000059605,
+      "p95Ms": 20.895999999716878,
+      "maxMs": 90.41200000047684
+    },
+    {
+      "mode": "talk",
+      "elapsed": 34001,
+      "frames": 1992,
+      "slots": 809,
+      "groupCpu": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 162,
+        "usageMs": 24566.812,
+        "throttledMs": 8715.647
+      },
+      "ms": 34045.64104299992,
+      "joules": 4033.123,
+      "watts": 118.46224293166144,
+      "presentations": 1992,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 13.912999999709427,
+      "p95Ms": 20.890000000596046,
+      "maxMs": 90.40599999949336
+    },
+    {
+      "mode": "talk",
+      "elapsed": 33999.700000000186,
+      "frames": 1703,
+      "slots": 776,
+      "groupCpu": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 337,
+        "usageMs": 40813.411,
+        "throttledMs": 44764.413
+      },
+      "ms": 34097.953743999824,
+      "joules": 4039.572,
+      "watts": 118.46963106138998,
+      "presentations": 1703,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 13.910999999381602,
+      "p95Ms": 69.5449999999255,
+      "maxMs": 159.95700000040233
+    },
+    {
+      "mode": "before",
+      "elapsed": 33998.799999999814,
+      "frames": 1030,
+      "slots": 669,
+      "groupCpu": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 340,
+        "usageMs": 40845.942,
+        "throttledMs": 106748.158
+      },
+      "ms": 34301.89417499956,
+      "joules": 4028.057,
+      "watts": 117.42957923693297,
+      "presentations": 1034,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 13.911999999545515,
+      "p95Ms": 90.41000000014901,
+      "maxMs": 104.34300000034273
+    },
+    {
+      "mode": "held",
+      "elapsed": 10000.200000000186,
+      "frames": 0,
+      "slots": 0,
+      "groupCpu": {
+        "limit": "120000 100000",
+        "periods": 100,
+        "throttled": 48,
+        "usageMs": 11171.886,
+        "throttledMs": 7559.054
+      },
+      "ms": 10041.217073999345,
+      "joules": 1168.92,
+      "watts": 116.41218304370622,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)"
+}
