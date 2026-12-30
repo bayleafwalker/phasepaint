@@ -22,6 +22,56 @@ North Mole starts with moving water. Load detail adds the lamp and signal motion
 
 For large PN01 scenes the static web component supports [optional parallel playback](panorama/#parallel-browser-playback) and a paired timing page.
 
+## Transfer a view between a website and native playback
+
+A static site can open a [PR01 view](media/PR01.md) saved in the
+offline reader. Keep the matching painting beside it.
+
+```html
+<script type="module" src="/paint/element.mjs"></script>
+<phase-paint src="/paint/fjord.pp" view-src="/paint/window.pr"></phase-paint>
+```
+
+The first draw uses the recorded sample, crop, output dimensions and
+clock holds. Play advances the free clocks. Add `autoplay` to start
+immediately when visible and motion preferences allow it. The recorded
+output takes precedence over automatic quality and width selection.
+The host reads up to 3,632 bytes for the view. A mismatched or invalid
+record triggers the element's error and poster fallback.
+
+Use `portable` without `view-src` to start from the default view and
+enable saving. Both forms use the portable reader for LFB1, LFD1,
+QFP1, QFP2 and PN01. Indexed playback uses Blood software projection.
+Panoramas can use workers. The trusted Mail and Field shaders use the
+ordinary element without these attributes.
+
+After `viewready`, call `element.saveView()` to obtain a fresh Uint8Array
+of PR01 bytes. The call throws before a portable frame is available.
+The player advances the saved time through held poses and retains the
+last submitted view during an unfinished frame change. Loading a detail
+edition emits `viewready` again and binds new saves to the detail file.
+The host decides where to store those bytes. For example, a save button
+can download the current view.
+
+```js
+const painting = document.querySelector('phase-paint')
+const button = document.querySelector('#save')
+painting.addEventListener('viewready', () => { button.disabled = false })
+button.onclick = () => {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(new Blob([painting.saveView()]))
+  link.download = 'window.pr'
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+}
+```
+
+Replay the downloaded file with the same edition on a disconnected host.
+
+```sh
+phasepaint-render fjord.pp --request window.pr > window.rgba
+```
+
 ## Offline reader
 
 Use Node 24 from the repository root to create a file you can open directly

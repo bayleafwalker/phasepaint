@@ -12,7 +12,7 @@ export async function get(url,signal,max=36*1024*1024){
   }
   return new Uint8Array(await new Blob(parts).arrayBuffer())
 }
-export async function load(url,{signal,limits,workers=0,onFallback}={}){
+export async function load(url,{signal,limits,workers=0,onFallback,portable=false}={}){
   const cache=new Map()
   function asset(name){
     if(!cache.has(name))cache.set(name,get(new URL(name,import.meta.url),signal))
@@ -24,8 +24,10 @@ export async function load(url,{signal,limits,workers=0,onFallback}={}){
     const [cycle,source]=await Promise.all([asset('cycle.wasm'),asset('night.txt')])
     return openDevice(media,canvas,{cycle,plate:new TextDecoder().decode(source)})
   }
-  const scene=await open(data,{life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
-    indexedScanout:async()=> (await import('./webgl.mjs')).scanout,backend,limits})
+  // Portable views use the same CPU projection as the offline reader.
+  const decode=portable?(await import('./request.mjs')).openEdition:open
+  const scene=await decode(data,{life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
+    indexedScanout:portable?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits})
   if(!workers||scene.info.format!=='PN01')return scene
   let closed=false
   return Object.freeze({...scene,

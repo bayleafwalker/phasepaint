@@ -1,8 +1,15 @@
-import {load} from './host.mjs'
+import {load,get} from './host.mjs'
+
+const max=(1n<<64n)-1n
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','poster','autoplay','detail-src','workers','render-width','quality']
+  static observedAttributes=['src','view-src','portable','poster','autoplay','detail-src','workers','render-width','quality']
   #session
+  saveView(){
+    const save=this.#session?.save
+    if(!save)throw Error('No portable frame available')
+    return save()
+  }
   #visible=false
   #observer=new IntersectionObserver(([entry])=>{
     this.#visible=entry.isIntersecting
@@ -43,23 +50,31 @@ export class PhasePaint extends HTMLElement {
       this.dispatchEvent(new CustomEvent('error',{detail:error}))
     }
     try{
+      const portable=this.hasAttribute('portable')||this.hasAttribute('view-src')
+      const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
       const setting=this.getAttribute('workers')
       const workers=setting==='auto'?setting:Number(setting)
       if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
-      scene=await load(src,{signal,workers,onFallback:error=>{
+      scene=await load(src,{signal,portable,workers,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
+      const saved=record?scene.restore(record):null
+      const origin=saved?.sample??0n
+      const position=(elapsed=ms)=>{
+        const t=origin+BigInt(Math.floor(elapsed*hz/1000))
+        return t>max?max:t
+      }
       const cap=Number(this.getAttribute('render-width')??(workers?3440:1720))
       if(!Number.isInteger(cap)||cap<1||cap>3440)throw RangeError('Expected render-width from 1 to 3440')
       const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'?cap:3440)/width,1440/height):1
-      canvas.width=Math.max(1,Math.round(width*scale))
-      canvas.height=Math.max(1,Math.round(height*scale))
+      canvas.width=saved?.outputWidth??Math.max(1,Math.round(width*scale))
+      canvas.height=saved?.outputHeight??Math.max(1,Math.round(height*scale))
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'
       if(id==='field')playing=false
       let grid
-      if(id==='panorama'&&this.getAttribute('quality')==='auto'){
+      if(!saved&&id==='panorama'&&this.getAttribute('quality')==='auto'){
         const {outputGrid}=await import('./panorama/quality.mjs')
         if(signal.aborted)return
         grid=outputGrid(canvas.width,canvas.height,hz)
@@ -75,27 +90,50 @@ export class PhasePaint extends HTMLElement {
         stamp=running?now:null
       }
       // Undefined means unqueried. Null holds until the renderer changes.
-      let pending=false,next
+      let pending=false,next,presented
+      const requestAt=sample=>saved?{...saved,sample}:grid?{sample,...grid.dimensions}:{sample}
+      const remember=request=>{
+        presented=request
+        if(!portable)return
+        const current={...request,outputWidth:canvas.width,outputHeight:canvas.height}
+        session.save=()=>{
+          // During a visual hold, time and event membership still advance.
+          // Never export a future frame while its draw is in flight.
+          const t=position(ms+(stamp===null?0:performance.now()-stamp))
+          return scene.save(next===null||next!==undefined&&t<next?{...current,sample:t}:current)
+        }
+      }
       const render=async()=>{
         if(pending||lost||signal.aborted||document.hidden||!this.#visible)return
         try{
+          // Begin a saved performance exactly at its recorded instant,
+          // including when autoplay waited for the first animation callback.
+          if(saved&&last===null)stamp=null
           settle(playing)
-          const sample=BigInt(Math.floor(ms*hz/1000))
+          const sample=position()
           if(sample!==last&&(next===undefined||(next!==null&&sample>=next))){
             const measure=this.hasAttribute('stats')
             const start=measure||grid?performance.now():0
             const selected=ms
-            const result=renderer.draw(grid?{sample,...grid.dimensions}:{sample})
+            const request=requestAt(sample)
+            const result=renderer.draw(request)
             if(result?.then){
               pending=true
               try{await result}finally{pending=false}
-              if(lost||signal.aborted||document.hidden||!this.#visible)return
+              if(lost||signal.aborted)return
               cancel()
             }
+            const first=last===null
+            remember(request)
             last=sample
             next=undefined
             const submitMs=measure||grid?performance.now()-start:0
-            if(grid&&playing)grid.observe(selected-Number(sample)*1000/hz+submitMs,submitMs)
+            if(grid&&playing)grid.observe(selected-Number(sample-origin)*1000/hz+submitMs,submitMs)
+            if(portable&&first){
+              this.dispatchEvent(new Event('viewready'))
+              if(signal.aborted)return
+            }
+            if(document.hidden||!this.#visible)return
             if(measure){
               this.dispatchEvent(new CustomEvent('framesubmit',{detail:{
                 ...(workers==='auto'?{workers:renderer.workers??0}:{}),
@@ -104,14 +142,21 @@ export class PhasePaint extends HTMLElement {
               if(signal.aborted)return
             }
           }
+          if(sample===max){
+            playing=false
+            stamp=null
+            button.disabled=true
+            button.textContent='End'
+          }
           if(!playing)return
-          if(next===undefined)next=renderer.nextChange({sample},false)
-          if(next!==null){
+          if(next===undefined)next=renderer.nextChange(presented,false)
+          // Even a final held pose must stop at the end of the u64 domain.
+          if(next!==null||Number(max-origin)*1000/hz-ms<=2147483647){
             // Spend only the time left after drawing and finding the wake.
             // Leave room for the browser to deliver the animation callback.
             settle(playing)
             const lead=12
-            const delay=Math.min(2147483647,Number(next)*1000/hz-ms-lead)
+            const delay=Math.min(2147483647,Number((next??max)-origin)*1000/hz-ms-lead)
             if(delay<lead)frame=requestAnimationFrame(render)
             else timer=setTimeout(()=>{frame=requestAnimationFrame(render)},delay)
           }
@@ -120,7 +165,7 @@ export class PhasePaint extends HTMLElement {
       const sync=session.sync=()=>{
         cancel()
         settle(playing&&!lost&&!document.hidden&&this.#visible&&!signal.aborted)
-        button.textContent=playing?'Pause':'Play'
+        button.textContent=button.disabled?'End':playing?'Pause':'Play'
         if(!lost&&!document.hidden&&this.#visible&&!signal.aborted)frame=requestAnimationFrame(render)
       }
       button.onclick=()=>{playing=!playing;sync()}
@@ -157,7 +202,7 @@ export class PhasePaint extends HTMLElement {
           more.disabled=true
           let edition,candidate
           try{
-            edition=await load(detail,{signal})
+            edition=await load(detail,{signal,portable})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')
@@ -166,15 +211,17 @@ export class PhasePaint extends HTMLElement {
             // The layer renderer fills a private buffer before presentation. Failure must keep the original usable.
             if(document.hidden||!this.#visible)throw Error('Painting hidden during upgrade')
             settle(playing)
-            const request={sample:BigInt(Math.floor(ms*hz/1000))}
+            const request=requestAt(position())
             candidate.draw(request)
             renderer.close();scene.close()
             scene=edition;renderer=candidate
             edition=candidate=null
+            remember(request)
             last=request.sample
             next=undefined
             more.remove()
-            sync()
+            if(portable)this.dispatchEvent(new Event('viewready'))
+            if(!signal.aborted)sync()
           }catch(error){
             if(!signal.aborted){
               more.disabled=false

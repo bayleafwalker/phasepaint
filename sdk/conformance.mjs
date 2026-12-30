@@ -41,11 +41,13 @@ try{
     }
   })
   await page.context().setOffline(true)
+  const records=[]
   for(const [id,q] of [
     ['light',{sample:18446744073709551615n,viewport:{x:421,y:102,width:703,height:355},
       outputWidth:127,outputHeight:69}],
     ['fjord',{sample:331n,viewport:{x:23920,y:18360,width:10240,height:5600},
       outputWidth:128,outputHeight:70,phases:{tide:[7,8]}}],
+    ['north-mole',{sample:18446744073709551613n,phases:{turn:[1,3]}}],
     ['north-mole',{sample:287n,phases:{turn:[2,5]}}],
     ['north-mole',{sample:287n,phases:{swell:[1,3]},viewport:{x:2,y:3,width:45,height:23},
       outputWidth:17,outputHeight:9}]]){
@@ -63,6 +65,9 @@ try{
         [delta(true)+' '+delta(false),...renderer.events(req)].join('\n')]
     },[id,restored])
     assert.deepEqual(restored,saved)
+    const file='view-'+records.length+'.pr'
+    writeFileSync(join(root,file),Buffer.from(saved))
+    records.push({id,file,saved,image,sample:q.sample})
     assert.ok(result.stdout.subarray(saved.length).equals(Buffer.from(image,'base64')))
     assert.equal(result.stderr.toString().trim(),events)
   }
@@ -83,6 +88,90 @@ try{
     assert(native.stdout.equals(Buffer.from(expected,'base64')),'PN01 cross-host mismatch at '+sample)
   }
   await page.context().setOffline(false)
+  const embed=await browser.newPage({reducedMotion:'reduce'})
+  await embed.route('**/*',route=>{
+    const url=new URL(route.request().url())
+    if(url.origin+'/'!==origin)return route.abort()
+    if(url.pathname==='/')return route.fulfill({contentType:'text/html',
+      body:'<script type="module" src="./element.mjs"></script><body></body>'})
+    return route.fulfill({path:join(root,url.pathname)})
+  })
+  await embed.goto(origin)
+  writeFileSync(join(root,'large.pr'),Buffer.alloc(3633))
+  const mount=(id,file)=>embed.evaluate(async([id,file])=>{
+    const el=document.createElement('phase-paint')
+    el.style.display='block'
+    el.setAttribute('src',id+'.pp')
+    if(file)el.setAttribute('view-src',file)
+    else el.setAttribute('portable','')
+    if(id==='base')el.setAttribute('detail-src','north-mole.pp')
+    if(id==='fjord')el.setAttribute('workers','2')
+    const result=new Promise(resolve=>{
+      el.addEventListener('error',e=>resolve(e.detail.message),{once:true})
+      el.addEventListener('viewready',()=>{
+        const c=el.querySelector('canvas')
+        const rgba=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+        resolve({saved:Array.from(el.saveView()),image:btoa(String.fromCharCode(...rgba))})
+      },{once:true})
+    })
+    document.body.replaceChildren(el)
+    return result
+  },[id,file])
+  for(const {id,file,saved,image,sample} of records){
+    assert.deepEqual(await mount(id,file),{saved,image})
+    if(sample===18446744073709551613n){
+      await embed.context().setOffline(true)
+      await embed.getByText('Play').click()
+      await embed.getByText('End').waitFor({timeout:3000})
+      const resume=await embed.evaluate(()=>Array.from(document.querySelector('phase-paint').saveView()))
+      const expected=await page.evaluate(bytes=>{
+        const {scene}=editions['north-mole']
+        return Array.from(scene.save({...scene.restore(Uint8Array.from(bytes)),sample:(1n<<64n)-1n}))
+      },saved)
+      assert.deepEqual(resume,expected)
+      await embed.context().setOffline(false)
+    }
+  }
+  assert.match(await mount('north-mole','view-0.pr'),/incompatible/)
+  assert.match(await mount('north-mole','large.pr'),/Oversized/)
+  const fresh=await mount('north-mole')
+  assert.equal(Buffer.from(fresh.saved).readBigUInt64LE(12),0n)
+  // Move an actual playing view from the element into a fresh native
+  // process, including the clock that is held through the transition.
+  const cropped=records.at(-1)
+  await mount(cropped.id,cropped.file)
+  await embed.context().setOffline(true)
+  await embed.getByText('Play').click()
+  await embed.waitForFunction(()=>new DataView(document.querySelector('phase-paint').saveView().buffer)
+    .getBigUint64(12,true)>300n,null,{timeout:4000})
+  await embed.getByText('Pause').click()
+  const capture=()=>embed.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+    const el=document.querySelector('phase-paint'),c=el.querySelector('canvas')
+    resolve({saved:Array.from(el.saveView()),
+      image:btoa(String.fromCharCode(...c.getContext('2d').getImageData(0,0,c.width,c.height).data))})
+  })))
+  const compareNative=({saved,image},id)=>{
+    const view=join(root,'resume.pr')
+    writeFileSync(view,Buffer.from(saved))
+    const result=spawnSync('sdk/native/out/mole',[join(root,id+'.pp'),'--request',view])
+    assert.equal(result.status,0,result.stderr.toString())
+    assert.deepEqual(result.stdout,Buffer.from(image,'base64'))
+  }
+  const moving=await capture()
+  compareNative(moving,cropped.id)
+  assert.deepEqual(moving.saved.slice(20,-4),cropped.saved.slice(20,-4))
+  assert.ok(Buffer.from(moving.saved).readBigUInt64LE(12)>300n)
+  await embed.context().setOffline(false)
+  const baseView=await mount('base')
+  compareNative(baseView,'base')
+  await embed.getByText('Load detail').click()
+  await embed.getByText('Load detail').waitFor({state:'detached',timeout:3000})
+  const upgraded=await capture()
+  compareNative(upgraded,'north-mole')
+  assert.notDeepEqual(baseView.saved,upgraded.saved)
+  assert.deepEqual(upgraded.saved,fresh.saved)
+  await embed.close()
+  console.log('Embedded PR01 views matched native indexed, layered and parallel panorama pixels and reached the u64 endpoint')
   console.log('Offline PN01 overview, reflection and moving detail matched fresh native processes')
   const still=await fjord.screenshot()
   await page.getByText('Play',{exact:true}).click()
@@ -288,6 +377,7 @@ try{
     const f=new URL(route.request().url()).pathname
     if(f==='/element.mjs')return route.fulfill({path:join(root,'element.mjs')})
     if(f==='/host.mjs')return route.fulfill({contentType:'text/javascript',body:`
+      export function get(){throw Error("Unexpected view")}
       export async function load(id){
         return {info:{profile:'layers',width:8,height:8,clocks:[],hz:24},close(){},
           createRenderer(){return {draw(){window.now+=26;if(id==='async')return Promise.resolve()},
@@ -330,6 +420,7 @@ try{
     const f=new URL(route.request().url()).pathname
     if(f==='/element.mjs')return route.fulfill({path:join(root,'element.mjs')})
     if(f==='/host.mjs')return route.fulfill({contentType:'text/javascript',body:`
+      export function get(){throw Error("Unexpected view")}
       export async function load(id){
         return {info:{profile:'layers',width:8,height:8,clocks:[],hz:60},close(){},
           createRenderer(){return {draw({sample}){window.draws.push([id,Number(sample)])},
