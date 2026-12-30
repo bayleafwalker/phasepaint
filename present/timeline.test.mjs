@@ -30,7 +30,7 @@ test('fork a shared trajectory without changing siblings or creating unused posi
   assert.equal(createShow(d).sample(sig.x,3500),84);
   for(let n=0;n<12;n++)keyPosition(d,sig,3800+n,85+n,220);
   assert.equal(sig.x,original);
-  assert.equal(Object.keys(d.tracks).length,5);
+  assert.equal(Object.keys(d.tracks).length,Object.keys(starter().tracks).length+2);
   const twin=structuredClone(sig);
   twin.id='second';
   d.art.push(twin);
@@ -76,4 +76,14 @@ test('ambient scrubbing has its own bounds and does not retime with a cue',()=>{
   for(const period of [0,null,'18000',17999,3600001])
     assert.throws(()=>createShow({...data,areas:[{...loop,period}]}));
   assert.throws(()=>createShow({...data,art:[{group:[],crisp:1}]}),/pixel/);
+});
+
+test('the starter shows the signal, closes the relay, then lights the lamp',()=>{
+  const d=starter(),show=createShow(d);
+  assert.deepEqual(d.areas.map(a=>show.cueAt(a.at)),[0,1,2]);
+  assert.equal(show.sample('switch',0),-31);
+  assert.equal(show.sample('switch',3450),0);
+  assert.equal(show.sample('lit',5900),0);
+  assert.equal(show.sample('lit',6500),1);
+  assert.equal(show.sample('visible',3250),0);
 });

@@ -34,13 +34,13 @@ browser engine and installed video decoder are outside the counts.
 | show.mjs | 11,232 | 4,263 |
 | Show and reader | 75,115 | 23,185 |
 | Complete article figure HTML | 82,266 | 26,672 |
-| Complete presentation HTML | 99,789 | 32,417 |
+| Complete presentation HTML | 99,946 | 32,468 |
 | H.264 MP4 | 2,088,431 | — |
 
 The two HTML rows each include the whole reader, scene, styling and
 interactive controls in a single file with speaker notes removed. Rebuild
 them using `node present/pack.mjs`. For this walkthrough the MP4 was
-64.4 times the size of the gzipped presentation, 78.3 times the gzipped
+64.3 times the size of the gzipped presentation, 78.3 times the gzipped
 article figure or 20.9 times the uncompressed presentation on disk.
 
 The viewer can still turn off labels, change the speed and drag the water

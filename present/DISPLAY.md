@@ -52,7 +52,7 @@ The first player measured each delay from the most recent draw. On a 144 Hz disp
 
 ## Real display after the change
 
-Run the following with the same encoded inputs. The paired comparison needs the repository history for the initial host. The scripts record digests of the measured modules, so the exact version of a host can be identified even when its controls change later.
+The [measured revision](https://github.com/bayleafwalker/phasepaint/tree/be51928c81f180542c58a967edc40d8d4d46de29/present) predates a follow-up change to manual water dragging. Run the following with the same encoded inputs. The paired comparison needs the repository history for the initial host. The scripts record digests of the measured modules, so the exact version of a host can be identified even when its controls change later.
 
 ```sh
 node measure-display.mjs "$out/lock.mp4" "$out/encode.json" --hosts > "$out/hosts.json"

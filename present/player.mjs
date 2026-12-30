@@ -143,8 +143,11 @@ export function player(root, data, options={}) {
   const el=sel=>root.querySelector(sel);
   const scene=show.mount(el('.art'));
   const highlight=inspect(scene.svg,data.areas,(t,ambient)=>{
-    if(ambient){air=t;breeze=false;reset()}
-    else seek(t);
+    if(!ambient)return seek(t);
+    air=t;breeze=false;
+    // Keep the main clock's pending frame and time origin during a drag.
+    if(playing){el('.air').setAttribute('aria-pressed',false);paint()}
+    else reset();
   });
   const scrub=el('.scrub input'),rail=el('.rail'),tip=el('.tip'),sheet=el('.sheet'),list=el('ol');
   const media=el('.start'), expanded=()=>root.classList.contains('theatre');

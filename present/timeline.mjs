@@ -2,32 +2,52 @@
 import {createShow} from './show.mjs';
 
 export function starter(){
+  const disc=r=>'M-'+r+' 0a'+r+' '+r+' 0 1 1 '+(r*2)+' 0a'+r+' '+r+' 0 1 1 -'+(r*2)+' 0Z';
+  const line=(path,stroke,width=4)=>({path,stroke,width});
+  const symbols=[
+    [{path:disc(8),x:-23,fill:'mint'},
+      line('M-8 -15Q7 0 -8 15M6 -26Q31 0 6 26M20 -34Q52 0 20 34','mint',5)],
+    [line('M-78 3H-41M41 3H78','amber'),
+      {path:disc(8),x:-41,y:3,fill:'amber'},{path:disc(8),x:41,y:3,fill:'amber'},
+      {...line('M0 0H82','amber',6),x:-41,y:3,turn:'switch'}],
+    [{opacity:'lit',group:[
+      {path:disc(60),fill:'amber',opacity:.1},{path:disc(45),fill:'amber',opacity:.23},
+      {path:disc(31),y:-6,fill:'amber'},
+      line('M0 -48V-61M-31 -37L-40 -46M31 -37L40 -46M-45 -8H-58M45 -8H58','amber',5)
+    ]},line('M-12 30V23C-12 13 -30 11 -30 -8A30 30 0 0 1 30 -8C30 11 12 13 12 23V30ZM-9 40H9','white')]
+  ];
   const nodes=[['Sensor','mint'],['Relay','amber'],['Lamp','coral']];
   const art=[
     {path:'M0 0H1200V600H0Z',fill:'sky'},
-    {path:'M85 210H1115M85 494H1115',stroke:'#33495e'},
-    {path:'M214 352H988',stroke:'#36566b',width:5},
-    {id:'route',path:'M214 352H988',stroke:'mint',width:3,dash:[8,17],offset:'dash'},
+    line('M85 180H1115M85 550H1115','rule',2),
+    line('M214 330H988','rail',6),
+    {id:'route',...line('M214 330H988','mint',3),dash:[8,17],offset:'dash'},
     ...nodes.map(([text,color],i)=>({
-      id:text.toLowerCase(),x:214+i*387,y:352,
+      id:text.toLowerCase(),x:214+i*387,y:330,
       group:[
-        {path:'M-94 -54H94Q108 -54 108 -40V40Q108 54 94 54H-94Q-108 54 -108 40V-40Q-108 -54 -94 -54Z',
-          fill:'#173345',stroke:color,width:3},
-        {text,align:'middle',y:11,size:34,weight:600,fill:color}
+        {path:'M-86 -87H86Q108 -87 108 -65V65Q108 87 86 87H-86Q-108 87 -108 65V-65Q-108 -87 -86 -87Z',
+          fill:'tile',stroke:color,width:3},
+        ...symbols[i],
+        {text,align:'middle',y:147,size:34,weight:600,fill:color}
       ]
     })),
-    {id:'signal',x:'route-x',y:352,group:[
-      {path:'M-22 0a22 22 0 1 1 44 0a22 22 0 1 1 -44 0Z',fill:'amber',opacity:'pulse'},
-      {path:'M-10 0a10 10 0 1 1 20 0a10 10 0 1 1 -20 0Z',fill:'amber',stroke:'#ffffff',width:2}
+    {id:'signal',x:'route-x',y:330,opacity:'visible',group:[
+      {path:disc(22),fill:'amber',opacity:'pulse'},
+      {path:disc(10),fill:'amber',stroke:'white',width:2}
     ]}
   ];
   return {format:'phasepaint.show/1',title:'A signal travels',duration:9000,
-    palette:{sky:['#0e1b31','#11263b'],mint:'#6ff1cf',amber:'#ffcb70',coral:'#ffa398'},
+    palette:{sky:['#0e1b31','#11263b'],mint:'#6ff1cf',amber:'#ffcb70',coral:'#ffa398',tile:'#173345',rule:'#33495e',rail:'#36566b',white:'#ffffff'},
     tracks:{
       'route-x':{keys:[0,322,2900,492,3000,492,3500,708,5900,879,9000,879],curve:'smooth'},
+      switch:{keys:[0,-31,3000,-31,3450,0],curve:'smooth'},
+      visible:{keys:[0,1,2990,0,3500,1,6000,0],curve:'step'},
+      lit:{keys:[0,0,5900,0,6250,1],curve:'smooth'},
       dash:{keys:[0,0,1200,-25],period:1200},
       pulse:{keys:[0,.12,800,.5,1600,.12],period:1600,curve:'smooth'}
-    },art,cues:[
+    },art,
+    areas:nodes.map(([text],i)=>({label:'Show the '+text.toLowerCase(),rect:[106+387*i,243,216,174],at:[1100,3450,6500][i]})),
+    cues:[
       {id:'detect',at:0,label:'Sense',title:'A sensor sees movement',body:'A small signal travels from the detector to a relay.'},
       {id:'forward',at:3000,label:'Switch',title:'The relay switches',body:'Closing the switch completes a second circuit.'},
       {id:'result',at:6000,label:'Light',title:'The lamp lights up',body:'The signal at the sensor can now light a much larger space.'}

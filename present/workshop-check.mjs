@@ -149,6 +149,12 @@ try{
   assert.ok(!readFileSync(replayed,'utf8').includes('Restricted name'));
   await el('#choose').click();await text('New presentation').click();
   await el('#editor').waitFor();
+  await el('#edit').click();
+  for(const [part,pos] of [['sensor','1100'],['relay','3450'],['lamp','6500']]){
+    await p.getByRole('button',{name:'Show the '+part}).click();
+    assert.equal(await el('.scrub input').inputValue(),pos);
+  }
+  await el('#edit').click();
   await text('Objects').click();
   for(const name of ['+ Box','+ Flow']){
     await text(name).click();await text('Duplicate').click();await text('Remove').click();
@@ -168,13 +174,17 @@ try{
   await p.getByRole('button',{name:'Inspect the relay'}).click();
   assert.equal(await el('.scrub input').inputValue(),'3000');
   await el('#edit').click();await text('Areas').click();
+  await p.getByLabel('Interactive area',{exact:true}).selectOption({label:'4. Inspect the relay'});
   await p.getByLabel('Action',{exact:true}).selectOption('x');
   await revise('End (ms)','7000');
   await p.getByLabel('Match a smooth motion curve').check();
   await text('Remove area').click();
   await el('#undo').click();
   const mapSource=await save('Editable source','areas.json');
-  const area=JSON.parse(readFileSync(mapSource)).areas.at(-1);
+  const areas=JSON.parse(readFileSync(mapSource)).areas;
+  assert.deepEqual(areas.slice(0,3).map(a=>[a.label,a.at,a.axis]),
+    [['Show the sensor',1100,undefined],['Show the relay',3450,undefined],['Show the lamp',6500,undefined]]);
+  const area=areas.at(-1);
   assert.equal(area.axis,'x');
   assert.equal(area.smooth,true);
   assert.ok(area.rect.every((n,i)=>Math.abs(n-[500,260,200,170][i])<3));

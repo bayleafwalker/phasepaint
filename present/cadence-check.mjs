@@ -72,4 +72,19 @@ try{
     await page.close();
   }
   assert.deepEqual(errors,[]);
+  const page=await c.newPage();
+  await page.goto(new URL('?show=mole&at=0',base).href);
+  await page.locator('[data-id=painting]').waitFor({state:'attached'});
+  const moving=await page.evaluate(()=>{
+    document.querySelector('.start').click();
+    const water=document.querySelector('[aria-label="Drag the water separately"]');
+    for(let i=0;i<=60;i++){
+      window.testClock.emit(1000+1000*i/60);
+      water.dispatchEvent(new KeyboardEvent('keydown',{key:i%2?'ArrowLeft':'ArrowRight',bubbles:true,cancelable:true}));
+    }
+    return {ms:+document.querySelector('.scrub input').value,
+      water:water.getAttribute('aria-valuenow'),wind:document.querySelector('.air').getAttribute('aria-pressed')};
+  });
+  assert.deepEqual(moving,{ms:1000,water:'5',wind:'false'},'Moving the water continuously should leave the beam running');
+  console.log('The main clock advanced a second during 61 consecutive changes of the independent clock.');
 }finally{await browser.close()}
