@@ -88,6 +88,7 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
     pp_target dst = {0};
     int indexed = !strncmp(edition->media.format, "QFP", 3);
     pp_indexed_state state = {0};
+    pp_panorama_state panorama = {0};
     uint32_t *cells = NULL;
     size_t capacity = 0;
     uint8_t previous[PP_REQUEST_BYTES];
@@ -129,6 +130,8 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
             uint32_t *pixels = (uint32_t *)dst.rgba;
             if (indexed)
                 rc = pp_update_indexed(r,&q,pixels,bytes/4,cells,count,&state);
+            else if (pp_scene_panorama(scene))
+                rc = pp_update_panorama(r,&q,pixels,bytes/4,cells,count,&panorama);
             else
                 rc = pp_patch_sequence(r,&q,pixels,bytes/4,cells,count,&state.layout,&events,0);
             if (rc == PP_OK && !state.full) {

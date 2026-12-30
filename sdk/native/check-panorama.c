@@ -92,6 +92,8 @@ int main(int argc, char **argv) {
         assert(pp_panorama_clock(p, i, name, &period) == PP_OK);
         printf("%s %u\n", name, period);
     }
+    pp_panorama_state state = {0};
+    uint32_t *retained = NULL;
     unsigned long long sample;
     while (scanf("%llu", &sample) == 1) {
         pp_phase phases[32];
@@ -140,6 +142,37 @@ int main(int argc, char **argv) {
         uint64_t bits = UINT64_MAX;
         assert(pp_render(renderer, &q, &target, &bits) == PP_OK && !bits);
         assert(!memcmp(reference, mem + 1, cap));
+        size_t pitch = (ow+7)/8, cell_count = pitch*((oh+7)/8);
+        int resize = state.width != ow || state.height != oh;
+        if (resize) {
+            free(retained);
+            retained = malloc(ow*oh*4);
+        }
+        uint32_t *want = calloc(cell_count,4), *cells = malloc(cell_count*4);
+        assert(want && cells && retained);
+        for (unsigned j=0; j<oh; j++)
+            for (unsigned i=0; i<ow; i++)
+                if (resize || memcmp(retained+j*ow+i,reference+j*stride+4*i,4))
+                    want[(j/8)*pitch+i/8] = 1;
+        pp_panorama_state before = state;
+        assert(pp_update_panorama(renderer,&q,retained,ow*oh,cells,cell_count-1,&state)==PP_INVALID);
+        assert(!memcmp(&before,&state,sizeof state));
+        assert(!pp_update_panorama(renderer,&q,retained,ow*oh,cells,cell_count,&state));
+        assert(state.rows_drawn<=oh && (!resize || state.rows_drawn==oh));
+        if (getenv("PP_BAD_PAN_HISTORY") && !resize) retained[0] ^= 1;
+        for (unsigned j=0; j<oh; j++)
+            assert(!memcmp(retained+j*ow,reference+j*stride,4*ow));
+        assert(!memcmp(cells,want,cell_count*4));
+        if (info.clocks) {
+            pp_panorama_state bad = state;
+            bad.steps[0] = UINT32_MAX;
+            assert(pp_update_panorama(renderer,&q,retained,ow*oh,cells,cell_count,&bad)==PP_INVALID);
+        }
+        assert(!pp_update_panorama(renderer,&q,retained,ow*oh,cells,cell_count,&state));
+        assert(!state.rows_drawn);
+        for (size_t j=0; j<cell_count; j++) assert(!cells[j]);
+        free(cells);
+        free(want);
         free(reference);
         verify_patch(renderer, &q, &target);
         for (unsigned i = 0; i < oh; i++) {
@@ -149,6 +182,7 @@ int main(int argc, char **argv) {
         }
         free(mem);
     }
+    free(retained);
     pp_destroy_renderer(renderer);
     pp_close(scene);
     pp_panorama_close(p);

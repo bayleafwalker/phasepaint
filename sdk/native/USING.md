@@ -245,8 +245,30 @@ request. Events always replace the previous list, even on a zero update.
 Check lengths, bounds and completion before presenting. Reopen the pipe
 if the retained frame is lost. Identical consecutive records skip drawing.
 For changed requests all five CPU formats use Blood damage
-cells. Dense changes can return a full frame. PN01 recomposes the
-full view in strips with at most 1 MiB of scratch for non-reset updates.
-The reader keeps the existing destination
-and up to four additional bytes per 8 × 8 block of the largest cell grid
-seen. A small transfer can still require substantial rendering work.
+cells. Dense changes can return a full frame. For a fixed PN01 camera
+the reader skips strips outside the old and new footprints of moving or
+recoloured shapes, including reflections. It uses up to 1 MiB for strip
+pixels and intervals. The reader keeps the existing destination and up
+to four additional bytes per 8 × 8 block of the largest cell grid seen. A small transfer can still require substantial rendering work.
+
+### Retain a panorama in a native application
+
+Include `panorama.h`. Keep one zero-initialised `pp_panorama_state` for
+each retained output. After allocating the renderer and buffers, pass
+one request at a time as follows.
+
+```c
+pp_result rc = pp_update_panorama(renderer, &request, pixels, pixel_count,
+                                  cells, cell_count, &state);
+```
+
+Supply exactly width × height packed RGBA8 words and
+ceil(width / 8) × ceil(height / 8) cell words. Keep them disjoint.
+On success the output is complete and each nonzero cell marks an 8 × 8
+region to present, clipped at the right and bottom edges. A first draw
+or resize refreshes every cell. Size changes need correctly sized buffers.
+Preserve the previous pixels on same-size camera changes to get exact
+damage. Zero the state after replacing or modifying pixels or switching
+paintings. The state owns no resources. Read `state.rows_drawn` for the
+number of rows recomposed on the last successful request. Leave the other
+fields to the renderer. For arbitrary prior pixels use `pp_patch_view`.

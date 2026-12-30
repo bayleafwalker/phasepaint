@@ -153,6 +153,14 @@ try{
   nested[8]=[[-1,0,[0,0],[[2,0,4,8,20,15],[0,0,5,9,19,14]]]]
   await check(encoded(nested),[[0,0,0,24,16,24,16],[37,0,0,24,16,3440,16],
     [last,3,8,14,7,129,13],[1,0,0,24,16,1,1440]])
+  // Old coverage must be restored after exit, including through the
+  // reflection pass. Hold tide and tint to isolate translation.
+  const exit=structuredClone(base)
+  exit[6][0][2]=[0,0,40,0,0,-40]
+  const crossing=[0,32,0,64,96,32,1,95].map(i=>
+    [i,0,0,24,16,513,521,3,0,0,1,3,0,1].join(' '))
+  const result=run(encoded(exit),crossing.join('\n'))
+  assert.ok(result.length>513*521*4*crossing.length)
   // Fill all 40,000 projected intervals. The native checker compares
   // patches with unconditional rendering, including clipped mirror strips.
   const ceiling=structuredClone(base)

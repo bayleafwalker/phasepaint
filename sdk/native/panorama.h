@@ -31,6 +31,15 @@ pp_result pp_panorama_playback(const pp_panorama *, const pp_request *, pp_panor
    On failure the output request is unchanged. */
 pp_result pp_fit_playback(const pp_scene *, const pp_request *, uint64_t max_output_bytes,
                           const pp_panorama_work *, pp_request *out);
+/* One zeroed state per exclusive, retained PN01 output. Reset after any
+   external write or scene change. The same packed pixels and clipped
+   8x8 damage cells as pp_patch_view. rows_drawn counts recomposed rows. */
+typedef struct {
+    pp_rect64 camera;
+    uint32_t width, height, rows_drawn, steps[32];
+} pp_panorama_state;
+pp_result pp_update_panorama(pp_renderer *, const pp_request *, uint32_t *prior, size_t length,
+                             uint32_t *cells, size_t count, pp_panorama_state *state);
 pp_result pp_panorama_next(const pp_panorama *, const pp_request *, uint64_t *delta);
 pp_result pp_panorama_render(const pp_panorama *, const pp_request *, const pp_panorama_work *,
                              const pp_target *);

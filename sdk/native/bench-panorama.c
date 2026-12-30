@@ -18,6 +18,8 @@ typedef struct {
     pp_scene *media;
     pp_renderer *renderer;
     pp_patch_layout layout;
+    pp_panorama_state state;
+    __typeof__(pp_update_panorama) *retained;
     uint32_t *cells;
     __typeof__(pp_patch_sequence) *update;
     __typeof__(pp_destroy_renderer) *destroy;
@@ -35,9 +37,11 @@ static int compare(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 int main(int argc, char **argv) {
-    int patches = argc == 5 && !strcmp(argv[4], "--patch");
+    int adjacent = (argc == 5 || argc == 6) && !strcmp(argv[4], "--adjacent");
+    int retained = adjacent || ((argc == 5 || argc == 6) && !strcmp(argv[4], "--retained"));
+    int patches = retained || (argc == 5 && !strcmp(argv[4], "--patch"));
     if (argc != 4 && !patches) {
-        fprintf(stderr, "Usage: %s scene.pn earlier.so updated.so [--patch]\n", argv[0]);
+        fprintf(stderr, "Usage: %s scene.pn earlier.so updated.so [--patch|--retained|--adjacent [free-clock]]\n", argv[0]);
         return 2;
     }
     FILE *f = fopen(argv[1], "rb");
@@ -63,6 +67,10 @@ int main(int argc, char **argv) {
         if (patches) {
             __typeof__(pp_open) *load = dlsym(lib, "pp_open");
             __typeof__(pp_create_renderer) *create = dlsym(lib, "pp_create_renderer");
+            if (retained && j) {
+                t[j].retained = dlsym(lib, "pp_update_panorama");
+                assert(t[j].retained);
+            }
             t[j].update = dlsym(lib, "pp_patch_sequence");
             t[j].destroy = dlsym(lib, "pp_destroy_renderer");
             t[j].release = dlsym(lib, "pp_close");
@@ -72,18 +80,35 @@ int main(int argc, char **argv) {
         }
     }
     free(bytes);
+    pp_phase holds[32] = {0};
+    if (argc == 6) {
+        __typeof__(pp_panorama_clock) *clock = dlsym(t[0].lib, "pp_panorama_clock");
+        int found = 0;
+        for (unsigned i=0; i<info.clocks; i++) {
+            char name[49];
+            uint32_t period;
+            assert(clock && !clock(t[0].scene,i,name,&period));
+            if (!strcmp(name,argv[5])) found = 1;
+            else holds[i].denominator = 1;
+        }
+        if (!found) return 2;
+    }
     for (int large = 0; large <= 1; large++) {
         uint32_t w = large ? 3440 : 1280, h = large ? 1440 : 535;
         pp_request q = {0, {0, 0, info.width, info.height}, w, h, NULL, 0};
+        if (argc == 6) { q.phases = holds; q.phase_count = info.clocks; }
         size_t count = ((w+7)/8)*((h+7)/8);
+        unsigned drawn = 0;
         for (int i = 0; i < 45; i++) {
-            q.sample = i * 1597;
+            q.sample = adjacent ? i : i * 1597;
             for (int k = 0; k < 2; k++) {
                 trial *v = &t[(i + k) % 2];
                 v->output.stride = w * 4;
                 v->output.capacity = w * h * 4;
                 double start = now(CLOCK_MONOTONIC), cpu = now(CLOCK_THREAD_CPUTIME_ID);
-                pp_result rc = patches ?
+                pp_result rc = v->retained ?
+                    v->retained(v->renderer,&q,(uint32_t *)v->output.rgba,w*h,
+                                v->cells,count,&v->state) : patches ?
                     v->update(v->renderer,&q,(uint32_t *)v->output.rgba,w*h,
                               v->cells,count,&v->layout,NULL,0) :
                     v->render(v->scene, &q, NULL, &v->output);
@@ -92,12 +117,14 @@ int main(int argc, char **argv) {
                 assert(rc == PP_OK);
                 if (i >= 5) { v->ms[i-5] = elapsed; v->cpu[i-5] = used; }
             }
+            if (i>=5 && retained) drawn += t[1].state.rows_drawn;
             if (patches) {
                 if (i==6 && getenv("PP_BENCH_BAD_CELL")) t[1].cells[count-1] ^= 1;
                 assert(!memcmp(t[0].cells, t[1].cells, count * 4));
             }
             assert(!memcmp(t[0].output.rgba, t[1].output.rgba, w * h * 4));
         }
+        if (retained) printf("Recomposed %u of %u rows\n",drawn,h*40);
         for (int j = 0; j < 2; j++) {
             double *v = t[j].ms;
             qsort(v, 40, sizeof(double), compare);

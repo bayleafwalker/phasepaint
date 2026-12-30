@@ -970,3 +970,48 @@ The incremental improvement brings patch CPU close to full drawing in
 this workload. It does not imply a comparable gain for full draws.
 The native ceiling check also fills 20,000 shape and 20,000 reflection
 intervals at the maximum output and rejects a 20,001st shape.
+
+### Skipping unchanged panorama rows
+
+[Retained panorama updates](USING.md#retain-a-panorama-in-a-native-application)
+keep the previous clock steps per destination. With unchanged camera and
+dimensions, preflight marks the previous and current vertical extent of
+each translated shape. A shape with fixed geometry needs marking only
+when its evaluated ink changes or its reflected rows can shift with the
+tide. Old coverage is considered even when the new shape is offscreen.
+The renderer skips untouched strips and trims their ends at 8-row
+boundaries. It recomposes every layer in the remaining bands in order.
+The Blood comparison still reports exact dirty cells after occlusion.
+
+A seek depends on the two requests alone. No intermediate pose is
+visited. Every request still goes through the full work bounds. The
+181-entry difference array on the stack covers 180 bands and a sentinel.
+The 1 MiB heap scratch limit remains unchanged.
+
+Use the same benchmark setup as above with the earlier library from
+`7e701d5`. The updated library uses `pp_update_panorama` and the earlier
+one uses `pp_patch_sequence`. Supply a single free clock to hold all
+others at zero. The adjacent mode advances one sample per request.
+
+```sh
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --retained boat
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --retained birds
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --retained
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --adjacent
+```
+
+Local x86-64 results at 3440 × 1440 across 40 measured draws after five
+warmups. Times are median milliseconds of thread CPU. All pixels and
+damage flags matched the earlier build.
+
+| Free clocks | Sample step | Rows recomposed of 57,600 | Earlier | Retained |
+| --- | ---: | ---: | ---: | ---: |
+| Boat | 1,597 | 20,800 | 31.62 | 20.82 |
+| Birds | 1,597 | 10,928 | 33.42 | 4.13 |
+| All | 1,597 | 57,600 | 32.08 | 32.96 |
+| All | 1 | 57,040 | 30.93 | 31.40 |
+
+These single runs show a gain for isolated motion. With all clocks
+advancing, lighting and water can affect most of the view and the
+additional checks cost CPU. This is a conservative bound before
+occlusion. It measures neither physical presentation nor energy.

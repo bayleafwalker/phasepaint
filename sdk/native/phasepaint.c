@@ -455,7 +455,7 @@ pp_result pp_patch_view(pp_renderer *r,const pp_request *q,uint32_t *prior,size_
     if(r->scene->world){
         if(hidden)return PP_UNSUPPORTED;
         pp_result rc=pp_internal_pan_patch(r->scene->world,q,&r->strip,&r->strip_capacity,
-                                           prior,length,cells,count,reset);
+                                           prior,length,cells,count,reset,NULL);
         if(rc==PP_OK && bits)*bits=0;
         return rc;
     }
@@ -474,6 +474,15 @@ pp_result pp_patch_sequence(pp_renderer *r,const pp_request *q,uint32_t *prior,s
         : patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,same,NULL);
     if(result==PP_OK)*layout=next;
     return result;
+}
+
+pp_result pp_update_panorama(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
+                             uint32_t *cells,size_t count,pp_panorama_state *state) {
+    if(!r || !q || !prior || !cells || !state)return PP_INVALID;
+    if(!r->scene->world)return PP_UNSUPPORTED;
+    int reset=state->width!=q->output_width || state->height!=q->output_height;
+    return pp_internal_pan_patch(r->scene->world,q,&r->strip,&r->strip_capacity,
+                                 prior,length,cells,count,reset,state);
 }
 
 pp_result pp_update_indexed(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,

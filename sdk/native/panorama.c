@@ -358,16 +358,40 @@ static void translation(const pp_panorama *p, const group *g, int step, int *x, 
     *x = a[i] + pn_floor((int64_t)(a[b] - a[i]) * (q % n), n);
     *y = a[i + 1] + pn_floor((int64_t)(a[b + 1] - a[i + 1]) * (q % n), n);
 }
+// A changed shape contributes its old and new projected bands. Difference
+// counts keep marking independent of shape height, including reflections.
+typedef struct {
+    const pp_panorama_state *old;
+    int edge[181];
+} damage;
+static void mark(damage *d, int h, int mirror, int first, int end) {
+    if (first >= end) return;
+    int top = mirror ? h-end : first;
+    int bottom = mirror ? h-first : end;
+    d->edge[top/8]++;
+    d->edge[(bottom+7)/8]--;
+}
+static void remember(pp_panorama_state *state, const pp_request *q,
+                     const view *v, int clocks, int rows) {
+    if (!state) return;
+    state->camera = q->world;
+    state->width = v->w;
+    state->height = v->h;
+    state->rows_drawn = rows;
+    for (int i=0; i<clocks; i++) state->steps[i] = v->step[i];
+}
 // Optional row intervals are private to a single patch. One word per
 // shape, plus one per reflected shape. Zero denotes an empty interval.
 static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out, int playback,
-                             uint32_t *intervals) {
+                             uint32_t *intervals, damage *dirty) {
     pp_panorama_work work = {v->w * v->h, 0};
     for (int pass = 0; pass < 3; pass++) {
         int mirror = pass == 1;
         if (mirror && !p->line)
             continue;
         int reach = mirror ? 2 * p->amp : 0;
+        int ripple = dirty && mirror && p->amp &&
+                     dirty->old->steps[p->tide] != (uint32_t)v->step[p->tide];
         project(p, v, mirror);
         uint32_t *ranges = intervals ? intervals + (mirror ? p->items : 0) : NULL;
         int start = mirror ? v->h - v->bottom : v->top;
@@ -376,6 +400,10 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
             const group *g = p->layers + i;
             int dx, dy;
             translation(p, g, g->c < 0 ? 0 : v->step[g->c], &dx, &dy);
+            int oldx = dx, oldy = dy;
+            if (dirty && g->c >= 0)
+                translation(p, g, dirty->old->steps[g->c], &oldx, &oldy);
+            int moved = oldx != dx || oldy != dy;
             int sweep = playback && g->c >= 0 && !v->held[g->c];
             int x0 = sweep ? g->minx : dx, x1 = sweep ? g->maxx : dx;
             int y0 = sweep ? g->miny : dy, y1 = sweep ? g->maxy : dy;
@@ -389,6 +417,8 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                     end = span >> 16;
                 } else {
                     if (ranges) ranges[k] = 0;
+                    if (moved && s->r + oldx > v->x - reach && s->l + oldx < v->x + v->vw + reach)
+                        mark(dirty,v->h,mirror,lower(v,s->t+oldy),lower(v,s->b+oldy));
                     if (s->r + x1 <= v->x - reach || s->l + x0 >= v->x + v->vw + reach)
                         continue;
                     first = lower(v, s->t + y0);
@@ -397,6 +427,14 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 }
                 if (!out) {
                     if (ranges) ranges[k] = (uint32_t)end << 16 | first;
+                    if (dirty) {
+                        const pn_ink *a = p->colors + s->ink;
+                        int c = a->c;
+                        if (moved || ripple || (c >= 0 &&
+                            tint(a,dirty->old->steps[c]+a->offset,p->period[c]) !=
+                            tint(a,v->step[c]+a->offset,p->period[c])))
+                            mark(dirty,v->h,mirror,first,end);
+                    }
                     int64_t cols = ((int64_t)(s->r - s->l) * v->w + v->vw - 1) / v->vw;
                     int lines = end - first;
                     if (sweep) {
@@ -426,7 +464,7 @@ static pp_result estimate(const pp_panorama *p, const pp_request *q, pp_panorama
         return PP_INVALID;
     if ((unsigned)(v.w * v.h) > p->max_output)
         return PP_LIMIT;
-    *work = walk(p, &v, NULL, playback, NULL);
+    *work = walk(p, &v, NULL, playback, NULL, NULL);
     return work->writes > WRITES || work->edges > EDGES ? PP_LIMIT : PP_OK;
 }
 pp_result pp_panorama_estimate(const pp_panorama *p, const pp_request *q, pp_panorama_work *work) {
@@ -442,13 +480,13 @@ pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
         return PP_INVALID;
     if ((unsigned)(v.w * v.h) > p->max_output)
         return PP_LIMIT;
-    pp_panorama_work cost = walk(p, &v, NULL, 0, NULL);
+    pp_panorama_work cost = walk(p, &v, NULL, 0, NULL, NULL);
     if (cost.writes > WRITES || cost.edges > EDGES ||
         (limit && (cost.writes > limit->writes || cost.edges > limit->edges)))
         return PP_LIMIT;
     for (int i = 0; i < v.h; i++)
         v.flat[i] = pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0);
-    walk(p, &v, out, 0, NULL);
+    walk(p, &v, out, 0, NULL, NULL);
     return PP_OK;
 }
 
@@ -457,15 +495,17 @@ pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
 pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
                                 uint32_t **scratch, size_t *capacity,
                                 uint32_t *prior, size_t length, uint32_t *cells,
-                                size_t count, int reset) {
+                                size_t count, int reset, pp_panorama_state *state) {
     view v;
     if (!setup(p, q, &v) || length != (size_t)v.w*v.h ||
         count != (size_t)((v.w+7)/8)*((v.h+7)/8)) return PP_INVALID;
     if (reset) {
         pp_target output = {(uint8_t *)prior, length*4, v.w*4};
         pp_result rc = pp_panorama_render(p,q,NULL,&output);
-        if (rc == PP_OK)
+        if (rc == PP_OK) {
             for (size_t i = 0; i < count; i++) cells[i] = 1;
+            remember(state,q,&v,p->clocks,v.h);
+        }
         return rc;
     }
     if (length > p->max_output) return PP_LIMIT;
@@ -483,20 +523,39 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
         *capacity = words;
     }
     uint32_t *intervals = *scratch + v.w*rows;
-    pp_panorama_work cost = walk(p, &v, NULL, 0, intervals);
+    damage changed = {.old=state};
+    int reuse = state && state->camera.x == q->world.x && state->camera.y == q->world.y &&
+                state->camera.width == q->world.width && state->camera.height == q->world.height;
+    if (reuse)
+        for (int i=0; i<p->clocks; i++)
+            if (state->steps[i] >= (uint32_t)p->period[i]) return PP_INVALID;
+    pp_panorama_work cost = walk(p, &v, NULL, 0, intervals, reuse ? &changed : NULL);
     if (cost.writes > WRITES || cost.edges > EDGES) return PP_LIMIT;
     pp_target output = {(uint8_t *)*scratch, (size_t)v.w*rows*4, v.w*4};
     size_t pitch = (v.w+7)/8;
-    for (v.top = 0; v.top < v.h; v.top += rows) {
-        v.bottom = min_i(v.h, v.top + rows);
+    if (reuse) {
+        for (int i=1; i<(v.h+7)/8; ++i) changed.edge[i] += changed.edge[i-1];
+        memset(cells,0,count*sizeof *cells);
+    }
+    int drawn = 0;
+    for (int base = 0; base < v.h; base += rows) {
+        v.top = base;
+        v.bottom = min_i(v.h, base + rows);
+        if (reuse) {
+            while (v.top < v.bottom && !changed.edge[v.top/8]) v.top += 8;
+            if (v.top >= v.bottom) continue;
+            while (!changed.edge[(v.bottom-1)/8]) v.bottom = (v.bottom-1) & ~7;
+        }
+        drawn += v.bottom-v.top;
         int height = v.bottom - v.top;
         for (int j = v.top; j < v.bottom; ++j)
             v.flat[j] = pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0);
-        walk(p, &v, &output, 0, intervals);
+        walk(p, &v, &output, 0, intervals, NULL);
         size_t pixels = v.w * height;
         if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,
                            cells+(v.top/8)*pitch,pitch*((height+7)/8),0)) return PP_INTERNAL;
     }
+    remember(state,q,&v,p->clocks,drawn);
     return PP_OK;
 }
 
