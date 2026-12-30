@@ -1,14 +1,21 @@
 # Phasepaint Present
 
-[Open the workshop](https://bayleafwalker.github.io/phasepaint/present/) · [Read the format](FORMAT.md) · [Import a drawing](IMPORT.md) · [Video comparison](VIDEO.md) · [Display measurements](DISPLAY.md)
+[Open the workshop](https://bayleafwalker.github.io/phasepaint/present/) · [Read the illustrated article](https://bayleafwalker.github.io/phasepaint/present/read.html) · [Read the format](FORMAT.md) · [Import a drawing](IMPORT.md) · [Video comparison](VIDEO.md) · [Display measurements](DISPLAY.md)
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.
+
+## One page, three drawings
+
+[Hold the sea still](https://bayleafwalker.github.io/phasepaint/present/read.html) puts three scenes in an ordinary article. Catch the passing light at North Mole. Raise a boat by two metres. Step from 6.888 to 6.889 seconds to see a delayed letter arrive. Each drawing has its own controls and stops advancing off screen. The article honours reduced motion. The buttons can start each animation independently.
+
+The whole [HTML file](read.html) includes one copy of the reader, hit testing, the three drawings, the text and all styles. Open it from disk or serve it by itself. Printing selects the passing light, a half-full chamber and the successful delivery, one per page. The screen returns to its previous positions after printing. The printed links lead back to the online diagrams.
+
+To adapt this pattern, change [the article template](read.template.html) and [the controls](read.mjs). Run `node present/read.mjs` after changing those, the examples or the reader. The build removes speaker notes and supplies a content security policy for the embedded code.
 
 ## Try three short explanations
 
 1. [Lift a boat](https://bayleafwalker.github.io/phasepaint/present/?show=lock&at=12250). Drag the ruler through the four-metre rise. Select either valve to see its current, or a gate to see it half open. Toggle the wind icon and watch what happens to the hull and the water while the explanation stays at the same time.
 2. [Follow letter #357](https://bayleafwalker.github.io/phasepaint/present/?show=post&at=6888). Press **.** once. A delivery succeeds. Scrub the chart between ten seconds and the end to see a lead of 37 become a deficit of 13. Select any of the six attempts to inspect its position. The [generator](examples/post.mjs) uses a five-worker simulation. Counts are sampled every 100 ms. Each attempt appears at the first whole millisecond at or after its original event. The [independent check](examples/post.test.mjs) uses the agenda in the materials lab.
-
 3. [Hold the sea at North Mole](https://bayleafwalker.github.io/phasepaint/present/?show=mole). Drag the mint track as the explanation plays. The water stops and the beam carries on. Press the wind button to let the glints move again. Select the lantern inset to catch a signal that lasts just 1/12 second.
 
 Choose **Explore** to reveal the parts you can operate. All three demonstrations work with touch, pointer and keyboard. Playback starts once, unless the address pins a frame or the system requests reduced motion. A hidden tab or offscreen player stops advancing. With no clock running the player sleeps.
@@ -29,6 +36,8 @@ For two displays, open **Speaker** in the workshop. Put that window on your own 
 | N, F, Escape | Notes, full screen, dismiss |
 | Z | Magnify the drawing and pan by dragging |
 | E, S | In the workshop, toggle editing or open Speaker |
+
+Magnify the view to read small text. Drag anywhere in the enlarged drawing to pan. Turn on **Explore** to operate the highlighted targets while zoomed in.
 
 On a focused control, the control's own keyboard actions take priority. Tab to the water gauge, then use Up and Down to change the level by five percent. On the chart use Left and Right.
 
@@ -72,6 +81,22 @@ For published examples, copy a pinned link or a figure embed in Export. Try the 
 
 The first argument selects the explanation in milliseconds, the second selects the ambient phase, and the third controls label visibility. The call returns the zero-based cue index. The host owns the clocks. The [SVG reader](show.mjs) evaluates keyframes directly on a retained scene. [Hit testing](inspect.mjs), [article controls](figure.mjs), the [talk player](player.mjs) and [editing](studio.mjs) are separate. The show format is a browser vector profile. It does not replace the indexed painting or native scene readers.
 
+## What travels
+
+These byte counts use the [pack script](pack.mjs) and gzip level 9 on Node 24. A raw self-contained file opens unchanged from disk. Gzip sizes describe one possible HTTP encoding. No external fonts or libraries are required.
+
+| File | Raw bytes | Gzip bytes |
+| --- | ---: | ---: |
+| Shared reader, show.mjs | 11,232 | 4,263 |
+| North Mole figure | 40,783 | 12,194 |
+| Letter #357 figure | 35,147 | 11,115 |
+| Canal lock figure | 82,544 | 26,796 |
+| Canal lock presentation | 101,295 | 32,808 |
+| Complete illustrated article, three figures | 129,625 | 37,679 |
+| Offline workshop with editor and examples | 241,401 | 75,806 |
+
+The hosted workshop loads seven resources on first opening a show. The small figure uses six, and the article uses one. The [delivery check](delivery-check.mjs) opens a fresh browser context for each edition, verifies response bytes against source and reports actual encoded body sizes separately from local compression estimates. Server headers and TLS costs are outside the counts.
+
 ## How the painting travels
 
 The [North Mole compiler](examples/mole.mjs) renders the existing 144 Hz [LFB1 program](../experiments/living/lifeblood/programs/north-mole.qfp.gz) in Blood at build time. It keeps a fixed plate and groups the changed horizontal pixel runs for the lamp, flag and sea. Discrete tracks turn these differences on and off at the first whole millisecond on or after each sample boundary. Four beam turns last twenty seconds. The sea repeats three times in a four-second ambient loop. Touching a track in the talk holds just that clock. The article figure has a single play control and holds both on manual input.
@@ -99,11 +124,16 @@ With repository development dependencies, Python 3 and the browsers installed, r
 export CHROME="$(command -v chromium)"
 node present/player-check.mjs
 node present/cadence-check.mjs
+node present/touch-check.mjs
+node present/read-check.mjs
+node present/delivery-check.mjs
 node present/mole-check.mjs
 node present/workshop-check.mjs
 node present/speaker-check.mjs
 node present/workshop-check.mjs "file://$PWD/present/out/Phasepaint-workshop.html"
 FIREFOX="$(command -v firefox)" node present/firefox-check.mjs
 ```
+
+The touch check drives Chromium touch events and full screen in 72 views across the three examples. It includes portrait and landscape phone sizes. Use real phones for platform-specific input and browser chrome checks. With Poppler on the path, `node present/handout-check.mjs` verifies the A4 and US Letter editions of the article. Give a new PDF path as an optional argument to save the A4 handout.
 
 With WebKitGTK MiniBrowser, WebKitWebDriver, a shared MIME database and Xvfb on Linux, run `GDK_BACKEND=x11 xvfb-run -a node present/webkit-check.mjs`. Set `WEBKIT_DRIVER` if needed. The Firefox and WebKit checks use only loopback and local files. To check a previous queue edition, run `node present/kit-check.mjs /path/to/Phasepaint-queue-kit.zip`.

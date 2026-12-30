@@ -33,15 +33,15 @@ browser engine and installed video decoder are outside the counts.
 | lock.json | 63,883 | 18,922 |
 | show.mjs | 11,232 | 4,263 |
 | Show and reader | 75,115 | 23,185 |
-| Complete article figure HTML | 82,266 | 26,672 |
-| Complete presentation HTML | 99,946 | 32,468 |
+| Complete article figure HTML | 82,544 | 26,796 |
+| Complete presentation HTML | 101,295 | 32,808 |
 | H.264 MP4 | 2,088,431 | — |
 
 The two HTML rows each include the whole reader, scene, styling and
 interactive controls in a single file with speaker notes removed. Rebuild
 them using `node present/pack.mjs`. For this walkthrough the MP4 was
-64.3 times the size of the gzipped presentation, 78.3 times the gzipped
-article figure or 20.9 times the uncompressed presentation on disk.
+63.7 times the size of the gzipped presentation, 77.9 times the gzipped
+article figure or 20.6 times the uncompressed presentation on disk.
 
 The viewer can still turn off labels, change the speed and drag the water
 level. It draws reusable shapes at playback time. Video fixes the fonts and appearance at capture time and works

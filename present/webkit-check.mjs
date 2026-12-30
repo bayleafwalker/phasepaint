@@ -9,6 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {workshop} from './offline.mjs';
+import {checkArticle,readings} from './read-proof.mjs';
 import {standalone} from './export.mjs';
 
 const base=new URL(process.argv[2]||'http://127.0.0.1:8792/present/');
@@ -75,7 +76,12 @@ try{
     assert.equal(await opacity(),'1');
     assert.equal(await js('return performance.getEntriesByType("resource").length'),0);
   }
-  console.log('WebKitGTK passed web and offline editor preview, export preparation, cold talk and figure.');
+  for(const entry of [base,import.meta.url]){
+    await call('url',{url:new URL('read.html',entry).href});
+    await waitFor('document.querySelectorAll(".plate svg").length===3');
+    assert.deepEqual(await js('return ('+checkArticle+')()'),readings);
+  }
+  console.log('WebKitGTK passed web and offline editor preview, export preparation, cold talk, figure and article.');
 }finally{
   if(id)await request('/session/'+id,null,'DELETE').catch(()=>{});
   if(driver.pid&&driver.exitCode===null){const done=once(driver,'exit');driver.kill();await done}

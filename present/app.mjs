@@ -119,6 +119,9 @@ async function choose(){
     input.click();
   });
   if(!shelf){
+    row('Hold the sea still','Read all three diagrams together in a new tab.',()=>{
+      window.open(new URL('read.html',location.href),'_blank','noopener');
+    },'Article');
     const button=row('Save offline workshop','Take the editor and all three examples. Save your edits separately as source.',async()=>{
       button.disabled=true;
       button.querySelector('em').textContent='Packing…';
