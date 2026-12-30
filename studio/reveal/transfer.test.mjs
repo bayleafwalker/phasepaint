@@ -60,7 +60,7 @@ test('overlap decisions cannot cross masks, archives or changed revisions',async
 test('offline transfer builds a matching native view at the last sample',{skip:!process.env.PLAYER},async()=>{
   const dir=mkdtempSync(join(tmpdir(),'transfer-'))
   const run=(out,...args)=>execFileSync(process.execPath,['studio/reveal/transfer.mjs',join(dir,out),
-    join(dir,'journal'),join(dir,'revision'),...args.map(p=>p===id?p:join(dir,p))],{timeout:60000})
+    join(dir,'journal'),join(dir,'revision'),...args.map(p=>p===id||p==='--revision-journal'?p:join(dir,p))],{timeout:60000})
   const save=(path,value)=>writeFileSync(join(dir,path),JSON.stringify(value))
   const read=path=>readFileSync(join(dir,path))
   try{
@@ -94,6 +94,26 @@ test('offline transfer builds a matching native view at the last sample',{skip:!
     assert.deepEqual(frame.events,view.events(restored))
     view.close()
     scene.close()
+    save('revision',cropped())
+    save('second',{payload:second,sha256:createHash('sha256').update(JSON.stringify(second)).digest('hex')})
+    const flags=['--revision-journal','second']
+    run('alignment',...flags)
+    const decisions=JSON.parse(read('alignment/review.json'))
+    assert.equal(decisions.conflicts.length,2)
+    decisions.conflicts[1].choice='painted'
+    for(const choice of ['omit','extend']){
+      decisions.conflicts[0].choice=choice
+      save('answers',decisions)
+      run(choice,'answers','old.pr',id,...flags)
+      const edition=await open(choice+'/corrected.pp')
+      const restored=edition.restore(read(choice+'/corrected.pr'))
+      assert.deepEqual(restored.viewport,{...request.viewport,x:67,y:43})
+      const renderer=await edition.createRenderer()
+      const frame=execFileSync(reader,[join(dir,choice,'corrected.pp'),'--request',join(dir,choice,'corrected.pr')])
+      assert.deepEqual(Buffer.from(renderer.draw(restored)),frame)
+      renderer.close()
+      edition.close()
+    }
     if(process.env.CHROME){
       const {chromium}=await import('playwright')
       const browser=await chromium.launch({executablePath:process.env.CHROME})
@@ -147,6 +167,79 @@ test('offline overlap choices survive partial review and honour the chosen mask'
     assert.ok(await page.isDisabled('#pending'))
     const merged=await transfer(multiple,revision,await save())
     assert.deepEqual(merged.corrected,stroke(revision,'boat-side',[0,0,1,0]))
+    const target=cropped()
+    const {html}=await transfer(data,target,undefined,second)
+    const crop=join(dir,'clipped.html')
+    writeFileSync(crop,html)
+    await page.goto(pathToFileURL(crop).href)
+    assert.equal(await page.textContent('#brush'),'Extend mask')
+    assert.equal(await page.textContent('#later'),'Omit mark')
+    await page.tap('#brush')
+    await page.tap('#pending')
+    await page.tap('#later')
+    const answers=await save()
+    assert.deepEqual(answers.conflicts.map(c=>c.choice),['extend','revision'])
+    assert.ok((await transfer(data,target,answers,second)).corrected)
     assert.deepEqual(errors,[])
   }finally{await browser.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+function cropped(){
+  const target=structuredClone(revision)
+  const layer=original(target)
+  const [x,y,w,h]=layer.rect
+  const pixels=ink(target)
+  layer.rect=[x+1,y,w-1,h]
+  layer.coverage=pixels.filter((_,k)=>k%w!==0).toString('base64')
+  target.maskOffsets=[[id,-1,0]]
+  return target
+}
+const second={version:'brush/1',source,gestures:[[id,[0,0,1,0,2,0,3,0]],[id,[1,0]]]}
+test('the revised journal distinguishes intentional returns from untouched pixels',async()=>{
+  const {report}=await transfer(data,revision,undefined,second)
+  assert.deepEqual(report.conflicts.map(c=>c.x),[0,1])
+  report.conflicts[0].choice='painted'
+  report.conflicts[1].choice='revision'
+  const {corrected}=await transfer(data,revision,report,second)
+  assert.deepEqual(corrected,stroke(revision,'boat-side',[0,0]))
+  await assert.rejects(transfer(data,revision,report),/Stale/)
+  const wrong=structuredClone(second)
+  original(wrong.source).rect[1]++
+  await assert.rejects(transfer(data,revision,undefined,wrong),/fork/)
+  await assert.rejects(transfer(data,revision,undefined,data),/coverage/)
+})
+test('cropped pose requires registration and explicit handling of lost ink',async()=>{
+  const target=cropped()
+  const {report}=await transfer(data,target,undefined,second)
+  assert.equal(report.conflicts.length,2)
+  const [cut,inside]=report.conflicts
+  assert.deepEqual([cut.x,cut.y,cut.clipped,cut.extendable],[-1,0,true,true])
+  assert.equal(inside.x,0)
+  inside.choice='painted'
+  cut.choice='omit'
+  const kept=await transfer(data,target,report,second)
+  assert.deepEqual(original(kept.corrected),original(stroke(target,'boat-side',[0,0])))
+  cut.choice='extend'
+  const expanded=await transfer(data,target,report,second)
+  const mask=original(expanded.corrected)
+  assert.deepEqual(mask.rect,original(revision).rect)
+  const expected=ink(stroke(revision,'boat-side',[0,0,1,0]))
+  for(let k=mask.rect[2];k<expected.length;k+=mask.rect[2])expected[k]=0
+  assert.deepEqual(ink(expanded.corrected),expected)
+  const history=createHistory(target.scene)
+  await history.recover(expanded.checkpoint)
+  assert.deepEqual(history.undo(),target.scene)
+  target.maskOffsets=[[id,999,0]]
+  await assert.rejects(transfer(data,target),/registration/)
+})
+test('a later pose touching the world edge blocks extension even when the first pose fits',async()=>{
+  const target=cropped()
+  const layer=original(target)
+  layer.path[layer.path.length-1]=[-layer.rect[0],0]
+  const {report}=await transfer(data,target)
+  assert.equal(report.conflicts[0].extendable,false)
+  report.conflicts[0].choice='extend'
+  await assert.rejects(transfer(data,target,report),/Invalid overlap/)
+  report.conflicts[0].choice='omit'
+  assert.ok((await transfer(data,target,report)).corrected)
 })

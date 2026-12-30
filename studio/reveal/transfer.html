@@ -14,10 +14,9 @@ button[aria-pressed=true],#save{color:#141b21;background:#ffcf80}
 button:disabled{opacity:.5}#progress,small{color:#b4d2d7}strong{color:#ffcf80}
 </style>
 <h1>Choose the ink to keep</h1>
-<p>Both branches touched the outlined pixel. The brush returned it to the earlier coverage.
-Compare the same local area after the subject moved. Light pixels carry ink and dark pixels are clear.</p>
+<p>Compare the same local area after the subject moved. Light pixels carry ink and dark pixels are clear.</p>
 <output id="progress" aria-live="polite"></output>
-<p id="location"></p>
+<p id="location"></p><p id="reason"></p>
 <main>
 <figure><figcaption>Earlier brush work</figcaption><canvas id="painted" width="207" height="207"></canvas>
 <button id="brush">Use brush</button></figure>
@@ -40,24 +39,33 @@ function render(){
     layer=p
     ink={painted:atob(p.painted),revision:atob(p.revision)}
   }
-  get('progress').textContent='Overlap '+(index+1)+' of '+cells.length+' · '+remaining+' unresolved'
+  get('progress').textContent='Decision '+(index+1)+' of '+cells.length+' · '+remaining+' unresolved'
   get('location').textContent=p.id+' · local ('+cell.x+', '+cell.y+') · mask origin moved by ('+p.dx+', '+p.dy+')'
+  get('reason').textContent=cell.clipped?
+    (cell.extendable?'The crop cuts off this mark. Extend the mask to restore this pixel or leave it out.':
+      cell.painted?'This mark would leave the painting during its path. Omit it or revise the registration.':
+      'The brush cleared a pixel outside the crop. Confirm that it can be omitted.'):
+    'The two edits disagree here. Choose which coverage to keep.'
   for(const [side,key,label] of [['painted','brush','Use brush'],['revision','later','Use revision']]){
+    const brush=side==='painted'
+    const choice=cell.clipped?(brush?'extend':'omit'):side
+    const [w,h,u,v]=brush?[p.aw,p.ah,cell.x-p.ox,cell.y-p.oy]:[p.w,p.h,cell.x,cell.y]
     const ctx=get(side).getContext('2d')
     ctx.fillStyle='#0b1115'
     ctx.fillRect(0,0,207,207)
     for(let i=0;i<23;i++)for(let j=0;j<23;j++){
-      const x=cell.x+i-11,y=cell.y+j-11
-      if(x<0||x>=p.w||y<0||y>=p.h)continue
-      ctx.fillStyle=ink[side].charCodeAt(x+y*p.w)?'#cde3da':'#31464d'
+      const x=u+i-11,y=v+j-11
+      if(x<0||x>=w||y<0||y>=h)continue
+      ctx.fillStyle=ink[side].charCodeAt(x+y*w)?'#cde3da':'#31464d'
       ctx.fillRect(i*9,j*9,8,8)
     }
     ctx.lineWidth=2
     ctx.strokeStyle='#ffae52'
     ctx.strokeRect(98,98,10,10)
-    get(key).textContent=label+' · '+(cell[side]?'ink':'clear')
-    get(key).setAttribute('aria-pressed',String(cell.choice===side))
-    get(key).onclick=()=>{cell.choice=side;render()}
+    get(key).disabled=!!(cell.clipped&&brush&&!cell.extendable)
+    get(key).textContent=cell.clipped?(brush?'Extend mask':'Omit mark'):label+' · '+(cell[side]?'ink':'clear')
+    get(key).setAttribute('aria-pressed',String(cell.choice===choice))
+    get(key).onclick=()=>{cell.choice=choice;render()}
   }
   get('prev').disabled=index===0
   get('next').disabled=index===cells.length-1

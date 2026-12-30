@@ -169,7 +169,8 @@ to the original ink. A revised layer with the same name is matched
 directly. For a rename, add a top-level entry such as
 `"layerLinks": [["punt-7", "boat-side"]]` to the revised envelope.
 A link is an artist's decision. Each target can be used once.
-The world, layer kind and local mask dimensions must still match.
+The world and layer kind must still match. A change to local mask
+dimensions requires explicit registration as described below.
 Position, colour, layer order, pose path and timing can change.
 
 Set PLAYER to the Blood executable and use a new directory each time.
@@ -183,14 +184,42 @@ revised coverage at each mask coordinate. It preserves independent
 edits, applies missing corrections, and counts matching edits once.
 Two binary changes from the same starting value agree. A stroke that
 deliberately returned a pixel to its earlier value may disagree with
-the revision. Only the gesture side has a record of such returns.
-The revised input describes its final coverage.
+the revision. With just one journal, the revised input describes only
+its final coverage. To preserve deliberate returns on both branches,
+append `--revision-journal other/gestures.json` on every pass.
+
+Both journals must start from the same scene. Replay the second journal
+on that fork before moving or cropping the revised subject. For every
+transferred mask the second replay must agree with the revision on the
+registered overlap. The revision still supplies its own timing, path,
+other layers and pixels outside that overlap. New strokes outside the
+journal can invalidate this correspondence. Save them before transferring.
+
+### Register a crop
+
+Put `"maskOffsets": [["punt-7", -1, 0]]` alongside `scene` and `drivers`
+in the revised envelope when cropping one column from the left of the
+earlier punt. Each row gives the earlier touched layer and the signed
+integer offset added to its local coordinates to find the corresponding
+revised pixel. Padding one row above the subject gives a vertical offset
+of +1. A world-space move alone needs no offset. Each pair of rectangles
+must overlap. Scaling and rotation need separate authoring work.
+
+The review outlines the registered locations even where one side is
+outside the crop. **Omit mark** accepts the crop for that touch.
+**Extend mask** restores an ink pixel with transparent padding around
+it. This choice is available only if the expanded rectangle fits the
+world at rest and throughout the revised pose path. A clear pixel outside
+the crop requires confirmation to omit it. To change the registration,
+edit the envelope and start a fresh review. The report records the
+input offset and, after expansion, the adjusted output offset. Both
+choices preserve the registered camera through the crop.
 
 If decisions remain, open `pass1/review.html` offline. The outlined
-pixel is the same local cell on both masks, with an eleven-pixel
+pixel identifies the same registered point on both masks, with an eleven-pixel
 neighbourhood on each side. Choose the brush or the revision, move
 to the next unresolved cell, and save decisions. Resume unfinished
-reviews with the same command below. Decisions are bound to both
+reviews with the same command below. Decisions are bound to all
 inputs and the ordered conflict coordinates. A changed input needs a
 fresh review. No pack is compiled until every choice is resolved.
 
@@ -216,7 +245,7 @@ node studio/reveal/transfer.mjs pass3 brush/gestures.json revised.json decisions
 sdk/native/out/mole pass3/corrected.pp --request pass3/corrected.pr > frame.rgba
 ```
 
-The view follows the selected mask's origin at that sample, including
+The view follows the selected mask's registered origin at that sample, including
 the pose displacement under each edition's clock schedule. Holds follow
 driver IDs across reordering. A missing held driver stops export.
 The output size and sample stay fixed, and the translated camera clamps

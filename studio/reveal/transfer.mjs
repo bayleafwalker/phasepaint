@@ -1,4 +1,5 @@
 // Merge in mask coordinates. Never infer identity from a similar silhouette.
+import {isDeepStrictEqual} from 'node:util'
 import {createHash} from 'node:crypto'
 import {mkdirSync,readFileSync,rmSync,statSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
@@ -23,59 +24,133 @@ function read(path,max=limit){
   return readFileSync(path)
 }
 
-export async function transfer(data,revision,review){
+function touchedCells(scene,gestures){
+  const layers=names(scene),touched=new Map()
+  for(const [id,points] of gestures){
+    const i=layers.indexOf(id)
+    if(!touched.has(i))touched.set(i,new Set())
+    const indices=touched.get(i),width=scene.layers[i].rect[2]
+    for(let k=0;k<points.length;k+=2)indices.add(points[k]+width*points[k+1])
+  }
+  return touched
+}
+
+function registrations(entries=[],old,touched){
+  if(!Array.isArray(entries))throw Error('Invalid mask registration')
+  const offsets=new Map()
+  for(const entry of entries){
+    if(!Array.isArray(entry)||entry.length!==3||!entry.slice(1).every(Number.isSafeInteger))
+      throw Error('Expected mask registration [layer, dx, dy]')
+    const i=old.indexOf(entry[0])
+    if(!touched.has(i)||offsets.has(i))throw Error('Unknown or duplicate mask registration')
+    offsets.set(i,entry.slice(1))
+  }
+  return offsets
+}
+
+function enlarged(layer,ink,extras){
+  const [x,y,w,h]=layer.rect
+  let left=0,top=0,right=w,bottom=h
+  for(const [u,v] of extras){
+    left=Math.min(left,u)
+    top=Math.min(top,v)
+    right=Math.max(right,u+1)
+    bottom=Math.max(bottom,v+1)
+  }
+  const width=right-left,height=bottom-top
+  const pixels=Buffer.alloc(width*height)
+  for(let j=0;j<h;j++)ink.copy(pixels,(j-top)*width-left,j*w,(j+1)*w)
+  for(const [u,v] of extras)pixels[(v-top)*width+u-left]=255
+  return {rect:[x+left,y+top,width,height],coverage:pixels.toString('base64')}
+}
+
+export async function transfer(data,revision,review,other){
   const {source,gestures}=data
   const {current}=replay(source,gestures)
-  if(review===null)throw Error('Invalid review')
   const base=source.scene,target=revision.scene
   validate(target)
   if(base.width!==target.width||base.height!==target.height)throw Error('Different painting dimensions')
   const old=names(base),next=names(target)
   const links=new Map(authoredLinks(old,next,revision.layerLinks))
-  const touched=new Map()
-  for(const [id,points] of gestures){
-    const i=old.indexOf(id)
-    if(!touched.has(i))touched.set(i,new Set())
-    const indices=touched.get(i),width=base.layers[i].rect[2]
-    for(let k=0;k<points.length;k+=2)indices.add(points[k]+width*points[k+1])
+  const touched=touchedCells(base,gestures)
+  const offsets=registrations(revision.maskOffsets,old,touched)
+  let second,otherCells
+  if(other!==undefined){
+    if(!isDeepStrictEqual(other.source?.scene,base))throw Error('Journals need the same scene fork')
+    second=replay(other.source,other.gestures).current.scene
+    otherCells=touchedCells(base,other.gestures)
   }
-  const identity=digest([data,revision])
-  if(review&&(review.identity!==identity||!Array.isArray(review.conflicts)))throw Error('Stale transfer review')
+  const identity=digest(second?[data,revision,other]:[data,revision])
+  if(review!==undefined&&(review?.identity!==identity||!Array.isArray(review.conflicts)))throw Error('Stale transfer review')
   const history=createHistory(target),claimed=new Set(),masks=[],conflicts=[],patches=[]
+  function decide(cell,allowed){
+    const decision=review?.conflicts[conflicts.length]
+    if(review&&(!decision||Object.keys(cell).some(key=>cell[key]!==decision[key])||
+      !(decision.choice===null||allowed.includes(decision.choice))))throw Error('Invalid overlap decision')
+    const choice=decision?.choice??null
+    conflicts.push({...cell,choice})
+    return choice
+  }
   for(const [i,indices] of touched){
     const j=links.get(i)??next.indexOf(old[i])
     const a=base.layers[i],b=target.layers[j]
-    if(!b?.coverage||a.kind!==b.kind||a.rect[2]!==b.rect[2]||a.rect[3]!==b.rect[3])
-      throw Error('Expected matching mask kind and local dimensions for '+old[i])
+    const [,,aw,ah]=a.rect
+    if(!b?.coverage||a.kind!==b.kind||(!offsets.has(i)&&(aw!==b.rect[2]||ah!==b.rect[3])))
+      throw Error('Expected matching mask kind and local dimensions or explicit registration for '+old[i])
     if(claimed.has(j)||(!links.has(i)&&[...links.values()].includes(j)))
       throw Error('Ambiguous target mask '+b.id)
     claimed.add(j)
+    const [bx,by,w,h]=b.rect,[ox,oy]=offsets.get(i)??[0,0]
+    if(ox>=w||oy>=h||ox<=-aw||oy<=-ah)throw Error('Mask registration has no overlap')
     const ancestor=bytes(a),painted=bytes(current.scene.layers[i]),ink=bytes(b)
-    const row={from:a.id,to:b.id,dx:b.rect[0]-a.rect[0],dy:b.rect[1]-a.rect[1],
+    const expected=second&&bytes(second.layers[i])
+    const returned=otherCells?.get(i)
+    const row={from:a.id,to:b.id,dx:bx-a.rect[0],dy:by-a.rect[1],
       applied:0,independent:0,agreed:0,restored:0}
-    for(let k=0;k<ink.length;k++){
-      if(!indices.has(k)){
-        if(ancestor[k]!==ink[k])row.independent++
+    if(offsets.has(i))Object.assign(row,{offset:[ox,oy],clipped:0,extended:0})
+    // The full path fits iff every axis fits at both extrema.
+    let left=0,top=0,right=0,bottom=0
+    for(const [dx,dy] of b.path??[]){
+      left=Math.min(left,dx)
+      top=Math.min(top,dy)
+      right=Math.max(right,dx)
+      bottom=Math.max(bottom,dy)
+    }
+    const extras=[]
+    for(let k=0;k<ancestor.length;k++){
+      const x=k%aw+ox,y=Math.floor(k/aw)+oy
+      if(x<0||y<0||x>=w||y>=h){
+        if(!indices.has(k))continue
+        row.clipped++
+        const extendable=!!painted[k]&&bx+x+left>=0&&by+y+top>=0&&
+          bx+x+right<target.width&&by+y+bottom<target.height
+        const choice=decide({layer:b.id,x,y,painted:painted[k],revision:null,clipped:true,extendable},
+          extendable?['omit','extend']:['omit'])
+        if(choice==='extend'){extras.push([x,y]);row.extended++}
         continue
       }
-      if(ancestor[k]!==ink[k]){
-        if(ink[k]===painted[k]){row.agreed++;continue}
-        // A return to the fork is still an explicit stroke in the journal.
-        const cell={layer:b.id,x:k%b.rect[2],y:Math.floor(k/b.rect[2]),
-          painted:painted[k],revision:ink[k]}
-        const decision=review?.conflicts[conflicts.length]
-        if(review&&(!decision||Object.keys(cell).some(key=>cell[key]!==decision[key])||
-          ![null,'painted','revision'].includes(decision.choice)))throw Error('Invalid overlap decision')
-        const choice=decision?.choice??null
-        conflicts.push({...cell,choice})
-        if(choice!=='painted')continue
-        row.restored++
+      const at=y*w+x
+      if(expected&&expected[k]!==ink[at])throw Error('Revised journal disagrees with registered coverage of '+b.id)
+      const revised=ancestor[k]!==ink[at]||returned?.has(k)
+      if(!indices.has(k)){
+        if(revised)row.independent++
+        continue
       }
-      if(ink[k]!==painted[k])row.applied++
-      ink[k]=painted[k]
+      if(revised){
+        if(ink[at]===painted[k]){row.agreed++;continue}
+        const choice=decide({layer:b.id,x,y,painted:painted[k],revision:ink[at]},['painted','revision'])
+        if(choice!=='painted')continue
+        if(ancestor[k]===painted[k])row.restored++
+      }
+      if(ink[at]!==painted[k])row.applied++
+      ink[at]=painted[k]
     }
     masks.push(row)
-    if(row.applied)patches.push([b.id,{coverage:ink.toString('base64')}])
+    if(extras.length){
+      const patch=enlarged(b,ink,extras)
+      row.outputOffset=[ox+bx-patch.rect[0],oy+by-patch.rect[1]]
+      patches.push([b.id,patch])
+    }else if(row.applied)patches.push([b.id,{coverage:ink.toString('base64')}])
   }
   if(review&&review.conflicts.length!==conflicts.length)throw Error('Unexpected overlap decision')
   const report={identity,masks,conflicts}
@@ -83,7 +158,8 @@ export async function transfer(data,revision,review){
     const unresolved=new Set(conflicts.map(c=>c.layer))
     const planes=masks.filter(m=>unresolved.has(m.to)).map(({from,to,dx,dy})=>{
       const a=current.scene.layers[old.indexOf(from)],b=target.layers[next.indexOf(to)]
-      return {id:to,w:b.rect[2],h:b.rect[3],dx,dy,painted:a.coverage,revision:b.coverage}
+      const [ox,oy]=offsets.get(old.indexOf(from))??[0,0]
+      return {id:to,ox,oy,aw:a.rect[2],ah:a.rect[3],w:b.rect[2],h:b.rect[3],dx,dy,painted:a.coverage,revision:b.coverage}
     })
     const payload=JSON.stringify({report,planes}).replaceAll('<','\\u003c')
     const html=readFileSync(new URL('./transfer.html',import.meta.url),'utf8').replace('/*DATA*/',()=>payload)
@@ -128,8 +204,9 @@ export async function follow(result,wires,record,subject){
       phases[later.info.clocks[j]]=value
     }
     const [a,b]=await origin(painted,link.from,wires[0],request)
-    const [c,d]=await origin(corrected,link.to,wires[1],{...request,phases})
-    const v=request.viewport
+    const [revisedX,revisedY]=await origin(corrected,link.to,wires[1],{...request,phases})
+    const [ox,oy]=link.outputOffset??link.offset??[0,0]
+    const c=revisedX+ox,d=revisedY+oy,v=request.viewport
     const x=Math.max(0,Math.min(later.info.width-v.width,v.x+c-a))
     const y=Math.max(0,Math.min(later.info.height-v.height,v.y+d-b))
     const saved=later.save({...request,phases,viewport:{...v,x,y}})
@@ -143,11 +220,12 @@ export async function follow(result,wires,record,subject){
 
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
   const [dir,journal,source,...args]=process.argv.slice(2)
+  const other=args.at(-2)==='--revision-journal'?archive(args.splice(-2)[1]):undefined
   if(!source||![0,1,3].includes(args.length))throw Error(
-    'transfer.mjs NEW_DIR gestures.json revision.json [review.json|- [painted.pr MASK]]')
+    'transfer.mjs NEW_DIR gestures.json revision.json [review.json|- [painted.pr MASK]] [--revision-journal OTHER.json]')
   const revision=JSON.parse(read(source))
   const review=args[0]&&args[0]!=='-'?JSON.parse(read(args[0],4*limit)):undefined
-  const result=await transfer(archive(journal),revision,review)
+  const result=await transfer(archive(journal),revision,review,other)
   const {report,corrected,checkpoint,painted}=result
   mkdirSync(dir,{mode:0o700})
   try{
