@@ -37,11 +37,11 @@ int main(int argc, char **argv) {
     assert(!pp_create_renderer(s, &r));
     size_t w = q.output_width, h = q.output_height;
     pp_target dst = {malloc(w * h * 4), w * h * 4, w * 4};
-    uint64_t bits, delta, visual;
+    uint64_t bits, delta, visual, hidden = 0;
     if (argc == 5) {
         // A host can apply a visibility filter after restoring a request.
         assert(!memcmp(e.media.format, "LF", 2));
-        uint64_t hidden = strtoull(argv[3], NULL, 10);
+        hidden = strtoull(argv[3], NULL, 10);
         uint32_t ink = strtoul(argv[4], NULL, 10);
         size_t area = e.width * e.height;
         uint32_t *plate = malloc(area * 4);
@@ -57,6 +57,19 @@ int main(int argc, char **argv) {
     } else {
         assert(!pp_render(r, &q, &dst, &bits) && !pp_next_change(s, &q, &delta) &&
                !pp_next_visual_change(s, &q, &visual));
+    }
+    if (!memcmp(e.media.format, "LF", 2)) {
+        const size_t count = ((w + 7) / 8) * ((h + 7) / 8);
+        uint32_t *prior = malloc(dst.capacity), *cells = malloc(count * sizeof *cells);
+        assert(prior && cells);
+        for (int reset = 1; reset >= 0; reset--) {
+            uint64_t events;
+            assert(!pp_patch_view(r, &q, prior, w * h, cells, count, reset, &events, hidden));
+            assert(events == bits && !memcmp(prior, dst.rgba, dst.capacity));
+            for (size_t j = 0; j < count; j++) assert(cells[j] == (uint32_t)reset);
+        }
+        free(cells);
+        free(prior);
     }
     if (!memcmp(e.media.format, "QFP", 3) && w * h <= 131072) {
         pp_renderer *small;

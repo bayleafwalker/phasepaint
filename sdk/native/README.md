@@ -480,8 +480,22 @@ allocates a renderer header plus four bytes per pixel up to the smaller
 of the source area and the requested cap. The cap must be in
 1 through 3,440 × 1,440. Rendering and filtered wake queries reject
 outputs above the cap with `PP_LIMIT`. An optional editable ground adds
-four bytes per source pixel per view. Use `pp_create_renderer` for retained patches.
-Retained patch requests return `PP_UNSUPPORTED` on a compact layered view.
+four bytes per source pixel per view. Source-sized `pp_patch` and
+`pp_patch_filtered` require a general renderer and return `PP_UNSUPPORTED`
+on compact views.
+
+For either renderer use `pp_patch_view` to update a caller-owned,
+tightly packed destination. Pass exactly width × height RGBA words,
+a separate array of ceil(width/8) × ceil(height/8) 32-bit cells,
+reset, an optional event pointer and a hidden-clock mask. Both
+dimensions refer to the output. Set reset to 1 on first use, after
+a resize or if the previous output was lost. Set it to 0 to compare
+against the existing destination, including across seeks, new
+camera positions, ground edits and clock changes. The caller can keep
+separate arrays for independent views. The function updates the output
+in place and sets each cell to 1 on reset or any visible difference
+and 0 otherwise. Rendering invalidates any source-sized patch history.
+The [browser API](../#destination-patches) uses the same Blood comparison.
 
 Both general and compact renderers use [Blood projection](../#destination-sized-layered-drawing)
 for smaller grids with or without a ground. The command-line reader reserves a

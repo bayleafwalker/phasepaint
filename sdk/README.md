@@ -520,7 +520,7 @@ JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
 comparison export conservatively wake at pose edges. The module including
-batch visibility queries, layer admission and destination projection occupies 27,297 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
+batch visibility queries, layer admission, destination projection and patch comparison occupies 28,001 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
@@ -617,7 +617,7 @@ the existing draw budget for mixed downsampling and magnification.
 An editable ground stays private to its view and costs four bytes per
 source pixel. Blood samples the edited background at the same centres
 as the spans and skips layers attached to hidden clocks. Only the
-destination grid needs drawing scratch. Retained patches still need a
+destination grid needs drawing scratch. Source-sized patches still need a
 full source surface, since edits can expose previously covered pixels. The [native API](native/#compact-layered-views)
 can reserve a small surface explicitly. For Wasm use, for example,
 `open(input,{life,limits:{maxPixels:137*55}})`. Inspect
@@ -656,6 +656,66 @@ Wasm linear memory. Last Ferry stayed at 1,376,256 bytes. A repeat at
 320 × 180 and 639 × 359 showed the checkerboard about 8% slower with
 projection. The compact path enforces the requested scratch cap even
 when a full frame would be faster.
+
+## Destination patches
+
+For LFB1 and LFD1, request a private output history with an explicit
+pixel cap. Choose the largest output this view will use. A 320 × 180
+display needs a cap of 57,600 even if the source is much larger.
+
+```js
+const scene = await open(input, {life, patches: 'view', limits: {maxPixels: 320 * 180}})
+const view = await scene.createRenderer({canvas})
+const q = {sample: 101n, viewport: {x: 4, y: 3, width: 80, height: 41}}
+const {blocks, columns, rows, rgba} = view.patch(q)
+```
+
+With a canvas, set its backing dimensions before patching. Without a
+canvas, specify `outputWidth` and `outputHeight` or use the crop size.
+The first patch, a resize, `draw()` or `invalidate()` forces all blocks
+on the next patch. Invalidate after external canvas writes, same-size
+canvas resets and context restoration. Failed canvas submissions also
+invalidate history. Treat the returned RGBA as borrowed read-only
+storage until the next render. The block mask is an independent copy.
+
+After initialisation each cell is 1 exactly when a pixel in the clipped
+8 × 8 destination block changed. The canvas host joins horizontal runs and
+merges identical runs on consecutive rows. Above 32 horizontal runs
+it submits the full frame.
+No change means no submission. Use `nextChange()` to avoid evaluating
+a view that cannot change. The comparison still evaluates the selected
+grid and scans the output. It can cost more CPU than an ordinary draw.
+
+`scene.info.memory.historyBytes` counts the additional Wasm reservation
+for previous pixels and the maximum mask across legal output shapes.
+The host also keeps four bytes per current output pixel and returns
+one word per block. The source-sized `patches:true` and `'batch'`
+paths remain available for incremental source composition. See
+[the native equivalent](native/#compact-layered-views) for caller-owned
+history. Both paths use the same Blood comparison.
+
+In `node sdk/conformance.mjs`, local Chromium presented 80 North Mole
+views at 113 × 37 then 79 × 55. Two full uploads and 194 partial ones
+covered 37,390 of 341,040 possible pixels. Repeating each view once
+added no uploads. This counts requested canvas area. It says nothing
+about the driver's internal copies, presentation time or energy.
+
+`PP_DELTA=1 node sdk/bench-layer-projection.mjs` compares ordinary
+projection and destination patches, excluding canvas work. Local
+Node 24 medians at 320 × 180 in microseconds follow.
+
+| Scene | Ordinary draw | Destination patch |
+| --- | ---: | ---: |
+| Two moving span layers | 26 | 124 |
+| Static checkerboard | 518 | 590 |
+| Last Ferry | 316 | 121 |
+
+Last Ferry magnifies the source. The patch path performs magnification
+in Blood while the ordinary path expands pixels in the JS transfer.
+This difference matters when interpreting the timing. Prefer ordinary
+draws for cheap dense updates unless end-to-end measurements favour
+patches. For stationary content consult the visual deadline before
+either operation.
 
 ## Sharing layered views
 

@@ -254,6 +254,11 @@ int main(int argc, char **argv) {
     pp_target layer_ground={(uint8_t*)ground_pixels,SIZE,W*4};
     assert(pp_set_ground(compact_view,&layer_ground)==PP_OK);
     assert(pp_set_ground(r[1],&layer_ground)==PP_OK);
+    uint32_t old_pixels[113*11]={0},blocks[30]={0};
+    assert(pp_patch_view(compact_view,&cropped,old_pixels,113*11-1,blocks,30,1,&bits,0)==PP_INVALID);
+    assert(pp_patch_view(compact_view,&cropped,old_pixels,113*11,blocks,29,1,&bits,0)==PP_INVALID);
+    assert(pp_patch_view(compact_view,&cropped,old_pixels,113*11,blocks,30,2,&bits,0)==PP_INVALID);
+    assert(old_pixels[0]==0 && blocks[0]==0);
     FILE *capture=argc>1?fopen(argv[1],"wb"):NULL;
     assert(argc==1 || capture);
     for(unsigned mask=0;mask<=3;mask++){
@@ -263,7 +268,19 @@ int main(int argc, char **argv) {
         assert(pp_update_ground(r[1],point,&edit)==PP_OK);
         assert(pp_render_filtered(r[1],&q,&temp,&bits,mask)==PP_OK && bits==1);
         assert(pp_render_filtered(compact_view,&cropped,&tile,&bits,mask)==PP_OK && bits==1);
-        if(capture)assert(fwrite(padded,1,sizeof padded,capture)==sizeof padded);
+        uint32_t changed[30]={0};
+        for(size_t j=0;j<11;j++)for(size_t i=0;i<113;i++){
+            if(!mask || memcmp(padded[j]+4*i,&old_pixels[j*113+i],4))changed[j/8*15+i/8]=1;
+        }
+        assert(pp_patch_view(compact_view,&cropped,old_pixels,113*11,blocks,30,!mask,&bits,mask)==PP_OK && bits==1);
+        assert(!memcmp(blocks,changed,sizeof changed));
+        for(size_t j=0;j<11;j++)assert(!memcmp(padded[j],old_pixels+j*113,452));
+        if(capture){
+            assert(fwrite(padded,1,sizeof padded,capture)==sizeof padded);
+            assert(fwrite(blocks,1,sizeof blocks,capture)==sizeof blocks);
+        }
+        assert(pp_patch_view(compact_view,&cropped,old_pixels,113*11,blocks,30,0,&bits,mask)==PP_OK);
+        for(size_t i=0;i<30;i++)assert(!blocks[i]);
         for(size_t j=0;j<11;j++)for(size_t i=0;i<113;i++){
             size_t y=7+(2*j+1)*39/22, x=3+(2*i+1)*81/226;
             assert(!memcmp(padded[j]+4*i,next+4*(y*W+x),4));

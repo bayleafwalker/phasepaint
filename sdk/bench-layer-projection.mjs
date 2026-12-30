@@ -8,9 +8,11 @@ import {pattern} from './layer-fixture.mjs'
 const life=readFileSync('experiments/living/lifeblood/life.wasm')
 const legacy=Buffer.from(life)
 const edit=process.env.PP_GROUND==='1'
+const delta=process.env.PP_DELTA==='1'
+if(delta)console.log('Comparing projected draw and destination patch, excluding presentation')
 const pos=legacy.indexOf(edit?'program_view':'program_project')
 assert.ok(pos>=0)
-legacy[pos]=88
+if(!delta)legacy[pos]=88
 const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)]
 // Checkerboard forces one span per painted pixel.
 function fragmented(){
@@ -27,7 +29,7 @@ for(const [name,input] of [['spans',pattern(2)],['fragmented',fragmented()],['fe
   const {width,height}=await openMedia(input)
   const ground=edit?new Uint8Array(4*width*height).fill(255):undefined
   for(const [w,h] of [[32,32],[137,55],[320,180],[639,359]]){
-    const scenes=await Promise.all([legacy,life].map(life=>open(input,{life,ground,limits:{maxPixels:w*h}})))
+    const scenes=await Promise.all([legacy,life].map((life,i)=>open(input,{life,ground,patches:delta&&i===1?'view':false,limits:{maxPixels:w*h}})))
     const views=await Promise.all(scenes.map(s=>s.createRenderer()))
     const buffers=views.map(()=>new Uint8Array(4*w*h))
     const times=[[],[]]
@@ -38,11 +40,12 @@ for(const [name,input] of [['spans',pattern(2)],['fragmented',fragmented()],['fe
         const start=performance.now()
         for(let j=0;j<batch;j++){
           q.sample=i*batch+j
-          views[k].draw(q,buffers[k])
+          if(delta&&k===1)buffers[k]=views[k].patch(q).rgba
+          else views[k].draw(q,buffers[k])
         }
         if(i>=3)times[k].push((performance.now()-start)*1000/batch)
       }
-      assert.deepEqual(buffers[0],buffers[1])
+      assert.deepEqual(buffers[0],new Uint8Array(buffers[1].buffer))
     }
     const [full,projected]=times.map(median)
     console.log({name,w,h,us:[full,projected].map(Math.round),speedup:+(full/projected).toFixed(2),

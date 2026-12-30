@@ -78,7 +78,9 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   // Drawing and tracing share scratch space. A full trace block can be
   // larger than the frame, so keep the retained ground beyond both.
   const traceBlock=4096
-  const projected=!!(ground?e.program_view:e.program_project)&&!patches
+  const viewPatches=patches==='view'
+  const projected=!!(ground?e.program_view:e.program_project)&&(!patches||viewPatches)
+  if(viewPatches&&(!projected||!e.program_delta))throw Error('Missing projected patch support')
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid projection limit')
   // An optional foundation is one byte per cell. The first layer starts
   // immediately after the clocks and events in the validated program.
@@ -86,12 +88,18 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const capacityPixels=projected?Math.min(area,maxPixels):area
   const scratchWords=Math.max(capacityPixels,4*traceBlock,foundationWords)
   const columns=Math.ceil(width/8),rows=Math.ceil(height/8)
-  const cells=patches?columns*rows:0
+  // At each block-row count the shortest legal height permits the most columns.
+  const history=viewPatches?Math.min(maxPixels,3440*1440):0
+  let cells=patches&&!viewPatches?columns*rows:0
+  for(let h=1;h<=Math.min(history,1440);h+=8){
+    const w=Math.min(3440,Math.floor(history/h))
+    cells=Math.max(cells,Math.ceil(w/8)*Math.ceil(h/8))
+  }
   const batch=patches==='batch'
   if(batch&&!e.program_gather)throw Error('Missing cell gather support')
   // 16 records per texture row. Cap staging at one quarter of a frame.
   const capacity=batch?Math.floor(area/4160)*1040:0
-  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity)/16384))*65536
+  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+history)/16384))*65536
   const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
   const dirty=under+(ground?area*4:0)
@@ -99,8 +107,10 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const records=new Uint32Array(e.memory.buffer,staging,capacity)
   const maskView=new Uint32Array(e.memory.buffer,dirty,cells)
   const frame=new Uint32Array(e.memory.buffer,pixels,capacityPixels)
-  let rgba=patches?new Uint8ClampedArray(area*4):null
-  const output=patches?new Uint32Array(rgba.buffer):null
+  const prior=staging+capacity*4
+  let lastWidth=0,lastHeight=0,display
+  let rgba=patches&&!viewPatches?new Uint8ClampedArray(area*4):null
+  const output=rgba?new Uint32Array(rgba.buffer):null
   let retained=false,previous=0n,pending=null,revision=0,edit=null
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,capacityPixels*4)
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
@@ -190,12 +200,12 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     return rgba
   }
   const memory=Object.freeze({linearBytes:e.memory.buffer.byteLength,programBytes:words*4,
-    shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4})
+    shared:!ground&&!patches,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells):0})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
     // Owned by this view until its next draw. Callers must not edit either array.
     patch(t,ratios,hidden=0n){
-      if(!cells||!e.program_patch)throw Error('Open with patches enabled and a patch-capable player')
+      if(viewPatches||!cells||!e.program_patch)throw Error('Open with patches enabled and a patch-capable player')
       const at=sample(t)
       if(ratios!==undefined)phases.set(encode(ratios,clocks))
       if(typeof hidden!=='bigint'||hidden<0n||hidden>>BigInt(clocks)||(hidden&&!ground))
@@ -239,7 +249,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       retained=true
       return {rgba,blocks,columns,rows}
     },
-    invalidate(){retained=false},
+    invalidate(){retained=false;lastWidth=0},
     updateGround({x,y,width:w,height:h},value){
       if(!ground||![x,y,w,h].every(Number.isSafeInteger)||x<0||y<0||w<1||h<1||x+w>width||y+h>height||
          !(value instanceof Uint8Array||value instanceof Uint8ClampedArray)||value.length!==w*h*4)
@@ -358,10 +368,11 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     // Read only the requested pixel centres before another view can draw.
     project(t,ratios,inks,hidden,view,target){
       const {x,y,width:w,height:h,w:cols,h:rows}=view
+      const delta=viewPatches&&target===null
       if(![x,y,w,h,cols,rows].every(Number.isSafeInteger)||x<0||y<0||w<1||h<1||
           x+w>width||y+h>height||cols<1||rows<1||cols>3440||rows>1440||
-          !(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
-          target.byteLength<4*cols*rows)throw RangeError('Invalid projection')
+          (!delta&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
+          target.byteLength<4*cols*rows)))throw RangeError('Invalid projection')
       if(cols*rows>maxPixels)throw RangeError('Projection exceeds output limit')
       const cw=Math.min(w,cols),ch=Math.min(h,rows)
       if(projected&&cw*ch<area){
@@ -378,12 +389,38 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
               inputs,count,x,y,w,h,cw,ch)
           if(!ok)throw Error('Projection failed')
         }finally{if(inks)apply(palette)}
-        transfer(bytes,cw,{x:0,y:0,width:cw,height:ch,w:cols,h:rows},target)
-        return target
+      }else{
+        if(ratios)paintPhases(ratios,inks,hidden)
+        else paint(t)
       }
-      if(ratios)paintPhases(ratios,inks,hidden)
-      else paint(t)
-      transfer(bytes,width,{x,y,width:w,height:h,w:cols,h:rows},target)
+      if(delta){
+        const columns=Math.ceil(cols/8),lines=Math.ceil(rows/8),count=columns*lines
+        const reset=lastWidth!==cols||lastHeight!==rows||!display?.length
+        if(display?.length!==cols*rows)display=new Uint32Array(cols*rows)
+        lastWidth=0
+        if(!e.program_delta(pixels,cw*ch,cw,ch,prior,cols*rows,cols,rows,dirty,count,+reset))
+          throw Error('Projected patch failed')
+        const blocks=maskView.slice(0,count)
+        const source=new Uint32Array(e.memory.buffer,prior,cols*rows)
+        // Beyond sparse damage, one bulk copy beats per-cell JS loops.
+        let changed=0
+        for(let j=0;j<count;j++)changed+=blocks[j]
+        if(changed*8>count)display.set(source)
+        else if(changed)for(let j=0;j<count;j++){
+          if(!blocks[j])continue
+          const x=j%columns*8,y=Math.floor(j/columns)*8
+          for(let row=y;row<Math.min(y+8,rows);row++){
+            const start=row*cols+x,end=start+Math.min(8,cols-x)
+            for(let k=start;k<end;k++)display[k]=source[k]
+          }
+        }
+        lastWidth=cols
+        lastHeight=rows
+        return {rgba:new Uint8ClampedArray(display.buffer),blocks,columns,rows:lines,width:cols,height:rows}
+      }
+      if(viewPatches)lastWidth=0
+      if(projected)transfer(bytes,cw,{x:0,y:0,width:cw,height:ch,w:cols,h:rows},target)
+      else transfer(bytes,width,view,target)
       return target
     },
     // Independent layer toggles on opaque native ink. Share the existing

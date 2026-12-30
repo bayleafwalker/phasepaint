@@ -44,7 +44,7 @@ pp_result pp_event_name(const pp_scene *, uint32_t index, char name[49]);
 pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
 /* LFB1/LFD1 only. Reserve four bytes per output pixel up to source
    area. The output cap is inclusive. Optional grounds require one full
-   source copy. Retained patches require a general renderer. */
+   source copy. Source patches require a general renderer. */
 pp_result pp_create_layer_view(const pp_scene *, uint32_t max_pixels, pp_renderer **);
 /* QFP only. Reserve 12 bytes per maximum output pixel, plus a fixed
    renderer header. Requests exceeding the cap (1..131072) return PP_LIMIT.
@@ -63,6 +63,13 @@ pp_result pp_update_ground(pp_renderer *, pp_rect64 rect, const pp_target *src);
    Requires an opaque ground for nonzero masks. Events are unchanged. */
 pp_result pp_render_filtered(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits, uint64_t hidden);
 pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits);
+/* LFB1/LFD1 projected patches, including compact views. Supply disjoint
+   caller-owned packed RGBA words (w*h) and ceil(w/8)*ceil(h/8) cells.
+   Set reset=1 on first use, resize or lost contents, otherwise 0.
+   On success prior holds the complete image. Cells are 1 for reset or
+   any changed pixel in the clipped block and 0 otherwise. */
+pp_result pp_patch_view(pp_renderer *, const pp_request *, uint32_t *prior, size_t length,
+                        uint32_t *cells, size_t count, int reset, uint64_t *event_bits, uint64_t hidden);
 /* Full-size incremental render. Supply ceil(width/8)*ceil(height/8)
    u32 cells in row order. A set cell covers the clipped 8x8 block.
    Surface is borrowed and read-only until the next render or destruction.

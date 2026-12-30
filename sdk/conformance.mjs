@@ -40,6 +40,42 @@ try{
       editions[id]={scene,renderer:await scene.createRenderer()}
     }
   })
+  const uploads=await page.evaluate(async()=>{
+    const {open}=await import('./core.mjs')
+    const bytes=async file=>new Uint8Array(await (await fetch(file)).arrayBuffer())
+    const life=await bytes('./life.wasm'),data=await bytes('./north-mole.pp')
+    const scene=await open(data,{life,patches:'view',limits:{maxPixels:6000}})
+    const canvas=document.createElement('canvas')
+    canvas.width=113;canvas.height=37
+    const ctx=canvas.getContext('2d',{alpha:false}),put=ctx.putImageData.bind(ctx)
+    let full=0,partial=0,fail=true,submitted=0,possible=0
+    ctx.putImageData=(...args)=>{
+      if(fail)throw Error('interrupted upload')
+      if(args.length===3)full++
+      else partial++
+      submitted+=args.length===3?canvas.width*canvas.height:args[5]*args[6]
+      put(...args)
+    }
+    const r=await scene.createRenderer({canvas})
+    try{r.patch();throw Error('missed upload failure')}
+    catch(e){if(e.message!=='interrupted upload')throw e}
+    fail=false
+    for(let i=0;i<80;i++){
+      if(i===40){canvas.width=79;canvas.height=55}
+      possible+=canvas.width*canvas.height
+      const q={sample:i*13}
+      const {rgba}=r.patch(q)
+      const actual=ctx.getImageData(0,0,canvas.width,canvas.height).data
+      if(!actual.every((v,j)=>v===rgba[j]))throw Error('Partial presentation mismatch')
+      const before=full+partial
+      r.patch(q)
+      if(full+partial!==before)throw Error('Redundant upload')
+    }
+    r.close();scene.close()
+    return {full,partial,submitted,possible}
+  })
+  assert.ok(uploads.full>=2&&uploads.partial>0&&uploads.submitted<uploads.possible)
+  console.log('Projected canvas uploads across 80 views and 80 repeats',uploads)
   await page.context().setOffline(true)
   const records=[]
   for(const [id,q] of [

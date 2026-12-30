@@ -190,6 +190,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
     for(const n of [maxWakeEdges,maxWakeSpans])
       if(n!==undefined&&(!Number.isSafeInteger(n)||n<0))throw RangeError('Invalid wake budget')
   }
+  if(patches==='view'&&(media.profile!=='layers'||limits.maxPixels===undefined))
+    throw RangeError('Projected patches require layers and an explicit maxPixels')
   if(ground&&media.profile!=='layers')throw Error('Ground requires layers')
   if(panorama)return panorama
   if(maxEdges!==undefined)throw RangeError('Edge limit requires PN01')
@@ -270,6 +272,17 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
         },
         patch(r={}){
           live()
+          if(patches==='view'){
+            if(r.dusk!==undefined)throw RangeError('Unsupported layered input')
+            const v=checkedView(info,r,canvas,maxPixels)
+            const result=p.project(sample(r.sample),turns(p,clocks,r),r.palette,visibility(clocks,r),v,null)
+            borrowed=result.rgba.buffer
+            if(context){
+              try{presentPatch(context,result)}
+              catch(error){p.invalidate();throw error}
+            }
+            return result
+          }
           if(!patches||!layers||canvas||[r.viewport,r.outputWidth,r.outputHeight,r.palette,r.dusk].some(v=>v!==undefined))
             throw RangeError('Open a layered scene with patches and use source-size output')
           const result=p.patch(sample(r.sample),turns(p,clocks,r)??undefined,visibility(clocks,r))
@@ -351,4 +364,33 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
     }
   })
 }
+// Combine horizontal runs. A busy view submits one frame instead of
+// spending unbounded time crossing the canvas API for isolated cells.
+function presentPatch(context,{rgba,width,height,columns,rows,blocks}){
+  let runs=0
+  for(let i=0;i<blocks.length;i++){
+    if(blocks[i]&&(i%columns===0||!blocks[i-1])&&++runs>32)break
+  }
+  if(!runs)return
+  const image=new ImageData(rgba,width,height)
+  if(runs>32||blocks.every(Boolean)){context.putImageData(image,0,0);return}
+  function matches(y,left,right){
+    const row=y*columns
+    if((left&&blocks[row+left-1])||(right<columns&&blocks[row+right]))return false
+    for(let i=left;i<right;i++)if(!blocks[row+i])return false
+    return true
+  }
+  for(let y=0;y<rows;y++){
+    for(let x=0;x<columns;){
+      if(!blocks[y*columns+x]){x++;continue}
+      const start=x++
+      while(x<columns&&blocks[y*columns+x])x++
+      if(y&&matches(y-1,start,x))continue
+      let end=y+1
+      while(end<rows&&matches(end,start,x))end++
+      context.putImageData(image,0,0,start*8,y*8,Math.min(width,x*8)-start*8,Math.min(height,end*8)-y*8)
+    }
+  }
+}
+
 export const Phasepaint=Object.freeze({open})

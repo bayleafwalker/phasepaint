@@ -403,6 +403,17 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
     return pp_render_filtered(r,q,target,bits,0);
 }
 
+static pp_result layer_output(pp_renderer *r,const pp_request *q,const pp_target *target,
+                              uint64_t *bits,uint64_t hidden,uint32_t *prior,size_t length,
+                              uint32_t *cells,size_t count_cells,int reset);
+
+pp_result pp_patch_view(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
+                        uint32_t *cells,size_t count,int reset,uint64_t *bits,uint64_t hidden) {
+    if(!r || !q || !prior || !cells || (reset!=0 && reset!=1))return PP_INVALID;
+    if(r->scene->indexed || r->scene->world)return PP_UNSUPPORTED;
+    return layer_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset);
+}
+
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
     if(r && r->scene->indexed){
         if(!q||!target||!target->rgba||!pp_view_fits(q,PITCH,720))return PP_INVALID;
@@ -438,12 +449,21 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
         if(result==PP_OK && bits)*bits=0;
         return result;
     }
-    if (!r || !valid(r->scene,q) || !target || !target->rgba ||
-        !valid_mask(r,hidden)) return PP_INVALID;
+    if(!target || !target->rgba)return PP_INVALID;
+    return layer_output(r,q,target,bits,hidden,NULL,0,NULL,0,0);
+}
+
+static pp_result layer_output(pp_renderer *r,const pp_request *q,const pp_target *target,
+                              uint64_t *bits,uint64_t hidden,uint32_t *prior,size_t length,
+                              uint32_t *cells,size_t count_cells,int reset) {
+    if (!r || !valid(r->scene,q) || !valid_mask(r,hidden)) return PP_INVALID;
     const pp_scene *s = r->scene;
     const uint32_t *d = s->data;
     size_t n = d[1]*d[2], w = q->output_width, h = q->output_height;
-    if(!pp_target_fits(target,w,h) || (r->max_view && w*h>r->max_view))return PP_LIMIT;
+    if(r->max_view && w*h>r->max_view)return PP_LIMIT;
+    if(prior){
+        if(length!=w*h || count_cells!=((w+7)/8)*((h+7)/8))return PP_INVALID;
+    }else if(!pp_target_fits(target,w,h))return PP_LIMIT;
     r->retained=0;
     uint32_t pairs[128];
     size_t count=resolve_pairs(d,q,pairs);
@@ -469,7 +489,10 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
         events = program_events(d,s->words,q->sample);
         if (blood_last_trap_code()) return PP_INTERNAL;
     }
-    pp_transfer(r->frame,pitch,&local,target);
+    if(prior){
+        if(!program_delta(r->frame,cols*rows,cols,rows,prior,length,w,h,
+                          cells,count_cells,reset))return PP_INTERNAL;
+    }else pp_transfer(r->frame,pitch,&local,target);
     if (bits) *bits = events;
     return PP_OK;
 }

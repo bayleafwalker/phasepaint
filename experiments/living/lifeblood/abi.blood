@@ -584,3 +584,30 @@ pub fn program_view(data:[u32], mut table:[u64], mut pixels:[u32], time:u64,
     }
     1
 }
+
+// Compare final pixel centres, including occlusion and magnification.
+// History belongs to the destination and survives arbitrary camera seeks.
+@export("program_delta")
+pub fn program_delta(grid:[u32], cols:u32, rows:u32, mut prior:[u32], w:u32, h:u32,
+                     mut blocks:[u32], reset:u32) -> u32 {
+    if cols==0 || rows==0 || cols>w || rows>h || w>3440 || h>1440 || reset>1 ||
+       grid.len()!=cols.to_u64()*rows.to_u64() || prior.len()!=w.to_u64()*h.to_u64() { return 0 }
+    let stride=(w.to_u64()+7)/8
+    if blocks.len()!=stride*((h.to_u64()+7)/8) { return 0 }
+    fill_ink(mut blocks,reset)
+    for y in 0..h.to_u64() {
+        let start=((2*y+1)*rows.to_u64()/(2*h.to_u64()))*cols.to_u64()
+        let dst=y*w.to_u64()
+        let line=(y/8)*stride
+        for x in 0..w.to_u64() {
+            let at=x
+            if cols!=w { at=(2*x+1)*cols.to_u64()/(2*w.to_u64()) }
+            let ink=grid[start+at]
+            if reset!=0 || prior[dst+x]!=ink {
+                prior[dst+x]=ink
+                blocks[line+x/8]=1
+            }
+        }
+    }
+    1
+}

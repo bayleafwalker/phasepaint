@@ -442,3 +442,72 @@ test('compact views sample private ground edits and preserve full-draw visibilit
   scene.close()
   reference.close()
 })
+
+test('destination history matches an independent pixel diff after seeks, edits, resize and invalid input',async()=>{
+  await assert.rejects(open(input,{life,patches:'view'}),/maxPixels/)
+  const legacy=Buffer.from(life)
+  legacy[legacy.indexOf('program_delta')]=88
+  await assert.rejects(open(input,{life:legacy,patches:'view',limits:{maxPixels:1}}),/patch support/)
+  const ground=new Uint8Array(96*48*4).fill(255)
+  const scene=await open(input,{life,ground,patches:'view',limits:{maxPixels:8192}})
+  const reference=await open(input,{life,ground,patches:true})
+  const a=await scene.createRenderer(),b=await reference.createRenderer(),other=await scene.createRenderer()
+  let prev,w,h,count=0
+  function check(q){
+    const expected=b.draw(q).slice()
+    const {rgba,blocks,columns,rows,width,height}=a.patch(q)
+    assert.deepEqual(rgba,expected)
+    assert.equal(columns,Math.ceil(width/8))
+    assert.equal(rows,Math.ceil(height/8))
+    const dirty=new Uint32Array(columns*rows)
+    if(!prev||width!==w||height!==h)dirty.fill(1)
+    else for(let j=0;j<expected.length;j++){
+      if(expected[j]===prev[j])continue
+      const i=j>>2
+      dirty[Math.floor(i/width/8)*columns+Math.floor(i%width/8)]=1
+    }
+    assert.deepEqual(blocks,dirty)
+    if(blocks.some(Boolean)&&blocks.some(v=>!v))count++
+    prev=expected;w=width;h=height
+  }
+  for(const [outputWidth,outputHeight] of [[97,21],[15,111],[1,511],[512,1],[96,48],[48,96],[32,19]]){
+    for(let i=0;i<36;i++){
+      const q={sample:i===35?2n**64n-1n:i*173,outputWidth,outputHeight}
+      if(i%4)q.viewport={x:i%7,y:i%5,width:87,height:42}
+      if(i%3)q.phases={swell:[-i,37]}
+      if(i%5)q.hidden=i%2?['turn']:['swell']
+      if(i%7===0){
+        const value=Uint8Array.of(3,4,i,255)
+        for(const v of [a,b])v.updateGround({x:47,y:23,width:1,height:1},value)
+      }
+      check(q)
+      other.patch({...q,sample:1})
+      assert.throws(()=>a.patch({...q,outputWidth:8193}))
+      assert.throws(()=>a.patch({...q,palette:[0]}))
+      check(q)
+      if(i===21){a.invalidate();prev=null;check(q)}
+      if(i===23){a.draw(q);prev=null;check(q)}
+    }
+  }
+  assert.ok(count>0)
+  for(const v of [a,b,other])v.close()
+  scene.close();reference.close()
+})
+
+test('tiny patches retain bounded output and suppress changes behind static ink',async()=>{
+  const area=1720*720
+  const words=Uint32Array.of(0x3142464c,1720,720,60,0,1,0,0xff000000,
+    0xff0000ff,64,1,13,15,area-1,area)
+  const ground=new Uint8Array(4*area).fill(255)
+  const scene=await open(new Uint8Array(words.buffer),{life,ground,patches:'view',limits:{maxPixels:1}})
+  assert.equal(scene.info.memory.historyBytes,8)
+  const r=await scene.createRenderer()
+  const viewport={x:1719,y:719,width:1,height:1}
+  assert.equal(r.patch({viewport}).blocks[0],1)
+  r.updateGround(viewport,Uint8Array.of(8,9,10,255))
+  assert.equal(r.patch({viewport}).blocks[0],0)
+  const q={viewport,palette:[0xff000000,0xffaa44ff]}
+  assert.equal(r.patch(q).blocks[0],1)
+  assert.equal(r.patch(q).blocks[0],0)
+  r.close();scene.close()
+})
