@@ -8,6 +8,10 @@ import assert from 'node:assert/strict'
 
 const root=mkdtempSync(join(tmpdir(),'check-corpus-'))
 const cases=JSON.parse(readFileSync(join(process.argv[2],'cases.json')))
+const cameras=JSON.parse(readFileSync(join(process.argv[2],'cameras.json')))
+const cameraFiles={}
+for(const row of cameras)for(const path of [row.painting,row.request])
+  cameraFiles[path]??=readFileSync(join(process.argv[2],path),'base64')
 const files={}
 for(const row of cases)for(const path of [row.painting,row.request,row.pixels]){
   if(path)files[path]??=readFileSync(join(process.argv[2],path),'base64')
@@ -95,6 +99,30 @@ try{
     }else assert.deepEqual(reason,expected[label]??expected[format],name)
   }
   assert.equal(Object.keys(totals[1]).length,30)
+  const paths=await page.evaluate(async({cameras,files})=>{
+    const bytes=path=>Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0))
+    let frames=0,paintings=0
+    for(const name of new Set(cameras.map(row=>row.painting))){
+      const scene=await openEdition(bytes(name),{...modules,patches:'view',
+        limits:{maxGridPixels:137*55,maxPixels:3440*1440}})
+      const renderer=await scene.createRenderer()
+      try{
+        for(const row of cameras.filter(r=>r.painting===name)){
+          const q=scene.restore(bytes(row.request))
+          const {rgba}=renderer.updateIndexed(q)
+          const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',rgba))
+          if(rgba.length!==4*row.width*row.height||renderer.events(q).length||
+             Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')!==row.rgba256)
+            throw Error('Camera mismatch '+row.request)
+          frames++
+        }
+        paintings++
+      }finally{renderer.close();scene.close()}
+    }
+    return {frames,paintings}
+  },{cameras,files:cameraFiles})
+  assert.deepEqual(paths,{frames:126,paintings:3})
+  console.log('Offline Chromium retained cameras',paths)
   console.log('Offline Chromium',totals[0])
 }finally{
   await browser?.close()

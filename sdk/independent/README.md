@@ -332,7 +332,7 @@ with the native reader in `sdk/native/out/mole`. Use a new output name
 for each build. The builder refuses to replace an archive.
 
 ```sh
-kit=sdk/native/out/phasepaint-corpus-v2.zip
+kit=sdk/native/out/phasepaint-cameras-v2.zip
 python3 -B sdk/corpus/build.py --browser "$kit"
 python3 -B sdk/corpus/test-kit.py "$kit"
 ```
@@ -363,3 +363,26 @@ Checks cover PP01 section corruption, escaped duplicate keys, gzip CRC
 and inner format rules. SP01 remains outside this CPU corpus. The same project
 maintains every reader used in this check. A separate implementer can
 now work from the archive alone. External reproduction remains open.
+
+### Portable camera replay
+
+The expanded local archive occupies 8,841,834 bytes. It adds 126 indexed
+camera records to the 91 core cases. A full reference draw supplies each
+RGBA digest. The Python projection, fresh native processes and a retained
+offline Chromium renderer per painting matched every view. The extraction
+test also changes a frame digest, a width, a sequence index and an input
+digest, removes a step and requests an incompatible profile.
+
+To check both standalone Linux packages from the repository root, build
+the two portable archives in `sdk/native/out` and run the following command
+with the locally built kit. This executes the kit's checker and both
+packaged readers. It requires Python with tar extraction filters and
+`qemu-aarch64` on an x86-64 Linux host.
+
+```sh
+python3 -B sdk/corpus/check-linux.py "$kit"
+```
+
+This checks cold requests, events, preflight work and fitted records.
+ARM emulation supplies functional evidence only. A physical ARM device
+is needed for native timing and energy measurements.

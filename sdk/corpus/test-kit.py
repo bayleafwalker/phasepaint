@@ -8,7 +8,7 @@ import zipfile
 
 
 def run(root, *opts, failure=None, mode="pixels"):
-    operation = {"pixels":["--request"], "frame":["--inspect","--from"],
+    operation = {"cameras":["--request"], "pixels":["--request"], "frame":["--inspect","--from"],
                  "playback":["--inspect-playback","--from"], "fit":["--fit","--from"]}[mode]
     cmd = [sys.executable, "-B", "check.py", *opts, "--compare", mode, "--",
            str(Path("sdk/native/out/mole").resolve()), "{painting}", *operation, "{request}"]
@@ -31,6 +31,25 @@ with tempfile.TemporaryDirectory() as work:
         archive.extractall(work)
     root = Path(work)/"phasepaint-v2"
     run(root)
+    cameras = root/"cameras.json"
+    if cameras.exists():
+        run(root, mode="cameras")
+        original = cameras.read_bytes()
+        rows = json.loads(original)
+        for key, value, reason in [
+                ("rgba256", "0"*64, "camera pixels differ"),
+                ("width", 99, "unexpected camera output length"),
+                ("step", 8, "incomplete or reordered camera paths"),
+                ("inputs", ["0"*64]*2, "damaged corpus input")]:
+            changed = json.loads(original)
+            changed[0][key] = value
+            cameras.write_text(json.dumps(changed))
+            run(root, mode="cameras", failure=reason)
+        cameras.write_text(json.dumps(rows[:-1]))
+        run(root, mode="cameras", failure="incomplete or reordered camera paths")
+        cameras.write_bytes(original)
+        run(root, "--format", "QFP1", mode="cameras")
+        run(root, "--format", "PN01", mode="cameras", failure="camera paths require QFP1")
     # Verify that file errors cannot stand in for malformed requests or media.
     absent = root/"missing"
     short = root/"truncated"

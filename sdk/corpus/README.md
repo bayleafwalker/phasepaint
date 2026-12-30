@@ -62,6 +62,30 @@ python3 check.py --compare playback -- ./my-reader '{painting}' --inspect-playba
 python3 check.py --compare fit -- ./my-reader '{painting}' --fit --from '{request}' --output-bytes 4096
 ```
 
+## Optional moving camera checks
+
+Run the additional 126 views with a reader that accepts bare gzip QFP
+files and PR01. Each request binds to the original compressed file.
+
+```sh
+python3 check.py --compare cameras -- ./my-reader '{painting}' '{request}'
+```
+
+The same `--format` filter selects QFP1 (42 views) or QFP2 (84).
+Each painting has 10 pan positions, 10 alternating views, a 12-step
+tour and 10 zoom requests including mixed reduction and enlargement
+and two 3440 × 1440 outputs. Follow the order of `cameras.json` when
+testing a resident reader. Reuse one instance per painting. The checker
+itself starts a fresh process for every request. Report these modes
+separately because only the former exercises reuse of previous views.
+
+The camera manifest adds `path` and zero-based `step` to identify a
+request within its sequence. Compare the SHA-256 digest of the complete
+packed RGBA8 output with `rgba256` in lowercase hex. All indexed event
+lists are empty. These witnesses cover the final image. Timing, memory
+use, intermediate damage and physical display cadence need separate
+measurements. The format and output limits are unchanged.
+
 Report the implementation, operating system, CPU architecture, kit digest,
 formats attempted and exact results. Describe any reference code consulted.
 A matching run covers only these finite cases. Additional readers, paintings

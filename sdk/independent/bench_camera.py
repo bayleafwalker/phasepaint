@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from bench_indexed import ROOT, timed
 import request
 
+SAMPLES = (2**64-1,0,617,383,384,13,287,288,5,0,1,617)
 FIXTURES = ("experiments/longform/demo.qfp.gz", "blood-native/packs/demo.qfp.gz",
             "experiments/living/lifeblood/packs/north-mole.qfp.gz")
 
@@ -31,7 +32,7 @@ def compare(name, fault, player, record):
         actual_times, reference_times = [], []
         peak = 0
         for i,(crop,size) in enumerate(views):
-            sample = (2**64-1,0,617,383,384,13,287,288,5,0,1,617)[i]
+            sample = SAMPLES[i]
             def projected():
                 return p.draw(sample,crop=crop,size=size)
             def full():

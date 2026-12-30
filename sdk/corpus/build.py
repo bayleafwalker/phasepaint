@@ -15,6 +15,7 @@ from check import check
 from invalid import editions
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'independent'))
+from bench_camera import FIXTURES, SAMPLES, paths
 import bounds
 import request
 
@@ -91,6 +92,31 @@ def corpus(root, source):
     (root / 'cases.json').write_text(json.dumps(rows, indent=2)+'\n', encoding='utf-8')
 
 
+def cameras(root):
+    rows = []
+    for label, name in zip(('light', 'lift', 'mole'), FIXTURES):
+        wire = Path(name).read_bytes()
+        painting = 'camera-' + label + '.qfp.gz'
+        (root/painting).write_bytes(wire)
+        edition = request.decode(wire)
+        fmt = zlib.decompress(wire, 31)[:4].decode('ascii')
+        digest = hashlib.sha256(wire).hexdigest()
+        for path, views in paths():
+            for i, (crop, size) in enumerate(views):
+                sample = SAMPLES[i]
+                filename = f'camera-{label}-{path}-{i:02}.pr'
+                record = edition.save(sample, crop=crop, size=size)
+                (root/filename).write_bytes(record)
+                expected = edition.program._full(sample, crop, size)
+                if edition.evaluate(record) != (expected, ()):
+                    raise ValueError(f'{filename}: Python projection mismatch')
+                rows.append(dict(format=fmt, painting=painting, request=filename,
+                                 path=path, step=i, width=size[0], height=size[1],
+                                 inputs=[digest, hashlib.sha256(record).hexdigest()],
+                                 rgba256=hashlib.sha256(expected).hexdigest()))
+    (root/'cameras.json').write_text(json.dumps(rows, indent=2)+'\n', encoding='utf-8')
+
+
 def build(output, browser):
     with tempfile.TemporaryDirectory() as work:
         source, root = Path(work)/'source', Path(work)/'kit'
@@ -100,6 +126,9 @@ def build(output, browser):
                         "import {fixtures} from './sdk/portable-check.mjs';fixtures(process.argv[1])",
                         source], check=True)
         corpus(root, source)
+        cameras(root)
+        print('cameras', check(root, ['sdk/native/out/mole', '{painting}', '--request', '{request}'],
+                               compare='cameras'))
         for file in ('README.md', 'check.py', 'LICENSE'):
             path = Path(file) if file == 'LICENSE' else Path('sdk/corpus')/file
             (root/file).write_bytes(path.read_bytes())

@@ -8,10 +8,21 @@ import sys
 
 
 def check(root, command, profile=None, compare="pixels"):
-    cases = json.loads((root / "cases.json").read_text(encoding="utf-8"))
+    manifest = "cameras.json" if compare == "cameras" else "cases.json"
+    cases = json.loads((root / manifest).read_text(encoding="utf-8"))
     counts = {}
     required = {key: [7, 4 if key.startswith("QFP") else 6, 6]
                 for key in ("LFB1", "LFD1", "PN01", "QFP1", "QFP2")}
+    if compare == "cameras":
+        required = {"QFP1": [42,0,0], "QFP2": [84,0,0]}
+        if profile and profile not in required:
+            raise ValueError("camera paths require QFP1 or QFP2")
+        order = [(fmt, f"camera-{label}.qfp.gz", f"camera-{label}-{path}-{step:02}.pr", path, step)
+                 for label, fmt in (("light","QFP2"), ("lift","QFP2"), ("mole","QFP1"))
+                 for path, length in (("pan",10), ("alternating",10), ("tour",12), ("zoom",10))
+                 for step in range(length)]
+        if [(c["format"],c["painting"],c["request"],c["path"],c["step"]) for c in cases] != order:
+            raise ValueError("incomplete or reordered camera paths")
     if len(set(case["request"] for case in cases)) != len(cases):
         raise ValueError("duplicate request")
     if not all(token in command for token in ("{painting}", "{request}")):
@@ -37,7 +48,12 @@ def check(root, command, profile=None, compare="pixels"):
         else:
             if proc.returncode:
                 raise ValueError(f"{name}: unexpected exit {proc.returncode}, {proc.stderr[:200]!r}")
-            if compare == "fit":
+            if compare == "cameras":
+                if proc.stderr or len(proc.stdout) != 4*case["width"]*case["height"]:
+                    raise ValueError(f"{name}: unexpected camera output length or events")
+                if hashlib.sha256(proc.stdout).hexdigest() != case["rgba256"]:
+                    raise ValueError(f"{name}: camera pixels differ")
+            elif compare == "fit":
                 if proc.stdout.hex() != case["fit"]:
                     raise ValueError(f"{name}: fitted PR01 mismatch")
             elif compare in ("frame", "playback"):
@@ -70,7 +86,7 @@ def check(root, command, profile=None, compare="pixels"):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compare", choices=["pixels","frame","playback","fit"], default="pixels")
+    parser.add_argument("--compare", choices=["pixels","frame","playback","fit","cameras"], default="pixels")
     parser.add_argument("--format", choices=["LFB1", "LFD1", "QFP1", "QFP2", "PN01"])
     parser.add_argument("command", nargs="+")
     args = parser.parse_args()
