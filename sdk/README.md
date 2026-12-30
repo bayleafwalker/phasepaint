@@ -632,6 +632,45 @@ slot. The timed loop used 1,440 timer callbacks and one animation
 callback. Submission p95 was 0.2 ms. All 31 native checks matched.
 These local runs do not establish device power or presentation timing.
 
+### Count skipped poses in a timed report
+
+Run either verifier on a trusted timed report from a CPU edition.
+
+```sh
+node sdk/verify-probe.mjs --scan-poses painting.pp timed.json
+python3 -B sdk/independent/playback.py painting.pp timed.json --scan-poses
+```
+
+The scan renders every sample, including gaps after a deadline and the
+tail after the last submission. Large views and long runs can take much
+longer to check than to play. The comparison uses all RGBA bytes at the
+requested output size. A change to a clock or an event alone does not
+start a new visual pose.
+
+| Field | Meaning |
+| --- | --- |
+| `runs` | Contiguous intervals of identical pixels, including the initial pose |
+| `missed` | Intervals containing no submitted sample |
+| `delayed` | Intervals first submitted after their starting sample |
+| `maxDelaySamples` | Longest delay for a pose eventually submitted during its interval |
+| `staleSamples` | Slots where expected pixels differ from the most recent submission |
+| `staleEventSamples` | Slots where expected event membership differs from that submission |
+
+If A returns after B while the host keeps showing A, the second A can
+lack a submission while its pixels are already correct. Use stale samples
+to distinguish this case. A submission counts at its selected sample.
+This reconstruction omits draw duration, compositor queues and physical
+scanout. Any pixel or event change before a promised wake fails the scan.
+SP01 has only sparse GPU witnesses and cannot support this comparison.
+
+A local 30-second offline Chromium run of North Mole at 137 × 55 from
+sample 287 produced 361 visual runs in 4,320 samples. The browser
+submitted at least once within every run. Three runs started late by up
+to six sample slots (41.7 ms at 144 Hz). Eight slots had stale pixels
+and one had stale event membership. Both verifiers agreed, including
+3,951 promised holds. All 31 native witnesses matched. This single run
+does not explain earlier runs that retained only aggregate counts.
+
 ### Timed report encoding
 
 The offline reader writes version 4 for dense traces and retains version 3

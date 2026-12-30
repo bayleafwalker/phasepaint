@@ -206,6 +206,7 @@ cp sdk/independent/{lfb1,indexed,panorama,request,playback}.py "$out/"
 cd "$out"
 python3 -B playback.py painting.pp playback.json
 python3 -B playback.py painting.pp timed.json --scan-holds
+python3 -B playback.py painting.pp timed.json --scan-poses
 ```
 
 The checker uses only the standard library. The edition must match the
@@ -230,6 +231,10 @@ QFP2 and PN01. SP01 needs a graphics host.
   events, including changes invisible in the pixels. Late samples after a
   wake are outside that promise. This can require hundreds of thousands
   of evaluations. Use trusted reports for full scans.
+
+* With `--scan-poses`, the checker includes every overdue sample as well.
+  It reports [visual runs and stale samples](../#count-skipped-poses-in-a-timed-report)
+  and checks all promised holds. Use this option only with timed reports.
 
 These checks can demonstrate missed changes within a measured window.
 They cannot prove a deadline is optimal, measure physical presentation,

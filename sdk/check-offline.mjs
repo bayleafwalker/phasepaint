@@ -236,7 +236,7 @@ try{
     const file=path(name+'.json')
     writeFileSync(file,JSON.stringify(report))
     return JSON.parse(execFileSync('python3',['-B','sdk/independent/playback.py',
-      path(name+'.pp'),file,...(scan?['--scan-holds']:[])]))
+      path(name+'.pp'),file,...(scan?['--scan-poses']:[])]))
   }
   const check=async(button='#probe')=>{
     await page.click(button)
@@ -304,14 +304,17 @@ try{
       assert.equal(timed.seconds,seconds)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,wakes:{frames:0,timers:0}}),/Invalid wake/)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,seconds:3600}),/Unsupported measurement/)
-      const measured=await verifyProbe(path('lfb.pp'),packed)
+      const measured=await verifyProbe(path('lfb.pp'),packed,undefined,{scan:seconds===30})
       assert.equal(measured.samples,seconds*timed.hz)
       assert.ok(measured.nativeChecks>=2)
       assert.equal(measured.draws+measured.held+measured.overdue,measured.samples)
       assert.ok((await pixels()).equals(before))
       const audit=independent(name,packed,seconds===30)
       assert.equal(audit.witnesses,measured.nativeChecks)
-      if(seconds===30)assert.equal(audit.heldSamplesChecked,measured.held)
+      if(seconds===30){
+        assert.equal(audit.heldSamplesChecked,measured.held)
+        assert.deepEqual(audit.poses,measured.poses)
+      }
       console.log('Timed playback',measured,audit)
       for(const [field,value,error] of [['offset',1,/Incorrect sample/],['next',0,/Incorrect wake/],
         ['rgbaCRC32',-1,/Pixels at/],['submitMs',-1,/Invalid elapsed/]]){

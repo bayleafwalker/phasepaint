@@ -35,6 +35,23 @@ class Playback(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "missed change"):
                 playback.verify(self.edition, data, scan_holds=True)
 
+    def test_pose_scan(self):
+        data = self.timed()
+        # Poses change on even boundaries. The event also toggles on odd samples.
+        del data["rows"][6:8]
+        del data["rows"][2]
+        del data["rows"][-2:]
+        audit = playback.verify(self.edition, data, scan_poses=True)["poses"]
+        self.assertEqual(audit["runs"], 15)
+        self.assertEqual(audit["missed"], 2)
+        self.assertEqual(audit["delayed"], 1)
+        self.assertEqual(audit["maxDelaySamples"], 1)
+        self.assertEqual(audit["staleSamples"], 5)
+        self.assertEqual(audit["staleEventSamples"], 2)
+        data["rows"][1]["next"] = 3
+        with self.assertRaisesRegex(ValueError, "missed change"):
+            playback.verify(self.edition, data, scan_poses=True)
+
     def test_fixed(self):
         data = dict(format="LFB1", request=list(self.edition.save()), version=1, hz=1,
                     rows=[dict(draw=True, deadline=str(i+1), **self.witness(i)) for i in range(60)])

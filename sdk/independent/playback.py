@@ -50,7 +50,7 @@ def unpack(report):
     return dict(report, version=3, rows=rows)
 
 
-def verify(edition, report, *, scan_holds=False):
+def verify(edition, report, *, scan_holds=False, scan_poses=False):
     require(type(report) is dict, "expected object")
     if type(report.get("version")) is int and report["version"] == 4:
         report = unpack(report)
@@ -80,6 +80,7 @@ def verify(edition, report, *, scan_holds=False):
         require(row.get("events") == list(events), f"event mismatch at {offset}")
 
     if version == 1:
+        require(not scan_poses, "pose scan requires a timed run")
         require(len(rows) == min(60, remaining), "incomplete playback")
         deadline = q.sample
         for i, row in enumerate(rows):
@@ -117,6 +118,10 @@ def verify(edition, report, *, scan_holds=False):
                     and len(rows) <= wakes["frames"] + wakes["timers"] < 2**53, "bad wakes")
         earliest = due = 0
         bucket = -1
+        if scan_poses:
+            previous = None
+            runs = missed = delayed = longest = stale = stale_events = 0
+            submitted = True
         for i, row in enumerate(rows):
             at, cost, start = row.get("atMs"), row.get("submitMs"), row.get("offset")
             require(ms(at) and ms(cost) and (i or at == 0) and at + 1e-6 >= earliest
@@ -130,7 +135,33 @@ def verify(edition, report, *, scan_holds=False):
             current = math.floor(at / (1000 * (seconds // 30)))
             check = current != bucket or i == len(rows) - 1
             bucket = current
-            if check or scan_holds and due > start + 1:
+            if scan_poses:
+                # Replay every gap, including an unsubmitted final pose.
+                stop = rows[i+1].get("offset") if i+1 < len(rows) else samples
+                require(uint(stop, 32) and due <= stop <= samples, "invalid offset")
+                for offset in range(start, stop):
+                    pixels, events = render(offset)
+                    if pixels != previous:
+                        missed += not submitted
+                        runs += 1
+                        first = offset
+                        submitted = False
+                        previous = pixels
+                    if offset == start:
+                        if check:
+                            witness(row, start, (pixels, events))
+                            checks += 1
+                        if not submitted and first != offset:
+                            delayed += 1
+                            longest = max(longest, offset-first)
+                        submitted = True
+                        displayed, active = pixels, events
+                    elif offset < due:
+                        require(pixels == displayed and events == active, f"missed change at {offset}")
+                        scanned += 1
+                    stale += pixels != displayed
+                    stale_events += events != active
+            elif check or scan_holds and due > start + 1:
                 result = render(start)
                 if check:
                     witness(row, start, result)
@@ -139,7 +170,11 @@ def verify(edition, report, *, scan_holds=False):
                     for offset in range(start + 1, due):
                         require(render(offset) == result, f"missed change at {offset}")
                         scanned += 1
-    return {"format": edition.format, "witnesses": checks, "heldSamplesChecked": scanned}
+    audit = {"format": edition.format, "witnesses": checks, "heldSamplesChecked": scanned}
+    if scan_poses:
+        audit["poses"] = dict(runs=runs, missed=missed + (not submitted), delayed=delayed,
+                              maxDelaySamples=longest, staleSamples=stale, staleEventSamples=stale_events)
+    return audit
 
 
 def main():
@@ -147,12 +182,13 @@ def main():
     parser.add_argument("painting")
     parser.add_argument("report")
     parser.add_argument("--scan-holds", action="store_true", help="repaint every promised hold in timed runs")
+    parser.add_argument("--scan-poses", action="store_true", help="compare every timed sample with the last submission")
     args = parser.parse_args()
     data = request.read(args.report, 8 << 20)
     require(len(data) <= 8 << 20, "oversized report")
     report = json.loads(data, object_pairs_hook=request.unique_object)
     edition = request.decode(request.read(args.painting, request.WIRE))
-    print(json.dumps(verify(edition, report, scan_holds=args.scan_holds)))
+    print(json.dumps(verify(edition, report, scan_holds=args.scan_holds, scan_poses=args.scan_poses)))
 
 
 if __name__ == "__main__":

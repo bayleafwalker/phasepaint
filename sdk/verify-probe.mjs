@@ -9,7 +9,50 @@ import {unpackReport,witnessGrid,lengthAt,summary,sampleWindow,checkpoints,timed
 
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const ms=value=>Number.isFinite(value)&&value>=0
-export async function verifyProbe(file,report,reader){
+// After verifying the submission trace, replay every authored sample.
+// Borrowed RGBA is overwritten on the next draw. Keep the current run
+// and last submitted pixels only, sharing their copy when possible.
+export function scanPoses(renderer,q,{samples,rows}){
+  let runs=0,missed=0,delayed=0,maxDelaySamples=0,staleSamples=0,staleEventSamples=0
+  let row=0,run,displayed,active,first,submitted=true,due=0,spare
+  for(let offset=0;offset<samples;offset++){
+    const request={...q,sample:q.sample+BigInt(offset)}
+    const bytes=renderer.draw(request)
+    const rgba=Buffer.from(bytes.buffer,bytes.byteOffset,bytes.byteLength)
+    const events=renderer.events(request)
+    if(!run?.equals(rgba)){
+      if(!submitted)missed++
+      first=offset
+      submitted=false
+      runs++
+      // Never overwrite the previous submission during an overdue gap.
+      if(run===displayed){
+        run=spare??Buffer.allocUnsafe(rgba.length)
+        spare=displayed
+      }
+      rgba.copy(run)
+    }
+    if(rows[row]?.offset===offset){
+      due=rows[row++].next??samples
+      if(!submitted&&offset>first){
+        delayed++
+        maxDelaySamples=Math.max(maxDelaySamples,offset-first)
+      }
+      submitted=true
+      displayed=run
+      active=[...events]
+    }
+    const stale=displayed!==run&&!displayed.equals(run)
+    const changed=active.length!==events.length||active.some((name,j)=>name!==events[j])
+    assert.ok(offset>=due||(!stale&&!changed),'Missed change at '+offset)
+    if(stale)staleSamples++
+    if(changed)staleEventSamples++
+  }
+  if(!submitted)missed++
+  return {runs,missed,delayed,maxDelaySamples,staleSamples,staleEventSamples}
+}
+
+export async function verifyProbe(file,report,reader,{scan=false}={}){
   report=unpackReport(report)
   const timed=report.version===2||report.version===3
   const seconds=report.version===3?report.seconds:30
@@ -38,6 +81,7 @@ export async function verifyProbe(file,report,reader){
       assert.ok(Array.isArray(rows)&&rows.length>0&&rows.length<=samples,'Invalid measurement length')
     }else assert.ok(Array.isArray(rows)&&rows.length===lengthAt(q.sample),'Incomplete playback report')
     const spatial=scene.info.format==='SP01'
+    if(scan)assert.ok(timed&&!spatial,'Pose scan requires timed CPU playback')
     reader??=spatial?'sdk/spatial/night-mail':'sdk/native/out/mole'
     // SP01 has no events and conservatively wakes every sample.
     renderer=spatial?{
@@ -97,7 +141,8 @@ export async function verifyProbe(file,report,reader){
       assert.equal(native.stderr.toString(),row.events.map(e=>e+'\n').join(''),'Native events at '+request.sample)
       assert.ok(native.stdout.equals(Buffer.from(rgba.buffer,rgba.byteOffset,rgba.byteLength)),'Native pixels at '+request.sample)
     }
-    if(timed)return {format:report.format,nativeChecks:witnesses.size,...timedSummary(report)}
+    if(timed)return {format:report.format,nativeChecks:witnesses.size,...timedSummary(report),
+      ...(scan?{poses:scanPoses(renderer,q,report)}:{})}
     return {format:report.format,samples:report.rows.length,nativeChecks:report.rows.length,...summary(report)}
   }finally{
     renderer?.close()
@@ -106,8 +151,9 @@ export async function verifyProbe(file,report,reader){
   }
 }
 if(import.meta.main){
-  const [file,path,reader]=process.argv.slice(2)
-  if(!file||!path)throw Error('Usage: node sdk/verify-probe.mjs painting.pp playback.json [reader]')
+  const scan=process.argv[2]==='--scan-poses'
+  const [file,path,reader]=process.argv.slice(scan?3:2)
+  if(!file||!path)throw Error('Usage: node sdk/verify-probe.mjs [--scan-poses] painting.pp playback.json [reader]')
   assert.ok(statSync(path).size<=8*1024*1024)
-  console.log(await verifyProbe(file,JSON.parse(readFileSync(path)),reader))
+  console.log(await verifyProbe(file,JSON.parse(readFileSync(path)),reader,{scan}))
 }

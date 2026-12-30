@@ -114,3 +114,24 @@ test('packed traces reject damaged data, wrong flags, extra timings and conflict
     assert.throws(()=>unpackReport(bad),/Invalid packed/)
   }
 })
+
+test('pose replay separates missed runs, delayed submissions and independent event edges',async()=>{
+  const {scanPoses}=await import('./verify-probe.mjs')
+  const rgba=new Uint8Array(4)
+  // Reuse a single borrowed buffer. A returns after B with no intervening
+  // submission, C arrives one sample late and D is never submitted.
+  const renderer={
+    draw({sample}){rgba[0]='AABAACCD'.charCodeAt(Number(sample));return rgba},
+    events({sample}){return sample===1n?['bell']:[]}
+  }
+  const q={sample:0n}
+  const report={samples:8,rows:[{offset:0,next:1},{offset:6,next:7}]}
+  assert.deepEqual(scanPoses(renderer,q,report),{
+    runs:5,missed:3,delayed:1,maxDelaySamples:1,staleSamples:3,staleEventSamples:1
+  })
+  report.rows[0].next=2
+  assert.throws(()=>scanPoses(renderer,q,report),/Missed change at 1/)
+  report.rows[0].next=1
+  report.rows[1].next=null
+  assert.throws(()=>scanPoses(renderer,q,report),/Missed change at 7/)
+})
