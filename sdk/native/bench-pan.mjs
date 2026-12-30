@@ -12,7 +12,7 @@ for(const [id,file] of [['light','../../experiments/longform/demo.qfp.gz'],
     open(media,{indexed:module,limits:i?{maxPixels:256*128}:{}})))
   const views=await Promise.all(scenes.map(s=>s.createRenderer()))
   const target=views.map(()=>Buffer.alloc(256*128*4))
-  for(const mode of ['still','pan','diagonal','scaled','unaligned','jump']){
+  for(const mode of ['still','pan','diagonal','scaled','unaligned','jump','zoom']){
     const times=views.map(()=>[])
     for(let i=0;i<96;i++){
       const d=Math.abs(24-i%48)
@@ -20,7 +20,9 @@ for(const [id,file] of [['light','../../experiments/longform/demo.qfp.gz'],
       const x=mode==='jump'?i*677%1200:336+(mode==='still'?0:d*(mode==='scaled'?3:1))
       const y=mode==='jump'?i*293%464:240+(mode==='diagonal'?d:0)
       const w=mode==='jump'?256+i%113:256
-      const request={viewport:{x,y,width:w*scale,height:128*scale},outputWidth:256,
+      const viewport=mode==='zoom'?{x:732-8*d,y:296-4*d,width:256+16*d,height:128+8*d}:
+        {x,y,width:w*scale,height:128*scale}
+      const request={viewport,outputWidth:256,
         outputHeight:mode==='jump'?128-i%16:128,sample:i%7?BigInt(i*17):(1n<<64n)-1n}
       for(let j=0;j<views.length;j++){
         const k=(i+j)%views.length

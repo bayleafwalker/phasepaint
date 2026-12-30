@@ -682,6 +682,44 @@ threefold reduction samples a different lattice. Abrupt camera changes
 can also cost slightly more. The general index remains a useful option
 when memory permits. These runs exclude display work and power.
 
+### Compact lookup during zoom and unaligned motion
+
+For a miss in the shifted cache, Blood retains a search position in
+each track for the duration of one draw. It occupies the high 32 bits
+of the existing track offset word. Validated track addresses strictly
+increase. If address A occurs at index i, an address A+d cannot occur
+past i+d. Check that endpoint directly, then search only the remaining
+interval. For a backwards displacement, check the adjacent gap before
+searching the prefix. This also handles repeated addresses, competing
+tracks and a camera with no positions in common with the previous view.
+The choice of track still follows reverse paint order.
+
+The two pan harnesses above include a centred zoom between 256 × 128 and
+640 × 320 source rectangles with constant 256 × 128 output. Local median
+milliseconds against the previous shifted cache at `587dcd9` follow.
+These are fresh runs. The indexed Wasm grew by 286 bytes to 38,621 bytes.
+Scratch sizes and the ABI are unchanged.
+
+| Compact request | Native before | Native after | Wasm before | Wasm after |
+| --- | ---: | ---: | ---: | ---: |
+| Lighthouse, zoom | 1.617 | 0.488 | 2.737 | 0.635 |
+| Lighthouse, 1 pixel pan at 3× reduction | 1.815 | 0.539 | 2.845 | 0.687 |
+| Lighthouse, jumps and resizes | 1.473 | 0.442 | 2.328 | 0.577 |
+| Lighthouse, aligned horizontal pan | 0.259 | 0.265 | 0.411 | 0.382 |
+| Displaced demo, zoom | 0.578 | 0.262 | 0.969 | 0.403 |
+| Indexed North Mole, zoom | 0.332 | 0.299 | 0.514 | 0.467 |
+
+The largest gains occur on dense tracks during changes in sampling.
+The native aligned pan was slightly slower in this run. Timing includes
+neither GPU presentation nor decoding the painting.
+
+After building native and Wasm, `node sdk/native/check-compact.mjs`
+compares compact output against a direct mask formula across all 1,024
+occupancy masks of ten cells and all 100 ordered pairs of reads per mask.
+The test uses 64 tracks and displacement to select positions. Set
+`PP_LOOKUP_FAULT=1` to corrupt a pixel and check the failure path.
+This enumerates that finite input family only.
+
 ### Memory and switching measurements
 
 Run `sh sdk/native/bench-memory.sh` after building the library. Each row

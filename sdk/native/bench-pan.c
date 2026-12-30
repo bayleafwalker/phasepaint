@@ -29,15 +29,22 @@ int main(void) {
     assert(!pp_create_indexed_view(scene,256*128,&compact));
     uint8_t a[256*128*4], b[sizeof a];
     pp_target x={a,sizeof a,256*4}, y={b,sizeof b,256*4};
-    const char *names[]={"still","pan","diagonal","scaled","unaligned","jump"};
-    for (unsigned mode=0;mode<6;mode++) {
+    const char *names[]={"still","pan","diagonal","scaled","unaligned","jump","zoom"};
+    for (unsigned mode=0;mode<7;mode++) {
         double times[80];
         for (unsigned i=0;i<96;i++) {
             unsigned d=abs(24-(int)(i%48)), scale=mode==3||mode==4?3:1;
             unsigned left=mode==5?i*677%1200:336+(mode?d*(mode==3?3:1):0);
             unsigned top=mode==5?i*293%464:240+(mode==2?d:0);
             unsigned w=mode==5?256+i%113:256;
-            pp_request q={i%7?i*17:UINT64_MAX,{left,top,w*scale,128*scale},256,
+            unsigned h=128*scale;
+            if(mode==6) {
+                w=256+16*d;
+                h=w/2;
+                left=860-w/2;
+                top=360-h/2;
+            }
+            pp_request q={i%7?i*17:UINT64_MAX,{left,top,w*scale,h},256,
                           mode==5?128-i%16:128,NULL,0};
             assert(!pp_render(regular,&q,&x,NULL));
             double start=now();

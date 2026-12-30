@@ -151,3 +151,46 @@ for(const value of [0,0xffffffff]){
   await assert.rejects(open(packed,{indexed}),/Invalid QFP2 payload/)
   await assert.rejects(open(gzipSync(packed),{indexed}),/Invalid QFP2 payload/)
 }
+
+// Every 10-bit occupancy mask, with all ordered pairs of reads within
+// that group. Derive expected ink from the mask, independent of lookup,
+// prior addresses and displacement. Each half fits compact scratch.
+{
+  const dir=mkdtempSync(join(tmpdir(),'pp-address-'))
+  const media=join(dir,'pairs.qfp')
+  const locations=Array.from({length:64},()=>[])
+  const code=(mask,slot)=>0xff100000+(mask>>4)*256+slot
+  const address=mask=>Math.floor(mask/8)*1720+(mask%8)*200
+  for(let mask=0;mask<1024;mask++){
+    for(let i=0;i<10;i++)if(mask&(1<<i))locations[mask>>4].push(address(mask)+i)
+  }
+  const tracks=locations.map((cells,t)=>Buffer.concat([words(cells.length,16,1),
+    words(...cells),words(...cells.map(p=>p%1720%200)),ramp(16,i=>code(t*16,i)),commands]))
+  const slot=i=>i%2?Math.floor(i/2)%10:Math.floor(i/20)
+  const data=Buffer.concat([words(0x31504651,1720,720,384,64,0),
+    ramp(1720*720,()=>0xff000000),...tracks,commands,words(0x5446494c,200,1024*200),
+    ramp(200*384,k=>{const i=Math.floor(k/384);return slot(i)-i}),
+    ramp(1024*200*3,k=>{
+      const i=Math.floor(k/3)%200
+      return k%3===0?address(Math.floor(k/600))+i:k%3===1?1:i
+    })])
+  const scene=await open(data,{indexed,limits:{maxPixels:1600*64}})
+  const view=await scene.createRenderer()
+  try{
+    writeFileSync(media,data)
+    for(const y of [0,64,0]){
+      const expected=ramp(1600*64,i=>{
+        const mask=8*y+Math.floor(i/200),bit=slot(i%200)
+        return mask&(1<<bit)?code(mask,bit):0xff000000
+      })
+      const q={sample:0n,viewport:{x:0,y,width:1600,height:64},outputWidth:1600,outputHeight:64}
+      const actual=Buffer.from(view.draw(q))
+      if(process.env.PP_LOOKUP_FAULT==='1')actual[80]^=1
+      assert.ok(actual.equals(expected),'Wasm ordered pairs at '+y)
+      const native=spawnSync(bin+'/mole',[media,'0','0',String(y),'1600','64','1600','64'])
+      assert.equal(native.status,0,native.stderr.toString())
+      assert.ok(native.stdout.equals(expected),'Native ordered pairs at '+y)
+    }
+    console.log('Compact lookup matched all 102,400 mask and address pairs')
+  }finally{view.close();scene.close();rmSync(dir,{recursive:true,force:true})}
+}

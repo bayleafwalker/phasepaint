@@ -56,7 +56,7 @@ ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
     "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
     "$z/libz.so.1" "$c/crtn.o"
 gzip -dc "$src/../../experiments/longform/demo.qfp.gz" | qemu-aarch64 ./pan > /dev/null
-echo 'ARM64 compact and full indexes matched 576 moving and stationary views under emulation'
+echo 'ARM64 compact and full indexes matched 672 moving and stationary views under emulation'
 bash "$src/check-play.sh" qemu-aarch64 "$arm/bin/phasepaint-render"
 count=0
 for record in *.pr; do
