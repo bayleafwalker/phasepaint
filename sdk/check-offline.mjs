@@ -21,7 +21,7 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
 `,path('sample.lfd')])
   execFileSync(process.execPath,['sdk/native/check-package.mjs',root])
   browser=await chromium.launch({executablePath:process.env.CHROME})
-  const page=await browser.newPage({offline:true,viewport:{width:390,height:844},reducedMotion:'reduce'})
+  const page=await browser.newPage({offline:true,hasTouch:true,viewport:{width:390,height:844},reducedMotion:'reduce'})
   const errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
@@ -90,7 +90,70 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
   assert.match(await page.textContent('#status'),/· 1 draw ·/)
   await page.click('#play')
   assert.ok(BigInt(await page.inputValue('#sample'))>0n)
+  assert.match(await page.textContent('#status'),/· 1 draw ·/)
+  await page.click('#play')
+  await page.press('canvas','+')
+  assert.equal(await page.textContent('#play'),'Pause')
+  assert.equal(await page.inputValue('#width'),'860')
+  await page.click('#play')
+  // Drive the displayed controls. Decode the saved request in a fresh
+  // native process and check every component of the transferred camera.
+  await page.goto(pathToFileURL(path('reader.html')).href)
+  await page.click('#controls summary')
+  const fill=async values=>{
+    for(const [key,value] of Object.entries(values))await page.fill('#'+key,String(value))
+  }
+  for(const [name,w,h] of [['pn',68800,28800],['lfb',96,48],['lfd',96,48],['qfp1',1720,720],['qfp2',1720,720]]){
+    await load('painting',name+'.pp')
+    await load('view',name+'-18446744073709551615.pr')
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+    const rect={x:w-43,y:h-29,width:43,height:29,outputWidth:127,outputHeight:53}
+    await fill(rect)
+    const clocks=page.locator('#clocks input')
+    if(await clocks.count()){
+      await clocks.first().fill('1/0')
+      await page.click('#camera button[type=submit]')
+      assert.match(await page.textContent('#error'),/denominator/)
+      await clocks.first().fill('3/7')
+      await clocks.nth(1).fill('')
+    }
+    await page.click('#camera button[type=submit]')
+    assert.equal(await page.textContent('#error'),'')
+    const record=await save()
+    assert.equal(record.readBigUInt64LE(12),(1n<<64n)-1n)
+    assert.deepEqual(Object.values(rect).map((_,i)=>record.readUInt32LE(20+4*i)),Object.values(rect))
+    if(await clocks.count()){
+      assert.equal(record.length,104)
+      assert.equal(record.readUInt32LE(92),3)
+      assert.equal(record.readUInt32LE(96),7)
+    }else assert.equal(record.length,48)
+    writeFileSync(path('camera.pr'),record)
+    const rendered=execFileSync('sdk/native/out/mole',[path(name+'.pp'),'--request',path('camera.pr')])
+    assert.ok((await pixels()).equals(rendered),name)
+    if(process.env.PP_ARM_READER){
+      const arm=execFileSync('qemu-aarch64',[process.env.PP_ARM_READER,path(name+'.pp'),'--request',path('camera.pr')])
+      assert.ok(arm.equals(rendered),name+' ARM64')
+    }
+    await fill({x:w-42})
+    await page.click('#camera button[type=submit]')
+    assert.match(await page.textContent('#error'),/inside the world/)
+    assert.deepEqual(await save(),record)
+    assert.ok((await pixels()).equals(rendered))
+    await page.click('#reset')
+    assert.equal(await page.inputValue('#x'),String(w-43))
+    await page.click('#closer')
+    assert.equal(await page.inputValue('#width'),'22')
+    await page.click('#fit')
+    assert.equal(await page.inputValue('#width'),String(w))
+    if(await clocks.count())assert.equal(await clocks.first().inputValue(),'3/7')
+    await page.locator('canvas').tap()
+    assert.equal(await page.inputValue('#width'),String(w/2))
+    await page.press('canvas','ArrowLeft')
+    assert.equal(await page.inputValue('#x'),String(Math.round(w/4)-Math.round(w/8)))
+    await page.click('#wider')
+    assert.equal(await page.inputValue('#width'),String(w))
+  }
   assert.deepEqual(errors,[])
-  console.log('Offline file playback matched 35 Wasm frames, ten request round trips, five mismatches and native resume')
+  console.log('Offline file playback matched 35 Wasm frames, ten request round trips, five mismatches, native resume and five edited camera transfers')
 }
 finally{await browser?.close();rmSync(root,{recursive:true,force:true})}

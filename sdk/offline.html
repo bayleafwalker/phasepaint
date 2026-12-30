@@ -11,17 +11,34 @@ input,button{font:inherit;color:inherit;background:#203440;border:1px solid #526
 label,form{min-width:0;max-width:100%}button{cursor:pointer;padding-inline:1rem}button:enabled:hover{background:#365266}
 :disabled{opacity:.55}canvas{display:block;width:100%;max-height:65vh;object-fit:contain;image-rendering:pixelated;background:#0b1216}
 output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
+#camera{max-width:100%}#clocks{display:flex;flex-wrap:wrap;gap:.7rem}#clocks[hidden]{display:none}
+#clocks label{display:grid}summary{cursor:pointer}canvas{cursor:zoom-in}#controls,details{min-width:0}#clocks label{overflow-wrap:anywhere}
 </style>
 <h1>Phasepaint · Offline reader</h1>
 <section><label>Painting <input type=file id=painting></label>
 <label>Saved view <input type=file id=view disabled></label></section>
 <p role=alert id=error></p>
-<canvas aria-label="Painting" width=640 height=180></canvas>
+<canvas tabindex=0 aria-label="Painting. Tap to zoom, use arrow keys to pan and plus or minus to zoom." width=640 height=180></canvas>
 <fieldset disabled id=controls>
 <button id=play>Play</button><button id=step>Step</button>
 <form><label>Sample <input id=sample size=20 inputmode=numeric value=0></label>
 <button>Seek</button></form>
 <button id=save>Save view</button>
+<button id=closer>Zoom in</button><button id=wider>Zoom out</button><button id=fit>Overview</button>
+<details><summary>Camera and clock holds</summary>
+<form id=camera>
+<p id=bounds></p>
+<section><label>X <input id=x size=7 inputmode=numeric></label>
+<label>Y <input id=y size=7 inputmode=numeric></label>
+<label>Width <input id=width size=7 inputmode=numeric></label>
+<label>Height <input id=height size=7 inputmode=numeric></label></section>
+<section><label>Output width <input id=outputWidth size=5 inputmode=numeric></label>
+<label>Output height <input id=outputHeight size=5 inputmode=numeric></label></section>
+<div id=clocks></div>
+<p>Enter a fraction of a turn to hold a clock. Clear it to follow time.</p>
+<button type=submit>Apply view</button> <button type=button id=reset>Discard edits</button>
+</form>
+</details>
 </fieldset>
 <output id=status>Choose a local painting. You can then load a matching PR01 view.</output>
 <details><summary>Licences</summary><pre>@@license@@</pre></details>
@@ -33,6 +50,95 @@ const canvas=document.querySelector('canvas'), max=(1n<<64n)-1n
 const unpack=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 const runtime={life:unpack('@@life@@'),indexed:unpack('@@indexed@@')}
 let scene,renderer,q,deadline,draws,raf,timer,start,origin,running=false
+const fields=['x','y','width','height','outputWidth','outputHeight']
+function full(){return {x:0,y:0,width:scene.info.width,height:scene.info.height}}
+function overview(){
+  const {width,height}=scene.info
+  const scale=Math.min(1,1280/width,720/height)
+  return {viewport:full(),outputWidth:Math.max(1,Math.floor(width*scale)),outputHeight:Math.max(1,Math.floor(height*scale))}
+}
+function syncCamera(){
+  for(const key of fields)$(key).value=q.viewport[key]??q[key]
+  $('bounds').textContent='World '+scene.info.width+' × '+scene.info.height
+  const clocks=$('clocks')
+  clocks.replaceChildren()
+  clocks.hidden=!scene.info.clocks.length
+  for(const name of scene.info.clocks){
+    const label=document.createElement('label')
+    label.textContent=name+' '
+    const field=document.createElement('input')
+    field.dataset.clock=name
+    field.placeholder='Auto'
+    field.size=12
+    field.maxLength=21
+    field.value=q.phases?.[name]?.join('/')??''
+    label.append(field)
+    clocks.append(label)
+  }
+}
+function apply(next){
+  // Validate as a transferable request before changing the canvas.
+  const request=scene.restore(scene.save(next))
+  if(running)request.sample=currentSample()
+  show(request)
+  syncCamera()
+  if(running){
+    clearTimeout(timer)
+    cancelAnimationFrame(raf)
+    if(request.sample===max)pause()
+    else tick()
+  }
+}
+$('camera').onsubmit=e=>{
+  e.preventDefault()
+  const values=fields.map(k=>$(k).value)
+  if(!values.every(v=>/^\d{1,10}$/.test(v)))return report(Error('Use whole numbers for the camera and output.'))
+  const [x,y,width,height,outputWidth,outputHeight]=values.map(Number)
+  const phases=Object.create(null)
+  for(const input of $('clocks').querySelectorAll('input')){
+    const value=input.value.trim()
+    if(!value)continue
+    if(!/^\d{1,10}\/\d{1,10}$/.test(value))return report(Error('Enter a fraction such as 1/4 or leave the clock empty.'))
+    const [n,d]=value.split('/').map(Number)
+    if(n>=d||d>0xffffffff)return report(Error('Each hold needs 0 ≤ numerator < denominator ≤ 4294967295.'))
+    phases[input.dataset.clock]=[n,d]
+  }
+  try{apply({sample:q.sample,viewport:{x,y,width,height},outputWidth,outputHeight,phases})}
+  catch{report(Error('Keep the camera inside the world and the output between 1 × 1 and 3440 × 1440.'))}
+}
+$('reset').onclick=()=>{syncCamera();$('error').textContent=''}
+$('fit').onclick=()=>apply({...q,...overview()})
+function focusAt(u,v,scale){
+  if(!scene||$('controls').disabled)return
+  const old=q.viewport
+  const camera={}
+  for(const [axis,key,f] of [['x','width',u],['y','height',v]]){
+    const extent=Math.max(1,Math.min(scene.info[key],Math.round(old[key]*scale)))
+    camera[key]=extent
+    camera[axis]=Math.min(scene.info[key]-extent,Math.max(0,Math.round(old[axis]+old[key]*f-extent/2)))
+  }
+  apply({...q,viewport:camera})
+}
+$('closer').onclick=()=>focusAt(.5,.5,.5)
+$('wider').onclick=()=>focusAt(.5,.5,2)
+canvas.onkeydown=e=>{
+  if(!scene||$('controls').disabled||e.ctrlKey||e.altKey||e.metaKey)return
+  const {width,height}=q.viewport
+  const dx=Math.max(1,Math.round(width/4))/width,dy=Math.max(1,Math.round(height/4))/height
+  const move=new Map([
+    ['ArrowLeft',[.5-dx,.5,1]],['ArrowRight',[.5+dx,.5,1]],
+    ['ArrowUp',[.5,.5-dy,1]],['ArrowDown',[.5,.5+dy,1]],
+    ['+',[.5,.5,.5]],['=',[.5,.5,.5]],['-',[.5,.5,2]]
+  ]).get(e.key)
+  if(move){e.preventDefault();focusAt(...move)}
+}
+canvas.onclick=e=>{
+  const box=canvas.getBoundingClientRect()
+  const scale=Math.min(box.width/canvas.width,box.height/canvas.height)
+  const u=.5+(e.clientX-box.left-box.width/2)/(canvas.width*scale)
+  const v=.5+(e.clientY-box.top-box.height/2)/(canvas.height*scale)
+  if(u>=0&&u<1&&v>=0&&v<1)focusAt(u,v,.5)
+}
 function pause(){
   clearTimeout(timer)
   cancelAnimationFrame(raf)
@@ -60,7 +166,7 @@ function tick(){
   if(!running)return
   try{
     const hz=scene.info.hz
-    const t=origin+BigInt(Math.floor((performance.now()-start)*hz/1000))
+    const t=currentSample()
     if(t>=max){show({...q,sample:max});pause();return}
     if(deadline!==null&&t>=deadline)show({...q,sample:t})
     // Even when every pose is held, retain the logical playback position.
@@ -69,11 +175,20 @@ function tick(){
     else raf=requestAnimationFrame(tick)
   }catch(e){report(e)}
 }
+function currentSample(){
+  const t=origin+BigInt(Math.floor((performance.now()-start)*scene.info.hz/1000))
+  return t>max?max:t
+}
 function freeze(){
   if(!running)return
-  const t=origin+BigInt(Math.floor((performance.now()-start)*scene.info.hz/1000))
   pause()
-  show({...q,sample:t>max?max:t})
+  const sample=currentSample()
+  if(deadline!==null&&sample>=deadline)show({...q,sample})
+  else{
+    q={...q,sample}
+    $('sample').value=String(sample)
+    $('step').disabled=$('play').disabled=sample===max
+  }
 }
 $('play').onclick=()=>{
   if(running)return freeze()
@@ -119,10 +234,9 @@ async function load(input,file,saved){
       scene=next
       renderer=view
       draws=0
-      const {width,height}=scene.info
-      const scale=Math.min(1,1280/width,720/height)
-      show(saved?scene.restore(saved):{sample:0n,outputWidth:Math.max(1,Math.floor(width*scale)),outputHeight:Math.max(1,Math.floor(height*scale))})
+      show(saved?scene.restore(saved):{sample:0n,...overview()})
     }
+    syncCamera()
   }catch(e){report(e)}
   finally{
     input.value=''

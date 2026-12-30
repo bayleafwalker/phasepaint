@@ -39,6 +39,15 @@ view downloads a PR01 for the exact edition, usable with the
 [native reader](native/USING.md#resume-playback). Keep the original media
 bytes alongside that record. Opening another edition invalidates the pairing.
 
+Click or tap a detail to centre the next zoom there. With the canvas
+focused, use the arrow keys to pan and + or − to zoom. Overview restores
+the full world and fitted output. Navigation keeps time moving during
+playback. Under **Camera and clock holds**, enter integer world coordinates
+from the top left and an independent output size up to 3440 × 1440.
+Use a fraction such as 3/7 to hold an individual clock, or clear the field
+to follow the scene schedule. Apply view validates the complete edit.
+Save view records the applied settings. Discard edits restores the fields.
+
 Playback starts paused. Hiding the page pauses it until you choose Play.
 The first overview fits inside 1280 × 720. A saved request overrides that
 size. The status shows submitted draws and the next possible change.
@@ -57,7 +66,10 @@ Run `node sdk/check-offline.mjs` with Playwright, Chromium and a built
 `sdk/native/out/mole`. The test opens file URLs with networking disabled,
 compares 35 frames, checks matching and mismatched records, reopens a paused
 selection in native playback and in a new bundle, and checks that a static
-view advances without extra draws. A narrow desktop viewport exercises layout.
+view advances without extra draws. The same test edits the bottom-right
+crop at the final sample, compares native pixels across all five formats and exercises keyboard and emulated touch navigation. Set
+`PP_ARM_READER` to an extracted standalone ARM64 reader to compare
+those five requests under qemu-aarch64 as well.
 Physical phone performance and file-opening policies remain unmeasured.
 
 ## Application interface
