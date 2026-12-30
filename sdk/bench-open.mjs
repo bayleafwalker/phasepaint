@@ -52,8 +52,11 @@ async function compare(dir){
     ['fjord',gzipSync(painting())]
   ]){
     let expected
-    for(const [kind,body] of [['gzip',bytes],['raw',gunzipSync(bytes)]]){
-      writeFileSync(path,await packMedia(body))
+    const raw=gunzipSync(bytes)
+    const cases=[['gzip',bytes],['raw',raw]]
+    if(raw.toString('ascii',0,4)==='QFP2')cases.push(['hint',bytes])
+    for(const [kind,body] of cases){
+      writeFileSync(path,await packMedia(body,{},{indexedHint:kind==='hint'}))
       const results=[]
       for(let i=0;i<repeats;i++){
         const result=join(dir,name+'-'+kind+'-'+i+'.json')

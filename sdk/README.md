@@ -184,9 +184,15 @@ the peak simultaneous view count. Larger limits select independent full
 instances. Both paths stage QFP2 blocks through at most 64 KiB of the
 future index. Compact scenes also drop the host payload after opening.
 Full scenes keep it to construct independent instances. This still needs
-the entire transport on the host before decoding.
+the entire wire file on the host before decoding. The indexed Wasm
+binding streams gzip output into Blood memory. QFP1 takes one pass and
+QFP2 takes a directory pass followed by expansion unless its optional
+[size hint](media/QFP.md#optional-gzip-allocation-hint) is present.
+Full views reuse the directory and replay the private compressed bytes.
+Compact views share the expanded program.
 
-Inspect scene.info.memory for compact mode, surfaceBytes per view, slots
+Inspect scene.info.memory for compact mode, programBytes, inflatePasses
+for a successful open (excluding a discarded hint), surfaceBytes per view, slots
 and linearBytes. The last two report the shared arena for compact scenes
 or the first instance for full scenes. Linear memory excludes JS objects,
 host buffers and the display. See [measurements](native/#compact-indexed-views).
@@ -242,6 +248,40 @@ The reported growth includes decompression, parsing, compilation and
 allocation through open. It cannot isolate the decompressor. drawKiB
 includes first draw. retained is the change in Node ArrayBuffer bytes
 after forced garbage collection. It excludes arbitrary JS objects and
-does not measure peak usage. The complete inflated payload still exists
-during opening. Browser processes, mobile power and display costs need
-separate measurements.
+does not measure peak usage. These historical runs used a complete inflated payload.
+The indexed CPU loader has since changed as described below.
+
+## Streaming indexed gzip in Chromium
+
+Run `node sdk/bench-browser-open.mjs` on Linux with Playwright and
+CHROME pointing at Chromium. An optional directory argument selects a
+previous static SDK build. The harness launches a fresh browser for each
+measurement, identifies the active renderer PID with a user timing trace
+marker and reads that process's VmHWM before and after openEdition.
+The input file, Wasm bytes and entry module are already loaded. Opening
+includes dynamic imports, decoder initialization and validation. After
+measurement it restores a PR01 request at sample 617 and compares the
+137 × 55 frame checksum with Node. INJECT_OPEN_PIXEL=1 changes one byte
+to exercise that check.
+
+Local medians from three fresh headless Chromium launches per cell on
+Linux. The scene was the SDK lighthouse fixture with a compact CPU view.
+The three variants rendered the same pixels. All reserved 16,711,680
+bytes of indexed Wasm linear memory.
+
+| Loader and transport | Renderer high-water growth during open | Opening time |
+| --- | ---: | ---: |
+| 9ae6026, complete inflated copy | 50,588 KiB | 110.6 ms |
+| Streamed, original gzip, two passes | 51,428 KiB | 136.0 ms |
+| Streamed, gzip with 14-byte hint, one pass | 38,980 KiB | 87.1 ms |
+
+The two-pass result shows that removing an explicit buffer alone does
+not guarantee lower process memory. The browser owns decompressor
+buffers and controls when to reclaim them. In a separate Node run the
+two-pass and hinted lighthouse editions grew by 50,312 and 40,100 KiB
+respectively. The Node benchmark emits a hint row for QFP2 inputs.
+
+These are opening measurements for one scene and output budget. They
+exclude GPU and browser processes outside the active tab, physical
+presentation and power. The WebGL host, native gzip wrapper and public
+openMedia discovery API still materialize the inflated payload.

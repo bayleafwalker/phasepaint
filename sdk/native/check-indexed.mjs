@@ -64,7 +64,7 @@ for(const [id,bytes,hz] of [
   ['light',gunzipSync(readFileSync('../../experiments/longform/demo.qfp.gz')),12],
   ['mole',gunzipSync(readFileSync('../../experiments/living/lifeblood/packs/north-mole.qfp.gz')),144]
 ]){
-  const gzip=gzipSync(bytes),wire=await packMedia(gzip)
+  const gzip=gzipSync(bytes),wire=await packMedia(gzip,{},{indexedHint:id==='light'||id==='reference'})
   corpus.push({edition:Buffer.from(wire).toString('base64')})
   const scene=await openEdition(wire,{indexed})
   const {cost}=scene.info

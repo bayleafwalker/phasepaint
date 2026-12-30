@@ -11,10 +11,12 @@ const table=Uint32Array.from({length:256},(_,i)=>{
   for(let n=0;n<8;n++)i=(i>>>1)^((i&1)?0xedb88320:0)
   return i
 })
-export function crc(bytes){
-  let n=-1
+function crcStep(bytes,n){
   for(let i=0;i<bytes.length;i++)n=table[(n^bytes[i])&255]^(n>>>8)
-  return ~n>>>0
+  return n
+}
+export function crc(bytes){
+  return ~crcStep(bytes,-1)>>>0
 }
 
 function copy(source,limit){
@@ -23,18 +25,9 @@ function copy(source,limit){
   return new Uint8Array(source)
 }
 
-async function inflate(bytes,max){
-  if(bytes[0]!==31||bytes[1]!==139){
-    check(bytes.length<=max,'Decoded size exceeds limit')
-    return bytes
-  }
-  check(bytes.length>=18,'Truncated gzip')
-  const size=read(bytes,bytes.length-4)
-  check(size>=4&&size<=max,'Invalid gzip decoded size')
-  const out=new Uint8Array(size)
-  let used=0
-  // The host already owns a private snapshot. Feed bounded views of it
-  // to the decompressor without materialising a second Blob.
+// Feed a private snapshot through a bounded cursor. consume(null,n) skips
+// bytes without retaining them. An early return still cancels the stream.
+async function withGzip(bytes,size,visit){
   let cursor=0
   const stream=new ReadableStream({
     pull(controller){
@@ -45,17 +38,78 @@ async function inflate(bytes,max){
     }
   })
   const reader=stream.pipeThrough(new DecompressionStream('gzip')).getReader()
-  try{
-    while(true){
-      const {done,value}=await reader.read()
-      if(done)break
-      check(value.length<=size-used,'Excess gzip output')
-      out.set(value,used)
-      used+=value.length
+  let chunk,at=0,used=0,checksum=-1
+  async function consume(dst,n=dst.length){
+    check(n<=size-used,'Truncated gzip output')
+    for(let i=0;i<n;){
+      if(!chunk||at===chunk.length){
+        const {done,value}=await reader.read()
+        check(!done,'Invalid gzip trailer')
+        chunk=value
+        at=0
+        check(chunk.length<=size-used,'Excess gzip output')
+        checksum=crcStep(chunk,checksum)
+      }
+      const len=Math.min(n-i,chunk.length-at)
+      if(dst)dst.set(chunk.subarray(at,at+len),i)
+      i+=len
+      at+=len
+      used+=len
     }
+  }
+  try{
+    const result=await visit(consume)
+    check(used===size&&(await reader.read()).done&&(~checksum>>>0)===read(bytes,bytes.length-8),
+      'Invalid gzip trailer')
+    return result
   }finally{await reader.cancel().catch(()=>{})}
-  check(used===size&&crc(out)===read(bytes,bytes.length-8),'Invalid gzip trailer')
-  return out
+}
+
+// Optional gzip FEXTRA. Other gzip readers skip the entire subfield.
+// The word count is an allocation hint only. Check it against every block.
+export class WrongExtent extends Error {}
+function wordHint(bytes,max){
+  if(bytes.length<32||bytes[3]!==4||read(bytes,10)!==0x5051000c||
+     bytes[14]!==8||bytes[15]!==0||tag(bytes,16)!=='QFP2')return 0
+  const n=read(bytes,20)
+  return n>=6+1720*720&&n<=Math.min(max,32*MiB)/4?n:0
+}
+
+async function inflate(bytes,max,openStream){
+  if(bytes[0]!==31||bytes[1]!==139){
+    check(bytes.length<=max,'Decoded size exceeds limit')
+    return {bytes}
+  }
+  check(bytes.length>=18,'Truncated gzip')
+  const size=read(bytes,bytes.length-4)
+  check(size>=4&&size<=max,'Invalid gzip decoded size')
+  const attempt=hint=>withGzip(bytes,size,async consume=>{
+    const prefix=new Uint8Array(4)
+    await consume(prefix)
+    const format=tag(prefix)
+    if(openStream&&(format==='QFP1'||format==='QFP2')){
+      const replay=visit=>withGzip(bytes,size,visit)
+      return openStream({format,prefix,size,max,consume,replay,hint})
+    }
+    const out=new Uint8Array(size)
+    out.set(prefix)
+    await consume(out.subarray(4))
+    return {bytes:out}
+  })
+  const hint=wordHint(bytes,max)
+  let result
+  try{result=await attempt(hint)}catch(error){
+    if(!hint||!(error instanceof WrongExtent))throw error
+    result=await attempt(0)
+  }
+  // Finish checking and releasing the directory pass before the replay.
+  return result.finish?result.finish():result
+}
+
+export function indexedBlockLength(kind,n,used,max){
+  check(kind<=6&&n>0&&used+n<=Math.min(max,32*MiB)/4,'Invalid QFP2 expansion')
+  if(kind===3||kind===4)check(n%kind===0&&n/kind<=2048,'Invalid QFP2 table')
+  return kind===1?1024+n:kind===2?n*2:kind===6?8:n*4
 }
 
 // Access only structural words. References point strictly backwards, so
@@ -69,10 +123,8 @@ export function indexedBlocks(bytes,max=32*MiB){
     check(pos+8<=bytes.length,'Missing QFP2 block')
     const kind=v.getUint32(pos,true),n=v.getUint32(pos+4,true)
     pos+=8
-    check(kind<=6&&n>0&&used+n<=Math.min(max,32*MiB)/4,'Invalid QFP2 expansion')
-    const end=pos+(kind===1?1024+n:kind===2?n*2:kind===6?8:n*4)
+    const end=pos+indexedBlockLength(kind,n,used,max)
     check(end<=bytes.length,'Truncated QFP2 block')
-    if(kind===3||kind===4)check(n%kind===0&&n/kind<=2048,'Invalid QFP2 table')
     if(kind===6)check(n>384&&v.getUint32(pos,true)+n<=used&&v.getUint32(pos+4,true)<384,'Invalid QFP2 reference')
     blocks.push({kind,n,pos,start:used})
     pos=end
@@ -227,7 +279,7 @@ export async function openMedia(input,limits={}){
 
 // The request binding and renderer must see the same private snapshot.
 // Return the validated panorama as well so the host can reuse its geometry.
-export async function prepareMedia(input,limits,panoramaLimits,identity){
+export async function prepareMedia(input,limits,panoramaLimits,identity,openStream){
   const policy={...bounds,...limits}
   for(const [key,n] of Object.entries(policy))
     check(Object.hasOwn(bounds,key)&&Number.isSafeInteger(n)&&n>0&&n<=bounds[key],'Invalid media limit '+key)
@@ -238,21 +290,32 @@ export async function prepareMedia(input,limits,panoramaLimits,identity){
   }
   const packaged=tag(wire)==='PP01'
   const [meta,data]=packaged?sections(wire):[null,wire]
-  const bytes=await inflate(data,policy.maxDecodedBytes)
-  const panoramic=tag(bytes)==='PN01'
+  const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream)
+  const panoramic=bytes&&tag(bytes)==='PN01'
   const panorama=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes,panoramaLimits):null
-  const info=panorama?.info??describe(bytes,policy.maxDecodedBytes)
+  const info=descriptor??panorama?.info??describe(bytes,policy.maxDecodedBytes)
   check(info.width<=policy.maxWidth&&info.height<=policy.maxHeight,'World exceeds limits')
   const names=panoramic&&!meta?{}:metadata(meta?readMetadata(meta):{},info.clockCount)
   if(panoramic&&meta)check(info.title===names.title&&info.clocks.every((name,i)=>name===names.clocks[i]),
     'Conflicting panorama metadata')
-  return {media:Object.freeze({...info,...names,bytes,packaged}),panorama}
+  return {media:Object.freeze({...info,...names,bytes,packaged}),panorama,first,reopen}
 }
 
-export async function packMedia(input,options={}){
-  const data=copy(input,bounds.maxBytes)
+export async function packMedia(input,options={}, {indexedHint=false}={}){
+  let data=copy(input,bounds.maxBytes)
   check(tag(data)!=='PP01','Nested packages are unsupported')
-  const {clockCount,format,clocks,title}=await openMedia(data)
+  const {clockCount,format,clocks,title,bytes}=await openMedia(data)
+  if(indexedHint){
+    check(format==='QFP2'&&data[0]===31&&data[1]===139&&data[3]===0,
+      'Indexed hint requires QFP2 gzip without optional headers')
+    const sized=new Uint8Array(data.length+14)
+    sized.set(data.subarray(0,10))
+    sized[3]=4
+    sized.set([12,0,81,80,8,0,81,70,80,50],10)
+    write(sized,20,indexedBlocks(bytes).length)
+    sized.set(data.subarray(10),24)
+    data=sized
+  }
   if(format==='PN01'){
     check(!Object.keys(options).length,'Panorama already declares title and clocks')
     options={title,clocks}

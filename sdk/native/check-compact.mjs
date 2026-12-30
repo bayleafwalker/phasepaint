@@ -1,6 +1,8 @@
 import {readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 import {open} from '../core.mjs'
+import {gzipSync,gunzipSync} from 'node:zlib'
+import {packMedia,readDirectory,openMedia} from '../media/index.mjs'
 const read=path=>readFileSync(new URL(path,import.meta.url))
 const indexed=read('../../web/runtime.wasm')
 for(const file of ['../../blood-native/packs/demo.qfp.gz','../../experiments/longform/demo.qfp.gz','../../experiments/living/lifeblood/packs/north-mole.qfp.gz']){
@@ -68,8 +70,51 @@ const direct=await open(raw,{indexed}),staged=await open(packed,{indexed})
 assert.equal(staged.info.memory.linearBytes,direct.info.memory.linearBytes)
 const a=await direct.createRenderer(),b=await staged.createRenderer()
 assert.ok(Buffer.from(a.draw({sample:0n})).equals(Buffer.from(b.draw({sample:0n}))))
+const expected=Buffer.from(a.draw({sample:0n}))
+const hinted=await packMedia(gzipSync(packed),{},{indexedHint:true})
+const [,body]=readDirectory(hinted.subarray(0,48),hinted.length)
+const sized=Buffer.from(hinted.subarray(body.offset))
+assert.ok(gunzipSync(sized).equals(packed))
+assert.ok(packed.equals((await openMedia(hinted)).bytes))
+assert.equal(sized.readUInt32LE(20),raw.length/4)
+await assert.rejects(packMedia(gzipSync(raw),{},{indexedHint:true}),/QFP2/)
+await assert.rejects(open(hinted,{indexed,limits:{maxDecodedBytes:raw.length-1}}),/expansion/)
+await assert.rejects(open(hinted,{indexed,limits:{maxWidth:100}}),/World/)
+for(const [input,passes] of [[gzipSync(raw),1],[gzipSync(packed),2],[hinted,1]]){
+  const copy=Buffer.from(input)
+  const pending=open(copy,{indexed})
+  copy.fill(0)
+  const scene=await pending
+  assert.equal(scene.info.memory.inflatePasses,passes)
+  assert.equal(scene.info.memory.programBytes,raw.length)
+  const views=await Promise.all([scene.createRenderer(),scene.createRenderer()])
+  scene.close()
+  for(const view of views){
+    assert.ok(expected.equals(Buffer.from(view.draw({sample:0n}))))
+    view.close()
+  }
+}
+for(const words of [0,0xffffffff,raw.length/4-1,raw.length/4+1]){
+  const altered=Buffer.from(sized)
+  altered.writeUInt32LE(words,20)
+  let calls=0
+  const scene=await open(altered,{indexed:()=>{calls++;return indexed}})
+  assert.equal(calls,1)
+  assert.equal(scene.info.memory.inflatePasses,2)
+  const view=await scene.createRenderer()
+  assert.ok(expected.equals(Buffer.from(view.draw({sample:0n}))))
+  view.close()
+  scene.close()
+}
+for(const offset of [sized.length-8,sized.length-4]){
+  const corrupt=Buffer.from(sized)
+  corrupt[offset]^=1
+  await assert.rejects(open(corrupt,{indexed}))
+}
+await assert.rejects(open(gzipSync(Buffer.concat([packed,words(0)])),{indexed}))
 a.close();b.close();direct.close();staged.close()
 for(const value of [0,0xffffffff]){
   packed.writeUInt32LE(value,prefix.length+65536)
   await assert.rejects(open(packed,{indexed}),/Invalid QFP2 payload/)
+  await assert.rejects(open(gzipSync(packed),{indexed}),/Invalid QFP2 payload/)
 }

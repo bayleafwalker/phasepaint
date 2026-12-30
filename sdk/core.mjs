@@ -179,8 +179,16 @@ async function load(input,{limits={},life,indexed,backend,ground,patches=false}=
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
   const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
-  let {media,panorama}=await prepareMedia(input,policy,
-    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges},identity)
+  let indexedModule
+  const stream=indexed===undefined?null:async source=>{
+    if((policy.maxWidth??1720)<1720||(policy.maxHeight??720)<720)
+      throw RangeError('World exceeds limits')
+    const {openIndexedStream}=await import('./indexed.mjs')
+    indexedModule??=new Uint8Array(typeof indexed==='function'?await indexed():indexed)
+    return openIndexedStream(indexedModule,source,maxPixels)
+  }
+  let {media,panorama,first,reopen}=await prepareMedia(input,policy,
+    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges},identity,stream)
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
     if(media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))throw RangeError('Wake limits require a layered scene or indexed CPU')
     for(const n of [maxWakeEdges,maxWakeSpans])
@@ -194,13 +202,12 @@ async function load(input,{limits={},life,indexed,backend,ground,patches=false}=
   const layers=details.profile==='layers'
   const cpuIndexed=details.profile==='indexed'&&indexed!==undefined
   const runtime=layers?life:cpuIndexed?indexed:null
-  const wasm=layers||cpuIndexed?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
-  const create=layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
-    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,maxPixels):null
-  let first=create?await create():null
-  let another=first?.another
+  const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
+  let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
+    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,maxPixels):null)
+  if(!first)first=create?await create():null
   // A shared index owns its expanded words. No future view reopens the input.
-  if(another){media=null;bytes=null}
+  if(first?.another){media=null;bytes=null;create=first.another}
   const index=layers?inspect(first):null
   const info=Object.freeze({...details,...(cpuIndexed?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})
@@ -209,15 +216,16 @@ async function load(input,{limits={},life,indexed,backend,ground,patches=false}=
     throw RangeError('Exceeds wake budget')
   if(info.cost&&(info.cost.maxSpans>maxSpans||info.cost.maxSourceWrites>maxSourceWrites))
     throw RangeError('Exceeds draw budget')
+  const software=!!create
   let closed=false
-  return Object.freeze({info,close(){closed=true;first=null;another=null},
+  return Object.freeze({info,close(){closed=true;first=null;create=null},
     async createRenderer({canvas}={}){
       if(closed)throw Error('Scene closed')
       let p=first
       first=null
-      if(!p)p=another?another():create?await create():await backend(media,canvas)
-      const context=create&&canvas?canvas.getContext('2d',{alpha:false}):null
-      if(create&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
+      if(!p)p=create?await create():await backend(media,canvas)
+      const context=software&&canvas?canvas.getContext('2d',{alpha:false}):null
+      if(software&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
       let image,window,edges,borrowed
       function live(){if(!p)throw Error('Renderer closed')}
       return Object.freeze({
@@ -295,7 +303,7 @@ async function load(input,{limits={},life,indexed,backend,ground,patches=false}=
             throw RangeError('Dusk requires the mail profile and an unsigned 16-bit value')
           if(cpuIndexed&&(r.palette||r.hidden!==undefined||Object.keys(r.phases??{}).length))
             throw RangeError('Unsupported indexed input')
-          if(!create){
+          if(!software){
             v.dusk=r.dusk??0
             if(target||r.phases||r.palette||r.hidden!==undefined)throw Error('Unsupported GPU target or inputs')
             return p.draw(t,v)

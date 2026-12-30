@@ -114,3 +114,34 @@ CRC-32 over all 4,953,600 output bytes, lowercase hexadecimal.
 | blood-native/packs/demo.qfp.gz | 729c9239 | d893aa43 | f2e3b777 |
 | experiments/longform/demo.qfp.gz | 13229749 | b2cc939c | c1b16e60 |
 | experiments/living/lifeblood/packs/north-mole.qfp.gz | b3b13279 | c69b154c | fd271b93 |
+
+## Optional gzip allocation hint
+
+For a QFP2 transport inside one gzip member the SDK packager can add a
+14-byte size hint. Existing decoders can skip the gzip extra field and
+read the same expanded words. This changes edition identity. Generate
+saved PR01 records against the final file.
+
+Start with gzip flags zero. Set FLG to 4. Immediately after the ten-byte
+fixed header insert the following bytes. All numeric fields are little
+endian. The deflate stream and gzip trailer are unchanged.
+
+| Member offset | Encoding | Meaning |
+| --- | --- | --- |
+| 10 | u16 = 12 | total extra field length |
+| 12 | ASCII QP | subfield identifier |
+| 14 | u16 = 8 | subfield payload length |
+| 16 | ASCII QFP2 | transport tag |
+| 20 | u32 | expanded QFP1 **word** count including the header |
+
+The count is advisory. Reject no valid artwork solely because of an
+incorrect hint. Readers may ignore it. A reader using it must enforce
+the ordinary expansion bounds before allocation and before each write.
+Validate the final word count, all block contents, gzip length and CRC,
+and the entire expanded QFP1 program before returning a renderer.
+
+The SDK recognises only the exact header above. A count outside the
+allowed range selects directory scanning. If an in-range count proves
+wrong, discard that attempt and retry once with the hint disabled.
+This can temporarily cost an extra bounded arena before garbage
+collection. Neither missing nor inaccurate hints waive any work limits.

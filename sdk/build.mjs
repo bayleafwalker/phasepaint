@@ -25,7 +25,7 @@ export async function build(out){
     put(name,read(src))
   put('base.pp',await packMedia(basicMole(read(life+'programs/north-mole.qfp.gz')),{title:'North Mole',clocks:['turn','swell']}))
   put('north-mole.pp',await packMedia(read(life+'programs/north-mole.qfp.gz'),{title:'North Mole',clocks:['turn','swell']}))
-  put('light.pp',await packMedia(read('../experiments/longform/demo.qfp.gz'),{title:'The Passing Light'}))
+  put('light.pp',await packMedia(read('../experiments/longform/demo.qfp.gz'),{title:'The Passing Light'},{indexedHint:true}))
   for(const [id,title] of [['mail','The Night Mail'],['field','Drifting Static']])
     put(id+'.pp',await packMedia(spatialMedia(id),{title}))
 }

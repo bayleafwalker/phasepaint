@@ -55,3 +55,18 @@ For a host-managed range read, pass the first `directoryBytes` bytes and known t
 Hosts can lower `maxBytes` (36 MiB), `maxDecodedBytes` (35 MiB), `maxWidth` (3,440,000) and `maxHeight` (1,440,000). Counts apply to wire bytes, inflated payload and the authored world. A QFP2 payload also has its logical expansion checked before dispatch. QFP1, expanded QFP2 and layered program storage are capped at 32 MiB. These limits apply per representation. Simultaneous copies, host decoder scratch, GPU resources and output surfaces need separate budgeting.
 
 Run `node sdk/media/media.test.mjs` from the repository root. Tests include two incompatible files with the same name, a compressed span through the actual Blood decoder, a far larger world than its stored descriptor, damaged indexes, excessive expansion and forged gzip lengths.
+
+### Packaging for single-pass indexed opening
+
+For a QFP2 input already gzipped with no optional header fields, use
+
+```js
+const wire = await packMedia(gzippedQfp2, {title: 'Harbour'}, {indexedHint: true})
+```
+
+This optional [gzip allocation hint](QFP.md#optional-gzip-allocation-hint)
+adds 14 bytes and leaves the deflate stream intact. The default packager
+preserves the supplied DATA bytes. QFP1 already has an exact size in its
+gzip trailer. The streaming route belongs to the indexed Wasm CPU
+binding. The standalone openMedia function continues returning a complete
+inflated byte array.
