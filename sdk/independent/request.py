@@ -1,4 +1,4 @@
-"""Offline PP01 and PR01 reader for layered and indexed programs."""
+"""Offline PP01 and PR01 reader for layered, panoramic and indexed programs."""
 
 import argparse
 from dataclasses import dataclass
@@ -10,6 +10,7 @@ import sys
 import zlib
 
 import indexed
+import panorama
 import lfb1
 from lfb1 import require, uint
 
@@ -76,7 +77,7 @@ class Request:
 
 @dataclass(frozen=True)
 class Edition:
-    program: Union[lfb1.Program, indexed.Indexed]
+    program: Union[lfb1.Program, indexed.Indexed, panorama.Panorama]
     title: str
     clocks: tuple
     checksum: int
@@ -123,6 +124,9 @@ class Edition:
         if isinstance(self.program, indexed.Indexed):
             require(not hidden, "indexed visibility unavailable")
             return self.program.draw(q.sample, crop=q.crop, size=q.size), ()
+        if isinstance(self.program, panorama.Panorama):
+            require(not hidden, "panoramic visibility unavailable")
+            return self.program.draw(q.sample, q.crop, q.size, dict(q.holds)), ()
         fixed = dict(q.holds)
         phases = [fixed.get(k, v) for k, v in zip(self.clocks, self.program.resolve(q.sample))]
         hidden = frozenset(hidden)
@@ -136,6 +140,13 @@ def decode(wire):
     require(isinstance(wire, bytes) and 4 <= len(wire) <= WIRE, "invalid wire length")
     meta, data = sections(wire)
     raw = inflate(data)
+    if raw[:4] == b"PN01":
+        p = panorama.Panorama(raw)
+        if wire.startswith(b"PP01"):
+            names = meta.get("clocks", [f"clock-{i}" for i in range(len(p.clocks))])
+            require(meta.get("title", "") == p.title and names == list(p.clocks),
+                    "conflicting panorama metadata")
+        return Edition(p, p.title, p.clocks, zlib.crc32(wire), len(wire))
     p = indexed.Indexed(raw) if raw[:4] in (b"QFP1", b"QFP2") else lfb1.decode(raw)
     clocks = meta.get("clocks", [f"clock-{i}" for i in range(len(p.clocks))])
     require(isinstance(clocks, list) and len(clocks) == len(p.clocks)

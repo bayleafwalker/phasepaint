@@ -16,7 +16,17 @@ function parse(input,limits){
   check(input instanceof Uint8Array&&input.length>=6&&input.length<=bounded(limits.maxBytes,maxBytes)&&
     input.length<=bounded(limits.maxDecodedBytes,maxBytes),'PN01 byte limit')
   check(input[0]===80&&input[1]===78&&input[2]===48&&input[3]===49)
-  const obj=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(input.subarray(4)))
+  // JSON.parse can silently round a fraction to an integer. PN01 uses
+  // integer tokens only. Preserve a leading BOM so JSON rejects it too.
+  const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(input.subarray(4))
+  let quoted=false
+  for(let i=0;i<text.length;i++){
+    const c=text[i]
+    if(quoted&&c==='\\'){i++;continue}
+    if(c==='"')quoted=!quoted
+    else if(!quoted&&(c==='.'||c==='e'||c==='E'))throw RangeError('Expected PN01 integer')
+  }
+  const obj=JSON.parse(text)
   check(list(obj,9))
   const [title,width,height,hz,clocks,paints,before,mirror,after]=obj
   check(typeof title==='string'&&title.length<=160&&title.isWellFormed()&&!/[\x00-\x1f\x7f]/.test(title)&&

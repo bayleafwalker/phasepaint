@@ -36,7 +36,17 @@ Without a destination the returned RGBA8 view can be overwritten by the next dra
 
 ## Wire contract
 
-The first four bytes are ASCII PN01. The rest is one UTF-8 JSON array. Integers only for numeric data. All coordinates use authored world units. Lists have fixed arity except paths and polygon vertices.
+The first four bytes are ASCII PN01. The rest is one UTF-8 JSON array. Use UTF-8 without a byte order mark. Numeric tokens use JSON integer
+syntax with no fractional or exponent part. The title permits up to
+160 UTF-16 code units, excluding unpaired surrogates, ASCII controls and
+DEL. Clock names are unique and match `[a-z][a-z0-9-]{0,47}`. Each period
+is 1 through 10,000,000 samples and offsets are 0 through 10,000,000.
+The rate is 1 through 240 Hz. Width and height are positive. Local
+coordinates have absolute value at most 4,000,000. Paths contain 1–64
+pairs. Groups and the paint directory are nonempty. Rectangles and
+ellipses have strictly positive extents. Polygons have 3–64 vertices.
+The waterline lies strictly inside the world. Amplitude ranges from
+zero to world width and row pitch from one to world height. All coordinates use authored world units. Lists have fixed arity except paths and polygon vertices.
 
 ```text
 scene   [title,width,height,hz,clocks,paints,before,mirror,after]
@@ -51,21 +61,34 @@ mirror  null or [waterline,clock,amplitude,rowPitch]
 
 Clocks and paints are zero-indexed. Clock −1 holds a group at its first position. Otherwise sample the closed translation path uniformly over a turn, with the offset measured in samples. Round translation components down. Externally supplied signed rational turns wrap before quantization to each clock's period. The default sample accepts a safe integer or unsigned 64-bit BigInt.
 
-RGB values are packed 0xRRGGBB numbers. Opacity is 1–255. A static material interpolates along local y from top to bottom, holding endpoint colours outside. Equal endpoints in y select rgb0. A clocked material cycles between colours with a triangular weight over its period. RGB interpolation and opacity blending round to the nearest byte in encoded colour space. The opaque output starts black.
+RGB values are packed 0xRRGGBB numbers. Opacity is 1–255. A static material interpolates along local y from top to bottom, holding endpoint colours outside. Equal endpoints in y select rgb0. A clocked material cycles between colours with a triangular weight over its period. Compute a byte weight before mixing. For a static gradient use
+`floor(255*(y-top)/(bottom-top))` clamped to 0–255, or zero when
+top equals bottom. For a clocked paint use
+`floor(255*triangle(phase+offset,period)/period)`. For each channel
+mix A toward B at weight u as `floor(((255-u)*A+u*B+127)/255)`. Then
+mix the current destination toward that result using opacity as weight. The opaque output starts black.
 
-A pixel on each axis samples `origin + floor((2*i + 1)*extent/(2*output))`. Rectangles and intersection intervals include the low edge and exclude the high edge. Polygons pair sorted intersections, rounding each crossing upward. Ellipses test cell centres in their enclosing box. Transcendental-free path and polygon operations use integer inputs. Ellipse edges use the host's double precision square root.
+A pixel on each axis samples `origin + floor((2*i + 1)*extent/(2*output))`. Rectangles and intersection intervals include the low edge and exclude the high edge. Polygons pair sorted intersections, rounding each crossing upward. Ellipses test cell centres in their enclosing box. Transcendental-free path and polygon operations use integer inputs. For an ellipse row y let v = (2y+1−top−bottom)/(bottom−top).
+The two x crossings are ceil((left+right−1 ± (right−left)√(1−v²))/2)
+using double precision. For polygons consider each edge at the integer
+row y in its half-open vertical interval. Ignore horizontal edges.
 
 The before groups draw in order. When enabled, a second pass draws those groups below the waterline in reflected coordinates. For receiver row y, sample source row `2*waterline - 1 - y`. Let k be the integer number of row pitches below the waterline. For modulus n and active phase s, evaluate two triangle waves at s plus the low unsigned 32 bits of k times 31237 and 571 respectively. A triangle at q is `n - abs(2*(q mod n) - n)`. Add `floor(amplitude*(2*a + b - 1.5*n)/n)` to the source x. The after groups then draw normally. This single mirror pass has no recursive dependencies. A camera showing only reflected sails can evaluate the source outside its viewport.
 
 ## Costs and tests
 
-The parser permits up to 3 MiB of data, four million units per axis, 32 clocks, 2,048 materials, 2,048 groups, 20,000 shapes, 64 vertices per polygon and 300,000 coordinate components. Output is capped at 3,440 × 1,440. Before drawing, charge the clear and each projected shape's bounding rectangle to the write budget. Count each polygon edge once per intersected row. Reflected work counts separately. A failed estimate leaves the destination intact. These counts exclude parsing, sorting, presentation and storage overhead. Hosts can lower maxBytes, maxDecodedBytes, maxWidth, maxHeight, maxPixels, maxSourceWrites and maxEdges. The latter two default to 320 million and 12 million. Unsupported views can exceed these ceilings even for valid input. Scheduling remains conservative at one possible change per sample until all clocks are held.
+The parser permits up to 3 MiB of data, four million units per axis, 32 clocks, 2,048 materials, 2,048 groups, 20,000 shapes, 64 vertices per polygon and 300,000 coordinate components. Output is capped at 3,440 × 1,440. Before drawing, charge the clear and each projected shape's bounding rectangle to the write budget. For each pass, discard translated bounds horizontally outside the
+camera expanded by twice the mirror amplitude on reflected passes only.
+For each sampled source row in the half-open vertical bounds charge
+min(output width, ceil(shape bounding width × output width / viewport width))
+writes. Charge one edge per such row for rectangles and ellipses and one
+per polygon vertex per such row for polygons. Reflected work counts separately. A failed estimate leaves the destination intact. These counts exclude parsing, sorting, presentation and storage overhead. Hosts can lower maxBytes, maxDecodedBytes, maxWidth, maxHeight, maxPixels, maxSourceWrites and maxEdges. The latter two default to 320 million and 12 million. Unsupported views can exceed these ceilings even for valid input. See [viewport deadlines](#viewport-deadlines) for scheduling.
 
 The 68,800 × 28,800 scene contains 8,121 shapes, 61 translation groups and 11 clocks at 24 samples/s. Its 361,207 bytes compressed to 130,340 bytes with gzip level 9. This excludes the reader. Deliver plain PN01 bytes to the reader after any HTTP decompression.
 
 At sample zero the maximum-size overview estimate was 65,590,113 writes and 1,674,703 edge visits. One local Node 24 software run recorded median draw times of 14.2, 24.2 and 57.7 ms at 860 × 360, 1720 × 720 and 3440 × 1440. Each used three warmups and eleven timed draws stepping by 57 samples. These measurements omit display and energy. Full-resolution playback did not sustain 24 draws/s in that run.
 
-The tests cover malformed commands, limits, independent views, a maximum-time seek, four exact overlap checks, phase override and a changed sail visible only through its reflection. An external specification-only decoder and broader hardware testing remain open.
+The tests cover malformed commands, limits, independent views, a maximum-time seek, four exact overlap checks, phase override and a changed sail visible only through its reflection. The [standalone replay suite](../independent/#portable-conformance-corpus) compares Python with native and JavaScript draws. An external specification-only decoder and broader hardware testing remain open.
 
 ## Static delivery
 

@@ -1,4 +1,4 @@
-# Independent layered and indexed decoders
+# Standalone Phasepaint decoders
 
 This Python 3.9+ standard-library implementation uses the [LFB1 specification](../media/LFB1.md) and the North Mole and Reed Light input files. No player, compiler, SDK code or generated decoder tables are required. The specification supplies North Mole's expected checksums and events. Reed Light exercises internal consistency only. Synthetic programs cover cases including wraparound, occlusion, invalid spans in unreachable poses and the aggregate cell limit.
 
@@ -51,6 +51,25 @@ pixels, events = scene.evaluate(moment)
 assert len(pixels) == 30140 and events == ()
 ```
 
+## Panoramic views
+
+[The PN01 evaluator](panorama.py) opens bare, gzip and PP01 editions.
+A package must match the panorama title and ordered clocks. Save a
+camera with explicit dimensions and optional named holds. Reflections
+can read outside that camera. Evaluation preflights the projected write
+and edge counts before allocating RGBA output. The implementation uses
+binary search on sampled integer coordinates. It does not allocate a
+world-sized image or load shaders.
+
+```python
+import request
+
+e = request.decode(request.read("fjord.pp", request.WIRE))
+q = e.save(331, crop=(23920, 18360, 10240, 5600), size=(256, 140),
+           holds={"boat": (1, 2)})
+pixels, events = e.evaluate(q)
+```
+
 ## Saved layered views
 
 [request.py](request.py) opens bare or single-member gzip LFB1 and LFD1,
@@ -90,17 +109,17 @@ toolchain. The output path must be new.
 
 ```sh
 out=$(mktemp -d)
-PP_REQUEST_CORPUS="$out/requests.jsonl" PP_INDEXED_CORPUS="$out/indexed.jsonl" sh sdk/native/check.sh
-cp sdk/independent/{lfb1,indexed,request,replay}.py "$out/"
-(cd "$out" && python3 -B replay.py requests.jsonl && python3 -B replay.py indexed.jsonl)
+PP_REQUEST_CORPUS="$out/requests.jsonl" PP_INDEXED_CORPUS="$out/indexed.jsonl" PP_PANORAMA_CORPUS="$out/panorama.jsonl" sh sdk/native/check.sh
+cp sdk/independent/{lfb1,indexed,panorama,request,replay}.py "$out/"
+(cd "$out" && python3 -B replay.py requests.jsonl && python3 -B replay.py indexed.jsonl && python3 -B replay.py panorama.jsonl)
 ```
 
 The copied directory is self-contained. Python 3.9+ suffices for replay.
 The SDK suite normally creates and replays its own temporary copy.
 `INJECT_REQUEST=1` corrupts one expected pixel to exercise the comparison.
 
-The first JSON line specifies version 1 and profile layered-pr01 or indexed-pr01.
-An edition row selects the base64-encoded PP01 file for subsequent
+The first JSON line specifies version 1 and profile layered-pr01, indexed-pr01 or panorama-pr01.
+An edition row selects the base64-encoded edition for subsequent
 requests. Each request is hexadecimal PR01. A row with reject set to
 true must fail during restore. Each valid row supplies hidden clock
 names, expected top-down RGBA8 in base64 and expected event names in
@@ -121,5 +140,14 @@ The indexed corpus covers six editions, 42 saved views and six damaged
 requests. Set INJECT_REPLAY_PIXEL=1 during generation to corrupt the first
 pixel. The suite also checks 14 invalid indexed editions and nine
 full-frame checksums. The author consulted the Blood implementation
-while filling gaps in the specification. Third-party reproduction and
-independent panoramic decoding remain open.
+while filling gaps in the specification.
+
+The panoramic corpus adds 397 views (5,452,589 pixels) and five
+damaged requests. It covers held phases, self-intersecting polygons,
+mirrors, the maximum sample and a 3440 × 1440 overview. The four-million
+unit stress fixture uses raw PN01 and directly constructed PR01 records
+because its dimensions exceed the web package limits. Other records
+also agree with the SDK serializer. Set INJECT_PANORAMA_REPLAY=1 to
+corrupt the first expected panoramic pixel. Python, JavaScript and
+native code are all project-local. The author inspected existing source.
+Independent third-party reproduction from the specification remains open.

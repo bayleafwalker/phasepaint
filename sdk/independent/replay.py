@@ -9,8 +9,10 @@ from lfb1 import require
 
 def replay(stream):
     header = json.loads(stream.readline(1024))
-    require(header in ({"version": 1, "profile": "layered-pr01"},
-                       {"version": 1, "profile": "indexed-pr01"}), "bad corpus header")
+    profiles = {"layered-pr01": request.lfb1.Program, "indexed-pr01": request.indexed.Indexed,
+                "panorama-pr01": request.panorama.Panorama}
+    require(any(header == {"version": 1, "profile": name} for name in profiles),
+            "bad corpus header")
     edition = None
     good = bad = 0
     while True:
@@ -21,8 +23,7 @@ def replay(stream):
         row = json.loads(line, object_pairs_hook=request.unique_object)
         if "edition" in row:
             edition = request.decode(base64.b64decode(row["edition"], validate=True))
-            require(isinstance(edition.program, request.indexed.Indexed) ==
-                    (header["profile"] == "indexed-pr01"), "wrong profile")
+            require(isinstance(edition.program, profiles[header["profile"]]), "wrong profile")
             continue
         require(edition is not None, "missing edition")
         record = bytes.fromhex(row["request"])

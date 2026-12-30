@@ -3,6 +3,9 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {gzipSync,crc32} from 'node:zlib'
+import {openEdition} from '../request.mjs'
+import {packMedia} from '../media/index.mjs'
 import {painting} from '../panorama/painting.mjs'
 import {openPanorama} from '../panorama/index.mjs'
 
@@ -10,15 +13,48 @@ const dir=mkdtempSync(join(tmpdir(),'pn-check-'))
 const encoded=a=>Buffer.from('PN01'+JSON.stringify(a))
 const last=(1n<<64n)-1n
 const clock=[['path',96],['tint',1023],['waves',13]]
-const base=['Rain \u2602',24,16,30,clock,[[0xff0000,255,0,0,197,1,0]],
+const base=['Rain "1.2e3" \u2602',24,16,30,clock,[[0xff0000,255,0,0,197,1,0]],
   [[0,0,[0,0,4,0],[[0,0,2,2,4,4]]]],[8,2,4,1],[]]
-let total=0,pixels=0,invalid=0
+let total=0,pixels=0,invalid=0,rejected=0
+const corpus=[{version:1,profile:'panorama-pr01'}]
+// The direct PN01 host permits larger worlds than the web package
+// admission policy. Build their records directly from the PR01 fields.
+function wideRequest(bytes,req){
+  const {sample,viewport:{x,y,width,height},outputWidth,outputHeight,phases}=req
+  const b=Buffer.alloc(48+56*Object.keys(phases).length)
+  b.write('PR01')
+  b.writeUInt32LE(crc32(bytes),4)
+  b.writeUInt32LE(bytes.length,8)
+  b.writeBigUInt64LE(BigInt(sample),12)
+  ;[x,y,width,height,outputWidth,outputHeight].forEach((v,i)=>b.writeUInt32LE(v,20+4*i))
+  Object.entries(phases).forEach(([name,[n,d]],i)=>{
+    b.write(name,44+56*i)
+    b.writeUInt32LE(n,92+56*i)
+    b.writeUInt32LE(d,96+56*i)
+  })
+  b.writeUInt32LE(crc32(b.subarray(0,-4)),b.length-4)
+  return b
+}
 function run(bytes,requests='',status=0){
   const media=join(dir,'fixture.pn'),queries=join(dir,'requests')
   writeFileSync(media,bytes)
   writeFileSync(queries,requests)
   const fd=openSync(queries,'r')
   try{
+    if(status===2){
+      assert.throws(()=>openPanorama(bytes))
+      const reject=spawnSync('python3',['-B','-c',`
+import sys
+sys.path.insert(0,'../independent')
+import request
+try:
+    request.decode(request.read(sys.argv[1], request.WIRE))
+except ValueError:
+    sys.exit(0)
+sys.exit(1)
+`,media])
+      assert.equal(reject.status,0,reject.stderr.toString())
+    }
     const child=spawnSync('./out/check-panorama',[media],{stdio:[fd,'pipe','pipe'],maxBuffer:64<<20,timeout:30000})
     if(child.error)throw child.error
     assert.equal(child.status,status,child.stderr.toString()||String(child.signal))
@@ -28,6 +64,11 @@ function run(bytes,requests='',status=0){
 async function check(bytes,requests){
   const scene=openPanorama(bytes),r=await scene.createRenderer()
   const [,w,h,hz,clocks]=JSON.parse(new TextDecoder().decode(bytes.subarray(4)))
+  const wide=w>3440000||h>1440000
+  const wire=wide?bytes:await packMedia(gzipSync(bytes))
+  const edition=wide?null:await openEdition(wire)
+  corpus.push({edition:Buffer.from(wire).toString('base64')})
+  let first=true
   const data=run(bytes,requests.map(([sample,x,y,width,height,ow,oh,phases=[]])=>
     [sample,x,y,width,height,ow,oh,phases.length,...phases.flat()].join(' ')).join('\n'))
   let at=0
@@ -58,12 +99,23 @@ async function check(bytes,requests){
       const i=expected.findIndex((v,i)=>actual[i]!==v)
       throw Error('Pixel mismatch at sample '+sample+' byte '+i+' expected '+expected[i]+' got '+actual[i])
     }
+    const record=wideRequest(wire,req)
+    if(edition)assert.ok(record.equals(edition.save(req)))
+    if(first){
+      const bad=Buffer.from(record)
+      bad[12]^=1
+      corpus.push({request:bad.toString('hex'),reject:true})
+      first=false
+      rejected++
+    }
+    if(process.env.INJECT_PANORAMA_REPLAY==='1'&&!total)expected[0]^=1
+    corpus.push({request:record.toString('hex'),hidden:[],events:[],rgba:expected.toString('base64')})
     at+=expected.length
     total++
     pixels+=expected.length/4
   }
   assert.equal(at,data.length)
-  r.close();scene.close()
+  r.close();scene.close();edition?.close()
 }
 try{
   const req=Array.from({length:192},(_,i)=>[i,0,12,10,2,13,3,i%2?[[0,0],[1,3],[0,1]]:[]])
@@ -103,9 +155,17 @@ try{
   const canonical=encoded(base)
   for(const bad of [Buffer.concat([canonical,Buffer.of(0)]),
     Buffer.concat([canonical.slice(0,6),Buffer.from([0xc0,0x80]),canonical.slice(6)]),
+    Buffer.concat([canonical.slice(0,4),Buffer.from([0xef,0xbb,0xbf]),canonical.slice(4)]),
+    ...['24.0','24E0','2.4e1','24.000000000000000000001'].map(n=>
+      Buffer.from(canonical.toString().replace(',24,',','+n+','))),
     Buffer.from(canonical.toString().replace(',24,',',024,')),
     Buffer.from(canonical.toString().replace(',24,',',240000000000000000000,'))]){
     run(bad,'',2);invalid++
   }
-  console.log({total,pixels,invalid})
+  const output=process.env.PP_PANORAMA_CORPUS??join(dir,'panorama.jsonl')
+  writeFileSync(output,corpus.map(row=>JSON.stringify(row)+'\n').join(''),{flag:'wx'})
+  const replay=spawnSync('python3',['-B','../independent/replay.py',output],{encoding:'utf8'})
+  assert.equal(replay.status,0,replay.stderr)
+  assert.equal(replay.stdout.trim(),total+' accepted, '+rejected+' rejected')
+  console.log({total,pixels,invalid,rejected})
 }finally{rmSync(dir,{recursive:true,force:true})}
