@@ -73,9 +73,9 @@ export async function verifyProbe(file,report,reader,{scan=false}={}){
     if(timed){
       assert.equal(samples,sampleWindow(seconds,hz,q.sample))
       if(report.version===3){
-        const {frames,timers}=report.wakes??{}
-        assert.ok([frames,timers,frames+timers].every(n=>Number.isSafeInteger(n)&&n>=0)&&
-          frames+timers>=rows.length,'Invalid wake counts')
+        const {frames,timers,retries=0}=report.wakes??{}
+        assert.ok([frames,timers,retries,frames+timers].every(n=>Number.isSafeInteger(n)&&n>=0)&&
+          frames+timers>=rows.length&&retries<=Math.floor(timers/2),'Invalid wake counts')
       }
       assert.ok(ms(report.elapsedMs)&&report.elapsedMs>=samples*1000/hz,'Short measurement')
       assert.ok(Array.isArray(rows)&&rows.length>0&&rows.length<=samples,'Invalid measurement length')

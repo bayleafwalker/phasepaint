@@ -632,6 +632,45 @@ slot. The timed loop used 1,440 timer callbacks and one animation
 callback. Submission p95 was 0.2 ms. All 31 native checks matched.
 These local runs do not establish device power or presentation timing.
 
+### Early timer recovery
+
+The offline player and timed probe request one 1 ms retry if a long
+timer returns up to a millisecond before its deadline. An early retry
+falls back to the usual animation callback. Continuous animation keeps
+its frame schedule. The optional `wakes.retries` count is included in
+`wakes.timers`. Each retry requires a preceding long timer. Older reports
+omit the counter, so its absence provides no evidence about early wakes.
+
+Run `node sdk/bench-wakes.mjs` to reproduce a controlled comparison.
+It uses the actual Blood/Wasm North Mole poses, events and deadlines for
+a 137 × 55 camera starting at sample 287. Callback timing is simulated.
+Each policy runs 30 seconds at eight evenly spaced display offsets for
+30, 60, 90, 120, 144 and 240 Hz. Drawing and querying a deadline together
+cost a fixed 0.2 ms in the model. An ideal display takes the most recent
+completed submission at each refresh without queueing.
+
+With each long timer forced 0.8 ms early, the eight 60 Hz runs together
+produced these counts. The last row forces a 4 ms minimum retry delay.
+
+| Policy | Delayed poses | Stale display slots | Callbacks | Retries |
+| --- | ---: | ---: | ---: | ---: |
+| Wait for animation callback | 1,440 | 2,880 | 5,771 | 0 |
+| Retry once | 4 | 312 | 5,195 | 2,304 |
+| Retry once with a 4 ms minimum | 4 | 599 | 5,195 | 2,304 |
+
+No complete pose was skipped. At 90 Hz, callback count increased from
+5,051 to 5,197 under the same early timer stress. The simulated on-time
+and 8 ms late timer cases were identical across policies at every rate.
+This change addresses early wakes only. Neither display timing nor
+power consumption on a device can be inferred from these counts.
+
+A separate 30-second offline Chromium measurement of that view recorded
+360 timers, one animation callback and zero retries. All 361 visual runs
+had a submission. One was delayed by one sample. The 31 native witnesses
+matched, and the Python scan agreed on all 3,958 held slots. This run
+did not exercise the retry, so it provides no estimate of real-world
+speedup.
+
 ### Count skipped poses in a timed report
 
 Run either verifier on a trusted timed report from a CPU edition.

@@ -115,6 +115,8 @@ def verify(edition, report, *, scan_holds=False, scan_poses=False):
         if version == 3:
             wakes = report.get("wakes")
             require(type(wakes) is dict and all(uint(wakes.get(k), 53) for k in ("frames", "timers"))
+                    and uint(wakes.get("retries", 0), 53)
+                    and wakes.get("retries", 0) <= wakes["timers"] // 2
                     and len(rows) <= wakes["frames"] + wakes["timers"] < 2**53, "bad wakes")
         earliest = due = 0
         bucket = -1

@@ -302,6 +302,9 @@ try{
       assert.equal(packed.version,4)
       const timed=unpackReport(packed)
       assert.equal(timed.seconds,seconds)
+      assert.ok(Number.isInteger(timed.wakes.retries))
+      const excessive={...timed,wakes:{...timed.wakes,retries:timed.wakes.timers+1}}
+      await assert.rejects(verifyProbe(path('lfb.pp'),excessive),/Invalid wake/)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,wakes:{frames:0,timers:0}}),/Invalid wake/)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,seconds:3600}),/Unsupported measurement/)
       const measured=await verifyProbe(path('lfb.pp'),packed,undefined,{scan:seconds===30})

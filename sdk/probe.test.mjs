@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {packReport,unpackReport,witnessGrid,timedProbe,timedSummary,checkpoints,wakeDelay} from './probe.mjs'
 
 const max=(1n<<64n)-1n
-async function simulate({sample=0n,hz=10,change=null,cost=0,seconds}={}){
+async function simulate({sample=0n,hz=10,change=null,cost=0,early=0,seconds}={}){
   const scene={info:{hz,format:'PN01'},save:()=>[1]}
   const q={sample,outputWidth:1,outputHeight:1}
   const waits=[]
@@ -19,7 +19,7 @@ async function simulate({sample=0n,hz=10,change=null,cost=0,seconds}={}){
   }})}
   const report=await timedProbe(scene,renderer,q,canvas,ms=>{
     waits.push(ms)
-    now+=ms||10
+    now+=ms>25?ms-early:ms||10
   },()=>now,seconds)
   return {report,waits,reads,...timedSummary(report)}
 }
@@ -62,10 +62,10 @@ test('long measurements bound witness replays and separate timers from frame cal
     const busy=await simulate({seconds,hz:100,change:1n})
     assert.equal(busy.reads,31)
     assert.equal(busy.draws,seconds*100)
-    assert.deepEqual(busy.wakes,{frames:busy.draws,timers:0})
+    assert.deepEqual(busy.wakes,{frames:busy.draws,timers:0,retries:0})
     const idle=await simulate({seconds})
     assert.equal(idle.report.elapsedMs,seconds*1000)
-    assert.deepEqual(idle.wakes,{frames:0,timers:1})
+    assert.deepEqual(idle.wakes,{frames:0,timers:1,retries:0})
     assert.equal(idle.reads,1)
   }
   await assert.rejects(simulate({seconds:301}),/Unsupported measurement/)
@@ -134,4 +134,16 @@ test('pose replay separates missed runs, delayed submissions and independent eve
   report.rows[0].next=1
   report.rows[1].next=null
   assert.throws(()=>scanPoses(renderer,q,report),/Missed change at 7/)
+})
+test('a slightly early timer gets one bounded retry without changing fast playback',async()=>{
+  const {report,waits}=await simulate({sample:max-43n,hz:144,change:12n,early:0.8})
+  assert.deepEqual(report.rows.map(r=>r.offset),[0,12,24,36])
+  assert.deepEqual(waits.slice(0,4),[0,84,1,83])
+  assert.ok(report.wakes.retries>0)
+  assert.equal(report.wakes.retries,waits.filter(ms=>ms===1).length)
+  assert.equal(wakeDelay(0.1,true),1)
+  assert.equal(wakeDelay(0.1,false),0)
+  assert.equal(wakeDelay(0,true),0)
+  assert.equal(wakeDelay(-1,true),0)
+  assert.equal(wakeDelay(9,true),0)
 })

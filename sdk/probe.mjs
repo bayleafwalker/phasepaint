@@ -75,7 +75,12 @@ export function summary({rows}){
 
 // Use the same wake policy as ordinary offline playback. A long hold can
 // outlast the entire measurement, so the caller caps the final timer.
-export function wakeDelay(ms){return ms>25?Math.min(Math.ceil(ms),2147483646):0}
+export function wakeDelay(ms,early=false){
+  if(ms>25)return Math.min(Math.ceil(ms),2147483646)
+  // A fractional early wake after a long hold would otherwise cost
+  // a whole display interval. Only long timers qualify for a retry.
+  return early&&ms>0&&ms<=1?1:0
+}
 
 export function timedSummary({rows,hz,samples,wakes}){
   let late=0,overdue=0,scheduled=0
@@ -108,10 +113,11 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
   const rows=[]
   await wait(0)
   const start=clock()
-  let atMs=0,due=0,frames=0,timers=0
+  let atMs=0,due=0,frames=0,timers=0,retries=0,longTimer=false
   while(atMs<duration){
     const offset=Math.floor(atMs*hz/1000)
     if(offset>=samples)break
+    const early=longTimer&&offset<due
     if(offset>=due){
       const request={...q,sample:q.sample+BigInt(offset)}
       renderer.draw(request)
@@ -122,7 +128,9 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
       rows.push({offset,atMs,submitMs,next:due===samples?null:due})
     }
     const remaining=due*1000/hz-(clock()-start)
-    const delay=wakeDelay(remaining)
+    const delay=wakeDelay(remaining,early)
+    if(delay===1)retries++
+    longTimer=delay>25
     if(delay)timers++
     else frames++
     await wait(delay)
@@ -137,7 +145,7 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
     Object.assign(row,capture(format,canvas,q))
     row.events=renderer.events(request)
   }
-  return {version:3,seconds,wakes:{frames,timers},format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
+  return {version:3,seconds,wakes:{frames,timers,retries},format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
 }
 
 // A timed run can submit 300,000 draws. Keep both measured doubles and

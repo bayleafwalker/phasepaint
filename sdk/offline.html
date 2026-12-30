@@ -249,16 +249,18 @@ function show(next,drawn=false){
   $('step').disabled=sample===max
   $('play').disabled=still||sample===max
 }
-function tick(){
+function tick(longTimer=false){
   if(!running)return
   try{
     const hz=scene.info.hz
     const t=currentSample()
     if(t>=max){show({...q,sample:max});pause();return}
+    const early=longTimer===true&&deadline!==null&&t<deadline
     if(deadline!==null&&t>=deadline)show({...q,sample:t})
     // Even when every pose is held, retain the logical playback position.
     const ms=Number((deadline??max)-origin)*1000/hz-(performance.now()-start)
-    if(wakeDelay(ms))timer=setTimeout(tick,wakeDelay(ms))
+    const delay=wakeDelay(ms,early)
+    if(delay)timer=setTimeout(tick,delay,delay>25)
     else raf=requestAnimationFrame(tick)
   }catch(e){report(e)}
 }
@@ -351,7 +353,7 @@ async function measure(timed){
     if(timed){
       const {samples,draws,late,overdue,held,p95Ms}=timedSummary(runReport)
       $('result').textContent=[samples+' samples',draws+' drawn',late+' late',held+' held',
-        overdue+' past deadline',runReport.wakes.timers+' timers',runReport.wakes.frames+' frame callbacks','p95 submission '+p95Ms.toFixed(2)+' ms'].join(' · ')
+        overdue+' past deadline',runReport.wakes.timers+' timers ('+runReport.wakes.retries+' retries)',runReport.wakes.frames+' frame callbacks','p95 submission '+p95Ms.toFixed(2)+' ms'].join(' · ')
       $('download').hidden=false
       return
     }

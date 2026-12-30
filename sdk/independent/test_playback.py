@@ -66,7 +66,7 @@ class Playback(unittest.TestCase):
 
     def test_invalid(self):
         for key, value in [("format","LFD1"), ("version",True), ("hz",True), ("seconds",60),
-                           ("wakes",{}), ("samples",29), ("elapsedMs",0), ("request",[256])]:
+                           ("wakes",{}), ("wakes",dict(frames=30,timers=1,retries=1)), ("samples",29), ("elapsedMs",0), ("request",[256])]:
             with self.subTest(key=key), self.assertRaises(ValueError):
                 playback.verify(self.edition, dict(self.timed(), **{key:value}))
         for key, value in [("offset",2), ("next",30), ("atMs",float("nan")), ("submitMs",-1),
