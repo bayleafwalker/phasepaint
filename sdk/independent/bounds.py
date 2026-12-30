@@ -115,6 +115,12 @@ def fit(edition, record, **limits):
     return edition.save(q.sample, crop=q.crop, size=size, holds=dict(q.holds))
 
 
+def binding(edition):
+    p = edition.program
+    require(isinstance(p, lfb1.Program), "expected a layered edition")
+    return edition.title, edition.clocks, p.width, p.height, p.rate
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("edition")
@@ -122,17 +128,32 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--frame", action="store_true")
     mode.add_argument("--fit", action="store_true")
-    for option in ("output-bytes", "writes", "edges"):
-        parser.add_argument("--"+option, type=int)
+    parser.add_argument("--from-base")
+    options = {"output-bytes":"outputBytes", "writes":"writes", "edges":"edges",
+               "spans":"maxSpans", "source-writes":"maxSourceWrites",
+               "wake-edges":"maxWakeEdges", "wake-spans":"maxWakeSpans"}
+    for option, name in options.items():
+        parser.add_argument("--"+option, dest=name, type=int)
     args = parser.parse_args()
     try:
-        edition = request.decode(request.read(args.edition, request.WIRE))
+        edition = request.decode(request.read(args.from_base if args.from_base is not None
+                                              else args.edition, request.WIRE))
     except ValueError as exc:
         parser.exit(3, str(exc)+"\n")
     try:
         record = request.read(args.request, request.MAX_REQUEST)
-        limits = {k:v for k,v in dict(outputBytes=args.output_bytes, writes=args.writes, edges=args.edges).items()
-                  if v is not None}
+        if args.from_base is not None:
+            require(args.fit, "transfer requires --fit")
+            signature = binding(edition)
+            q = edition.restore(record)
+            del edition
+            try:
+                edition = request.decode(request.read(args.edition, request.WIRE))
+            except ValueError as exc:
+                parser.exit(3, str(exc)+"\n")
+            require(binding(edition) == signature, "incompatible detail")
+            record = edition.save(q.sample, crop=q.crop, size=q.size, holds=dict(q.holds))
+        limits = {k:vars(args)[k] for k in options.values() if vars(args)[k] is not None}
         if args.fit:
             sys.stdout.buffer.write(fit(edition, record, **limits))
         else:

@@ -47,6 +47,20 @@ if json.load(open("snapshot"))["work"] != json.load(open(sys.argv[1])):
             "$@" pn.pp --fit --from "$record" "--$key" "$(<"$base.$key")" > fitted
             cmp "$base.fit-$key" fitted
         done
+    else
+        mapfile -t caps < <(python3 -c 'import json,sys
+w=json.load(open(sys.argv[1]))
+for k in ("maxSpans","maxSourceWrites","maxWakeEdges","maxWakeSpans"): print(w[k])' "$base.bound")
+        keys=(spans source-writes wake-edges wake-spans)
+        limits=()
+        for i in "${!keys[@]}"; do
+            limits+=("--${keys[i]}" "${caps[i]}")
+            if (( caps[i] > 0 )); then
+                reject "$@" "$id.pp" --fit --from "$record" "--${keys[i]}" "$((caps[i]-1))" --output-bytes 4
+            fi
+        done
+        "$@" "$id.pp" --fit --from "$record" "${limits[@]}" > fitted
+        cmp "$record" fitted
     fi
     args=(--sample "${base##*-}")
     case "$id" in
@@ -87,6 +101,13 @@ python3 -c 'import json
 if json.load(open("snapshot"))["work"]["writes"] != 3440*1440: raise SystemExit("held work")'
 echo "Playback bounds matched SDK estimates and caught an offscreen crossing"
 
+reject "$@" pn.pp --fit --spans 100
+reject "$@" lfb.pp --fit --source-writes -1
+reject "$@" lfb.pp --fit --wake-spans 18446744073709551616
+reject "$@" lfb.pp --fit --from-base lfd.pp lfb-288.pr
+reject "$@" qfp1.pp --fit --from-base qfp2.pp qfp2-288.pr
+"$@" lfb.pp --fit --from-base lfd.pp lfd-288.pr > fitted
+cmp lfb-288.pr fitted
 reject "$@" pn.pp --fit --output-bytes 3
 reject "$@" pn.pp --fit --writes 0
 reject "$@" lfb.pp --fit --edges 1

@@ -94,8 +94,11 @@ bin/phasepaint-render harbour.pp --request display.pr > display.rgba
 first output grid that fits the playback limits. Only output width and
 height can shrink. The byte ceiling covers packed RGBA8 output. It
 excludes decoder storage, row padding and display buffers. PN01 also
-accepts `--writes` and `--edges` for tighter limits. All three are
-optional, inclusive, unsigned decimal counts. Check for exit 2 and
+accepts `--writes` and `--edges` for tighter limits. Indexed and layered
+editions accept `--spans`, `--source-writes`, `--wake-edges` and
+`--wake-spans`, matching the four scene counts from `--inspect-playback`.
+These costs apply across the source. Shrinking the output cannot lower
+them. All ceilings are optional, inclusive, unsigned decimal counts. Check for exit 2 and
 discard the output if no grid fits or the request is invalid.
 
 Blood tries the requested dimensions, then 15/16, 14/16 and so on down
@@ -110,6 +113,27 @@ the optional PN01 work ceilings. Use `pp_open_bounded` for indexed or
 layered scene work ceilings. The fitted request borrows the original
 phase array. Failure leaves the output untouched, even when fitting in
 place. The function allocates no destination and draws no pixels.
+
+### Transfer a view to a detailed edition
+
+With both files from the progressive compiler available locally, use
+`--from-base` as the first option after `--fit`. For example, to upgrade
+a North Mole view on a device with room for 6,300 output pixels, run
+
+```sh
+bin/phasepaint-render detail.pp --fit --from-base base.pp saved.pr \
+  --spans 259 --wake-spans 704 --output-bytes 25200 > candidate.pr &&
+  bin/phasepaint-render detail.pp --inspect-playback --from candidate.pr
+```
+
+Keep the original file and view if the command fails. The reader opens
+one edition at a time, checks the old PR01 against the base, and requires
+LFB1 or LFD1 on both sides with matching title, dimensions, sample rate
+and ordered clock names. It preserves the camera, sample and holds unless
+edited. Output may shrink to fit. This explicit operation binds a new
+PR01 to the target. Ordinary `--from` and `--request` still reject an
+edition mismatch. Choose the pair yourself. Metadata compatibility alone
+cannot establish artistic continuity or provenance.
 
 ## Build a client
 

@@ -87,7 +87,21 @@ python3 -B sdk/independent/bounds.py harbour.pp window.pr --fit --output-bytes 4
 
 The first two commands return JSON for the requested frame and for
 continuous playback respectively. The third writes a complete PR01.
-Fitting also accepts `--writes` and `--edges` on PN01. In Python call
+Fitting also accepts `--writes` and `--edges` on PN01. Indexed and layered
+files take `--spans`, `--source-writes`, `--wake-edges` and `--wake-spans`.
+To transfer a layered view across compatible editions, use
+
+```sh
+python3 -B sdk/independent/bounds.py detail.pp saved.pr --fit --from-base base.pp --spans 259 > candidate.pr
+```
+
+The [native transfer](../native/USING.md#transfer-a-view-to-a-detailed-edition)
+and Python reader both verify the old request and require matching title,
+dimensions, rate and ordered clock names. The target determines work costs.
+Run `node sdk/check-progressive.mjs` to compare the resulting PR01 bytes
+and exercise rejection of mismatched pairs and excessive work.
+
+In Python call
 `bounds.work(edition, record, playback=False)`, `bounds.work(edition, record)`
 or `bounds.fit(edition, record, outputBytes=4096)`. Check failures use
 the same process exit statuses as the saved-view reader.

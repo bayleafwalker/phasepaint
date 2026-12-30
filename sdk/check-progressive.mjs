@@ -27,6 +27,16 @@ try{
   writeFileSync(site('start.pr'),base.save(view))
   base.close()
   const full=await openEdition(readFileSync(site('detail.pp')),{life})
+  // The headless reader can switch files without opening a display.
+  const migrate=limit=>execFileSync('sdk/native/out/mole',[site('detail.pp'),'--fit',
+    '--from-base',site('base.pp'),site('start.pr'),'--spans',String(limit)],{stdio:'pipe'})
+  assert.throws(()=>migrate(258),e=>e.status===2&&!e.stdout.length)
+  assert.ok(migrate(259).equals(full.save(view)))
+  const independent=(file,limit)=>execFileSync('python3',['-B','sdk/independent/bounds.py',
+    file,site('start.pr'),'--fit','--from-base',site('base.pp'),'--spans',String(limit),
+    '--source-writes','14615','--wake-edges','130','--wake-spans','704'],{stdio:'pipe'})
+  assert.throws(()=>independent(site('detail.pp'),258),e=>e.status===2&&!e.stdout.length)
+  assert.ok(independent(site('detail.pp'),259).equals(full.save(view)))
   const html=readFileSync(site('index.html'),'utf8').replace(' portable ', ' portable view-src="./start.pr" ')
   const workerSite=join(root,'worker')
   const parallel=await publishLayers(src('base.pp'),src('north-mole.pp'),workerSite,{worker:true})
@@ -49,6 +59,15 @@ try{
   const oldEdition=await openEdition(stale,{life})
   const staleRecord=oldEdition.save(view)
   oldEdition.close()
+  const alternate=site('alternate.pp')
+  for(const [title,names,hz] of [['Old title',clocks,144],['North Mole',[...clocks].reverse(),144],['North Mole',clocks,72]]){
+    const changed=Uint8Array.from(bytes)
+    new DataView(changed.buffer).setUint32(12,hz,true)
+    writeFileSync(alternate,await packMedia(changed,{title,clocks:names}))
+    assert.throws(()=>independent(alternate,259),e=>e.status===2&&!e.stdout.length)
+    assert.throws(()=>execFileSync('sdk/native/out/mole',[alternate,'--fit','--from-base',
+      site('base.pp'),site('start.pr')],{stdio:'pipe'}),e=>e.status===2&&!e.stdout.length)
+  }
   const target=(await openMedia(readFileSync(site('detail.pp')))).bytes
   await assert.rejects(applyRevision(bytes,patch,pin,target.length-1),/Invalid patch fields/)
   await assert.rejects(applyRevision(bytes,patch,pin,Infinity),/Invalid output limit/)

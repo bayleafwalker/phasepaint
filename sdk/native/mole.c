@@ -9,6 +9,26 @@
 #include <errno.h>
 #include <inttypes.h>
 
+static int read_file(const char *path, int replay, uint8_t **data, size_t *length) {
+    FILE *f = fopen(path,"rb");
+    if (!f) return replay ? 1 : 2;
+    if (fseek(f,0,SEEK_END)) { fclose(f); return replay ? 1 : 2; }
+    long n = ftell(f);
+    if (n < 0) { fclose(f); return 1; }
+    if (n<32 || n>36*1024*1024) { fclose(f); return replay ? 3 : 2; }
+    rewind(f);
+    uint8_t *bytes = malloc(n);
+    if (!bytes || fread(bytes,1,n,f)!=(size_t)n) {
+        free(bytes);
+        fclose(f);
+        return 1;
+    }
+    fclose(f);
+    *data = bytes;
+    *length = n;
+    return 0;
+}
+
 #ifndef PP_DECODED_ONLY
 
 static int decimal(const char *arg, uint64_t cap, uint64_t *value) {
@@ -50,15 +70,26 @@ static void title(const char *text) {
 }
 
 static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info *info,
-                    const pp_edition *edition, pp_request q) {
+                    const pp_edition *edition, const pp_edition *base, pp_request q) {
     const pp_media_info *m = &edition->media;
     pp_phase holds[64] = {0};
     int fit = !strcmp(argv[2], "--fit");
     uint64_t capacity = UINT64_MAX;
     pp_panorama_work cost = {UINT64_MAX, UINT64_MAX};
     int spatial_limit = 0;
+    pp_work limits = {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
+    int scene_limit = 0;
     int i = 3;
-    if (i < argc && !strcmp(argv[i], "--from")) {
+    if (base) {
+        if ((strcmp(m->format,"LFB1") && strcmp(m->format,"LFD1")) ||
+            base->width != edition->width || base->height != edition->height ||
+            strcmp(base->media.title,m->title) || base->media.clocks != m->clocks) return 2;
+        for (unsigned j=0; j<m->clocks; j++)
+            if (strcmp(base->media.names[j],m->names[j])) return 2;
+        int rc = read_view(argv[5], base, holds, &q);
+        if (rc) return rc;
+        i = 6;
+    } else if (i < argc && !strcmp(argv[i], "--from")) {
         if (++i == argc) return 2;
         int rc = read_view(argv[i++], edition, holds, &q);
         if (rc) return rc;
@@ -80,6 +111,13 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
             uint64_t *field = !strcmp(opt, "--writes") ? &cost.writes : &cost.edges;
             if (i == argc || !decimal(argv[i++], UINT64_MAX, field)) return 2;
             spatial_limit = 1;
+        } else if (fit && (!strcmp(opt,"--spans") || !strcmp(opt,"--source-writes") ||
+                           !strcmp(opt,"--wake-edges") || !strcmp(opt,"--wake-spans"))) {
+            uint64_t *field = !strcmp(opt,"--spans") ? &limits.max_spans :
+                              !strcmp(opt,"--source-writes") ? &limits.max_source_writes :
+                              !strcmp(opt,"--wake-edges") ? &limits.max_wake_edges : &limits.max_wake_spans;
+            if (i == argc || !decimal(argv[i++], UINT64_MAX, field)) return 2;
+            scene_limit = 1;
         } else if (!strcmp(opt, "--sample")) {
             if (i == argc || !decimal(argv[i++], UINT64_MAX, &q.sample)) return 2;
         } else if (!strcmp(opt, "--view")) {
@@ -101,6 +139,13 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
                 !decimal(argv[i++], UINT32_MAX, &d) || n >= d)) return 2;
             holds[slot] = (pp_phase){n,d};
         } else return 2;
+    }
+    if (scene_limit) {
+        pp_work actual;
+        if (pp_scene_panorama(scene) || pp_describe_work(scene,&actual) ||
+            actual.max_spans > limits.max_spans || actual.max_source_writes > limits.max_source_writes ||
+            actual.max_wake_edges > limits.max_wake_edges || actual.max_wake_spans > limits.max_wake_spans)
+            return 2;
     }
     if (fit && pp_fit_playback(scene, &q, capacity, spatial_limit ? &cost : NULL, &q)) return 2;
     uint8_t record[PP_REQUEST_BYTES];
@@ -184,15 +229,34 @@ int main(int argc, char **argv) {
         sample = strtoull(argv[2], &end, 10);
         if (errno || *end || *argv[2]<'0' || *argv[2]>'9') return 2;
     }
-    FILE *f = fopen(argv[1],"rb");
-    if (!f || fseek(f,0,SEEK_END)) return replay ? 1 : 2;
-    long n = ftell(f);
-    if (n < 0) return 1;
-    if (n<32 || n>36*1024*1024) return replay ? 3 : 2;
-    rewind(f);
-    uint8_t *bytes = malloc(n);
-    if (!bytes || fread(bytes,1,n,f)!=(size_t)n) return 1;
-    fclose(f);
+#ifndef PP_DECODED_ONLY
+    // Release the base before opening detail. Only its validated identity,
+    // timing and bindings are needed to restore the previous request.
+    pp_edition previous, *base = NULL;
+    uint32_t base_hz = 0;
+    if (argc >= 4 && !strcmp(argv[2],"--fit") && !strcmp(argv[3],"--from-base")) {
+        if (argc < 6) return 2;
+        uint8_t *wire;
+        size_t length;
+        int rc = read_file(argv[4],1,&wire,&length);
+        if (rc) return rc;
+        pp_scene *old;
+        pp_result result = pp_open_edition(wire,length,length,NULL,NULL,&previous,&old);
+        free(wire);
+        if (result != PP_OK) return result == PP_NOMEM || result == PP_INTERNAL ? 1 : 3;
+        pp_scene_info description;
+        result = pp_describe(old,&description);
+        pp_close(old);
+        if (result != PP_OK) return 1;
+        if (strcmp(previous.media.format,"LFB1") && strcmp(previous.media.format,"LFD1")) return 2;
+        base_hz = description.hz;
+        base = &previous;
+    }
+#endif
+    uint8_t *bytes;
+    size_t n;
+    int status = read_file(argv[1], replay, &bytes, &n);
+    if (status) return status;
     pp_scene *s;
     pp_renderer *r;
     pp_scene_info info;
@@ -218,7 +282,7 @@ int main(int argc, char **argv) {
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
 #ifndef PP_DECODED_ONLY
     if (edit) {
-        int status = controls(argc,argv,s,&info,&edition,req);
+        int status = base && base_hz != info.hz ? 2 : controls(argc,argv,s,&info,&edition,base,req);
         pp_close(s);
         return status;
     }
