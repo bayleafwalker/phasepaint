@@ -17,7 +17,9 @@ const mixed=process.argv.includes('--mixed')
 if(mixed)assert.ok(zoom&&frames>=128,'Use --mixed with --zoom and at least 128 frames')
 const display=process.argv.includes('--display')
 if(display)assert.ok(zoom&&!mixed&&process.env.WAYLAND_DISPLAY==='phase-display'&&process.env.HEADED==='1','Use virtual-display.sh --layers')
-const samples=mixed?['mixed']:['spot','scattered']
+const held=process.argv.includes('--held')
+if(held)assert.ok(zoom&&!mixed&&!display,'Use --held with --zoom alone')
+const samples=held?['scattered']:mixed?['mixed']:['spot','scattered']
 let browser
 try{
   buildLayers(root)
@@ -27,7 +29,7 @@ try{
   if(mixed)writeFileSync(join(root,'mixed.lfb'),strips({spots:i=>i<16?300:1}))
   if(zoom)for(const name of samples){
     const scene=await openEdition(readFileSync(join(root,name+'.lfb')),{life:readFileSync(join(root,'life.wasm'))})
-    writeFileSync(join(root,name+'.pr'),scene.save({outputWidth:3440,outputHeight:1440}))
+    writeFileSync(join(root,name+'.pr'),scene.save({outputWidth:3440,outputHeight:1440,...(held?{phases:{[scene.info.clocks[1]]:[1,3]}}:{})}))
     scene.close()
   }
   browser=await chromium.launch({executablePath:process.env.CHROME,headless:!display,
@@ -74,7 +76,7 @@ async function benchmark(page){
   })
   for(const name of samples){
     for(const mode of mixed?['auto']:['full','auto','auto','full']){
-      const row=await page.evaluate(async({name,mode,frames,zoom})=>{
+      const row=await page.evaluate(async({name,mode,frames,zoom,held})=>{
         const el=document.createElement('phase-paint')
         const src=name+'.lfb'
         const {load}=await import('./host.mjs')
@@ -82,14 +84,17 @@ async function benchmark(page){
         for(const [key,value] of Object.entries({src,updates:mode,stats:'',autoplay:''}))el.setAttribute(key,value)
         if(zoom)el.setAttribute('view-src',name+'.pr')
         const times=[]
-        let n=0,start,first,patches=0,streak=0,longest=0
+        let quiet=0,missedQuiet=0,previous,n=0,start,first,patches=0,streak=0,longest=0
         const result=await new Promise((resolve,reject)=>{
           const timeout=setTimeout(()=>reject(Error('Stalled playback')),frames*100+10000)
           el.addEventListener('error',e=>reject(e.detail))
           window.trace=[]
-          el.addEventListener('framesubmit',e=>{
+          el.addEventListener('framesubmit',e=>{try{record(e)}catch(error){reject(error)}})
+          function record(e){
             const trace=window.trace
             trace.at(-1).push(Number(e.detail.sample))
+            const pose=Number(e.detail.sample%64n),prior=previous
+            previous=pose
             if(++n===12){
               trace.splice(0,trace.length-1)
               window.calls=window.area=0
@@ -102,6 +107,11 @@ async function benchmark(page){
             longest=Math.max(longest,streak)
             times.push(e.detail.submitMs)
             if(name==='mixed'){
+              // Both endpoints are highlights even after skipped samples.
+              if(prior>=16&&pose>=16){
+                quiet++
+                if(e.detail.updateMode!=='patch')missedQuiet++
+              }
               const c=el.querySelector('canvas')
               const got=c.getContext('2d').getImageData(0,0,c.width,c.height).data
               const want=reference.draw({sample:e.detail.sample,outputWidth:c.width,outputHeight:c.height})
@@ -116,7 +126,8 @@ async function benchmark(page){
             const elapsed=performance.now()-start
             const canvas=el.querySelector('canvas'),{width,height}=canvas
             const rgba=canvas.getContext('2d').getImageData(0,0,width,height).data
-            const expected=reference.draw({sample:e.detail.sample,outputWidth:width,outputHeight:height})
+            const expected=reference.draw({sample:e.detail.sample,outputWidth:width,outputHeight:height,
+              ...(held?{phases:{[scene.info.clocks[1]]:[1,3]}}:{})})
             if(!rgba.every((v,i)=>v===expected[i]))return reject(Error('Stale canvas'))
             times.sort((a,b)=>a-b)
             window.trace=null
@@ -129,18 +140,18 @@ async function benchmark(page){
               skips+=sample-prev-1
               prev=sample
             }
-            resolve({name,mode,frames,width,height,patches,longest,early,gaps,skips,
+            resolve({name,mode,frames,...(name==='mixed'?{quiet,missedQuiet}:{}),width,height,patches,longest,early,gaps,skips,
               lagMs:[.5,.95].map(f=>+lag[Math.floor(f*lag.length)].toFixed(2)),calls:window.calls,pixels:window.area,full:width*height*frames,
               advanced:Number(e.detail.sample-first),fps:+(1000*frames/elapsed).toFixed(2),
               medianMs:times[frames>>1],p95Ms:times[Math.floor(.95*frames)]})
-          })
+          }
           document.body.replaceChildren(el)
         })
         el.remove()
         reference.close()
         scene.close()
         return result
-      },{name,mode,frames,zoom})
+      },{name,mode,frames,zoom,held})
       console.log(JSON.stringify(row))
       assert.equal(row.advanced,frames+row.skips)
       if(zoom)assert.deepEqual([row.width,row.height],[3440,1440])
@@ -148,8 +159,13 @@ async function benchmark(page){
       else if(name==='spot'){
         assert.equal(row.patches,frames)
         assert.ok(row.pixels<row.full/10)
-      }else if(mixed)assert.ok(row.patches<frames&&row.longest>3&&row.pixels<row.full)
-      else if(zoom)assert.ok(row.patches>0&&row.patches<frames/3)
+      }else if(mixed){
+        assert.ok(row.patches<frames&&row.longest>3&&row.pixels<row.full&&row.quiet>0)
+        assert.equal(row.missedQuiet,0,'Direct draw continued after damage narrowed')
+      }else if(zoom){
+        const period=held?27:123
+        assert.ok(row.patches>=3*Math.floor(frames/period)&&row.patches<=3*Math.ceil(frames/period))
+      }
     }
   }
 }

@@ -102,9 +102,23 @@ export class PhasePaint extends HTMLElement {
       // A saved camera can make distributed motion as expensive to
       // present as a full draw. Periodically seed fresh patch history
       // so a quiet interval returns to incremental presentation.
-      let fullUploads=0,direct=0,updateMode
+      // Pose boxes are a cost hint only. They never suppress a draw.
+      // damage() describes default clocks, so retain the short retry
+      // interval for saved holds and for fragmented local changes.
+      const defaultClocks=saved&&!Object.keys(saved.phases??{}).length
+      let fullUploads=0,direct=0,wide=false,updateMode
+      function widespread(view,q){
+        if(!defaultClocks||!presented)return false
+        const box=view.damage(presented.sample,q.sample)
+        if(!box)return false
+        const v=q.viewport
+        const w=Math.min(v.x+v.width,box.x+box.width)-Math.max(v.x,box.x)
+        const h=Math.min(v.y+v.height,box.y+box.height)-Math.max(v.y,box.y)
+        return w>0&&h>0&&w*h*2>=v.width*v.height
+      }
       const submit=(view,q)=>{
         if(view!==renderer){direct=0;fullUploads=0}
+        if(direct&&wide&&!widespread(view,q))direct=0
         if(!patches||profile!=='layers'||direct){
           if(direct)direct--
           updateMode='draw'
@@ -114,7 +128,11 @@ export class PhasePaint extends HTMLElement {
         const result=view.patch(q)
         if(saved){
           fullUploads=result.fullUpload?fullUploads+1:0
-          if(fullUploads===3){direct=24;fullUploads=0}
+          if(fullUploads===3){
+            wide=widespread(view,q)
+            direct=wide?120:24
+            fullUploads=0
+          }
         }
         return result
       }

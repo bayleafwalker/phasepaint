@@ -863,11 +863,17 @@ changes. [Native callers](native/#expanding-source-damage) can pass the
 source patch directly.
 
 Three consecutive whole-canvas uploads in a saved layered view switch
-the element to direct drawing for 24 submissions. It then seeds fresh
-history and checks again. The policy counts uploads, including a reset.
-It makes no timing prediction. A scene that suddenly quiets can spend
-up to 24 more submissions on the direct path. Manual `view.patch()`
-always returns its requested damage mask.
+the element to direct drawing. The count includes a reset. For ordinary
+clocks the host intersects the Blood pose bounds of both samples with
+the saved camera. When that box covers at least half the view, direct
+drawing continues for up to 120 submissions. The first narrower transition
+immediately seeds fresh patch history with a complete upload. The bound
+only predicts cost. Every selected change is still drawn.
+
+Two distant marks can leave this box large even when little changes.
+The periodic retry covers that case. Saved phase holds and fragmented
+motion that starts below half the camera keep the shorter 24-submission
+retry. Manual `view.patch()` always returns its requested damage mask.
 
 ### Canvas measurements
 

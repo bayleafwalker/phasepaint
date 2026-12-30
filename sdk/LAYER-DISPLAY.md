@@ -75,3 +75,38 @@ the differences between active modes. These readings cannot establish
 energy savings. A credible energy comparison still needs longer stable
 baselines, whole-device measurements, hardware-decoded matching video
 and physical presentation checks. Mobile results remain open.
+
+## Retrying patches when motion narrows
+
+The first run above used a fixed interval of 24 direct submissions.
+The revised element checks the intersection of the pose bounds with
+the camera during widespread motion. See [adaptive magnification](README.md#adaptive-magnification)
+for the retry bound and exceptions.
+
+A second run on the same virtual output produced the following pairs.
+Each active window advanced without skipping any samples.
+
+| Fixture | Mode | Browser cores | Patches | Board W |
+| --- | --- | --- | --- | --- |
+| Highlight | Paused | 0.01 / 0.01 | 0 / 0 | 32.495 / 22.682 |
+| Highlight | Full | 0.32 / 0.31 | 0 / 0 | 27.296 / 28.988 |
+| Highlight | Auto | 0.11 / 0.11 | 210 / 210 | 22.035 / 21.178 |
+| Scattered | Paused | 0.00 / 0.00 | 0 / 0 | 19.427 / 22.992 |
+| Scattered | Full | 0.23 / 0.22 | 0 / 0 | 26.456 / 31.109 |
+| Scattered | Auto | 0.22 / 0.23 | 6 / 6 | 30.305 / 26.788 |
+
+The scattered CPU ranges now overlap. Two short windows cannot
+establish a sustained advantage. Board power still varies substantially.
+
+`node sdk/bench-layer-canvas.mjs --zoom --mixed` switches between 300
+marks and a single highlight. It checks every output pixel against a
+direct draw and counts transitions between two highlight poses that
+remained on the direct path. With the previous scheduler 38 of 97
+such transitions remained direct. The new scheduler returned to patch
+mode on all 131 of 131 observed transitions in a 180-frame run. The
+readbacks interfere with timing, so the two runs visit different samples.
+
+`PP_FRAMES=54 node sdk/bench-layer-canvas.mjs --zoom --held` holds
+one of the scattered clocks at one third of a turn. Both automatic
+windows must spend exactly six submissions in patch mode. The final
+canvas must match a fresh draw with the same hold.
