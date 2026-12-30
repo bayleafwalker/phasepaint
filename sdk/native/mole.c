@@ -53,6 +53,10 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
                     const pp_edition *edition, pp_request q) {
     const pp_media_info *m = &edition->media;
     pp_phase holds[64] = {0};
+    int fit = !strcmp(argv[2], "--fit");
+    uint64_t capacity = UINT64_MAX;
+    pp_panorama_work cost = {UINT64_MAX, UINT64_MAX};
+    int spatial_limit = 0;
     int i = 3;
     if (i < argc && !strcmp(argv[i], "--from")) {
         if (++i == argc) return 2;
@@ -70,7 +74,13 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     q.phase_count = m->clocks;
     while (i < argc) {
         const char *opt = argv[i++];
-        if (!strcmp(opt, "--sample")) {
+        if (fit && !strcmp(opt, "--output-bytes")) {
+            if (i == argc || !decimal(argv[i++], UINT64_MAX, &capacity)) return 2;
+        } else if (fit && (!strcmp(opt, "--writes") || !strcmp(opt, "--edges"))) {
+            uint64_t *field = !strcmp(opt, "--writes") ? &cost.writes : &cost.edges;
+            if (i == argc || !decimal(argv[i++], UINT64_MAX, field)) return 2;
+            spatial_limit = 1;
+        } else if (!strcmp(opt, "--sample")) {
             if (i == argc || !decimal(argv[i++], UINT64_MAX, &q.sample)) return 2;
         } else if (!strcmp(opt, "--view")) {
             uint64_t a[6];
@@ -92,10 +102,11 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
             holds[slot] = (pp_phase){n,d};
         } else return 2;
     }
+    if (fit && pp_fit_playback(scene, &q, capacity, spatial_limit ? &cost : NULL, &q)) return 2;
     uint8_t record[PP_REQUEST_BYTES];
     size_t length;
     if (pp_save_request(edition, &q, record, sizeof record, &length)) return 2;
-    if (!strcmp(argv[2], "--save"))
+    if (fit || !strcmp(argv[2], "--save"))
         return fwrite(record,1,length,stdout) != length || fflush(stdout) != 0;
 
     uint64_t wake, visual;
@@ -161,7 +172,7 @@ int main(int argc, char **argv) {
     play = argc == 6 && !strcmp(argv[2], "--play");
     if (play && (!decimal(argv[4], UINT64_MAX, &count) || !count ||
                  !decimal(argv[5], UINT64_MAX, &step) || !step)) return 2;
-    int edit = argc >= 3 && (!strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback") || !strcmp(argv[2], "--save"));
+    int edit = argc >= 3 && (!strcmp(argv[2], "--fit") || !strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback") || !strcmp(argv[2], "--save"));
     replay = edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;

@@ -39,6 +39,18 @@ for(const [id,input] of [
       (_,value)=>typeof value==='bigint'?String(value):value))
     write(name+'.bound',JSON.stringify(edition.preflightPlayback(q)))
     write(name+'.pr',saved)
+    for(const outputBytes of [30140,30139,8000,4]){
+      const fit=edition.fitPlayback(q,{outputBytes})
+      write(name+'.fit-'+outputBytes,edition.save(fit.request))
+    }
+    if(id==='pn'){
+      const {writes,edges}=edition.preflightPlayback(q)
+      for(const [key,cap] of [['writes',writes-1],['edges',edges-1]]){
+        const fit=edition.fitPlayback(q,{[key]:cap})
+        write(name+'.'+key,String(cap))
+        write(name+'.fit-'+key,edition.save(fit.request))
+      }
+    }
     write(name+'.rgba',view.draw(q))
     const events=view.events(q).map(n=>n+'\n').join('')
     write(name+'.events',events)

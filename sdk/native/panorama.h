@@ -25,6 +25,12 @@ pp_result pp_panorama_estimate(const pp_panorama *, const pp_request *, pp_panor
 /* Conservative for every sample with the same viewport, output and phase
    holds. PP_LIMIT can mean the bound is too loose to certify playback. */
 pp_result pp_panorama_playback(const pp_panorama *, const pp_request *, pp_panorama_work *);
+/* All CPU profiles. Find the first playback grid within max_output_bytes
+   (packed RGBA) and scene limits. PN01 may also supply tighter work limits.
+   Output borrows the same phase array. In-place use is allowed. No draw.
+   On failure the output request is unchanged. */
+pp_result pp_fit_playback(const pp_scene *, const pp_request *, uint64_t max_output_bytes,
+                          const pp_panorama_work *, pp_request *out);
 pp_result pp_panorama_next(const pp_panorama *, const pp_request *, uint64_t *delta);
 pp_result pp_panorama_render(const pp_panorama *, const pp_request *, const pp_panorama_work *,
                              const pp_target *);

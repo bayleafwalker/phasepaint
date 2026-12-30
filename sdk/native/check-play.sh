@@ -38,6 +38,16 @@ if json.load(open("snapshot"))["work"] != json.load(open(sys.argv[1])):
     raise SystemExit("playback estimate mismatch: "+sys.argv[1])' "$base.bound"
     "$@" "$id.pp" --save --from "$record" > restored
     cmp "$record" restored
+    for bytes in 30140 30139 8000 4; do
+        "$@" "$id.pp" --fit --from "$record" --output-bytes "$bytes" > fitted
+        cmp "$base.fit-$bytes" fitted
+    done
+    if [[ $id == pn ]]; then
+        for key in writes edges; do
+            "$@" pn.pp --fit --from "$record" "--$key" "$(<"$base.$key")" > fitted
+            cmp "$base.fit-$key" fitted
+        done
+    fi
     args=(--sample "${base##*-}")
     case "$id" in
       pn) args+=(--view 23920 18360 10240 5600 137 55 --hold gloaming 1 2 --hold tide 2 5);;
@@ -76,3 +86,20 @@ reject "$@" crossing.bin --inspect-playback "${camera[@]}"
 python3 -c 'import json
 if json.load(open("snapshot"))["work"]["writes"] != 3440*1440: raise SystemExit("held work")'
 echo "Playback bounds matched SDK estimates and caught an offscreen crossing"
+
+reject "$@" pn.pp --fit --output-bytes 3
+reject "$@" pn.pp --fit --writes 0
+reject "$@" lfb.pp --fit --edges 1
+reject "$@" pn.pp --fit --view 0 0 64 64 3441 1440
+reject "$@" pn.pp --fit --from lfb-288.pr
+reject "$@" lfb.pp --save --output-bytes 4
+"$@" crossing.bin --fit "${camera[@]}" > fitted
+"$@" crossing.bin --save --view 0 0 64 64 3225 1350 > expected
+cmp expected fitted
+"$@" crossing.bin --fit "${camera[@]}" --hold move 0 1 > fitted
+"$@" crossing.bin --save "${camera[@]}" --hold move 0 1 > expected
+cmp expected fitted
+"$@" crossing.bin --fit "${camera[@]}" --output-bytes 4 > fitted
+"$@" crossing.bin --save --view 0 0 64 64 1 1 > expected
+cmp expected fitted
+echo "Native playback fitting matched 44 SDK records, future crossings and the minimum grid"

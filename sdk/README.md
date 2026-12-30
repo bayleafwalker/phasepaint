@@ -298,6 +298,13 @@ list. Other sizes may fit too. The search stops at 1 × 1. A work or
 pixel limit failure carries `code` equal to `PP_WORK_LIMIT`. Invalid
 requests and unknown limit names are errors.
 
+The [native fitting API](native/USING.md#fit-a-saved-view-to-a-device)
+implements the same grid sequence in Blood. Given the same PR01, profile
+and ceilings, `phasepaint-render painting.pp --fit --from view.pr` writes
+the same PR01 bytes as `scene.save(scene.fitPlayback(scene.restore(bytes)).request)`.
+The native reader can set a packed output byte ceiling for all five CPU
+formats and tighter projected write and edge ceilings for panoramas.
+
 ## Reading and driving individual clocks
 
 After `viewready`, call `inspectView()` to discover a portable painting's

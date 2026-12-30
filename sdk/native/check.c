@@ -1,4 +1,5 @@
 #include "phasepaint.h"
+#include "panorama.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -163,6 +164,32 @@ static void check_incremental(pp_renderer *r,pp_renderer *reference) {
     }
 }
 
+static void check_fit(pp_scene *s) {
+    // All widths and all heights, paired by a permutation modulo 1440.
+    // These fractions are dyadic, so the double reference is exact.
+    for (unsigned w=1;w<=3440;w++) {
+        unsigned h=1+719*w%1440;
+        pp_request q={UINT64_MAX,{1,2,43,21},w,h,NULL,0};
+        unsigned previous=0;
+        for (double scale=1;;scale=scale>0.0625?scale-0.0625:scale/2) {
+            unsigned x=(unsigned)(w*scale+0.5), y=(unsigned)(h*scale+0.5);
+            if (!x) x=1;
+            if (!y) y=1;
+            unsigned bytes=4*x*y;
+            if (previous==bytes) continue;
+            pp_request out={0};
+            assert(pp_fit_playback(s,&q,bytes,NULL,&out)==PP_OK);
+            assert(out.output_width==x && out.output_height==y);
+            if (previous) {
+                assert(pp_fit_playback(s,&q,previous-1,NULL,&out)==PP_OK);
+                assert(out.output_width==x && out.output_height==y);
+            }
+            if (bytes==4) break;
+            previous=bytes;
+        }
+    }
+}
+
 int main(int argc, char **argv) {
     check_edits();
     check_high_clock();
@@ -176,6 +203,7 @@ int main(int argc, char **argv) {
     assert(pp_open(data,n,&(pp_limits){n-1,W*H},&s)==PP_LIMIT && !s);
     assert(pp_open(data,n,&(pp_limits){n,W*H-1},&s)==PP_LIMIT && !s);
     assert(pp_open(data,n,&(pp_limits){n,W*H},&s)==PP_OK);
+    check_fit(s);
     pp_work work;
     assert(pp_describe_work(s,&work)==PP_OK && work.max_spans==259 &&
            work.max_source_writes==14615 && work.max_wake_edges==130 && work.max_wake_spans==704);

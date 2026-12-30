@@ -383,6 +383,38 @@ static int valid(const pp_scene *s, const pp_request *q) {
     return 1;
 }
 
+pp_result pp_fit_playback(const pp_scene *s, const pp_request *q, uint64_t max_output_bytes,
+                          const pp_panorama_work *limit, pp_request *out) {
+    pp_scene_info info;
+    if (!q || !out || pp_describe(s,&info) || !pp_view_fits(q,info.width,info.height) ||
+        q->phase_count>info.clocks || (q->phase_count && !q->phases)) return PP_INVALID;
+    for (uint32_t i=0; i<q->phase_count; ++i)
+        if (q->phases[i].numerator && q->phases[i].numerator>=q->phases[i].denominator)
+            return PP_INVALID;
+    if (limit && !s->world) return PP_UNSUPPORTED;
+    pp_request candidate=*q;
+    uint32_t previous=0;
+    for (uint32_t i=0; i<24; ++i) {
+        uint32_t grid=life_fit_grid(q->output_width,q->output_height,i);
+        if (!grid) return PP_INTERNAL;
+        if (grid==previous) continue;
+        previous=grid;
+        candidate.output_width=grid>>16;
+        candidate.output_height=grid&65535;
+        if (4*candidate.output_width*candidate.output_height>max_output_bytes) continue;
+        if (s->world) {
+            pp_panorama_work work;
+            pp_result rc=pp_panorama_playback(s->world,&candidate,&work);
+            if (rc==PP_LIMIT) continue;
+            if (rc!=PP_OK) return rc;
+            if (limit && (work.writes>limit->writes || work.edges>limit->edges)) continue;
+        }
+        *out=candidate;
+        return PP_OK;
+    }
+    return PP_LIMIT;
+}
+
 static int held_at(const pp_request *q,uint32_t i) {
     return i<q->phase_count && q->phases[i].denominator;
 }

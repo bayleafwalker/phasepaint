@@ -190,6 +190,8 @@ try{
   assert.ok(await page.isEnabled('#play')&&await page.isEnabled('#probe'))
   assert.match(await page.textContent('#work'),/Playback bound/)
   const fitted=await save()
+  const nativeFit=execFileSync('sdk/native/out/mole',[crossing,'--fit','--from',path('still.pr')])
+  assert.deepEqual(nativeFit,fitted)
   writeFileSync(path('fitted.pr'),fitted)
   const approved=JSON.parse(execFileSync('sdk/native/out/mole',[crossing,'--inspect-playback','--from',path('fitted.pr')]))
   assert.equal(approved.work.outputBytes,150*150*4)

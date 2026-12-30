@@ -1,4 +1,5 @@
 #include "request.h"
+#include "panorama.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,6 +30,16 @@ int main(int argc, char **argv) {
         pp_close(s);
         return 2;
     }
+    pp_request fit = {0};
+    assert(pp_fit_playback(s, &q, 3, NULL, &fit) == PP_LIMIT && !fit.output_width);
+    pp_request invalid = q;
+    invalid.world.x = UINT64_MAX;
+    assert(pp_fit_playback(s, &invalid, 4, NULL, &fit) == PP_INVALID && !fit.output_width);
+    assert(pp_fit_playback(s, &q, 4, NULL, &fit) == PP_OK);
+    assert(fit.output_width == 1 && fit.output_height == 1 && fit.sample == q.sample);
+    assert(fit.phases == q.phases && fit.phase_count == q.phase_count);
+    assert(!memcmp(&fit.world, &q.world, sizeof q.world));
+    assert(pp_fit_playback(s, &fit, 0, NULL, &fit) == PP_LIMIT && fit.output_width == 1);
     size_t len = 0;
     uint8_t saved[PP_REQUEST_BYTES];
     assert(pp_save_request(&e, &q, saved, n - 1, &len) == PP_LIMIT && !len);

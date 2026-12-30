@@ -152,3 +152,20 @@ pub fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
     }
     n.to_u32()
 }
+
+// Same descending output grids as fitPlayback in the browser. At most
+// 24 candidates including the 1/4096 tail for a 3440-pixel destination.
+// Pack two unsigned 16-bit extents, reserving zero for invalid input.
+@export("life_fit_grid")
+pub fn life_fit_grid(w:u32,h:u32,index:u32) -> u32 {
+    if w==0 || w>3440 || h==0 || h>1440 || index>=24 { return 0 }
+    let numerator=1u32
+    let denominator=16u32
+    if index<16 { numerator=16-index }
+    else { denominator=16u32<<(index-15) }
+    let x=(w*numerator+denominator/2)/denominator
+    let y=(h*numerator+denominator/2)/denominator
+    if x==0 { x=1 }
+    if y==0 { y=1 }
+    (x<<16)|y
+}

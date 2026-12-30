@@ -34,7 +34,8 @@ int main(int argc, char **argv) {
         pp_target dest = {tmp, sizeof tmp, 8};
         assert(pp_render(sr, &q, &dest, NULL) == PP_LIMIT);
         assert(pp_panorama_render(pp_scene_panorama(small), &q, NULL, &dest) == PP_LIMIT);
-        q.output_width = 1;
+        assert(pp_fit_playback(small, &q, 8, NULL, &q) == PP_OK);
+        assert(q.output_width == 1 && q.output_height == 1);
         assert(pp_render(sr, &q, &dest, NULL) == PP_OK);
         pp_destroy_renderer(sr);
         pp_close(small);

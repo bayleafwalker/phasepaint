@@ -82,6 +82,35 @@ than denominator. `--release` returns a clock to the sample schedule.
 Saving validates the record. A draw can still exceed a renderer's work
 budget. Keep output separate from the input file to avoid truncation.
 
+## Fit a saved view to a device
+
+```sh
+bin/phasepaint-render harbour.pp --fit --from window.pr --output-bytes 3686400 > display.pr
+bin/phasepaint-render harbour.pp --inspect-playback --from display.pr
+bin/phasepaint-render harbour.pp --request display.pr > display.rgba
+```
+
+`--fit` takes the same edits as `--save` and writes a PR01 for the
+first output grid that fits the playback limits. Only output width and
+height can shrink. The byte ceiling covers packed RGBA8 output. It
+excludes decoder storage, row padding and display buffers. PN01 also
+accepts `--writes` and `--edges` for tighter limits. All three are
+optional, inclusive, unsigned decimal counts. Check for exit 2 and
+discard the output if no grid fits or the request is invalid.
+
+Blood tries the requested dimensions, then 15/16, 14/16 and so on down
+to 1/16, then halves the scale until both sides are one pixel. Round
+each side to the nearest pixel with ties upward and a minimum of one.
+The first passing candidate matches the browser SDK for the same
+input, dimensions and limits. It can skip other usable dimensions.
+
+For C clients include `panorama.h` and call `pp_fit_playback` on any
+CPU scene. Pass UINT64_MAX for unrestricted output bytes and NULL for
+the optional PN01 work ceilings. Use `pp_open_bounded` for indexed or
+layered scene work ceilings. The fitted request borrows the original
+phase array. Failure leaves the output untouched, even when fitting in
+place. The function allocates no destination and draws no pixels.
+
 ## Build a client
 
 The included C source uses only installed headers. Set PKG_CONFIG_PATH

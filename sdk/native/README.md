@@ -36,6 +36,41 @@ byte 35,485. The isolated Linux test mounts only the reader, edition and
 request. The ARM64 check runs the extracted reader under QEMU. Neither
 test measures presentation latency or physical device power.
 
+## Fitting playback before allocating a renderer
+
+The [reader and C API](USING.md#fit-a-saved-view-to-a-device) use
+`pp_fit_playback` for QFP1, QFP2, LFB1, LFD1 and PN01. Use the resulting
+area to choose a compact renderer and size the display buffer. For
+panoramas each candidate goes through `pp_panorama_playback`. For
+indexed and layered input, enforce scene work limits when opening the
+scene. Shrinking the output cannot change those scene bounds.
+
+```c
+#include <panorama.h>
+
+pp_result fit_screen(const pp_scene *scene, const pp_request *original,
+                     pp_request *display) {
+    return pp_fit_playback(scene, original, 1280u * 720u * 4u, NULL, display);
+}
+```
+
+The example caps packed bytes. A wide destination can still exceed
+1280 columns. The API preserves the requested camera and uses the
+original output proportions, subject to integer rounding. Refit after
+changing the crop, dimensions or phase holds. The returned phase
+pointer is borrowed. The caller retains the original phase storage.
+
+The packaged readers matched 44 fitted browser SDK records on Linux
+x86-64 and emulated ARM64. Each of ten requests was tested at its exact
+byte count, one byte below, 8,000 bytes and four bytes. Two panorama
+requests also used tighter write and edge limits. The offline browser
+and native CLI both selected 150 × 150 for a 160 × 160 synthetic view
+whose moving group would exceed the profile after the opening frame.
+The C test pairs every supported width with a rotating height, covering
+every height across the set. It checks size transitions against a
+separate floating-point reference using exact powers of two. Coverage
+is per axis. The full Cartesian product remains untested.
+
 ## Install the native SDK
 
 Build the full headless SDK from the repository root with GNU tar and
