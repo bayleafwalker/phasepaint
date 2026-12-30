@@ -17,6 +17,8 @@ def replay(kit, packages):
             with tarfile.open(packages / f'phasepaint-linux-{arch}-portable.tar.gz') as archive:
                 archive.extract('bin/phasepaint-render', root / arch, filter='data')
             reader = root / arch / 'bin/phasepaint-render'
+            subprocess.run([sys.executable, "-B", Path(__file__).with_name("stream.py"),
+                            corpus, *prefix, reader], timeout=180, check=True)
             for mode, args in [('cameras', ['--request']), ('pixels', ['--request']),
                                ('frame', ['--inspect', '--from']),
                                ('playback', ['--inspect-playback', '--from']),

@@ -179,3 +179,47 @@ camera and phase holds, reuses one renderer and repeats the previous
 buffer until the next possible visual or event change. The output
 still includes every requested frame. Budget four bytes per output
 pixel per frame when writing to disk.
+
+## Drive a resident reader over pipes
+
+Run `bin/phasepaint-render harbour.pp --stream 131072` to open one
+edition and accept arbitrary saved views on standard input. The number
+caps output pixels per frame (1 to 4953600). The usual width and height
+limits apply too. Indexed scenes use compact scratch for caps up to
+131072. The destination buffer grows to the largest view seen. This cap
+does not include scene storage or renderer scratch.
+
+Send a four-byte unsigned little-endian length and one complete PR01,
+then flush. Read one ASCII line with decimal width, decimal height and
+zero or more active event names, separated by single spaces and terminated
+by LF. Read exactly width × height × 4 bytes of packed RGBA8 before
+sending another request. There is no padding between replies. Each reply
+is flushed immediately. All inputs including held phases come from the
+current record. No clock advances on its own.
+
+Close stdin between records for a clean exit. A truncated, invalid,
+mismatched or oversized request ends the session with status 2. Earlier
+complete replies remain valid. Treat EOF mid-reply as failure. The
+painting and I/O exit codes match saved replay.
+
+For example, with a Python host and the extracted reader on PATH,
+
+```python
+from pathlib import Path
+from subprocess import Popen, PIPE
+
+with Popen(["phasepaint-render", "harbour.pp", "--stream", "131072"],
+           stdin=PIPE, stdout=PIPE) as reader:
+    for view in ["morning.pr", "held-tide.pr", "morning.pr"]:
+        record = Path(view).read_bytes()
+        reader.stdin.write(len(record).to_bytes(4, "little") + record)
+        reader.stdin.flush()
+        w, h, *events = reader.stdout.readline().decode("ascii").split()
+        size = int(w) * int(h) * 4
+        rgba = reader.stdout.read(size)
+        if len(rgba) != size:
+            raise EOFError(view)
+    reader.stdin.close()
+    if reader.wait():
+        raise RuntimeError("Playback failed")
+```

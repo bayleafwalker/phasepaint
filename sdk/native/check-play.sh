@@ -1,6 +1,28 @@
 #!/usr/bin/env bash
 # Called in the extracted-client directory with a reader command.
 set -euo pipefail
+# Consecutive PR01 records can move backwards and revisit a previous view.
+python3 - "$@" <<'PYTHON'
+from pathlib import Path
+import subprocess, sys
+for media in map(Path, ['lfb.pp', 'lfd.pp', 'qfp1.pp', 'qfp2.pp', 'pn.pp']):
+    records = sorted(Path('.').glob(media.stem + '-*.pr'))
+    if len(records) != 2:
+        raise SystemExit(f"missing stream fixtures for {media}")
+    payload = bytearray()
+    expected = bytearray()
+    for path in records + records[:1]:
+        request = path.read_bytes()
+        payload.extend(len(request).to_bytes(4, 'little') + request)
+        events = path.with_suffix('.events').read_bytes().splitlines()
+        expected.extend(b' '.join([b'137', b'55', *events]) + b'\n')
+        expected.extend(path.with_suffix('.rgba').read_bytes())
+    command = [*sys.argv[1:], media, '--stream', str(137 * 55)]
+    for trailer, status in [(b'', 0), (b'\x30', 2)]:
+        result = subprocess.run(command, input=payload + trailer, capture_output=True, timeout=30)
+        if result.returncode != status or result.stdout != expected:
+            raise SystemExit(f"resident stream mismatch for {media}, expected exit {status}")
+PYTHON
 for record in *.resume; do
     base=${record%.resume}
     "$@" "${base%-*}.pp" --play "$record" 12 "${base##*-}" > actual 2> events
