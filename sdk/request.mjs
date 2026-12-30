@@ -64,7 +64,19 @@ function portable(scene,codec,planner,maxPixels){
     }
     throw exceeded('No playback grid fits the work budget')
   }
-  return Object.freeze({...scene,...codec,fitPlayback,
+  // The host chooses the pair. Verify the record against its original
+  // edition before creating a request bound to the destination.
+  function transferView(base,record,limits={}){
+    const from=base.info,to=scene.info
+    if(from.profile!=='layers'||to.profile!=='layers'||
+       ['width','height','hz','title'].some(k=>from[k]!==to[k])||
+       from.clocks.length!==to.clocks.length||from.clocks.some((name,i)=>name!==to.clocks[i]))
+      throw RangeError('Incompatible layered editions')
+    const request=base.restore(record)
+    const work=check(request,limits,true)
+    return {request,work}
+  }
+  return Object.freeze({...scene,...codec,fitPlayback,transferView,
     preflight:(q,limits)=>check(q,limits),
     preflightPlayback:(q,limits)=>check(q,limits,true),
     close(){closed=true;planner?.close();scene.close()}})

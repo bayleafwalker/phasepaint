@@ -17,6 +17,10 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 <h1>Phasepaint · Offline reader</h1>
 <section><label>Painting <input type=file id=painting></label>
 <label>Saved view <input type=file id=view disabled></label></section>
+<div id=editions hidden>
+<label>Keep this view in another edition <input type=file id=transfer disabled></label>
+<label><input type=checkbox id=sameBudget disabled> Stay within current draw and wake limits</label>
+</div>
 <p role=alert id=error></p>
 <canvas tabindex=0 aria-label="Painting. Tap to zoom, use arrow keys to pan and plus or minus to zoom." width=640 height=180></canvas>
 <fieldset disabled id=controls>
@@ -312,6 +316,8 @@ function download(bytes,name){
 let runReport,cancelFrame
 function lock(busy){
   $('painting').disabled=busy
+  $('editions').hidden=scene?.info.profile!=='layers'
+  $('transfer').disabled=$('sameBudget').disabled=busy||lost||$('editions').hidden
   $('view').disabled=$('controls').disabled=busy||lost||!scene
   $('seconds').disabled=$('timed').disabled=$('probe').disabled=busy||lost||!scene||still
 }
@@ -362,6 +368,8 @@ async function measure(timed){
   }
 }
 async function load(input,file,saved){
+  const transfer=input===$('transfer')
+  const resume=transfer&&running
   freeze()
   lock(true)
   try{
@@ -378,11 +386,25 @@ async function load(input,file,saved){
       const target=canvas.cloneNode(false)
       let view,initial,fit
       try{
-        initial=saved?next.restore(saved):{sample:0n,...overview(next)}
-        if(!saved&&next.fitPlayback){
-          fit=next.fitPlayback(initial)
+        if(transfer){
+          if(!next.transferView)throw Error('Incompatible layered editions')
+          let limits={}
+          if($('sameBudget').checked){
+            const {scope,...counts}=scene.preflightPlayback(q)
+            limits=counts
+          }
+          fit=next.transferView(scene,scene.save(q),limits)
           initial=fit.request
-        }else fit=plan(next,initial)
+        }else if(saved){
+          initial=next.restore(saved)
+          fit=plan(next,initial)
+        }else{
+          initial={sample:0n,...overview(next)}
+          if(next.fitPlayback){
+            fit=next.fitPlayback(initial)
+            initial=fit.request
+          }
+        }
         target.width=initial.outputWidth
         target.height=initial.outputHeight
         view=await next.createRenderer({canvas:target})
@@ -401,13 +423,15 @@ async function load(input,file,saved){
     runReport=null
     $('download').hidden=true
     $('result').textContent=''
-  }catch(e){report(e)}
-  finally{
+  }catch(e){
+    report(transfer&&e.code==='PP_WORK_LIMIT'?Error('The new edition exceeds the playback budget. Keeping the current edition.'):e)
+  }finally{
     input.value=''
     lock(false)
+    if(resume&&!document.hidden&&!$('play').disabled)$('play').click()
   }
 }
-for(const input of [$('painting'),$('view')])input.onchange=()=>{
+for(const input of [$('painting'),$('view'),$('transfer')])input.onchange=()=>{
   if(input.files[0])load(input,input.files[0])
 }
 const bundled='@@painting@@',saved='@@view@@'

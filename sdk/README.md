@@ -402,6 +402,24 @@ Use a fraction such as 3/7 to hold an individual clock, or clear the field
 to follow the scene schedule. Apply view validates the complete edit.
 Save view records the applied settings. Discard edits restores the fields.
 
+For LFB1 and LFD1, choose **Keep this view in another edition** to
+switch files at the current sample, camera, output size and clock holds.
+Select **Stay within current draw and wake limits** to decline editions
+that increase any of the four source work bounds. The reader draws the
+candidate separately, so both editions can occupy memory during the
+swap. These counts do not measure peak memory or frame time. Playback
+pauses during the switch and resumes if it was playing and the page is
+visible. A failed transfer keeps the previous edition. Save view after
+a successful transfer to use the new PR01 in a different player.
+
+Embedding hosts can perform the same [explicit transfer](media/PR01.md#transfer-between-layered-editions)
+without the reader UI. Both editions must be open with `openEdition`.
+
+```js
+const {request, work} = detail.transferView(base, savedBytes, {maxSpans: 259})
+const newBytes = detail.save(request)
+```
+
 Playback starts paused. Hiding the page pauses it until you choose Play.
 The first overview fits inside 1280 × 720. A saved request overrides that
 size. The status shows submitted draws and the next possible change.

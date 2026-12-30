@@ -8,6 +8,8 @@ import {fixtures,portableCheck} from './portable-check.mjs'
 import assert from 'node:assert/strict'
 import {verifyProbe} from './verify-probe.mjs'
 import {unpackReport} from './probe.mjs'
+import {basicMole} from './edition.mjs'
+import {packMedia} from './media/index.mjs'
 import {offline} from './offline.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-offline-'))
@@ -75,6 +77,37 @@ try{
     assert.match(await page.textContent('#error'),/incompatible/)
     assert.deepEqual(await save(),before)
   }
+  // The receiving browser needs only the two local files and its current view.
+  writeFileSync(path('base.pp'),await packMedia(basicMole(readFileSync(
+    'experiments/living/lifeblood/programs/north-mole.qfp.gz')),{clocks:['turn','swell']}))
+  const reader='sdk/native/out/mole'
+  const original=execFileSync(reader,[path('base.pp'),'--save','--view','4','3','70','40','105','60',
+    '--sample','287','--hold','swell','3','7'])
+  writeFileSync(path('original.pr'),original)
+  await load('painting','base.pp')
+  await load('view','original.pr')
+  const basePixels=await pixels()
+  assert.equal(await page.locator('#transfer').count(),1)
+  await page.check('#sameBudget')
+  for(const [file,message] of [['lfd.pp',/budget/],['pn.pp',/compatible/],['escaped-title.bin',/compatible/]]){
+    await load('transfer',file)
+    assert.match(await page.textContent('#error'),message)
+    assert.deepEqual(await save(),original)
+    assert.ok((await pixels()).equals(basePixels))
+  }
+  await page.uncheck('#sameBudget')
+  await load('transfer','lfd.pp')
+  assert.equal(await page.textContent('#error'),'')
+  const migrated=execFileSync(reader,[path('lfd.pp'),'--fit','--from-base',path('base.pp'),path('original.pr')])
+  assert.deepEqual(await save(),migrated)
+  writeFileSync(path('migrated.pr'),migrated)
+  assert.ok((await pixels()).equals(execFileSync(reader,[path('lfd.pp'),'--request',path('migrated.pr')])))
+  await page.click('#play')
+  await load('transfer','lfb.pp')
+  assert.equal(await page.textContent('#play'),'Pause')
+  await page.waitForFunction(()=>BigInt(document.querySelector('#sample').value)>287n)
+  await page.click('#play')
+  console.log('Offline layered transfer matched native PR01 and pixels, rejected excess work and incompatible media')
   await load('view','lfb-1.resume')
   await page.click('#play')
   await page.waitForFunction(()=>BigInt(document.querySelector('#sample').value)>287n)

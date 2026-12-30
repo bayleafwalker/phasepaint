@@ -785,3 +785,32 @@ test('fitPlayback preserves the requested camera and time while checking every c
   s.close()
   assert.throws(()=>s.fitPlayback(q),/closed/)
 })
+
+test('layer transfer keeps exact PR01 semantics and uses the destination limits',async()=>{
+  const {openEdition}=await import('./request.mjs')
+  const {basicMole}=await import('./edition.mjs')
+  const old=basicMole(file('programs/north-mole.qfp.gz'))
+  const from=await openEdition(await packMedia(old,{clocks:['turn','swell']}),{life})
+  const to=await openEdition(input,{life,limits:{maxPixels:1024}})
+  const q={sample:(1n<<64n)-1n,outputWidth:32,outputHeight:32,
+    viewport:{x:4,y:3,width:70,height:40},phases:{swell:[3,7]}}
+  const record=from.save(q)
+  const {request,work}=to.transferView(from,record,{maxSpans:259,outputBytes:4096})
+  assert.deepEqual(to.save(request),to.save(q))
+  assert.deepEqual(work,to.preflightPlayback(q))
+  assert.throws(()=>to.restore(record),/incompatible/)
+  assert.throws(()=>to.transferView(from,to.save(q)),/incompatible/)
+  for(const key of ['maxSpans','maxWakeSpans','maxWakeEdges','maxSourceWrites','outputBytes']){
+    assert.throws(()=>to.transferView(from,record,{[key]:work[key]-1}),{code:'PP_WORK_LIMIT'})
+  }
+  assert.throws(()=>to.transferView(from,from.save({...q,outputWidth:33})),{code:'PP_WORK_LIMIT'})
+  for(const meta of [{clocks:['swell','turn']},{title:'Elsewhere',clocks:['turn','swell']}]){
+    const other=await openEdition(await packMedia(old,meta),{life})
+    assert.throws(()=>other.transferView(from,record),/Incompatible/)
+    other.close()
+  }
+  record[12]^=1
+  assert.throws(()=>to.transferView(from,record),/incompatible/)
+  from.close()
+  to.close()
+})
