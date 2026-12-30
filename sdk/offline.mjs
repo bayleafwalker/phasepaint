@@ -14,7 +14,7 @@ export async function offline(painting,view){
     finally{scene.close()}
   }
   const imports={}
-  for(const name of ['request','media/index','media/record','core','indexed','program','panorama/index']){
+  for(const name of ['request','probe','media/index','media/record','core','indexed','program','panorama/index']){
     const source=read((name==='program'?life:'')+name+'.mjs').toString()
       .replace(/'(\.\.?\/[^']+?)\.mjs'/g,(_,path)=>"'pp/"+posix.join(posix.dirname(name),path)+"'")
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')

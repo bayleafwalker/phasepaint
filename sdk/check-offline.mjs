@@ -5,6 +5,7 @@ import {tmpdir} from 'node:os'
 import {pathToFileURL} from 'node:url'
 import {execFileSync} from 'node:child_process'
 import assert from 'node:assert/strict'
+import {verifyProbe} from './verify-probe.mjs'
 import {offline} from './offline.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-offline-'))
@@ -152,6 +153,47 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
     assert.equal(await page.inputValue('#x'),String(Math.round(w/4)-Math.round(w/8)))
     await page.click('#wider')
     assert.equal(await page.inputValue('#width'),String(w))
+  }
+  const check=async()=>{
+    await page.click('#probe')
+    await page.waitForSelector('#download:visible',{timeout:15000})
+    const download=page.waitForEvent('download')
+    await page.click('#download')
+    return JSON.parse(readFileSync(await (await download).path()))
+  }
+  await load('view','qfp2-1.resume')
+  await page.click('#probe')
+  await page.click('#cancel')
+  assert.match(await page.textContent('#result'),/cancelled/)
+  assert.ok(await page.isEnabled('#play'))
+  for(const name of ['qfp1','qfp2','pn','lfd','lfb']){
+    await load('painting',name+'.pp')
+    await load('view',name+'-1.resume')
+    const before=await pixels()
+    const report=await check()
+    assert.ok((await pixels()).equals(before))
+    assert.equal(await page.inputValue('#sample'),'287')
+    const result=await verifyProbe(path(name+'.pp'),report)
+    assert.equal(result.samples,60)
+    assert.equal(result.nativeChecks,60)
+    console.log(JSON.stringify(result))
+    if(name==='qfp1'){
+      assert.equal(result.skipped,59)
+      await assert.rejects(verifyProbe(path(name+'.pp'),{...report,rows:report.rows.slice(1)}),/Incomplete/)
+      await assert.rejects(verifyProbe(path(name+'.pp'),report,'true'),/Native pixels/)
+      const fault=structuredClone(report)
+      fault.rows[43].rgbaCRC32^=1
+      await assert.rejects(verifyProbe(path(name+'.pp'),fault),/Pixels at 330/)
+      await assert.rejects(verifyProbe(path('pn.pp'),report),/incompatible/)
+    }
+    if(name==='lfb'){
+      assert.ok(result.draws>1)
+      const fault=structuredClone(report)
+      fault.rows[1].events=[]
+      await assert.rejects(verifyProbe(path('lfb.pp'),fault),/Events at 288/)
+      await load('view','lfb-18446744073709551615.pr')
+      assert.equal((await verifyProbe(path('lfb.pp'),await check())).samples,1)
+    }
   }
   assert.deepEqual(errors,[])
   console.log('Offline file playback matched 35 Wasm frames, ten request round trips, five mismatches, native resume and five edited camera transfers')

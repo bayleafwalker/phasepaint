@@ -72,6 +72,66 @@ crop at the final sample, compares native pixels across all five formats and exe
 those five requests under qemu-aarch64 as well.
 Physical phone performance and file-opening policies remain unmeasured.
 
+## Checking playback on a device
+
+Open the offline reader, load an edition and optionally a matching PR01,
+then choose **Check playback**. The reader pauses, tests the applied view
+and returns to the starting sample. Cancel or hide the tab to interrupt.
+**Save report** writes a local JSON file containing the starting PR01 bytes,
+format, scene rate, timings, deadlines, canvas checksums and active event
+names. Keep the matching painting for verification. The report omits device
+identifiers and sends nothing. Record the device and browser separately.
+
+From the repository root with Node 24 and a built native reader, run
+
+```sh
+node sdk/verify-probe.mjs harbour.pp playback.json
+```
+
+An optional third argument selects a trusted native reader executable.
+The verifier redraws every sample in the SDK, compares CRC32 of the RGBA
+bytes with the report, and checks events, deadlines and draw decisions.
+For each sample it launches a fresh native process with the derived request
+and compares every output byte and event with the SDK. It holds a bounded
+frame at a time. This can take much longer than the device check. CRC32
+detects accidental differences. The verifier cannot authenticate a report
+or establish that its timings are genuine.
+
+Each run advances one authored sample per animation callback for 60
+consecutive samples or through the last unsigned 64-bit sample, whichever
+comes first. This deliberately gives every host the same poses. The
+first pass times draw submission and the next-change query. The 95th
+percentile uses the nearest rank among submitted draws. Skips have no
+submission time. The mean interval measures the spacing of browser
+callbacks. Timer resolution can round fast calls down to zero. A second
+pass reads the canvas on submitted poses and carries the last checksum
+and events across skips. The verifier checks those skips unconditionally.
+No physical presentation times, resident memory or energy are inferred.
+
+One local headless Chromium run of `node sdk/check-offline.mjs` used the
+137 × 55 views from `native/check-package.mjs` at samples 287–346.
+QFP1 was a static control. PN01 used the saved panoramic crop.
+
+| Format | Draws | Skips | Native comparisons |
+| --- | ---: | ---: | ---: |
+| QFP1 | 1 | 59 | 60 |
+| QFP2 | 60 | 0 | 60 |
+| PN01 | 60 | 0 | 60 |
+| LFD1 | 6 | 54 | 60 |
+| LFB1 | 6 | 54 | 60 |
+
+A separate headless Firefox run opened the bundled Hestvik overview
+at 1280 × 535 and exported samples 0–59. All 60 matched the verifier.
+It drew every sample, with a 72 ms p95 submission and 43.51 ms mean
+callback interval. This exceeds the 41.67 ms sample budget at 24 Hz.
+Firefox reported a software compositor framebuffer warning. Recheck
+on physical displays before generalising this result.
+
+The suite also exercises cancellation, a final-sample report, a truncated
+report, an empty native response, a corrupt skipped checksum, a missing
+event and a mismatched edition. These draw counts apply to the particular
+cameras and samples above.
+
 ## Application interface
 
 In the generated directory the host helper handles asset loading.

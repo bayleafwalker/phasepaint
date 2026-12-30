@@ -41,9 +41,16 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 </details>
 </fieldset>
 <output id=status>Choose a local painting. You can then load a matching PR01 view.</output>
+<section>
+<button id=probe disabled>Check playback</button>
+<button id=cancel hidden>Cancel</button>
+<button id=download hidden>Save report</button>
+<output id=result></output>
+</section>
 <details><summary>Licences</summary><pre>@@license@@</pre></details>
 <script type=importmap>@@modules@@</script>
 <script type=module>
+import {probe,summary} from 'pp/probe'
 import {openEdition} from 'pp/request'
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'), max=(1n<<64n)-1n
@@ -210,15 +217,56 @@ document.querySelector('form').onsubmit=e=>{
 }
 $('save').onclick=()=>{
   freeze()
+  download(scene.save(q),'view-'+q.sample+'.pr')
+}
+function download(bytes,name){
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([scene.save(q)]))
-  a.download='view-'+q.sample+'.pr'
+  a.href=URL.createObjectURL(new Blob([bytes]))
+  a.download=name
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
+let runReport,cancelFrame
+function lock(busy){
+  $('painting').disabled=busy
+  $('probe').disabled=$('view').disabled=$('controls').disabled=busy||!scene
+}
+function frame(){
+  return new Promise((resolve,reject)=>{
+    const id=requestAnimationFrame(()=>{cancelFrame=null;resolve()})
+    cancelFrame=()=>{
+      cancelAnimationFrame(id)
+      cancelFrame=null
+      reject(Error('Playback check cancelled.'))
+    }
+  })
+}
+$('cancel').onclick=()=>cancelFrame?.()
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelFrame?.()})
+$('download').onclick=()=>download(JSON.stringify(runReport),'playback.json')
+$('probe').onclick=async()=>{
+  freeze()
+  lock(true)
+  $('download').hidden=true
+  $('cancel').hidden=false
+  $('result').textContent='Checking up to 60 samples…'
+  try{
+    runReport=await probe(scene,renderer,q,canvas,frame,()=>performance.now())
+    const {draws,skipped,p95Ms,intervalMs}=summary(runReport)
+    $('result').textContent=['From sample '+q.sample,draws+' drawn',skipped+' skipped',
+      'p95 submission '+p95Ms.toFixed(2)+' ms',
+      intervalMs===null?'Last sample':'Mean callback interval '+intervalMs.toFixed(2)+' ms'].join(' · ')
+    $('download').hidden=false
+  }catch(e){$('result').textContent=e.message}
+  finally{
+    lock(false)
+    $('cancel').hidden=true
+    show(q)
+  }
+}
 async function load(input,file,saved){
   freeze()
-  $('painting').disabled=$('view').disabled=$('controls').disabled=true
+  lock(true)
   try{
     if(input===$('view')){
       if(file.size>3632)throw Error('Oversized PR01')
@@ -237,11 +285,12 @@ async function load(input,file,saved){
       show(saved?scene.restore(saved):{sample:0n,...overview()})
     }
     syncCamera()
+    $('download').hidden=true
+    $('result').textContent=''
   }catch(e){report(e)}
   finally{
     input.value=''
-    $('painting').disabled=false
-    $('view').disabled=$('controls').disabled=!scene
+    lock(false)
   }
 }
 for(const input of [$('painting'),$('view')])input.onchange=()=>{
