@@ -24,6 +24,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 <form><label>Sample <input id=sample size=20 inputmode=numeric value=0></label>
 <button>Seek</button></form>
 <button id=save>Save view</button>
+<button id=smaller hidden></button>
 <button id=closer>Zoom in</button><button id=wider>Zoom out</button><button id=fit>Overview</button>
 <details><summary>Camera and clock holds</summary>
 <form id=camera>
@@ -40,6 +41,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 </form>
 </details>
 </fieldset>
+<output id=work></output>
 <output id=status>Choose a local painting. You can then load a matching PR01 view.</output>
 <section>
 <button id=probe disabled>Check playback</button>
@@ -93,10 +95,48 @@ function syncCamera(){
     clocks.append(label)
   }
 }
+// Inspect a saved frame at its exact dimensions. Offer a smaller playback
+// grid separately so exporting a view never silently changes its size.
+let still=false
+function plan(edition,request){
+  if(!edition.fitPlayback)return null
+  const fit=edition.fitPlayback(request)
+  if(request.outputWidth!==fit.request.outputWidth||request.outputHeight!==fit.request.outputHeight){
+    edition.preflight(request)
+    return {smaller:fit.request}
+  }
+  return fit
+}
+function describe(fit){
+  still=!!fit?.smaller
+  $('smaller').hidden=!still
+  if(still){
+    const {outputWidth:w,outputHeight:h}=fit.smaller
+    $('smaller').textContent='Use '+w+' × '+h+' for playback'
+    $('smaller').onclick=()=>apply({...q,outputWidth:w,outputHeight:h})
+    $('work').textContent='Still view. Later frames may exceed the drawing budget.'
+  }else{
+    const work=fit?.work
+    $('work').textContent=work?'Playback bound · '+work.outputBytes+' output bytes · '+
+      (work.scope==='playback'?work.writes+' writes · '+work.edges+' edges':work.maxSourceWrites+' source writes'):''
+  }
+  lock(false)
+}
 function apply(next){
+  try{edit(next)}
+  catch(e){
+    $('error').textContent=e.code==='PP_WORK_LIMIT'?'This view exceeds the drawing budget. Reduce the output size or hold a clock.':
+      e.message.includes('incompatible')?'Keep the camera inside the world and the output between 1 × 1 and 3440 × 1440.':e.message
+  }
+}
+function edit(next){
   // Validate as a transferable request before changing the canvas.
   const request=scene.restore(scene.save(next))
   if(running)request.sample=currentSample()
+  const fit=plan(scene,request)
+  if(running&&fit?.smaller)throw Error('Pause to inspect this view or reduce its output size.')
+  $('error').textContent=''
+  describe(fit)
   show(request)
   syncCamera()
   if(running){
@@ -120,8 +160,7 @@ $('camera').onsubmit=e=>{
     if(n>=d||d>0xffffffff)return report(Error('Each hold needs 0 ≤ numerator < denominator ≤ 4294967295.'))
     phases[input.dataset.clock]=[n,d]
   }
-  try{apply({sample:q.sample,viewport:{x,y,width,height},outputWidth,outputHeight,...(scene.info.clocks.length?{phases}:{})})}
-  catch{report(Error('Keep the camera inside the world and the output between 1 × 1 and 3440 × 1440.'))}
+  apply({sample:q.sample,viewport:{x,y,width,height},outputWidth,outputHeight,...(scene.info.clocks.length?{phases}:{})})
 }
 $('reset').onclick=()=>{syncCamera();$('error').textContent=''}
 $('fit').onclick=()=>apply({...q,...overview()})
@@ -202,8 +241,9 @@ function show(next,drawn=false){
   $('sample').value=String(sample)
   $('status').textContent=[scene.info.format,w+' × '+h,scene.info.hz+' Hz',draws+(draws===1?' draw':' draws'),
     'Next change '+(deadline??'on input'),...renderer.events(next)].join(' · ')
-  $('error').textContent=''
-  $('step').disabled=$('play').disabled=sample===max
+  if(!running)$('error').textContent=''
+  $('step').disabled=sample===max
+  $('play').disabled=still||sample===max
 }
 function tick(){
   if(!running)return
@@ -242,14 +282,21 @@ $('play').onclick=()=>{
   tick()
 }
 document.addEventListener('visibilitychange',()=>{if(document.hidden)freeze()})
-$('step').onclick=()=>{freeze();if(q.sample<max)show({...q,sample:q.sample+1n})}
+function seek(sample){
+  try{
+    const request={...q,sample}
+    if(still)scene.preflight(request)
+    show(request)
+  }catch(e){$('sample').value=String(q.sample);report(e)}
+}
+$('step').onclick=()=>{freeze();if(q.sample<max)seek(q.sample+1n)}
 $('sample').onfocus=freeze
 document.querySelector('form').onsubmit=e=>{
   e.preventDefault()
   const value=$('sample').value
   pause()
   if(!/^\d{1,20}$/.test(value)||BigInt(value)>max)return report(Error('Enter an unsigned 64-bit sample.'))
-  show({...q,sample:BigInt(value)})
+  seek(BigInt(value))
 }
 $('save').onclick=()=>{
   freeze()
@@ -265,7 +312,8 @@ function download(bytes,name){
 let runReport,cancelFrame
 function lock(busy){
   $('painting').disabled=busy
-  $('seconds').disabled=$('timed').disabled=$('probe').disabled=$('view').disabled=$('controls').disabled=busy||lost||!scene
+  $('view').disabled=$('controls').disabled=busy||lost||!scene
+  $('seconds').disabled=$('timed').disabled=$('probe').disabled=busy||lost||!scene||still
 }
 function frame(delay=0){
   return new Promise((resolve,reject)=>{
@@ -319,16 +367,22 @@ async function load(input,file,saved){
   try{
     if(input===$('view')){
       if(file.size>3632)throw Error('Oversized PR01')
-      show(scene.restore(new Uint8Array(await file.arrayBuffer())))
+      const request=scene.restore(new Uint8Array(await file.arrayBuffer()))
+      describe(plan(scene,request))
+      show(request)
     }else{
       if(file.size>36*1024*1024)throw Error('Oversized painting')
       const next=await openEdition(await file.arrayBuffer(),runtime)
       // Context types cannot be switched on a live canvas. Draw once
       // before replacing the old edition, so a failed load keeps it usable.
       const target=canvas.cloneNode(false)
-      let view,initial
+      let view,initial,fit
       try{
         initial=saved?next.restore(saved):{sample:0n,...overview(next)}
+        if(!saved&&next.fitPlayback){
+          fit=next.fitPlayback(initial)
+          initial=fit.request
+        }else fit=plan(next,initial)
         target.width=initial.outputWidth
         target.height=initial.outputHeight
         view=await next.createRenderer({canvas:target})
@@ -340,6 +394,7 @@ async function load(input,file,saved){
       scene=next
       renderer=view
       draws=0
+      describe(fit)
       show(initial,true)
     }
     syncCamera()

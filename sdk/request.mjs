@@ -24,11 +24,12 @@ export async function openEdition(input,options={}){
 
 function portable(scene,codec,planner,maxPixels){
   let closed=false
+  const exceeded=message=>Object.assign(RangeError(message),{code:'PP_WORK_LIMIT'})
   function check(request={},limits={},playback=false){
     if(closed)throw Error('Scene closed')
     const q=codec.restore(codec.save(request))
     const pixels=q.outputWidth*q.outputHeight
-    if(pixels>maxPixels)throw RangeError('View exceeds the resident pixel budget')
+    if(pixels>maxPixels)throw exceeded('View exceeds the resident pixel budget')
     const outputBytes=4*pixels
     const {maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}=scene.info.cost
     const work=planner?{scope:playback?'playback':'request',outputBytes,
@@ -39,11 +40,31 @@ function portable(scene,codec,planner,maxPixels){
     for(const [name,value] of Object.entries(limits)){
       if(!Object.hasOwn(work,name)||name==='scope'||!Number.isSafeInteger(value)||value<0)
         throw RangeError('Invalid work limit '+name)
-      if(work[name]>value)throw RangeError('View exceeds '+name)
+      if(work[name]>value)throw exceeded('View exceeds '+name)
     }
     return work
   }
-  return Object.freeze({...scene,...codec,
+  function fitPlayback(request={},limits={}){
+    if(closed)throw Error('Scene closed')
+    const q=codec.restore(codec.save(request))
+    const {outputWidth:w,outputHeight:h}=q
+    // Each lattice has different pixel centres. Check independently, with
+    // sixteenth steps for normal sizes and a geometric tail down to 1x1.
+    let previous
+    for(let n=16;n>0;n=n>1?n-1:n/2){
+      const outputWidth=Math.max(1,Math.round(w*n/16))
+      const outputHeight=Math.max(1,Math.round(h*n/16))
+      const pixels=outputWidth*outputHeight
+      if(pixels===previous)continue
+      previous=pixels
+      const candidate={...q,outputWidth,outputHeight}
+      try{return {request:candidate,work:check(candidate,limits,true)}}
+      catch(e){if(e.code!=='PP_WORK_LIMIT')throw e}
+      if(pixels===1)break
+    }
+    throw exceeded('No playback grid fits the work budget')
+  }
+  return Object.freeze({...scene,...codec,fitPlayback,
     preflight:(q,limits)=>check(q,limits),
     preflightPlayback:(q,limits)=>check(q,limits,true),
     close(){closed=true;planner?.close();scene.close()}})

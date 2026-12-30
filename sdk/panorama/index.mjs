@@ -137,6 +137,10 @@ function projection(world,v,steps,reverse=false){
   return {rows:rows.subarray(0,valid),origins,reverse,
     scale:2*w,denominator:2*width,half:width}
 }
+function checkPlan(plan,limit){
+  if(plan.writes>limit.writes||plan.edges>limit.edges)
+    throw Object.assign(RangeError('PN01 draw budget exceeded'),{code:'PP_WORK_LIMIT'})
+}
 function compilePass(world,layers,projection,steps,plan,limit,free){
   const {rows,reverse}=projection
   const reach=reverse?2*world.mirror[2]:0
@@ -162,7 +166,7 @@ function compilePass(world,layers,projection,steps,plan,limit,free){
       // Even-odd polygon spans are disjoint, even on self-intersections.
       plan.writes+=lines*Math.min(w,Math.ceil((right-left)*w/width))
       plan.edges+=lines*(type===2?points.length/2:1)
-      check(plan.writes<=limit.writes&&plan.edges<=limit.edges,'PN01 draw budget exceeded')
+      checkPlan(plan,limit)
       if(!free)commands.push({shape,first,end,dx,dy,fixed:c<0&&!reverse})
     }
   }
@@ -412,7 +416,7 @@ export function openPanorama(bytes,limits={}){
         }
         const {w,h}=v
         const plan={v,passes:[],writes:w*h,edges:0}
-        check(plan.writes<=budget.writes,'PN01 draw budget exceeded')
+        checkPlan(plan,budget)
         const normal=projection(world,v,steps)
         compilePass(world,world.layers,normal,steps,plan,budget,free)
         if(world.mirror)compilePass(world,world.layers,projection(world,v,steps,true),steps,plan,budget,free)

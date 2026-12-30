@@ -766,3 +766,22 @@ test('playback preflight catches a future crossing, respects holds and bounds ev
   }
   s.close()
 })
+
+test('fitPlayback preserves the requested camera and time while checking every candidate',async()=>{
+  const {openEdition}=await import('./request.mjs')
+  const s=await openEdition(input,{life,limits:{maxPixels:1024}})
+  const q={sample:(1n<<64n)-1n,viewport:{x:1,y:2,width:30,height:21},
+    outputWidth:64,outputHeight:64,phases:{turn:[1,3]}}
+  const original=s.save(q)
+  const {request,work}=s.fitPlayback(q)
+  assert.equal(request.outputWidth,32)
+  assert.deepEqual(work,s.preflightPlayback(request))
+  assert.deepEqual(s.save({...request,outputWidth:64,outputHeight:64}),original)
+  assert.equal(s.fitPlayback(q,{outputBytes:4}).work.outputBytes,4)
+  assert.throws(()=>s.fitPlayback(q,{outputBytes:3}),/budget/)
+  assert.throws(()=>s.fitPlayback(q,{unknown:0}),/Invalid work/)
+  assert.throws(()=>s.fitPlayback({...q,outputWidth:0}),/incompatible/)
+  assert.deepEqual(s.save(q),original)
+  s.close()
+  assert.throws(()=>s.fitPlayback(q),/closed/)
+})

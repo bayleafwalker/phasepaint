@@ -287,6 +287,17 @@ do not establish a frame rate or peak process memory. A failed bound
 can include moving objects that never enter the view together, so a
 host can still choose ordinary per-sample checks.
 
+To find a smaller destination, call `scene.fitPlayback(request, limits)`.
+It returns a detached `{request, work}` without changing the original.
+Only the two output dimensions can change. Each candidate passes
+`preflightPlayback` before selection. The search starts at the requested
+size, decreases both dimensions in sixteenths of the original and halves
+the scale below one sixteenth. Dimensions round to the nearest pixel,
+with a minimum of one. This chooses the first passing candidate on that
+list. Other sizes may fit too. The search stops at 1 × 1. A work or
+pixel limit failure carries `code` equal to `PP_WORK_LIMIT`. Invalid
+requests and unknown limit names are errors.
+
 ## Reading and driving individual clocks
 
 After `viewready`, call `inspectView()` to discover a portable painting's
@@ -355,6 +366,17 @@ Save view records the applied settings. Discard edits restores the fields.
 Playback starts paused. Hiding the page pauses it until you choose Play.
 The first overview fits inside 1280 × 720. A saved request overrides that
 size. The status shows submitted draws and the next possible change.
+
+The reader checks the initial overview against [all samples](#checking-every-sample-before-playback)
+and selects a smaller output if needed. Explicit views keep their exact
+dimensions. If just the requested instant fits, the reader offers a
+still view. Step and Seek check each proposed sample. Play and the timed
+checks stay disabled until a playback bound fits. Select the offered
+smaller size to keep the camera, sample and holds, then save the result
+for native playback. A failed view load leaves the prior canvas intact.
+A running edit that would require still mode leaves playback running.
+The optional WebGL2 extensions have no equivalent bound.
+
 The reader uses the SDK's CPU path for QFP1, QFP2, LFB1, LFD1 and PN01.
 Bundling adds base64
 overhead and keeps an encoded copy of the painting in the document. For

@@ -105,7 +105,7 @@ export class PhasePaint extends HTMLElement {
         grid=outputGrid(canvas.width,canvas.height,hz,admit?size=>{
           try{admit(size);return true}
           catch(error){
-            if(error.message==='PN01 draw budget exceeded')return false
+            if(error.code==='PP_WORK_LIMIT')return false
             throw error
           }
         }:undefined)

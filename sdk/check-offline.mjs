@@ -159,6 +159,44 @@ try{
     await page.click('#wider')
     assert.equal(await page.inputValue('#width'),String(w))
   }
+  // A parked group enters the camera later. Preserve the full saved
+  // frame until the reader explicitly chooses a playback grid.
+  const crossing=path('crossing.pp')
+  writeFileSync(crossing,'PN01'+JSON.stringify([
+    'Crossing',320,160,24,[['move',17]],[[1,1,0,0,255,-1,0]],
+    [[0,0,[160,0,0,0],Array(12800).fill([0,0,0,0,160,160])]],null,[]]))
+  const record=sample=>execFileSync('sdk/native/out/mole',[crossing,'--save','--sample',String(sample),
+    '--view','0','0','160','160','160','160'])
+  writeFileSync(path('still.pr'),record(0))
+  writeFileSync(path('over.pr'),record(8))
+  await assert.rejects(offline(readFileSync(crossing),record(8)),{code:'PP_WORK_LIMIT'})
+  await load('painting','crossing.pp')
+  assert.equal(await page.inputValue('#outputWidth'),'300')
+  assert.equal(await page.inputValue('#outputHeight'),'150')
+  await load('view','still.pr')
+  assert.match(await page.textContent('#work'),/Still view/)
+  assert.ok(await page.isDisabled('#play')&&await page.isDisabled('#probe'))
+  assert.match(await page.textContent('#smaller'),/150 × 150/)
+  assert.deepEqual(await save(),record(0))
+  const still=await pixels()
+  await page.click('#step')
+  assert.match(await page.textContent('#error'),/budget/)
+  assert.equal(await page.inputValue('#sample'),'0')
+  await load('view','over.pr')
+  assert.match(await page.textContent('#error'),/budget/)
+  assert.deepEqual(await save(),record(0))
+  assert.ok((await pixels()).equals(still))
+  await page.click('#smaller')
+  assert.ok(await page.isEnabled('#play')&&await page.isEnabled('#probe'))
+  assert.match(await page.textContent('#work'),/Playback bound/)
+  const fitted=await save()
+  writeFileSync(path('fitted.pr'),fitted)
+  const approved=JSON.parse(execFileSync('sdk/native/out/mole',[crossing,'--inspect-playback','--from',path('fitted.pr')]))
+  assert.equal(approved.work.outputBytes,150*150*4)
+  assert.deepEqual(approved.request.viewport,{x:0,y:0,width:160,height:160})
+  assert.equal(approved.request.sample,'0')
+  assert.ok((await pixels()).equals(execFileSync('sdk/native/out/mole',[crossing,'--request',path('fitted.pr')])))
+  console.log('Offline reader preserved the exact still and transferred the smaller playback view to native')
   const independent=(name,report,scan=false)=>{
     const file=path(name+'.json')
     writeFileSync(file,JSON.stringify(report))
@@ -172,6 +210,7 @@ try{
     await page.click('#download')
     return JSON.parse(readFileSync(await (await download).path()))
   }
+  await load('painting','qfp2.pp')
   await load('view','qfp2-1.resume')
   await page.click('#probe')
   await page.click('#cancel')

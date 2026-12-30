@@ -10,7 +10,12 @@ export async function offline(painting,view,{spatial=false}={}){
   if(view&&!painting)throw Error('A saved view requires its painting')
   if(painting){
     const scene=await openEdition(painting,{life:wasm,indexed,backend:spatial?()=>{throw Error("Browser required")}:undefined})
-    try{if(view)scene.restore(view)}
+    try{
+      if(view){
+        const initial=scene.restore(view)
+        scene.preflight?.(initial)
+      }
+    }
     finally{scene.close()}
   }
   const imports={}
