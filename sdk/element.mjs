@@ -1,7 +1,7 @@
 import {load} from './host.mjs'
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','poster','autoplay','detail-src']
+  static observedAttributes=['src','poster','autoplay','detail-src','workers']
   #session
   #visible=false
   #observer=new IntersectionObserver(([entry])=>{
@@ -43,10 +43,14 @@ export class PhasePaint extends HTMLElement {
       this.dispatchEvent(new CustomEvent('error',{detail:error}))
     }
     try{
-      scene=await load(src,{signal})
+      const workers=Number(this.getAttribute('workers'))
+      if(!Number.isInteger(workers)||workers<0||workers>4)throw RangeError('Expected 0–4 workers')
+      scene=await load(src,{signal,workers,onFallback:error=>{
+        this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
+      }})
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
-      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'?1720:3440)/width,1440/height):1
+      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'&&!workers?1720:3440)/width,1440/height):1
       canvas.width=Math.max(1,Math.round(width*scale))
       canvas.height=Math.max(1,Math.round(height*scale))
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'
@@ -60,12 +64,23 @@ export class PhasePaint extends HTMLElement {
         if(stamp!==null)ms+=now-stamp
         stamp=running?now:null
       }
-      const render=()=>{
-        if(lost||signal.aborted||document.hidden||!this.#visible)return
+      let pending=false
+      const render=async()=>{
+        if(pending||lost||signal.aborted||document.hidden||!this.#visible)return
         try{
           settle(playing)
           const sample=BigInt(Math.floor(ms*hz/1000))
-          if(sample!==last){renderer.draw({sample});last=sample}
+          if(sample!==last){
+            const result=renderer.draw({sample})
+            if(result?.then){
+              pending=true
+              try{await result}finally{pending=false}
+              if(lost||signal.aborted||document.hidden||!this.#visible)return
+              settle(playing)
+              cancel()
+            }
+            last=sample
+          }
           if(!playing)return
           const next=renderer.nextChange({sample},false)
           if(next!==null){

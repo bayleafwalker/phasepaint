@@ -117,7 +117,7 @@ function projection(world,v,steps,reverse=false){
   let valid=0
   for(let i=0;i<h;i++){
     const j=reverse?h-1-i:i
-    const gy=y+Math.floor((2*j+1)*height/(2*h))
+    const gy=y+Math.floor((2*(j+v.firstRow)+1)*height/(2*v.fullHeight))
     if(reverse&&gy<line)break
     rows[i]=reverse?2*line-1-gy:gy
     origins[i]=x
@@ -357,10 +357,16 @@ export function openPanorama(bytes,limits={}){
         const w=request.outputWidth??canvas?.width??vw,h=request.outputHeight??canvas?.height??vh
         check(int(x,0,width)&&int(y,0,height)&&int(vw,1,width-x)&&int(vh,1,height-y)&&
           int(w,1,3440)&&int(h,1,1440)&&w*h<=maxPixels&&(!canvas||w===canvas.width&&h===canvas.height),'Invalid viewport or output')
-        return {x,y,width:vw,height:vh,w,h}
+        return {x,y,width:vw,height:vh,w,h,firstRow:0,fullHeight:h}
       }
-      function prepare(request){
-        const v=camera(request),{w,h}=v,steps=phaseValues(clocks,request)
+      function prepare(request,band){
+        const v=camera(request),steps=phaseValues(clocks,request)
+        if(band){
+          check(!ctx&&int(band.start,0,v.h-1)&&int(band.count,1,v.h-band.start),'Invalid row range')
+          v.firstRow=band.start
+          v.h=band.count
+        }
+        const {w,h}=v
         const plan={v,passes:[],writes:w*h,edges:0}
         check(plan.writes<=budget.writes,'PN01 draw budget exceeded')
         const normal=projection(world,v,steps)
@@ -368,6 +374,21 @@ export function openPanorama(bytes,limits={}){
         if(world.mirror)compilePass(world,world.layers,projection(world,v,steps,true),steps,plan,budget)
         compilePass(world,world.overlay,normal,steps,plan,budget)
         return {plan,steps}
+      }
+      function paint(plan,steps,dst){
+        const {w,h}=plan.v
+        const colors=world.paints.map(([a,b,,,alpha,c,offset])=>c<0?a:
+          blend(a,b,Math.floor(255*triangle(steps[c]+offset,clocks[c][1])/clocks[c][1])))
+        // A moving camera never populates the cache. Static opaque spans
+        // only, stored in the same compositing order as the live commands.
+        if(!priorView||Object.keys(plan.v).some(k=>priorView[k]!==plan.v[k])){
+          priorView=plan.v
+          cache=null
+        }else if(!cache&&capacity>0&&plan.edges>=10000){
+          cache={building:true,ranges:new Uint32Array(2*cost.shapes),at:0,
+            spans:new Uint32Array(3*Math.min(capacity,plan.edges))}
+        }
+        raster(world,plan,new Uint32Array(dst.buffer,dst.byteOffset,w*h),colors,cache)
       }
       return Object.freeze({
         close(){dead=true;image=scratch=cached=dependenciesForView=priorView=cache=null},
@@ -387,6 +408,14 @@ export function openPanorama(bytes,limits={}){
           const {plan:{writes,edges}}=prepare(r)
           return {writes,edges}
         },
+        // A band keeps the pixel centres of the full destination, including
+        // reflected rows. The parallel host preflights the aggregate request.
+        drawRows(r,start,count,dst){
+          const {plan,steps}=prepare(r,{start,count})
+          check(dst instanceof Uint8ClampedArray&&dst.byteOffset%4===0&&
+            dst.length===plan.v.w*count*4,'Invalid band output')
+          paint(plan,steps,dst)
+        },
         draw(r={},target){
           const {plan,steps}=prepare(r)
           const {w,h}=plan.v,n=w*h*4
@@ -394,18 +423,7 @@ export function openPanorama(bytes,limits={}){
           if(ctx&&(!image||image.width!==w||image.height!==h))image=ctx.createImageData(w,h)
           if(!image&&(!scratch||scratch.length!==n))scratch=new Uint8ClampedArray(n)
           const dst=image?.data??scratch
-          const colors=world.paints.map(([a,b,,,alpha,c,offset])=>c<0?a:
-            blend(a,b,Math.floor(255*triangle(steps[c]+offset,clocks[c][1])/clocks[c][1])))
-          // A moving camera never populates the cache. Static opaque spans
-          // only, stored in the same compositing order as the live commands.
-          if(!priorView||Object.keys(plan.v).some(k=>priorView[k]!==plan.v[k])){
-            priorView=plan.v
-            cache=null
-          }else if(!cache&&capacity>0&&plan.edges>=10000){
-            cache={building:true,ranges:new Uint32Array(2*cost.shapes),at:0,
-              spans:new Uint32Array(3*Math.min(capacity,plan.edges))}
-          }
-          raster(world,plan,new Uint32Array(dst.buffer,dst.byteOffset,w*h),colors,cache)
+          paint(plan,steps,dst)
           if(ctx)ctx.putImageData(image,0,0)
           if(target)target.set(dst)
           return target??dst

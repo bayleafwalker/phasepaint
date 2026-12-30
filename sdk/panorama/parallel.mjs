@@ -1,0 +1,106 @@
+// Browser module workers. One frame in flight, one reusable transferable
+// per band. Only the host paints the canvas, after every band succeeds.
+import {prepareMedia} from '../media/index.mjs'
+
+function lane(){
+  const worker=new Worker(new URL('./worker.mjs',import.meta.url),{type:'module'})
+  let pending,failed,pixels
+  function fail(error){
+    failed=error
+    worker.terminate()
+    pending?.reject(error)
+    pending=null
+  }
+  worker.onerror=e=>fail(Error(e.message||'Panorama worker failed'))
+  worker.onmessageerror=()=>fail(Error('Invalid worker message'))
+  worker.onmessage=({data})=>{
+    if(data?.error)return fail(Error(data.error))
+    pixels=data?.pixels
+    pending.resolve(pixels)
+    pending=null
+  }
+  function call(message,transfer=[]){
+    return new Promise((resolve,reject)=>{
+      if(failed)return reject(failed)
+      pending={resolve,reject}
+      try{worker.postMessage(message,transfer)}catch(e){fail(e)}
+    })
+  }
+  return {
+    open:(bytes,limits)=>call({bytes,limits}),
+    draw(request,start,count){
+      const size=request.outputWidth*count*4
+      if(pixels?.length!==size)pixels=new Uint8ClampedArray(size)
+      return call({request,start,count,pixels},[pixels.buffer])
+    },
+    close(){fail(Error('Panorama worker closed'))}
+  }
+}
+
+export async function openParallelPanorama(input,{workers=2,canvas,limits={}}={}){
+  if(!Number.isInteger(workers)||workers<1||workers>4)throw RangeError('Expected 1–4 workers')
+  const {maxPixels,maxEdges,maxSourceWrites,maxSpanCacheBytes=1048576,...wire}=limits
+  const policy={maxPixels,maxEdges,maxSourceWrites,maxSpanCacheBytes}
+  const {media,panorama}=await prepareMedia(input,wire,policy)
+  if(!panorama)throw RangeError('Expected PN01')
+  const control=await panorama.createRenderer()
+  const lanes=[]
+  let closed=false,busy=false
+  function close(){
+    if(closed)return
+    closed=true
+    for(const l of lanes)l.close()
+    control.close()
+    panorama.close()
+  }
+  try{
+    for(let i=0;i<workers;i++)lanes.push(lane())
+    const share={...policy,maxSpanCacheBytes:Math.floor(maxSpanCacheBytes/workers)}
+    await Promise.all(lanes.map(l=>l.open(media.bytes,share)))
+  }catch(e){close();throw e}
+  const ctx=canvas?.getContext('2d',{alpha:false})
+  if(canvas&&!ctx){close();throw Error('Canvas unavailable')}
+  const {width,height}=panorama.info
+  function sized(r){
+    const outputWidth=r.outputWidth??canvas?.width??r.viewport?.width??width
+    const outputHeight=r.outputHeight??canvas?.height??r.viewport?.height??height
+    if(canvas&&(outputWidth!==canvas.width||outputHeight!==canvas.height))throw RangeError('Canvas size mismatch')
+    return {...r,outputWidth,outputHeight}
+  }
+  return Object.freeze({
+    info:panorama.info,close,
+    nextChange(r={}){return control.nextChange(sized(r))},
+    async draw(r={},target){
+      if(closed||busy)throw Error(closed?'Renderer closed':'Frame already in flight')
+      const request=sized(r)
+      // No partial budget multiplication by the number of workers.
+      control.estimate(request)
+      const {outputWidth:w,outputHeight:h}=request
+      if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||target.length<4*w*h))
+        throw RangeError('Invalid output buffer')
+      const n=Math.min(h,workers)
+      busy=true
+      try{
+        const start=performance.now()
+        const jobs=[]
+        for(let i=0;i<n;i++){
+          const y=Math.floor(i*h/n)
+          jobs.push(lanes[i].draw(request,y,Math.floor((i+1)*h/n)-y))
+        }
+        const bands=await Promise.all(jobs)
+        if(closed)throw Error('Renderer closed')
+        if(canvas&&(canvas.width!==w||canvas.height!==h))throw Error('Canvas resized during draw')
+        const ready=performance.now()
+        const rgba=target??(ctx?null:new Uint8ClampedArray(w*h*4))
+        let y=0
+        for(const band of bands){
+          if(ctx)ctx.putImageData(new ImageData(band,w),0,y)
+          if(rgba)rgba.set(band,y*w*4)
+          y+=band.length/(4*w)
+        }
+        return {rgba,workerMs:ready-start,outputMs:performance.now()-ready}
+      }catch(e){close();throw e}
+      finally{busy=false}
+    }
+  })
+}

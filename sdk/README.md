@@ -20,6 +20,8 @@ The element waits for visibility, honours reduced motion, provides a play button
 
 North Mole starts with moving water. Load detail adds the lamp and signal motion. The example uses two complete, compatible layered editions. It checks dimensions, cadence and clock names, then draws at the current sample before releasing the prior renderer. The author is responsible for preserving the meaning of the clocks. The base is 2,083 bytes, the full edition 2,246. Fetching both costs more than loading just the full edition. This tests failure recovery. A shared section or delta would better serve large optional additions.
 
+For large PN01 scenes the static web component supports [optional parallel playback](panorama/#parallel-browser-playback) and a paired timing page.
+
 ## Offline reader
 
 Use Node 24 from the repository root to create a file you can open directly

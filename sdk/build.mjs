@@ -10,8 +10,9 @@ export async function build(out){
   mkdirSync(join(out,'media'),{recursive:true})
   const put=(name,data)=>writeFileSync(join(out,name),data)
   mkdirSync(join(out,'panorama'),{recursive:true})
-  put('panorama/index.mjs',read('panorama/index.mjs'))
+  for(const name of ['index','parallel','worker'])put('panorama/'+name+'.mjs',read('panorama/'+name+'.mjs'))
   put('fjord.pp',await packMedia(gzipSync(painting(),{level:9})))
+  put('bench-parallel.html',read('bench-parallel.html'))
   put('fjord.html',read('fjord.html'))
   put('fjord.css',read('fjord.css'))
   const life='../experiments/living/lifeblood/'

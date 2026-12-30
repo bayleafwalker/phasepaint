@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasepaint · Parallel panorama playback</title>
+<style>
+body{font:1rem/1.5 system-ui;background:#111b20;color:#efeee8;max-width:90rem;margin:auto;padding:1rem}
+canvas{width:100%;height:auto}button{padding:.5rem 1rem;font:inherit}pre{white-space:pre-wrap}
+</style>
+<h1>Parallel panorama playback</h1>
+<p>Compare direct drawing with two, three and four workers at 3440 × 1440.
+Keep this tab visible. Each pair reports median and p95 milliseconds.</p>
+<button>Run comparison</button>
+<main></main><pre id=results></pre>
+<script type=module>
+const button=document.querySelector('button'),output=document.querySelector('#results')
+button.onclick=async()=>{
+  button.disabled=true
+  output.textContent='Checking pixels and measuring submissions…'
+  delete output.dataset.done
+  try{
+    const {openParallelPanorama:pool}=await import('./panorama/parallel.mjs')
+    const {openEdition}=await import('./request.mjs')
+    const input=await (await fetch('./fjord.pp')).arrayBuffer()
+    const scene=await openEdition(input),ref=await scene.createRenderer()
+    const frame=()=>new Promise(requestAnimationFrame)
+    function check(ok,reason){if(!ok)throw Error(reason)}
+    async function rejects(job,pattern){
+      try{await job}catch(e){if(pattern.test(e.message))return;throw e}
+      throw Error('Accepted '+pattern)
+    }
+    function equal(a,b){
+      check(a.length===b.length,'Length')
+      for(let i=0;i<a.length;i++)if(a[i]!==b[i])throw Error('Pixel byte '+i)
+    }
+    const q={sample:331n,outputWidth:317,outputHeight:173,
+      viewport:{x:23921,y:16351,width:10243,height:5601},phases:{boat:[1,3]}}
+    await rejects(pool(input,{workers:5}),/workers/)
+    const {writes}=ref.estimate(q)
+    const limited=await pool(input,{workers:3,limits:{maxSourceWrites:writes-1}})
+    const sentinel=new Uint8Array(317*173*4).fill(17)
+    await rejects(limited.draw(q,sentinel),/budget/)
+    check(sentinel.every(n=>n===17),'Partial writes')
+    limited.close()
+    const solo=await pool(input,{workers:4})
+    const pending=solo.draw(q)
+    await rejects(solo.draw(q),/in flight/)
+    equal((await pending).rgba,ref.draw(q))
+    equal((await solo.draw({...q,outputHeight:1})).rgba,ref.draw({...q,outputHeight:1}))
+    const cancelled=solo.draw(q)
+    solo.close()
+    await rejects(cancelled,/closed/)
+    await rejects(solo.draw(q),/closed/)
+    const results=[]
+    for(const workers of [2,3,4]){
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{alpha:false})
+      document.querySelector('main').replaceChildren(canvas)
+      const view=await pool(input,{workers,canvas})
+      for(const request of [q,{...q,sample:(1n<<64n)-1n},{...q,viewport:{x:23019,y:18360,width:3381,height:5121}},
+        {...q,outputHeight:2},q]){
+        canvas.width=request.outputWidth;canvas.height=request.outputHeight
+        const dst=new Uint8ClampedArray(canvas.width*canvas.height*4)
+        await view.draw(request,dst)
+        equal(dst,ref.draw(request))
+        equal(dst,ctx.getImageData(0,0,canvas.width,canvas.height).data)
+        check(view.nextChange(request)===ref.nextChange(request),'Deadline')
+      }
+      // Reset the backing store before timing and avoid readback during the run.
+      canvas.width=3440;canvas.height=1440
+      const request={outputWidth:3440,outputHeight:1440}
+      const metrics=[]
+      for(let i=0;i<25;i++){
+        request.sample=BigInt(i)
+        const times={}
+        let rgba
+        function direct(){
+          const start=performance.now()
+          rgba=ref.draw(request)
+          const draw=performance.now()
+          ctx.putImageData(new ImageData(rgba,canvas.width),0,0)
+          const end=performance.now()
+          times.raster=draw-start
+          times.submit=end-draw
+          times.direct=end-start
+        }
+        async function parallel(){
+          const start=performance.now()
+          const {workerMs,outputMs}=await view.draw(request)
+          times.parallel=performance.now()-start
+          times.worker=workerMs
+          times.bands=outputMs
+        }
+        await frame()
+        if(i%2){await parallel();await frame();direct()}else{direct();await frame();await parallel()}
+        if(i>=5)metrics.push(times)
+      }
+      // Read back outside the timed sequence.
+      await view.draw(request)
+      equal(ctx.getImageData(0,0,canvas.width,canvas.height).data,ref.draw(request))
+      const report={workers}
+      for(const key in metrics[0]){
+        const v=metrics.map(t=>t[key]).sort((a,b)=>a-b)
+        report[key]=[(v[9]+v[10])/2,v[18]]
+      }
+      results.push(report)
+      const resizing=view.draw({...q,outputWidth:canvas.width,outputHeight:canvas.height})
+      canvas.width=1
+      await rejects(resizing,/resized/)
+      view.close()
+    }
+    ref.close();scene.close()
+    output.textContent=JSON.stringify(results,null,2)
+  }catch(e){output.textContent=String(e)}
+  finally{button.disabled=false;output.dataset.done='yes'}
+}
+</script>
+</html>

@@ -173,3 +173,20 @@ test('a single opaque interruption breaks the uniform interval',async()=>{
   assert.deepEqual(Array.from(frame.slice(12,24)),[192,192,192,255,255,128,128,255,192,192,192,255])
   r.close()
 })
+
+test('uneven output bands retain the original camera lattice and mirror origins',async()=>{
+  const r=await scene.createRenderer()
+  const q={sample:1921n,phases:{boat:[1,3]},viewport:{x:23921,y:16351,width:10243,height:5601},
+    outputWidth:317,outputHeight:173}
+  const dst=new Uint8ClampedArray(317*173*4)
+  for(const [start,count] of [[-1,2],[0,0],[1,173],[173,1],[0.5,1]]){
+    assert.throws(()=>r.drawRows(q,start,count,dst),/row range/)
+  }
+  assert.throws(()=>r.drawRows(q,0,1,dst),/band output/)
+  assert.ok(dst.every(x=>x===0))
+  for(const [start,count] of [[89,84],[5,84],[0,5]]){
+    r.drawRows(q,start,count,dst.subarray(4*317*start,4*317*(start+count)))
+  }
+  assert.ok(Buffer.from(dst.buffer).equals(Buffer.from(r.draw(q).buffer)),'Band seam or offset mismatch')
+  r.close()
+})

@@ -217,3 +217,86 @@ reported a framebuffer warning. The verifier reproduced both reports
 across all 120 samples. This run establishes a browser performance
 problem. It cannot isolate canvas transfer cost without a paired
 same-browser render into memory.
+
+## Parallel browser playback
+
+Build the static SDK with `node sdk/build.mjs /tmp/paint` and serve that
+directory over HTTP. For a PN01 painting, opt into parallel rendering with
+the web component. The component defaults to synchronous playback and
+a 1720-pixel width ceiling for PN01. Requesting workers raises that
+ceiling to 3440 pixels, subject to the display and 1440-pixel height cap.
+
+```html
+<script type="module" src="./element.mjs"></script>
+<phase-paint src="fjord.pp" workers="4" autoplay></phase-paint>
+```
+
+The host loads trusted module workers from the SDK. It emits
+`workerfallback` and uses synchronous playback if startup fails. Loading
+an unsupported scene still follows its original rendering path. The
+single-file offline reader remains synchronous. Applications with a
+custom render loop can open the same PP01 or decoded PN01 bytes directly.
+
+```js
+import {openParallelPanorama} from './panorama/parallel.mjs'
+const view = await openParallelPanorama(bytes, {canvas, workers: 4})
+try {
+  const request = {sample: 331n, phases: {boat: [1, 3]}}
+  await view.draw(request)
+  console.log(view.nextChange(request))
+} finally {
+  view.close()
+}
+```
+
+Set the canvas backing dimensions before drawing. Without a canvas,
+`await view.draw(request, target)` fills a caller-owned RGBA8 array.
+Omitting both allocates the returned `rgba`. Await the frame before
+resizing, changing the destination or submitting another draw. An
+overlapping request fails immediately. Closing terminates the workers
+and rejects unfinished work. A worker failure or mid-frame resize
+closes the pool. Reopen to recover.
+
+The host validates the complete work estimate before dispatch. Each of
+one to four workers holds parsed geometry and a reusable transferable
+row buffer. Together the active buffers hold one output frame. The
+span cache allowance is divided across workers. Each worker also has
+its own runtime, geometry and command list. The component retains the
+original scene for fallback. Use synchronous playback when memory is
+tight. A band includes its global row offset and full destination height,
+so scaling and reflected sources use the original sample lattice. The
+host waits for all bands before submitting them to Canvas 2D.
+
+### Paired measurements
+
+Open `bench-parallel.html` in the static build or run
+`node sdk/check-parallel.mjs` with Playwright and Chromium. Each pair
+draws the same 3440 × 1440 sample in alternating order on separate
+animation callbacks. Five warmup pairs precede twenty measured pairs.
+The direct time includes rasterization and putImageData. Parallel
+time includes preflight, worker dispatch, rendering, transfers and
+Canvas calls. These are elapsed submission times. Physical presentation
+and total CPU time across threads remain unmeasured.
+
+| Headless browser | Workers | Direct median / p95 ms | Parallel median / p95 ms |
+| --- | ---: | ---: | ---: |
+| Chromium | 2 | 56.3 / 60.3 | 45.1 / 49.9 |
+| Chromium | 3 | 31.2 / 46.4 | 26.5 / 51.7 |
+| Chromium | 4 | 43.2 / 52.2 | 30.7 / 35.3 |
+| Firefox | 2 | 62.5 / 90 | 67.5 / 104 |
+| Firefox | 3 | 56 / 85 | 44 / 66 |
+| Firefox | 4 | 72 / 86 | 39.5 / 57 |
+
+In the four-worker pairs the direct median raster and Canvas calls
+were 42.15 and 0.9 ms in Chromium and 71 and 1 ms in Firefox. Median
+band submission took 0.8 and 2 ms respectively. The graphics stack can
+defer work beyond those calls. A repeat Chromium run measured 25.7 ms
+direct and 14.8 ms parallel median with four workers. Compare each pair
+within its own run. Firefox reported a software compositor warning.
+Two workers slowed Firefox, and four still missed 41.67 ms at p95.
+
+The packaged comparison checks exact canvas and output bytes on odd
+sizes, held phases, reflected crops, the last sample, a single output
+row and a full ultrawide witness. It checks budget rejection before any
+target write, concurrent calls, shutdown, resize, pause and startup
+fallback. The row test separately assembles an uneven crop out of order.

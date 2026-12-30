@@ -12,7 +12,7 @@ export async function get(url,signal,max=36*1024*1024){
   }
   return new Uint8Array(await new Blob(parts).arrayBuffer())
 }
-export async function load(url,{signal,limits}={}){
+export async function load(url,{signal,limits,workers=0,onFallback}={}){
   const cache=new Map()
   function asset(name){
     if(!cache.has(name))cache.set(name,get(new URL(name,import.meta.url),signal))
@@ -24,6 +24,25 @@ export async function load(url,{signal,limits}={}){
     const [cycle,source]=await Promise.all([asset('cycle.wasm'),asset('night.txt')])
     return openDevice(media,canvas,{cycle,plate:new TextDecoder().decode(source)})
   }
-  return open(data,{life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
+  const scene=await open(data,{life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
     indexedScanout:async()=> (await import('./webgl.mjs')).scanout,backend,limits})
+  if(!workers||scene.info.format!=='PN01')return scene
+  let closed=false
+  return Object.freeze({...scene,
+    close(){closed=true;scene.close()},
+    async createRenderer({canvas}={}){
+      if(closed||signal?.aborted)throw Error('Scene closed')
+      if(!canvas)return scene.createRenderer()
+      try{
+        const {openParallelPanorama}=await import('./panorama/parallel.mjs')
+        const view=await openParallelPanorama(data,{workers,canvas,limits})
+        if(closed||signal?.aborted){view.close();throw Error('Scene closed')}
+        return view
+      }catch(error){
+        if(closed||signal?.aborted)throw error
+        onFallback?.(error)
+        return scene.createRenderer({canvas})
+      }
+    }
+  })
 }
