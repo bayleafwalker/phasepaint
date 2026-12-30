@@ -68,6 +68,31 @@ Chromium playback check over the waterfall wrote about 50.9% of the full-frame
 pixel area per visible canvas on this run. This is a canvas upload-area
 measurement, not a display or energy measurement.
 
+## WebGL upload control
+
+`webgl.mjs` is a deliberately small second host. It keeps the reader's RGBA
+frame on the CPU, uploads it to one nearest-neighbour WebGL2 texture, and
+composites that texture with one oversized full-screen triangle. On later
+draws it uses WebGL2 unpack row/pixel offsets to upload the existing frame's
+dirty rectangles directly; it does not allocate or copy a tile buffer. This
+is an upload/compositing control, not a replacement for the room's decoder or
+damage analysis.
+
+The exact browser check used the pinned Kipinäkoski pack at 450,000,
+690,000 and 810,000 ms, including both branches. It flipped `readPixels`
+back to the room's top-down order and compared SHA-256 hashes against the
+CPU frame. All three hashes matched exactly. The first draw submitted the
+full 1,238,400 pixels in one upload; the two later draws submitted 576,512
+pixels in 12 uploads each (46.6% of a full frame). Chromium reported the
+`WebKit WebGL` renderer in this headless run.
+
+This establishes pixel and upload accounting for one browser implementation.
+It does not establish that WebGL uses less energy, that the GPU path is faster
+on a particular device, or that GPU readback is a useful production operation;
+the test reads back solely to make the output independently verifiable. A
+real host should avoid that readback and measure presentation latency and
+power on its target hardware.
+
 ## What ran faster
 
 The observed times are median / 95th percentile milliseconds for the

@@ -96,6 +96,15 @@ try {
 
   const reader=await open(output,375);
   await literal(reader);
+  // Every authored object remains discoverable to an assistive reader after
+  // export. Bound objects expose their signal state; ink is intentionally
+  // decorative and must not become a second reading of the same drawing.
+  const spoken = await reader.locator('#view [role="img"]').evaluateAll(nodes =>
+    nodes.map(node => node.getAttribute('aria-label') || ''));
+  assert.ok(spoken.some(name => name.startsWith(label)), 'the authored label is exposed');
+  assert.ok(spoken.some(name => name.includes('waiting') && name.includes('Unavailable')),
+    'the bound label exposes missing-signal state');
+  assert.equal(await reader.getAttribute('#view [data-id^="ink-"]','aria-hidden'),'true');
   assert.equal(await reader.textContent(waiting),'Unavailable');
   assert.equal(await reader.getAttribute('#view polyline','points'),line);
   await reader.selectOption('#snapshot','valid');

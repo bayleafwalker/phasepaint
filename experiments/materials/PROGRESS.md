@@ -238,11 +238,14 @@ a tick and expose the first decision affected by an edit.
 
 The exact JavaScript projection was recomputed from the pinned queue model and
 matched all four histories. The existing independent C99 MTS1 reader matched
-684 sampled rows and 5,472 typed values. This is not an independent C event
-decoder yet. The offline Chromium harness opened one local document, stepped
-the comparisons, saved and reopened them, and left the old comparison visible
-after a malformed upload. The standalone HTML is 177,923 B, or 80,484 B at
-gzip level 9. The portable format and validity rules are in [FORMAT.md](event/FORMAT.md).
+684 sampled rows and 5,472 typed values. A separate policy oracle also matched
+all four exact histories using an ordered agenda and worker queue without
+importing the production scheduler or ledger; its scope is the frozen single
+A-lane study, not a production-broker proof. The offline Chromium harness
+opened one local document, stepped the comparisons, saved and reopened them,
+and left the old comparison visible after a malformed upload. The standalone
+HTML is 177,923 B, or 80,484 B at gzip level 9. The portable format and
+validity rules are in [FORMAT.md](event/FORMAT.md).
 
 ## 30 December 2026 · Idle work is a scheduling problem
 
@@ -284,15 +287,16 @@ does not claim SDK pixel parity.
 
 ## Handover for the 20:50 review
 
-The research branch now has three independently usable additions: event-level
-branch inspection, measured harbour scheduling and a native handout/GLES host.
+The research branch now has independently usable event, harbour, authoring and
+native-host paths: event-level branch inspection, measured harbour scheduling,
+an accessible recorded-data drawing desk, and a native handout/GLES host.
 Run the clean-checkout recipe with Node 24, `npm ci`, `TEST_CHROME=/tmp/chromium`
 and `node --test */*.test.mjs`. Optional harbour pack tests require the pinned
 Listening Room checkout described in [harbour/README.md](harbour/README.md);
 the generated packs are intentionally ignored. The published article and
-both main branches remain untouched. Remaining work is real-device energy,
-policy-semantics validation across an independent simulator, broader font
-fallback tests, real-device energy measurements and artist authoring trials.
+both main branches remain untouched. Remaining work is real-device energy
+measurement, broader font-fallback tests, richer authoring trials, and
+validation of policy semantics outside the frozen single-lane oracle.
 
 ## 30 December 2026 · The wire has an independent reader
 
@@ -320,3 +324,27 @@ frames, while retaining the exact 78,241-pixel history difference at the
 Kipinäkoski witness. The harness waits for the named painting to finish
 loading and therefore does not turn network or decode latency into a timing
 assertion. This remains a submitted-area measurement, not an energy claim.
+
+## 30 December 2026 · A measured WebGL room host
+
+`harbour/webgl.mjs` is a deliberately small second presentation host. It keeps
+the Harbour room as the source of truth, uploads the first RGBA frame to a
+WebGL2 texture, and then uses `UNPACK_ROW_LENGTH`/skip offsets to upload only
+the room's conservative dirty rectangles. A Chromium harness read the texture
+back after three seeks (tended 450,000 ms; unattended 690,000 ms; tended
+810,000 ms). The first frame submitted 1,238,400 pixels in one upload; both
+dirty frames submitted 576,512 pixels in 12 uploads, and all three SHA-256
+readbacks matched the room's exact RGBA output. This demonstrates a measured
+browser GPU upload path, not SDK parity or an energy result; the canvas still
+depends on WebGL2 and the room's existing CPU render.
+
+## 30 December 2026 · The authoring surface is inspectable offline
+
+Authored boxes, ovals and text now expose stable object IDs and `role="img"`
+labels in the browser and standalone reader. Signal-bound objects include the
+typed value or **Unavailable**, while ink remains decorative (`aria-hidden`) to
+avoid duplicate narration. The cold offline harness verified complex markup,
+keyboard creation, ink undo/redo, a missing-signal state, source re-edit and
+isolated reading with 10/10 studio tests passing. This is an accessibility and
+failure-surface improvement; it is not a claim that arbitrary user SVG or
+markup is safe to execute.

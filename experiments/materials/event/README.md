@@ -11,6 +11,7 @@ node event/build.mjs
 node event/verify.mjs event/dist/letter-10.queue-comparison.json event/dist/letter-357.queue-comparison.json
 node --test event/ledger.test.mjs
 node --test event/mev1.test.mjs
+node --test event/policy-oracle.test.mjs
 TEST_CHROME=/path/to/chromium node event/browser.mjs
 node event/bench.mjs
 ```
@@ -70,5 +71,11 @@ it with the host C99 compiler, feeds all four exact MEV1 streams, compares
 event counts, ticks, IDs and kind totals, then rejects bad magic and a
 truncated record. This is a format-level cross-check, not an independent
 queue simulation.
+
+`policy-oracle.mjs` is the complementary semantic control. It uses a separate
+ordered agenda and worker queue for the single A-lane study, with its own
+policy-change and retry handling. It matched the exact event projections of
+both branches for #10 and #357. It is intentionally limited to these frozen
+study rules and is not evidence that a production broker follows them.
 
 See the [file format](FORMAT.md) for the event layout and validity checks.
