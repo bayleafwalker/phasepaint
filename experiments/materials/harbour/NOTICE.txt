@@ -1,0 +1,40 @@
+Phasepaint / Listening Room
+
+The browser reader, comparator and build tooling in this directory follow
+the Phasepaint repository's MIT licence, reproduced below.
+
+Talvisatama and Kipinäkoski are original AI-generated Listening Room
+artworks. The source plates, scene scores and world inputs were released
+under CC0-1.0 at the following revision.
+
+https://github.com/bayleafwalker/listening-room/tree/638879e87cd2c13252ab6f7f03193d554a687abb/src/pixel_scenes
+https://github.com/bayleafwalker/listening-room/blob/638879e87cd2c13252ab6f7f03193d554a687abb/README.md#license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+The external Listening Room renderer used during local compilation and
+reference testing is GPL-3.0-or-later. It stays in a separate build
+process. The browser receives the numeric scene data and this project's
+reader. No Listening Room source code, Python executable or audio is
+embedded in the generated painting packets.
+
+MIT License
+
+Copyright (c) 2026 bayleafwalker
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

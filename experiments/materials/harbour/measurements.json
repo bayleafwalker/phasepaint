@@ -1,0 +1,47 @@
+{
+  "chromium": "158.0.8127.0",
+  "scenes": [
+    {
+      "scene": "talvisatama",
+      "checked": 1320,
+      "failures": [],
+      "openMs": 778.4,
+      "referenceDrawMs": {
+        "n": 1320,
+        "median": 6.96,
+        "p95": 16.192
+      },
+      "jsDrawMs": {
+        "n": 1320,
+        "median": 5.0,
+        "p95": 19.5
+      },
+      "jsDrawAndPutMs": {
+        "n": 160,
+        "median": 6.4,
+        "p95": 31
+      }
+    },
+    {
+      "scene": "kipinakoski",
+      "checked": 1320,
+      "failures": [],
+      "openMs": 998.7,
+      "referenceDrawMs": {
+        "n": 1320,
+        "median": 10.807,
+        "p95": 34.329
+      },
+      "jsDrawMs": {
+        "n": 1320,
+        "median": 4.0,
+        "p95": 11.6
+      },
+      "jsDrawAndPutMs": {
+        "n": 160,
+        "median": 3.9,
+        "p95": 15.3
+      }
+    }
+  ]
+}

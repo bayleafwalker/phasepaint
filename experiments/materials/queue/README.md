@@ -25,6 +25,8 @@ change in final deliveries. This is a counterexample to treating total work
 as the only objective. Real workers may observe different faults, timing and
 classification error rates.
 
+The [delay and outage sweep](SWEEP.md) checks whether changing the retry interval protects valid messages across 201 outage starts.
+
 Enable **Share with queue B** to add independent demand. Each B message takes
 twice as long as an A message. Select **B waiting** in the chart and follow
 **Shared #B1**. Both lanes draw from the same five workers.
@@ -122,7 +124,7 @@ preemption, jitter, expiry, duplication or redrive is simulated.
 Use Node 24. From this directory run
 
 ```sh
-node --test model.test.mjs
+node --test model.test.mjs sweep.test.mjs
 node build.mjs
 node browser.mjs
 ```

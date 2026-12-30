@@ -33,14 +33,18 @@ function direct(startMs, durationMs) {
     future = new Map();
   let attempts = 0,
     lost = 0,
-    tick = -2;
-  while (ages.length < 810) {
+    tick = -2,
+    permanent = 0;
+  while (ages.length + permanent < 900) {
     tick += 2;
     if (tick > 90000) throw Error("Did not drain");
     for (const [index, job] of workers.entries())
       if (job && job.end === tick) {
         workers[index] = null;
-        if (job.id % 10 === 0) continue;
+        if (job.id % 10 === 0) {
+          permanent++;
+          continue;
+        }
         const failed =
           tick >= startMs * 3.6 && tick < (startMs + durationMs) * 3.6;
         if (failed && job.attempt < 3) {
@@ -65,18 +69,23 @@ function direct(startMs, durationMs) {
       }
   }
   ages.sort((a, b) => a - b);
-  return { attempts, lost, p95: ages[Math.ceil(ages.length * 0.95) - 1] };
+  return {
+    finish: tick,
+    attempts,
+    lost,
+    p95: ages[Math.ceil(ages.length * 0.95) - 1],
+  };
 }
 
 test("a second scheduling method agrees on nonuniform retry delays", () => {
   for (const startMs of [0, 40, 4000, 7960, 8000])
     for (const durationMs of [2000, 3000, 4000]) {
-      const { attempts, lost, p95 } = trial({
+      const result = trial({
         startMs,
         durationMs,
         waitMs: [1000, 2000],
       });
-      assert.deepEqual({ attempts, lost, p95 }, direct(startMs, durationMs));
+      assert.deepEqual(result, direct(startMs, durationMs));
     }
 });
 

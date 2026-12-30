@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Two histories · Phasepaint</title>
+  <link rel="stylesheet" href="viewer.css">
+  <script type="module" src="viewer.mjs"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Phasepaint <span>/</span> Listening Room</p>
+      <div class="switch" role="group" aria-label="Painting">
+        <button data-room="talvisatama" aria-pressed="true">Talvisatama</button>
+        <button data-room="kipinakoski" aria-pressed="false">Kipinäkoski</button>
+      </div>
+    </header>
+    <h1>What if the ferry never came?</h1>
+    <p id="lead">Drag the divider to compare two histories at the same instant.</p>
+    <p id="warning" role="status"></p>
+    <figure>
+      <div class="stage">
+        <canvas id="right" width="1720" height="720" aria-hidden="true"></canvas>
+        <canvas id="left" width="1720" height="720" aria-hidden="true"></canvas>
+        <canvas id="diff" width="1720" height="720" aria-hidden="true" hidden></canvas>
+        <div class="seam" aria-hidden="true"><span>‹ ›</span></div>
+        <input id="split" type="range" min="0" max="100" value="50" aria-label="Position of comparison divider" disabled>
+        <p id="message" role="status">Opening the harbour…</p>
+        <noscript>Enable JavaScript to compare the two paintings.</noscript>
+      </div>
+      <figcaption>
+        <div class="compare" role="group" aria-label="Compare histories">
+          <button id="first" disabled>Ferry runs</button>
+          <button id="middle" disabled>Split</button>
+          <button id="second" disabled>Cancelled</button>
+        </div>
+        <div class="changes">
+          <span id="count" aria-live="polite"></span>
+          <button id="mark" aria-pressed="false" disabled>Mark changes</button>
+        </div>
+      </figcaption>
+    </figure>
+    <div class="player">
+      <button id="play" disabled>Play</button>
+      <time id="clock">02:18</time>
+      <input id="seek" type="range" min="0" max="959999" value="138000" step="1" aria-label="Painting time. Left and right change one second, Shift plus arrow changes one millisecond." disabled>
+      <time>16:00</time>
+    </div>
+    <div id="markers" role="group" aria-label="Jump to a moment"></div>
+    <p id="description" aria-live="polite"></p>
+    <footer>
+      <a href="https://github.com/bayleafwalker/listening-room/tree/638879e87cd2c13252ab6f7f03193d554a687abb/src/pixel_scenes">CC0 artwork and scene scores</a>
+      <a href="https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/">Research note</a>
+    </footer>
+  </main>
+</body>
+</html>
