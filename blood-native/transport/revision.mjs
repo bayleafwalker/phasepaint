@@ -6,14 +6,15 @@ const require=(ok,msg)=>{if(!ok)throw Error(msg)}
 const hex=bytes=>Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('')
 const hash=async bytes=>hex(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)))
 
-export async function applyRevision(base,patch,sha256){
+export async function applyRevision(base,patch,sha256,maxOutput=LIMIT){
+  require(Number.isSafeInteger(maxOutput)&&maxOutput>=32&&maxOutput<=LIMIT,'Invalid output limit')
   require(base instanceof Uint8Array && base.length>=32 && base.length<=LIMIT,'Invalid base')
   require(patch instanceof Uint8Array && patch.length && patch.length<=LIMIT+65536,'Invalid patch')
   // Own both snapshots across awaits, including when given a Node Buffer.
   base=new Uint8Array(base)
   patch=new Uint8Array(patch)
   require(await hash(patch)===sha256,'Unexpected patch')
-  let remaining=HEADER+LIMIT+8*MAX_OPS
+  let remaining=HEADER+maxOutput+8*MAX_OPS
   const stream=new Blob([patch]).stream().pipeThrough(new DecompressionStream('deflate'))
     .pipeThrough(new TransformStream({transform(chunk,controller){
       remaining-=chunk.byteLength
@@ -25,7 +26,7 @@ export async function applyRevision(base,patch,sha256){
   const word=i=>view.getUint32(i,true)
   require(body.length>=HEADER && word(0)===0x3152464c,'Invalid patch header')
   const size=word(4), count=word(8)
-  require(size>=32 && size<=LIMIT && !(size%4) && count>0 && count<=MAX_OPS &&
+  require(size>=32 && size<=maxOutput && !(size%4) && count>0 && count<=MAX_OPS &&
     body[108]<3 && word(109)===0x00088b1f,'Invalid patch fields')
   require(await hash(base)===hex(body.subarray(12,44)),'Incorrect base')
   const result=new Uint8Array(size)

@@ -10,8 +10,18 @@ export function graphicsSource(){
   return ['../wasm.js','../web/runtime.js','../web/night.js','../web/device.js']
     .map(read).join('\n')+'\nexport {openDevice,scanout}\n'
 }
-export async function build(out){
+export function buildLayers(out){
   mkdirSync(join(out,'media'),{recursive:true})
+  const put=(name,data)=>writeFileSync(join(out,name),data)
+  const life='../experiments/living/lifeblood/'
+  for(const name of ['core.mjs','request.mjs','media/index.mjs','media/record.mjs','host.mjs','element.mjs'])
+    put(name,read(name))
+  for(const name of ['program.mjs','life.wasm'])put(name,read(life+name))
+  for(const name of ['LICENSE','BLOOD-LICENSE.txt'])put(name,read('../'+name))
+  put('revision.mjs',read('../blood-native/transport/revision.mjs'))
+}
+export async function build(out){
+  buildLayers(out)
   const put=(name,data)=>writeFileSync(join(out,name),data)
   mkdirSync(join(out,'panorama'),{recursive:true})
   for(const name of ['index','parallel','worker','quality'])put('panorama/'+name+'.mjs',read('panorama/'+name+'.mjs'))
@@ -20,12 +30,11 @@ export async function build(out){
   put('fjord.html',read('fjord.html'))
   put('fjord.css',read('fjord.css'))
   const life='../experiments/living/lifeblood/'
-  for(const name of ['core.mjs','indexed.mjs','request.mjs','media/index.mjs','media/record.mjs','host.mjs','element.mjs','index.html'])
+  for(const name of ['indexed.mjs','index.html'])
     put(name,read(name))
-  for(const name of ['program.mjs','life.wasm'])put(name,read(life+name))
   put('webgl.mjs',graphicsSource())
   for(const [name,src] of Object.entries({'cycle.wasm':'../blood.wasm','pack.wasm':'../web/runtime.wasm',
-    'night.txt':'../experiments/giga/plate.frag','LICENSE':'../LICENSE','BLOOD-LICENSE.txt':'../BLOOD-LICENSE.txt'}))
+    'night.txt':'../experiments/giga/plate.frag'}))
     put(name,read(src))
   put('base.pp',await packMedia(basicMole(read(life+'programs/north-mole.qfp.gz')),{title:'North Mole',clocks:['turn','swell']}))
   put('north-mole.pp',await packMedia(read(life+'programs/north-mole.qfp.gz'),{title:'North Mole',clocks:['turn','swell']}))

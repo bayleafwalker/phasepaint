@@ -18,9 +18,59 @@ Try `mail.pp`, `field.pp` or `light.pp` as a single `src` without `detail-src`. 
 
 The element waits for visibility, honours reduced motion, provides a play button and releases its renderer on removal. Drifting Static starts paused. Loss of a graphics context suspends drawing. Restoration rebuilds the renderer from retained assets and resumes the local position. The host can listen for `error` and `detailerror`. After a page reload, offline use requires a local copy or a host-managed cache.
 
-North Mole starts with moving water. Load detail adds the lamp and signal motion. The example uses two complete, compatible layered editions. It checks dimensions, cadence and clock names, then draws at the current sample before releasing the prior renderer. The author is responsible for preserving the meaning of the clocks. The base is 2,083 bytes, the full edition 2,246. Fetching both costs more than loading just the full edition. This tests failure recovery. A shared section or delta would better serve large optional additions.
+North Mole starts with moving water. Load detail adds the lamp and signal motion. The example uses two complete, compatible layered editions. It checks dimensions, cadence and clock names, then draws at the current sample before releasing the prior renderer. The author is responsible for preserving the meaning of the clocks. The base is 2,083 bytes, the full edition 2,246. Fetching both costs more than loading just the full edition. The [progressive compiler](#progressive-layered-playback) can reuse the opening edition for the upgrade.
 
 For large PN01 scenes the static web component supports [optional parallel playback](panorama/#parallel-browser-playback) and a paired timing page.
+
+## Progressive layered playback
+
+Use the static builder's two North Mole editions or supply your own LFB1
+or LFD1 files. Node 24 and Python 3 build a new directory. Serve its files
+from an ordinary static site. The Python compiler stays on the authoring host.
+
+```sh
+node sdk/build.mjs /tmp/paint
+node sdk/progressive.mjs /tmp/paint/base.pp /tmp/paint/north-mole.pp /tmp/paint-detail
+python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/paint-detail
+```
+
+Open [the local page](http://127.0.0.1:8080/) and choose **Load detail**.
+The opening edition plays independently. The compiler checks both programs
+with Blood and requires matching dimensions, sample rate, title and ordered
+clock names. Authors must also preserve the meaning of each clock.
+
+The generated element specifies the full `detail-src`. When the
+[LFR1 patch](../blood-native/transport/REVISIONS.md) and its gzipped reader
+together cost less than a gzipped full edition, the compiler adds
+`detail-patch`, `detail-base` and `detail-pin`. The latter two contain
+SHA-256 digests of the opening file and patch. Serve the HTML and modules
+from a trusted origin. The browser uses Web Crypto on HTTPS or localhost.
+Keep the binary files byte-exact. HTTP content encoding may compress
+`detail.pp` during transfer.
+
+On demand the component checks the base, loads the patch reader and delta,
+then reconstructs the exact `detail.pp` bytes locally. This edition uses
+uncompressed DATA inside PP01. Saved views bind to the generated files,
+which can differ from the input files. Keep those generated editions for
+native replay. The browser retains the opening file until switching, and
+temporary expansion and validation consume extra memory.
+
+A missing patch, wrong digest or unavailable Web Crypto triggers
+`patchfallback` and a request for the full edition. If that also fails,
+the opening remains live and **Retry detail** becomes available. The switch
+draws the current sample with the applied crop, output size and clock holds.
+
+North Mole used 2,083 bytes for the opening, 523 for the patch and 1,219
+for the gzipped patch reader. The alternative full edition was 6,356 bytes
+or 2,234 gzipped. The cold upgrade therefore saves 492 bytes under these
+compression assumptions before HTML attributes, headers and extra requests.
+The combined opening and upgrade cost more than going straight to full
+detail. Measure time to first motion and actual cache reuse separately.
+
+Run `node sdk/check-progressive.mjs` with the native SDK built. It checks
+a truncated patch, unavailable full edition, corrupt patch, renamed base,
+delayed retry across play and pause, and exact native replay. A tiny
+painting exercises direct delivery when the patch would cost too much.
 
 ## Transfer a view between a website and native playback
 

@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {execFileSync} from 'node:child_process'
+import {chromium} from 'playwright'
+import {applyRevision} from './revision.mjs'
+import {openMedia,packMedia} from './media/index.mjs'
+import {build} from './build.mjs'
+import {publishLayers} from './progressive.mjs'
+import {openEdition} from './request.mjs'
+
+const root=mkdtempSync(join(tmpdir(),'pp-progressive-'))
+const src=name=>join(root,'src',name)
+const site=name=>join(root,'site',name)
+const origin='https://phasepaint.test/'
+let browser
+try{
+  await build(src(''))
+  await assert.rejects(publishLayers(src('base.pp'),src('fjord.pp'),site('')),/layered/)
+  const size=await publishLayers(src('base.pp'),src('north-mole.pp'),site(''))
+  assert.ok(size.usePatch&&size.patch<size.gzipFull)
+  const life=readFileSync(site('life.wasm'))
+  const base=await openEdition(readFileSync(site('base.pp')),{life})
+  const view={sample:287n,viewport:{x:4,y:3,width:70,height:40},
+    outputWidth:105,outputHeight:60,phases:{swell:[3,7]}}
+  writeFileSync(site('start.pr'),base.save(view))
+  base.close()
+  const full=await openEdition(readFileSync(site('detail.pp')),{life})
+  const html=readFileSync(site('index.html'),'utf8').replace(' portable ', ' portable view-src="./start.pr" ')
+  const patch=readFileSync(site('detail.lfr'))
+  const pin=html.match(/detail-pin="([a-f0-9]+)"/)[1]
+  const {bytes,clocks}=await openMedia(readFileSync(site('base.pp')))
+  // The reader itself can outweigh the saving on a small edition.
+  const tiny=Uint32Array.from([0x3142464c,1,1,12,1,1,0,0xff000000,12,1,0,
+    0xff0000ff,0,1,16,18,0,1])
+  const tinyFile=join(root,'tiny.pp')
+  writeFileSync(tinyFile,await packMedia(new Uint8Array(tiny.buffer)))
+  const direct=join(root,'direct')
+  const noPatch=await publishLayers(tinyFile,tinyFile,direct)
+  assert.equal(noPatch.usePatch,false)
+  assert.doesNotMatch(readFileSync(join(direct,'index.html'),'utf8'),/detail-patch/)
+  const stale=await packMedia(bytes,{title:'Old title',clocks})
+  const oldEdition=await openEdition(stale,{life})
+  const staleRecord=oldEdition.save(view)
+  oldEdition.close()
+  const target=(await openMedia(readFileSync(site('detail.pp')))).bytes
+  await assert.rejects(applyRevision(bytes,patch,pin,target.length-1),/Invalid patch fields/)
+  await assert.rejects(applyRevision(bytes,patch,pin,Infinity),/Invalid output limit/)
+  assert.deepEqual(await applyRevision(bytes,patch,pin,target.length),target)
+  browser=await chromium.launch({executablePath:process.env.CHROME})
+  const page=await browser.newPage({reducedMotion:'reduce'})
+  page.setDefaultTimeout(5000)
+  const requests=[],errors=[]
+  page.on('pageerror',e=>errors.push(String(e)))
+  let mode='blocked',release
+  await page.route('**/*',async route=>{
+    const url=new URL(route.request().url())
+    assert.equal(url.origin+'/',origin)
+    const name=url.pathname.slice(1)
+    requests.push(name)
+    if(!name)return route.fulfill({contentType:'text/html',body:html})
+    if(mode==='stale'&&name==='start.pr')return route.fulfill({body:Buffer.from(staleRecord)})
+    if(mode==='stale'&&name==='base.pp')return route.fulfill({body:Buffer.from(stale)})
+    if(name==='detail.lfr'){
+      if(mode==='blocked')return route.fulfill({body:patch.subarray(0,patch.length-1)})
+      if(mode==='corrupt'){
+        const bad=Buffer.from(patch)
+        bad[bad.length-1]^=1
+        return route.fulfill({body:bad})
+      }
+      if(mode==='wait')await new Promise(resolve=>{release=resolve})
+    }
+    if(name==='detail.pp'&&mode==='blocked')return route.fulfill({status:503,body:''})
+    return route.fulfill({path:site(name)})
+  })
+  async function start(){
+    requests.length=0
+    await page.goto(origin)
+    await page.waitForSelector('phase-paint canvas')
+    await page.evaluate(()=>{
+      const el=document.querySelector('phase-paint')
+      window.fallbacks=[]
+      el.addEventListener('patchfallback',event=>fallbacks.push(event.detail.message))
+    })
+    assert.ok(!requests.some(name=>['revision.mjs','detail.pp','detail.lfr'].includes(name)))
+  }
+  async function snapshot(){
+    return page.evaluate(()=>{
+      const el=document.querySelector('phase-paint')
+      const c=el.querySelector('canvas')
+      return {pr:Array.from(el.saveView()),rgba:Array.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data)}
+    })
+  }
+  async function verify(){
+    const {pr,rgba}=await snapshot()
+    const request=full.restore(Uint8Array.from(pr))
+    assert.deepEqual(request.viewport,view.viewport)
+    assert.deepEqual(request.phases.swell,[3,7])
+    const path=join(root,'export.pr')
+    writeFileSync(path,Buffer.from(pr))
+    const result=execFileSync('sdk/native/out/mole',[site('detail.pp'),'--request',path],{stdio:['ignore','pipe','pipe']})
+    assert.ok(result.equals(Buffer.from(rgba)))
+    return request.sample
+  }
+  const button=text=>page.getByRole('button',{name:text,exact:true})
+  await start()
+  const old=await snapshot()
+  await button('Load detail').click()
+  await button('Retry detail').waitFor()
+  assert.deepEqual(await snapshot(),old)
+  assert.deepEqual(await page.evaluate(()=>fallbacks),['Unexpected patch'])
+  mode='wait'
+  requests.length=0
+  await button('Play').click()
+  const pending=page.waitForRequest('**/detail.lfr')
+  await button('Retry detail').click()
+  await pending
+  await page.waitForFunction(()=>new DataView(document.querySelector('phase-paint').saveView().buffer).getBigUint64(12,true)>330n)
+  await button('Pause').click()
+  const paused=Buffer.from((await snapshot()).pr).readBigUInt64LE(12)
+  release()
+  await button('Retry detail').waitFor({state:'detached'})
+  assert.equal(await verify(),paused)
+  assert.deepEqual(requests,['detail.lfr'])
+  mode='corrupt'
+  await start()
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.equal(await verify(),287n)
+  assert.ok(requests.includes('detail.pp'))
+  assert.deepEqual(await page.evaluate(()=>fallbacks),['Unexpected patch'])
+  mode='stale'
+  await start()
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.equal(await verify(),287n)
+  assert.ok(!requests.includes('detail.lfr')&&requests.includes('detail.pp'))
+  assert.deepEqual(await page.evaluate(()=>fallbacks),['Unexpected base edition'])
+  mode='good'
+  await start()
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.equal(await verify(),287n)
+  assert.equal(requests.filter(name=>name==='life.wasm').length,1)
+  assert.ok(!requests.includes('detail.pp'))
+  assert.deepEqual(errors,[])
+  full.close()
+  console.log(size)
+}finally{
+  await browser?.close()
+  rmSync(root,{recursive:true,force:true})
+}
