@@ -5,7 +5,7 @@
 #include <string.h>
 
 int main(int argc, char **argv) {
-    assert(argc == 2);
+    assert(argc == 2 || argc == 3);
     FILE *f = fopen(argv[1], "rb");
     assert(f && !fseek(f, 0, SEEK_END));
     size_t n = ftell(f);
@@ -27,6 +27,18 @@ int main(int argc, char **argv) {
     pp_limits limits = {info.decoded_bytes - 1, 3440 * 1440};
     assert(pp_open_media(b, n, n, &limits, NULL, NULL, &scene) == PP_LIMIT && !scene);
     limits.max_bytes++;
+    if (argc == 3) {
+        size_t expanded = strtoul(argv[2], NULL, 10);
+        assert(expanded > info.decoded_bytes);
+        limits.max_bytes = expanded - 1;
+        pp_media_info sentinel = {.clocks = 99};
+        assert(pp_open_media(b, n, n, &limits, NULL, &sentinel, &scene) == PP_LIMIT);
+        assert(!scene && sentinel.clocks == 99);
+        limits.max_bytes++;
+        limits.max_pixels = 1720 * 720 - 1;
+        assert(pp_open_media(b, n, n, &limits, NULL, NULL, &scene) == PP_LIMIT && !scene);
+        limits.max_pixels++;
+    }
     pp_work zero = {0};
     assert(pp_open_media(b, n, n, &limits, &zero, NULL, &scene) != PP_OK && !scene);
     assert(!pp_open_media(b, n, n, &limits, NULL, NULL, &scene));

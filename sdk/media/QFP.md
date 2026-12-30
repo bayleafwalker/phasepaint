@@ -140,8 +140,10 @@ the ordinary expansion bounds before allocation and before each write.
 Validate the final word count, all block contents, gzip length and CRC,
 and the entire expanded QFP1 program before returning a renderer.
 
-The SDK recognises only the exact header above. A count outside the
+The SDK recognises only the exact header above. In Wasm a count outside the
 allowed range selects directory scanning. If an in-range count proves
 wrong, discard that attempt and retry once with the hint disabled.
 This can temporarily cost an extra bounded arena before garbage
-collection. Neither missing nor inaccurate hints waive any work limits.
+collection. The native reader uses a bounded growable allocation and
+checks the actual word count as it reads. It can resize in place of
+restarting. Neither missing nor inaccurate hints waive any work limits.

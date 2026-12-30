@@ -2,6 +2,7 @@
 #include "panorama.h"
 #include "surface.h"
 #include "abi.h"
+#include "stream-internal.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -38,6 +39,129 @@ uint32_t pp_abi_version(void) { return PP_ABI_VERSION; }
 
 // Keep the large QFP index out of small layered scenes. The immutable
 // template is copied once per view because the compositor tracks damage.
+static pp_result finish_indexed(pp_scene *s, const pp_work *budget, pp_scene **out) {
+    size_t words = s->words;
+    s->indexed = calloc(q_layout(), sizeof(uint64_t));
+    if (!s->indexed) {
+        free(s);
+        return PP_NOMEM;
+    }
+    uint64_t cost[4] = {0};
+    s->indexed_hz = q_index(s->data, words, s->indexed, q_layout(), cost, 4);
+    if (!s->indexed_hz) {
+        pp_close(s);
+        return PP_INVALID;
+    }
+    s->work = (pp_work){cost[0], cost[1], cost[2], cost[3]};
+    if (cost[1] > 66000000 ||
+        (budget && (cost[0] > budget->max_spans || cost[1] > budget->max_source_writes ||
+                    s->work.max_wake_edges > budget->max_wake_edges ||
+                    s->work.max_wake_spans > budget->max_wake_spans))) {
+        pp_close(s);
+        return PP_LIMIT;
+    }
+    *out = s;
+    return PP_OK;
+}
+
+// QFP2 block payloads may begin at odd byte offsets. Keep palette prefixes
+// across chunks and pass the delta carry only within the same block.
+static pp_result stream_blocks(pp_read_exact read, void *ctx, pp_scene **scene, size_t capacity,
+                               size_t limit, uint8_t *buf) {
+    uint32_t count;
+    pp_result rc = read(ctx, &count, 4);
+    if (rc)
+        return rc;
+    if (!count || count > 2048)
+        return PP_INVALID;
+    size_t used = 0;
+    for (unsigned i = 0; i < count; ++i) {
+        uint32_t header[2];
+        if ((rc = read(ctx, header, 8)))
+            return rc;
+        uint32_t kind = header[0], n = header[1];
+        if (kind > 6 || !n || n > MAX_BYTES / 4 - used ||
+            ((kind == 3 || kind == 4) && (n % kind || n / kind > 2048)))
+            return PP_INVALID;
+        if (used + n > limit)
+            return PP_LIMIT;
+        if (used + n > capacity) {
+            capacity += capacity / 2;
+            if (capacity > limit)
+                capacity = limit;
+            if (capacity < used + n)
+                capacity = used + n;
+            pp_scene *grown = realloc(*scene, sizeof **scene + 4 * capacity);
+            if (!grown)
+                return PP_NOMEM;
+            *scene = grown;
+        }
+        size_t prefix = kind == 1 ? 1024 : 0;
+        size_t stride = kind == 1 ? 1 : kind == 2 ? 2 : 4;
+        if (prefix && (rc = read(ctx, buf, prefix)))
+            return rc;
+        for (size_t j = 0; j < n;) {
+            size_t step = kind == 6 ? n : (65536 - prefix) / stride;
+            if (step > n - j)
+                step = n - j;
+            size_t bytes = kind == 6 ? 8 : step * stride;
+            if ((rc = read(ctx, buf + prefix, bytes)))
+                return rc;
+            if (!q_chunk(buf, prefix + bytes, (*scene)->data, capacity, used + j, kind, step,
+                         kind == 5 && j))
+                return PP_INVALID;
+            j += step;
+        }
+        used += n;
+    }
+    if (used < MAX_PIXELS + 6)
+        return PP_INVALID;
+    (*scene)->words = used;
+    if (capacity > used) {
+        pp_scene *trim = realloc(*scene, sizeof **scene + 4 * used);
+        if (trim)
+            *scene = trim;
+    }
+    return PP_OK;
+}
+
+pp_result pp_internal_indexed(pp_read_exact read, void *ctx, int packed, size_t decoded,
+                              size_t hint, const pp_limits *limits, const pp_work *budget,
+                              pp_scene **out) {
+    size_t limit = MAX_BYTES / 4;
+    if (limits && limits->max_bytes / 4 < limit)
+        limit = limits->max_bytes / 4;
+    if (limit < MAX_PIXELS + 6 || (limits && limits->max_pixels < MAX_PIXELS))
+        return PP_LIMIT;
+    if (!packed && decoded > MAX_BYTES)
+        return PP_LIMIT;
+    if (!packed && (decoded % 4 || decoded / 4 < MAX_PIXELS + 6))
+        return PP_INVALID;
+    size_t capacity = packed ? hint : decoded / 4;
+    if (capacity < MAX_PIXELS + 6 || capacity > limit)
+        capacity = MAX_PIXELS + 6;
+    pp_scene *s = calloc(1, sizeof *s + capacity * 4);
+    if (!s)
+        return PP_NOMEM;
+    pp_result rc;
+    if (packed) {
+        uint8_t *buf = malloc(65536);
+        rc = buf ? stream_blocks(read, ctx, &s, capacity, limit, buf) : PP_NOMEM;
+        free(buf);
+    } else {
+        s->words = capacity;
+        memcpy(s->data, "QFP1", 4);
+        rc = read(ctx, s->data + 1, decoded - 4);
+    }
+    if (!rc)
+        rc = read(ctx, NULL, 0);
+    if (rc) {
+        free(s);
+        return rc;
+    }
+    return finish_indexed(s, budget, out);
+}
+
 static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *limits,
                               const pp_work *budget, pp_scene **out) {
     int packed=bytes[3]=='2';
@@ -53,21 +177,7 @@ static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *l
     s->words=words;
     if(!packed)memcpy(s->data,bytes,n);
     else if(q_unpack(bytes,n,s->data,words)!=words){free(s);return PP_INVALID;}
-    s->indexed=calloc(q_layout(),sizeof(uint64_t));
-    if(!s->indexed){free(s);return PP_NOMEM;}
-    uint64_t cost[4]={0};
-    s->indexed_hz=q_index(s->data,words,s->indexed,q_layout(),cost,4);
-    if(!s->indexed_hz){pp_close(s);return PP_INVALID;}
-    s->work=(pp_work){cost[0],cost[1],cost[2],cost[3]};
-    if(cost[1]>66000000 || (budget &&
-        (cost[0]>budget->max_spans || cost[1]>budget->max_source_writes ||
-         s->work.max_wake_edges>budget->max_wake_edges ||
-         s->work.max_wake_spans>budget->max_wake_spans))){
-        pp_close(s);
-        return PP_LIMIT;
-    }
-    *out=s;
-    return PP_OK;
+    return finish_indexed(s,budget,out);
 }
 
 pp_result pp_open(const uint8_t *bytes, size_t n, const pp_limits *limits, pp_scene **out) {

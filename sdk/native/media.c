@@ -1,5 +1,6 @@
 #include "panorama.h"
 #include "request.h"
+#include "stream-internal.h"
 #include "strings-json.h"
 #include "surface.h"
 #include <stdio.h>
@@ -75,6 +76,66 @@ static int bindings(pp_scene *scene, pp_media_info *m, const uint8_t *meta, size
     }
     return 1;
 }
+typedef struct {
+    z_stream z;
+    size_t size;
+    int ended;
+} inflater;
+
+static pp_result read_exact(void *ctx, void *dest, size_t len) {
+    inflater *in = ctx;
+    z_stream *z = &in->z;
+    if (len > in->size - z->total_out || (len && in->ended))
+        return PP_INVALID;
+    uint8_t spare;
+    z->next_out = len ? dest : &spare;
+    z->avail_out = len ? len : 1;
+    if (!in->ended) {
+        int rc = inflate(z, len ? Z_NO_FLUSH : Z_FINISH);
+        if (rc == Z_MEM_ERROR)
+            return PP_NOMEM;
+        if (rc != Z_OK && rc != Z_STREAM_END)
+            return PP_INVALID;
+        in->ended = rc == Z_STREAM_END;
+    }
+    if (len)
+        return z->avail_out ? PP_INVALID : PP_OK;
+    return in->ended && !z->avail_in && z->total_out == in->size ? PP_OK : PP_INVALID;
+}
+
+static pp_result compressed(const uint8_t *b, size_t n, pp_media_info *m, const pp_limits *limits,
+                            const pp_work *work, pp_scene **out) {
+    inflater in = {.z = {.next_in = (Bytef *)b, .avail_in = n}, .size = m->decoded_bytes};
+    int init = inflateInit2(&in.z, 16 + MAX_WBITS);
+    if (init != Z_OK)
+        return init == Z_MEM_ERROR ? PP_NOMEM : PP_INVALID;
+    pp_result rc = read_exact(&in, m->format, 4);
+    if (!rc && (!memcmp(m->format, "QFP1", 4) || !memcmp(m->format, "QFP2", 4))) {
+        size_t hint = 0;
+        const uint8_t tag[] = {12, 0, 'Q', 'P', 8, 0, 'Q', 'F', 'P', '2'};
+        if (n >= 32 && b[3] == 4 && !memcmp(b + 10, tag, sizeof tag))
+            hint = word(b + 20);
+        rc = pp_internal_indexed(read_exact, &in, m->format[3] == '2', in.size, hint, limits, work,
+                                 out);
+    } else if (!rc) {
+        uint8_t *buf = malloc(in.size);
+        if (!buf)
+            rc = PP_NOMEM;
+        else {
+            memcpy(buf, m->format, 4);
+            if (in.size > 4)
+                rc = read_exact(&in, buf + 4, in.size - 4);
+            if (!rc)
+                rc = read_exact(&in, NULL, 0);
+            if (!rc)
+                rc = pp_open_bounded(buf, in.size, limits, work, out);
+            free(buf);
+        }
+    }
+    inflateEnd(&in.z);
+    return rc;
+}
+
 pp_result pp_open_media(const uint8_t *b, size_t n, size_t max_wire, const pp_limits *limits,
                         const pp_work *work, pp_media_info *info, pp_scene **out) {
     if (!out)
@@ -113,27 +174,14 @@ pp_result pp_open_media(const uint8_t *b, size_t n, size_t max_wire, const pp_li
         return PP_INVALID;
     if (size > 35 * 1024 * 1024 || (limits && size > limits->max_bytes))
         return PP_LIMIT;
-    uint8_t *buf = NULL;
-    if (m.compressed) {
-        buf = malloc(size + 1);
-        if (!buf)
-            return PP_NOMEM;
-        z_stream z = {.next_in = (Bytef *)b, .avail_in = n, .next_out = buf, .avail_out = size + 1};
-        int rc = inflateInit2(&z, 16 + MAX_WBITS);
-        if (rc == Z_OK) {
-            rc = inflate(&z, Z_FINISH);
-            inflateEnd(&z);
-        }
-        if (rc != Z_STREAM_END || z.total_out != size || z.avail_in) {
-            free(buf);
-            return rc == Z_MEM_ERROR ? PP_NOMEM : PP_INVALID;
-        }
-        b = buf;
-    }
-    memcpy(m.format, b, 4);
     m.decoded_bytes = size;
-    pp_result rc = pp_open_bounded(b, size, limits, work, out);
-    free(buf);
+    pp_result rc;
+    if (m.compressed)
+        rc = compressed(b, n, &m, limits, work, out);
+    else {
+        memcpy(m.format, b, 4);
+        rc = pp_open_bounded(b, size, limits, work, out);
+    }
     if (rc)
         return rc;
     if (!bindings(*out, &m, meta, len)) {

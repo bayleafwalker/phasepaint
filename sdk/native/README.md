@@ -77,7 +77,7 @@ occlusion or a tile extending past the view can cause an early wake.
 Partial phase holds, filtered draws, editable ground and patches require
 other profiles.
 
-The [Blood transport reader](../blood/indexed.blood) sizes a QFP2 payload
+The [Blood transport reader](../blood/indexed.blood) sizes a raw QFP2 payload
 before allocating its expanded words. Limits apply to both stored and
 expanded sizes. QFP2 input is capped at 35 MiB, expanded QFP1 at 32 MiB.
 The native scene retains the expanded program and an index of 106,530 u64
@@ -129,6 +129,48 @@ The measurement covers a downsampled overview. Rebuilding the key map
 each time a view switches size reduces the benefit. The alternating
 lighthouse run had a p95 of 11.320 ms against 10.588 ms for steady full
 draws. That benchmark uses the general renderer.
+
+## Native gzip opening
+
+The caller supplies the complete wire bytes. For gzip inside or outside
+PP01, the native reader inflates QFP1 directly into its scene. QFP2
+uses one 64 KiB input buffer and the same Blood chunk decoder as Wasm.
+The optional [word count](../media/QFP.md) can avoid reallocations.
+Without it, the reader grows the scene as blocks arrive. Growth may
+temporarily require both allocations. The byte limit applies separately
+to inflated and expanded data. Index memory, allocator overhead and
+compressed input also contribute to resident memory. The reader checks
+the gzip trailer and exact input consumption before indexing. Layered
+and panoramic files still use an intermediate inflated buffer.
+
+Run on Linux from the repository root with Node and clang installed.
+
+```sh
+sh sdk/native/build.sh
+node sdk/bench-open.mjs --native
+```
+
+The benchmark takes three fresh processes per case. Set PP_NATIVE_DIR to
+a directory containing a compatible libphasepaint.so for comparison.
+Each native process restores the Wasm PR01 request and returns all
+137 × 55 pixels at sample 617 for byte comparison. All 30 pairs matched
+locally across ten combinations of scene and packaging.
+
+Median increase in process VmHWM in KiB from after reading the wire
+bytes through opening, before creating a view, on this Linux workstation.
+
+| Indexed scene | Packaging | d46e690 | Streaming |
+| --- | --- | ---: | ---: |
+| Demo | gzip | 14,312 | 9,968 |
+| Demo | gzip with hint | 14,248 | 9,968 |
+| Demo | raw | 9,912 | 9,912 |
+| Long-form lighthouse | gzip | 26,816 | 15,180 |
+| Long-form lighthouse | gzip with hint | 26,864 | 15,176 |
+| Long-form lighthouse | raw | 15,124 | 15,120 |
+
+The raw case already holds its larger input at baseline. Compare changes
+within a row. These measurements exclude the cost of loading the input
+and say nothing about mobile energy or steady playback.
 
 ## Spatial playback
 

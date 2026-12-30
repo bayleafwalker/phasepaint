@@ -1,4 +1,8 @@
-import {readFileSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 import {open} from '../core.mjs'
 import {gzipSync,gunzipSync} from 'node:zlib'
@@ -71,6 +75,23 @@ assert.equal(staged.info.memory.linearBytes,direct.info.memory.linearBytes)
 const a=await direct.createRenderer(),b=await staged.createRenderer()
 assert.ok(Buffer.from(a.draw({sample:0n})).equals(Buffer.from(b.draw({sample:0n}))))
 const expected=Buffer.from(a.draw({sample:0n}))
+function native(input,valid,expanded){
+  const dir=mkdtempSync(join(tmpdir(),'pp-chunk-'))
+  try{
+    const path=join(dir,'input')
+    writeFileSync(path,input)
+    if(expanded){
+      const probe=spawnSync(fileURLToPath(new URL('./out/check-media',import.meta.url)),
+        [path,String(expanded)])
+      assert.equal(probe.status,0,probe.stderr?.toString())
+    }
+    const {status,stdout,stderr}=spawnSync(fileURLToPath(new URL('./out/mole',import.meta.url)),
+      [path,'0'],{maxBuffer:expected.length+1024})
+    assert.equal(status,valid?0:1,stderr?.toString())
+    if(valid)assert.ok(expected.equals(stdout),'native chunk pixels differ')
+    else assert.equal(stdout.length,0)
+  }finally{rmSync(dir,{recursive:true,force:true})}
+}
 const hinted=await packMedia(gzipSync(packed),{},{indexedHint:true})
 const [,body]=readDirectory(hinted.subarray(0,48),hinted.length)
 const sized=Buffer.from(hinted.subarray(body.offset))
@@ -81,6 +102,7 @@ await assert.rejects(packMedia(gzipSync(raw),{},{indexedHint:true}),/QFP2/)
 await assert.rejects(open(hinted,{indexed,limits:{maxDecodedBytes:raw.length-1}}),/expansion/)
 await assert.rejects(open(hinted,{indexed,limits:{maxWidth:100}}),/World/)
 for(const [input,passes] of [[gzipSync(raw),1],[gzipSync(packed),2],[hinted,1]]){
+  native(input,true,passes===2||input===hinted?raw.length:undefined)
   const copy=Buffer.from(input)
   const pending=open(copy,{indexed})
   copy.fill(0)
@@ -97,6 +119,7 @@ for(const [input,passes] of [[gzipSync(raw),1],[gzipSync(packed),2],[hinted,1]])
 for(const words of [0,0xffffffff,raw.length/4-1,raw.length/4+1]){
   const altered=Buffer.from(sized)
   altered.writeUInt32LE(words,20)
+  native(altered,true,raw.length)
   let calls=0
   const scene=await open(altered,{indexed:()=>{calls++;return indexed}})
   assert.equal(calls,1)
@@ -109,12 +132,21 @@ for(const words of [0,0xffffffff,raw.length/4-1,raw.length/4+1]){
 for(const offset of [sized.length-8,sized.length-4]){
   const corrupt=Buffer.from(sized)
   corrupt[offset]^=1
+  native(corrupt,false)
   await assert.rejects(open(corrupt,{indexed}))
 }
 await assert.rejects(open(gzipSync(Buffer.concat([packed,words(0)])),{indexed}))
+for(const invalid of [packed.subarray(0,-1),Buffer.concat([packed,words(0)]),
+  Buffer.concat([words(0x32504651,1,3,3*2049),Buffer.alloc(3*2049*4)]),
+  Buffer.concat([words(0x32504651,1,0,8388609),header])]){
+  native(gzipSync(invalid),false)
+}
+native(Buffer.concat([sized,sized]),false)
+native(gzipSync(raw.subarray(0,-1)),false)
 a.close();b.close();direct.close();staged.close()
 for(const value of [0,0xffffffff]){
   packed.writeUInt32LE(value,prefix.length+65536)
+  native(gzipSync(packed),false)
   await assert.rejects(open(packed,{indexed}),/Invalid QFP2 payload/)
   await assert.rejects(open(gzipSync(packed),{indexed}),/Invalid QFP2 payload/)
 }
