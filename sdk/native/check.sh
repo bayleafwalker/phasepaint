@@ -38,6 +38,10 @@ gzip -dc ../../blood-native/packs/demo.qfp.gz > "$work/demo.qfp"
 gzip -dc ../../experiments/living/lifeblood/packs/north-mole.qfp.gz > "$work/mole.qfp"
 out/check-indexed "$work/demo.qfp" 12
 out/check-indexed "$work/mole.qfp" 144
+"${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror bench-pan.c out/libphasepaint.a -lm -pthread -o "$work/pan"
+"$work/pan" < "$work/demo.qfp"
+"$work/pan" < "$work/mole.qfp"
+gzip -dc ../../experiments/longform/demo.qfp.gz | "$work/pan"
 if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-media.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-media
   node check-media.mjs "$work"

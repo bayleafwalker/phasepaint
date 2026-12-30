@@ -153,6 +153,16 @@ for(const [id,bytes,hz] of [
       checked++
     }
   }
+  // The compact renderer keeps its history across both pan directions.
+  // Compare warm results with whole-plate crops and a separate Python replay.
+  for(const [x,y,scale] of [[333,205,1],[334,206,1],[333,205,1],[333,205,3],[330,205,3],[331,205,3]]){
+    const sample=BigInt(x*y+scale)
+    const request={sample,viewport:{x,y,width:137*scale,height:55*scale},outputWidth:137,outputHeight:55}
+    const frame=Buffer.from(c.draw(request))
+    assert.ok(frame.equals(crop(a.draw({sample}),request)),id+' pan '+x)
+    corpus.push({request:Buffer.from(scene.save(request)).toString('hex'),hidden:[],events:[],rgba:frame.toString('base64')})
+    accepted++
+  }
   c.close();capped.close();a.close();b.close();scene.close()
 }
 const huge=Buffer.concat([header,plate,words(1720,720),plate,words(54),Buffer.alloc(54*16,words(0,0,0,255)),cmds.subarray(4)])

@@ -47,6 +47,16 @@ for kind in so a; do
         "$arm/lib/libphasepaint.$kind" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
         "$z/libz.so.1" "$c/crtn.o"
 done
+# Exercise a persistent renderer so the previous grid can supply warm keys.
+cp "$src/bench-pan.c" .
+"$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
+    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c bench-pan.c -o pan.o
+ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
+    -rpath "$arm/lib:$c:$z" -o pan "$c/Scrt1.o" "$c/crti.o" pan.o \
+    "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
+    "$z/libz.so.1" "$c/crtn.o"
+gzip -dc "$src/../../experiments/longform/demo.qfp.gz" | qemu-aarch64 ./pan > /dev/null
+echo 'ARM64 compact and full indexes matched 576 moving and stationary views under emulation'
 bash "$src/check-play.sh" qemu-aarch64 "$arm/bin/phasepaint-render"
 count=0
 for record in *.pr; do

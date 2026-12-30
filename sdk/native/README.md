@@ -638,6 +638,50 @@ offscreen sources cannot reuse unrelated ink. The third word holds the
 composite pixel. Sprite compositing and sampling use the same code as
 the general projected path. A moving camera can incur more lookup work.
 
+### Panning a compact indexed view
+
+A pan can keep nearly every sampled source address and move it to a
+different output slot. Blood searches the previous grid for the new
+centre address and tries that offset across the grid. It copies in the
+direction that preserves unread entries. Overlapping displacements and
+camera changes can destroy ordering. The search result is only a hint.
+Every copied key must match the new final source address exactly. Misses
+use the usual reverse track lookup. The shift needs no new buffer.
+The indexed Wasm size grew from 37,562 to 38,335 bytes.
+
+Run from the repository root with the native library built. The optional
+prior Wasm file adds a middle timing column between the full index and
+the current compact renderer. The native harness reads an uncompressed
+QFP1 or QFP2 on standard input.
+
+```sh
+node sdk/native/bench-pan.mjs
+clang -std=c11 -O2 sdk/native/bench-pan.c sdk/native/out/libphasepaint.a -lm -pthread -o /tmp/pp-pan
+gzip -dc experiments/longform/demo.qfp.gz | /tmp/pp-pan
+```
+
+Local median elapsed milliseconds per 256 × 128 compact draw, comparing
+revision `578d2b8` with the shifted cache. Each case uses 16 warmups and
+80 measured draws. Both harnesses compare every frame to the full index.
+The native runs are separate processes. The Node harness rotates the
+order of the two Wasm builds and the full index within a process.
+
+| View | Native before | Native after | Wasm before | Wasm after |
+| --- | ---: | ---: | ---: | ---: |
+| Lighthouse, still camera | 0.215 | 0.204 | 0.333 | 0.330 |
+| Lighthouse, horizontal pan | 1.531 | 0.253 | 2.321 | 0.406 |
+| Lighthouse, diagonal pan | 1.513 | 0.269 | 2.347 | 0.428 |
+| Lighthouse, 3 source pixels per step at 3× reduction | 1.778 | 0.252 | 2.825 | 0.413 |
+| Lighthouse, 1 source pixel per step at 3× reduction | 1.780 | 1.792 | 2.822 | 2.823 |
+| Lighthouse, jumps and resizes | 1.453 | 1.411 | 2.402 | 2.425 |
+| Displaced demo, horizontal pan | 0.251 | 0.175 | 0.425 | 0.304 |
+| Indexed North Mole, horizontal pan | 0.349 | 0.167 | 0.494 | 0.286 |
+
+The benefit depends on shared sample positions. A one-pixel step at
+threefold reduction samples a different lattice. Abrupt camera changes
+can also cost slightly more. The general index remains a useful option
+when memory permits. These runs exclude display work and power.
+
 ### Memory and switching measurements
 
 Run `sh sdk/native/bench-memory.sh` after building the library. Each row

@@ -206,6 +206,23 @@ pub fn q_view(data:[u32], mut table:[u64], mut keys:[u32], mut pixels:[u32], t:u
     return q_project(data,table,table,Q_BANK,mut keys,mut pixels,t,x,y,w,h,ow,oh)
 }
 
+// Locate a surviving centre sample in the previous compact view. LIFT
+// and resizes can break ordering, so this is a hint only. Every reused
+// key below must still match its complete source address.
+priv fn q_anchor(keys:[u32], pixels:[u32], pivot:u64, count:u64) -> u64 {
+    let want=pixels[pivot]+1
+    if keys[2*pivot]==want || keys[2*pivot]==0 { return pivot }
+    let lo:u64=0
+    let hi=count
+    while lo<hi {
+        let mid=(lo+hi)/2
+        let cell=keys[2*mid]
+        if cell==want { return mid }
+        if cell<want { lo=mid+1 } else { hi=mid }
+    }
+    pivot
+}
+
 // A compact renderer borrows the scene index. Its only private lookup
 // storage is a pair (last source address + 1, final track key) per output.
 // Sorted track offsets let us resolve a miss in reverse painter order.
@@ -290,7 +307,24 @@ priv fn q_project(data:[u32],table:[u64],banks:[u64],base:u64,mut keys:[u32],mut
     }
     // Resolve only the final address after all overlapping LIFT writes.
     if compact {
-        for i in 0..(ow*oh) {
+        let count=ow*oh
+        let pivot=(oh/2)*ow+ow/2
+        let anchor=q_anchor(keys,pixels,pivot,count)
+        // Read ahead when panning right or down, behind in reverse.
+        // Never overwrite a matching neighbour before visiting it.
+        if anchor!=pivot {
+            let reverse=anchor<pivot
+            let shift=if reverse { pivot-anchor } else { anchor-pivot }
+            for j in 0..(count-shift) {
+                let i=if reverse { count-1-j } else { j }
+                let from=if reverse { i-shift } else { i+shift }
+                if keys[2*from]==pixels[i]+1 {
+                    keys[2*i]=keys[2*from]
+                    keys[2*i+1]=keys[2*from+1]
+                }
+            }
+        }
+        for i in 0..count {
             let address=pixels[i]
             if keys[2*i]!=address+1 {
                 keys[2*i+1]=q_lookup(data,table,banks,address.to_u64())

@@ -209,7 +209,7 @@ wake estimates. The Python reader independently evaluates pixels and
 events without scheduling. This is a separate implementation in the
 same project.
 
-The indexed corpus covers six editions, 42 saved views and six damaged
+The indexed corpus covers six editions, 78 saved views including 36 moving camera requests and six damaged
 requests. Set INJECT_REPLAY_PIXEL=1 during generation to corrupt the first
 pixel. The suite also checks 14 invalid indexed editions and nine
 full-frame checksums. The author consulted the Blood implementation
