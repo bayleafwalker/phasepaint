@@ -21,5 +21,6 @@ for(const name of ['lock','mole','post']){
   await emit(name+'-figure.html',await standalone(data,{small:true}));
   await emit(name+'.zip',await website(data));
 }
+await emit('Hold-the-sea-still.html',await readFile(new URL('read.html',import.meta.url)));
 await emit('Phasepaint-workshop.html',await workshop(url=>readFile(url,'utf8')));
 console.table(rows);

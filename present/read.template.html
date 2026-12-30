@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_DIGEST'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>Hold the sea still · Phasepaint</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#102438;background:#f8fafb;font:17px/1.5 system-ui,sans-serif;--teal:#007566;--ink:#102438;--mint:#74f1d0}
+body{margin:0 auto;width:min(92%,1000px)}
+a{color:inherit;text-underline-offset:5px}
+header,nav,footer,.actions{display:flex;align-items:center;gap:22px}
+header,footer{justify-content:space-between;border-bottom:1px solid #b8c5ce;padding:18px 0}
+header b{font-size:20px;letter-spacing:-.7px;display:flex;align-items:center;gap:9px}
+nav a,footer a{color:var(--teal);font-size:14px;font-weight:650;text-decoration:none}
+a:hover{text-decoration:underline}
+section{padding:42px 0 64px;scroll-margin:10px}
+section+section{border-top:1px solid #b8c5ce}
+.kicker{font:650 13px/1.3 system-ui,sans-serif;text-transform:uppercase;letter-spacing:.14em;color:var(--teal);display:flex;gap:13px;align-items:center}
+.kicker:before{content:'';width:30px;height:2px;background:currentColor}
+h1,h2,p{margin:0}
+h1,h2{font:normal clamp(48px,7vw,87px)/1.07 Georgia,'Times New Roman',serif;letter-spacing:-.049em;text-wrap:balance;margin:11px 0 13px}
+h1 i{color:var(--teal);font-weight:400}
+h2{font-size:clamp(39px,5.3vw,67px)}
+p{max-width:68ch;text-wrap:pretty;color:#30465a;font-size:clamp(17px,1.8vw,20px)}
+figure{background:#101f36;color:#fff;margin:25px 0 0;border-radius:12px;overflow:hidden}
+.plate{aspect-ratio:2}
+.drawing{position:relative}
+.reading{position:absolute;left:3.34%;top:5.2%;width:61%;pointer-events:none}
+.value{font-size:clamp(19px,3.8vw,40px);font-weight:680;line-height:1.04;letter-spacing:-.036em;font-variant-numeric:tabular-nums}
+.detail{color:#e1eaf7;margin-top:.35em;font-size:clamp(13px,1.65vw,18px)}
+.actions{padding:15px 20px;gap:9px;border-top:1px solid #ffffff24;background:#0c1a2e;flex-wrap:wrap}
+button{color:#f3f7fd;font:620 15px/1.24 system-ui,sans-serif;border:1px solid #50637e;background:transparent;border-radius:8px;cursor:pointer;padding:9px 16px;min-height:42px}
+button:hover{background:#263b57}
+button[aria-pressed=true],[data-play]{background:var(--mint);color:#082239;border-color:var(--mint)}
+[data-play]:hover,button[aria-pressed=true]:hover{background:#bcffee}
+button:focus-visible,svg :focus-visible{outline:3px solid #ffd36d;outline-offset:2px}
+figure+p{margin:19px 0 0}
+p strong{color:var(--ink);font-weight:690}
+footer{border:none;border-top:1px solid #b8c5ce;padding:25px 0 45px}
+footer small{max-width:68ch;color:#425870}
+@media(min-width:730px){[data-play],[data-air]{min-width:9.5em}.actions [data-air]:last-child,#mole .actions button:last-child{margin-left:auto}}
+@media(max-width:640px){
+  header b{font-size:17px;gap:6px}header b svg{width:24px}header{gap:4px;padding-block:14px}
+  nav{gap:12px}nav a{font-size:13px}section{padding:33px 0 42px}.kicker{font-size:11px}
+  h1{font-size:clamp(38px,10.2vw,58px)}figure{margin-top:19px}
+  .actions{padding:11px;gap:8px}
+  button{font-size:14px;padding:8px;flex:1 1 36%}
+  .detail{font-size:clamp(11px,2.5vw,14px);margin-top:4px}
+  .value{font-size:5vw}.reading{top:3.5%}
+  footer{align-items:flex-start}footer a{white-space:nowrap}
+}
+@media(max-width:430px){.detail{display:none}}
+.print{display:none}
+@page{margin:16mm 15mm}
+@media print{
+  header,nav,footer,.actions,section>p,#mole .plate>svg>text:last-of-type[data-note],[data-inspect]{display:none}
+  :root,body{width:auto;background:white}
+  .print{display:block}
+  *{print-color-adjust:exact}
+  section,section+section{padding:0;border:none;break-before:page}
+  main section:first-child{break-before:auto}
+  section:before{content:'Phasepaint   /   Moving diagrams';display:block;border-bottom:1pt solid #abc0cc;padding-bottom:10pt;margin-bottom:24pt;font-size:12pt;font-weight:650}
+  .kicker{font-size:10pt}
+  h1,h2{font-size:35pt;margin:12pt 0}
+  p{font-size:14pt;line-height:1.55}
+  figure{margin:18pt 0;break-inside:avoid}
+  .value{font-size:20pt}.detail{font-size:11pt}
+  .print a{display:inline-block;font-size:10pt;color:var(--teal);margin-top:20pt}
+}
+</style>
+</head>
+<body>
+<header id="top"><b><svg width="29" height="29" viewBox="0 0 36 36" fill="#007566" aria-hidden="true">
+<path d="M1 20C12 12 23 28 35 20V24C23 32 12 16 1 24ZM1 27C12 19 23 35 35 27V31C23 39 12 23 1 31ZM3 15A15 15 0 0 1 33 16C22 23 14 9 3 15Z"/></svg>Phasepaint</b>
+<nav aria-label="Diagrams"><a href="#mole">Light</a><a href="#lock">Lift</a><a href="#post">Delay</a></nav></header>
+<noscript>Enable JavaScript to see the drawings. All three are inside this page.</noscript>
+<main>
+<section id="mole">
+<div class="kicker">01 &nbsp; North Mole</div>
+<h1>Hold the sea <i>still.</i></h1>
+<p>Find a bright patch on the sea and freeze it. The lighthouse keeps turning. Now stop the beam and send the waves back to work.</p>
+<p class="print">A lighthouse and a patch of sea share a 96 × 48 pixel painting. The flag folds as the beam turns. The reflections follow a second clock.</p>
+<figure aria-label="North Mole with independent controls for water and light">
+<div class="drawing"><div class="plate"></div><div class="reading"><div class="value"></div><div class="detail"></div></div></div>
+<div class="actions"><button data-play>Hold beam</button><button data-air>Hold water</button><button data-at="17014">Catch the flash</button></div>
+</figure>
+<p>The beam takes five seconds to turn. Three ripples pass in four seconds. For just <strong>one twelfth of a second</strong> the light passes the observer. Catch the flash, then drag the mint track. The gold signal stays lit while the sea moves beneath it.</p>
+<div class="print"><p><strong>Look at the gold square beside the lantern.</strong> The beam is passing the observer. The signal lasts one twelfth of a second. The inset enlarges the same panes that appear at the top of the tower.</p><p style="margin-top:12pt">The beam turns once in five seconds. The sea repeats three times in four seconds. The same turn of the beam can illuminate a different wave.</p><a href="https://bayleafwalker.github.io/phasepaint/present/read.html#mole">Open the interactive drawing</a></div>
+</section>
+<section id="lock">
+<div class="kicker">02 &nbsp; The canal lock</div>
+<h2>What lifts the boat?</h2>
+<p>Drag the ruler beside the cabin. With both gates shut, opening the fill valve lets water flow downhill from the upper canal. The boat floats four metres up.</p>
+<p class="print">How does a boat climb a four-metre step without an engine pulling it up? The gates seal the chamber. Water from the upper canal flows downhill through the fill valve.</p>
+<figure aria-label="A boat rising with the water level inside a lock">
+<div class="drawing"><div class="plate"></div><div class="reading"><div class="value"></div><div class="detail"></div></div></div>
+<div class="actions"><button data-play>Lift the boat</button><button data-at="9400">Start low</button><button data-at="12250">Halfway</button><button data-at="15100">At the top</button><button data-air>Still the waves</button></div>
+</figure>
+<p>When the water levels match, the upper gate can open. Select the gate to see it halfway down. Then select the <strong>drain valve</strong>. Where is the boat when the chamber empties?</p>
+<div class="print"><p><strong>Follow the bright pipe from the right.</strong> The water has risen two metres. The boat rises with it. When the chamber reaches the upper level, the gate on the right can open and the boat can leave.</p><p style="margin-top:12pt">After the boat leaves, the upper gate closes. The drain valve on the left returns water to the lower canal while the boat stays at the upper level.</p><a href="https://bayleafwalker.github.io/phasepaint/present/read.html#lock">Open the interactive drawing</a></div>
+</section>
+<section id="post">
+<div class="kicker">03 &nbsp; Letter #357</div>
+<h2>The last millisecond</h2>
+<p>Two sorting offices each receive 900 letters. One skips retries for invalid addresses. In the other, extra mail holds up letter #357. During a two-second outage that delay saves it.</p>
+<p class="print">Two offices sort the same 900 letters. Each has five workers. One retries every failed delivery. The other saves work by skipping retries for invalid addresses.</p>
+<figure aria-label="Two delivery policies during an outage">
+<div class="drawing"><div class="plate"></div><div class="reading"><div class="value"></div><div class="detail"></div></div></div>
+<div class="actions"><button data-at="6888">6.888 s</button><button data-at="6889">6.889 s</button><button data-at="10000">10 s</button><button data-at="14000">14 s</button></div>
+</figure>
+<p>Switch between the first two times. The final dot in the bottom row records a successful delivery. The totals update every tenth of a second, so the dot changes before the numbers do.</p>
+<p style="margin-top:1em">Who leads at ten seconds? <strong>Skip invalid</strong> is ahead by 37. Four seconds later it finishes 13 behind. In this simulation, faster retries spent some letters’ last chances while the service was still down.</p>
+<div class="print"><p><strong>Follow the last dot on each row.</strong> The service failed between four and six seconds. Skip invalid used the last try for a valid letter at 5.506 seconds. The extra queue in Retry all delayed the same letter until service had recovered.</p><p style="margin-top:12pt">At ten seconds Skip invalid led by 37 deliveries. It finished 13 behind. In this simulation, finishing retries earlier cost some letters their last chance.</p><a href="https://bayleafwalker.github.io/phasepaint/present/read.html#post">Open the interactive drawing</a></div>
+</section>
+</main>
+<footer><small>Three drawings share one Phasepaint reader. This page carries all the artwork and code it needs. It works offline.</small><a href="#top">Back to top ↑</a></footer>
+<!--DRAWINGS-->
+<!--READER-->
+</body>
+</html>

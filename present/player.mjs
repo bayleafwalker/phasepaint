@@ -38,6 +38,7 @@ export function player(root, data, options={}) {
 .pp .stage{position:relative;aspect-ratio:2;background:#101f36;overflow:hidden;border-radius:12px}
 .pp .art{position:absolute;inset:0}
 .pp .stage.detail .art{overflow:auto;cursor:grab;scrollbar-width:thin;overscroll-behavior:contain}
+.pp .stage.detail .art:not(.explore) [data-inspect]{pointer-events:none}
 .pp .stage.detail .art>svg{width:var(--factor);height:var(--factor);max-width:none;user-select:none}
 @container(min-width:621px){.pp .stage.detail .words{visibility:hidden}}
 .pp .words{position:absolute;top:4.7%;left:3.75%;width:57%;pointer-events:none;color:white;text-shadow:0 2px 6px #101e4388;overflow-wrap:anywhere}
@@ -85,7 +86,7 @@ export function player(root, data, options={}) {
 .pp .sheet label{display:flex;gap:8px;align-items:center;padding:12px 8px 0;border-top:1px solid #34465e;margin-top:10px;cursor:pointer}
 .pp .sheet input{accent-color:var(--pp-green);width:18px;height:18px}
 .pp .read{position:absolute;inset:auto 0 0;pointer-events:none}
-.pp.theatre{position:fixed;inset:0!important;z-index:1000;width:100%!important;height:100dvh;background:#060e18;display:flex;flex-direction:column;justify-content:center;align-items:center;overflow:auto}
+.pp.theatre{position:fixed;inset:0!important;z-index:1000;width:100%!important;height:100dvh;background:#060e18;display:flex;flex-direction:column;justify-content:safe center;align-items:center;overflow:auto}
 .pp.theatre .stage,.pp.theatre .controls{width:min(100%,calc((100dvh - 106px)*2))}
 .pp.theatre .stage{flex:none;border-radius:0}
 .pp.theatre .controls{padding:8px 12px}
@@ -110,6 +111,24 @@ export function player(root, data, options={}) {
   .pp .sheet{bottom:105px;max-height:calc(100% - 108px)}
 }
 @container(max-width:505px){.pp .tools span{display:none}.pp .clock{font-size:12px}.pp .index svg:first-child{display:none}}
+@media(orientation:landscape) and (max-height:520px){
+  .pp.theatre{padding:0}
+  .pp.theatre .stage{display:block;aspect-ratio:2;width:min(100%,calc((100dvh - 78px)*2));container-type:inline-size}
+  .pp.theatre .art{position:absolute;border-radius:0}
+  .pp.theatre .words{position:absolute;width:60%;padding:0;min-height:0}
+  .pp.theatre h1{font-size:4cqw}
+  .pp.theatre .caption{font-size:2.1cqw;margin-top:.7cqw}
+  .pp.theatre .detail .words{visibility:hidden}
+  .pp.theatre .controls{width:min(100%,960px);padding:3px 8px}
+  .pp.theatre .bar{margin:0;gap:0}
+  .pp.theatre .cluster{gap:0}
+  .pp.theatre .tools{width:auto;margin:0;padding:0;border:0}
+  .pp.theatre .tools span,.pp.theatre .index svg:first-child{display:none}
+  .pp.theatre button{padding-inline:6px;min-height:38px}
+  .pp.theatre .start{height:40px;width:40px}
+  .pp.theatre .sheet{bottom:68px;max-height:72dvh}
+}
+@media(orientation:landscape) and (max-width:560px){.pp.theatre .clock{display:none}}
 </style>
 <section class="stage">
   <div class="art"></div>
@@ -211,7 +230,7 @@ export function player(root, data, options={}) {
     // Keep the text in the reserved region even for long translated cues.
     const words=el('.words');
     words.style.removeProperty('scale');
-    if(root.clientWidth>620 && words.offsetHeight){
+    if(words.offsetHeight && getComputedStyle(words).position==='absolute'){
       const s=Math.min(1,el('.stage').offsetHeight*.188/words.offsetHeight);
       words.style.transformOrigin='top left';
       words.style.scale=s;

@@ -41,6 +41,11 @@ export function inspect(svg,areas,move){
       seek(instant(f));
     }
     if(range){
+      // SVG geometry can lose capture to scrolling despite touch-action.
+      // Claim only a single finger that starts on this slider.
+      target.addEventListener('touchstart',e=>{
+        if(e.touches.length===1&&e.cancelable)e.preventDefault();
+      },{passive:false});
       target.onpointerdown=e=>{
         if(e.button!==0)return;
         target.setPointerCapture(e.pointerId);

@@ -6,6 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { checkArticle, readings } from './read-proof.mjs';
 import { standalone } from './export.mjs';
 
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8792/present/');
@@ -133,6 +134,16 @@ try {
       assert.ok(requests.every(u => u.startsWith(base.origin + '/') || u.startsWith('data:')));
     }
     console.log('Firefox', capabilities.browserVersion, local ? 'file' : 'HTTP', small ? 'figure' : 'talk', 'passed');
+  }
+  for (const url of [new URL('read.html', base), new URL('read.html', import.meta.url)]) {
+    requests.length = 0;
+    await send('browsingContext.navigate', { context, url: url.href, wait: 'complete' });
+    const answer = await send('script.evaluate', { target: { context }, awaitPromise: false,
+      expression: 'JSON.stringify((' + checkArticle + ')())' });
+    assert.equal(answer.type, 'success', answer.exceptionDetails?.text);
+    assert.deepEqual(JSON.parse(answer.result.value), readings);
+    assert.deepEqual(requests.filter(u => u !== url.href && !u.startsWith('data:')), []);
+    console.log('Firefox', capabilities.browserVersion, url.protocol, 'single-file article passed');
   }
   await send('session.end');
 } finally {
