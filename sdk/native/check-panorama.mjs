@@ -140,6 +140,16 @@ try{
   const dense=structuredClone(base)
   dense[6][0][3]=[[0,2,...Array.from({length:64},(_,i)=>[(i*17)%24,i%2?7:0]).flat()]]
   await check(encoded(dense),[[0,0,0,24,16,24,16],[47,0,0,24,16,17,29]])
+  // Nested tints on flat rows, interrupted by a moving opaque bar.
+  // Lower rows also read through the displaced reflection pass.
+  const nested=structuredClone(base)
+  nested[5].push([0x8010ee,0,0,0,255,-1,0],[0xffff00,0,0,0,80,-1,0])
+  nested[6]=[[-1,0,[0,0],[[0,0,0,0,24,16],[2,0,1,1,23,15],[0,0,2,2,22,14]]],
+    [0,0,[0,0,10,0],[[1,0,5,0,7,16]]],
+    [-1,0,[0,0],[[2,0,3,3,21,13],[0,0,4,4,20,12]]]]
+  nested[8]=[[-1,0,[0,0],[[2,0,4,8,20,15],[0,0,5,9,19,14]]]]
+  await check(encoded(nested),[[0,0,0,24,16,24,16],[37,0,0,24,16,3440,16],
+    [last,3,8,14,7,129,13],[1,0,0,24,16,1,1440]])
   const heavy=structuredClone(base)
   heavy[6][0][3]=Array.from({length:100},()=>[0,0,0,0,24,16])
   await check(encoded(heavy),[[0,0,0,24,16,3440,1440]])

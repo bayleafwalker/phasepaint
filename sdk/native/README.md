@@ -181,7 +181,7 @@ under QEMU. The host Node and Python readers supply reference results.
 The optional PLAYER comparison runs on the build machine.
 
 Local ARM64 emulation covered 196 layered requests including 84 visibility
-overrides, 42 saved indexed views and 397 panorama views. The suites
+overrides, 42 saved indexed views and 401 panorama views. The suites
 also check malformed packages, held clocks, event membership, wake
 deadlines, viewport changes and compact projections. A cropped CLI
 request exposed stale errno after loading a scene. Each numeric argument
@@ -417,8 +417,8 @@ pass traversal, ellipse math and the library interface. This extension
 builds into the native library only. Browser PN01 uses the independent
 JavaScript implementation.
 
-The [native checks](check-panorama.mjs) compare 397 requests and
-5,452,589 pixels against JS, including partial phases, reflections,
+The [native checks](check-panorama.mjs) compare 401 requests and
+5,511,130 pixels against JS, including partial phases, reflections,
 a 64-edge self-intersection, an extreme world and maximum sample time.
 They also check both work counts, deadlines, unaligned rows, unchanged
 padding and 24 invalid or over-budget cases. Run

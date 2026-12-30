@@ -131,3 +131,45 @@ test('fixed span reuse preserves order, moving ink, camera changes and a full ca
   warm.close()
   tiny.close()
 })
+
+test('nested alpha spans agree with scalar compositing across interrupted runs',async()=>{
+  const width=67,height=9
+  const paints=[0,1,2,3].map((id)=>[id*0x373f41,0,0,0,[255,1,127,254][id],-1,0])
+  const shapes=[]
+  const expected=new Uint8ClampedArray(width*height*4)
+  for(let i=3;i<expected.length;i+=4)expected[i]=255
+  function rect(id,x,y,right,bottom){
+    shapes.push([id,0,x,y,right,bottom])
+    const [color,,,,alpha]=paints[id]
+    for(let v=y;v<bottom;v++)for(let u=x;u<right;u++){
+      for(let channel=0;channel<3;channel++){
+        const index=4*(width*v+u)+channel
+        const src=color>>(16-channel*8)&255
+        expected[index]=Math.round((src*alpha+expected[index]*(255-alpha))/255)
+      }
+    }
+  }
+  for(let i=0;i<80;i++){
+    rect(2,0,0,width,height)
+    rect(3,3,1,width-3,height-1)
+    rect(0,5+i%50,i%height,8+i%50,i%height+1)
+    rect(1,4,0,width-4,height)
+    rect(2,5,0,width-5,height)
+    rect(3,6,0,width-6,height)
+  }
+  const bytes=new TextEncoder().encode('PN01'+JSON.stringify(
+    ['alpha',width,height,1,[],paints,[[-1,0,[0,0],shapes]],null,[]]))
+  const r=await openPanorama(bytes).createRenderer()
+  assert.deepEqual(r.draw(),expected)
+  r.close()
+})
+
+test('a single opaque interruption breaks the uniform interval',async()=>{
+  const data=['split',8,1,1,[],[[0xffffff,0,0,0,128,-1,0],[0xff0000,0,0,0,255,-1,0]],
+    [[-1,0,[0,0],[[0,0,0,0,8,1],[1,0,4,0,5,1],[0,0,1,0,7,1]]]],null,[]]
+  const scene=openPanorama(new TextEncoder().encode('PN01'+JSON.stringify(data)))
+  const r=await scene.createRenderer()
+  const frame=r.draw()
+  assert.deepEqual(Array.from(frame.slice(12,24)),[192,192,192,255,255,128,128,255,192,192,192,255])
+  r.close()
+})

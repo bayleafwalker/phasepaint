@@ -157,3 +157,63 @@ were 26, 23, 37 and 26 ms. Median draws were 16, 21, 22 and 17 ms.
 Every deadline p95 rounded to zero. The earlier 72 ms result varied
 substantially on rerun. Physical presentation remains unmeasured.
 The updated ultrawide CPU p95 still exceeds 41.67 ms at 24 Hz.
+
+## Nested transparent spans
+
+At sample 389 the Hestvik ultrawide overview drew 5,889,876 pixels
+inside translucent ellipses during direct painting and 4,361,019 more
+during reflection. This counts repeated writes to the same pixel.
+Concentric washes often cross a row of identical destination colours.
+
+The JS renderer remembers one uniform interval per screen row during
+consecutive translucent commands. It invalidates that information on
+any opaque command, including a cached command. The Blood kernel returns
+the last known uniform interval to the native host, including on an
+opaque fill. Both paths reuse one exact integer blend only when the
+entire next span is inside that interval. Otherwise the ordinary loop
+checks each prior colour. The interval lives for one draw. Its storage
+costs 12 bytes per output row in JS and a fixed 5,760 bytes on the native
+stack. No extra scene bytes or changes to the public ABI are required.
+
+The paired test below compares the previous default (`c6d8a37`) with
+the new default. The native harness includes admission and checks every
+byte, with five warmup pairs and 40 measured pairs for each resolution.
+Use trusted libraries built for the local machine. Leave assertions enabled.
+
+```sh
+git show c6d8a37:sdk/panorama/index.mjs > /tmp/previous-pn.mjs
+node sdk/panorama/bench-spans.mjs /tmp/previous-pn.mjs
+node --input-type=module -e 'import {painting} from "./sdk/panorama/painting.mjs"; import {writeFileSync} from "node:fs"; writeFileSync("/tmp/fjord.pn",painting())'
+clang -std=c11 -O2 sdk/native/bench-panorama.c -ldl -o /tmp/bench-pn
+/tmp/bench-pn /tmp/fjord.pn /tmp/previous-libphasepaint.so sdk/native/out/libphasepaint.so
+```
+
+Supply the earlier shared library from a previous SDK build. The following
+paired runs used the same 3440 × 1440 camera and sample sequence. Each
+cell gives earlier and updated milliseconds. Host load varied between
+runs. These are CPU draw times without presentation.
+
+| Host and run | Median | p95 |
+| --- | ---: | ---: |
+| Node 24, first | 32.95 → 26.59 | 41.41 → 44.74 |
+| Node 24, second | 56.65 → 42.29 | 67.75 → 49.72 |
+| Node 24, pinned to CPU 3 | 57.58 → 51.15 | 67.78 → 61.00 |
+| Node 24, final | 31.32 → 24.55 | 32.01 → 25.69 |
+| Native Linux, first | 36.05 → 29.20 | 37.40 → 30.67 |
+| Native Linux, second | 37.20 → 29.63 | 62.64 → 51.39 |
+
+Median time improved in each pair. The first Node p95 regressed and
+several runs exceeded the 41.67 ms budget for 24 Hz. A fixed frame rate
+therefore remains an open question under contention. See the [native
+corpus](../native/check-panorama.mjs) for mixed background checks with
+a moving opaque bar, mirrored rows and both extreme output dimensions.
+
+Full browser submissions are a separate measurement. The local headless
+Firefox device check on samples 0–59 gave a 49 ms overview p95. Setting
+both camera output fields to 3440 and 1440 for the full world gave
+54 ms median draw, 139 ms submission p95 and 76.31 ms mean callback
+interval. The largest deadline query was 1 ms. The software compositor
+reported a framebuffer warning. The verifier reproduced both reports
+across all 120 samples. This run establishes a browser performance
+problem. It cannot isolate canvas transfer cost without a paired
+same-browser render into memory.

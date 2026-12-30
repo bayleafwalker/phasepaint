@@ -166,18 +166,24 @@ function raster(world,plan,pixels,colors,cache){
   // parse caps polygons at 64 vertices. Keep intersections in a fixed
   // signed buffer, including negative off-camera world coordinates.
   const {w,h}=plan.v,crossings=new Int32Array(64)
+  // An opaque command ends the current run of translucent commands.
+  // Within a run, remember one proven uniform interval per screen row.
+  const uniform=new Int32Array(3*h)
+  let epoch=1
   pixels.fill(pack(0))
   for(const {commands,projection:p} of plan.passes){
     const {rows,origins,reverse,scale,half,denominator}=p
     for(const {shape,first,end,dx,dy,fixed} of commands){
       const slot=shape.slot
       if(fixed&&cache&&cache.ranges[slot+1]){
+        epoch++
         const {spans,ranges}=cache
         for(let i=ranges[slot];i<ranges[slot+1];i+=3)solid(pixels,spans[i],spans[i+1],spans[i+2])
         continue
       }
       const {type,points,left,right,top,bottom,paint}=shape
       const [a,b,y0,y1,alpha,clock]=world.paints[paint]
+      if(alpha===255)epoch++
       const constant=colors[paint]
       const save=fixed&&cache?.building&&alpha===255&&clock<0&&cache.at<cache.spans.length
       const start=save?cache.at:0
@@ -219,14 +225,25 @@ function raster(world,plan,pixels,colors,cache){
               cache.spans[cache.at++]=value
             }
           }else{
-            // Flat colour runs often span hundreds of samples in a close view.
-            // Reuse a blend only for an identical destination in this span.
-            let prior=-1,result=0
-            for(let k=row+lo;k<row+hi;k++){
-              const src=pixels[k]
-              if(src!==prior){prior=src;result=pack(blend(unpack(src),color,alpha))}
-              pixels[k]=result
+            const index=3*(reverse?h-1-j:j)
+            if(uniform[index]===epoch&&lo>=uniform[index+1]&&hi<=uniform[index+2]){
+              solid(pixels,row+lo,row+hi,pack(blend(unpack(pixels[row+lo]),color,alpha)))
+            }else{
+              let prior=-1,result=0,flat=true
+              for(let k=row+lo;k<row+hi;k++){
+                const src=pixels[k]
+                if(src!==prior){
+                  if(prior!==-1)flat=false
+                  prior=src
+                  result=pack(blend(unpack(src),color,alpha))
+                }
+                pixels[k]=result
+              }
+              if(!flat){uniform[index]=0;continue}
             }
+            uniform[index]=epoch
+            uniform[index+1]=lo
+            uniform[index+2]=hi
           }
         }
       }

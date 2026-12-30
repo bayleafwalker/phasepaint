@@ -35,26 +35,46 @@ pub fn pn_mix(a:u32,b:u32,t:u32) -> u32 {
 
 // The destination can be a padded or unaligned host row. Touch only the
 // clipped interval. Opaque media never borrow alpha from an earlier frame.
+// flat packs the previous uniform half-open interval on this row as
+// start << 16 | end. Zero means unknown. The caller resets it on clear.
 @export("pn_paint")
-pub fn pn_paint(mut row:[u8],start:u64,end:u64,ink:u32,alpha:u32) -> u32 {
-    if start>end || end>row.len()/4 || alpha>255 { return 0 }
-    let last:u32=0xffffffffu32
+pub fn pn_paint(mut row:[u8],start:u64,end:u64,ink:u32,alpha:u32,flat:u32) -> u32 {
+    if start>=end || end>row.len()/4 || end>3440 || alpha>255 { return 0 }
+    let interval=(start.to_u32()<<16)|end.to_u32()
     let color=ink
+    if alpha==255 || (start.to_u32()>=(flat>>16) && end.to_u32()<=(flat&65535)) {
+        if alpha<255 {
+            let at=start*4
+            let src=(row[at].to_u32()<<16)|(row[at+1].to_u32()<<8)|row[at+2].to_u32()
+            color=pn_mix(src,ink,alpha)
+        }
+        let r=(color>>16).to_u8()
+        let g=((color>>8)&255).to_u8()
+        let b=(color&255).to_u8()
+        for i in start..end {
+            let p=i*4
+            row[p]=r
+            row[p+1]=g
+            row[p+2]=b
+            row[p+3]=255
+        }
+        return interval
+    }
+    let last:u32=0xffffffffu32
     for i in start..end {
         let p=i*4
-        if alpha<255 {
-            let prior=(row[p].to_u32()<<16)|(row[p+1].to_u32()<<8)|row[p+2].to_u32()
-            if prior!=last {
-                color=pn_mix(prior,ink,alpha)
-                last=prior
-            }
+        let prior=(row[p].to_u32()<<16)|(row[p+1].to_u32()<<8)|row[p+2].to_u32()
+        if prior!=last {
+            if i!=start { interval=0 }
+            color=pn_mix(prior,ink,alpha)
+            last=prior
         }
         row[p]=(color>>16).to_u8()
         row[p+1]=((color>>8)&255).to_u8()
         row[p+2]=(color&255).to_u8()
         row[p+3]=255
     }
-    1
+    interval
 }
 
 // Within one path segment, each rounded coordinate is monotone. Stop at

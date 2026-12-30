@@ -266,6 +266,7 @@ pp_result pp_panorama_clock(const pp_panorama *p, uint32_t i, char name[49], uin
 
 typedef struct {
     int w, h, x, y, vw, vh, step[32], held[32], rows[1440], origins[1440], count;
+    uint32_t flat[1440];
 } view;
 static int setup(const pp_panorama *p, const pp_request *q, view *v) {
     if (!p || !q || !pp_view_fits(q, p->w, p->h) || q->phase_count > (unsigned)p->clocks ||
@@ -317,7 +318,7 @@ static int lower(const view *v, int y) {
 }
 static int tint(const pn_ink *a, int step, int n) { return pn_tint(a->a, a->b, step, n); }
 static int round_up(double n) { return (int)n + (n > (int)n); }
-static void row(const pp_panorama *p, const view *v, const pp_target *out, const shape *s, int j,
+static void row(const pp_panorama *p, view *v, const pp_target *out, const shape *s, int j,
                 int dx, int dy, int mirror, int color) {
     const pn_ink *a = p->colors + s->ink;
     int y = v->rows[j] - dy, x = v->origins[j] - dx;
@@ -334,12 +335,13 @@ static void row(const pp_panorama *p, const view *v, const pp_target *out, const
     } else if (s->type == 2) {
         n = pn_crossings(p->points + s->at, s->n, y, edges, 64);
     }
-    uint8_t *dst = out->rgba + (mirror ? v->h - 1 - j : j) * out->stride;
+    int screen = mirror ? v->h - 1 - j : j;
+    uint8_t *dst = out->rgba + screen * out->stride;
     for (int k = 0; k + 1 < n; k += 2) {
         int lo = pn_column(edges[k] - x, v->vw, v->w),
             hi = pn_column(edges[k + 1] - x, v->vw, v->w);
         if (lo < hi)
-            pn_paint(dst, v->w * 4, lo, hi, color, a->alpha);
+            v->flat[screen] = pn_paint(dst, v->w * 4, lo, hi, color, a->alpha, v->flat[screen]);
     }
 }
 static void translation(const pp_panorama *p, const group *g, int step, int *x, int *y) {
@@ -405,7 +407,7 @@ pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
         (limit && (cost.writes > limit->writes || cost.edges > limit->edges)))
         return PP_LIMIT;
     for (int i = 0; i < v.h; i++)
-        pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255);
+        v.flat[i] = pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0);
     walk(p, &v, out);
     return PP_OK;
 }

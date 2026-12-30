@@ -7,7 +7,7 @@ import {openPanorama} from './index.mjs'
 
 const bytes=painting()
 const base=process.argv[2]?(await import(pathToFileURL(process.argv[2]))).openPanorama:openPanorama
-const scenes=[base(bytes,{maxSpanCacheBytes:0}),openPanorama(bytes)]
+const scenes=[base(bytes,process.argv[2]?{}:{maxSpanCacheBytes:0}),openPanorama(bytes)]
 const views=await Promise.all(scenes.map(s=>s.createRenderer()))
 for(const req of [
   {outputWidth:1280,outputHeight:535},

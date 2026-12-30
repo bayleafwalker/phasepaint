@@ -142,7 +142,7 @@ pixel. The suite also checks 14 invalid indexed editions and nine
 full-frame checksums. The author consulted the Blood implementation
 while filling gaps in the specification.
 
-The panoramic corpus adds 397 views (5,452,589 pixels) and five
+The panoramic corpus adds 401 views (5,511,130 pixels) and six
 damaged requests. It covers held phases, self-intersecting polygons,
 mirrors, the maximum sample and a 3440 × 1440 overview. The four-million
 unit stress fixture uses raw PN01 and directly constructed PR01 records

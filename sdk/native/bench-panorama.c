@@ -1,0 +1,85 @@
+// Alternate two local SDK builds on one decoded PN01. Include preflight,
+// omit I/O and compare every RGBA byte outside the timed interval.
+#define _POSIX_C_SOURCE 200809L
+#include "panorama.h"
+#include <assert.h>
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+typedef struct {
+    void *lib;
+    pp_panorama *scene;
+    __typeof__(pp_panorama_render) *render;
+    __typeof__(pp_panorama_close) *close;
+    pp_target output;
+    double ms[40];
+} trial;
+
+static double now(void) {
+    struct timespec t;
+    assert(!clock_gettime(CLOCK_MONOTONIC, &t));
+    return t.tv_sec * 1000.0 + t.tv_nsec / 1000000.0;
+}
+static int compare(const void *a, const void *b) {
+    double x = *(const double *)a, y = *(const double *)b;
+    return (x > y) - (x < y);
+}
+int main(int argc, char **argv) {
+    if (argc != 4) {
+        fprintf(stderr, "Usage: %s scene.pn earlier.so updated.so\n", argv[0]);
+        return 2;
+    }
+    FILE *f = fopen(argv[1], "rb");
+    assert(f);
+    uint8_t *bytes = malloc(3145729);
+    assert(bytes);
+    size_t n = fread(bytes, 1, 3145729, f);
+    assert(!ferror(f) && n <= 3145728);
+    fclose(f);
+    trial t[2] = {0};
+    pp_scene_info info;
+    for (int j = 0; j < 2; j++) {
+        void *lib = t[j].lib = dlopen(argv[j+2], RTLD_NOW | RTLD_LOCAL);
+        if (!lib) {fprintf(stderr, "%s\n", dlerror()); return 1;}
+        __typeof__(pp_panorama_open) *open = dlsym(lib, "pp_panorama_open");
+        __typeof__(pp_panorama_describe) *describe = dlsym(lib, "pp_panorama_describe");
+        t[j].render = dlsym(lib, "pp_panorama_render");
+        t[j].close = dlsym(lib, "pp_panorama_close");
+        assert(open && describe && t[j].render && t[j].close);
+        assert(!open(bytes, n, &t[j].scene) && !describe(t[j].scene, &info));
+        t[j].output.rgba = malloc(3440 * 1440 * 4);
+        assert(t[j].output.rgba);
+    }
+    free(bytes);
+    for (int large = 0; large <= 1; large++) {
+        uint32_t w = large ? 3440 : 1280, h = large ? 1440 : 535;
+        pp_request q = {0, {0, 0, info.width, info.height}, w, h, NULL, 0};
+        for (int i = 0; i < 45; i++) {
+            q.sample = i * 1597;
+            for (int k = 0; k < 2; k++) {
+                trial *v = &t[(i + k) % 2];
+                v->output.stride = w * 4;
+                v->output.capacity = w * h * 4;
+                double start = now();
+                pp_result rc = v->render(v->scene, &q, NULL, &v->output);
+                double elapsed = now() - start;
+                assert(rc == PP_OK);
+                if (i >= 5) v->ms[i-5] = elapsed;
+            }
+            assert(!memcmp(t[0].output.rgba, t[1].output.rgba, w * h * 4));
+        }
+        for (int j = 0; j < 2; j++) {
+            double *v = t[j].ms;
+            qsort(v, 40, sizeof(double), compare);
+            printf("%ux%u build %d median %.2f ms p95 %.2f ms\n",w,h,j,(v[19]+v[20])/2,v[37]);
+        }
+    }
+    for (int j = 0; j < 2; j++) {
+        free(t[j].output.rgba);
+        t[j].close(t[j].scene);
+        dlclose(t[j].lib);
+    }
+}
