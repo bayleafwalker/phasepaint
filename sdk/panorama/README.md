@@ -433,8 +433,8 @@ start direct. These thresholds are tunable host policy.
 The selector times groups of seven real draws and ignores the first
 seven worker timings for startup. When direct draws take at most 52%
 of a sample interval it stays direct. Otherwise it compares medians
-and prefers workers if they save over 12%. After a comparison it checks
-again after 98 draws or sooner on large timing shifts. A comparison
+and prefers workers if they save over 12%. After a comparison it normally checks
+again after 98 draws or sooner on large timing shifts. Wide views keep a stable pool running while its median takes at most 52% of the interval. The first seven direct draws in wide mode also count as warmup. A comparison
 uses successive requests with potentially different content, so rapid
 camera changes can confound it. No sample is replayed for calibration.
 The controller sees submission duration only. It cannot infer energy
@@ -461,3 +461,67 @@ synthetic timing and real browser workers. It compares all RGBA bytes
 and wake deadlines against direct playback over 42 moving camera
 requests including a held clock and the maximum sample. Sustained
 changes in device contention still need measurement.
+
+### Adaptive output resolution
+
+For panoramas where cadence matters more than fine detail, opt in with
+`quality="auto"`. Set the display width in CSS so the page layout stays
+fixed while the backing resolution changes.
+
+```html
+<style>phase-paint, phase-paint canvas { display: block; width: 100% }</style>
+<script type="module" src="./element.mjs"></script>
+<phase-paint src="fjord.pp" workers="auto" quality="auto" autoplay stats></phase-paint>
+```
+
+The element preserves the full world rectangle. It selects 100%, 75%
+or 50% of each initial output dimension. Six late submissions in 24
+draws lower the grid one step. Recovery requires four consecutive
+24-draw windows without late submissions, each with at least 20 draws
+projected to fit 82% of the interval at the next grid by pixel count.
+This estimate can be conservative for scenes dominated by geometry.
+The player counts lateness from the sample boundary, including the
+delay before the callback. Static and paused time cannot drive recovery.
+The default grid stays fixed. Use fixed resolution for exact reproduction
+of a saved view. Smaller grids sample different world coordinates.
+
+For a custom PN01 host, pass `resize:true` to `createRenderer` with a
+canvas, or to `openParallelPanorama`. Supply `outputWidth` and
+`outputHeight` on each draw. The renderer validates the new output before
+resizing. The worker path waits for all bands before changing the canvas.
+The browser test checks every channel at three output sizes, including
+a camera move, a held phase and both worker transitions. It also checks
+that invalid output widths leave the previous dimensions intact.
+
+Run the Linux Chromium benchmark with four available logical CPUs.
+
+```sh
+taskset -c 0-3 node sdk/bench-cadence.mjs --changing
+taskset -c 0-3 node sdk/bench-cadence.mjs --changing --quality
+```
+
+Each invocation keeps one player running through three windows of
+about eight seconds. Only the test browser's renderer processes change
+affinity. The harness verifies their ancestry and affinity and reports
+each run of consecutive draws at the same worker count and width.
+The initial browser concurrency hint stays at four.
+
+One local headless run per configuration at 24 Hz, showing on-time
+submissions divided by observed sample slots, including skipped slots.
+
+| Host and grid policy | Four CPUs | One CPU | Four CPUs restored |
+| --- | ---: | ---: | ---: |
+| Chromium fixed 3440 × 1440 | 193/193 | 158/193 | 193/193 |
+| Chromium adaptive | 192/193 | 165/193 | 190/193 |
+| Firefox fixed 3440 × 1440 | 85/194 | 0/195 | 41/196 |
+| Firefox adaptive | 182/194 | 189/195 | 193/193 |
+
+Chromium used both 2580 and 3440 pixels during restriction and ended
+at full width. Firefox went down to 1720 × 720 during the initial window
+and remained there. At 17 ms median per draw after recovery it still
+lacked the estimated headroom to increase resolution. The Firefox run
+used a separate local Marionette harness and changed affinity for the
+whole test browser process tree. Firefox reported a software compositor
+framebuffer mapping warning. Treat these as local submission observations.
+The two browsers used different harnesses. Physical display timing,
+visual acceptability and energy consumption remain open.

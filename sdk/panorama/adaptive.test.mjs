@@ -1,3 +1,4 @@
+import {outputGrid} from './quality.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {adaptiveView} from './parallel.mjs'
@@ -44,7 +45,50 @@ test('wide playback leaves a congested worker pool and can return',async()=>{
   const view=adaptiveView(path(()=>28),path(()=>parallel),()=>t,true)
   const run=async n=>{while(n--)await view.draw();return view.workers}
   assert.equal(await run(14),2)
-  assert.equal(await run(7),0)
+  assert.equal(await run(14),0)
   parallel=12
   assert.equal(await run(112),2)
+})
+
+test('stable wide playback avoids cold direct probes until load shifts',async()=>{
+  let t=0,parallel=18,serialDraws=0
+  const pool={info:{hz:24},draw(){t+=parallel}}
+  const direct={draw(){serialDraws++;t+=29}}
+  const view=adaptiveView(direct,pool,()=>t,true)
+  for(let i=0;i<350;i++)await view.draw()
+  assert.equal(serialDraws,0)
+  parallel=36
+  for(let i=0;i<21;i++)await view.draw()
+  assert.equal(view.workers,0)
+  parallel=18
+  for(let i=0;i<112;i++)await view.draw()
+  assert.equal(view.workers,2)
+})
+
+test('cold direct allocation does not lock a slow worker pool in place',async()=>{
+  let t=0,parallel=18,cold=7
+  const pool={info:{hz:24},draw(){t+=parallel}}
+  const direct={draw(){t+=cold-- > 0?52:26}}
+  const view=adaptiveView(direct,pool,()=>t,true)
+  for(let i=0;i<35;i++)await view.draw()
+  parallel=35
+  for(let i=0;i<28;i++)await view.draw()
+  assert.equal(view.workers,0)
+})
+
+test('quality responds to missed deadlines with bounded changes and gradual recovery',()=>{
+  const grid=outputGrid(3440,1440,25)
+  function window(late,cost=8){
+    for(let i=0;i<24;i++)grid.observe(i<late?40:32,cost)
+    return Object.values(grid.dimensions)
+  }
+  assert.deepEqual(window(5),[3440,1440])
+  assert.deepEqual(window(6),[2580,1080])
+  assert.deepEqual(window(24),[1720,720])
+  assert.deepEqual(window(24),[1720,720])
+  for(let i=0;i<5;i++)assert.deepEqual(window(0,20),[1720,720])
+  for(let i=0;i<3;i++)assert.deepEqual(window(0,14),[1720,720])
+  assert.deepEqual(window(0),[2580,1080])
+  for(let i=0;i<4;i++)window(0)
+  assert.deepEqual(window(0),[3440,1440])
 })

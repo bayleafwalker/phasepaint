@@ -39,7 +39,7 @@ function lane(){
   }
 }
 
-export async function openParallelPanorama(input,{workers=2,canvas,limits={},partition='work'}={}){
+export async function openParallelPanorama(input,{workers=2,canvas,resize=false,limits={},partition='work'}={}){
   if(!Number.isInteger(workers)||workers<1||workers>4)throw RangeError('Expected 1–4 workers')
   if(partition!=='equal'&&partition!=='work')throw RangeError('Invalid partition')
   const {maxPixels,maxEdges,maxSourceWrites,maxSpanCacheBytes=1048576,...wire}=limits
@@ -67,7 +67,7 @@ export async function openParallelPanorama(input,{workers=2,canvas,limits={},par
   function sized(r){
     const outputWidth=r.outputWidth??canvas?.width??r.viewport?.width??width
     const outputHeight=r.outputHeight??canvas?.height??r.viewport?.height??height
-    if(canvas&&(outputWidth!==canvas.width||outputHeight!==canvas.height))throw RangeError('Canvas size mismatch')
+    if(canvas&&!resize&&(outputWidth!==canvas.width||outputHeight!==canvas.height))throw RangeError('Canvas size mismatch')
     return {...r,outputWidth,outputHeight}
   }
   return Object.freeze({
@@ -75,7 +75,7 @@ export async function openParallelPanorama(input,{workers=2,canvas,limits={},par
     nextChange(r={}){return control.nextChange(sized(r))},
     async draw(r={},target){
       if(closed||busy)throw Error(closed?'Renderer closed':'Frame already in flight')
-      const request=sized(r)
+      const request=sized(r),initialWidth=canvas?.width,initialHeight=canvas?.height
       // No partial budget multiplication by the number of workers.
       const {outputWidth:w,outputHeight:h}=request
       if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||target.length<4*w*h))
@@ -96,9 +96,15 @@ export async function openParallelPanorama(input,{workers=2,canvas,limits={},par
         }
         const bands=await Promise.all(jobs)
         if(closed)throw Error('Renderer closed')
-        if(canvas&&(canvas.width!==w||canvas.height!==h))throw Error('Canvas resized during draw')
+        if(canvas&&(canvas.width!==initialWidth||canvas.height!==initialHeight))throw Error('Canvas resized during draw')
         const ready=performance.now()
         const rgba=target??(ctx?null:new Uint8ClampedArray(w*h*4))
+        if(canvas){
+          // Shrink before growing so a rotation cannot exceed the pixel budget.
+          if(canvas.height>h)canvas.height=h
+          if(canvas.width!==w)canvas.width=w
+          if(canvas.height!==h)canvas.height=h
+        }
         let y=0
         for(const band of bands){
           if(ctx)ctx.putImageData(new ImageData(band,w),0,y)
@@ -117,10 +123,10 @@ export async function openParallelPanorama(input,{workers=2,canvas,limits={},par
 export function adaptiveView(direct,pool,now=()=>performance.now(),wide=false){
   const budget=1000/pool.info.hz
   const times=[]
-  let warmup=7
+  const warmup=[wide?7:0,0,7]
   let mode=wide?2:0,last=0,trial=false,baseline,reference=wide?budget*.5:undefined,age=0,busy=false,closed=false
   function observe(ms){
-    if(mode&&warmup){warmup--;return}
+    if(warmup[mode]){warmup[mode]--;return}
     times.push(ms)
     if(times.length<7)return
     const median=times.sort((a,b)=>a-b)[3]
@@ -134,6 +140,10 @@ export function adaptiveView(direct,pool,now=()=>performance.now(),wide=false){
     }else if(!mode&&median<=budget*.52){
       age=0
       reference=undefined
+    }else if(wide&&mode&&median<=budget*.52&&median>=reference*.65&&median<=reference*1.35){
+      // A periodic switch would bring a cold, full-frame canvas into use.
+      // Keep observing the pool and compare again when its cost shifts.
+      age=0
     }else if(!reference||++age>=14||median>reference*1.35||(mode&&median<reference*.65)){
       trial=true
       baseline=median

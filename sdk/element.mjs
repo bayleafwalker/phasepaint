@@ -1,7 +1,7 @@
 import {load} from './host.mjs'
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','poster','autoplay','detail-src','workers','render-width']
+  static observedAttributes=['src','poster','autoplay','detail-src','workers','render-width','quality']
   #session
   #visible=false
   #observer=new IntersectionObserver(([entry])=>{
@@ -58,7 +58,14 @@ export class PhasePaint extends HTMLElement {
       canvas.height=Math.max(1,Math.round(height*scale))
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'
       if(id==='field')playing=false
-      renderer=await scene.createRenderer({canvas})
+      let grid
+      if(id==='panorama'&&this.getAttribute('quality')==='auto'){
+        const {outputGrid}=await import('./panorama/quality.mjs')
+        if(signal.aborted)return
+        grid=outputGrid(canvas.width,canvas.height,hz)
+        canvas.style.aspectRatio=canvas.width+'/'+canvas.height
+      }
+      renderer=await scene.createRenderer({canvas,resize:!!grid})
       if(signal.aborted){renderer.close();return}
       // Drawing may sleep for the whole edition. Settle the elapsed
       // visible time before any transition that changes its clock.
@@ -75,9 +82,9 @@ export class PhasePaint extends HTMLElement {
           const sample=BigInt(Math.floor(ms*hz/1000))
           if(sample!==last){
             const measure=this.hasAttribute('stats')
-            const start=measure?performance.now():0
+            const start=measure||grid?performance.now():0
             const selected=ms
-            const result=renderer.draw({sample})
+            const result=renderer.draw(grid?{sample,...grid.dimensions}:{sample})
             if(result?.then){
               pending=true
               try{await result}finally{pending=false}
@@ -85,8 +92,9 @@ export class PhasePaint extends HTMLElement {
               cancel()
             }
             last=sample
+            const submitMs=measure||grid?performance.now()-start:0
+            if(grid&&playing)grid.observe(selected-Number(sample)*1000/hz+submitMs,submitMs)
             if(measure){
-              const submitMs=performance.now()-start
               this.dispatchEvent(new CustomEvent('framesubmit',{detail:{
                 ...(workers==='auto'?{workers:renderer.workers??0}:{}),
                 sample,hz,selectedMs:selected,submitMs,width:canvas.width,height:canvas.height

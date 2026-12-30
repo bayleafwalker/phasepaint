@@ -34,7 +34,7 @@ try{
     const canvas=document.createElement('canvas')
     canvas.width=96
     canvas.height=48
-    const actual=await scene.createRenderer({canvas})
+    const actual=await scene.createRenderer({canvas,resize:true})
     const reference=await scene.createRenderer()
     const ctx=canvas.getContext('2d')
     const used=[]
@@ -42,14 +42,21 @@ try{
     // Exercise both transitions with real workers and a synthetic host timer.
     performance.now=()=>time+=cost
     try{
+      for(const width of [0,3441]){
+        let failed=false
+        try{await actual.draw({outputWidth:width})}catch{failed=true}
+        if(!failed||canvas.width!==96)throw Error('Invalid resize changed the destination')
+      }
       for(let i=0;i<42;i++){
         cost=i<7?30:i<21?2.5:i<28?12:30
+        const w=[96,72,48][i%3],h=w/2
         const r={sample:i===12?2n**64n-1n:BigInt(i*333),
-          phases:{boat:[1,2]},outputWidth:96,outputHeight:48,
+          phases:{boat:[1,2]},outputWidth:w,outputHeight:h,
           viewport:{x:23920+i,y:18360,width:10240,height:5600}}
         const expected=reference.draw(r)
         await actual.draw(r)
-        const pixels=ctx.getImageData(0,0,96,48).data
+        if(canvas.width!==w||canvas.height!==h)throw Error('Incorrect resized canvas')
+        const pixels=ctx.getImageData(0,0,w,h).data
         if(!pixels.every((v,k)=>v===expected[k])||actual.nextChange(r)!==reference.nextChange(r))
           throw Error('Adaptive playback disagreed at request '+i)
         used.push(actual.workers)

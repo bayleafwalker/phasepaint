@@ -382,7 +382,7 @@ export function openPanorama(bytes,limits={}){
   check(int(cacheBytes,0,Number.MAX_SAFE_INTEGER),'Invalid span cache limit')
   let closed=false
   return Object.freeze({info,close(){closed=true},
-    async createRenderer({canvas,spanCacheBytes=cacheBytes}={}){
+    async createRenderer({canvas,resize=false,spanCacheBytes=cacheBytes}={}){
       check(int(spanCacheBytes,0,cacheBytes),'Invalid renderer span cache limit')
       const capacity=Math.min(65536,Math.floor((spanCacheBytes-8*cost.shapes)/12))
       check(!closed,'Scene closed')
@@ -396,7 +396,7 @@ export function openPanorama(bytes,limits={}){
         const {x=0,y=0,width:vw=width,height:vh=height}=request.viewport??{}
         const w=request.outputWidth??canvas?.width??vw,h=request.outputHeight??canvas?.height??vh
         check(int(x,0,width)&&int(y,0,height)&&int(vw,1,width-x)&&int(vh,1,height-y)&&
-          int(w,1,3440)&&int(h,1,1440)&&w*h<=maxPixels&&(!canvas||w===canvas.width&&h===canvas.height),'Invalid viewport or output')
+          int(w,1,3440)&&int(h,1,1440)&&w*h<=maxPixels&&(!canvas||resize||w===canvas.width&&h===canvas.height),'Invalid viewport or output')
         return {x,y,width:vw,height:vh,w,h,firstRow:0,fullHeight:h}
       }
       function prepare(request,band){
@@ -467,7 +467,13 @@ export function openPanorama(bytes,limits={}){
           if(!image&&(!scratch||scratch.length!==n))scratch=new Uint8ClampedArray(n)
           const dst=image?.data??scratch
           paint(plan,steps,dst)
-          if(ctx)ctx.putImageData(image,0,0)
+          if(ctx){
+            // Shrink before growing so a rotation cannot exceed the pixel budget.
+            if(canvas.height>h)canvas.height=h
+            if(canvas.width!==w)canvas.width=w
+            if(canvas.height!==h)canvas.height=h
+            ctx.putImageData(image,0,0)
+          }
           if(target)target.set(dst)
           return target??dst
         }
