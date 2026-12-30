@@ -9,7 +9,10 @@ canvas{width:100%;height:auto}button{padding:.5rem 1rem;font:inherit}pre{white-s
 </style>
 <h1>Parallel panorama playback</h1>
 <p>Compare direct drawing with two, three and four workers at 3440 × 1440.
-Keep this tab visible. Each pair reports median and p95 milliseconds.</p>
+Keep this tab visible. Each pair reports median and p95 milliseconds.
+The final two comparisons use four workers and caller-owned memory.
+They compare equal-height rows against work estimates for the overview
+and a synthetic strip of overlapping paint.</p>
 <button>Run comparison</button>
 <main></main><pre id=results></pre>
 <script type=module>
@@ -36,6 +39,7 @@ button.onclick=async()=>{
     const q={sample:331n,outputWidth:317,outputHeight:173,
       viewport:{x:23921,y:16351,width:10243,height:5601},phases:{boat:[1,3]}}
     await rejects(pool(input,{workers:5}),/workers/)
+    await rejects(pool(input,{partition:'invalid'}),/partition/)
     const {writes}=ref.estimate(q)
     const limited=await pool(input,{workers:3,limits:{maxSourceWrites:writes-1}})
     const sentinel=new Uint8Array(317*173*4).fill(17)
@@ -107,6 +111,34 @@ button.onclick=async()=>{
       canvas.width=1
       await rejects(resizing,/resized/)
       view.close()
+    }
+    // A dense strip keeps all changing ink within the first quarter.
+    const strip=new TextEncoder().encode('PN01'+JSON.stringify([
+      'Strip',3440,1440,24,[['clock',57]],[[0x103052,0xe68c54,0,0,92,0,0]],
+      [[-1,0,[0,0],Array.from({length:48},(_,i)=>[0,0,i,0,3440-i,288])]],null,[]]))
+    for(const [fixture,data] of [['overview',input],['strip',strip]]){
+      const size={outputWidth:3440,outputHeight:1440}
+      const count=4
+      const views=await Promise.all(['equal','work'].map(partition=>pool(data,{workers:count,partition})))
+      const outputs=views.map(()=>new Uint8Array(3440*1440*4))
+      const totals=[[],[]]
+      let cuts
+      for(let i=0;i<25;i++){
+        for(const j of i%2?[1,0]:[0,1]){
+          await frame()
+          const start=performance.now()
+          const result=await views[j].draw({...size,sample:BigInt(i)},outputs[j])
+          if(i>=5)totals[j].push(performance.now()-start)
+          if(j)cuts=result.cuts
+        }
+        equal(outputs[0],outputs[1])
+      }
+      for(const view of views)view.close()
+      const stats=totals.map(row=>{
+        row.sort((a,b)=>a-b)
+        return [(row[9]+row[10])/2,row[18]]
+      })
+      results.push({fixture,cuts,equal:stats[0],work:stats[1]})
     }
     ref.close();scene.close()
     output.textContent=JSON.stringify(results,null,2)

@@ -158,6 +158,45 @@ function compilePass(world,layers,projection,steps,plan,limit){
     }
   }
 }
+// Predict row costs from the already admitted commands. These weights
+// only choose cuts. They never reduce the aggregate work charged above.
+function splitRows(world,plan,n,previous){
+  const {h,w,width}=plan.v
+  check(int(n,1,Math.min(h,4)),'Invalid band count')
+  const prefix=new Float64Array(h+1)
+  for(const {commands,projection:{reverse}} of plan.passes){
+    for(const {shape,first,end} of commands){
+      const pixels=Math.min(w,Math.ceil((shape.right-shape.left)*w/width))
+      const edges=shape.type===2?shape.points.length/2:1
+      const cost=48+12*edges+pixels*(world.paints[shape.paint][4]===255?1:4)
+      prefix[reverse?h-end:first]+=cost
+      prefix[reverse?h-first:end]-=cost
+    }
+  }
+  let cost=w,total=0
+  for(let i=0;i<h;i++){
+    cost+=prefix[i]
+    prefix[i]=total
+    total+=cost
+  }
+  prefix[h]=total
+  const cuts=[0]
+  for(let i=1;i<n;i++){
+    const target=total*i/n
+    let y=cuts[i-1]+1
+    while(y<h-(n-i)&&prefix[y]+prefix[y+1]<2*target)y++
+    cuts.push(y)
+  }
+  cuts.push(h)
+  // Preserve the workers' cached spans and transfer buffers when moving
+  // a boundary would offer only a small estimated saving.
+  if(Array.isArray(previous)&&previous.length===n+1&&previous[0]===0&&previous[n]===h&&
+    Array.from(previous).every((v,i)=>!i||int(v,previous[i-1]+1,h))){
+    const peak=a=>Math.max(...a.slice(1).map((v,i)=>prefix[v]-prefix[a[i]]))
+    if(peak(previous)<=1.15*peak(cuts))return previous.slice()
+  }
+  return cuts
+}
 function solid(pixels,lo,hi,value){
   if(hi-lo<12)for(let k=lo;k<hi;k++)pixels[k]=value
   else pixels.fill(value,lo,hi)
@@ -403,6 +442,9 @@ export function openPanorama(bytes,limits={}){
             cached=v
           }
           return deadline(world,dependenciesForView,steps,r,t)
+        },
+        planBands(r,n,previous){
+          return splitRows(world,prepare(r).plan,n,previous)
         },
         estimate(r={}){
           const {plan:{writes,edges}}=prepare(r)

@@ -190,3 +190,29 @@ test('uneven output bands retain the original camera lattice and mirror origins'
   assert.ok(Buffer.from(dst.buffer).equals(Buffer.from(r.draw(q).buffer)),'Band seam or offset mismatch')
   r.close()
 })
+
+test('work bands charge the complete view and keep exact rows as the camera moves',async()=>{
+  const r=await scene.createRenderer()
+  let prior
+  for(const sample of [0n,1n,331n,919n,(1n<<64n)-1n]){
+    const q={sample,outputWidth:239,outputHeight:173}
+    const cuts=r.planBands(q,4,prior)
+    assert.equal(cuts[0],0)
+    assert.equal(cuts[4],173)
+    if(sample===1n)assert.deepEqual(cuts,prior)
+    const stride=q.outputWidth*4
+    const output=new Uint8ClampedArray(stride*173)
+    for(let i=0;i<4;i++){
+      const n=cuts[i+1]-cuts[i]
+      assert.ok(n>0)
+      r.drawRows(q,cuts[i],n,output.subarray(cuts[i]*stride,cuts[i+1]*stride))
+    }
+    assert.ok(Buffer.from(output.buffer).equals(Buffer.from(r.draw(q).buffer)))
+    prior=cuts
+  }
+  assert.throws(()=>r.planBands(full,5),/band count/)
+  const limited=await openPanorama(bytes,{maxEdges:r.estimate(full).edges-1}).createRenderer()
+  assert.throws(()=>limited.planBands(full,4),/budget/)
+  limited.close()
+  r.close()
+})

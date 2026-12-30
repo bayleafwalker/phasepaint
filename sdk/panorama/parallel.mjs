@@ -7,6 +7,7 @@ function lane(){
   let pending,failed,pixels
   function fail(error){
     failed=error
+    pixels=null
     worker.terminate()
     pending?.reject(error)
     pending=null
@@ -33,19 +34,21 @@ function lane(){
       if(pixels?.length!==size)pixels=new Uint8ClampedArray(size)
       return call({request,start,count,pixels},[pixels.buffer])
     },
+    release(){pixels=null},
     close(){fail(Error('Panorama worker closed'))}
   }
 }
 
-export async function openParallelPanorama(input,{workers=2,canvas,limits={}}={}){
+export async function openParallelPanorama(input,{workers=2,canvas,limits={},partition='work'}={}){
   if(!Number.isInteger(workers)||workers<1||workers>4)throw RangeError('Expected 1–4 workers')
+  if(partition!=='equal'&&partition!=='work')throw RangeError('Invalid partition')
   const {maxPixels,maxEdges,maxSourceWrites,maxSpanCacheBytes=1048576,...wire}=limits
   const policy={maxPixels,maxEdges,maxSourceWrites,maxSpanCacheBytes}
   const {media,panorama}=await prepareMedia(input,wire,policy)
   if(!panorama)throw RangeError('Expected PN01')
   const control=await panorama.createRenderer()
   const lanes=[]
-  let closed=false,busy=false
+  let closed=false,busy=false,cuts
   function close(){
     if(closed)return
     closed=true
@@ -74,18 +77,22 @@ export async function openParallelPanorama(input,{workers=2,canvas,limits={}}={}
       if(closed||busy)throw Error(closed?'Renderer closed':'Frame already in flight')
       const request=sized(r)
       // No partial budget multiplication by the number of workers.
-      control.estimate(request)
       const {outputWidth:w,outputHeight:h}=request
       if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||target.length<4*w*h))
         throw RangeError('Invalid output buffer')
       const n=Math.min(h,workers)
+      if(partition==='work')cuts=control.planBands(request,n,cuts)
+      else{
+        control.estimate(request)
+        cuts=Array.from({length:n+1},(_,i)=>Math.floor(i*h/n))
+      }
       busy=true
       try{
         const start=performance.now()
         const jobs=[]
+        for(let i=n;i<workers;i++)lanes[i].release()
         for(let i=0;i<n;i++){
-          const y=Math.floor(i*h/n)
-          jobs.push(lanes[i].draw(request,y,Math.floor((i+1)*h/n)-y))
+          jobs.push(lanes[i].draw(request,cuts[i],cuts[i+1]-cuts[i]))
         }
         const bands=await Promise.all(jobs)
         if(closed)throw Error('Renderer closed')
@@ -98,7 +105,7 @@ export async function openParallelPanorama(input,{workers=2,canvas,limits={}}={}
           if(rgba)rgba.set(band,y*w*4)
           y+=band.length/(4*w)
         }
-        return {rgba,workerMs:ready-start,outputMs:performance.now()-ready}
+        return {rgba,cuts:cuts.slice(),workerMs:ready-start,outputMs:performance.now()-ready}
       }catch(e){close();throw e}
       finally{busy=false}
     }

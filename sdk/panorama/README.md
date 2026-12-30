@@ -267,7 +267,7 @@ tight. A band includes its global row offset and full destination height,
 so scaling and reflected sources use the original sample lattice. The
 host waits for all bands before submitting them to Canvas 2D.
 
-### Paired measurements
+### Earlier equal-height measurements
 
 Open `bench-parallel.html` in the static build or run
 `node sdk/check-parallel.mjs` with Playwright and Chromium. Each pair
@@ -300,3 +300,51 @@ sizes, held phases, reflected crops, the last sample, a single output
 row and a full ultrawide witness. It checks budget rejection before any
 target write, concurrent calls, shutdown, resize, pause and startup
 fallback. The row test separately assembles an uneven crop out of order.
+
+### Balancing worker load
+
+Workers remain opt-in. When enabled the default partition is now
+`work`. Pass `partition: 'equal'` to `openParallelPanorama` to use
+equal-height bands instead. A completed draw returns the boundaries
+as `cuts`, including row zero and the exclusive end.
+
+The planner charges the full draw budget before dispatch. It estimates
+relative time with one difference array of at most 1,441 doubles.
+Each active command adds 48 units per row, 12 per edge and one per
+potential opaque pixel or four per translucent pixel. Reflected rows
+contribute to their destination. These weights are heuristics. The
+planner splits the cumulative estimate into approximately equal shares,
+keeping at least one row per worker. It keeps previous boundaries when
+their estimated peak is within 15% of the new split to avoid discarding
+cached spans for small changes.
+
+In a local run the four-worker overview split at rows 686, 956 and
+1141. For 48 overlapping translucent rectangles confined to the first
+288 rows, it split at 74, 147 and 221. The last two tests on the timing
+page compare these policies using caller-owned buffers. They compare
+every byte of every pair outside the timed interval. Values below are
+median / p95 milliseconds.
+
+| Headless browser and input | Equal | Weighted |
+| --- | ---: | ---: |
+| Chromium overview | 13.95 / 14.5 | 11.15 / 13.6 |
+| Chromium strip | 5.5 / 6.2 | 2.2 / 3.2 |
+| Firefox overview | 23 / 23 | 18 / 20 |
+| Firefox strip | 15.5 / 17 | 6 / 6 |
+
+In the same run the direct and weighted Canvas comparisons gave these
+times. Compare within each pair since workstation load varies.
+
+| Browser | Workers | Direct | Weighted |
+| --- | ---: | ---: | ---: |
+| Chromium | 2 | 29.90 / 32.3 | 18.25 / 18.8 |
+| Chromium | 3 | 30.45 / 31.5 | 13.2 / 15.5 |
+| Chromium | 4 | 30.05 / 31.5 | 11.4 / 13.2 |
+| Firefox | 2 | 47.5 / 48 | 33 / 34 |
+| Firefox | 3 | 47.5 / 49 | 23 / 24 |
+| Firefox | 4 | 48 / 48 | 19 / 22 |
+
+The direct Firefox four-worker control spent a median 47 ms drawing
+and 1 ms submitting. The parallel host spent a median 16 ms waiting
+for the workers and 2 ms submitting. Total elapsed time includes
+preflight. The results describe these workloads on one machine.

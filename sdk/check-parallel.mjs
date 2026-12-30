@@ -24,7 +24,9 @@ try{
   await page.click('button')
   await page.waitForSelector('#results[data-done]',{timeout:120000})
   const results=JSON.parse(await page.textContent('#results'))
-  assert.deepEqual(results.map(r=>r.workers),[2,3,4])
+  assert.deepEqual(results.slice(0,3).map(r=>r.workers),[2,3,4])
+  assert.deepEqual(results.slice(3).map(r=>r.fixture),['overview','strip'])
+  assert.ok(results[4].cuts[3]<288)
   await page.evaluate(async()=>{
     await import('./element.mjs')
     const paint=document.createElement('phase-paint')
