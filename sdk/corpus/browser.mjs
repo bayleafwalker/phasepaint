@@ -35,10 +35,20 @@ try{
   await page.context().setOffline(true)
   const totals=await page.evaluate(async({cases,files})=>{
     const bytes=path=>Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0))
-    let pass=0,rejected=0
+    let pass=0,rejected=0,invalid=0
+    const reasons={}
     for(const row of cases){
-      const scene=await openEdition(bytes(row.painting),modules)
+      const wire=bytes(row.painting)
+      let scene
+      try{scene=await openEdition(wire,modules)}
+      catch(error){
+        if(row.stage!=='media'||![Error,RangeError,TypeError].includes(error.constructor))throw error
+        reasons[row.painting]=[error.name,error.message]
+        invalid++
+        continue
+      }
       try{
+        if(row.stage==='media')throw Error('Opened invalid painting '+row.painting)
         let q
         try{q=scene.restore(bytes(row.request))}
         catch(error){
@@ -58,10 +68,26 @@ try{
         }finally{renderer.close()}
       }finally{scene.close()}
     }
-    return [pass,rejected]
+    return [[pass,rejected,invalid],reasons]
   },{cases,files})
-  assert.deepEqual(totals,[35,26])
-  console.log('Offline Chromium',totals)
+  assert.deepEqual(totals[0],[35,26,30])
+  const expected={
+    directory:['RangeError','PP01 checksum mismatch'],
+    metadata:['RangeError','Ambiguous metadata'],
+    count:['RangeError','Invalid gzip trailer'],
+    LFB1:['Error','Invalid LFB1 program'],LFD1:['Error','Invalid LFB1 program'],
+    QFP1:['RangeError','Invalid QFP1 program'],QFP2:['RangeError','Invalid QFP2 expansion'],
+    PN01:['RangeError','Invalid PN01']
+  }
+  for(const [name,reason] of Object.entries(totals[1])){
+    const [format,label]=name.slice(0,-3).split('-media-')
+    if(label==='gzip'){
+      assert.equal(reason[0],'TypeError')
+      assert.match(reason[1],/incorrect data check|compressed data was not valid/i)
+    }else assert.deepEqual(reason,expected[label]??expected[format],name)
+  }
+  assert.equal(Object.keys(totals[1]).length,30)
+  console.log('Offline Chromium',totals[0])
 }finally{
   await browser?.close()
   rmSync(root,{recursive:true,force:true})

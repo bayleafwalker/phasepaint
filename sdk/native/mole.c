@@ -35,12 +35,13 @@ int main(int argc, char **argv) {
         if (errno || *end || *argv[2]<'0' || *argv[2]>'9') return 2;
     }
     FILE *f = fopen(argv[1],"rb");
-    if (!f || fseek(f,0,SEEK_END)) return 2;
+    if (!f || fseek(f,0,SEEK_END)) return replay ? 1 : 2;
     long n = ftell(f);
-    if (n<32 || n>36*1024*1024) return 2;
+    if (n < 0) return 1;
+    if (n<32 || n>36*1024*1024) return replay ? 3 : 2;
     rewind(f);
     uint8_t *bytes = malloc(n);
-    if (!bytes || fread(bytes,1,n,f)!=(size_t)n) return 2;
+    if (!bytes || fread(bytes,1,n,f)!=(size_t)n) return 1;
     fclose(f);
     pp_scene *s;
     pp_renderer *r;
@@ -50,7 +51,15 @@ int main(int argc, char **argv) {
 #else
     pp_edition edition;
     if (replay) {
-        if (pp_open_edition(bytes,n,n,NULL,NULL,&edition,&s)) return 1;
+        pp_result rc = pp_open_edition(bytes,n,n,NULL,NULL,&edition,&s);
+        if (rc != PP_OK) {
+            free(bytes);
+            if (rc == PP_INVALID || rc == PP_UNSUPPORTED || rc == PP_LIMIT) {
+                fputs("Invalid or unsupported painting.\n", stderr);
+                return 3;
+            }
+            return 1;
+        }
     } else if (pp_open_media(bytes,n,n,NULL,NULL,NULL,&s)) return 1;
 #endif
     free(bytes);
@@ -62,11 +71,12 @@ int main(int argc, char **argv) {
     if (replay) {
         uint8_t record[PP_REQUEST_BYTES + 1];
         FILE *input = fopen(argv[3], "rb");
-        if (!input) return 2;
+        if (!input) return 1;
         size_t length = fread(record, 1, sizeof record, input);
         int failed = ferror(input);
         fclose(input);
-        if (failed || pp_restore_request(&edition, record, length, storage, &req)) {
+        if (failed) { pp_close(s); return 1; }
+        if (pp_restore_request(&edition, record, length, storage, &req)) {
             fputs("Invalid request or mismatched edition.\n", stderr);
             pp_close(s);
             return 2;

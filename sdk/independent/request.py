@@ -171,8 +171,15 @@ def main():
     args = parser.parse_args()
     try:
         scene = decode(read(args.edition, WIRE))
+    except ValueError as exc:
+        parser.exit(3, f"invalid painting: {exc}\n")
+    except OSError as exc:
+        parser.exit(1, f"{exc}\n")
+    try:
         pixels, events = scene.evaluate(read(args.request, MAX_REQUEST))
-    except (OSError, ValueError) as exc:
+    except OSError as exc:
+        parser.exit(1, f"{exc}\n")
+    except ValueError as exc:
         parser.error(str(exc))
     if args.events or args.with_events:
         for name in events:

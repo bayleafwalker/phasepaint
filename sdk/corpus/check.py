@@ -1,5 +1,6 @@
 """Compare a trusted local decoder's output with the extracted reference files."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -9,7 +10,7 @@ import sys
 def check(root, command, profile=None):
     cases = json.loads((root / "cases.json").read_text(encoding="utf-8"))
     counts = {}
-    required = {key: [7, 4 if key.startswith("QFP") else 6]
+    required = {key: [7, 4 if key.startswith("QFP") else 6, 6]
                 for key in ("LFB1", "LFD1", "PN01", "QFP1", "QFP2")}
     if len(set(case["request"] for case in cases)) != len(cases):
         raise ValueError("duplicate request")
@@ -20,12 +21,18 @@ def check(root, command, profile=None):
         if profile and key != profile:
             continue
         paths = {f"{{{field}}}": str(root / case[field]) for field in ("painting", "request")}
+        if any(Path(case[field]).name != case[field] for field in ("painting", "request")):
+            raise ValueError("invalid input path")
+        if [hashlib.sha256(Path(path).read_bytes()).hexdigest() for path in paths.values()] != case["inputs"]:
+            raise ValueError(f"{case['request']}: damaged corpus input")
         proc = subprocess.run([paths.get(arg, arg) for arg in command], stdin=subprocess.DEVNULL,
                               capture_output=True, timeout=30)
         name = case["request"]
+        media = case.get("stage") == "media"
         if "reject" in case:
-            if proc.returncode != 2 or proc.stdout:
-                raise ValueError(f"{name}: expected exit 2 and no pixels for {case['reject']}, "
+            expected_status = 3 if media else 2
+            if proc.returncode != expected_status or proc.stdout:
+                raise ValueError(f"{name}: expected exit {expected_status} and no pixels for {case['reject']}, "
                                  f"got exit {proc.returncode} and {len(proc.stdout)} bytes")
         else:
             if proc.returncode:
@@ -42,8 +49,8 @@ def check(root, command, profile=None):
                 raise ValueError(f"{name}: ({x},{y}) {'RGBA'[i%4]} expected {expected[i]}, got {proc.stdout[i]}")
             if proc.stderr != ''.join(e+'\n' for e in case["events"]).encode():
                 raise ValueError(f"{name}: event mismatch, got {proc.stderr[:200]!r}")
-        pair = counts.setdefault(key, [0, 0])
-        pair[int("reject" in case)] += 1
+        pair = counts.setdefault(key, [0, 0, 0])
+        pair[2 if media else int("reject" in case)] += 1
     if counts != ({profile: required[profile]} if profile else required):
         raise ValueError("unexpected corpus coverage")
     return counts

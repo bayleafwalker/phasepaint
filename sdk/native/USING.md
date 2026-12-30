@@ -25,6 +25,11 @@ Check the exit status before using the output. A saved request carries
 its sample, camera, output dimensions and phase holds. Repacking or
 changing the edition invalidates the pairing.
 
+In saved replay mode (`--request` or `--play`), exit 3 reports invalid,
+unsupported or over-budget painting data. Exit 2 covers a bad request or
+arguments. Exit 1 covers I/O and runtime failures. Discard output on any
+failure. Sample-only mode retains its own exit conventions.
+
 ## Build a client
 
 The included C source uses only installed headers. Set PKG_CONFIG_PATH

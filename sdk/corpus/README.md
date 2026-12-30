@@ -1,4 +1,4 @@
-# Portable playback corpus v1
+# Portable playback corpus v2
 
 Implement a reader from the documents in this directory. The archive
 contains no decoder or renderer. Use the same binary interface for all
@@ -14,12 +14,15 @@ The two placeholders become absolute paths. Each case must finish within
 30 seconds. On success exit 0, write tightly packed opaque RGBA8 to stdout
 from top left in row order, and write active event names in file order
 to stderr, each followed by one LF. No events means empty stderr. On
-invalid requests exit 2 with empty stdout. Diagnostics then go to stderr.
+invalid requests exit 2. On invalid paintings exit 3 before restoring
+the request. Both failures require empty stdout. Diagnostics go to stderr.
 For other host interfaces use cases.json directly. Its ordered objects
 identify the format, painting and request. Accepted cases include width,
 height, pixels (a raw file name) and events (an array). Invalid cases
-include a reject reason. The checker's result pairs count accepted views
-and correctly rejected requests, respectively.
+include a reject reason. A stage of media identifies invalid paintings.
+The inputs array gives SHA-256 digests in painting and request order.
+Each result triple counts accepted views, rejected requests and rejected
+paintings in that order.
 
 1. Read PP01.md. Check the directory and use DATA after verifying its
    stored checksum. Inflate a gzip member when present. Bind PR01 to
@@ -37,7 +40,12 @@ The final unsigned sample comes first. The layered cases include an event
 just before, at and after its boundaries. Indexed requests have no holds,
 so some inputs intentionally repeat. Invalid semantic cases have correct
 request checksums. The coordinate overflow case tests arithmetic before
-indexing. All paintings themselves are valid.
+indexing. Each format also has six invalid paintings. These cover a damaged
+DATA checksum, a duplicate escaped title, a damaged gzip checksum and
+three format-specific constraints. The associated PR01 binds to the
+malformed file. Each inner fault has valid outer checksums. The checker
+verifies the supplied input digests before each run to catch missing
+or damaged files. Use a trusted archive.
 
 Report the implementation, operating system, CPU architecture, kit digest,
 formats attempted and exact results. Describe any reference code consulted.

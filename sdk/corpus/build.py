@@ -1,5 +1,6 @@
 """Generate a decoder-free, reproducible offline compatibility archive."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -11,6 +12,7 @@ import zipfile
 import zlib
 
 from check import check
+from invalid import editions
 
 
 def spec(path, start=None, end=None):
@@ -68,6 +70,16 @@ def corpus(root, source):
             case('denominator', corrected(held, 96, 0), 'zero denominator')
             case('order', corrected(held[:44]+held[100:156]+held[44:100]+held[156:], 12, 288),
                  'out-of-order holds')
+        for label, reason, bad in editions(fmt, wire):
+            prefix = fmt+'-media-'+label
+            req = corrected(corrected(free, 4, zlib.crc32(bad)), 8, len(bad))
+            (root / (prefix+'.pp')).write_bytes(bad)
+            (root / (prefix+'.pr')).write_bytes(req)
+            rows.append(dict(format=fmt, painting=prefix+'.pp', request=prefix+'.pr',
+                             reject=reason, stage='media'))
+    for row in rows:
+        row['inputs'] = [hashlib.sha256((root / row[field]).read_bytes()).hexdigest()
+                         for field in ('painting', 'request')]
     (root / 'cases.json').write_text(json.dumps(rows, indent=2)+'\n', encoding='utf-8')
 
 
@@ -100,7 +112,7 @@ def build(output, browser):
             subprocess.run(['node', 'sdk/corpus/browser.mjs', root], check=True)
         with zipfile.ZipFile(output, 'x') as out:
             for path in sorted(root.iterdir()):
-                info = zipfile.ZipInfo('phasepaint-v1/'+path.name)
+                info = zipfile.ZipInfo('phasepaint-v2/'+path.name)
                 info.external_attr = 0o100644 << 16
                 out.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
 

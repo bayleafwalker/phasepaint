@@ -25,10 +25,33 @@ with tempfile.TemporaryDirectory() as work:
     # Only use a local archive created by build.py.
     with zipfile.ZipFile(sys.argv[1]) as archive:
         archive.extractall(work)
-    root = Path(work)/"phasepaint-v1"
+    root = Path(work)/"phasepaint-v2"
     run(root)
+    # Verify that file errors cannot stand in for malformed requests or media.
+    absent = root/"missing"
+    short = root/"truncated"
+    short.write_bytes(b"PP01")
+    valid = root/"LFB1.pp"
+    for painting, request, status in [(absent, short, 1), (valid, absent, 1),
+                                      (short, absent, 3), (valid, short, 2)]:
+        for cmd in (["sdk/native/out/mole", painting, "--request", request],
+                    [sys.executable, "-B", "sdk/independent/request.py", painting, request]):
+            result = subprocess.run(cmd, capture_output=True, timeout=30)
+            if result.returncode != status or result.stdout:
+                raise RuntimeError(f"{cmd}: expected {status}, got {result.returncode}")
+    print("Eight file and input failure classifications passed")
     manifest = root/"cases.json"
     cases = json.loads(manifest.read_text())
+    bad = next(row for row in cases if row.get("stage") == "media")
+    request = root/bad["request"]
+    saved = request.read_bytes()
+    request.write_bytes(saved[:-1])
+    run(root, failure="damaged corpus input")
+    request.write_bytes(saved)
+    bad.pop("stage")
+    manifest.write_text(json.dumps(cases))
+    run(root, failure="expected exit 2")
+    bad["stage"] = "media"
     first = cases[0]
     pixel = root/first["pixels"]
     original = pixel.read_bytes()
