@@ -223,3 +223,29 @@ with Popen(["phasepaint-render", "harbour.pp", "--stream", "131072"],
     if reader.wait():
         raise RuntimeError("Playback failed")
 ```
+
+## Keep the last frame in the host
+
+Use `--stream-delta MAX_PIXELS` with the same requests. Keep one packed
+RGBA8 frame per pipe. The response line now begins with three decimal
+fields, width, height and payload bytes, followed by any active event
+names. Read exactly the indicated byte count before sending another
+request. Events always replace the previous list, even on a zero update.
+
+* A payload of width × height × 4 bytes replaces the entire frame.
+  This is required on the first reply and after any output size change.
+* Zero bytes keeps every pixel.
+* A smaller positive payload contains successive rectangles. Read x, y,
+  width and height as four unsigned 16-bit little-endian integers and
+  then width × height × 4 bytes of packed RGBA8 for that rectangle.
+  Replace the corresponding rows without blending. The origin is top
+  left. Rectangles are disjoint, in row order, up to eight rows tall
+  and clipped at the right and bottom edges. Stop at the payload end.
+
+Check lengths, bounds and completion before presenting. Reopen the pipe
+if the retained frame is lost. Identical consecutive records skip drawing.
+For changed requests the indexed and layered profiles use Blood damage
+cells. Dense changes can return a full frame. PN01 currently redraws in
+full on any changed record. The reader keeps the existing destination
+and up to four additional bytes per 8 × 8 block of the largest cell grid
+seen. A small transfer can still require substantial rendering work.

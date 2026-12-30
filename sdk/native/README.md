@@ -855,3 +855,44 @@ The initial Blood surface now starts unassigned. A cropped first draw builds
 keys directly, avoiding a redundant 4,953,600-byte plate copy. Full draws
 still restore the original plate. The copy removal alone gave no clear
 first-frame speedup against the preceding build.
+
+## Resident pipe transfers
+
+The [delta stream](USING.md#keep-the-last-frame-in-the-host) reuses the
+Blood indexed update and layered patch paths. Use it when the host can
+keep the previous surface and the view stays relatively still. For a tour
+with frequent output changes, ordinary streaming is simpler and can be
+faster. Each response still includes the current events.
+
+From the repository root with a local [camera kit](../corpus/) and
+extracted portable reader, run
+
+```sh
+python3 -B sdk/corpus/delta.py --bench sdk/native/out/phasepaint-cameras-v2.zip /path/to/bin/phasepaint-render
+```
+
+One x86-64 Linux run with the packaged musl reader gave these results for
+the QFP2 long-form lighthouse. MB are decimal bytes through stdout including
+headers. Timings are wall time from writing the request through reading
+the full reply and applying any patches in Python. They exclude the first
+reply and digest verification. Peak RSS is the reader's Linux VmHWM alone.
+
+| Camera | Replies | Mode | MB | Median ms | p95 ms | Peak KiB |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| Fixed ultrawide | 50 | full | 990.72 | 6.937 | 20.222 | 39848 |
+| Fixed ultrawide | 50 | delta | 103.50 | 0.127 | 13.917 | 40148 |
+| Moving and resizing | 220 | full | 209.26 | 0.072 | 6.124 | 39864 |
+| Moving and resizing | 220 | delta | 208.99 | 0.080 | 18.804 | 39872 |
+
+The fixed view magnifies an 81 × 39 source region to 3440 × 1440.
+Samples 0 through 47 are followed by two returns to zero. Four replies
+were full, 13 carried rectangles and 33 carried no pixels. The two other
+fixed crops were visually still over these samples. The moving run
+repeats the 42 camera cases plus two returns five times. Small outputs
+dominate its median. Every resize needs a complete replacement and the
+Python delta receiver copies full replacements into mutable storage.
+The ordinary receiver can retain immutable bytes. The fixed run compares
+each reconstruction against full reader output. The moving run uses the
+kit's whole-plate reference digests. Both modes ran sequentially with
+other work on the host. Tail latency is sensitive to scheduling. These
+are local pipe costs and exclude display, energy and network delivery.

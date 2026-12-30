@@ -53,8 +53,31 @@ static int read_view(const char *path, const pp_edition *edition, pp_phase stora
     return 0;
 }
 
+// Count first, then emit the same horizontal runs without a second framebuffer.
+// Each rectangle has four little-endian u16 fields and tightly packed RGBA rows.
+static size_t runs(const pp_target *dst, uint32_t h, const uint32_t *cells, int emit) {
+    uint32_t w = dst->stride / 4, cols = (w + 7) / 8;
+    size_t size = 0;
+    for (uint32_t y = 0; y < h; y += 8, cells += cols) {
+        uint32_t rows = h-y < 8 ? h-y : 8;
+        for (uint32_t i = 0; i < cols;) {
+            if (!cells[i]) { ++i; continue; }
+            uint32_t x = 8*i;
+            while (i < cols && cells[i]) ++i;
+            uint32_t width = (8*i < w ? 8*i : w) - x;
+            size += 8 + 4*width*rows;
+            if (!emit) continue;
+            uint8_t rect[] = {x,x>>8,y,y>>8,width,width>>8,rows,0};
+            if (fwrite(rect,1,8,stdout) != 8) return SIZE_MAX;
+            for (uint32_t j = y; j < y+rows; ++j)
+                if (fwrite(dst->rgba + 4*(j*w+x),4,width,stdout) != width) return SIZE_MAX;
+        }
+    }
+    return size;
+}
+
 // A host sends one length-prefixed PR01 at a time. No implicit timeline.
-static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t limit) {
+static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t limit, int delta) {
     pp_scene_info info;
     pp_renderer *r;
     if (pp_describe(scene, &info)) return 1;
@@ -63,6 +86,14 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
     if (rc == PP_UNSUPPORTED) rc = pp_create_renderer(scene, &r);
     if (rc != PP_OK) return 1;
     pp_target dst = {0};
+    int indexed = !strncmp(edition->media.format, "QFP", 3);
+    int patches = delta && strcmp(edition->media.format, "PN01");
+    pp_indexed_state state = {0};
+    uint32_t *cells = NULL;
+    size_t capacity = 0;
+    uint8_t previous[PP_REQUEST_BYTES];
+    uint32_t saved = 0;
+    uint64_t events = 0;
     int status = 0;
     for (;;) {
         uint8_t header[4], record[PP_REQUEST_BYTES];
@@ -85,22 +116,46 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
             dst.capacity = bytes;
         }
         dst.stride = 4*q.output_width;
-        uint64_t events;
-        rc = pp_render(r, &q, &dst, &events);
+        size_t payload = bytes;
+        if (delta && saved == n && !memcmp(previous,record,n)) {
+            payload = 0;
+        } else if (patches) {
+            size_t count = ((q.output_width+7)/8)*((q.output_height+7)/8);
+            if (count > capacity) {
+                free(cells);
+                cells = malloc(count*sizeof *cells);
+                if (!cells) { status = 1; break; }
+                capacity = count;
+            }
+            uint32_t *pixels = (uint32_t *)dst.rgba;
+            if (indexed)
+                rc = pp_update_indexed(r,&q,pixels,bytes/4,cells,count,&state);
+            else
+                rc = pp_patch_sequence(r,&q,pixels,bytes/4,cells,count,&state.layout,&events,0);
+            if (rc == PP_OK && !state.full) {
+                size_t size = runs(&dst,q.output_height,cells,0);
+                if (size < bytes) payload = size;
+            }
+        } else rc = pp_render(r, &q, &dst, &events);
         if (rc != PP_OK) { status = rc == PP_INVALID || rc == PP_LIMIT ? 2 : 1; break; }
         // The metadata line and pixels share one pipe to preserve ordering.
         if (printf("%" PRIu32 " %" PRIu32, q.output_width, q.output_height) < 0) {
             status = 1; break;
         }
+        if (delta && printf(" %zu", payload) < 0) { status = 1; break; }
         for (uint32_t i = 0; i < info.events; ++i) {
             char name[49];
             if ((events >> i & 1) && (pp_event_name(scene, i, name) || printf(" %s", name) < 0)) {
                 status = 1; break;
             }
         }
-        if (status || putchar('\n') == EOF || fwrite(dst.rgba, 1, bytes, stdout) != bytes ||
+        if (status || putchar('\n') == EOF) { status = 1; break; }
+        if ((payload == bytes && fwrite(dst.rgba,1,bytes,stdout) != bytes) ||
+            (payload && payload < bytes && runs(&dst,q.output_height,cells,1) != payload) ||
             fflush(stdout)) { status = 1; break; }
+        if (delta) { memcpy(previous,record,n); saved = n; }
     }
+    free(cells);
     free(dst.rgba);
     pp_destroy_renderer(r);
     return status;
@@ -271,7 +326,8 @@ int main(int argc, char **argv) {
     if (play && (!decimal(argv[4], UINT64_MAX, &count) || !count ||
                  !decimal(argv[5], UINT64_MAX, &step) || !step)) return 2;
     int edit = argc >= 3 && (!strcmp(argv[2], "--fit") || !strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback") || !strcmp(argv[2], "--save"));
-    int stream = argc == 4 && !strcmp(argv[2], "--stream");
+    int delta = argc == 4 && !strcmp(argv[2], "--stream-delta");
+    int stream = delta || (argc == 4 && !strcmp(argv[2], "--stream"));
     uint64_t limit = 0;
     if (stream && (!decimal(argv[3], 3440*1440, &limit) || !limit)) return 2;
     replay = stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
@@ -338,7 +394,7 @@ int main(int argc, char **argv) {
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
 #ifndef PP_DECODED_ONLY
     if (stream) {
-        status = stream_views(&edition, s, (uint32_t)limit);
+        status = stream_views(&edition, s, (uint32_t)limit, delta);
         pp_close(s);
         return status;
     }

@@ -19,6 +19,8 @@ def replay(kit, packages):
             reader = root / arch / 'bin/phasepaint-render'
             subprocess.run([sys.executable, "-B", Path(__file__).with_name("stream.py"),
                             corpus, *prefix, reader], timeout=180, check=True)
+            subprocess.run([sys.executable, '-B', Path(__file__).with_name('delta.py'),
+                            corpus, '1', *prefix, reader], timeout=180, check=True)
             for mode, args in [('cameras', ['--request']), ('pixels', ['--request']),
                                ('frame', ['--inspect', '--from']),
                                ('playback', ['--inspect-playback', '--from']),
