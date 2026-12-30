@@ -853,6 +853,76 @@ Chromium also preserved paused canvas pixels and matched the next
 native frame after the idle timer fired for LFB1, LFD1 and QFP2.
 Device-specific collection and presentation latency remain open.
 
+### Pausing without a resident renderer
+
+Choose **Release renderer** in the offline reader to freeze playback
+and leave the current picture on the canvas. **Restore renderer**
+redraws that exact view and leaves playback paused. **Cancel restore**
+keeps it suspended for a retry. The reader also cancels a restore when
+the page becomes hidden or loses its canvas. A lost canvas can remain
+blank until the renderer is restored.
+
+This option is available for private indexed and layered CPU instances.
+A fixed compact indexed slot, shared layered workspace, panorama or GPU
+renderer uses a different memory owner. Check for the capability before
+releasing a view. Keep the scene open and retain the request in the host.
+
+```js
+if (renderer.suspend) {
+  renderer.suspend()
+  // Later, after the host requests this view again
+  await renderer.resume({signal})
+  renderer.draw(request)
+}
+```
+
+`suspend()` returns the released arena size. It drops the renderer's
+references to Wasm pages, previous pixels and projection caches. The
+scene keeps the input needed to recreate the instance. An edited ground
+requires one additional host copy of four bytes per source pixel. The
+snapshot preserves its revision and stays private to this view. Saved
+PR01 files still exclude those edits. Discard borrowed arrays before
+suspension. Garbage collection determines when actual memory returns.
+
+While `renderer.suspended` is true, drawing and queries require a
+successful resume. Call `resume` once and await settlement before retrying.
+An abort or allocation failure keeps the snapshot. Closing the renderer
+during restoration prevents a late result from replacing it. Compressed
+indexed reads check cancellation after each gzip output chunk. Synchronous
+Blood work cannot be interrupted mid-call. The SDK does no automatic
+redraw or scheduling. The first update after resume is a full upload.
+
+```sh
+node --expose-gc sdk/bench-indexed-trim.mjs suspend layers
+node --expose-gc sdk/bench-indexed-trim.mjs suspend indexed
+node sdk/bench-resume.mjs
+```
+
+In three cycles per profile on Node 24, weak references reported zero
+live renderer Wasm bytes after forced collection while suspended. The
+358 × 150 view resumed in 0.93–1.39 ms on North Mole and 45–48 ms on
+long-form QFP2. Each run checked request bytes, pixels, deadlines and
+events. The loaded scene and host remain resident. Suspension avoids
+holding an old arena for rollback during replacement. On failure it
+keeps the paused state and needs a retry before drawing again.
+
+Two local offline Chromium 159 runs cleared the 137 × 55 canvas after
+suspension, confirmed a blank browser surface, then compared the captured
+PNG region with every native RGBA byte. The host timer starts before
+dispatching the restore click and ends when the matching capture arrives.
+Set `INJECT_PIXEL=1` to force a mismatch.
+
+| Profile | Restore and submit | Matching captured surface |
+| --- | ---: | ---: |
+| QFP1 | 11.4 ms | 30–31 ms |
+| QFP2 | 46.7–47.9 ms | 50–65 ms |
+| LFB1 | 1.2–1.3 ms | 31–32 ms |
+| LFD1 | 1.3–1.4 ms | 31–32 ms |
+
+Capture includes browser compositing, PNG encoding and communication.
+The reader's second animation callback is a separate scheduling observation.
+Neither measurement establishes physical scanout or mobile wake latency.
+
 ### Measuring real-time playback offline
 
 Choose 30, 120 or 300 seconds and press **Measure playback** to run

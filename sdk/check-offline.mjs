@@ -60,6 +60,34 @@ try{
       assert.ok(width<=390&&width*height<=131072)
       assert.equal(height,Math.round(width*720/1720))
     }
+    assert.equal(await page.isVisible('#release'),name!=='pn')
+    if(name!=='pn'){
+      await load('view',name+'-97.resume')
+      const record=await save(),before=await pixels()
+      await page.click('#release')
+      assert.equal(await page.textContent('#release'),'Restore renderer')
+      assert.ok(await page.isDisabled('#play'))
+      assert.ok((await pixels()).equals(before))
+      await page.evaluate(()=>{
+        const button=document.querySelector('#release')
+        button.click()
+        button.click()
+      })
+      await page.waitForFunction(()=>document.querySelector('#error').textContent==='Restore cancelled.')
+      assert.equal(await page.textContent('#release'),'Restore renderer')
+      assert.ok((await pixels()).equals(before))
+      await page.evaluate(()=>{
+        const canvas=document.querySelector('canvas')
+        canvas.dispatchEvent(new Event('contextlost'))
+        canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height)
+        canvas.dispatchEvent(new Event('contextrestored'))
+      })
+      await page.click('#release')
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('second callback'))
+      assert.ok((await pixels()).equals(before))
+      assert.deepEqual(await save(),record)
+      console.log(name,await page.textContent('#status'))
+    }
     for(const step of [1,97]){
       const base=name+'-'+step
       await load('view',base+'.resume')

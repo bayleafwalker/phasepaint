@@ -1161,3 +1161,80 @@ test('layered trim isolates views and preserves live ground, clocks and pending 
   for(const view of [a,b,oracle])view.close()
   scene.close();ref.close()
 })
+
+test('cold playback cancels and retries without losing edits or disturbing another view',async t=>{
+  const ground=new Uint8Array(96*48*4).fill(255)
+  const {strips}=await import('./layer-fixture.mjs')
+  const scene=await open(strips({width:96,height:48}),{life,ground,patches:'auto',limits:{maxPixels:3440*1440}})
+  const a=await scene.createRenderer(),b=await scene.createRenderer()
+  const request={sample:617n,phases:{'clock-0':[2,5]},hidden:['clock-0'],outputWidth:137,outputHeight:55}
+  const sibling=b.updateView(request).rgba.slice()
+  a.setGround(new Uint8Array(ground.length).fill(255))
+  const edit={x:0,y:0,width:96,height:48}
+  const pixels=ground.slice()
+  for(let i=0;i<pixels.length;i+=4)pixels[i]=0
+  a.updateGround(edit,pixels)
+  const expected=a.updateView(request).rgba.slice()
+  assert.notDeepEqual(expected,sibling)
+  const events=a.events(request),deadline=a.nextChange(request),source=a.spanSource()
+  const bytes=a.memory.linearBytes
+  assert.equal(a.suspend(),bytes)
+  assert.ok(a.suspended)
+  assert.throws(()=>a.draw(request),/suspended/)
+  assert.throws(()=>a.suspend(),/suspended/)
+  assert.equal(b.updateView(request).uploadCalls,0)
+  const controller=new AbortController()
+  const pending=a.resume({signal:controller.signal})
+  controller.abort()
+  await assert.rejects(a.resume(),/progress/)
+  await assert.rejects(pending,{name:'AbortError'})
+  assert.ok(a.suspended)
+  await assert.rejects(a.resume({signal:controller.signal}),{name:'AbortError'})
+  const fail=t.mock.method(WebAssembly,'instantiate',async()=>{throw Error('restore failed')})
+  try{await assert.rejects(a.resume(),/restore failed/)}
+  finally{fail.mock.restore()}
+  assert.ok(a.suspended)
+  await a.resume()
+  assert.equal(a.suspended,false)
+  assert.equal(source.groundPatch(2),null)
+  assert.deepEqual(source.groundPatch(0).data,pixels)
+  const restored=a.updateView(request)
+  assert.ok(restored.fullUpload)
+  assert.deepEqual(restored.rgba,expected)
+  assert.deepEqual(a.events(request),events)
+  assert.equal(a.nextChange(request),deadline)
+  assert.deepEqual(b.updateView(request).rgba,sibling)
+  a.suspend()
+  const late=a.resume()
+  a.close()
+  await assert.rejects(late,/closed/)
+  await assert.rejects(a.resume(),/closed/)
+  b.close();scene.close()
+})
+
+test('compressed indexed resume can stop between gzip chunks and retry from the private edition',async t=>{
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const wire=readFileSync(new URL('../experiments/longform/demo.qfp.gz',import.meta.url))
+  const scene=await open(wire,{indexed,indexedScratch:'adaptive',patches:'auto',limits:{maxPixels:3440*1440}})
+  const r=await scene.createRenderer()
+  const q={sample:(1n<<64n)-1n,outputWidth:137,outputHeight:55}
+  const expected=r.updateView(q).rgba.slice()
+  wire.fill(0)
+  r.suspend()
+  const controller=new AbortController()
+  const proto=ReadableStreamDefaultReader.prototype,read=proto.read
+  let reads=0
+  const stop=t.mock.method(proto,'read',async function(...args){
+    const chunk=await read.apply(this,args)
+    if(++reads===3)controller.abort()
+    return chunk
+  })
+  try{
+    await assert.rejects(r.resume({signal:controller.signal}),{name:'AbortError'})
+    assert.equal(reads,3)
+  }finally{stop.mock.restore()}
+  assert.ok(r.suspended)
+  await r.resume()
+  assert.deepEqual(r.updateView(q).rgba,expected)
+  r.close();scene.close()
+})

@@ -6,7 +6,7 @@ import {crc32} from 'node:zlib'
 import {openEdition} from './request.mjs'
 
 const [policy,profile='indexed']=process.argv.slice(2)
-assert.ok(global.gc&&['keep','trim','close'].includes(policy)&&['indexed','layers'].includes(profile),'Use node --expose-gc sdk/bench-indexed-trim.mjs keep|trim|close [indexed|layers]')
+assert.ok(global.gc&&['keep','trim','close','suspend'].includes(policy)&&['indexed','layers'].includes(profile),'Use node --expose-gc sdk/bench-indexed-trim.mjs keep|trim|close|suspend [indexed|layers]')
 const memories=[],seen=new WeakSet(),held=[]
 const proto=WebAssembly.Memory.prototype
 const buffer=Object.getOwnPropertyDescriptor(proto,'buffer')
@@ -52,12 +52,14 @@ for(let cycle=0;cycle<3;cycle++){
   const reclaimable=r.reclaimableBytes
   const start=performance.now()
   if(policy==='trim')assert.equal(r.trimScratch(),reclaimable)
+  if(policy==='suspend')assert.equal(r.suspend(),high)
   if(policy==='close'){r.close();r=null}
   const trimMs=performance.now()-start
-  await measure('idle',policy==='close'?0:policy==='trim'?high-reclaimable:high)
+  await measure('idle',policy==='close'||policy==='suspend'?0:policy==='trim'?high-reclaimable:high)
   const request=scene.restore(record)
   const begin=performance.now()
   if(!r)r=await scene.createRenderer()
+  else if(r.suspended)await r.resume()
   const result=r.updateView(request)
   const resumeMs=performance.now()-begin
   assert.equal(result.uploadPixels,policy==='keep'?0:358*150)

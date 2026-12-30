@@ -70,10 +70,10 @@ export async function openIndexedStream(wasm,{format,prefix,size,max,consume,rep
   if(!Number.isInteger(words)||words<6+1720*720||words>8388608)
     throw RangeError('Invalid indexed length')
   const build=reader=>makeView(wasm,maxPixels,words,packed,null,reader,dynamic)
-  const reopen=()=>replay(async reader=>{
+  const reopen=(_,checkpoint)=>replay(async reader=>{
     if(packed&&!packed.blocks)await reader(null,4)
     return build(reader)
-  })
+  },checkpoint)
   function ready(first){
     const descriptor={format,profile:'indexed',width:1720,height:720,hz:first.hz,
       clockCount:0,tracks:first.tracks,renderer:null}

@@ -85,7 +85,7 @@ function eventNames(data,clocks,eventCount){
   })
 }
 
-export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440}={}){
+export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {module,instance}=await WebAssembly.instantiate(wasmBytes)
@@ -137,6 +137,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+sourceCells)/16384))*65536
   const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
+  ground=!!ground // The private Wasm plane now owns the pixels.
   const dirty=under+(ground?area*4:0)
   const staging=dirty+cells*4
   // Keep the resizable destination history last. Reserve only the masks
@@ -169,7 +170,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   let lastWidth=0,lastHeight=0,lastCols=0,lastRows=0,display
   let rgba=patches&&!viewPatches?new Uint8ClampedArray(area*4):null
   const output=rgba?new Uint32Array(rgba.buffer):null
-  let retained=false,previous=0n,pending=null,revision=0,edit=null
+  let retained=false,previous=0n,pending=null,revision=groundRevision,edit=null
   // Layer offsets are validated by the Blood index. Slot zero is the
   // background. A palette may replace ink for one draw, including on LFD1.
   const offsets=new BigUint64Array(e.memory.buffer,table,header[5])
@@ -401,6 +402,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       if(result!==fixed+1)throw Error('Incorrect static layer count')
       return new Uint8Array(e.memory.buffer,pixels,area).slice()
     },
+    get groundRevision(){return revision},
     groundPatch(since){
       if(!ground||since===revision)return null
       const {x,y,width:w,height:h}=edit&&since===revision-1?edit:{x:0,y:0,width,height}

@@ -48,7 +48,7 @@ function copy(source,limit){
 
 // Feed a private snapshot through a bounded cursor. consume(null,n) skips
 // bytes without retaining them. An early return still cancels the stream.
-async function withGzip(bytes,size,visit){
+async function withGzip(bytes,size,visit,checkpoint){
   let cursor=0
   const stream=new ReadableStream({
     pull(controller){
@@ -65,6 +65,7 @@ async function withGzip(bytes,size,visit){
     for(let i=0;i<n;){
       if(!chunk||at===chunk.length){
         const {done,value}=await reader.read()
+        checkpoint?.()
         check(!done,'Invalid gzip trailer')
         chunk=value
         at=0
@@ -109,7 +110,7 @@ async function inflate(bytes,max,openStream){
     await consume(prefix)
     const format=tag(prefix)
     if(openStream&&(format==='QFP1'||format==='QFP2')){
-      const replay=visit=>withGzip(bytes,size,visit)
+      const replay=(visit,checkpoint)=>withGzip(bytes,size,visit,checkpoint)
       return openStream({format,prefix,size,max,consume,replay,hint})
     }
     const out=new Uint8Array(size)

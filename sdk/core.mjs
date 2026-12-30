@@ -219,7 +219,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
   // Share the first renderer's immutable layer bounds across all views.
   if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels})
-  let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches,maxPixels}):cpuIndexed?
+  let create=reopen??(layers?(_,check,snapshot)=>openProgram(wasm,bytes,snapshot?.data??ground,
+    {patches,maxPixels,groundRevision:snapshot?.revision??0}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic):null)
   if(!first)first=create?await create():null
   // A shared index owns its expanded words. No future view reopens the input.
@@ -256,7 +257,44 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
       const context=software&&canvas?canvas.getContext('2d',{alpha:false}):null
       if(software&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
       let image,window,edges,borrowed,frame,rects
-      function live(){if(!p)throw Error('Renderer closed')}
+      const privateCPU=layers?!p.memory.shared:cpuIndexed&&!indexedScanout&&!p.another
+      let parked,restoring=false
+      function live(){if(!p)throw Error(parked?'Renderer suspended':'Renderer closed')}
+      function release(){
+        p?.close?.()
+        p=image=borrowed=frame=window=edges=null
+      }
+      // Only private CPU arenas are releasable. The scene owns the input,
+      // the host owns the canvas and request, and edits belong to this view.
+      function suspend(){
+        live()
+        if(closed)throw Error('Scene closed')
+        const bytes=p.memory.linearBytes
+        const snapshot=ground&&p.groundRevision?p.groundPatch(-1):null
+        parked={create,snapshot}
+        release()
+        return bytes
+      }
+      async function resume({signal}={}){
+        if(restoring)throw Error('Restore already in progress')
+        if(!parked)throw Error(p?'Renderer already active':'Renderer closed')
+        function checkpoint(){
+          if(!parked)throw Error('Renderer closed')
+          signal?.throwIfAborted()
+        }
+        let next
+        restoring=true
+        try{
+          checkpoint()
+          next=await parked.create(canvas,checkpoint,parked.snapshot)
+          checkpoint()
+          p=next
+          parked=next=null
+        }finally{
+          restoring=false
+          next?.close?.()
+        }
+      }
       function projected(r,adaptive,report=false){
         if(r.dusk!==undefined)throw RangeError('Unsupported patch input')
         if(indexedPatches&&(r.palette||r.hidden!==undefined||Object.keys(r.phases??{}).length))
@@ -278,7 +316,10 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
         return released
       }
       return Object.freeze({
-        close(){p?.close?.();p=null;image=null;borrowed=null;frame=null},
+        close(){parked=null;release()},
+        get suspended(){return !!parked},
+        suspend:privateCPU?suspend:undefined,
+        resume:privateCPU?resume:undefined,
         get memory(){live();return p.memory},
         get reclaimableBytes(){live();return p.scratchBytes??0},
         trimScratch:p.trim?trimScratch:undefined,

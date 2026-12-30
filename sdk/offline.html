@@ -49,6 +49,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 <output id=work></output>
 <output id=status>Choose a local painting. You can then load a matching PR01 view.</output>
 <section>
+<button id=release hidden>Release renderer</button>
 <button id=probe disabled>Check playback</button>
 <label>Duration <select id=seconds disabled><option>30</option><option>120</option><option>300</option></select> seconds</label>
 <button id=timed disabled>Measure playback</button>
@@ -71,7 +72,7 @@ if(cycle){
   const assets={cycle:unpack(cycle),plate:new TextDecoder().decode(unpack('@@plate@@'))}
   runtime.backend=async(media,target)=>(await import('pp/graphics')).openDevice(media,target,assets)
 }
-let lost=false
+let lost=false,restoration
 let scene,renderer,q,deadline,draws,raf,timer,start,origin,running=false
 const fields=['x','y','width','height','outputWidth','outputHeight']
 
@@ -213,14 +214,20 @@ function install(target){
   target.addEventListener('contextlost',()=>{
     if(target!==canvas||!canReuse(renderer))return
     lost=true
+    restoration?.abort()
     cancelFrame?.()
     report(Error('Canvas lost. Waiting for recovery or another painting.'))
     lock(false)
   })
   target.addEventListener('contextrestored',()=>{
     if(target!==canvas||!canReuse(renderer))return
-    renderer.invalidate()
     lost=false
+    if(renderer.suspended){
+      $('error').textContent='Canvas restored. Restore the renderer to redraw.'
+      lock(false)
+      return
+    }
+    renderer.invalidate()
     try{show(q)}catch(e){report(e)}
     finally{lock(false)}
   })
@@ -249,7 +256,7 @@ function install(target){
 let idleTimer
 function scheduleTrim(){
   clearTimeout(idleTimer)
-  if(running||lost||!renderer?.trimScratch||!q||$('controls').disabled||
+  if(running||lost||renderer?.suspended||!renderer?.trimScratch||!q||$('controls').disabled||
     renderer.reclaimableBytes<4*1048576)return
   const {viewport,outputWidth,outputHeight}=q
   const size=scene.info.profile==='layers'?outputWidth*outputHeight:
@@ -338,7 +345,7 @@ $('play').onclick=()=>{
   $('play').textContent='Pause'
   tick()
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden)freeze()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden){restoration?.abort();freeze()}})
 function seek(sample){
   try{
     const request={...q,sample}
@@ -368,12 +375,48 @@ function download(bytes,name){
 }
 let runReport,cancelFrame
 function lock(busy){
+  const suspended=renderer?.suspended
+  busy=busy||!!restoration
+  $('release').hidden=!renderer?.suspend
+  $('release').disabled=lost||(busy&&!restoration)
+  $('release').textContent=restoration?'Cancel restore':suspended?'Restore renderer':'Release renderer'
   $('painting').disabled=busy
+  busy=busy||suspended
   $('editions').hidden=scene?.info.profile!=='layers'
   $('transfer').disabled=$('sameBudget').disabled=busy||lost||$('editions').hidden
   $('view').disabled=$('controls').disabled=busy||lost||!scene
   $('seconds').disabled=$('timed').disabled=$('probe').disabled=busy||lost||!scene||still
   scheduleTrim()
+}
+$('release').onclick=async()=>{
+  if(restoration){restoration.abort();return}
+  freeze()
+  $('error').textContent=''
+  if(!renderer.suspended){
+    try{
+      const bytes=renderer.suspend()
+      $('status').textContent='Paused at '+q.sample+' · released '+(bytes/1048576).toFixed(2)+' MiB Wasm'
+    }catch(error){report(error)}
+    lock(false)
+    return
+  }
+  const controller=restoration=new AbortController()
+  lock(true)
+  const began=performance.now()
+  try{
+    await renderer.resume({signal:controller.signal})
+    show(q)
+    const submitted=performance.now()
+    const view=renderer,current=draws
+    // Two callbacks bracket a browser paint opportunity, not scanout.
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(renderer===view&&!view.suspended&&draws===current&&!lost)
+        $('status').textContent+=' · restore and submit '+(submitted-began).toFixed(1)+
+          ' ms · second callback '+(performance.now()-began).toFixed(1)+' ms'
+    }))
+  }catch(error){
+    if(!lost)report(controller.signal.aborted?Error('Restore cancelled.'):error)
+  }finally{restoration=null;lock(false)}
 }
 function frame(delay=0){
   return new Promise((resolve,reject)=>{
