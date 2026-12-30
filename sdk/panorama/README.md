@@ -59,7 +59,23 @@ shape   [paint,0,left,top,right,bottom]     rectangle
 mirror  null or [waterline,clock,amplitude,rowPitch]
 ```
 
-Clocks and paints are zero-indexed. Clock −1 holds a group at its first position. Otherwise sample the closed translation path uniformly over a turn, with the offset measured in samples. Round translation components down. Externally supplied signed rational turns wrap before quantization to each clock's period. The default sample accepts a safe integer or unsigned 64-bit BigInt.
+Clocks and paints are zero-indexed. Both group lists may be empty.
+Each group contains at least one shape. The coordinate component limit
+counts shape geometry across both lists. A paint requires bottom ≥ top.
+Clock −1 selects a static gradient for a paint or the first position for
+a group. A mirror always requires a clock.
+
+For a period n, the phase step is the unsigned 64-bit sample modulo n.
+A PR01 hold p/d replaces this with `floor(p*n/d)` before any offsets.
+For other signed rational inputs reduce p modulo d into [0,d) first.
+Use mathematical floor even for negative displacements.
+
+For a group with m coordinate pairs, let
+`q = ((step + offset) mod n) * m`. Take pair A at `floor(q/n)`
+and its successor B, wrapping at m. Translate each axis by
+`A + floor((B-A)*(q mod n)/n)`. Add that translation to the
+shape coordinates. Subtract the vertical translation from the
+sampled source row to obtain local y for the material.
 
 RGB values are packed 0xRRGGBB numbers. Opacity is 1–255. A static material interpolates along local y from top to bottom, holding endpoint colours outside. Equal endpoints in y select rgb0. A clocked material cycles between colours with a triangular weight over its period. Compute a byte weight before mixing. For a static gradient use
 `floor(255*(y-top)/(bottom-top))` clamped to 0–255, or zero when

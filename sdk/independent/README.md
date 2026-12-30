@@ -202,3 +202,35 @@ by one sample. Python checked 31 recorded witnesses and re-evaluated
 all 3,958 held samples without any pixel or event discrepancies.
 This is project-local evidence on one run. The unit tests deliberately
 suppress an event while the image stays still and require rejection.
+
+## Decoder-free distribution
+
+Build the [portable playback corpus](../corpus/) from the repository root
+with the native reader in `sdk/native/out/mole`. Use a new output name
+for each build. The builder refuses to replace an archive.
+
+```sh
+kit=sdk/native/out/phasepaint-conformance-v1.zip
+python3 -B sdk/corpus/build.py --browser "$kit"
+python3 -B sdk/corpus/test-kit.py "$kit"
+```
+
+The archive contains the five CPU representations in PP01 editions,
+PR01 camera and hold records, raw pixel witnesses, event lists, format
+documents and a standard-library Python process checker. It excludes
+SDK code, compiled decoders and shader extensions. A recipient can use
+the manifest from another language or run the checker from the extracted
+directory. Each case starts a fresh reader. Exit 2 specifically indicates
+invalid input. Crashes, timeouts and stray pixel bytes fail the comparison.
+
+The builder compares native and Python processes. With `--browser` it
+also opens the same bytes in offline Chromium after loading the SDK.
+The extraction test then runs the shipped checker against native playback
+and deliberately damages pixels, frame length, event membership, rejection
+expectations and manifest coverage. Use only a locally built archive for
+that test because it executes the enclosed script.
+
+The local suite covers 35 accepted views and 26 invalid requests. It
+does not exercise malformed painting bodies or SP01. The same project
+maintains every reader used in this check. A separate implementer can
+now work from the archive alone. External reproduction remains open.

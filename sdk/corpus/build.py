@@ -1,0 +1,113 @@
+"""Generate a decoder-free, reproducible offline compatibility archive."""
+import argparse
+import json
+from pathlib import Path
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+import zlib
+
+from check import check
+
+
+def spec(path, start=None, end=None):
+    text = Path(path).read_text(encoding="utf-8")
+    if start:
+        text = text[text.index(start):]
+    if end:
+        text = text[:text.index(end)]
+    return re.sub(r'\[([^\]]+)\]\([^)]+\)', r'\1', text).strip() + '\n'
+
+
+def corrected(record, offset, word):
+    buf = bytearray(record)
+    struct.pack_into("<I", buf, offset, word)
+    struct.pack_into("<I", buf, len(buf)-4, zlib.crc32(buf[:-4]))
+    return bytes(buf)
+
+
+def corpus(root, source):
+    rows = []
+    for name, fmt in [('lfb', 'LFB1'), ('lfd', 'LFD1'), ('pn', 'PN01'),
+                      ('qfp1', 'QFP1'), ('qfp2', 'QFP2')]:
+        wire = (source / (name+'.pp')).read_bytes()
+        (root / (fmt+'.pp')).write_bytes(wire)
+
+        def case(label, record, reason=None):
+            prefix = fmt+'-'+label
+            req = prefix+'.pr'
+            (root / req).write_bytes(record)
+            row = dict(format=fmt, painting=fmt+'.pp', request=req)
+            if reason:
+                row.update(reject=reason)
+            else:
+                result = subprocess.run(['sdk/native/out/mole', root / row['painting'], '--request',
+                                         root / req], capture_output=True, check=True, timeout=30)
+                w, h = struct.unpack_from('<II', record, 36)
+                row.update(width=w, height=h, pixels=prefix+'.rgba', events=result.stderr.decode().splitlines())
+                (root / row['pixels']).write_bytes(result.stdout)
+            rows.append(row)
+
+        held = (source / (name+'-288.pr')).read_bytes()
+        free = (source / (name+'-1.resume')).read_bytes()
+        case('last', (source / (name+'-18446744073709551615.pr')).read_bytes())
+        case('bound', held)
+        case('partial', (source / (name+'-97.resume')).read_bytes())
+        case('before', free)
+        case('start', corrected(free, 12, 288))
+        case('end', corrected(free, 12, 300))
+        case('small', corrected(corrected(free, 36, 32), 40, 32))
+        case('bad-crc', free[:-1]+bytes([free[-1]^1]), 'damaged request checksum')
+        case('other', corrected(free, 4, zlib.crc32(wire)^1), 'wrong edition')
+        case('outside', corrected(free, 20, 0xffffffff), 'world rectangle overflow')
+        case('wide', corrected(free, 36, 3441), 'oversized destination')
+        if len(held) >= 160:
+            case('denominator', corrected(held, 96, 0), 'zero denominator')
+            case('order', corrected(held[:44]+held[100:156]+held[44:100]+held[156:], 12, 288),
+                 'out-of-order holds')
+    (root / 'cases.json').write_text(json.dumps(rows, indent=2)+'\n', encoding='utf-8')
+
+
+def build(output, browser):
+    with tempfile.TemporaryDirectory() as work:
+        source, root = Path(work)/'source', Path(work)/'kit'
+        source.mkdir()
+        root.mkdir()
+        subprocess.run(['node', '--input-type=module', '-e',
+                        "import {fixtures} from './sdk/portable-check.mjs';fixtures(process.argv[1])",
+                        source], check=True)
+        corpus(root, source)
+        for file in ('README.md', 'check.py', 'LICENSE'):
+            path = Path(file) if file == 'LICENSE' else Path('sdk/corpus')/file
+            (root/file).write_bytes(path.read_bytes())
+        docs = {
+            'PP01': spec('sdk/media/README.md', '## PP01 binary layout', 'Run `node sdk/media'),
+            'PR01': spec('sdk/media/PR01.md', '## Wire contract', 'Run `sdk/native'),
+            'QFP': spec('sdk/media/QFP.md'),
+            'LFB1': spec('sdk/media/LFB1.md', end='## Reproduction vectors'),
+            'LFD1': spec('blood-native/transport/README.md', '## Wire contract and checks', 'The offline tool'),
+            'PN01': spec('sdk/panorama/README.md', '## Wire contract', ' See [viewport deadlines]'),
+        }
+        for key, text in docs.items():
+            (root/(key+'.md')).write_text(text, encoding='utf-8')
+        for cmd in (['sdk/native/out/mole', '{painting}', '--request', '{request}'],
+                    [sys.executable, '-B', 'sdk/independent/request.py', '{painting}', '{request}', '--with-events']):
+            print(cmd[0], check(root, cmd))
+        if browser:
+            subprocess.run(['node', 'sdk/corpus/browser.mjs', root], check=True)
+        with zipfile.ZipFile(output, 'x') as out:
+            for path in sorted(root.iterdir()):
+                info = zipfile.ZipInfo('phasepaint-v1/'+path.name)
+                info.external_attr = 0o100644 << 16
+                out.writestr(info, path.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('output')
+    parser.add_argument('--browser', action='store_true')
+    args = parser.parse_args()
+    build(args.output, args.browser)
