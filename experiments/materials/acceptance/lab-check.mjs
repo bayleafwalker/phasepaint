@@ -32,7 +32,7 @@ try {
     assert((await page.locator('body').innerText()).trim().length>20,name);
     await page.close();
   }
-  assert.deepEqual(requests,['index.html',...direct].map(url));
+  assert.deepEqual(requests,['index.html','materials/host/edition.css',...direct].map(url));
   const served=await browser.newContext({serviceWorkers:'block'});
   const origin='https://lab.invalid/';
   await served.route('**/*',route=>{
