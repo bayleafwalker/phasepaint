@@ -118,3 +118,42 @@ nine draws on a reflection-only crop and one on an empty crop. Tests
 also cover material changes, missed path knots, resizing, pinned phases,
 a ten-million-sample period and the end of unsigned 64-bit time. These
 are scheduling checks on the portable JavaScript reader. The native SDK checks the same deadlines with [shared fixtures](../native/check-panorama.mjs).
+
+## Reusing fixed spans
+
+The JS rasterizer keeps up to 64 signed crossings in one typed buffer
+per draw. Opaque runs shorter than 12 pixels use direct stores. On a
+repeated camera with at least 10,000 estimated edge operations, the
+renderer can record opaque, fixed, unclocked spans in destination
+coordinates. Replay retains command order. Clocked materials, moving
+paths, translucent shapes and mirrored passes still evaluate live.
+The renderer discards cached runs on a camera or output size change.
+Work admission counts every command as before.
+
+Set `limits.maxSpanCacheBytes` on SDK open or `maxSpanCacheBytes` on
+the direct PN01 options. Zero disables reuse. The default 1 MiB cap
+applies to typed array storage per renderer. The index takes eight
+bytes per shape and each span takes twelve bytes, up to 65,536 spans.
+If the budget runs out during a shape, the renderer draws that whole
+shape normally. These figures exclude JS object overhead and the output.
+
+Run `node sdk/panorama/bench-spans.mjs` to compare disabled and enabled
+caching. To include the scan conversion changes in the comparison, pass
+a trusted earlier module as the argument. Each pair alternates drawing
+order at the same sample and compares every byte, including five warmup
+pairs. The following run used Node 24, 40 measured pairs per view and
+the baseline from `8271e85`. Times are milliseconds without Canvas.
+
+| View | Earlier median | Updated median | Earlier p95 | Updated p95 |
+| --- | ---: | ---: | ---: | ---: |
+| 1280 × 535 overview | 16.27 | 8.38 | 29.01 | 16.17 |
+| 3440 × 1440 overview | 53.28 | 33.15 | 87.97 | 48.91 |
+| 640 × 360 reflection crop | 3.91 | 3.27 | 4.38 | 4.35 |
+
+The [device check](../#checking-playback-on-a-device) also ran in
+separate headless Firefox profiles at 1280 × 535 over samples 0–59.
+In updated, earlier, earlier, updated order the submission p95 values
+were 26, 23, 37 and 26 ms. Median draws were 16, 21, 22 and 17 ms.
+Every deadline p95 rounded to zero. The earlier 72 ms result varied
+substantially on rerun. Physical presentation remains unmeasured.
+The updated ultrawide CPU p95 still exceeds 41.67 ms at 24 Hz.

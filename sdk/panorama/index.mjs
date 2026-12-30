@@ -64,7 +64,7 @@ function parse(input,limits){
         left=Math.min(left,points[i]);right=Math.max(right,points[i])
         top=Math.min(top,points[i+1]);bottom=Math.max(bottom,points[i+1])
       }
-      return {paint,type,points,left,top,right,bottom}
+      return {paint,type,points,left,top,right,bottom,slot:2*(shapes-1)}
     })}
   }
   check(list(before,0,2048)&&list(after,0,2048))
@@ -154,51 +154,71 @@ function compilePass(world,layers,projection,steps,plan,limit){
       plan.writes+=lines*Math.min(w,Math.ceil((right-left)*w/width))
       plan.edges+=lines*(type===2?points.length/2:1)
       check(plan.writes<=limit.writes&&plan.edges<=limit.edges,'PN01 draw budget exceeded')
-      commands.push({shape,first,end,dx,dy})
+      commands.push({shape,first,end,dx,dy,fixed:c<0&&!reverse})
     }
   }
 }
-function raster(world,plan,pixels,colors){
-  const {w,h}=plan.v,crossings=[]
+function solid(pixels,lo,hi,value){
+  if(hi-lo<12)for(let k=lo;k<hi;k++)pixels[k]=value
+  else pixels.fill(value,lo,hi)
+}
+function raster(world,plan,pixels,colors,cache){
+  // parse caps polygons at 64 vertices. Keep intersections in a fixed
+  // signed buffer, including negative off-camera world coordinates.
+  const {w,h}=plan.v,crossings=new Int32Array(64)
   pixels.fill(pack(0))
   for(const {commands,projection:p} of plan.passes){
     const {rows,origins,reverse,scale,half,denominator}=p
-    for(const {shape,first,end,dx,dy} of commands){
+    for(const {shape,first,end,dx,dy,fixed} of commands){
+      const slot=shape.slot
+      if(fixed&&cache&&cache.ranges[slot+1]){
+        const {spans,ranges}=cache
+        for(let i=ranges[slot];i<ranges[slot+1];i+=3)solid(pixels,spans[i],spans[i+1],spans[i+2])
+        continue
+      }
       const {type,points,left,right,top,bottom,paint}=shape
       const [a,b,y0,y1,alpha,clock]=world.paints[paint]
       const constant=colors[paint]
+      const save=fixed&&cache?.building&&alpha===255&&clock<0&&cache.at<cache.spans.length
+      const start=save?cache.at:0
       for(let j=first;j<end;j++){
         const y=rows[j]-dy,row=(reverse?h-1-j:j)*w
         const base=origins[j]-dx
         const color=clock<0&&y0!==y1?blend(a,b,clamp(Math.floor(255*(y-y0)/(y1-y0)),255)):constant
+        let count=2
         if(type===2){
-          crossings.length=0
+          count=0
           for(let k=0,prior=points.length-2;k<points.length;prior=k,k+=2){
             const ay=points[prior+1],by=points[k+1]
             if((ay<=y)===(by<=y))continue
-            crossings.push(points[prior]+Math.ceil((points[k]-points[prior])*(y-ay)/(by-ay)))
+            crossings[count++]=points[prior]+Math.ceil((points[k]-points[prior])*(y-ay)/(by-ay))
           }
-          if(crossings.length===2){
+          if(count===2){
             if(crossings[0]>crossings[1]){
               const old=crossings[0];crossings[0]=crossings[1];crossings[1]=old
             }
-          }else if(crossings.length>2)crossings.sort((l,r)=>l-r)
+          }else if(count>2)crossings.subarray(0,count).sort()
         }else if(type===1){
           const h2=bottom-top,v=2*y-top-bottom+1
           const d=(right-left)*Math.sqrt(1-(v/h2)**2)
-          crossings.length=2
           crossings[0]=Math.ceil((left+right-d-1)/2)
           crossings[1]=Math.ceil((left+right+d-1)/2)
         }else{
-          crossings.length=2
           crossings[0]=left;crossings[1]=right
         }
-        for(let i=0;i<crossings.length;i+=2){
+        for(let i=0;i<count;i+=2){
           const lo=clamp(Math.ceil(((crossings[i]-base)*scale-half)/denominator),w)
           const hi=clamp(Math.ceil(((crossings[i+1]-base)*scale-half)/denominator),w)
           if(hi<=lo)continue
-          if(alpha===255)pixels.fill(pack(color),row+lo,row+hi)
-          else{
+          if(alpha===255){
+            const value=pack(color)
+            solid(pixels,row+lo,row+hi,value)
+            if(save&&cache.at<cache.spans.length){
+              cache.spans[cache.at++]=row+lo
+              cache.spans[cache.at++]=row+hi
+              cache.spans[cache.at++]=value
+            }
+          }else{
             // Flat colour runs often span hundreds of samples in a close view.
             // Reuse a blend only for an identical destination in this span.
             let prior=-1,result=0
@@ -210,8 +230,14 @@ function raster(world,plan,pixels,colors){
           }
         }
       }
+      // Never replay a partial shape, even when the last span just fits.
+      if(save&&cache.at<cache.spans.length){
+        cache.ranges[slot]=start
+        cache.ranges[slot+1]=cache.at
+      }
     }
   }
+  if(cache)cache.building=false
 }
 // The dependency set is independent of sample. Include the whole path so
 // a shape outside the crop can enter it later. The second pass reads from
@@ -296,6 +322,9 @@ export function openPanorama(bytes,limits={}){
     clocks:Object.freeze(clocks.map(([name])=>name)),clockCount:clocks.length})
   const budget={writes:bounded(limits.maxSourceWrites,320000000),edges:bounded(limits.maxEdges,12000000)}
   const maxPixels=bounded(limits.maxPixels,3440*1440)
+  const cacheBytes=limits.maxSpanCacheBytes??1048576
+  check(int(cacheBytes,0,Number.MAX_SAFE_INTEGER),'Invalid span cache limit')
+  const capacity=Math.min(65536,Math.floor((cacheBytes-8*cost.shapes)/12))
   let closed=false
   return Object.freeze({info,close(){closed=true},
     async createRenderer({canvas}={}){
@@ -303,7 +332,7 @@ export function openPanorama(bytes,limits={}){
       const ctx=canvas?.getContext('2d',{alpha:false})
       check(!canvas||ctx,'Expected 2D canvas')
       let image,scratch,dead=false
-      let cached,dependenciesForView
+      let cached,dependenciesForView,priorView,cache
       function camera(request){
         check(!dead,'Renderer closed')
         check(request.palette===undefined,'Palette changes unsupported')
@@ -324,7 +353,7 @@ export function openPanorama(bytes,limits={}){
         return {plan,steps}
       }
       return Object.freeze({
-        close(){dead=true;image=scratch=cached=dependenciesForView=null},
+        close(){dead=true;image=scratch=cached=dependenciesForView=priorView=cache=null},
         events(){check(!dead,'Renderer closed');return []},
         nextChange(r={}){
           check(!dead,'Renderer closed')
@@ -350,7 +379,16 @@ export function openPanorama(bytes,limits={}){
           const dst=image?.data??scratch
           const colors=world.paints.map(([a,b,,,alpha,c,offset])=>c<0?a:
             blend(a,b,Math.floor(255*triangle(steps[c]+offset,clocks[c][1])/clocks[c][1])))
-          raster(world,plan,new Uint32Array(dst.buffer,dst.byteOffset,w*h),colors)
+          // A moving camera never populates the cache. Static opaque spans
+          // only, stored in the same compositing order as the live commands.
+          if(!priorView||Object.keys(plan.v).some(k=>priorView[k]!==plan.v[k])){
+            priorView=plan.v
+            cache=null
+          }else if(!cache&&capacity>0&&plan.edges>=10000){
+            cache={building:true,ranges:new Uint32Array(2*cost.shapes),at:0,
+              spans:new Uint32Array(3*Math.min(capacity,plan.edges))}
+          }
+          raster(world,plan,new Uint32Array(dst.buffer,dst.byteOffset,w*h),colors,cache)
           if(ctx)ctx.putImageData(image,0,0)
           if(target)target.set(dst)
           return target??dst

@@ -182,6 +182,9 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
       await assert.rejects(verifyProbe(path(name+'.pp'),{...report,rows:report.rows.slice(1)}),/Incomplete/)
       await assert.rejects(verifyProbe(path(name+'.pp'),report,'true'),/Native pixels/)
       const fault=structuredClone(report)
+      fault.rows[0].wakeMs+=5
+      await assert.rejects(verifyProbe(path(name+'.pp'),fault),/Invalid timing split/)
+      fault.rows[0].wakeMs=report.rows[0].wakeMs
       fault.rows[43].rgbaCRC32^=1
       await assert.rejects(verifyProbe(path(name+'.pp'),fault),/Pixels at 330/)
       await assert.rejects(verifyProbe(path('pn.pp'),report),/incompatible/)

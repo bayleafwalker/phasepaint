@@ -100,7 +100,7 @@ or establish that its timings are genuine.
 Each run advances one authored sample per animation callback for 60
 consecutive samples or through the last unsigned 64-bit sample, whichever
 comes first. This deliberately gives every host the same poses. The
-first pass times draw submission and the next-change query. The 95th
+first pass records draw submission and the next-change query separately in `drawMs` and `wakeMs`. Older reports contain only their sum. The 95th
 percentile uses the nearest rank among submitted draws. Skips have no
 submission time. The mean interval measures the spacing of browser
 callbacks. Timer resolution can round fast calls down to zero. A second
@@ -125,7 +125,7 @@ at 1280 × 535 and exported samples 0–59. All 60 matched the verifier.
 It drew every sample, with a 72 ms p95 submission and 43.51 ms mean
 callback interval. This exceeds the 41.67 ms sample budget at 24 Hz.
 Firefox reported a software compositor framebuffer warning. Recheck
-on physical displays before generalising this result.
+on physical displays before generalising this result. See the [subsequent paired runs](panorama/#reusing-fixed-spans) for variability and updated timings.
 
 The suite also exercises cancellation, a final-sample report, a truncated
 report, an empty native response, a corrupt skipped checksum, a missing

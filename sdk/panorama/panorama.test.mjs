@@ -78,3 +78,56 @@ test('uint64, phase override, independent views and lifecycle',async()=>{
   s.close()
   await assert.rejects(s.createRenderer())
 })
+
+test('all 64 signed intersections are usable and do not leak into shorter runs',async()=>{
+  // Alternating y crosses every edge on row 1. Visiting x in a permutation
+  // makes the even-odd test independent of the order of the stored vertices.
+  const polygon=[0,2]
+  for(let i=0;i<64;i++)polygon.push(((i*19)%64)*4-37,i%2?2:0)
+  const data=['crossings',224,4,1,[],[[0xffffff,0,0,0,255,-1,0]],
+    [[-1,0,[0,0],[polygon,[0,0,0,2,11,3],[0,0,7,3,19,4]]]],null,[]]
+  const read=()=>openPanorama(new TextEncoder().encode('PN01'+JSON.stringify(data)))
+  const frame=(await read().createRenderer()).draw()
+  for(let y=0;y<4;y++)for(let x=0;x<224;x++){
+    let white=false
+    if(y<2){
+      for(let i=2;i<polygon.length;i+=2){
+        const j=i===2?polygon.length-2:i-2
+        const a=polygon[i+1]===0?i:j,b=a===i?j:i
+        if(2*x<(2-y)*polygon[a]+y*polygon[b])white=!white
+      }
+    }else white=y===2?x<11:x>=7&&x<19
+    assert.equal(frame[(224*y+x)*4],white?255:0,'at '+x+','+y)
+  }
+  polygon.push(0,0)
+  assert.throws(read)
+})
+
+test('fixed span reuse preserves order, moving ink, camera changes and a full cache',async()=>{
+  // The 46th strip reaches a 65536-span ceiling partway down the screen.
+  const strips=Array.from({length:48},(_,i)=>[0,0,i,0,i+1,1440])
+  const data=['strips',96,1440,24,[['light',10]],
+    [[0xff0000,0x0000ff,0,1440,255,-1,0],[0xffffff,0x00ff00,0,0,255,0,0],
+     [0,0,0,0,127,-1,0]],
+    [[-1,0,[0,0],strips],[-1,0,[0,0],[[1,0,0,0,12,1440]]],
+     [0,0,[0,0,15,0],[[0,0,0,0,3,300]]]],null,
+    [[-1,0,[0,0],[[2,0,0,0,10,1440],[0,0,0,0,2,1440]]]]]
+  const bytes=new TextEncoder().encode('PN01'+JSON.stringify(data))
+  assert.throws(()=>openPanorama(bytes,{maxSpanCacheBytes:-1}))
+  const scene=openPanorama(bytes,{maxSpanCacheBytes:0})
+  const warm=await openPanorama(bytes).createRenderer()
+  const tiny=await openPanorama(bytes,{maxSpanCacheBytes:2048}).createRenderer()
+  for(const x of [0,1,44,0]){
+    const view=rect(x,0,48,1440)
+    for(const sample of [0,1,5,7,0]){
+      const request={...view,sample}
+      const cold=await scene.createRenderer()
+      const expected=cold.draw(request)
+      assert.deepEqual(warm.draw(request),expected)
+      assert.deepEqual(tiny.draw(request),expected)
+      cold.close()
+    }
+  }
+  warm.close()
+  tiny.close()
+})

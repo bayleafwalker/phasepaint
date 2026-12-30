@@ -15,12 +15,14 @@ export async function probe(scene,renderer,q,canvas,frame,clock){
     await frame()
     const draw=!i||(deadline!==null&&request.sample>=deadline)
     const start=clock()
+    let drawn
     if(draw){
       renderer.draw(request)
+      drawn=clock()
       deadline=renderer.nextChange(request)
     }
     const end=clock()
-    rows.push({draw,intervalMs:i?start-previous:null,submitMs:draw?end-start:null,
+    rows.push({draw,drawMs:draw?drawn-start:null,wakeMs:draw?end-drawn:null,intervalMs:i?start-previous:null,submitMs:draw?end-start:null,
       deadline:deadline===null?null:String(deadline)})
     previous=start
   }

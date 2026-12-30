@@ -32,6 +32,11 @@ export async function verifyProbe(file,report,reader='sdk/native/out/mole'){
       assert.equal(row.draw,draw,'Draw decision at '+request.sample)
       assert.ok(i?ms(row.intervalMs):row.intervalMs===null)
       assert.ok(draw?ms(row.submitMs):row.submitMs===null)
+      if('drawMs' in row||'wakeMs' in row){
+        assert.ok(draw?ms(row.drawMs)&&ms(row.wakeMs)&&
+          Math.abs(row.drawMs+row.wakeMs-row.submitMs)<1e-6:
+          row.drawMs===null&&row.wakeMs===null,'Invalid timing split')
+      }
       const rgba=renderer.draw(request)
       if(draw)deadline=renderer.nextChange(request)
       assert.equal(row.deadline,deadline===null?null:String(deadline),'Deadline at '+request.sample)

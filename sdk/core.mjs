@@ -177,7 +177,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   }
   const maxPixels=limits.maxPixels??3440*1440
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
-  const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxWakeEdges,maxWakeSpans,...policy}=limits
+  const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxSpanCacheBytes,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
   const capacity=indexedScanout?1720*720:maxPixels
   let indexedModule
@@ -189,7 +189,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
     return openIndexedStream(indexedModule,source,capacity)
   }
   let {media,panorama,first,reopen}=await prepareMedia(input,policy,
-    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges},identity,stream)
+    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream)
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
     if(media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))throw RangeError('Wake limits require a layered scene or indexed CPU')
     for(const n of [maxWakeEdges,maxWakeSpans])
