@@ -124,3 +124,42 @@ test('LF01 rate follows structural offsets through a packed terminal directory',
   wire.writeUInt32LE(0,marker+28)
   await assert.rejects(openMedia(wire),/LF01 rate/)
 })
+
+test('Saved requests bind the original private snapshot even if the caller reuses its buffer',async()=>{
+  const {openEdition}=await import('../request.mjs')
+  const {crc32}=await import('node:zlib')
+  for(const payload of [mole,gunzipSync(mole)]){
+    const wire=await packMedia(payload,names)
+    const padded=Buffer.concat([Buffer.of(1),wire,Buffer.of(2)])
+    const pending=openEdition(padded.subarray(1,-1),{life:file(fixture+'life.wasm')})
+    padded.fill(0)
+    const scene=await pending
+    const saved=scene.save({sample:288n})
+    assert.equal(new DataView(saved.buffer).getUint32(4,true),crc32(wire))
+    const r=await scene.createRenderer()
+    const frame=r.draw(scene.restore(saved))
+    assert.ok(frame.length===96*48*4)
+    r.close()
+    scene.close()
+  }
+})
+
+test('Reused panoramic geometry retains host budgets and validates package identity',async()=>{
+  const {openEdition}=await import('../request.mjs')
+  const raw=Buffer.from('PN01'+JSON.stringify(['a',8,8,1,[],[[1,1,0,0,255,-1,0]],
+    [[-1,0,[0,0],[[0,2,0,0,7,0,7,7]]]],null,[]]))
+  const wire=await packMedia(gzipSync(raw))
+  for(const limits of [{maxSourceWrites:64},{maxEdges:20},{maxPixels:63}]){
+    const scene=await openEdition(wire,{limits})
+    const r=await scene.createRenderer()
+    assert.throws(()=>r.draw({}),RangeError)
+    r.close()
+    scene.close()
+  }
+  const bad=Buffer.from(wire)
+  const [meta]=readDirectory(wire.slice(0,48),wire.length)
+  bad[bad.indexOf('"a"',meta.offset)+1]=98
+  const {crc32}=await import('node:zlib')
+  bad.writeUInt32LE(crc32(bad.subarray(meta.offset,meta.offset+meta.length)),28)
+  await assert.rejects(openEdition(bad),/Conflicting panorama/)
+})

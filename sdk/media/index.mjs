@@ -33,7 +33,18 @@ async function inflate(bytes,max){
   check(size>=4&&size<=max,'Invalid gzip decoded size')
   const out=new Uint8Array(size)
   let used=0
-  const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')).getReader()
+  // The host already owns a private snapshot. Feed bounded views of it
+  // to the decompressor without materialising a second Blob.
+  let cursor=0
+  const stream=new ReadableStream({
+    pull(controller){
+      const end=Math.min(cursor+16384,bytes.length)
+      controller.enqueue(bytes.subarray(cursor,end))
+      cursor=end
+      if(cursor===bytes.length)controller.close()
+    }
+  })
+  const reader=stream.pipeThrough(new DecompressionStream('gzip')).getReader()
   try{
     while(true){
       const {done,value}=await reader.read()
@@ -211,20 +222,31 @@ function sections(bytes){
 }
 
 export async function openMedia(input,limits={}){
+  return (await prepareMedia(input,limits)).media
+}
+
+// The request binding and renderer must see the same private snapshot.
+// Return the validated panorama as well so the host can reuse its geometry.
+export async function prepareMedia(input,limits,panoramaLimits,identity){
   const policy={...bounds,...limits}
   for(const [key,n] of Object.entries(policy))
     check(Object.hasOwn(bounds,key)&&Number.isSafeInteger(n)&&n>0&&n<=bounds[key],'Invalid media limit '+key)
   const wire=copy(input,policy.maxBytes)
+  if(identity){
+    identity.id=crc(wire)
+    identity.size=wire.length
+  }
   const packaged=tag(wire)==='PP01'
   const [meta,data]=packaged?sections(wire):[null,wire]
   const bytes=await inflate(data,policy.maxDecodedBytes)
   const panoramic=tag(bytes)==='PN01'
-  const info=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes).info:describe(bytes,policy.maxDecodedBytes)
+  const panorama=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes,panoramaLimits):null
+  const info=panorama?.info??describe(bytes,policy.maxDecodedBytes)
   check(info.width<=policy.maxWidth&&info.height<=policy.maxHeight,'World exceeds limits')
   const names=panoramic&&!meta?{}:metadata(meta?readMetadata(meta):{},info.clockCount)
   if(panoramic&&meta)check(info.title===names.title&&info.clocks.every((name,i)=>name===names.clocks[i]),
     'Conflicting panorama metadata')
-  return Object.freeze({...info,...names,bytes,packaged})
+  return {media:Object.freeze({...info,...names,bytes,packaged}),panorama}
 }
 
 export async function packMedia(input,options={}){

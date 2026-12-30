@@ -197,3 +197,51 @@ viewport deadlines](native/#indexed-playback). The separate
 browser WebGL backend retains its existing device and canvas requirements.
 Rebuild pack.wasm from source with `bash web/build.sh`, then run the
 SDK build. The layered life.wasm module remains separate.
+
+## Peak memory during opening
+
+Run `node sdk/bench-open.mjs` on Linux. Set PP_REPEATS to an odd count
+between 1 and 49 for a longer run. Each row reports medians from fresh
+Node processes. The parent prepares gzip and raw PP01 editions. Children
+open a saved-request scene with a 137 × 55 output budget. Each restores
+sample 617 and compares the frame checksum with the other representation.
+Set INJECT_OPEN_PIXEL=1 to flip one output byte and exercise the comparison.
+
+The loader now computes the PR01 identity from the same private snapshot
+that the renderer opens. Callers may reuse the input immediately. Gzip
+reads use 16 KiB views of that snapshot. The host keeps the validated PN01
+geometry instead of parsing the panorama again.
+
+Local Node 24.22.2 observations, three runs per cell. Both columns show the
+increase in process high-water RSS during open, in KiB. The baseline
+includes the input file, runtime binaries and Node startup. The old loader
+was f8bf909. The last column is indexed Wasm linear capacity in bytes.
+It is a separate measurement and cannot be added to RSS.
+
+| Edition | Previous growth | Current growth | Indexed linear bytes |
+| --- | ---: | ---: | ---: |
+| North Mole gzip | 9,852 | 9,508 | — |
+| North Mole raw | 8,100 | 8,096 | — |
+| Displacement gzip | 31,384 | 33,644 | 11,403,264 |
+| Displacement raw | 29,676 | 24,608 | 11,403,264 |
+| Lighthouse gzip | 57,332 | 52,840 | 16,711,680 |
+| Lighthouse raw | 49,028 | 37,104 | 16,711,680 |
+| Hestvik gzip | 23,528 | 19,112 | — |
+| Hestvik raw | 22,016 | 16,536 | — |
+
+The raw lighthouse saved about one 12,226,134-byte file copy. Gzip
+results varied. Displacement grew by 2,260 KiB. With 64 and 256 KiB feed
+sizes it grew by 3,484 and 1,640 KiB respectively, while the lighthouse
+saved 4,612 and 3,308 KiB. The 16 KiB setting keeps input chunks small.
+The lighthouse gzip median open time rose from 113 to 141 ms in this
+run. These samples do not establish a speed improvement.
+
+The benchmark reads VmHWM from /proc/self/status. A process resource
+usage counter inherited the generator's earlier peak and masked growth.
+The reported growth includes decompression, parsing, compilation and
+allocation through open. It cannot isolate the decompressor. drawKiB
+includes first draw. retained is the change in Node ArrayBuffer bytes
+after forced garbage collection. It excludes arbitrary JS objects and
+does not measure peak usage. The complete inflated payload still exists
+during opening. Browser processes, mobile power and display costs need
+separate measurements.

@@ -1,5 +1,5 @@
 // Lifeblood host contract. No DOM, I/O, wall clock or implicit playback.
-import {openMedia} from './media/index.mjs'
+import {prepareMedia} from './media/index.mjs'
 import {openProgram} from './program.mjs'
 
 const MAX=(1n<<64n)-1n
@@ -159,7 +159,17 @@ function transfer(src,stride,{x,y,width,height,w,h},dst){
     }
   }
 }
-export async function open(input,{limits={},life,indexed,backend,ground,patches=false}={}){
+export async function open(input,options){
+  return load(input,options)
+}
+
+export async function openIdentified(input,options){
+  const identity={}
+  const scene=await load(input,options,identity)
+  return {scene,...identity}
+}
+
+async function load(input,{limits={},life,indexed,backend,ground,patches=false}={},identity){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
       throw RangeError('Invalid ground size')
@@ -169,17 +179,15 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
   const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
-  let media=await openMedia(input,policy)
+  let {media,panorama}=await prepareMedia(input,policy,
+    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges},identity)
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
     if(media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))throw RangeError('Wake limits require a layered scene or indexed CPU')
     for(const n of [maxWakeEdges,maxWakeSpans])
       if(n!==undefined&&(!Number.isSafeInteger(n)||n<0))throw RangeError('Invalid wake budget')
   }
   if(ground&&media.profile!=='layers')throw Error('Ground requires layers')
-  if(media.format==='PN01'){
-    const {openPanorama}=await import('./panorama/index.mjs')
-    return openPanorama(media.bytes,{maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges})
-  }
+  if(panorama)return panorama
   if(maxEdges!==undefined)throw RangeError('Edge limit requires PN01')
   let {bytes,...details}=media
   const clocks=Object.freeze([...details.clocks])
