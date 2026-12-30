@@ -115,12 +115,36 @@ def check(root, command, cycles):
         raise ValueError(f'missing delta coverage {totals}')
 
 
+def panorama(root, command, wide):
+    # Recompose at stable dimensions across changing clocks, holds and
+    # a camera shift. Odd sizes exercise clipped blocks and the final strip.
+    requests = ['before', 'start', 'partial', 'last', 'bound', 'end']
+    rows = []
+    sizes = [(1031, 519), (1031, 518)]
+    if wide:
+        sizes.append((3440, 1440))
+    for w,h in sizes:
+        for i, label in enumerate(requests):
+            record = bytearray((root/f'PN01-{label}.pr').read_bytes())
+            struct.pack_into('<4I', record, 20, 0 if i < 4 else 200, 0, 68200, 28800)
+            struct.pack_into('<2I', record, 36, w, h)
+            struct.pack_into('<I', record, len(record)-4, zlib.crc32(record[:-4]))
+            name = f'strip-{w}-{h}-{label}.pr'
+            (root/name).write_bytes(record)
+            rows.append(dict(width=w, height=h, request=name))
+    exercise(root, command, 'PN01.pp', rows, False, 1)
+    kinds = exercise(root, command, 'PN01.pp', rows, True, 1)
+    if not kinds[1]:
+        raise ValueError('no partial panorama replies')
+
+
 def benchmark(archive, command):
     with tempfile.TemporaryDirectory() as work:
         with zipfile.ZipFile(archive) as kit:
             kit.extractall(work)
         root = Path(work)/'phasepaint-v2'
         check(root, command, 5)
+        panorama(root, command, True)
         for view in json.loads((root/'cameras.json').read_text()):
             if view['path'] != 'zoom' or view['step'] != 3:
                 continue
@@ -141,3 +165,4 @@ if __name__ == '__main__' and sys.argv[1] == '--bench':
     benchmark(Path(sys.argv[2]), sys.argv[3:])
 elif __name__ == '__main__':
     check(Path(sys.argv[1]), sys.argv[3:], int(sys.argv[2]))
+    panorama(Path(sys.argv[1]), sys.argv[3:], False)

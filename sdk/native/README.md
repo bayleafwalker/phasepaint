@@ -896,3 +896,31 @@ each reconstruction against full reader output. The moving run uses the
 kit's whole-plate reference digests. Both modes ran sequentially with
 other work on the host. Tail latency is sensitive to scheduling. These
 are local pipe costs and exclude display, energy and network delivery.
+
+### Panorama updates through the same pipe
+
+PN01 now supports `pp_patch_view`, `pp_patch_sequence` and
+`--stream-delta`. A reset draws directly into the caller's packed surface
+and marks every 8 × 8 cell. Subsequent requests preflight the complete
+view and compose strips of up to 262,144 pixels. The last strip may be
+short. Earlier strips end at cell boundaries. Projection uses the full
+viewport, including the reversed row order for reflections. The Blood
+`program_delta` kernel compares final colours after all passes.
+
+The renderer retains at most 1 MiB for strip pixels per view, allocated
+on demand. The host still supplies the retained output and damage cells.
+The usual scene and output limits apply. The spatial work estimate counts
+drawing writes and edges. A patch also compares every output pixel and
+traverses the scene once per strip, up to 20 traversals plus preflight
+at 3440 × 1440. Use the existing wake query to avoid unnecessary renders.
+Hidden-clock masks remain unsupported for PN01.
+
+The pipe benchmark above also replays 20 PN01 views at 1031 × 519,
+1031 × 518 and 3440 × 1440 with camera motion, partial and held phases,
+a maximum-time seek and a return. On the packaged x86-64 reader one
+local run transferred 148,826,826 bytes in full mode and 56,651,597
+bytes with delta replies. Four frames were complete, 15 were partial
+and one repeated. The reconstructed frames matched full draws. Median
+request time rose from 10.88 to 12.97 ms and reader peak RSS rose from
+20,236 to 21,572 KiB. These mixed-size figures include Python host work
+and concurrent compilation. They do not predict display cadence.

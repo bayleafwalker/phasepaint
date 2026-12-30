@@ -26,6 +26,8 @@ struct pp_scene {
 struct pp_renderer {
     const pp_scene *scene;
     uint64_t index[INDEX];
+    uint32_t *strip;
+    size_t strip_capacity;
     uint32_t *ground;
     uint32_t max_view, max_grid;
     uint64_t *indexed;
@@ -293,6 +295,8 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     pp_renderer *r = malloc(sizeof *r + (s->world?0:s->indexed?8*MAX_PIXELS:s->data[1]*s->data[2]*4));
     if (!r) return PP_NOMEM;
     r->scene = s;
+    r->strip = NULL;
+    r->strip_capacity = 0;
     r->max_view=0;
     r->indexed=NULL;
     if(s->indexed){
@@ -448,7 +452,13 @@ static pp_result patch_output(pp_renderer *r,const pp_request *q,const pp_target
 pp_result pp_patch_view(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
                         uint32_t *cells,size_t count,int reset,uint64_t *bits,uint64_t hidden) {
     if(!r || !q || !prior || !cells || (reset!=0 && reset!=1))return PP_INVALID;
-    if(r->scene->world)return PP_UNSUPPORTED;
+    if(r->scene->world){
+        if(hidden)return PP_UNSUPPORTED;
+        pp_result rc=pp_internal_pan_patch(r->scene->world,q,&r->strip,&r->strip_capacity,
+                                           prior,length,cells,count,reset);
+        if(rc==PP_OK && bits)*bits=0;
+        return rc;
+    }
     return patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,0,NULL);
 }
 
@@ -456,12 +466,12 @@ pp_result pp_patch_sequence(pp_renderer *r,const pp_request *q,uint32_t *prior,s
                             uint32_t *cells,size_t count,pp_patch_layout *layout,
                             uint64_t *bits,uint64_t hidden) {
     if(!r || !q || !prior || !cells || !layout)return PP_INVALID;
-    if(r->scene->world)return PP_UNSUPPORTED;
     uint32_t w=q->output_width,h=q->output_height;
     pp_patch_layout next={w,h,q->world.width<w?q->world.width:w,q->world.height<h?q->world.height:h};
     int reset=layout->width!=w || layout->height!=h;
     int same=!reset && layout->cols==next.cols && layout->rows==next.rows;
-    pp_result result=patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,same,NULL);
+    pp_result result=r->scene->world ? pp_patch_view(r,q,prior,length,cells,count,reset,bits,hidden)
+        : patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,same,NULL);
     if(result==PP_OK)*layout=next;
     return result;
 }
@@ -643,7 +653,7 @@ pp_result pp_patch_filtered(pp_renderer *r,const pp_request *q,uint32_t *cells,s
     return PP_OK;
 }
 
-void pp_destroy_renderer(pp_renderer *r) { if(r){free(r->indexed);free(r->ground);} free(r); }
+void pp_destroy_renderer(pp_renderer *r) { if(r){free(r->strip);free(r->indexed);free(r->ground);} free(r); }
 void pp_close(pp_scene *s) { if(s){free(s->indexed);pp_panorama_close(s->world);} free(s); }
 
 // A boundary with fractional residue b/d first includes ceil(b * modulus / d).

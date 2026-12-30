@@ -244,8 +244,9 @@ request. Events always replace the previous list, even on a zero update.
 
 Check lengths, bounds and completion before presenting. Reopen the pipe
 if the retained frame is lost. Identical consecutive records skip drawing.
-For changed requests the indexed and layered profiles use Blood damage
-cells. Dense changes can return a full frame. PN01 currently redraws in
-full on any changed record. The reader keeps the existing destination
+For changed requests all five CPU formats use Blood damage
+cells. Dense changes can return a full frame. PN01 recomposes the
+full view in strips with at most 1 MiB of scratch for non-reset updates.
+The reader keeps the existing destination
 and up to four additional bytes per 8 × 8 block of the largest cell grid
 seen. A small transfer can still require substantial rendering work.

@@ -1,6 +1,9 @@
 #ifndef PP_STREAM_INTERNAL_H
 #define PP_STREAM_INTERNAL_H
-#include "phasepaint.h"
+#include "panorama.h"
+__attribute__((visibility("hidden"))) pp_result pp_internal_pan_patch(
+    const pp_panorama *, const pp_request *, uint32_t **, size_t *,
+    uint32_t *, size_t, uint32_t *, size_t, int);
 
 // Exact read after the four-byte magic. A zero length verifies the trailer
 // and rejects unused bytes before the scene is admitted.

@@ -10,6 +10,38 @@ static int clean(const unsigned char *b, size_t n) {
             return 0;
     return 1;
 }
+static void verify_patch(pp_renderer *r, pp_request *q, const pp_target *expected) {
+    unsigned w = q->output_width, h = q->output_height, pitch = (w+7)/8;
+    size_t n = w*h, count = pitch*((h+7)/8);
+    uint32_t *prior = malloc(n*4), *cells = malloc(count*4), *want = calloc(count,4);
+    assert(prior && cells && want);
+    pp_patch_layout layout = {0};
+    uint64_t bits = UINT64_MAX;
+    prior[0] = cells[0] = 123;
+    assert(pp_patch_sequence(r,q,prior,n,cells,count-1,&layout,&bits,0)==PP_INVALID);
+    assert(pp_patch_view(r,q,prior,n-1,cells,count,0,&bits,0)==PP_INVALID);
+    assert(pp_patch_view(r,q,prior,n,cells,count,1,&bits,1)==PP_UNSUPPORTED);
+    assert(layout.width==0 && bits==UINT64_MAX && prior[0]==123 && cells[0]==123);
+    assert(!pp_patch_sequence(r,q,prior,n,cells,count,&layout,&bits,0) && !bits);
+    for (size_t i=0; i<count; i++) assert(cells[i]==1);
+    // Perturb both sides of every strip boundary and the clipped corner.
+    for (unsigned y=0; y<h; y++) {
+        unsigned x = y%2 ? 0 : w-1;
+        prior[y*w+x] ^= 1;
+        want[(y/8)*pitch+x/8] = 1;
+    }
+    assert(!pp_patch_sequence(r,q,prior,n,cells,count,&layout,&bits,0));
+    if (getenv("PP_BAD_PAN_CELL")) cells[count-1] ^= 1;
+    assert(!memcmp(want,cells,count*4));
+    for (unsigned y=0; y<h; y++)
+        assert(!memcmp(prior+y*w,expected->rgba+y*expected->stride,4*w));
+    assert(!pp_patch_view(r,q,prior,n,cells,count,0,NULL,0));
+    for (size_t i=0; i<count; i++) assert(!cells[i]);
+    free(prior);
+    free(cells);
+    free(want);
+}
+
 int main(int argc, char **argv) {
     assert(argc == 2);
     FILE *f = fopen(argv[1], "rb");
@@ -109,6 +141,7 @@ int main(int argc, char **argv) {
         assert(pp_render(renderer, &q, &target, &bits) == PP_OK && !bits);
         assert(!memcmp(reference, mem + 1, cap));
         free(reference);
+        verify_patch(renderer, &q, &target);
         for (unsigned i = 0; i < oh; i++) {
             unsigned char *row = mem + 1 + stride * i;
             assert(clean(row + 4 * ow, 7));

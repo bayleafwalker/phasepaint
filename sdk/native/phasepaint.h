@@ -68,8 +68,9 @@ pp_result pp_update_ground(pp_renderer *, pp_rect64 rect, const pp_target *src);
    Requires an opaque ground for nonzero masks. Events are unchanged. */
 pp_result pp_render_filtered(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits, uint64_t hidden);
 pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits);
-/* LFB1/LFD1 and QFP projected patches, including compact views.
-   QFP accepts no hidden clocks and returns zero event bits. Supply disjoint
+/* LFB1/LFD1, PN01 and QFP projected patches, including compact views.
+   PN01 retains up to 1 MiB strip scratch after a non-reset patch.
+   PN01 and QFP accept no hidden clocks and return zero event bits. Supply disjoint
    caller-owned packed RGBA words (w*h) and ceil(w/8)*ceil(h/8) cells.
    Set reset=1 on first use, resize or lost contents, otherwise 0.
    On success prior holds the complete image. Cells are 1 for reset or

@@ -87,7 +87,6 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
     if (rc != PP_OK) return 1;
     pp_target dst = {0};
     int indexed = !strncmp(edition->media.format, "QFP", 3);
-    int patches = delta && strcmp(edition->media.format, "PN01");
     pp_indexed_state state = {0};
     uint32_t *cells = NULL;
     size_t capacity = 0;
@@ -119,7 +118,7 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
         size_t payload = bytes;
         if (delta && saved == n && !memcmp(previous,record,n)) {
             payload = 0;
-        } else if (patches) {
+        } else if (delta) {
             size_t count = ((q.output_width+7)/8)*((q.output_height+7)/8);
             if (count > capacity) {
                 free(cells);

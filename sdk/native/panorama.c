@@ -2,6 +2,7 @@
 #include "panorama.h"
 #include "abi.h"
 #include "surface.h"
+#include "stream-internal.h"
 #include <math.h>
 
 enum {
@@ -265,7 +266,7 @@ pp_result pp_panorama_clock(const pp_panorama *p, uint32_t i, char name[49], uin
 }
 
 typedef struct {
-    int w, h, x, y, vw, vh, step[32], held[32], rows[1440], origins[1440], count;
+    int top, bottom, w, h, x, y, vw, vh, step[32], held[32], rows[1440], origins[1440], count;
     uint32_t flat[1440];
 } view;
 static int setup(const pp_panorama *p, const pp_request *q, view *v) {
@@ -274,6 +275,8 @@ static int setup(const pp_panorama *p, const pp_request *q, view *v) {
         return 0;
     v->w = q->output_width;
     v->h = q->output_height;
+    v->top = 0;
+    v->bottom = v->h;
     v->x = q->world.x;
     v->y = q->world.y;
     v->vw = q->world.width;
@@ -336,7 +339,7 @@ static void row(const pp_panorama *p, view *v, const pp_target *out, const shape
         n = pn_crossings(p->points + s->at, s->n, y, edges, 64);
     }
     int screen = mirror ? v->h - 1 - j : j;
-    uint8_t *dst = out->rgba + screen * out->stride;
+    uint8_t *dst = out->rgba + (screen - v->top) * out->stride;
     for (int k = 0; k + 1 < n; k += 2) {
         int lo = pn_column(edges[k] - x, v->vw, v->w),
             hi = pn_column(edges[k + 1] - x, v->vw, v->w);
@@ -386,6 +389,13 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 work.edges += lines * (s->type == 2 ? s->n / 2 : 1);
                 if (!out)
                     continue;
+                // Clip screen rows only. Projection stays in the full camera,
+                // including the reversed row order in the reflection pass.
+                int start = mirror ? v->h - v->bottom : v->top;
+                int stop = mirror ? v->h - v->top : v->bottom;
+                if (first < start) first = start;
+                if (end > stop) end = stop;
+                if (first >= end) continue;
                 const pn_ink *a = p->colors + s->ink;
                 int color = a->c < 0 ? a->a : tint(a, v->step[a->c] + a->offset, p->period[a->c]);
                 for (int j = first; j < end; j++)
@@ -424,6 +434,49 @@ pp_result pp_panorama_render(const pp_panorama *p, const pp_request *q,
     for (int i = 0; i < v.h; i++)
         v.flat[i] = pn_paint(out->rgba + out->stride * i, v.w * 4, 0, v.w, 0, 255, 0);
     walk(p, &v, out, 0);
+    return PP_OK;
+}
+
+// A retained destination only needs a strip of newly composed pixels.
+// Keep strips aligned to damage cells and bound scratch at one MiB.
+pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
+                                uint32_t **scratch, size_t *capacity,
+                                uint32_t *prior, size_t length, uint32_t *cells,
+                                size_t count, int reset) {
+    view v;
+    if (!setup(p, q, &v) || length != (size_t)v.w*v.h ||
+        count != (size_t)((v.w+7)/8)*((v.h+7)/8)) return PP_INVALID;
+    if (reset) {
+        pp_target output = {(uint8_t *)prior, length*4, v.w*4};
+        pp_result rc = pp_panorama_render(p,q,NULL,&output);
+        if (rc == PP_OK)
+            for (size_t i = 0; i < count; i++) cells[i] = 1;
+        return rc;
+    }
+    pp_panorama_work cost;
+    pp_result rc = pp_panorama_estimate(p,q,&cost);
+    if (rc != PP_OK) return rc;
+    int rows = min_i(v.h, (262144 / v.w) & ~7);
+    size_t words = (size_t)v.w * rows;
+    if (words > *capacity) {
+        free(*scratch);
+        *capacity = 0;
+        *scratch = malloc(words*4);
+        if (!*scratch) return PP_NOMEM;
+        *capacity = words;
+    }
+    pp_target output = {(uint8_t *)*scratch, words*4, v.w*4};
+    size_t pitch = (v.w+7)/8;
+    for (v.top = 0; v.top < v.h; v.top += rows) {
+        v.bottom = min_i(v.h, v.top + rows);
+        int height = v.bottom - v.top;
+        for (int j = v.top; j < v.bottom; ++j)
+            v.flat[j] = pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0);
+        walk(p, &v, &output, 0);
+        size_t pixels = v.w * height;
+        if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,
+                           cells+(v.top/8)*pitch,pitch*((height+7)/8),0)) return PP_INTERNAL;
+    }
     return PP_OK;
 }
 
