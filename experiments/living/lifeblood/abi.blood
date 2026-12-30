@@ -454,3 +454,68 @@ pub fn program_exposure(data: [u32], mut table: [u64], inputs: [u32], mut points
     }
     1
 }
+
+// Summarise one indexed layer for native and browser admission. The first
+// five words hold peak runs, peak writes, run words and the union box.
+// Optional pairs after them give each pose's half-open box. Empty poses
+// retain the inverted box (width,height,0,0). Call after program_index.
+@export("program_bounds")
+pub fn program_bounds(data: [u32], offset: u32, mut out: [u32]) -> u32 {
+    let base = offset.to_u64()+3
+    if offset < 8 || base >= data.len() { return 0 }
+    let poses = data[base-1].to_u64()
+    let w = data[1]
+    let h = data[2]
+    if poses == 0 || poses > MAX_POSES || base+poses >= data.len() ||
+        (out.len() != 5 && out.len() != 5+2*poses) ||
+        w == 0 || w > 1720 || h == 0 || h > 720 { return 0 }
+    let at = base+poses+1
+    if data[base].to_u64() != at { return 0 }
+    let left = w
+    let top = h
+    let right: u32 = 0
+    let bottom: u32 = 0
+    let runs: u64 = 0
+    let writes: u32 = 0
+    for i in 0..poses {
+        let end = data[base+i+1].to_u64()
+        if end < at || end > data.len() || (end-at)%2 != 0 { return 0 }
+        if end-at > runs { runs = end-at }
+        let x0 = w
+        let y0 = h
+        let x1: u32 = 0
+        let y1: u32 = 0
+        let count: u32 = 0
+        let last: u32 = 0
+        while at < end {
+            let a = data[at]
+            let b = data[at+1]
+            let x = a%1720
+            let y = a/1720
+            if a < last || b <= a || y >= h || b > y*1720+w { return 0 }
+            last = b
+            let length = b-a
+            count += length
+            if x < x0 { x0 = x }
+            if y < y0 { y0 = y }
+            if x+length > x1 { x1 = x+length }
+            if y >= y1 { y1 = y+1 }
+            at += 2
+        }
+        if count > writes { writes = count }
+        if x0 < left { left = x0 }
+        if y0 < top { top = y0 }
+        if x1 > right { right = x1 }
+        if y1 > bottom { bottom = y1 }
+        if out.len() > 5 {
+            out[5+2*i] = x0 | (y0<<16)
+            out[6+2*i] = x1 | (y1<<16)
+        }
+    }
+    out[0] = (runs/2).to_u32()
+    out[1] = writes
+    out[2] = data[base+poses]-data[base]
+    out[3] = left | (top<<16)
+    out[4] = right | (bottom<<16)
+    1
+}

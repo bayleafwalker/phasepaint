@@ -224,31 +224,20 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
     pp_work cost={0,pixels,2*s->data[6],0};
     for (uint32_t i=0; i<s->data[5]; ++i) {
         const uint32_t *l=s->data+s->index[i];
-        bounds box={PITCH,720,0,0};
-        uint32_t poses=l[2], spans=0, writes=0;
-        if (poses>1) {
-            cost.max_wake_edges+=poses;
+        uint32_t summary[5];
+        if (!program_bounds(s->data,s->words,(uint32_t)s->index[i],summary,5)) {
+            free(s);
+            return PP_INVALID;
+        }
+        if (l[2]>1) {
+            cost.max_wake_edges+=l[2];
             // Each pair of words is one run inspected on both sides.
-            cost.max_wake_spans+=l[3+poses]-l[3];
+            cost.max_wake_spans+=summary[2];
         }
-        for(uint32_t p=0;p<poses;p++){
-            uint32_t count=0, runs=(l[4+p]-l[3+p])/2;
-            if(runs>spans)spans=runs;
-            for(uint32_t j=l[3+p];j<l[4+p];j+=2){
-                uint32_t start=s->data[j], length=s->data[j+1]-start;
-                count+=length;
-                if(poses==1)continue;
-                uint32_t x=start%PITCH,y=start/PITCH;
-                if(x<box.left)box.left=x;
-                if(y<box.top)box.top=y;
-                if(x+length>box.right)box.right=x+length;
-                if(y>=box.bottom)box.bottom=y+1;
-            }
-            if(count>writes)writes=count;
-        }
-        cost.max_spans+=spans;
-        cost.max_source_writes+=writes;
-        s->extents[i]=box;
+        cost.max_spans+=summary[0];
+        cost.max_source_writes+=summary[1];
+        s->extents[i]=(bounds){summary[3]&65535,summary[3]>>16,
+                              summary[4]&65535,summary[4]>>16};
     }
     if(budget && (cost.max_spans>budget->max_spans ||
         cost.max_source_writes>budget->max_source_writes ||

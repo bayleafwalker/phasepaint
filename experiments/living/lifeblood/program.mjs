@@ -36,7 +36,7 @@ function encode(ratios,clocks){
   return words
 }
 
-export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
+export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false}={}){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {instance}=await WebAssembly.instantiate(wasmBytes)
@@ -97,6 +97,22 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
     clock:header[at+1]===64?null:header[at+1],poses:header[at+2]
   })))
+  // Admission runs once before drawing. The largest summary is 8,197
+  // words and fits in trace scratch. Retain only detached copies.
+  let summary
+  if(summarize&&e.program_bounds){
+    const out=new Uint32Array(e.memory.buffer,pixels,scratchWords)
+    const coords=new Uint16Array(e.memory.buffer,pixels+20,2*(scratchWords-5))
+    const bounds=layers.map(({clock,poses},i)=>{
+      const length=poses===1?5:5+2*poses
+      if(length>out.length||!e.program_bounds(base,words,addresses[i+1],pixels,length))
+        throw Error('Layer inspection failed')
+      return {clock,poses,spans:out[0],writes:out[1],runWords:out[2],
+        x0:out[3]&65535,y0:out[3]>>>16,x1:out[4]&65535,y1:out[4]>>>16,
+        boxes:poses===1?null:coords.slice(0,4*poses)}
+    })
+    summary={bounds,prelude:header.slice(0,addresses[1]),programBytes:header.byteLength}
+  }
   const moving=layers.findIndex(layer=>layer.clock!==null)
   const fixed=moving<0?layers.length:moving
   const foundation=!ground&&fixed&&e.program_foundation?Object.freeze({
@@ -127,7 +143,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
   }
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
-  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
+  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,
     eventNames:Object.freeze(names),
     // Owned by this view until its next draw. Callers must not edit either array.
     patch(t,ratios,hidden=0n){

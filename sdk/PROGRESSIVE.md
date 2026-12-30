@@ -162,3 +162,24 @@ The PP01 reader still validates both sections. For DATA of at least
 4,096 bytes it combines the checksum of the directory and metadata with
 the verified DATA checksum using cached zero-byte shifts. Raw files and
 smaller packages retain the direct checksum. The wire format is unchanged.
+
+### Blood layer inspection
+
+The same 4,430,003-byte synthetic detail fixture ran five times per
+configuration before and after the shared Blood routine. On the new
+path, `indexedMs` includes the layer summaries and `inspectMs` covers
+aggregation and event edges. The table adds the two stage medians to
+compare equivalent work. The initial validation stage stayed at 0.7 ms.
+
+| Reconstruction and cache | Inspection before / after (ms) | Longest submission gap before / after (ms) |
+| --- | ---: | ---: |
+| Main thread, cold | 2.8 / 1.2 | 30.3 / 30.0 |
+| Worker, cold | 2.9 / 1.3 | 20.4 / 18.3 |
+| Main thread, warm | 2.6 / 1.2 | 35.6 / 37.1 |
+| Worker, warm | 2.7 / 1.3 | 22.4 / 24.7 |
+
+The browser now reads the validated spans in place and avoids copying
+the expanded program to JavaScript for inspection. The Wasm module
+grew from 30,491 to 31,942 bytes. The local headless Chromium results
+support faster inspection. Submission gaps varied in both directions.
+No physical presentation or battery measurement was made.

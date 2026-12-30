@@ -327,11 +327,16 @@ test('long LFB1 and LFD1 directories preserve the final slot, wrap and reject 40
       await assert.rejects(openProgram(wasm,bytes),/Invalid LFB1/)
       continue
     }
-    const p=await openProgram(wasm,bytes)
+    const p=await openProgram(wasm,bytes,undefined,{summarize:true})
+    const [layer]=p.summary.bounds
+    assert.deepEqual([layer.spans,layer.writes,layer.runWords],[1,1,2])
+    assert.deepEqual([...layer.boxes.slice(-8)],[1,1,0,0,0,0,1,1])
     assert.equal(p.draw(count-2)[0],0)
     assert.equal(p.draw(count-1)[0],255)
     assert.equal(p.draw(count)[0],0)
     assert.equal(p.drawPhases([[count-1,count]])[0],255)
+    // Drawing reuses the Wasm scratch, never the retained pose boxes.
+    assert.deepEqual([...layer.boxes.slice(-8)],[1,1,0,0,0,0,1,1])
     words[start+1]=packed?0x02010000:2
     await assert.rejects(openProgram(wasm,bytes),/Invalid LFB1/)
   }

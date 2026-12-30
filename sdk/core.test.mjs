@@ -238,3 +238,57 @@ test('resident allocator rejects excessive programs before GPU creation or copyi
   assert.throws(()=>resident(canvas,tiles,{limit:32+3*(1024+4)-1}),/budget/)
   assert.throws(()=>resident(canvas,tiles.slice(1)),/grid/)
 })
+
+test('Blood admission matches legacy inspection through empty poses, last pixel and wrap',async()=>{
+  // Rename just this export to exercise the old Wasm contract.
+  const legacy=Buffer.from(life)
+  const name=legacy.indexOf('program_bounds')
+  assert.ok(name>0)
+  legacy[name]=88
+  const {instance}=await WebAssembly.instantiate(legacy)
+  assert.equal(instance.exports.program_bounds,undefined)
+  const count=4096,start=15+count
+  const words=new Uint32Array(start+4)
+  words.set([0x3142464c,1720,720,60,1,1,0,0xff000000,
+    count,1,0,0xffffffff,0,count])
+  words.fill(start+2,14,start-1)
+  words[14]=start
+  words[start-1]=start+4
+  words.set([0,5,1720*720-1,1720*720],start)
+  for(const source of [input,new Uint8Array(words.buffer)]){
+    const scenes=await Promise.all([life,legacy].map(life=>open(source,{life})))
+    assert.deepEqual(scenes[0].info.cost,scenes[1].info.cost)
+    const [current,previous]=await Promise.all(scenes.map(s=>s.createRenderer()))
+    for(const [a,b] of [[0,1],[1,2],[4094,4095],[4095,4096],[71,288],[2n**64n-1n,0]]){
+      assert.deepEqual(current.damage(a,b),previous.damage(a,b))
+      const q={sample:a,outputWidth:37,outputHeight:19}
+      assert.equal(current.nextChange(q),previous.nextChange(q))
+    }
+    if(source!==input){
+      assert.deepEqual(current.damage(4094,4095),{x:1719,y:719,width:1,height:1})
+      assert.equal(current.damage(1,2),null)
+    }
+    current.close()
+    previous.close()
+    scenes.forEach(s=>s.close())
+  }
+})
+
+test('Blood layer bounds reject bad extents, segments and scratch lengths',async()=>{
+  const {instance:{exports:e}}=await WebAssembly.instantiate(life)
+  const base=e.memory.grow(1)*65536,out=base+128
+  const words=new Uint32Array(e.memory.buffer,base,15)
+  words.set([0x3142464c,10,2,60,0,1,0,0xff000000,0xffffffff,64,1,13,15,1723,1730])
+  const run=(offset=8,n=7)=>e.program_bounds(base,words.length,offset,out,n)
+  assert.equal(run(),1)
+  assert.deepEqual([...new Uint32Array(e.memory.buffer,out,7)],[1,7,2,65539,131082,65539,131082])
+  assert.equal(run(8,5),1)
+  for(const n of [0,4,6,8])assert.equal(run(8,n),0)
+  for(const offset of [0,12,0xffffffff])assert.equal(run(offset),0)
+  for(const [i,n] of [[1,0],[2,1],[10,4097],[11,12],[12,14],[12,16],[13,1730],[14,1731]]){
+    const old=words[i]
+    words[i]=n
+    assert.equal(run(),0)
+    words[i]=old
+  }
+})

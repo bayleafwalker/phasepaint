@@ -37,19 +37,12 @@ function turns(program,clocks,r){
   return program.schedule.map(([d,s,o],i)=>Object.hasOwn(overrides,clocks[i])?
     overrides[clocks[i]]:[(t*BigInt(s)+BigInt(o))%BigInt(d),d])
 }
-// First possible change. Passing over a narrow event or wrapping to the same
-// pose may wake a host early. Never sleep through a boundary.
-function inspect(p){
-  // The Blood index has validated every span and expanded transport deltas.
+// Compatibility with players built before the Blood bounds export.
+function legacySummary(p){
   const words=new Uint32Array(p.copyProgram().buffer)
-  let at=8+3*p.clockCount+54*words[6],maxSpans=0,maxPainted=0
-  let maxWakeEdges=2*words[6],maxWakeSpans=0
-  const layers=p.layers.map(({clock,poses})=>{
+  let at=8+3*p.clockCount+54*words[6]
+  const bounds=p.layers.map(({clock,poses})=>{
     const base=at+3
-    if(poses>1){
-      maxWakeEdges+=poses
-      maxWakeSpans+=words[base+poses]-words[base]
-    }
     const boxes=poses>1&&poses<=4096?new Uint16Array(poses*4):null
     let x0=p.width,x1=0,y0=p.height,y1=0,spans=0,pixels=0
     for(let i=0;i<poses;i++){
@@ -68,11 +61,23 @@ function inspect(p){
       pixels=Math.max(pixels,count)
     }
     at=words[base+poses]
-    maxSpans+=spans;maxPainted+=pixels
-    return {clock,poses,boxes,x0,x1,y0,y1}
+    return {clock,poses,boxes,x0,x1,y0,y1,spans,writes:pixels,runWords:at-words[base]}
   })
+  return {bounds,prelude:words,programBytes:words.byteLength}
+}
+function inspect(p){
+  const {prelude:words,bounds:layers,programBytes}=p.summary??legacySummary(p)
+  let maxSpans=0,maxPainted=0,maxWakeEdges=2*words[6],maxWakeSpans=0
+  for(const layer of layers){
+    maxSpans+=layer.spans
+    maxPainted+=layer.writes
+    if(layer.poses>1){
+      maxWakeEdges+=layer.poses
+      maxWakeSpans+=layer.runWords
+    }
+  }
   const cost=Object.freeze({maxSpans,maxWakeEdges,maxWakeSpans,maxSourceWrites:p.width*p.height+maxPainted,
-    sourceBytes:p.width*p.height*4,programBytes:words.byteLength})
+    sourceBytes:p.width*p.height*4,programBytes})
   const edges=p.schedule.map(()=>new Set())
   for(let i=0;i<words[6];i++){
     const at=8+3*p.clockCount+54*i,slot=words[at],d=BigInt(p.schedule[slot][0])
@@ -204,6 +209,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   const cpuIndexed=details.profile==='indexed'&&indexed!==undefined
   const runtime=layers?life:cpuIndexed?indexed:null
   const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
+  // Share the first renderer's immutable layer bounds across all views.
+  if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true})
   let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity):null)
   if(!first)first=create?await create():null

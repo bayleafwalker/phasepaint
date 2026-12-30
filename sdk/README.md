@@ -477,6 +477,17 @@ media. The [native API](native/#bound-work-before-creating-a-renderer)
 offers the same policy. The SDK rejects layered wake limits on other
 profiles. Separate byte, output and profile limits still apply.
 
+Native and Wasm use Blood's `program_bounds` after the program index
+validates and expands the input. Each layer supplies its maximum span
+and write counts, total run words and the union of all painted extents.
+The two maxima may occur in different poses. The browser also retains
+a half-open rectangle per moving pose for damage tracking, including
+an inverted rectangle for empty poses. The largest layer needs 8,197
+scratch words during opening. These fit in the existing trace allocation.
+Only detached rectangles and the small event prelude leave Wasm. Other
+views reuse the scene summary. Hosts with an older module retain the
+JavaScript inspection path. See the [opening measurements](PROGRESSIVE.md#blood-layer-inspection).
+
 Run `sh sdk/native/check.sh` to build both native probes and compare
 26,496 deadlines from three fixtures. JavaScript and native queries must
 agree at every tested sample, including event-aware and visual-only
@@ -508,8 +519,8 @@ it examines each moving run twice, using constant additional space.
 JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
-comparison export conservatively wake at pose edges. The module including batch visibility queries
-occupies 30,491 bytes. Occlusion by another layer, equal colours and
+comparison export conservatively wake at pose edges. The module including
+batch visibility queries and layer admission occupies 31,942 bytes. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
