@@ -318,7 +318,10 @@ int main(int argc, char **argv) {
     }
     // A one-shot host knows its output size before allocating scratch.
     pp_result result = PP_UNSUPPORTED;
-    if (w*h <= 131072) result = pp_create_indexed_view(s, w*h, &r);
+    uint32_t cols=req.world.width<w ? req.world.width : w;
+    uint32_t rows=req.world.height<h ? req.world.height : h;
+    if (cols && rows && cols*rows<=131072)
+        result = pp_create_indexed_grid(s,w*h,cols*rows,&r);
     if (result == PP_UNSUPPORTED) result = pp_create_layer_view(s, w*h, &r);
     if (result == PP_UNSUPPORTED) result = pp_create_renderer(s, &r);
     if (result != PP_OK) {

@@ -1,5 +1,5 @@
 // PR01. A request preserves a moment and which clocks still follow time.
-import {openIdentified} from './core.mjs'
+import {openIdentified,checkGrid} from './core.mjs'
 import {crc} from './media/index.mjs'
 import {requestCodec} from './media/record.mjs'
 
@@ -30,6 +30,7 @@ function portable(scene,codec,planner,maxPixels){
     const q=codec.restore(codec.save(request))
     const pixels=q.outputWidth*q.outputHeight
     if(pixels>maxPixels)throw exceeded('View exceeds the resident pixel budget')
+    checkGrid(scene.info,q.viewport.width,q.viewport.height,q.outputWidth,q.outputHeight)
     const outputBytes=4*pixels
     const {maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}=scene.info.cost
     const work=planner?{scope:playback?'playback':'request',outputBytes,

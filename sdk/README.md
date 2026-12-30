@@ -913,7 +913,7 @@ compact renderers share the scene's validated Wasm instance. Each
 reserves 12 bytes per maximum pixel and 1,024 bytes of clock scratch.
 Closing a view returns its slot to the scene for reuse. Capacity follows
 the peak simultaneous view count. Larger limits select independent full
-instances. Both paths stage QFP2 blocks through at most 64 KiB of the
+instances unless the host sets a separate grid budget. Both paths stage QFP2 blocks through at most 64 KiB of the
 future index. Compact scenes also drop the host payload after opening.
 Full scenes keep it to construct independent instances. This still needs
 the entire wire file on the host before decoding. The indexed Wasm
@@ -935,6 +935,33 @@ viewport deadlines](native/#indexed-playback). The separate
 browser WebGL backend retains its existing device and canvas requirements.
 Rebuild pack.wasm from source with `bash web/build.sh`, then run the
 SDK build. The layered life.wasm module remains separate.
+
+### Magnified indexed playback
+
+For a small QFP region on a large screen, supply both limits at open.
+The portable CPU reader checks them during draw, wake queries, preflight
+and playback fitting. The web host selects CPU playback for this option.
+The lower-level API rejects a simultaneous GPU scanout request.
+
+```js
+const scene = await openEdition(bytes, {indexed, limits: {
+  maxPixels: 3440 * 1440, maxGridPixels: 137 * 55
+}})
+const view = await scene.createRenderer()
+const q = {sample: 617n, viewport: {x: 697, y: 303, width: 137, height: 55},
+  outputWidth: 3440, outputHeight: 1440}
+const target = new Uint8Array(scene.preflightPlayback(q).outputBytes)
+view.draw(q, target)
+view.close()
+scene.close()
+```
+
+The grid takes the smaller of source and output extents on each axis
+before multiplying. This also covers a wide crop reduced horizontally
+and enlarged vertically. Set `maxGridPixels` between 1 and 131,072.
+When either limit would be exceeded, `fitPlayback` can choose a smaller
+output while keeping the camera. The saved PR01 remains independent of
+the host's budgets. See [native playback](native/#magnified-indexed-playback).
 
 ## Destination-sized layered drawing
 

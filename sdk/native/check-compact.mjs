@@ -15,6 +15,14 @@ for(const file of ['../../blood-native/packs/demo.qfp.gz','../../experiments/lon
   const maxPixels=137*55
   const normal=await open(input,{indexed})
   const oracle=await normal.createRenderer()
+  // The CLI chooses its compact grid from a saved camera and destination.
+  // Compare a full ultrawide output against general Wasm on all three packs.
+  const viewport={x:697,y:303,width:137,height:55}
+  const large=oracle.draw({sample:617n,viewport,outputWidth:3440,outputHeight:1440})
+  const enlarged=spawnSync(join(bin,'mole'),[fileURLToPath(new URL(file,import.meta.url)),
+    '617','697','303','137','55','3440','1440'],{maxBuffer:large.byteLength+65536})
+  assert.equal(enlarged.status,0,enlarged.stderr?.toString())
+  assert.ok(enlarged.stdout.equals(new Uint8Array(large.buffer,large.byteOffset,large.byteLength)),'native magnification differs from general Wasm')
   const scene=await open(input,{indexed,limits:{maxPixels}})
   const memory=scene.info.memory
   const views=[await scene.createRenderer()]

@@ -814,3 +814,44 @@ test('layer transfer keeps exact PR01 semantics and uses the destination limits'
   from.close()
   to.close()
 })
+
+test('indexed grid and destination limits are independent across draws, wakes and saved views',async()=>{
+  const {openEdition}=await import('./request.mjs')
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const wire=file('packs/north-mole.qfp.gz')
+  const limits={maxGridPixels:96*48,maxPixels:3440*1440}
+  for(const maxGridPixels of [0,null,1.5,131073])
+    await assert.rejects(open(wire,{indexed,limits:{maxGridPixels}}),/Grid budget/)
+  await assert.rejects(open(input,{indexed,life,limits}),/Grid budget/)
+  await assert.rejects(open(wire,{indexed,indexedScanout:()=>{},limits}),/Grid budget/)
+  const scene=await openEdition(wire,{indexed,limits})
+  const normal=await openEdition(wire,{indexed})
+  const r=await scene.createRenderer(),ref=await normal.createRenderer()
+  assert.equal(scene.info.memory.surfaceBytes,12*96*48)
+  const q={sample:617n,viewport:{x:0,y:0,width:96,height:48},outputWidth:3440,outputHeight:1440}
+  for(const request of [q,{...q,outputWidth:96,viewport:{...q.viewport,width:1720}},
+      {...q,outputHeight:48,viewport:{...q.viewport,height:720}}]){
+    const restored=scene.restore(scene.save(request))
+    const {work}=scene.fitPlayback(restored)
+    assert.equal(work.outputBytes,request.outputWidth*request.outputHeight*4)
+    assert.equal(r.nextChange(request),ref.nextChange(request))
+    const target=new Uint8Array(work.outputBytes)
+    assert.equal(r.draw(request,target),target)
+    assert.ok(Buffer.from(target).equals(Buffer.from(ref.draw(request))))
+  }
+  const bad={...q,viewport:{...q.viewport,width:97}}
+  const sentinel=new Uint8Array(4*q.outputWidth*q.outputHeight).fill(49)
+  for(const action of [()=>r.draw(bad,sentinel),()=>r.nextChange(bad),()=>scene.preflight(bad),
+    ()=>scene.preflightPlayback(bad)])assert.throws(action,{code:'PP_WORK_LIMIT'})
+  assert.equal(sentinel.findIndex(v=>v!==49),-1)
+  const fit=scene.fitPlayback(bad)
+  assert.ok(fit.work.outputBytes<sentinel.length)
+  assert.ok(Buffer.from(r.draw(fit.request)).equals(Buffer.from(ref.draw(fit.request))))
+  const tiny=await openEdition(wire,{indexed,limits:{...limits,maxPixels:99}})
+  const t=await tiny.createRenderer()
+  const tooBig={...q,outputWidth:10,outputHeight:10,viewport:{width:1,height:1}}
+  assert.throws(()=>t.draw(tooBig),/output/)
+  assert.throws(()=>t.nextChange(tooBig),/output/)
+  assert.throws(()=>tiny.preflightPlayback(tooBig),/budget/)
+  for(const handle of [t,tiny,r,ref,scene,normal])handle.close()
+})

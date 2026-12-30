@@ -88,7 +88,7 @@ export async function load(url,{signal,limits,workers=0,onFallback,portable=fals
   // Portable views use the same CPU projection as the offline reader.
   const decode=portable?(await import('./request.mjs')).openEdition:open
   const options={patches,life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
-    indexedScanout:portable?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
+    indexedScanout:portable||limits?.maxGridPixels!==undefined?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
   const scene=await decode(data,options)
   if(patch&&scene.info.profile==='layers'){
     let base=data,busy=false

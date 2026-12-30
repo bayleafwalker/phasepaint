@@ -50,6 +50,11 @@ pp_result pp_create_layer_view(const pp_scene *, uint32_t max_pixels, pp_rendere
    renderer header. Requests exceeding the cap (1..131072) return PP_LIMIT.
    The renderer borrows the scene index. Destroy it before closing the scene. */
 pp_result pp_create_indexed_view(const pp_scene *, uint32_t max_pixels, pp_renderer **);
+/* QFP only. Bound output and compact scratch separately. The sampled grid
+   uses min(world,output) on each axis. Reserve 12 bytes per grid cell,
+   up to 131072 cells. The caller still supplies the complete output. */
+pp_result pp_create_indexed_grid(const pp_scene *, uint32_t max_output_pixels,
+                                 uint32_t max_grid_pixels, pp_renderer **);
 /* Copies opaque source-sized RGBA rows. NULL restores the flat background.
    Invalid input leaves the previous ground intact. */
 pp_result pp_set_ground(pp_renderer *, const pp_target *);

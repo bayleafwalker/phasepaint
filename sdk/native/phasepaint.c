@@ -27,7 +27,7 @@ struct pp_renderer {
     const pp_scene *scene;
     uint64_t index[INDEX];
     uint32_t *ground;
-    uint32_t max_view;
+    uint32_t max_view, max_grid;
     uint64_t *indexed;
     uint64_t hidden;
     bounds edits;
@@ -326,17 +326,24 @@ pp_result pp_create_layer_view(const pp_scene *s, uint32_t max_pixels, pp_render
 }
 
 pp_result pp_create_indexed_view(const pp_scene *s, uint32_t max_pixels, pp_renderer **out) {
+    return pp_create_indexed_grid(s,max_pixels,max_pixels,out);
+}
+
+pp_result pp_create_indexed_grid(const pp_scene *s, uint32_t max_pixels,
+                                 uint32_t grid, pp_renderer **out) {
     if (!out) return PP_INVALID;
     *out=NULL;
-    if (!s || !max_pixels) return PP_INVALID;
+    if (!s || !max_pixels || !grid) return PP_INVALID;
     if (!s->indexed) return PP_UNSUPPORTED;
-    if (max_pixels>131072) return PP_LIMIT;
+    if (grid>131072 || max_pixels>3440*1440) return PP_LIMIT;
+    if (grid>max_pixels) grid=max_pixels;
     // The existing per-renderer layer index supplies 128 u64 scratch words.
     // Zero cache tags mean no source position has been sampled yet.
-    pp_renderer *r=calloc(1,sizeof *r+12*max_pixels);
+    pp_renderer *r=calloc(1,sizeof *r+12*grid);
     if (!r) return PP_NOMEM;
     r->scene=s;
     r->max_view=max_pixels;
+    r->max_grid=grid;
     *out=r;
     return PP_OK;
 }
@@ -459,6 +466,16 @@ pp_result pp_patch_sequence(pp_renderer *r,const pp_request *q,uint32_t *prior,s
     return result;
 }
 
+static int over_capacity(const pp_renderer *r,const pp_request *q) {
+    if (!r->max_view) return 0;
+    uint64_t w=q->output_width,h=q->output_height;
+    if (w*h>r->max_view) return 1;
+    if (!r->scene->indexed) return 0;
+    if (w>q->world.width) w=q->world.width;
+    if (h>q->world.height) h=q->world.height;
+    return w*h>r->max_grid;
+}
+
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
     if(r && r->scene->indexed){
         if(!q||!target||!target->rgba||!pp_view_fits(q,PITCH,720))return PP_INVALID;
@@ -470,11 +487,11 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
         uint32_t cols=v.width<q->output_width?v.width:q->output_width;
         uint32_t rows=v.height<q->output_height?v.height:q->output_height;
         size_t pitch=PITCH;
-        if(r->max_view && q->output_width*q->output_height>r->max_view)return PP_LIMIT;
+        if(over_capacity(r,q))return PP_LIMIT;
         if(cols*rows<=131072){
             if(r->max_view){
                 if(!q_compact(s->data,s->words,s->indexed,q_layout(),r->index,INDEX,
-                              r->frame+r->max_view,2*r->max_view,r->frame,r->max_view,
+                              r->frame+r->max_grid,2*r->max_grid,r->frame,r->max_grid,
                               q->sample,v.x,v.y,v.width,v.height,cols,rows))return PP_INTERNAL;
             }else if(!q_view(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
                        r->frame,MAX_PIXELS,q->sample,v.x,v.y,v.width,v.height,cols,rows))
@@ -667,7 +684,7 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
 pp_result pp_next_filtered(const pp_renderer *r,const pp_request *q,uint64_t *delta,
                            uint64_t hidden,int include_events) {
     if (!r || !valid_mask(r,hidden) || (include_events!=0 && include_events!=1)) return PP_INVALID;
-    if(r->max_view && q && (uint64_t)q->output_width*q->output_height>r->max_view)return PP_LIMIT;
+    if(q && over_capacity(r,q))return PP_LIMIT;
     return next_change(r->scene,q,delta,include_events,hidden);
 }
 

@@ -638,6 +638,24 @@ offscreen sources cannot reuse unrelated ink. The third word holds the
 composite pixel. Sprite compositing and sampling use the same code as
 the general projected path. A moving camera can incur more lookup work.
 
+### Magnified indexed playback
+
+`pp_create_indexed_grid(scene, 3440*1440, 137*55, &view)` sets separate
+output and sampled grid limits. The CLI selects this mode automatically
+when the grid fits. The older `pp_create_indexed_view` sets both limits
+to the same value. In either case `pp_render` and `pp_next_filtered`
+return `PP_LIMIT` before changing the destination or deadline if either
+bound fails. Scene-wide queries remain independent of renderer capacity.
+
+For a 137 × 55 crop filling 3440 × 1440, the private grid takes 90,420
+bytes plus a fixed header. The caller still provides 19,814,400 bytes
+for tightly packed output. The shared scene is separate. The Linux
+pressure check reserves the destination before loading, then allows
+one MiB of additional address space after open. Both indexed fixtures
+rendered under that limit while creating a general renderer failed.
+The CLI matched the general Wasm output byte for byte on three packs.
+[Browser usage](../#magnified-indexed-playback) uses the same sampling rule.
+
 ### Panning a compact indexed view
 
 A pan can keep nearly every sampled source address and move it to a

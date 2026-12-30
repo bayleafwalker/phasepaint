@@ -8,12 +8,17 @@ function sample(value=0n){
   if(typeof value!=='bigint'||value<0n||value>MAX)throw RangeError('Expected u64 sample')
   return value
 }
+export function checkGrid(info,width,height,w,h){
+  if(info.maxGridPixels!==undefined&&Math.min(width,w)*Math.min(height,h)>info.maxGridPixels)
+    throw Object.assign(RangeError('View exceeds the indexed grid budget'),{code:'PP_WORK_LIMIT'})
+}
 function checkedView(info,r,canvas,limit){
   const {x=0,y=0,width=info.width,height=info.height}=r.viewport??{}
   const w=r.outputWidth??canvas?.width??width,h=r.outputHeight??canvas?.height??height
   if(![x,y,width,height,w,h].every(Number.isSafeInteger)||x<0||y<0||width<1||height<1||
       x+width>info.width||y+height>info.height||w<1||h<1||w>3440||h>1440||w*h>limit||
       (canvas&&(canvas.width!==w||canvas.height!==h)))throw RangeError('Invalid viewport or output')
+  checkGrid(info,width,height,w,h)
   return {x,y,width,height,w,h}
 }
 function visibility(clocks,r){
@@ -172,9 +177,12 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   }
   const maxPixels=limits.maxPixels??3440*1440
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
-  const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxSpanCacheBytes,maxWakeEdges,maxWakeSpans,...policy}=limits
+  const {maxPixels:_,maxGridPixels,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxSpanCacheBytes,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
-  const capacity=indexedScanout?1720*720:maxPixels
+  if(maxGridPixels!==undefined&&(!Number.isSafeInteger(maxGridPixels)||maxGridPixels<1||
+      maxGridPixels>131072||indexedScanout||indexed===undefined))
+    throw RangeError('Grid budget requires indexed CPU and 1..131072 cells')
+  const capacity=indexedScanout?1720*720:Math.min(maxPixels,maxGridPixels??maxPixels)
   let indexedModule
   const stream=indexed===undefined?null:async source=>{
     if((policy.maxWidth??1720)<1720||(policy.maxHeight??720)<720)
@@ -185,6 +193,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   }
   let {media,panorama,first,reopen}=await prepareMedia(input,policy,
     {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream)
+  if(maxGridPixels!==undefined&&media.profile!=='indexed')
+    throw RangeError('Grid budget requires indexed CPU')
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
     if(media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))throw RangeError('Wake limits require a layered scene or indexed CPU')
     for(const n of [maxWakeEdges,maxWakeSpans])
@@ -218,7 +228,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   }
   if(first?.another){media=null;bytes=null;create=first.another}
   const index=layers?inspect(first):null
-  const info=Object.freeze({...details,...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
+  const info=Object.freeze({...details,...(maxGridPixels===undefined?{}:{maxGridPixels:capacity}),...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})
   if(!create&&!backend)throw Error('Missing backend for '+info.profile)
   if(info.cost&&(info.cost.maxWakeEdges>maxWakeEdges||info.cost.maxWakeSpans>maxWakeSpans))

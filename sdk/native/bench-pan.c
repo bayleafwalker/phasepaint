@@ -56,6 +56,31 @@ int main(void) {
         printf("%s %.3f\n",names[mode],times[39]);
     }
     pp_destroy_renderer(compact);
+    // Mixed reduction and magnification. The reduced grid is 256 x 7.
+    assert(pp_create_indexed_grid(scene,256*128,0,&compact)==PP_INVALID && !compact);
+    assert(pp_create_indexed_grid(scene,256*128,131073,&compact)==PP_LIMIT && !compact);
+    assert(pp_create_indexed_grid(scene,3440*1440+1,1,&compact)==PP_LIMIT && !compact);
+    assert(!pp_create_indexed_grid(scene,256*128,256*7,&compact));
+    pp_request mixed={617,{120,266,720,7},256,128,NULL,0};
+    uint64_t wake=42,reference;
+    assert(!pp_render(regular,&mixed,&x,NULL));
+    assert(!pp_render(compact,&mixed,&y,NULL) && !memcmp(a,b,sizeof a));
+    assert(!pp_next_filtered(regular,&mixed,&reference,0,1));
+    assert(!pp_next_filtered(compact,&mixed,&wake,0,1) && wake==reference);
+    mixed.world.height++;
+    mixed.sample++;
+    assert(pp_render(compact,&mixed,&y,NULL)==PP_LIMIT && !memcmp(a,b,sizeof a));
+    assert(pp_next_filtered(compact,&mixed,&wake,0,1)==PP_LIMIT && wake==reference);
+    mixed.world.height--;
+    mixed.output_height++;
+    uint8_t extra[256*129*4]={0};
+    pp_target larger={extra,sizeof extra,256*4};
+    assert(pp_render(compact,&mixed,&larger,NULL)==PP_LIMIT && extra[3]==0);
+    assert(pp_next_filtered(compact,&mixed,&wake,0,1)==PP_LIMIT);
+    mixed.output_height--;
+    mixed.sample--;
+    assert(!pp_render(compact,&mixed,&y,NULL) && !memcmp(a,b,sizeof a));
+    pp_destroy_renderer(compact);
     pp_destroy_renderer(regular);
     pp_close(scene);
 }

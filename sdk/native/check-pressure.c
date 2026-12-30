@@ -28,6 +28,9 @@ int main(int argc, char **argv) {
     uint8_t *wire = malloc(n);
     assert(wire && fread(wire, 1, n, f) == n);
     fclose(f);
+    // Reserve the host destination before constraining the renderer.
+    pp_target screen = {malloc(3440*1440*4),3440*1440*4,3440*4};
+    assert(screen.rgba);
     struct rlimit original;
     assert(!getrlimit(RLIMIT_AS, &original));
     pp_scene *scene = NULL;
@@ -38,7 +41,11 @@ int main(int argc, char **argv) {
     headroom(20 * MiB, original);
     assert(!pp_open_media(wire, n, n, NULL, NULL, &info, &scene));
     headroom(MiB, original);
-    pp_renderer *small, *large;
+    pp_renderer *small, *large, *grid;
+    pp_request zoom = {617,{697,303,137,55},3440,1440,NULL,0};
+    assert(!pp_create_indexed_grid(scene,3440*1440,N,&grid));
+    assert(!pp_render(grid,&zoom,&screen,NULL));
+    pp_destroy_renderer(grid);
     assert(!pp_create_indexed_view(scene, N, &small));
     uint8_t pixels[4 * (N + 137)] = {0}, saved[sizeof pixels];
     pp_target dst = {pixels, sizeof pixels, 137 * 4};
@@ -61,6 +68,7 @@ int main(int argc, char **argv) {
     assert(!memcmp(saved, pixels, sizeof pixels));
     assert(!pp_next_filtered(small, &q, &again, 0, 1) && again == wake);
     assert(!setrlimit(RLIMIT_AS, &original));
+    free(screen.rgba);
     assert(!pp_create_renderer(scene, &large));
     memset(pixels, 0, sizeof pixels);
     assert(!pp_render(large, &q, &dst, NULL));
