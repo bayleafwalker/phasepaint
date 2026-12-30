@@ -57,9 +57,11 @@ try{
   })
   await page.goto('https://reader.test/')
   for(const [w,h] of grids){
-    const result=await page.evaluate(async({w,h,frames,bad})=>{
+    const result=await page.evaluate(async({w,h,frames,bad,running})=>{
       const {openPanorama}=await import('./index.mjs')
       const scene=openPanorama(new Uint8Array(await (await fetch('/world')).arrayBuffer()))
+      const phases=running?Object.fromEntries(scene.info.clocks.filter(c=>c!==running).map(c=>[c,[0,1]])):{}
+      const retained=await scene.createRenderer()
       const direct=await scene.createRenderer(),borrow=await scene.createRenderer()
       const canvas=document.querySelector('canvas')
       canvas.width=w;canvas.height=h
@@ -68,7 +70,7 @@ try{
       const now=()=>performance.now()
       const out=[]
       for(const {sample,digest,native} of frames){
-        const q={outputWidth:w,outputHeight:h,sample}
+        const q={outputWidth:w,outputHeight:h,sample,phases}
         const times={native}
         for(const first of sample%2?[true,false]:[false,true]){
           const start=now()
@@ -85,28 +87,32 @@ try{
             times.combined=end-start
           }
         }
-        if(bad&&sample===1)image.data[0]^=1
+        const before=now()
+        const {pixels,rowsDrawn}=retained.updatePanorama(q)
+        times.retained=now()-before
+        times.rows=rowsDrawn
+        if(bad&&sample===1)pixels[0]^=1
         const start=now()
         ctx.putImageData(image,0,0)
         const submitted=now()
         const actual=ctx.getImageData(0,0,w,h)
         times.readback=now()-submitted
         times.submit=submitted-start
-        for(const view of [image,copy,actual]){
+        for(const view of [image,copy,actual,{data:pixels}]){
           const d=await crypto.subtle.digest('SHA-256',view.data)
           const hex=Array.from(new Uint8Array(d),x=>x.toString(16).padStart(2,'0')).join('')
           if(hex!==digest)throw Error('Pixel mismatch '+w+'x'+h+' sample '+sample)
         }
         if(sample>=5)out.push(times)
       }
-      direct.close();borrow.close();scene.close()
+      retained.close();direct.close();borrow.close();scene.close()
       return out
-    },{w,h,frames:requests.filter(q=>q.w===w),bad:!!process.env.PP_BAD_PORTABLE})
+    },{w,h,running:process.env.PP_CLOCK,frames:requests.filter(q=>q.w===w),bad:!!process.env.PP_BAD_PORTABLE})
     const stats={}
     for(const key of Object.keys(result[0])){
       const ms=result.map(row=>row[key]).sort((a,b)=>a-b)
       stats[key]=[(ms[19]+ms[20])/2,ms[37]].map(v=>+v.toFixed(3))
     }
-    console.log(JSON.stringify({version:browser.version(),w,h,medianAndP95Ms:stats}))
+    console.log(JSON.stringify({version:browser.version(),w,h,clock:process.env.PP_CLOCK??"all",rows:stats.rows,medianAndP95Ms:{...stats,rows:undefined}}))
   }
 }finally{await browser.close()}

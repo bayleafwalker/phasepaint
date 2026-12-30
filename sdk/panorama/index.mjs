@@ -141,7 +141,13 @@ function checkPlan(plan,limit){
   if(plan.writes>limit.writes||plan.edges>limit.edges)
     throw Object.assign(RangeError('PN01 draw budget exceeded'),{code:'PP_WORK_LIMIT'})
 }
-function compilePass(world,layers,projection,steps,plan,limit,free){
+function position(path,step,n){
+  const q=(step%n)*path.length/2
+  const a=2*Math.floor(q/n),b=(a+2)%path.length
+  return [path[a]+Math.floor((path[b]-path[a])*(q%n)/n),
+    path[a+1]+Math.floor((path[b+1]-path[a+1])*(q%n)/n)]
+}
+function compilePass(world,layers,projection,steps,plan,limit,free,damage){
   const {rows,reverse}=projection
   const reach=reverse?2*world.mirror[2]:0
   const {x,width,w}=plan.v
@@ -149,14 +155,18 @@ function compilePass(world,layers,projection,steps,plan,limit,free){
   plan.passes.push({commands,projection})
   for(const {items,c,offset,path,minX,maxX,minY,maxY} of layers){
     const n=c<0?1:world.clocks[c][1]
-    const q=c<0?0:((steps[c]+offset)%n)*path.length/2
-    const a=2*Math.floor(q/n),b=(a+2)%path.length
-    const dx=path[a]+Math.floor((path[b]-path[a])*(q%n)/n)
-    const dy=path[a+1]+Math.floor((path[b+1]-path[a+1])*(q%n)/n)
+    const [dx,dy]=position(path,c<0?0:steps[c]+offset,n)
+    const [ox,oy]=damage&&c>=0?position(path,damage.previous.steps[c]+offset,n):[dx,dy]
+    const moved=ox!==dx||oy!==dy
     const sweep=free&&free[c]
     const x0=sweep?minX:dx,x1=sweep?maxX:dx,y0=sweep?minY:dy,y1=sweep?maxY:dy
     for(const shape of items){
       const {top,bottom,left,right,type,points}=shape
+      // A departing shape can disappear entirely from the new command list.
+      if(moved&&right+ox>x-reach&&left+ox<x+width+reach){
+        const lo=lower(rows,top+oy),hi=lower(rows,bottom+oy)
+        damage.rows.fill(1,reverse?plan.v.h-hi:lo,reverse?plan.v.h-lo:hi)
+      }
       if(right+x1<=x-reach||left+x0>=x+width+reach)continue
       const first=lower(rows,top+y0),end=lower(rows,bottom+y1)
       if(first===end)continue
@@ -167,6 +177,18 @@ function compilePass(world,layers,projection,steps,plan,limit,free){
       plan.writes+=lines*Math.min(w,Math.ceil((right-left)*w/width))
       plan.edges+=lines*(type===2?points.length/2:1)
       checkPlan(plan,limit)
+      if(damage){
+        const lo=reverse?plan.v.h-end:first,hi=reverse?plan.v.h-first:end
+        const wide=type===0&&left+dx<=x-reach&&right+dx>=x+width+reach
+        if(moved||damage.colors[shape.paint]!==damage.previous.colors[shape.paint])
+          damage.rows.fill(1,lo,hi)
+        else if(wide&&world.paints[shape.paint][4]===255)
+          damage.rows.fill(0,lo,hi)
+        else if(reverse&&!wide&&damage.origins){
+          for(let j=first;j<end;j++)
+            if(projection.origins[j]!==damage.origins[j])damage.rows[plan.v.h-1-j]=1
+        }
+      }
       if(!free)commands.push({shape,first,end,dx,dy,fixed:c<0&&!reverse})
     }
   }
@@ -214,7 +236,7 @@ function solid(pixels,lo,hi,value){
   if(hi-lo<12)for(let k=lo;k<hi;k++)pixels[k]=value
   else pixels.fill(value,lo,hi)
 }
-function raster(world,plan,pixels,colors,cache){
+function raster(world,plan,pixels,colors,cache,dirty){
   // parse caps polygons at 64 vertices. Keep intersections in a fixed
   // signed buffer, including negative off-camera world coordinates.
   const {w,h}=plan.v,crossings=new Int32Array(64)
@@ -222,7 +244,9 @@ function raster(world,plan,pixels,colors,cache){
   // Within a run, remember one proven uniform interval per screen row.
   const uniform=new Int32Array(3*h)
   let epoch=1
-  pixels.fill(pack(0))
+  if(dirty){
+    for(let i=0;i<h;i++)if(dirty[i])pixels.fill(pack(0),i*w,(i+1)*w)
+  }else pixels.fill(pack(0))
   for(const {commands,projection:p} of plan.passes){
     const {rows,origins,reverse,scale,half,denominator}=p
     for(const {shape,first,end,dx,dy,fixed} of commands){
@@ -230,7 +254,8 @@ function raster(world,plan,pixels,colors,cache){
       if(fixed&&cache&&cache.ranges[slot+1]){
         epoch++
         const {spans,ranges}=cache
-        for(let i=ranges[slot];i<ranges[slot+1];i+=3)solid(pixels,spans[i],spans[i+1],spans[i+2])
+        for(let i=ranges[slot];i<ranges[slot+1];i+=3)
+          if(!dirty||dirty[Math.floor(spans[i]/w)])solid(pixels,spans[i],spans[i+1],spans[i+2])
         continue
       }
       const {type,points,left,right,top,bottom,paint}=shape
@@ -240,6 +265,7 @@ function raster(world,plan,pixels,colors,cache){
       const save=fixed&&cache?.building&&alpha===255&&clock<0&&cache.at<cache.spans.length
       const start=save?cache.at:0
       for(let j=first;j<end;j++){
+        if(dirty&&!dirty[reverse?h-1-j:j])continue
         const y=rows[j]-dy,row=(reverse?h-1-j:j)*w
         const base=origins[j]-dx
         const color=clock<0&&y0!==y1?blend(a,b,clamp(Math.floor(255*(y-y0)/(y1-y0)),255)):constant
@@ -396,7 +422,7 @@ export function openPanorama(bytes,limits={}){
       check(!closed,'Scene closed')
       const ctx=canvas?.getContext('2d',{alpha:false})
       check(!canvas||ctx,'Expected 2D canvas')
-      let image,scratch,dead=false
+      let image,scratch,previous,dead=false
       let cached,dependenciesForView,priorView,cache
       function camera(request){
         check(!dead,'Renderer closed')
@@ -407,7 +433,7 @@ export function openPanorama(bytes,limits={}){
           int(w,1,3440)&&int(h,1,1440)&&w*h<=maxPixels&&(!canvas||resize||w===canvas.width&&h===canvas.height),'Invalid viewport or output')
         return {x,y,width:vw,height:vh,w,h,firstRow:0,fullHeight:h}
       }
-      function prepare(request,band,free){
+      function prepare(request,band,free,retain=false){
         const v=camera(request),steps=phaseValues(clocks,request)
         if(band){
           check(!ctx&&int(band.start,0,v.h-1)&&int(band.count,1,v.h-band.start),'Invalid row range')
@@ -417,29 +443,43 @@ export function openPanorama(bytes,limits={}){
         const {w,h}=v
         const plan={v,passes:[],writes:w*h,edges:0}
         checkPlan(plan,budget)
-        const normal=projection(world,v,steps)
-        compilePass(world,world.layers,normal,steps,plan,budget,free)
-        if(world.mirror)compilePass(world,world.layers,projection(world,v,steps,true),steps,plan,budget,free)
-        compilePass(world,world.overlay,normal,steps,plan,budget,free)
-        return {plan,steps}
-      }
-      function paint(plan,steps,dst){
-        const {w,h}=plan.v
-        const colors=world.paints.map(([a,b,,,alpha,c,offset])=>c<0?a:
+        const colors=free?null:world.paints.map(([a,b,,,alpha,c,offset])=>c<0?a:
           blend(a,b,Math.floor(255*triangle(steps[c]+offset,clocks[c][1])/clocks[c][1])))
-        // A moving camera never populates the cache. Static opaque spans
-        // only, stored in the same compositing order as the live commands.
-        if(!priorView||Object.keys(plan.v).some(k=>priorView[k]!==plan.v[k])){
+        const normal=projection(world,v,steps)
+        const mirror=world.mirror&&projection(world,v,steps,true)
+        const same=retain&&previous&&(!ctx||canvas.width===w&&canvas.height===h)&&
+          Object.keys(v).every(k=>v[k]===previous.v[k])
+        // Dense adjacent playback periodically retries damage tracking.
+        // Changes to the camera, phases or seek direction cancel the hint.
+        const sample=retain&&!Object.keys(request.phases??{}).length?time(request.sample):null
+        const direct=same&&sample!==null&&previous.sample!==null&&sample===previous.sample+1n?
+          previous.direct:0
+        const damage=same&&!direct?
+          {previous,colors,rows:new Uint8Array(h),origins:mirror&&steps[world.mirror[1]]!==previous.steps[world.mirror[1]]?previous.origins:null}:null
+        compilePass(world,world.layers,normal,steps,plan,budget,free,damage)
+        if(mirror)compilePass(world,world.layers,mirror,steps,plan,budget,free,damage)
+        compilePass(world,world.overlay,normal,steps,plan,budget,free,damage)
+        return {plan,colors,dirty:damage?.rows,state:retain?{v,steps,colors,origins:mirror?.origins,sample,direct:Math.max(0,direct-1)}:null}
+      }
+      function paint(plan,colors,dst,dirty,retain=false){
+        const {w,h}=plan.v
+        previous=null
+        // Cache only static opaque spans after admitting a complete frame.
+        // Replay them in the same order as the live commands.
+        const movedView=!priorView||Object.keys(plan.v).some(k=>priorView[k]!==plan.v[k])
+        if(movedView){
           priorView=plan.v
           cache=null
-        }else if(!cache&&capacity>0&&plan.edges>=10000){
+        }
+        // Never populate the span cache from a partially recomposed shape.
+        if(!dirty&&!cache&&capacity>0&&plan.edges>=10000&&(retain||!movedView)){
           cache={building:true,ranges:new Uint32Array(2*cost.shapes),at:0,
             spans:new Uint32Array(3*Math.min(capacity,plan.edges))}
         }
-        raster(world,plan,new Uint32Array(dst.buffer,dst.byteOffset,w*h),colors,cache)
+        raster(world,plan,new Uint32Array(dst.buffer,dst.byteOffset,w*h),colors,cache,dirty)
       }
       return Object.freeze({
-        close(){dead=true;image=scratch=cached=dependenciesForView=priorView=cache=null},
+        close(){dead=true;previous=image=scratch=cached=dependenciesForView=priorView=cache=null},
         events(){check(!dead,'Renderer closed');return []},
         nextChange(r={}){
           check(!dead,'Renderer closed')
@@ -467,35 +507,48 @@ export function openPanorama(bytes,limits={}){
         // A band keeps the pixel centres of the full destination, including
         // reflected rows. The parallel host preflights the aggregate request.
         drawRows(r,start,count,dst){
-          const {plan,steps}=prepare(r,{start,count})
+          const {plan,colors}=prepare(r,{start,count})
           check(dst instanceof Uint8ClampedArray&&dst.byteOffset%4===0&&
             dst.length===plan.v.w*count*4,'Invalid band output')
-          paint(plan,steps,dst)
+          paint(plan,colors,dst)
         },
-        draw(r={},target){
-          const {plan,steps}=prepare(r)
-          const {w,h}=plan.v,n=w*h*4
-          if(target!==undefined)check((target instanceof Uint8Array||target instanceof Uint8ClampedArray)&&target.length>=n,'Invalid output buffer')
-          // Keep the destination local. A later draw may only reuse our own scratch.
-          if(!ctx&&target&&target.byteOffset%4===0){
-            paint(plan,steps,target)
-            return target
-          }
-          if(ctx&&(!image||image.width!==w||image.height!==h))image=ctx.createImageData(w,h)
-          if(!image&&(!scratch||scratch.length!==n))scratch=new Uint8ClampedArray(n)
-          const dst=image?.data??scratch
-          paint(plan,steps,dst)
-          if(ctx){
-            // Shrink before growing so a rotation cannot exceed the pixel budget.
-            if(canvas.height>h)canvas.height=h
-            if(canvas.width!==w)canvas.width=w
-            if(canvas.height!==h)canvas.height=h
-            ctx.putImageData(image,0,0)
-          }
-          if(target)target.set(dst)
-          return target??dst
-        }
+        invalidate(){previous=null},
+        updatePanorama(r={}){return render(r,undefined,true)},
+        draw(r={},target){return render(r,target,false)}
       })
+      function render(r,target,retain){
+        const {plan,colors,state,dirty}=prepare(r,null,null,retain)
+        const {w,h}=plan.v,n=w*h*4
+        if(target!==undefined)check((target instanceof Uint8Array||target instanceof Uint8ClampedArray)&&target.length>=n,'Invalid output buffer')
+        // Keep the destination local. A later draw may only reuse our own scratch.
+        if(!ctx&&target&&target.byteOffset%4===0){
+          paint(plan,colors,target)
+          return target
+        }
+        if(ctx&&(!image||image.width!==w||image.height!==h))image=ctx.createImageData(w,h)
+        if(!image&&(!scratch||scratch.length!==n))scratch=new Uint8ClampedArray(n)
+        const dst=image?.data??scratch
+        const rowsDrawn=dirty?dirty.reduce((a,b)=>a+b,0):h
+        if(dirty&&state.sample!==null&&rowsDrawn*10>=h*9)state.direct=15
+        if(rowsDrawn)paint(plan,colors,dst,rowsDrawn===h?null:dirty,retain)
+        if(ctx){
+          // Shrink before growing so a rotation cannot exceed the pixel budget.
+          if(canvas.height>h)canvas.height=h
+          if(canvas.width!==w)canvas.width=w
+          if(canvas.height!==h)canvas.height=h
+          if(!dirty)ctx.putImageData(image,0,0)
+          else if(rowsDrawn){
+            const first=dirty.indexOf(1)
+            ctx.putImageData(image,0,0,0,first,w,dirty.lastIndexOf(1)-first+1)
+          }
+        }
+        if(target)target.set(dst)
+        if(retain){
+          previous=state
+          return {pixels:dst,rowsDrawn}
+        }
+        return target??dst
+      }
     }
   })
 }

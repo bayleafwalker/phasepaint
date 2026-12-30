@@ -166,7 +166,7 @@ try{
   })
   await embed.goto(origin)
   writeFileSync(join(root,'large.pr'),Buffer.alloc(3633))
-  const mount=(id,file,updates='auto')=>embed.evaluate(async([id,file,updates])=>{
+  const mount=(id,file,updates='auto',serial=false)=>embed.evaluate(async([id,file,updates,serial])=>{
     const el=document.createElement('phase-paint')
     el.style.display='block'
     el.setAttribute('src',id+'.pp')
@@ -176,7 +176,7 @@ try{
     if(file)el.setAttribute('view-src',file)
     else el.setAttribute('portable','')
     if(id==='base')el.setAttribute('detail-src','north-mole.pp')
-    if(id==='fjord'||id==='budget')el.setAttribute('workers','2')
+    if(!serial&&(id==='fjord'||id==='budget'))el.setAttribute('workers','2')
     const result=new Promise(resolve=>{
       el.addEventListener('error',e=>resolve(e.detail.message),{once:true})
       el.addEventListener('viewready',()=>{
@@ -187,7 +187,7 @@ try{
     })
     document.body.replaceChildren(el)
     return result
-  },[id,file,updates])
+  },[id,file,updates,serial])
   for(const {id,file,saved,image,sample} of records){
     assert.deepEqual(await mount(id,file),{saved,image})
     if(sample===18446744073709551613n){
@@ -203,6 +203,32 @@ try{
       await embed.context().setOffline(false)
     }
   }
+  await mount('fjord',records[1].file,'auto',true)
+  await embed.context().setOffline(true)
+  const serial=await embed.evaluate(async()=>{
+    const el=document.querySelector('phase-paint')
+    const ctx=el.querySelector('canvas').getContext('2d')
+    const put=ctx.putImageData.bind(ctx),uploads=[]
+    ctx.putImageData=(...args)=>{uploads.push(args.slice(3));put(...args)}
+    const result=[]
+    for(const sample of [0,1,1,8,2]){
+      uploads.length=0
+      await el.setView({sample:BigInt(sample),viewport:{x:0,y:0,width:68800,height:28800},
+        outputWidth:127,outputHeight:69,phases:{}})
+      const data=ctx.getImageData(0,0,127,69).data
+      result.push({sample,uploads:uploads.slice(),image:btoa(String.fromCharCode(...data))})
+    }
+    return result
+  })
+  assert.equal(serial[2].uploads.length,0)
+  assert.ok(serial.some(row=>row.uploads.some(box=>box.length===4)))
+  for(const {sample,image} of serial){
+    const result=spawnSync('sdk/native/out/mole',[pn,String(sample),'0','0','68800','28800','127','69'])
+    assert.equal(result.status,0)
+    assert.ok(result.stdout.equals(Buffer.from(image,'base64')))
+  }
+  await embed.context().setOffline(false)
+  console.log('Offline PN01 element matched native through repeated and reversed seeks')
   // Exercise the element's adaptive dispatch with the network disconnected.
   await mount('light',records[0].file)
   await embed.context().setOffline(true)

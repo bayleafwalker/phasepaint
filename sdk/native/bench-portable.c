@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "panorama.h"
 #include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <time.h>
 
@@ -21,9 +22,23 @@ int main(void) {
     if (ferror(stdin) || n == cap || pp_panorama_open(input,n,&p) ||
         pp_panorama_describe(p,&info)) return 1;
     free(input);
+    const char *running = getenv("PP_CLOCK");
+    pp_phase holds[32] = {0};
+    if (running) {
+        int found = 0;
+        for (unsigned i=0; i<info.clocks; i++) {
+            char name[49];
+            uint32_t period;
+            if (pp_panorama_clock(p,i,name,&period)) return 1;
+            if (!strcmp(running,name)) found = 1;
+            else holds[i].denominator = 1;
+        }
+        if (!found) return 2;
+    }
     for (int large=0; large<2; ++large) {
         uint32_t w = large ? 3440 : 1280, h = large ? 1440 : 535;
         pp_request q = {0,{0,0,info.width,info.height},w,h,NULL,0};
+        if (running) { q.phases=holds; q.phase_count=info.clocks; }
         pp_target dst = {malloc(4*w*h),4*w*h,4*w};
         if (!dst.rgba) return 1;
         for (int i=0; i<45; ++i) {

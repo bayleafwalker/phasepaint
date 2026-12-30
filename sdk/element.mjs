@@ -97,7 +97,7 @@ export class PhasePaint extends HTMLElement {
       }})
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
-      const retained=patches&&(profile==='layers'||(portable&&profile==='indexed'&&patches==='auto'))
+      let retained=patches&&(profile==='layers'||(portable&&profile==='indexed'&&patches==='auto'))
       let saved=record?scene.restore(record):null
       let origin=saved?.sample??0n
       const position=(elapsed=ms)=>{
@@ -137,6 +137,7 @@ export class PhasePaint extends HTMLElement {
       }
       if(admit&&!grid)admit(saved??{outputWidth:canvas.width,outputHeight:canvas.height})
       renderer=await scene.createRenderer({canvas,resize:portable||!!grid})
+      if(patches&&id==='panorama'&&renderer.updatePanorama)retained=true
       if(signal.aborted){renderer.close();return}
       // Drawing may sleep for the whole edition. Settle the elapsed
       // visible time before any transition that changes its clock.
@@ -167,6 +168,11 @@ export class PhasePaint extends HTMLElement {
         return w>0&&h>0&&w*h*2>=v.width*v.height
       }
       const submit=(view,q)=>{
+        if(retained&&id==='panorama'){
+          const result=view.updatePanorama(q)
+          updateMode=result.rowsDrawn===canvas.height?'draw':'patch'
+          return result
+        }
         if(retained&&profile==='indexed'){
           const result=view.updateIndexed(q)
           updateMode=result.blocks?'patch':'draw'

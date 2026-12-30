@@ -591,3 +591,53 @@ with ultrawide native p95 reaching 73.6 ms. These measurements cover
 serial full draws only. Forced readback can change browser acceleration
 and stalls the pipeline. Physical presentation, retained updates,
 parallel workers and power need separate measurements.
+
+## Retaining panorama rows
+
+For serial PN01 playback use `<phase-paint updates="auto" …>` or call
+`const {pixels, rowsDrawn} = view.updatePanorama(request)`. The renderer
+owns the returned RGBA bytes. Treat them as read-only until the next draw
+and use `pixels.slice()` to keep a frame. Call `view.invalidate()` after
+external writes, canvas clears or context restoration. The element handles
+restoration. Ordinary draws and changes of camera or grid rebuild the
+picture. Parallel workers continue to use full bands.
+
+Each request passes the full draw budget before any output changes.
+The renderer keeps previous clock steps, evaluated colours and reflected
+row origins alongside the existing image. It marks both footprints of
+a moving shape, compares rounded ripple offsets and clears a mark when
+a stable opaque rectangle spans the row including the ripple margin.
+Dirty rows replay the original composition order. The canvas receives a
+single strip between the first and last dirty rows, or no upload when
+everything holds. A strip may contain unchanged rows between moving areas.
+
+With all clocks running the initial browser implementation recomposed a
+median 1,384 of 1,440 rows. Tracking damage cost more than it saved.
+When at least 90% of rows require work, the serial reader now uses full
+draws for up to 15 subsequent consecutive samples before checking again.
+Holds and nonconsecutive requests cancel the shortcut. This is a cost
+heuristic. It can cause extra draws during a newly quiet interval.
+
+Rebuild the harness above, then repeat with `PP_CLOCK=boat` and
+`PP_CLOCK=tide` to hold all other clocks at zero. The retained path
+also checks every frame against the native digest. Local Chromium 159
+median wall milliseconds for 40 updates after five warmups follow.
+The retained column includes detection. Both columns exclude canvas
+submission. Rows count recomposition, including deliberate full draws.
+
+| Running clocks | Grid | Full | Retained | Median rows |
+| --- | --- | ---: | ---: | ---: |
+| Boat | 1280 × 535 | 7.70 | 5.60 | 188 |
+| Boat | 3440 × 1440 | 31.05 | 19.60 | 508 |
+| Tide | 1280 × 535 | 7.50 | 6.20 | 194 |
+| Tide | 3440 × 1440 | 31.90 | 23.15 | 522 |
+| All | 1280 × 535 | 7.85 | 8.00 | 535 |
+| All | 3440 × 1440 | 31.35 | 30.55 | 1440 |
+
+The tide rows show a repeat run. The earlier ultrawide run had medians
+of 71.4 and 24.55 ms with full-draw p95 at 194.5 ms. Even the repeat
+reached 98.6 ms at p95. The retained measurement follows the two full
+draws, so warm caches may help it. Treat small differences as unresolved.
+All three workloads matched the native reader at both grids. The offline
+element check also reads back the retained canvas after repeated and
+reversed seeks and checks that a repeated sample triggers no upload.
