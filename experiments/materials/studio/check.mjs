@@ -223,7 +223,9 @@ try {
   await el('new').click();
   assert.ok(await el('samplebar').isHidden());
   await el('file').setInputFiles(source);
+  await p.waitForFunction(()=>document.getElementById('file').files.length===0);
   await el('file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"format":"unknown"}')});
+  await p.waitForFunction(()=>document.getElementById('file').files.length===0);
   assert.match(await el('notice').textContent(),/Unsupported drawing/);
   const savedAgain=await download(p,'#save');
   assert.equal(await readFile(savedAgain,'utf8'),payload);

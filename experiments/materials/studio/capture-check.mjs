@@ -161,7 +161,7 @@ try {
   assert.equal(await number('waiting'),'0');
   await importFile(retries);await el('capture-panel').waitFor();
   await el('file').setInputFiles(source);
-  assert.ok(await el('capture-panel').isHidden());
+  await el('capture-panel').waitFor({state:'hidden'});
   assert.equal(await el('capture-name').textContent(),'');
   assert.deepEqual(requests,[pathToFileURL(output).href]);
   assert.deepEqual(errors,[]);
