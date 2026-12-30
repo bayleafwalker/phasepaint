@@ -205,3 +205,21 @@ undo, editing the saved source and opening its exported reader on its own.
 For the 20:50 review, include the cold-start desk check alongside the talk
 and preserve the small kit as a separate baseline. A browser file picker
 and manual saves are still required. No shared server state is involved.
+
+### How much time can the editor throw away?
+
+[Recovery sweep](queue/RESOLUTION.md) across three arrival rates.
+Among 514 adjacent pairs chosen at worker completion times, 478 changed
+the event history. Only 38 changed final counts. In 32 of those 38,
+the two times round to the same millisecond. In a separate exhaustive
+round-trip test of 21,600 individual pins, storing the nearest millisecond
+changed 429 histories and 37 final counts. A second FIFO scheduler agreed
+on the letter, attempt, time, result and reason of all 21,233,470
+completions. These are model fixtures.
+
+For the event reader keep #10 and #357. Add #412 as a control if useful.
+Recover at ticks 16,760 and 16,761 in the classified 90/s model. Both
+runs drain at the same instant with identical final counts. One extra
+retry makes 432 of 900 letters finish later. At 60/s, tick 18,780
+exercises multiple completions at the same instant. Test tie ordering
+before exposing a step-by-event control.

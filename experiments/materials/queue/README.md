@@ -149,3 +149,7 @@ per-attempt enqueue, start, completion and re-admission times, service
 distributions, concurrency, error classification, redelivery and dependency
 health. Validate against separate incidents and look for feedback between
 load and recovery. The outage in this study follows a fixed external clock.
+
+[Recovery time precision](RESOLUTION.md) compares adjacent decisions with
+their sampled counts and measures the effect of saving a rounded branch
+time. The exhaustive check is a separate command.
