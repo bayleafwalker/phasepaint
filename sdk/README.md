@@ -179,6 +179,49 @@ The cases include backward seeks from the maximum sample, named holds
 and cropped outputs. A controlled delayed draw checks replacement while
 the renderer is busy.
 
+## Changing the view offline
+
+Once a portable element emits `viewready`, use `setView(request)` to
+replace its sample, camera, output size and clock holds together.
+Use `restoreView(bytes)` for a PR01 Uint8Array saved from the same
+edition. Both return a promise for the submitted sample. For example,
+show a detail of The Bells of Hestvik while holding the boat in place.
+
+```js
+painting.pause()
+const previous = painting.saveView()
+await painting.setView({
+  sample: 331n,
+  viewport: {x: 23920, y: 18360, width: 10240, height: 5600},
+  outputWidth: 256, outputHeight: 140,
+  phases: {boat: [2, 7]}
+})
+// Later, return to the original view on the same canvas.
+await painting.restoreView(previous)
+```
+
+The request is complete. Omitted values default to sample zero, the
+whole world, output at viewport size and no holds. Specify the output
+when a viewport exceeds 3,440 × 1,440. Both methods copy their inputs
+through the PR01 codec before queuing work. Wrong editions, malformed
+records and invalid clock names reject without replacing the existing
+view. A subsequent seek uses the newly committed camera and holds.
+The same visibility and cancellation rules apply as for `seek()`.
+
+An explicit view replaces automatic panorama sizing. The player
+checks the panorama's work estimate before accepting a new camera,
+including when workers split the drawing. An element opened with
+`view-src` and `updates="auto"` also keeps its original output area
+as a pixel ceiling. For a larger allocation, open a new element with
+a suitable starting view. Layered elements using source-size patches
+switch to direct drawing for explicit views. Elements opened with a
+saved view and destination patches keep their adaptive updates.
+
+The browser conformance suite changes views on disconnected indexed,
+layered and parallel panorama elements. It compares PR01 bytes and
+pixels with fresh renders, checks rejection of a different painting's
+record, then restores the first view on the same canvas.
+
 ## Offline reader
 
 Use Node 24 from the repository root to create a file you can open directly

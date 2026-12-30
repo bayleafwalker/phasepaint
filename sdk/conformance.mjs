@@ -172,7 +172,7 @@ try{
     if(file)el.setAttribute('view-src',file)
     else el.setAttribute('portable','')
     if(id==='base')el.setAttribute('detail-src','north-mole.pp')
-    if(id==='fjord')el.setAttribute('workers','2')
+    if(id==='fjord'||id==='budget')el.setAttribute('workers','2')
     const result=new Promise(resolve=>{
       el.addEventListener('error',e=>resolve(e.detail.message),{once:true})
       el.addEventListener('viewready',()=>{
@@ -247,6 +247,67 @@ try{
     await embed.context().setOffline(false)
   }
   console.log('20 offline element seeks matched native with retained cameras and clock holds')
+  // Reframe a resident painting. A decoder must not need the URL again.
+  for(const [id,index,phases] of [['light',0,{}],['fjord',1,{boat:[2,7]}],
+      ['north-mole',2,{turn:[2,5]}],['north-mole',null,{swell:[4,6]}]]){
+    const mounted=await mount(id,index===null?null:records[index].file)
+    const other=records[id==='light'?1:0].saved
+    const request={sample:2n**63n+7n,viewport:{x:1,y:2,width:61,height:29},
+      outputWidth:31,outputHeight:19,phases}
+    if(id==='fjord')Object.assign(request.viewport,{x:23920,y:18360,width:10240,height:5600})
+    const encoded=await page.evaluate(([id,q])=>Array.from(editions[id].scene.save(q)),[id,request])
+    await embed.context().setOffline(true)
+    const results=await embed.evaluate(async({mounted,request,other})=>{
+      const el=document.querySelector('phase-paint'),canvas=el.querySelector('canvas')
+      function snapshot(){
+        if(canvas!==el.querySelector('canvas'))throw Error('Replaced canvas')
+        const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
+        return {saved:Array.from(el.saveView()),image:btoa(String.fromCharCode(...image.data))}
+      }
+      const first=el.setView(request)
+      request.viewport.x=0
+      if(await first!==request.sample)throw Error('View sample changed')
+      const a=snapshot()
+      const broken=el.saveView()
+      broken[4]^=1
+      for(const invalid of [broken,Uint8Array.from(other)]){
+        if(await el.restoreView(invalid).catch(e=>e.name)!=='RangeError')throw Error('Accepted invalid view')
+      }
+      const b=snapshot()
+      const old=Uint8Array.from(mounted.saved)
+      const pending=el.restoreView(old)
+      old.fill(0)
+      await pending
+      return [a,b,snapshot()]
+    },{mounted,request,other})
+    assert.deepEqual(results[0].saved,encoded)
+    assert.deepEqual(results[1],results[0])
+    assert.deepEqual(results[2],mounted)
+    const path=join(root,'restore.pr')
+    writeFileSync(path,Buffer.from(encoded))
+    const result=spawnSync('sdk/native/out/mole',[join(root,id+'.pp'),'--request',path])
+    assert.equal(result.status,0,result.stderr.toString())
+    assert.ok(result.stdout.equals(Buffer.from(results[0].image,'base64')),id+' restored pixels')
+    await embed.context().setOffline(false)
+  }
+  console.log('Offline camera, output and phase changes round-tripped on the resident canvas')
+  // This small scene fits at authored size but exceeds the aggregate
+  // write limit when enlarged. Refusal must not cancel a valid queued seek.
+  writeFileSync(join(root,'budget.pp'),'PN01'+JSON.stringify([
+    'Budget',64,64,24,[],[[1,1,0,0,255,-1,0]],
+    [[-1,0,[0,0],Array(65).fill([0,0,0,0,64,64])]],null,[]]))
+  const budget=await mount('budget')
+  assert.ok(budget.saved)
+  assert.deepEqual(await embed.evaluate(async()=>{
+    const el=document.querySelector('phase-paint')
+    const valid=el.seek(513)
+    const error=await el.setView({outputWidth:3440,outputHeight:1440}).catch(e=>e.message)
+    const canvas=el.querySelector('canvas')
+    return [error,await valid,canvas.width,canvas.height]
+  }),['PN01 draw budget exceeded',513n,64,64])
+  await mount('north-mole','view-4.pr')
+  assert.match(await embed.evaluate(async()=>document.querySelector('phase-paint')
+    .setView({outputWidth:17,outputHeight:10}).catch(e=>e.message)),/resident pixel budget/)
   assert.match(await mount('north-mole','view-0.pr'),/incompatible/)
   assert.match(await mount('north-mole','large.pr'),/Oversized/)
   assert.match(await mount('north-mole',null,'invalid'),/updates/)

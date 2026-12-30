@@ -73,6 +73,7 @@ export async function openParallelPanorama(input,{workers=2,canvas,resize=false,
   return Object.freeze({
     info:panorama.info,close,
     nextChange(r={}){return control.nextChange(sized(r))},
+    estimate(r={}){return control.estimate(sized(r))},
     async draw(r={},target){
       if(closed||busy)throw Error(closed?'Renderer closed':'Frame already in flight')
       const request=sized(r),initialWidth=canvas?.width,initialHeight=canvas?.height
@@ -154,6 +155,7 @@ export function adaptiveView(direct,pool,now=()=>performance.now(),wide=false){
     info:pool.info,
     get workers(){return last},
     nextChange:r=>direct.nextChange(r),
+    estimate:r=>direct.estimate(r),
     async draw(request,target){
       if(closed||busy)throw Error(closed?'Renderer closed':'Frame already in flight')
       busy=true

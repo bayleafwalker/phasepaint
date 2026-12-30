@@ -16,6 +16,8 @@ export class PhasePaint extends HTMLElement {
     if(typeof sample!=='bigint'||sample<0n||sample>max)throw RangeError('Expected unsigned 64-bit sample')
     return this.#ready().seek(sample)
   }
+  async restoreView(bytes){return this.#ready().restore(bytes)}
+  async setView(request){return this.#ready().set(request)}
   saveView(){
     return this.#ready().save()
   }
@@ -76,7 +78,7 @@ export class PhasePaint extends HTMLElement {
       }})
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
-      const saved=record?scene.restore(record):null
+      let saved=record?scene.restore(record):null
       let origin=saved?.sample??0n
       const position=(elapsed=ms)=>{
         const t=origin+BigInt(Math.floor(elapsed*hz/1000))
@@ -96,7 +98,7 @@ export class PhasePaint extends HTMLElement {
         grid=outputGrid(canvas.width,canvas.height,hz)
         canvas.style.aspectRatio=canvas.width+'/'+canvas.height
       }
-      renderer=await scene.createRenderer({canvas,resize:!!grid})
+      renderer=await scene.createRenderer({canvas,resize:portable||!!grid})
       if(signal.aborted){renderer.close();return}
       // Drawing may sleep for the whole edition. Settle the elapsed
       // visible time before any transition that changes its clock.
@@ -115,7 +117,7 @@ export class PhasePaint extends HTMLElement {
       // Pose boxes are a cost hint only. They never suppress a draw.
       // damage() describes default clocks, so retain the short retry
       // interval for saved holds and for fragmented local changes.
-      const defaultClocks=saved&&!Object.keys(saved.phases??{}).length
+      let defaultClocks=saved&&!Object.keys(saved.phases??{}).length
       let fullUploads=0,direct=0,wide=false,updateMode
       function widespread(view,q){
         if(!defaultClocks||!presented)return false
@@ -129,7 +131,7 @@ export class PhasePaint extends HTMLElement {
       const submit=(view,q)=>{
         if(view!==renderer){direct=0;fullUploads=0}
         if(direct&&wide&&!widespread(view,q))direct=0
-        if(!patches||profile!=='layers'||direct){
+        if(!patches||profile!=='layers'||direct||patches===true&&q.viewport){
           if(direct)direct--
           updateMode='draw'
           return view.draw(q)
@@ -181,7 +183,20 @@ export class PhasePaint extends HTMLElement {
           if(target||sample!==last&&(next===undefined||(next!==null&&sample>=next))){
             const measure=this.hasAttribute('stats')
             const start=measure||grid?performance.now():0
-            const request=requestAt(sample)
+            const request=target?.view??requestAt(sample)
+            if(target?.view){
+              direct=0
+              fullUploads=0
+              // Panoramas resize after validating work and finishing worker
+              // bands. Other profiles need a matching canvas on entry.
+              if(id!=='panorama'){
+                const {outputWidth:w,outputHeight:h}=request
+                if(canvas.height>h)canvas.height=h
+                if(canvas.width!==w)canvas.width=w
+                if(canvas.height!==h)canvas.height=h
+                if(patches&&profile==='layers')renderer.invalidate()
+              }
+            }
             const result=submit(renderer,request)
             if(result?.then){
               pending=true
@@ -192,6 +207,12 @@ export class PhasePaint extends HTMLElement {
             // Commit the new epoch only after successful presentation.
             // A queued replacement may have arrived during a worker draw.
             if(target&&target===jump){
+              if(target.view){
+                saved=request
+                defaultClocks=!Object.keys(saved.phases??{}).length
+                grid=undefined
+                canvas.style.aspectRatio=''
+              }
               origin=sample
               ms=0
               stamp=playing&&!document.hidden&&this.#visible?performance.now():null
@@ -241,7 +262,10 @@ export class PhasePaint extends HTMLElement {
             if(delay<lead)frame=requestAnimationFrame(render)
             else timer=setTimeout(()=>{frame=requestAnimationFrame(render)},delay)
           }
-        }catch(error){jump?.reject(error);fail(error)}
+        }catch(error){
+          jump?.reject(error)
+          fail(error)
+        }
       }
       const sync=session.sync=()=>{
         cancel()
@@ -254,9 +278,18 @@ export class PhasePaint extends HTMLElement {
         playing=value
         sync()
       }
-      session.seek=sample=>new Promise((resolve,reject)=>{
+      session.restore=bytes=>{
+        const view=scene.restore(bytes)
+        if(view.outputWidth*view.outputHeight>(limits?.maxPixels??3440*1440))
+          throw RangeError('View exceeds the resident pixel budget')
+        // Validate the aggregate cost before cancelling an accepted seek.
+        if(id==='panorama')renderer.estimate(view)
+        return session.seek(view.sample,view)
+      }
+      session.set=request=>session.restore(scene.save(request))
+      session.seek=(sample,view)=>new Promise((resolve,reject)=>{
         jump?.reject(new DOMException('Superseded seek','AbortError'))
-        jump={sample,resolve,reject}
+        jump={sample,view,resolve,reject}
         sync()
       })
       button.onclick=()=>session.play(!playing)
@@ -319,6 +352,10 @@ export class PhasePaint extends HTMLElement {
             settle(playing)
             const request=requestAt(position())
             submit(candidate,request)
+            if(jump?.view){
+              jump.reject(new DOMException('Edition replaced','AbortError'))
+              jump=undefined
+            }
             renderer.close();scene.close()
             scene=edition;renderer=candidate
             edition=candidate=null
