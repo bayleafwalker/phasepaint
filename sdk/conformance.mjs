@@ -333,7 +333,7 @@ try{
       export async function load(id){
         return {info:{profile:'layers',width:8,height:8,clocks:[],hz:60},close(){},
           createRenderer(){return {draw({sample}){window.draws.push([id,Number(sample)])},
-            nextChange(){return null},close(){}}}}
+            nextChange({sample}){return id==='base'?null:sample+60n},close(){}}}}
       }`})
     return route.fulfill({contentType:'text/html',body:`
       <script>window.draws=[];window.now=0;performance.now=()=>window.now</script>
@@ -355,10 +355,21 @@ try{
     more.click()
     await frame()
     await frame()
+    // The replacement has a one-second hold. Pausing halfway should
+    // preserve it. Resume and pause on the exact next edge.
+    window.now=14500
+    toggle.click()
+    await frame()
+    window.now=15000
+    toggle.click()
+    await frame()
+    window.now=15500
+    toggle.click()
+    await frame()
     return window.draws
   })
   await sleeper.close()
-  assert.deepEqual(draws,[['base',0],['base',120],['detail',300]])
+  assert.deepEqual(draws,[['base',0],['detail',300],['detail',360]])
   console.log('Sleeping base kept visible time through pause and detail replacement')
   assert.deepEqual(errors,[])
 }finally{

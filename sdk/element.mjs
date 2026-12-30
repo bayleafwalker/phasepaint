@@ -74,13 +74,14 @@ export class PhasePaint extends HTMLElement {
         if(stamp!==null)ms+=now-stamp
         stamp=running?now:null
       }
-      let pending=false
+      // Undefined means unqueried. Null holds until the renderer changes.
+      let pending=false,next
       const render=async()=>{
         if(pending||lost||signal.aborted||document.hidden||!this.#visible)return
         try{
           settle(playing)
           const sample=BigInt(Math.floor(ms*hz/1000))
-          if(sample!==last){
+          if(sample!==last&&(next===undefined||(next!==null&&sample>=next))){
             const measure=this.hasAttribute('stats')
             const start=measure||grid?performance.now():0
             const selected=ms
@@ -92,6 +93,7 @@ export class PhasePaint extends HTMLElement {
               cancel()
             }
             last=sample
+            next=undefined
             const submitMs=measure||grid?performance.now()-start:0
             if(grid&&playing)grid.observe(selected-Number(sample)*1000/hz+submitMs,submitMs)
             if(measure){
@@ -103,7 +105,7 @@ export class PhasePaint extends HTMLElement {
             }
           }
           if(!playing)return
-          const next=renderer.nextChange({sample},false)
+          if(next===undefined)next=renderer.nextChange({sample},false)
           if(next!==null){
             // Spend only the time left after drawing and finding the wake.
             // Leave room for the browser to deliver the animation callback.
@@ -140,6 +142,7 @@ export class PhasePaint extends HTMLElement {
           renderer=replacement
           lost=false
           last=null
+          next=undefined
           button.disabled=false
           sync()
         }catch(error){fail(error)}
@@ -169,6 +172,7 @@ export class PhasePaint extends HTMLElement {
             scene=edition;renderer=candidate
             edition=candidate=null
             last=request.sample
+            next=undefined
             more.remove()
             sync()
           }catch(error){
