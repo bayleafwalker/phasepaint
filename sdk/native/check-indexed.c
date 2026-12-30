@@ -30,6 +30,13 @@ int main(int argc, char **argv) {
     cost.max_source_writes--;
     assert(pp_open_bounded(bytes, n, &limits, &cost, &scene) == PP_LIMIT && !scene);
     cost.max_source_writes++;
+    assert(cost.max_wake_edges && cost.max_wake_spans);
+    cost.max_wake_edges--;
+    assert(pp_open_bounded(bytes, n, &limits, &cost, &scene) == PP_LIMIT && !scene);
+    cost.max_wake_edges++;
+    cost.max_wake_spans--;
+    assert(pp_open_bounded(bytes, n, &limits, &cost, &scene) == PP_LIMIT && !scene);
+    cost.max_wake_spans++;
     if (cost.max_spans) {
         cost.max_spans--;
         assert(pp_open_bounded(bytes, n, &limits, &cost, &scene) == PP_LIMIT && !scene);
@@ -48,7 +55,7 @@ int main(int argc, char **argv) {
     assert(!pp_next_change(scene, &q, &delta) && !delta);
     assert(!pp_render(a, &q, &x, &bits) && !bits);
     q.sample = 33;
-    assert(!pp_next_visual_change(scene, &q, &delta) && delta == 1);
+    assert(!pp_next_visual_change(scene, &q, &delta) && delta == (info.hz == 144 ? 3 : 1));
     assert(!pp_render(a, &q, &y, NULL));
     q.sample = UINT64_MAX;
     assert(!pp_render(b, &q, &y, NULL) && !memcmp(first, second, sizeof first));

@@ -26,8 +26,24 @@ export async function openIndexed(wasm,bytes){
   const source=alloc(4*area),frame=alloc(4*area)
   new Uint32Array(e.memory.buffer,source,area).set(new Uint32Array(e.memory.buffer,data+24,area))
   const rgba=new Uint8ClampedArray(e.memory.buffer,frame,4*area)
-  return {width:1720,hz,cost:Object.freeze({maxSpans,maxSourceWrites,maxWakeEdges:0,maxWakeSpans:0}),
-    draw(t){
+  const tracks=new Uint32Array(e.memory.buffer,data,6)[4]
+  return {hz,cost:Object.freeze({maxSpans,maxSourceWrites,
+      maxWakeEdges:(tracks+1)*384,maxWakeSpans:(tracks+384)*30}),
+    next(t,v){
+      const delta=e.q_wake(data,words,table,count,t,v.x,v.y,v.width,v.height)
+      return delta?t+delta:null
+    },
+    draw(t,v){
+      const cols=Math.min(v.width,v.w),rows=Math.min(v.height,v.h)
+      if(cols*rows<=131072){
+        if(!e.q_view(data,words,table,count,source,area,frame,area,t,v.x,v.y,v.width,v.height,cols,rows))
+          throw Error('Indexed view failed')
+        v.x=v.y=0
+        v.pitch=v.width=cols
+        v.height=rows
+        return rgba
+      }
+      v.pitch=1720
       if(!e.q_draw(data,words,table,count,source,area,frame,area,t))throw Error('Indexed draw failed')
       return rgba
     }}

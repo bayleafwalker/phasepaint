@@ -25,11 +25,39 @@ packed.writeUInt32LE(6,4)
 function run(command,args){
   const n=spawnSync(command,args,{maxBuffer:6*1024*1024,env:{...process.env,PP_PACK_DIR:dir}})
   assert.equal(n.status,0,n.stderr?.toString())
+  if(command==='out/check-request'&&args.length===2){
+    assert.equal(n.stderr.toString().trim(),expectedDeadlines)
+  }
   return n.stdout
 }
-let comparisons=0,desktop=0,invalid=0
+// A tinted track supersedes an earlier opaque track. Two translucent
+// sprite commands then cross the left edge of the same sampled row.
+const track=(ink)=>words(2,16,1,0,1,0,1,...Array.from({length:16},(_,i)=>ink+i),
+  ...Array.from({length:384},(_,i)=>i%16))
+const overlap=Buffer.concat([words(0x31504651,1720,720,384,2,1),plate,
+  track(0xff001100),track(0x88123400),words(2,1,0xaaff3344,0x66009922),
+  words(2,0,-1,0,137,0,0,0,199),cmds.subarray(4),words(0x544e4954,0,1)])
+let expectedDeadlines
+let comparisons=0,desktop=0,invalid=0,views=0,checked=0
+function crop(pixels,q){
+  const {viewport:{x,y,width,height},outputWidth:w,outputHeight:h}=q
+  const out=Buffer.alloc(w*h*4)
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+    const col=x+Math.floor((i+.5)*width/w)
+    const row=y+Math.floor((j+.5)*height/h)
+    const at=(row*1720+col)*4
+    out.set(pixels.subarray(at,at+4),(j*w+i)*4)
+  }
+  return out
+}
+function match(renderer,pixels,request){
+  const result=Buffer.from(renderer.draw(request))
+  if(process.env.INJECT_VIEW==='1')result[0]^=1
+  assert.ok(result.equals(crop(pixels,request)),JSON.stringify(request.viewport))
+  views++
+}
 for(const [id,bytes,hz] of [
-  ['sprite',raw,12],['reference',packed,12],
+  ['sprite',raw,12],['reference',packed,12],['overlap',overlap,12],
   ['demo',gunzipSync(readFileSync('../../blood-native/packs/demo.qfp.gz')),12],
   ['light',gunzipSync(readFileSync('../../experiments/longform/demo.qfp.gz')),12],
   ['mole',gunzipSync(readFileSync('../../experiments/living/lifeblood/packs/north-mole.qfp.gz')),144]
@@ -39,6 +67,9 @@ for(const [id,bytes,hz] of [
   const {cost}=scene.info
   assert.equal(scene.info.hz,hz)
   await assert.rejects(openEdition(wire,{indexed,limits:{maxSourceWrites:cost.maxSourceWrites-1}}),/budget/)
+  for(const name of ['maxWakeEdges','maxWakeSpans']){
+    await assert.rejects(openEdition(wire,{indexed,limits:{[name]:cost[name]-1}}),/wake budget/)
+  }
   const a=await scene.createRenderer(),b=await scene.createRenderer()
   for(const sample of [0n,1n,383n,384n,1000000000n,max,0n]){
     const pixels=a.draw({sample})
@@ -56,13 +87,37 @@ for(const [id,bytes,hz] of [
     const record=scene.save(q)
     writeFileSync(pr,record)
     writeFileSync(file,wire)
+    const dt=(b.nextChange(q)??sample)-sample
+    expectedDeadlines=dt+' '+dt
     const result=run('out/check-request',[file,pr])
     assert.deepEqual(result.subarray(0,48),Buffer.from(record))
     const target=new Uint8Array(137*55*4)
     assert.equal(b.draw(scene.restore(record),target),target)
     assert.ok(result.subarray(48).equals(target))
-    assert.equal(a.nextChange({sample}),sample===max?null:sample+1n)
+    assert.ok(crop(pixels,q).equals(target))
+    const wake=a.nextChange({sample})
+    if(sample===max)assert.equal(wake,null)
+    if(id==='sprite'||id==='reference'){
+      const offset=sample%384n
+      const next=sample+(offset===0n?1n:384n-offset)
+      assert.equal(wake,next>max?null:next)
+      assert.equal(b.nextChange({sample,viewport:{x:40,y:20,width:1,height:1}}),null)
+    }
+    for(const [x,y,width,height,outputWidth,outputHeight] of [
+      [0,0,2,1,7,5],[0,0,1720,720,171,87],[22,91,661,174,661,174],
+      [1702,703,18,17,5,50],[1,1,1719,719,71,41],[200,0,512,256,512,256],
+      [0,0,513,256,513,256],[0,0,21,32,1,1]
+    ])match(b,pixels,{sample,viewport:{x,y,width,height},outputWidth,outputHeight})
     comparisons+=2
+  }
+  if(id==='sprite'){
+    const view={viewport:{x:0,y:0,width:1,height:1},outputWidth:1,outputHeight:1}
+    const current=Buffer.from(b.draw({...view,sample:1n}))
+    for(let i=2n;i<=384n;i++){
+      const expected=crop(a.draw({sample:i}),view)
+      assert.equal(expected.equals(current),i<384n)
+      checked++
+    }
   }
   a.close();b.close();scene.close()
 }
@@ -89,4 +144,4 @@ for(const [i,v] of [[6+area,0],[6+area+4,2049],[6+area+5,1],[6+area+8,256]]){
 }
 for(const gap of [0,0xffffffff])
   await reject(Buffer.concat([words(0x32504651,2,0,raw.length/4-2),raw.subarray(0,-8),words(5,2,1,gap)]))
-console.log({comparisons,desktop,invalid})
+console.log({comparisons,desktop,invalid,views,checked})

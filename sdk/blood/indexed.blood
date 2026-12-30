@@ -62,13 +62,14 @@ pub fn q_unpack(b:[u8], mut dst:[u32]) -> u64 {
 }
 
 @export("q_layout")
-pub fn q_layout() -> u64 { Q_TABLE }
+pub fn q_layout() -> u64 { Q_STORAGE }
 
 // After validation, bound writes by whole sprite footprints even for
 // transparent pixels. Use the busiest command list, not the sum of all ticks.
 @export("q_index")
 pub fn q_index(data:[u32], mut table:[u64], mut cost:[u64]) -> u32 {
     if cost.len()!=2 || !index_pack(data,data.len(),mut table) { return 0 }
+    if table.len()==Q_STORAGE { table[Q_MAP]=0 }
     let writes=SIZE
     let at=6+SIZE
     for _ in 0..data[4].to_u64() {
@@ -93,13 +94,208 @@ pub fn q_index(data:[u32], mut table:[u64], mut cost:[u64]) -> u32 {
         }
         if count>peak { peak=count }
     }
+    // Switching the SDK source buffer from keys back to plate costs
+    // another full copy. The legacy device never switches representations.
     cost[1]=writes+peak
+    if table.len()==Q_STORAGE { cost[1]+=SIZE }
     if table[Q_RATE]==0 { 12 } else { table[Q_RATE].to_u32() }
 }
 
 @export("q_draw")
 pub fn q_draw(data:[u32], mut table:[u64], mut source:[u32], mut pixels:[u32], t:u64) -> u32 {
-    if table.len()!=Q_TABLE || source.len()!=SIZE || pixels.len()!=SIZE { return 0 }
+    if table.len()!=Q_STORAGE || source.len()!=SIZE || pixels.len()!=SIZE { return 0 }
+    if table[Q_MAP]!=0 {
+        for i in 0..SIZE { source[i]=data[6+i] }
+        table[Q_MAP]=0
+    }
     indexed_frame(mut source,mut pixels,data,mut table,t,false,0)
     1
+}
+
+// A small view reuses the full compositor's source buffer for a map from
+// plate address to the last track and key painting it. TINT always uses
+// the original plate, so overwritten tracks need no evaluation.
+priv const Q_MAP: u64 = Q_TABLE
+priv const Q_BANK: u64 = Q_MAP+1
+priv const Q_STORAGE: u64 = Q_BANK+64
+
+priv fn q_ink(data:[u32], table:[u64], keys:[u32], pos:u64) -> u32 {
+    let code=keys[pos]
+    if code==0 { return data[6+pos] }
+    let track=(code>>12).to_u64()-1
+    let bank=table[Q_BANK+track]
+    let key=code&4095
+    let slot=(key&4080) | ((key+bank.to_u32())&15)
+    let ink=data[(bank>>4)+slot.to_u64()]
+    if table[TINT+track]==0 { ink } else { tint(ink,data[6+pos],ink>>24) }
+}
+
+// First output centre on or beyond a source edge, clipped to [0,count].
+priv fn q_edge(edge:i64, origin:u64, extent:u64, count:u64) -> u64 {
+    if edge<=origin.to_i64() { return 0 }
+    let d=edge.to_u64()-origin
+    if d>=extent { return count }
+    (2*d*count+extent-1)/(2*extent)
+}
+
+priv fn q_center(i:u64,extent:u64,count:u64) -> u64 {
+    (2*i+1)*extent/(2*count)
+}
+
+@export("q_view")
+pub fn q_view(data:[u32], mut table:[u64], mut keys:[u32], mut pixels:[u32], t:u64,
+              left:u32, top:u32, width:u32, height:u32, cols:u32, rows:u32) -> u32 {
+    let x=left.to_u64()
+    let y=top.to_u64()
+    let w=width.to_u64()
+    let h=height.to_u64()
+    let ow=cols.to_u64()
+    let oh=rows.to_u64()
+    if x+w>WIDTH || y+h>HEIGHT || ow==0 || oh==0 || ow>w || oh>h ||
+       table.len()!=Q_STORAGE || keys.len()!=SIZE || pixels.len()<ow*oh { return 0 }
+    let build=table[Q_MAP]==0
+    if build {
+        for i in 0..SIZE { keys[i]=0 }
+    }
+    let at=6+SIZE
+    for track in 0..data[4].to_u64() {
+        let n=data[at].to_u64()
+        let words=data[at+1].to_u64()
+        let offsets=at+3
+        let ramps=offsets+2*n
+        if build {
+            for j in 0..n {
+                keys[data[offsets+j].to_u64()]=((track.to_u32()+1)<<12) | data[offsets+n+j]
+            }
+        }
+        let steps=ramps+words*data[at+2].to_u64()
+        let pose=track_pose(table,track,t,table[CLOCKS+track])
+        let p=data[steps+pose].to_u64()
+        table[Q_BANK+track]=((ramps+words*(p>>4))<<4) | (p&15)
+        at=steps+PERIOD
+    }
+    table[Q_MAP]=1
+    for j in 0..oh {
+        let start=(y+q_center(j,h,oh))*WIDTH+x
+        for i in 0..ow {
+            pixels[j*ow+i]=q_ink(data,table,keys,start+q_center(i,w,ow))
+        }
+    }
+    let tick=t%PERIOD
+    let lift=table[128+PERIOD]
+    if lift!=0 {
+        let curves=lift+3
+        let runs=curves+PERIOD*data[lift+1].to_u64()
+        for k in 0..data[lift+2].to_u64() {
+            let span=runs+3*k
+            let start=data[span].to_u64()
+            let row=start/WIDTH
+            if row<y || row>=y+h { continue }
+            let j=q_edge(row.to_i64(),y,h,oh)
+            if j>=oh || y+q_center(j,h,oh)!=row { continue }
+            let delta=signed(data[curves+PERIOD*data[span+2].to_u64()+tick])
+            if delta==0 { continue }
+            let a=q_edge((start%WIDTH).to_i64(),x,w,ow)
+            let b=q_edge((start%WIDTH).to_i64()+data[span+1].to_i64(),x,w,ow)
+            for i in a..b {
+                let from=(row*WIDTH+x+q_center(i,w,ow)).to_i64()+delta
+                pixels[j*ow+i]=q_ink(data,table,keys,from.to_u64())
+            }
+        }
+    }
+    let list=table[128+tick]
+    for k in 0..data[list].to_u64() {
+        let command=list+1+4*k
+        let opacity=data[command+3]
+        if opacity==0 { continue }
+        let sprite=table[data[command].to_u64()]
+        let sx=signed(data[command+1])
+        let sy=signed(data[command+2])
+        let sw=data[sprite].to_u64()
+        let a=q_edge(sx,x,w,ow)
+        let b=q_edge(sx+sw.to_i64(),x,w,ow)
+        if a==b { continue }
+        let first=q_edge(sy,y,h,oh)
+        let end=q_edge(sy+data[sprite+1].to_i64(),y,h,oh)
+        for j in first..end {
+            let src=sprite+2+((y+q_center(j,h,oh)).to_i64()-sy).to_u64()*sw
+            for i in a..b {
+                let rgba=data[src+((x+q_center(i,w,ow)).to_i64()-sx).to_u64()]
+                let alpha=((rgba>>24)*opacity+127)/255
+                let pos=j*ow+i
+                if alpha==255 { pixels[pos]=rgba }
+                else if alpha!=0 { pixels[pos]=tint(rgba,pixels[pos],alpha) }
+            }
+        }
+    }
+    1
+}
+
+// Walk authored palette entries, not elapsed samples. Distance to the
+// nearest different entry is a lower bound even if one step skips it.
+priv fn q_track_wake(data:[u32], table:[u64], steps:u64, track:u64, t:u64) -> u64 {
+    let modulus=table[CLOCKS+track]
+    if modulus==1 { return 0 }
+    let i=LIFE+3*track
+    let custom=table[Q_RATE]!=0
+    let step=if custom { table[i] } else { 1u64 }
+    if step==0 { return 0 }
+    let slots=if custom { table[i+2] } else { PERIOD }
+    let now=if custom { life_phase(t,modulus,step,table[i+1]) } else { t%modulus }
+    let current=life_slot(now,modulus,slots)
+    let ink=data[steps+current*PERIOD/slots]
+    let forward=step<=modulus/2
+    let speed=if forward { step } else { modulus-step }
+    for k in 1..slots {
+        let slot=if forward { (current+k)%slots } else { (current+slots-k)%slots }
+        if data[steps+slot*PERIOD/slots]==ink { continue }
+        let edge=if forward { (slot*modulus+slots-1)/slots }
+                 else { ((slot+1)*modulus-1)/slots }
+        let distance=if forward { (modulus+edge-now)%modulus }
+                     else { (modulus+now-edge)%modulus }
+        if distance==0 { return 1 }
+        return (distance+speed-1)/speed
+    }
+    0
+}
+
+priv fn q_hit(table:[u64], at:u64, mask:u64, first:u64, end:u64) -> bool {
+    for row in first..end {
+        if (table[at+row]&mask)!=0 { return true }
+    }
+    false
+}
+
+// DAMAGE includes both departing and arriving sprites. Every LIFT
+// destination stays awake because it can read a moving off-view source.
+@export("q_wake")
+pub fn q_wake(data:[u32], table:[u64], t:u64, left:u32, top:u32, width:u32, height:u32) -> u64 {
+    let remain=18446744073709551615u64-t
+    if remain==0 { return 0 }
+    let first=top.to_u64()/24
+    let end=(top.to_u64()+height.to_u64()+23)/24
+    let mask=columns(left.to_u64(),left.to_u64()+width.to_u64())
+    let best:u64=0
+    if data[5]!=0 || table[128+PERIOD]!=0 {
+        for j in 0..PERIOD {
+            let dt=j+1
+            if dt>remain { break }
+            let at=DAMAGE+((t%PERIOD+dt)%PERIOD)*BANDS
+            if q_hit(table,at,mask,first,end) {
+                best=dt
+                break
+            }
+        }
+    }
+    let at=6+SIZE
+    for track in 0..data[4].to_u64() {
+        if best==1 { break }
+        let steps=at+3+2*data[at].to_u64()+data[at+1].to_u64()*data[at+2].to_u64()
+        if q_hit(table,MASKS+track*BANDS,mask,first,end) {
+            let dt=q_track_wake(data,table,steps,track,t)
+            if dt!=0 && dt<=remain && (best==0 || dt<best) { best=dt }
+        }
+        at=steps+PERIOD
+    }
+    best
 }

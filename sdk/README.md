@@ -178,8 +178,9 @@ scene.close()
 The [native profile limits](native/#indexed-playback) describe the shared
 draw budget. Each Wasm instance has its own program and scratch memory.
 For QFP2 this includes the packed bytes alongside the expanded words.
-Use scene.info.hz after opening with indexed to pick up LF01 rates.
-Header discovery alone reports the legacy 12 Hz default. The separate
+Media discovery reads the LF01 rate for QFP1 and QFP2. Files without
+that extension use 12 Hz. Small CPU views use [direct sampling and
+viewport deadlines](native/#indexed-playback). The separate
 browser WebGL backend retains its existing device and canvas requirements.
 Rebuild pack.wasm from source with `bash web/build.sh`, then run the
 SDK build. The layered life.wasm module remains separate.

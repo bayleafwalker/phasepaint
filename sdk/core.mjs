@@ -171,7 +171,7 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
   const media=await openMedia(input,policy)
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
-    if(media.profile!=='layers')throw RangeError('Wake limits require a layered scene')
+    if(media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))throw RangeError('Wake limits require a layered scene or indexed CPU')
     for(const n of [maxWakeEdges,maxWakeSpans])
       if(n!==undefined&&(!Number.isSafeInteger(n)||n<0))throw RangeError('Invalid wake budget')
   }
@@ -194,7 +194,7 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
   const info=Object.freeze({...details,hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})
   if(!create&&!backend)throw Error('Missing backend for '+info.profile)
-  if(index&&(index.cost.maxWakeEdges>maxWakeEdges||index.cost.maxWakeSpans>maxWakeSpans))
+  if(info.cost&&(info.cost.maxWakeEdges>maxWakeEdges||info.cost.maxWakeSpans>maxWakeSpans))
     throw RangeError('Exceeds wake budget')
   if(info.cost&&(info.cost.maxSpans>maxSpans||info.cost.maxSourceWrites>maxSourceWrites))
     throw RangeError('Exceeds draw budget')
@@ -268,6 +268,7 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
             return deadline(p,edges,clocks,r,includeEvents?index.events:null)
           }
           const t=sample(r.sample)
+          if(cpuIndexed)return p.next(t,v)
           return t===MAX?null:t+1n
         },
         events(r={}){
@@ -292,13 +293,13 @@ export async function open(input,{limits={},life,indexed,backend,ground,patches=
             target.buffer===borrowed||target.byteLength<v.w*v.h*4))throw RangeError('Expected caller-owned RGBA8 output')
           const ratios=layers?turns(p,clocks,r):null
           const hidden=visibility(clocks,r)
-          const src=ratios?p.drawPhases(ratios,r.palette,hidden):p.draw(t)
+          const src=cpuIndexed?p.draw(t,v):ratios?p.drawPhases(ratios,r.palette,hidden):p.draw(t)
           borrowed=src.buffer
           if(!target&&!context&&!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&
             v.width===v.w&&v.height===v.h)return src
           if(context&&(!image||image.width!==v.w||image.height!==v.h))image=context.createImageData(v.w,v.h)
           const dst=target??image?.data??new Uint8ClampedArray(v.w*v.h*4)
-          transfer(src,p.width,v,dst)
+          transfer(src,v.pitch??p.width,v,dst)
           if(context){
             if(image.data!==dst)image.data.set(dst.subarray(0,image.data.length))
             context.putImageData(image,0,0)

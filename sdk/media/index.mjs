@@ -47,13 +47,13 @@ async function inflate(bytes,max){
   return out
 }
 
-// Inspect QFP2 block lengths and the six leading QFP1 words without allocating
-// a full scanout. The decoder still validates all commands before drawing.
-function indexedHeader(bytes,max){
+// Access only structural words. References point strictly backwards, so
+// even chained rotations need no recursion or full 32 MiB expansion.
+function indexedWords(bytes,max){
   const v=view(bytes),count=read(bytes,4)
   check(count>=1&&count<=2048,'Invalid QFP2 block count')
   let pos=8,used=0
-  const header=[]
+  const blocks=[]
   for(let i=0;i<count;i++){
     check(pos+8<=bytes.length,'Missing QFP2 block')
     const kind=v.getUint32(pos,true),n=v.getUint32(pos+4,true)
@@ -63,20 +63,67 @@ function indexedHeader(bytes,max){
     check(end<=bytes.length,'Truncated QFP2 block')
     if(kind===3||kind===4)check(n%kind===0&&n/kind<=2048,'Invalid QFP2 table')
     if(kind===6)check(n>384&&v.getUint32(pos,true)+n<=used&&v.getUint32(pos+4,true)<384,'Invalid QFP2 reference')
-    for(let j=0;j<n&&header.length<6;j++){
-      if(kind===1)header.push(v.getUint32(pos+4*bytes[pos+1024+j],true))
-      else if(kind===2)header.push(v.getUint16(pos+2*j,true))
-      else{
-        const col=kind===3||kind===4?(j%kind)*(n/kind)+Math.floor(j/kind):j
-        const base=kind===5&&j?header[used+j-1]:kind===3&&j===3?header[used]:0
-        header.push((v.getUint32(pos+4*col,true)+base)>>>0)
-      }
-    }
+    blocks.push({kind,n,pos,start:used})
     pos=end
     used+=n
   }
   check(pos===bytes.length&&used>=6+1720*720,'Invalid QFP2 length')
-  return header
+  const get=i=>{
+    check(i>=0&&i<used,'Truncated QFP2 directory')
+    for(;;){
+      let l=0,r=count
+      while(l+1<r){
+        const m=(l+r)>>1
+        if(blocks[m].start<=i)l=m
+        else r=m
+      }
+      const block=blocks[l],{kind,n,pos,start}=block,j=i-start
+      if(kind===6){
+        const first=n-384
+        i=v.getUint32(pos,true)+(j<first?j:first+(j-first+v.getUint32(pos+4,true))%384)
+        continue
+      }
+      if(kind===1)return v.getUint32(pos+4*bytes[pos+1024+j],true)
+      if(kind===2)return v.getUint16(pos+2*j,true)
+      if(kind===5||(kind===3&&j%3===0)){
+        // Cache a prefix every 256 deltas to bound repeated lookups.
+        const k=kind===5?j:j/3
+        const prefix=block.prefix??=[0]
+        while(prefix.length<=k>>8){
+          const from=(prefix.length-1)*256
+          let sum=prefix.at(-1)
+          for(let a=from;a<from+256;a++)sum+=v.getUint32(pos+4*a,true)
+          prefix.push(sum>>>0)
+        }
+        let sum=prefix[k>>8]
+        for(let a=k&~255;a<=k;a++)sum+=v.getUint32(pos+4*a,true)
+        return sum>>>0
+      }
+      const column=kind===3||kind===4?(j%kind)*(n/kind)+Math.floor(j/kind):j
+      return v.getUint32(pos+4*column,true)
+    }
+  }
+  return {get,length:used}
+}
+
+// LF01 is terminal and forbids sprites. Walk the track headers before
+// trusting a candidate marker, which could also occur inside a LIFT curve.
+function indexedRate({get,length},tracks,sprites){
+  if(!tracks||sprites)return 12
+  const marker=length-2-4*tracks
+  if(get(marker)!==0x3130464c)return 12
+  let at=6+1720*720
+  for(let i=0;i<tracks;i++){
+    const n=get(at),words=get(at+1),banks=get(at+2)
+    check(n>0&&n<=1720*720&&words>0&&words<=4096&&banks>0&&banks<=24,'Invalid QFP track')
+    at+=3+2*n+words*banks+384
+  }
+  at+=384
+  for(const tag of [0x534b4c43,0x544e4954])if(at<marker&&get(at)===tag)at+=1+tracks
+  if(at!==marker)return 12
+  const hz=get(at+1)
+  check(hz>0&&hz<=1000,'Invalid LF01 rate')
+  return hz
 }
 
 const spatial=[
@@ -106,10 +153,10 @@ function describe(bytes,max){
   }
   check(format==='QFP1'||format==='QFP2','Unknown media format')
   if(format==='QFP1')check(bytes.length>=4*(6+1720*720)&&bytes.length<=32*MiB&&bytes.length%4===0,'Invalid QFP1 length')
-  const [magic,width,height,period,tracks,sprites]=format==='QFP2'?indexedHeader(bytes,max):
-    Array.from({length:6},(_,i)=>read(bytes,4*i))
+  const words=format==='QFP2'?indexedWords(bytes,max):{get:i=>read(bytes,4*i),length:bytes.length/4}
+  const [magic,width,height,period,tracks,sprites]=Array.from({length:6},(_,i)=>words.get(i))
   check(magic===0x31504651&&width===1720&&height===720&&period===384&&tracks<=64&&sprites<=128,'Invalid indexed header')
-  return {format,profile:'indexed',width,height,hz:12,clockCount:0,tracks,renderer:null}
+  return {format,profile:'indexed',width,height,hz:indexedRate(words,tracks,sprites),clockCount:0,tracks,renderer:null}
 }
 
 function readMetadata(bytes){

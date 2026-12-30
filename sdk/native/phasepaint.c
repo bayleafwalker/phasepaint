@@ -57,9 +57,12 @@ static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *l
     uint64_t cost[2]={0};
     s->indexed_hz=q_index(s->data,words,s->indexed,q_layout(),cost,2);
     if(!s->indexed_hz){pp_close(s);return PP_INVALID;}
-    s->work=(pp_work){cost[0],cost[1],0,0};
+    uint64_t tracks=s->data[4];
+    s->work=(pp_work){cost[0],cost[1],(tracks+1)*384,(tracks+384)*30};
     if(cost[1]>66000000 || (budget &&
-        (cost[0]>budget->max_spans || cost[1]>budget->max_source_writes))){
+        (cost[0]>budget->max_spans || cost[1]>budget->max_source_writes ||
+         s->work.max_wake_edges>budget->max_wake_edges ||
+         s->work.max_wake_spans>budget->max_wake_spans))){
         pp_close(s);
         return PP_LIMIT;
     }
@@ -274,9 +277,20 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
         if(hidden||q->phase_count)return PP_UNSUPPORTED;
         if(!pp_target_fits(target,q->output_width,q->output_height))return PP_LIMIT;
         const pp_scene *s=r->scene;
-        if(!q_draw(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
-                   r->frame,MAX_PIXELS,q->sample))return PP_INTERNAL;
-        pp_transfer(r->frame,PITCH,q,target);
+        pp_request local=*q;
+        pp_rect64 v=q->world;
+        uint32_t cols=v.width<q->output_width?v.width:q->output_width;
+        uint32_t rows=v.height<q->output_height?v.height:q->output_height;
+        size_t pitch=PITCH;
+        if(cols*rows<=131072){
+            if(!q_view(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
+                       r->frame,MAX_PIXELS,q->sample,v.x,v.y,v.width,v.height,cols,rows))
+                return PP_INTERNAL;
+            local.world=(pp_rect64){0,0,cols,rows};
+            pitch=cols;
+        }else if(!q_draw(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
+                        r->frame,MAX_PIXELS,q->sample))return PP_INTERNAL;
+        pp_transfer(r->frame,pitch,&local,target);
         if(bits)*bits=0;
         return PP_OK;
     }
@@ -372,7 +386,8 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
     if(s && s->indexed){
         if(!q||!delta||!pp_view_fits(q,PITCH,720))return PP_INVALID;
         if(hidden||q->phase_count)return PP_UNSUPPORTED;
-        *delta=q->sample==UINT64_MAX?0:1;
+        pp_rect64 v=q->world;
+        *delta=q_wake(s->data,s->words,s->indexed,q_layout(),q->sample,v.x,v.y,v.width,v.height);
         return PP_OK;
     }
     if(s && s->world){

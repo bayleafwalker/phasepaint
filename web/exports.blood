@@ -51,7 +51,7 @@ pub fn inks(data: [u32], table: [u64], mut colors: [u32], tick: u64) {
         let words = data[at+1].to_u64()
         let ramp = at+3+data[at].to_u64()*2
         let steps = ramp+words*data[at+2].to_u64()
-        let phase = data[steps+pose(tick,table[CLOCKS+track])].to_u64()
+        let phase = data[steps+track_pose(table,track,tick,table[CLOCKS+track])].to_u64()
         let bank = ramp+(phase/16)*words
         for i in 0..words {
             colors[track*4096+i] = data[bank+(i/16)*16+(i+phase)%16]

@@ -1,0 +1,77 @@
+import {readFileSync,writeFileSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
+import assert from 'node:assert/strict'
+import {openEdition} from '../request.mjs'
+
+const indexed=readFileSync('../../web/runtime.wasm')
+const file=process.argv[2]+'/time.qfp',pr=process.argv[2]+'/time.pr'
+const area=1720*720,max=2n**64n-1n
+const clocks=[[29,1,7,9],[41,40,0,7],[37,19,6,23],[17,0,5,4],[113,3,111,12],
+  [5,4,0,384],[4294967295,1,17,9],[4294967295,4294967294,1,384],[99,20,0,1]]
+const words=(...values)=>Buffer.from(Uint32Array.from(values).buffer)
+const base=Buffer.alloc(4*area,words(0xff223344))
+const schedule=Array.from({length:384},(_,i)=>Math.floor(i/31)%16)
+const ink=k=>0xff00ff00+k
+const ramp=Array.from({length:16},(_,i)=>ink(i))
+const track=x=>words(1,16,1,x,0,...ramp,...schedule)
+const raw=Buffer.concat([words(0x31504651,1720,720,384,clocks.length,0),base,
+  ...clocks.map((_,i)=>track(i*64)),Buffer.alloc(384*4),words(0x3130464c,144,...clocks.flat())])
+const scene=await openEdition(raw,{indexed}),r=await scene.createRenderer()
+writeFileSync(file,raw)
+function reference(i,t){
+  const [m,s,o,count]=clocks[i].map(BigInt)
+  const slot=((t*s+o)%m)*count/m
+  return ink(schedule[Number(slot*384n/count)])
+}
+// Exercise the palette supplied to WebGL without a graphics context.
+const e=(await WebAssembly.instantiate(indexed)).instance.exports
+e.__wasm_call_ctors()
+const alloc=(count,stride=4)=>[e.blood_alloc(count*stride,16),count]
+const data=alloc(raw.length/4),table=alloc(e.layout(),8),plate=alloc(area),colors=alloc(4096*clocks.length)
+new Uint8Array(e.memory.buffer,data[0],raw.length).set(raw)
+assert.equal(e.prepare(...data,...table,...plate),2)
+const palette=new Uint32Array(e.memory.buffer,colors[0],colors[1])
+let probes=0,transitions=0
+for(const sample of [...Array.from({length:384},(_,j)=>BigInt(j)),2n**53n+9n,max-1000n,max-1n,max]){
+  e.inks(...data,...table,...colors,sample)
+  for(let i=0;i<clocks.length;i++){
+    const request={sample,viewport:{x:i*64,y:0,width:1,height:1}}
+    const expected=reference(i,sample)
+    assert.equal(palette[i*4096],expected)
+    assert.equal(Buffer.from(r.draw(request)).readUInt32LE(),expected)
+    const wake=r.nextChange(request)
+    if(wake!==null)assert.ok(wake>sample&&wake<=max)
+    const bound=wake??max+1n
+    for(let t=sample+1n;t<bound&&t<=sample+113n;t++){
+      assert.equal(reference(i,t),expected)
+      transitions++
+    }
+    if(i===3||i===8)assert.equal(wake,null)
+    if(sample===0n||sample===max-1000n){
+      const saved=scene.save(request)
+      writeFileSync(pr,saved)
+      const n=spawnSync('out/check-request',[file,pr])
+      assert.equal(n.status,0,n.stderr.toString())
+      assert.equal(n.stdout.readUInt32LE(saved.length),expected)
+      const dt=(wake??sample)-sample
+      assert.equal(n.stderr.toString().trim(),dt+' '+dt)
+    }
+    probes++
+  }
+}
+assert.equal(r.nextChange({viewport:{x:1400,y:0,width:12,height:1}}),null)
+r.close();scene.close()
+
+// A moving plate pixel is outside the viewport. A LIFT run reads it,
+// even while a neighbouring overlapping run has zero displacement.
+const shifts=Array.from({length:384},(_,i)=>i%3===0?0:100)
+const lift=Buffer.concat([words(0x31504651,1720,720,384,1,0),base,track(100),Buffer.alloc(384*4),
+  words(0x5446494c,2,2,...shifts,...Array(384).fill(0),0,1,0,0,1,1)])
+const lake=await openEdition(lift,{indexed}),detail=await lake.createRenderer()
+for(let i=0;i<384;i++){
+  const q={sample:i,viewport:{x:0,y:0,width:1,height:1}}
+  assert.equal(Buffer.from(detail.draw(q)).readUInt32LE(),shifts[i]?ink(schedule[i]):0xff223344)
+  assert.equal(detail.nextChange(q),BigInt(i+1))
+}
+detail.close();lake.close()
+console.log({probes,transitions,displacements:384})

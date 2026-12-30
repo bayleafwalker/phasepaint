@@ -41,4 +41,5 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-request.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-request
   node check-request.mjs "$work"
   node check-indexed.mjs "$work"
+  node check-indexed-time.mjs "$work"
 fi

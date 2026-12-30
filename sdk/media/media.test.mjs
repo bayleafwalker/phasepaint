@@ -19,6 +19,7 @@ test('Two files called north-mole.qfp.gz route by content',async()=>{
   assert.deepEqual(layers.bytes,bytes(gunzipSync(mole)))
   assert.deepEqual(layers.clocks,['clock-0','clock-1'])
   const qfp=await openMedia(file(fixture+'packs/north-mole.qfp.gz'))
+  assert.equal(qfp.hz,144)
   assert.deepEqual([qfp.profile,qfp.format,qfp.width,qfp.height,qfp.tracks],['indexed','QFP1',1720,720,9])
 })
 
@@ -107,4 +108,19 @@ test('An isolated directory validates both ranges against the host length',async
   assert.deepEqual(JSON.parse(new TextDecoder().decode(wire.slice(meta.offset,data.offset))),names)
   assert.throws(()=>readDirectory(prefix,wire.length-1),/header/)
   assert.throws(()=>readDirectory(mut(prefix,36),wire.length),/directory/)
+})
+
+test('LF01 rate follows structural offsets through a packed terminal directory',async()=>{
+  const data=gunzipSync(file(fixture+'packs/north-mole.qfp.gz'))
+  const marker=data.lastIndexOf('LF01')
+  const header=Buffer.alloc(16)
+  header.write('QFP2')
+  header.writeUInt32LE(2,4)
+  header.writeUInt32LE(marker/4,12)
+  const tail=Buffer.alloc(8)
+  tail.writeUInt32LE((data.length-marker)/4,4)
+  const wire=Buffer.concat([header,data.subarray(0,marker),tail,data.subarray(marker)])
+  assert.equal((await openMedia(wire)).hz,144)
+  wire.writeUInt32LE(0,marker+28)
+  await assert.rejects(openMedia(wire),/LF01 rate/)
 })

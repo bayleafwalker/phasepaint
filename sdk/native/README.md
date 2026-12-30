@@ -61,29 +61,65 @@ and [PR01](../media/PR01.md) functions work with these files. The source
 is 1720 × 720. A request can crop and resize using the layered pixel-centre
 rule. pp_describe reports track count in layers and the LF01 sample rate
 when present, otherwise 12 Hz. Tracks have no external phase bindings or
-events. The conservative deadline is the following sample until UINT64_MAX.
+events. The native and headless Wasm deadline queries intersect the
+viewport with 32 × 24 tile masks. They include old and new sprite bounds
+over a 384-sample turn. A displaced destination tile stays awake every
+sample because it can read a changing source anywhere on the plate.
+For overlapping palette tracks, each clock contributes its own earliest
+possible change. The query walks at most one turn of palette entries,
+using integer distances in the clock's direction. A skipped pose,
+occlusion or a tile extending past the view can cause an early wake.
 Partial phase holds, filtered draws, editable ground and patches require
 other profiles.
 
 The [Blood transport reader](../blood/indexed.blood) sizes a QFP2 payload
 before allocating its expanded words. Limits apply to both stored and
 expanded sizes. QFP2 input is capped at 35 MiB, expanded QFP1 at 32 MiB.
-The native scene retains the expanded program and an index of 106,465 u64
+The native scene retains the expanded program and an index of 106,530 u64
 entries. Each renderer owns an index copy and two 1,238,400-pixel surfaces.
-One holds the undisplaced plate with its palette writes and the other holds
-the composite. Every draw evaluates the whole source before cropping.
+One holds the composite. The other alternates between the undisplaced
+plate and a map of the final track and palette key at each source pixel.
+For each axis take the smaller of source extent and output dimension.
+If their product is at most 131,072, Blood projects those samples directly.
+It reads displaced ink from the same immutable plate and key map, then
+blends clipped sprites in original command order. Upscaling repeats the
+selected pixels. Larger views use the original full compositor. Switching
+paths rebuilds the source buffer, so reuse one renderer per recurring view.
 
 pp_describe_work reports LIFT runs as max_spans. max_source_writes sums
-a full frame, track lengths, displacement run lengths and the largest
+two full frames (including a mode switch), track lengths, displacement run lengths and the largest
 per-tick sum of sprite areas. It counts even transparent and clipped
 sprites. The SDK rejects more than 66 million potential writes per draw.
 This bounds source writes. It excludes destination transfer, validation,
-memory reads and wall time.
+memory reads and wall time. For T tracks, max_wake_edges bounds inspected
+clock entries and sprite ticks by (T + 1) × 384. max_wake_spans bounds
+tile mask row reads by (T + 384) × 30.
 
 Run `sdk/native/check.sh` with PLAYER set to the desktop Blood executable
 to also compare its seeks through sample 1,000,000,000. The desktop CLI
 has a smaller sample range. SDK checks cover UINT64_MAX directly.
 `INJECT_INDEXED_PIXEL=1` forces the first pixel comparison to fail.
+`INJECT_VIEW=1` corrupts one sampled pixel to exercise the crop oracle.
+[Indexed time checks](check-indexed-time.mjs) compare reverse, stationary
+and skipping clocks with a BigInt evaluator, including the palette words
+passed to WebGL. This checks palette data before GPU presentation.
+
+Run `node sdk/native/bench-indexed.mjs` to measure the Wasm CPU path
+with caller storage. The table shows median milliseconds across 100
+draws after 20 warmups, Node 24 on the development workstation. The
+baseline ran the same script with the SDK and Wasm from 272fe47.
+These are single local runs. They exclude loading, display and energy.
+
+| Pack | 137 × 55 baseline | 137 × 55 projected | 1720 × 720 baseline | 1720 × 720 current |
+|---|---:|---:|---:|---:|
+| Long-form lighthouse | 10.312 | 0.141 | 10.430 | 10.314 |
+| Displacement demo | 2.579 | 0.261 | 2.622 | 2.594 |
+| North Mole LF01 | 1.158 | 0.087 | 1.188 | 1.167 |
+
+The measurement covers a downsampled overview. Rebuilding the key map
+each time a view switches size reduces the benefit. The alternating
+lighthouse run had a p95 of 11.320 ms against 10.588 ms for steady full
+draws. The SDK still allocates two full surfaces even for a tiny view.
 
 ## Spatial playback
 

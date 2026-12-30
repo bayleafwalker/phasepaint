@@ -9,7 +9,7 @@ Package {
  name: "phasepaint"
  caps: []
  ffi: Ffi {
-   symbols: ["layout","prepare","frame","atlas","inks","q_layout","q_index","q_unpack","q_draw"]
+   symbols: ["layout","prepare","frame","atlas","inks","q_layout","q_index","q_unpack","q_draw","q_view","q_wake"]
    common: Link { ld_flags: ["--export-memory"] }
  }
 }
