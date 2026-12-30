@@ -1,0 +1,90 @@
+{
+  "sha256": {
+    "video": "594f41a652fd41a8873ee21d77d5b293dbc117c92ca4e325e53c3585444b5932",
+    "spec": "b2de0a48d30c9eca990d41759e2fa8a95bb260f0ae7a5cc723b6de36245cec5e",
+    "reader": "47aedb39949ba5749b92dccd0e3380cf06c66d887e2c190c3bff52624e8fd53d",
+    "player": "2927a903d4a064e87b5fc8bc8d64538f6bfb12b0be195f8727216b30a19a3ced",
+    "figure": "20bdcb4c1bbd7c4ba3f59dc0121d5c1d00f7cba6d337aa07ce2663d1e4c0745f",
+    "inspect": "55bbb77a52609c70d10ce4fe47177700c4093db3fa4518657be7266e909bf535"
+  },
+  "device": "NVIDIA GeForce RTX 3090",
+  "decoder": {},
+  "windows": [
+    {
+      "mode": "held",
+      "elapsed": 10000.299999999814,
+      "frames": 0,
+      "slots": 0,
+      "ms": 10113.611278999597,
+      "joules": 1170.554,
+      "watts": 115.74045785510822,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "talk",
+      "elapsed": 33998.700000000186,
+      "frames": 1231,
+      "slots": 664,
+      "ms": 34197.73785899952,
+      "joules": 3996.762,
+      "watts": 116.87211640954219,
+      "presentations": 1233,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 6.974000000394881,
+      "p95Ms": 90.38200000021607,
+      "maxMs": 104.32599999941885
+    },
+    {
+      "mode": "held",
+      "elapsed": 10000.099999999627,
+      "frames": 0,
+      "slots": 0,
+      "ms": 10185.910809000023,
+      "joules": 1176.146,
+      "watts": 115.46792643823133,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "figure",
+      "elapsed": 33998.59999999963,
+      "frames": 1165,
+      "slots": 636,
+      "ms": 34116.87065399997,
+      "joules": 3983.85,
+      "watts": 116.77067455578377,
+      "presentations": 1165,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 6.980999999679625,
+      "p95Ms": 90.41199999954551,
+      "maxMs": 104.32299999985844
+    },
+    {
+      "mode": "held",
+      "elapsed": 10000.200000000186,
+      "frames": 0,
+      "slots": 0,
+      "ms": 10122.615427000448,
+      "joules": 1179.283,
+      "watts": 116.49983233132144,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)"
+}

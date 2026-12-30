@@ -18,7 +18,9 @@ Each PNG screenshot streams to FFmpeg on stdin. The H.264 encode uses
 libx264, medium preset, CRF 18, two encoder threads, 8-bit 4:2:0 and an MP4
 container with no audio. The script checks resolution, frame count, pixel
 format and frame rate with ffprobe. It keeps six reference frames in memory
-and removes the temporary MP4 on exit.
+and removes the temporary MP4 on exit. To keep the verified video for
+a [physical playback comparison](DISPLAY.md), supply a new destination
+path as the first argument. The report includes its SHA-256 digest.
 
 ## Measurements
 
@@ -31,15 +33,15 @@ browser engine and installed video decoder are outside the counts.
 | lock.json | 63,883 | 18,922 |
 | show.mjs | 11,232 | 4,263 |
 | Show and reader | 75,115 | 23,185 |
-| Complete article figure HTML | 82,139 | 26,614 |
-| Complete presentation HTML | 99,574 | 32,315 |
+| Complete article figure HTML | 82,266 | 26,672 |
+| Complete presentation HTML | 99,946 | 32,468 |
 | H.264 MP4 | 2,088,431 | — |
 
 The two HTML rows each include the whole reader, scene, styling and
 interactive controls in a single file with speaker notes removed. Rebuild
 them using `node present/pack.mjs`. For this walkthrough the MP4 was
-64.6 times the size of the gzipped presentation, 78.5 times the gzipped
-article figure or 21.0 times the uncompressed presentation on disk.
+64.3 times the size of the gzipped presentation, 78.3 times the gzipped
+article figure or 20.9 times the uncompressed presentation on disk.
 
 The viewer can still turn off labels, change the speed and drag the water
 level. It draws reusable shapes at playback time. Video fixes the fonts and appearance at capture time and works

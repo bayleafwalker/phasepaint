@@ -1,0 +1,149 @@
+{
+  "sha256": {
+    "video": "594f41a652fd41a8873ee21d77d5b293dbc117c92ca4e325e53c3585444b5932",
+    "spec": "b2de0a48d30c9eca990d41759e2fa8a95bb260f0ae7a5cc723b6de36245cec5e",
+    "reader": "47aedb39949ba5749b92dccd0e3380cf06c66d887e2c190c3bff52624e8fd53d"
+  },
+  "device": "NVIDIA GeForce RTX 3090",
+  "decoder": {
+    "kVideoDecoderName": "FFmpegVideoDecoder",
+    "kIsPlatformVideoDecoder": "false"
+  },
+  "windows": [
+    {
+      "mode": "held",
+      "elapsed": 10000.200000000186,
+      "frames": 0,
+      "slots": 0,
+      "ms": 10046.74439000059,
+      "joules": 1175.826,
+      "watts": 117.03552457951317,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "svg",
+      "elapsed": 34005.299999999814,
+      "frames": 805,
+      "slots": 805,
+      "ms": 34049.60437399987,
+      "joules": 3970.82,
+      "watts": 116.61868244883634,
+      "presentations": 804,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.72800000011921,
+      "p95Ms": 90.41000000014901,
+      "maxMs": 104.32400000002235
+    },
+    {
+      "mode": "video",
+      "elapsed": 34085.200000000186,
+      "frames": 635,
+      "slots": 635,
+      "dropped": 162,
+      "ms": 34291.22268600017,
+      "joules": 3952.689,
+      "watts": 115.26824331095479,
+      "presentations": 655,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.730000000447035,
+      "p95Ms": 104.2960000000894,
+      "maxMs": 111.27400000020862
+    },
+    {
+      "mode": "video",
+      "elapsed": 34105,
+      "frames": 767,
+      "slots": 767,
+      "dropped": 38,
+      "ms": 34329.41000299994,
+      "joules": 3986.832,
+      "watts": 116.13459129217786,
+      "presentations": 778,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.72800000011921,
+      "p95Ms": 76.50300000049174,
+      "maxMs": 292.09999999962747
+    },
+    {
+      "mode": "svg",
+      "elapsed": 34000.39999999944,
+      "frames": 811,
+      "slots": 811,
+      "ms": 34040.15385799948,
+      "joules": 3969.418,
+      "watts": 116.60987246293487,
+      "presentations": 810,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 41.72800000011921,
+      "p95Ms": 41.760999999940395,
+      "maxMs": 187.80200000014156
+    },
+    {
+      "mode": "held",
+      "elapsed": 10000,
+      "frames": 0,
+      "slots": 0,
+      "ms": 10043.856108999811,
+      "joules": 1162.813,
+      "watts": 115.77356220366994,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "talk",
+      "elapsed": 34000.59999999963,
+      "frames": 1562,
+      "slots": 801,
+      "ms": 34049.89459499996,
+      "joules": 4005.78,
+      "watts": 117.64441704287175,
+      "presentations": 1562,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        5
+      ],
+      "medianMs": 20.864000000059605,
+      "p95Ms": 20.89699999988079,
+      "maxMs": 97.37200000043958
+    },
+    {
+      "mode": "held",
+      "elapsed": 10000.200000000186,
+      "frames": 0,
+      "slots": 0,
+      "ms": 10043.043360999785,
+      "joules": 1152.05,
+      "watts": 114.71124425029998,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "renderer": "ANGLE (NVIDIA Corporation, NVIDIA GeForce RTX 3090/PCIe/SSE2, OpenGL ES 3.2)"
+}

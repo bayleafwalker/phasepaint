@@ -13,7 +13,7 @@ export function player(root, data, options={}) {
   let ms=options.at??0, air=options.air??ms, labels=options.labels??true;
   let playing=Boolean(options.play && !motion.matches), breeze=options.breeze??!motion.matches;
   let speed=options.speed??1, stepped=options.stepped??false, active=-1;
-  let handle=0, timer=0, last=0, lastDraw=0, inView=true, disposed=false, held=false;
+  let handle=0, timer=0, last, origin, drawn, inView=true, disposed=false, held=false;
   const paths={
     back:'M5 5v14M19 5L8 12l11 7z', next:'M19 5v14M5 5l11 7L5 19z',
     play:'M6 4l13 8-13 8Z',pause:'M8 5v14M16 5v14',
@@ -143,8 +143,11 @@ export function player(root, data, options={}) {
   const el=sel=>root.querySelector(sel);
   const scene=show.mount(el('.art'));
   const highlight=inspect(scene.svg,data.areas,(t,ambient)=>{
-    if(ambient){air=t;breeze=false;reset()}
-    else seek(t);
+    if(!ambient)return seek(t);
+    air=t;breeze=false;
+    // Keep the main clock's pending frame and time origin during a drag.
+    if(playing){el('.air').setAttribute('aria-pressed',false);paint()}
+    else reset();
   });
   const scrub=el('.scrub input'),rail=el('.rail'),tip=el('.tip'),sheet=el('.sheet'),list=el('ol');
   const media=el('.start'), expanded=()=>root.classList.contains('theatre');
@@ -231,7 +234,7 @@ export function player(root, data, options={}) {
   const state=()=>({ms,air,active,labels,breeze,speed,playing,stepped});
   function stop(){
     cancelAnimationFrame(handle);clearTimeout(timer);
-    handle=timer=last=lastDraw=0;
+    handle=timer=0;last=origin=drawn=undefined;
   }
   function schedule(){
     if(disposed || held || document.hidden || !inView || handle || timer || !(playing || (show.ambient && breeze)))return;
@@ -241,7 +244,7 @@ export function player(root, data, options={}) {
   function tick(now){
     handle=0;
     if(held || document.hidden || !inView || disposed)return;
-    const dt=last?Math.max(0,now-last):0;
+    const dt=Math.max(0,now-(last??now));
     last=now;
     if(playing){
       const end=stepped && active+1<cues.length ? cues[active+1].at-1 : duration;
@@ -249,7 +252,11 @@ export function player(root, data, options={}) {
       if(ms>=end){ms=end;playing=false;status()}
     }
     if(breeze)air+=dt;
-    if(!playing || now-lastDraw>=1000/60-1){paint();lastDraw=now}
+    // Anchor to the first callback. Starting a fresh 16.7 ms wait at each
+    // draw would lock a 144 Hz display to every third refresh (48 Hz).
+    origin??=now;
+    const slot=Math.floor((now-origin+.5)*.06);
+    if(!playing || slot!==drawn){paint();drawn=slot}
     schedule();
   }
   function reset(){

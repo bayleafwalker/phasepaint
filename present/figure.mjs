@@ -22,7 +22,7 @@ export function figure(root,data,{at=0,air=at,labels=true,play=true}={}){
     play=false;schedule();
   });
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
-  let ms=at,last=0,handle=0,visible=false,active=-1;
+  let ms=at,last,origin,drawn,handle=0,visible=false,active=-1;
   input.max=data.duration;
   play=play&&!reduced.matches;
   function paint(){
@@ -41,17 +41,19 @@ export function figure(root,data,{at=0,air=at,labels=true,play=true}={}){
     if(button.textContent!==label)button.textContent=label;
   }
   function frame(t){
-    const dt=last?Math.max(0,t-last):0;
+    const dt=Math.max(0,t-(last??t));
     last=t;
     air+=Math.min(dt,data.duration-ms);
     ms=Math.min(data.duration,ms+dt);
     if(ms===data.duration)play=false;
-    paint();
+    origin??=t;
+    const slot=Math.floor((t-origin+.5)*.06);
+    if(!play||slot!==drawn){paint();drawn=slot}
     if(play)handle=requestAnimationFrame(frame);
   }
   function schedule(){
     cancelAnimationFrame(handle);
-    last=0;
+    last=origin=drawn=undefined;
     paint();
     if(visible && !document.hidden && play)handle=requestAnimationFrame(frame);
   }

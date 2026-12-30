@@ -11,6 +11,8 @@ const demos=['lock','post','mole'];
 const base=import.meta.url;
 
 async function get(url){
+  // Clean-URL hosts redirect index.html to the directory.
+  if(url.pathname.endsWith('/index.html'))url=new URL('./',url);
   const res=await fetch(url,{mode:'same-origin',redirect:'error'});
   if(!res.ok)throw Error('Missing workshop component: '+url.pathname);
   return res.text();
