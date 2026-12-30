@@ -2,8 +2,19 @@ import {load,get} from './host.mjs'
 
 const max=(1n<<64n)-1n
 
+const layerCosts=['maxSpans','maxSourceWrites','maxWakeEdges','maxWakeSpans']
+function readLimits(raw,keys){
+  const values=JSON.parse(raw)
+  if(!values||typeof values!=='object'||Array.isArray(values))throw RangeError('Expected a playback budget object')
+  for(const [key,n] of Object.entries(values)){
+    if(!keys.includes(key)||!Number.isSafeInteger(n)||n<0||
+       (key==='maxPixels'&&(n===0||n>3440*1440)))throw RangeError('Invalid playback budget '+key)
+  }
+  return values
+}
+
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','view-src','portable','bounded-playback','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
+  static observedAttributes=['src','view-src','portable','bounded-playback','playback-limits','detail-work','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
   #ready(){
     if(!this.#session?.save||this.#session.signal.aborted)throw Error('No portable frame available')
@@ -65,13 +76,16 @@ export class PhasePaint extends HTMLElement {
       this.dispatchEvent(new CustomEvent('error',{detail:error}))
     }
     try{
-      const bounded=this.hasAttribute('bounded-playback')
+      const policy=this.getAttribute('playback-limits')
+      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxPixels','maxEdges'])
+      const bounded=policy!==null||this.hasAttribute('bounded-playback')
       const portable=bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
       const updates=this.getAttribute('updates')??'full'
       if(!['auto','full'].includes(updates))throw RangeError('Expected auto or full updates')
-      const patches=updates==='auto'?(record?'auto':true):false
-      const limits=patches&&record?{maxPixels:(await import('./request.mjs')).outputLimit(record)}:undefined
+      const patches=updates==='auto'?(record||limits.maxPixels!==undefined?'auto':true):false
+      if(patches&&record)limits.maxPixels=Math.min(limits.maxPixels??Infinity,
+        (await import('./request.mjs')).outputLimit(record))
       const setting=this.getAttribute('workers')
       const workers=setting==='auto'?setting:Number(setting)
       if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
@@ -92,12 +106,21 @@ export class PhasePaint extends HTMLElement {
       const cap=Number(this.getAttribute('render-width')??(workers?3440:1720))
       if(!Number.isInteger(cap)||cap<1||cap>3440)throw RangeError('Expected render-width from 1 to 3440')
       const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'?cap:3440)/width,1440/height):1
-      canvas.width=saved?.outputWidth??Math.max(1,Math.round(width*scale))
-      canvas.height=saved?.outputHeight??Math.max(1,Math.round(height*scale))
+      let outputWidth=saved?.outputWidth??Math.max(1,Math.round(width*scale))
+      let outputHeight=saved?.outputHeight??Math.max(1,Math.round(height*scale))
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'
       if(id==='field')playing=false
       const admit=bounded?request=>scene.preflightPlayback(request):null
       if(bounded&&!scene.preflightPlayback)throw Error('No portable work bounds for this renderer')
+      if(policy!==null&&!saved){
+        const {request}=scene.fitPlayback({outputWidth,outputHeight})
+        outputWidth=request.outputWidth
+        outputHeight=request.outputHeight
+      }
+      if(outputWidth*outputHeight>limits.maxPixels)
+        throw Object.assign(RangeError('View exceeds the resident pixel budget'),{code:'PP_WORK_LIMIT'})
+      canvas.width=outputWidth
+      canvas.height=outputHeight
       let grid
       if(!saved&&id==='panorama'&&this.getAttribute('quality')==='auto'){
         const {outputGrid}=await import('./panorama/quality.mjs')
@@ -395,10 +418,18 @@ export class PhasePaint extends HTMLElement {
           more.disabled=true
           let edition,candidate
           try{
+            // Hints only decline a download. The decoder enforces the real costs.
+            if(policy!==null&&this.hasAttribute('detail-work')){
+              const hint=readLimits(this.getAttribute('detail-work'),layerCosts)
+              for(const [key,n] of Object.entries(hint)){
+                if(n>limits[key])throw Object.assign(RangeError('Detail exceeds '+key),{code:'PP_WORK_LIMIT'})
+              }
+            }
             if(scene.upgrade){
               try{edition=await scene.upgrade(detail)}
               catch(error){
                 if(signal.aborted)return
+                if(error.code==='PP_WORK_LIMIT')throw error
                 this.dispatchEvent(new CustomEvent('patchfallback',{detail:error}))
                 if(signal.aborted)return
               }
@@ -407,12 +438,13 @@ export class PhasePaint extends HTMLElement {
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')
-            candidate=await edition.createRenderer({canvas})
+            candidate=await edition.createRenderer({canvas,resize:portable})
             if(signal.aborted)return
             // The layer renderer fills a private buffer before presentation. Failure must keep the original usable.
             if(document.hidden||!this.#visible)throw Error('Painting hidden during upgrade')
             settle(playing)
             const request=requestAt(position())
+            if(admit)edition.preflightPlayback({...request,outputWidth:canvas.width,outputHeight:canvas.height})
             submit(candidate,request)
             if(jump?.view){
               jump.reject(new DOMException('Edition replaced','AbortError'))

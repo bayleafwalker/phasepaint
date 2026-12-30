@@ -94,6 +94,34 @@ a truncated patch, unavailable full edition, corrupt patch, renamed base,
 delayed retry across play and pause, and exact native replay. A tiny
 painting exercises direct delivery when the patch would cost too much.
 
+### Device budgets during progressive delivery
+
+A host can set its playback limits in the generated HTML. For example,
+this budget admits the North Mole base and declines its detailed edition.
+
+```html
+<phase-paint src="base.pp" detail-src="detail.pp" autoplay
+  playback-limits='{"maxPixels":1152,"maxSpans":258}'
+  detail-work='{"maxSpans":259,"maxSourceWrites":14615,"maxWakeEdges":130,"maxWakeSpans":704}'>
+</phase-paint>
+```
+
+The compiler supplies `detail-work` and reports both editions' bounds.
+A cost above the host limit skips even the worker and patch download.
+Missing or understated hints still go through the decoder's work checks.
+A rejected upgrade emits `detailerror` with code `PP_WORK_LIMIT` and keeps
+the base playable. Reconstructing an over-budget edition from a valid
+patch never triggers another download of the same edition.
+
+`playback-limits` enables bounded portable playback. Use integer counts
+for `maxPixels` (1 through 4,953,600) and `maxSourceWrites`. Layers and
+indexed CPU playback also accept `maxSpans`, `maxWakeEdges` and
+`maxWakeSpans`. PN01 accepts `maxEdges`. Omit unused limits. Invalid
+keys and incompatible profiles produce an error. For a fresh view the
+element fits the output before sizing the canvas. A saved PR01 view
+must fit exactly. Pixel and operation budgets do not bound total browser
+memory, transfer bytes or elapsed time.
+
 ## Transfer a view between a website and native playback
 
 A static site can open a [PR01 view](media/PR01.md) saved in the

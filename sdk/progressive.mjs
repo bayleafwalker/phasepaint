@@ -17,12 +17,15 @@ async function validated(path){
   if(statSync(path).size>36*1024*1024)throw RangeError('Oversized edition')
   const wire=readFileSync(path)
   const scene=await openEdition(wire,{life})
+  let work
   try{
     if(scene.info.profile!=='layers')throw Error('Expected layered media')
+    const {maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}=scene.info.cost
+    work={maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}
     const view=await scene.createRenderer()
     try{view.draw({sample:0n})}finally{view.close()}
   }finally{scene.close()}
-  return openMedia(wire)
+  return {...await openMedia(wire),work}
 }
 
 export async function publishLayers(base,detail,out,{worker=false}={}){
@@ -71,10 +74,10 @@ def member(name):
 <title>Phasepaint · Progressive playback</title>
 <style>phase-paint,canvas{display:block;max-width:100%}</style>
 <script type="module" src="./element.mjs"></script>
-<phase-paint portable src="./base.pp" detail-src="./detail.pp"${attrs}${usePatch&&worker?' detail-worker':''} autoplay></phase-paint>
+<phase-paint portable src="./base.pp" detail-src="./detail.pp" detail-work='${JSON.stringify(last.work)}'${attrs}${usePatch&&worker?' detail-worker':''} autoplay></phase-paint>
 </html>
 `)
-  return {opening:opening.length,full:full.length,gzipFull:compressed,patch:delta.length,readerGzip,workerGzip,usePatch}
+  return {baseWork:first.work,detailWork:last.work,opening:opening.length,full:full.length,gzipFull:compressed,patch:delta.length,readerGzip,workerGzip,usePatch}
 }
 if(import.meta.main){
   const worker=process.argv[2]==='--worker'

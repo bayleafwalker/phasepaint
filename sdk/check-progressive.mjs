@@ -58,6 +58,9 @@ try{
   // Routing disables Chromium's HTTP cache. Explicitly model a miss
   // here and exercise real hits in bench-progressive.mjs.
   await page.addInitScript(()=>{
+    document.addEventListener('error',e=>{
+      if(e.target.localName==='phase-paint')window.rejected=e.detail.message
+    },true)
     const get=window.fetch
     window.fetch=(url,init)=>init?.cache==='only-if-cached'?
       Promise.resolve(new Response(null,{status:504})):get(url,init)
@@ -65,13 +68,13 @@ try{
   page.setDefaultTimeout(5000)
   const requests=[],errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
-  let mode='blocked',release,worker=false
+  let customize=s=>s,mode='blocked',release,worker=false
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url())
     assert.equal(url.origin+'/',origin)
     const name=url.pathname.slice(1)
     requests.push(name)
-    if(!name)return route.fulfill({contentType:'text/html',body:worker?workerHTML:html})
+    if(!name)return route.fulfill({contentType:'text/html',body:customize(worker?workerHTML:html)})
     if(mode==='stale'&&name==='start.pr')return route.fulfill({body:Buffer.from(staleRecord)})
     if(mode==='stale'&&name==='base.pp')return route.fulfill({body:Buffer.from(stale)})
     if(mode==='missingWorker'&&name==='upgrade-worker.mjs')return route.abort()
@@ -94,6 +97,8 @@ try{
     await page.waitForSelector('phase-paint canvas')
     await page.evaluate(()=>{
       const el=document.querySelector('phase-paint')
+      window.detailErrors=[]
+      el.addEventListener('detailerror',event=>detailErrors.push(event.detail.code))
       window.workerErrors=[]
       el.addEventListener('workerfallback',event=>workerErrors.push(event.detail.message))
       window.fallbacks=[]
@@ -189,6 +194,61 @@ try{
   assert.deepEqual(await page.evaluate(()=>workerErrors),['Worker blocked'])
   assert.equal(await verify(),287n)
   assert.ok(!requests.includes('detail.pp'))
+
+  // The host can decline detail before fetching it. A missing or
+  // understated cost must still hit the decoder's actual ceiling.
+  const budget=n=>s=>s.replace(' portable ',` portable playback-limits='{"maxSpans":${n},"maxPixels":6300}' `)
+  const spans=full.info.cost.maxSpans
+  for(const path of ['advertised','missing','understated','direct']){
+    worker=path!=='missing'
+    customize=s=>{
+      s=budget(spans-1)(s)
+      if(path==='advertised')return s
+      if(path==='direct')s=s.replace(' detail-patch=', ' unused=')
+      return s.replace(/ detail-work='[^']*'/,path==='missing'?'':` detail-work='{"maxSpans":1}'`)
+    }
+    await start()
+    await button('Load detail').click()
+    await page.waitForFunction(()=>detailErrors.length||!document.querySelector('phase-paint').textContent.includes('detail'))
+    assert.deepEqual(await page.evaluate(()=>detailErrors),['PP_WORK_LIMIT'],path)
+    assert.deepEqual(await snapshot(),old)
+    assert.deepEqual(await page.evaluate(()=>fallbacks),[])
+    assert.equal(requests.includes('detail.pp'),path==='direct')
+    assert.equal(requests.includes('detail.lfr'),['missing','understated'].includes(path))
+    assert.equal(requests.includes('upgrade-worker.mjs'),path==='understated')
+    await page.evaluate(()=>document.querySelector('phase-paint').seek(777n))
+    assert.equal(Buffer.from((await snapshot()).pr).readBigUInt64LE(12),777n)
+  }
+  customize=budget(spans)
+  await start()
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.equal(await verify(),287n)
+  await assert.rejects(page.evaluate(()=>document.querySelector('phase-paint').setView({outputWidth:106,outputHeight:60})),/budget|limit/i)
+  assert.equal(await verify(),287n)
+  // Fit an unsaved view once and preserve its output through the swap.
+  customize=s=>s.replace('view-src="./start.pr"',`updates="auto" playback-limits='{"maxPixels":1152}'`)
+  await start()
+  const dimensions=()=>page.evaluate(()=>{
+    const {outputWidth,outputHeight}=document.querySelector('phase-paint').inspectView().request
+    return [outputWidth,outputHeight]
+  })
+  assert.deepEqual(await dimensions(),[48,24])
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.deepEqual(await dimensions(),[48,24])
+  const fitted=await snapshot()
+  const path=join(root,'fitted.pr')
+  writeFileSync(path,Buffer.from(fitted.pr))
+  assert.ok(execFileSync('sdk/native/out/mole',[site('detail.pp'),'--request',path]).equals(Buffer.from(fitted.rgba)))
+  // A saved camera is an exact request. Never silently shrink it.
+  for(const policy of ['{"maxPixels":6299}','{"maxSpans":255}','{"maxSpan":258}','{"maxPixels":-1}']){
+    customize=s=>s.replace(' portable ',` portable playback-limits='${policy}' `)
+    await page.goto(origin)
+    await page.waitForFunction(()=>window.rejected)
+    assert.equal(await page.locator('phase-paint canvas').count(),0)
+  }
+  customize=s=>s
 
   // Removing the element must terminate a live worker, abort the pending
   // patch request and never trigger a fallback download.

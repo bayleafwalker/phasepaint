@@ -194,6 +194,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
   if(patches==='view'&&(media.profile!=='layers'||limits.maxPixels===undefined))
     throw RangeError('Projected patches require layers and an explicit maxPixels')
   if(ground&&media.profile!=='layers')throw Error('Ground requires layers')
+  if(panorama&&limits.maxSpans!==undefined)throw RangeError('Span limit requires layered or indexed media')
   if(panorama)return panorama
   if(maxEdges!==undefined)throw RangeError('Edge limit requires PN01')
   let {bytes,...details}=media
@@ -221,9 +222,9 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
     cost:index?.cost??first?.cost??null})
   if(!create&&!backend)throw Error('Missing backend for '+info.profile)
   if(info.cost&&(info.cost.maxWakeEdges>maxWakeEdges||info.cost.maxWakeSpans>maxWakeSpans))
-    throw RangeError('Exceeds wake budget')
+    throw Object.assign(RangeError('Exceeds wake budget'),{code:'PP_WORK_LIMIT'})
   if(info.cost&&(info.cost.maxSpans>maxSpans||info.cost.maxSourceWrites>maxSourceWrites))
-    throw RangeError('Exceeds draw budget')
+    throw Object.assign(RangeError('Exceeds draw budget'),{code:'PP_WORK_LIMIT'})
   if(cpuIndexed&&indexedScanout){
     create=first.display(await indexedScanout())
     first=null
