@@ -3,7 +3,7 @@ import {load,get} from './host.mjs'
 const max=(1n<<64n)-1n
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','view-src','portable','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','workers','render-width','quality']
+  static observedAttributes=['src','view-src','portable','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality']
   #session
   saveView(){
     const save=this.#session?.save
@@ -56,7 +56,8 @@ export class PhasePaint extends HTMLElement {
       const workers=setting==='auto'?setting:Number(setting)
       if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
       const patchURL=this.getAttribute('detail-patch')
-      const patch=patchURL&&{url:patchURL,pin:this.getAttribute('detail-pin'),basePin:this.getAttribute('detail-base'),fullPin:this.getAttribute('detail-full')}
+      const patch=patchURL&&{url:patchURL,worker:this.hasAttribute('detail-worker'),
+        pin:this.getAttribute('detail-pin'),basePin:this.getAttribute('detail-base'),fullPin:this.getAttribute('detail-full')}
       scene=await load(src,{signal,portable,patch,workers,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})

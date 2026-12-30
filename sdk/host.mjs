@@ -22,6 +22,55 @@ async function digest(bytes){
   const hash=await crypto.subtle.digest('SHA-256',bytes)
   return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
 }
+// Both hosts assemble the same uncompressed PP01. The main thread
+// checks its identity before giving the wire to the Blood decoder.
+export async function reconstruct(applyRevision,{base,delta,pin,max}){
+  const {bytes,clocks,title}=await openMedia(base)
+  const program=await applyRevision(bytes,delta,pin,max)
+  return packMedia(program,{title,clocks})
+}
+
+async function rebuild(base,patch,limits,signal,onFallback){
+  const max=Math.min(limits?.maxDecodedBytes??Infinity,limits?.maxBytes??Infinity,32*1024*1024)
+  const wireLimit=Math.min(limits?.maxBytes??Infinity,32*1024*1024+65536)
+  const {pin}=patch
+  let worker
+  if(patch.worker){
+    try{worker=new Worker(new URL('./upgrade-worker.mjs',import.meta.url),{type:'module'})}
+    catch(error){onFallback?.(error)}
+  }
+  if(!worker){
+    const [{applyRevision},delta]=await Promise.all([
+      import('./revision.mjs'),get(patch.url,signal,wireLimit)])
+    signal.throwIfAborted()
+    return reconstruct(applyRevision,{base,delta,pin,max})
+  }
+  const transfer=new AbortController()
+  const cancel=()=>transfer.abort()
+  signal.addEventListener('abort',cancel,{once:true})
+  try{
+    signal.throwIfAborted()
+    const result=new Promise((resolve,reject)=>{
+      worker.onerror=e=>reject(Error(e.message||'Upgrade worker failed'))
+      worker.onmessageerror=()=>reject(Error('Invalid upgrade message'))
+      worker.onmessage=({data})=>data?.wire instanceof Uint8Array?
+        resolve(data.wire):reject(Error(data?.error||'Invalid upgrade response'))
+      transfer.signal.addEventListener('abort',()=>reject(transfer.signal.reason),{once:true})
+    })
+    // Start the module graph during transfer. A copy of the compressed
+    // opening stays with the player so failed upgrades remain retryable.
+    const send=get(patch.url,transfer.signal,wireLimit).then(delta=>{
+      transfer.signal.throwIfAborted()
+      worker.postMessage({base,delta,pin,max},[delta.buffer])
+    })
+    return (await Promise.all([result,send]))[0]
+  }finally{
+    signal.removeEventListener('abort',cancel)
+    transfer.abort()
+    worker.terminate()
+  }
+}
+
 export async function load(url,{signal,limits,workers=0,onFallback,portable=false,patch,expected}={}){
   const cache=new Map()
   function asset(name){
@@ -42,36 +91,50 @@ export async function load(url,{signal,limits,workers=0,onFallback,portable=fals
     indexedScanout:portable?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
   const scene=await decode(data,options)
   if(patch&&scene.info.profile==='layers'){
-    let base=data
+    let base=data,busy=false
+    const lifetime=new AbortController()
+    const cancel=()=>lifetime.abort()
+    if(signal?.aborted)cancel()
+    else signal?.addEventListener('abort',cancel,{once:true})
+    const active=lifetime.signal
+    async function upgradeBytes(detail){
+      if(!/^[a-f0-9]{64}$/.test(patch.pin))throw Error('Invalid revision pin')
+      // LFR1 binds the program. Pin the enclosing PP01 as well so
+      // stale titles or clock names cannot change the exported PR01.
+      if(await digest(base)!==patch.basePin)throw Error('Unexpected base edition')
+      active.throwIfAborted()
+      // A previous interrupted upgrade may already have cached the full
+      // fallback. Only use the compiler's exact file.
+      if(detail&&patch.fullPin){
+        try{
+          const res=await fetch(detail,{mode:'same-origin',cache:'only-if-cached',signal:active})
+          const full=await readResponse(res,Math.min(limits?.maxBytes??Infinity,36*1024*1024))
+          if(await digest(full)===patch.fullPin)return full
+        }catch{ /* Miss or unsupported cache mode. Try the delta. */ }
+        active.throwIfAborted()
+      }
+      const wire=await rebuild(base,patch,limits,active,onFallback)
+      if(patch.fullPin&&await digest(wire)!==patch.fullPin)throw Error('Unexpected detail edition')
+      return wire
+    }
     return Object.freeze({...scene,
-      close(){base=null;scene.close()},
+      close(){
+        signal?.removeEventListener('abort',cancel)
+        cancel()
+        base=null
+        scene.close()
+      },
       async upgrade(detail){
-        if(!base||signal?.aborted)throw Error('Scene closed')
-        if(!/^[a-f0-9]{64}$/.test(patch.pin))throw Error('Invalid revision pin')
-        // LFR1 binds the program. Pin the enclosing PP01 as well so
-        // stale titles or clock names cannot change the exported PR01.
-        if(await digest(base)!==patch.basePin)throw Error('Unexpected base edition')
-        // A previous interrupted upgrade may already have cached the full
-        // fallback. Accept it only when it matches the compiler's exact file.
-        if(detail&&patch.fullPin){
-          try{
-            const res=await fetch(detail,{mode:'same-origin',cache:'only-if-cached',signal})
-            const full=await readResponse(res,Math.min(limits?.maxBytes??Infinity,36*1024*1024))
-            if(await digest(full)===patch.fullPin)return await decode(full,options)
-          }catch{ /* Miss or unsupported cache mode. Try the delta. */ }
-          if(!base||signal?.aborted)throw Error('Scene closed')
-        }
-        const [{applyRevision},delta]=await Promise.all([
-          import('./revision.mjs'),get(patch.url,signal,Math.min(limits?.maxBytes??Infinity,32*1024*1024+65536))])
-        if(!base||signal?.aborted)throw Error('Scene closed')
-        const {bytes,clocks,title}=await openMedia(base)
-        const program=await applyRevision(bytes,delta,patch.pin,Math.min(limits?.maxDecodedBytes??Infinity,limits?.maxBytes??Infinity,32*1024*1024))
-        if(!base||signal?.aborted)throw Error('Scene closed')
-        // The compiler publishes this exact uncompressed PP01 for native
-        // readers. A different gzip recipe would change the PR01 identity.
-        const wire=await packMedia(program,{title,clocks})
-        if(patch.fullPin&&await digest(wire)!==patch.fullPin)throw Error('Unexpected detail edition')
-        return decode(wire,options)
+        active.throwIfAborted()
+        if(busy)throw Error('Upgrade already in flight')
+        busy=true
+        try{
+          const wire=await upgradeBytes(detail)
+          active.throwIfAborted()
+          const next=await decode(wire,options)
+          if(active.aborted){next.close();active.throwIfAborted()}
+          return next
+        }finally{busy=false}
       }
     })
   }

@@ -73,6 +73,22 @@ The combined opening and upgrade cost more than going straight to full
 detail. The [loopback measurements](PROGRESSIVE.md) include first motion, cold
 and warm body bytes, interrupted downloads and renderer peak memory.
 
+Pass `--worker` before the two input paths to reconstruct detail in
+a temporary module worker. The compiler counts the gzipped worker in
+its transfer comparison and writes `detail-worker` on the element when
+a patch still saves bytes. The browser starts one worker alongside
+the patch transfer. It sends a copy of the compressed opening and
+transfers the patch buffer. The worker returns the full PP01 buffer
+by transfer and terminates. The main thread checks the final digest,
+opens the program with Blood and commits the new frame.
+
+If worker construction throws, the player emits `workerfallback` and
+tries reconstruction on the main thread. Failure after startup takes
+the full-file fallback. Removing the element cancels the transfer and
+terminates the worker. Use `detail-worker` for larger editions where
+[draw gaps during reconstruction](PROGRESSIVE.md#worker-reconstruction)
+matter. Main-thread reconstruction remains the default.
+
 Run `node sdk/check-progressive.mjs` with the native SDK built. It checks
 a truncated patch, unavailable full edition, corrupt patch, renamed base,
 delayed retry across play and pause, and exact native replay. A tiny

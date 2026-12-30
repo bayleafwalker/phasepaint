@@ -16,6 +16,8 @@ import {publishLayers} from './progressive.mjs'
 const root=mkdtempSync(join(tmpdir(),'pp-cache-'))
 const path=name=>join(root,name)
 const repeats=Number(process.env.PP_REPEATS??3)
+const compare=process.env.PP_WORKER==='1'
+const modes=compare?['patch','worker']:['patch','direct','cut']
 const delay=Number(process.env.PP_DELAY??20)
 const rate=Number(process.env.PP_MBPS??10)
 assert.ok(Number.isInteger(repeats)&&repeats>0&&repeats<=21&&repeats%2)
@@ -70,6 +72,7 @@ async function pair(dir,mode){
     let body=readFileSync(join(dir,name))
     if(name==='index.html'){
       let html=body.toString().replace('<phase-paint ','<phase-paint stats ')
+      if(mode==='worker')html=html.replace(' stats ',' stats detail-worker ')
       if(mode==='direct')html=html.replace(/src="\.\/base.pp".* autoplay/,'src="./detail.pp" autoplay')
       body=Buffer.from(html)
     }
@@ -108,11 +111,32 @@ async function pair(dir,mode){
       const page=await ctx.newPage()
       page.setDefaultTimeout(30000)
       await page.addInitScript(()=>{
-        const state=window.stats={ready:[],fallback:0}
-        document.addEventListener('viewready',()=>state.ready.push(performance.now()),true)
+        const state=window.stats={ready:[],fallback:0,workerFallback:0,gap:0}
+        document.addEventListener('workerfallback',()=>state.workerFallback++,true)
+        function watch(){
+          const now=performance.now()
+          if(state.start){
+            state.gap=Math.max(state.gap,now-state.previous)
+            if(state.ready.length===2){state.finished=true;return}
+          }
+          state.previous=now
+          requestAnimationFrame(watch)
+        }
+        requestAnimationFrame(watch)
+        function submitted(){
+          const now=performance.now()
+          if(state.start&&!state.finished)
+            state.submitGap=Math.max(state.submitGap??0,now-state.lastDraw)
+          state.lastDraw=now
+        }
+        document.addEventListener('viewready',()=>{
+          state.ready.push(performance.now())
+          if(state.ready.length===2)submitted()
+        },true)
         document.addEventListener('patchfallback',()=>state.fallback++,true)
         let first
         document.addEventListener('framesubmit',e=>{
+          submitted()
           if(state.motion)return
           const c=e.target.querySelector('canvas')
           const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data
@@ -129,7 +153,7 @@ async function pair(dir,mode){
           window.stats.start=performance.now()
           document.querySelectorAll('phase-paint button')[1].click()
         })
-        await page.waitForFunction(()=>window.stats.ready.length===2)
+        await page.waitForFunction(()=>window.stats.finished)
       }
       const final=peak()
       const result=await page.evaluate(async()=>{
@@ -147,16 +171,18 @@ async function pair(dir,mode){
         {stdio:['ignore','pipe','pipe'],maxBuffer:21*1024*1024})
       assert.deepEqual(result.hash,Array.from(createHash('sha256').update(pixels).digest()))
       assert.equal(result.fallback,!warm&&mode==='cut'?1:0)
+      assert.equal(result.workerFallback,0)
       const names=log.map(e=>e.name)
       if(!warm){
         assert.equal(names.includes('/detail.lfr'),mode!=='direct')
-        assert.equal(names.includes('/detail.pp'),mode!=='patch')
+        assert.equal(names.includes('/detail.pp'),mode==='direct'||mode==='cut')
+        assert.equal(names.includes('/upgrade-worker.mjs'),mode==='worker')
         assert.equal(names.includes('/base.pp'),mode!=='direct')
       }else assert.deepEqual(names,[])
       const total=entries=>entries.reduce((n,r)=>n+r.size,0)
       rows.push({mode,warm,openingBytes:total(log.slice(0,split)),moreBytes:total(log.slice(split)),
         firstMs:result.ready[0],motionMs:result.motion,
-        upgradeMs:result.start?result.ready[1]-result.start:0,openingKiB:opening,peakKiB:final,
+        upgradeMs:result.start?result.ready[1]-result.start:0,maxGapMs:result.gap,maxSubmitGapMs:result.submitGap??0,openingKiB:opening,peakKiB:final,
         growthKiB:final-opening})
       await page.close()
     }
@@ -175,10 +201,9 @@ try{
   console.log({stress,repeats,delay,rate,...sizes})
   const all=[]
   for(let i=0;i<repeats;i++){
-    const modes=['patch','direct','cut']
-    for(let j=0;j<3;j++)all.push(...await pair(path('site'),modes[(i+j)%3]))
+    for(let j=0;j<modes.length;j++)all.push(...await pair(path('site'),modes[(i+j)%modes.length]))
   }
-  for(const mode of ['direct','patch','cut'])for(const warm of [false,true]){
+  for(const mode of modes)for(const warm of [false,true]){
     const rows=all.filter(r=>r.mode===mode&&r.warm===warm)
     const values=Object.fromEntries(Object.keys(rows[0]).slice(2).map(key=>
       [key,+rows.map(row=>row[key]).sort((a,b)=>a-b)[repeats>>1].toFixed(1)]))

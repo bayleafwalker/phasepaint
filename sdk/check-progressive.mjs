@@ -28,6 +28,11 @@ try{
   base.close()
   const full=await openEdition(readFileSync(site('detail.pp')),{life})
   const html=readFileSync(site('index.html'),'utf8').replace(' portable ', ' portable view-src="./start.pr" ')
+  const workerSite=join(root,'worker')
+  const parallel=await publishLayers(src('base.pp'),src('north-mole.pp'),workerSite,{worker:true})
+  assert.ok(parallel.workerGzip>0&&parallel.usePatch)
+  const workerHTML=readFileSync(join(workerSite,'index.html'),'utf8').replace(' portable ', ' portable view-src="./start.pr" ')
+  assert.match(workerHTML,/ detail-worker /)
   const patch=readFileSync(site('detail.lfr'))
   const pin=html.match(/detail-pin="([a-f0-9]+)"/)[1]
   const {bytes,clocks}=await openMedia(readFileSync(site('base.pp')))
@@ -60,15 +65,16 @@ try{
   page.setDefaultTimeout(5000)
   const requests=[],errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
-  let mode='blocked',release
+  let mode='blocked',release,worker=false
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url())
     assert.equal(url.origin+'/',origin)
     const name=url.pathname.slice(1)
     requests.push(name)
-    if(!name)return route.fulfill({contentType:'text/html',body:html})
+    if(!name)return route.fulfill({contentType:'text/html',body:worker?workerHTML:html})
     if(mode==='stale'&&name==='start.pr')return route.fulfill({body:Buffer.from(staleRecord)})
     if(mode==='stale'&&name==='base.pp')return route.fulfill({body:Buffer.from(stale)})
+    if(mode==='missingWorker'&&name==='upgrade-worker.mjs')return route.abort()
     if(name==='detail.lfr'){
       if(mode==='blocked')return route.fulfill({body:patch.subarray(0,patch.length-1)})
       if(mode==='corrupt'||mode==='wrongFull'){
@@ -88,6 +94,8 @@ try{
     await page.waitForSelector('phase-paint canvas')
     await page.evaluate(()=>{
       const el=document.querySelector('phase-paint')
+      window.workerErrors=[]
+      el.addEventListener('workerfallback',event=>workerErrors.push(event.detail.message))
       window.fallbacks=[]
       el.addEventListener('patchfallback',event=>fallbacks.push(event.detail.message))
     })
@@ -157,6 +165,48 @@ try{
   assert.equal(await verify(),287n)
   assert.equal(requests.filter(name=>name==='life.wasm').length,1)
   assert.ok(!requests.includes('detail.pp'))
+  worker=true
+  await start()
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.equal(await verify(),287n)
+  assert.ok(requests.includes('upgrade-worker.mjs')&&!requests.includes('detail.pp'))
+  assert.deepEqual(await page.evaluate(()=>fallbacks),[])
+
+  mode='missingWorker'
+  await start()
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.equal(await verify(),287n)
+  assert.ok(requests.includes('detail.pp'))
+  assert.equal(await page.evaluate(()=>fallbacks.length),1)
+
+  mode='good'
+  await start()
+  await page.evaluate(()=>{window.Worker=class{constructor(){throw Error('Worker blocked')}}})
+  await button('Load detail').click()
+  await button('Load detail').waitFor({state:'detached'})
+  assert.deepEqual(await page.evaluate(()=>workerErrors),['Worker blocked'])
+  assert.equal(await verify(),287n)
+  assert.ok(!requests.includes('detail.pp'))
+
+  // Removing the element must terminate a live worker, abort the pending
+  // patch request and never trigger a fallback download.
+  mode='wait'
+  await start()
+  const started=page.waitForEvent('worker')
+  const download=page.waitForRequest('**/detail.lfr')
+  await button('Load detail').click()
+  const running=await started
+  await download
+  const stopped=running.waitForEvent('close',{timeout:3000})
+  const failed=page.waitForEvent('requestfailed',{predicate:r=>r.url().endsWith('detail.lfr')})
+  await page.evaluate(()=>document.querySelector('phase-paint').remove())
+  await stopped
+  await failed
+  release()
+  assert.ok(!requests.includes('detail.pp'))
+  assert.deepEqual(await page.evaluate(()=>fallbacks),[])
   assert.deepEqual(errors,[])
   full.close()
   console.log(size)

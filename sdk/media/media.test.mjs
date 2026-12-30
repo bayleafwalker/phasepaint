@@ -1,9 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {gzipSync,gunzipSync} from 'node:zlib'
+import {gzipSync,gunzipSync,crc32} from 'node:zlib'
 import {openProgram} from '../program.mjs'
-import {openMedia,packMedia,spatialMedia,readDirectory,directoryBytes} from './index.mjs'
+import {crc,openMedia,packMedia,spatialMedia,readDirectory,directoryBytes} from './index.mjs'
 
 const file=path=>readFileSync(new URL('../../'+path,import.meta.url))
 const fixture='experiments/living/lifeblood/'
@@ -176,4 +176,20 @@ test('raw layered framing snapshots a subarray before the caller reuses its buff
   assert.deepEqual(restored.clocks,names.clocks)
   await assert.rejects(packMedia(raw.subarray(0,31),names),/Truncated/)
   await assert.rejects(packMedia(raw,{...names,clocks:['turn']}),/bindings/)
+})
+
+test('bulk and small CRC paths agree with zlib across offsets and tails',()=>{
+  let seed=519
+  const data=Uint8Array.from({length:1048592},()=>{
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    return seed>>>24
+  })
+  for(let offset=0;offset<8;offset++){
+    for(const size of [0,1,7,8,1023,1024,16384,1048576]){
+      for(let tail=0;tail<8;tail++){
+        const part=data.subarray(offset,offset+size+tail)
+        assert.equal(crc(part),crc32(part))
+      }
+    }
+  }
 })

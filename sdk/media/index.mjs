@@ -11,8 +11,29 @@ const table=Uint32Array.from({length:256},(_,i)=>{
   for(let n=0;n<8;n++)i=(i>>>1)^((i&1)?0xedb88320:0)
   return i
 })
+// Slicing by eight removes the per-byte dependency on the previous CRC.
+// Small requests use only the original table. Larger data can start at any
+// offset, including a PP01 section after variable-length UTF-8 metadata.
+let slices
 function crcStep(bytes,n){
-  for(let i=0;i<bytes.length;i++)n=table[(n^bytes[i])&255]^(n>>>8)
+  let i=0
+  if(bytes.length>=1024){
+    if(!slices){
+      slices=new Uint32Array(8*256)
+      slices.set(table)
+      for(let j=256;j<slices.length;j++){
+        const prior=slices[j-256]
+        slices[j]=(prior>>>8)^table[prior&255]
+      }
+    }
+    const t=slices,v=view(bytes)
+    for(;i+8<=bytes.length;i+=8){
+      const a=v.getUint32(i,true)^n,b=v.getUint32(i+4,true)
+      n=t[1792+(a&255)]^t[1536+((a>>>8)&255)]^t[1280+((a>>>16)&255)]^t[1024+(a>>>24)]^
+        t[768+(b&255)]^t[512+((b>>>8)&255)]^t[256+((b>>>16)&255)]^t[b>>>24]
+    }
+  }
+  for(;i<bytes.length;i++)n=table[(n^bytes[i])&255]^(n>>>8)
   return n
 }
 export function crc(bytes){

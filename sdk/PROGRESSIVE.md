@@ -83,6 +83,56 @@ one optimisation. Peak memory still exceeds direct loading substantially.
   browser overhead in that process. It excludes other processes and
   device memory. The second snapshot follows the successful switch.
   Columns are independent medians.
-- Real mobile transfer, power and memory limits remain open. Next measure
-  whether reconstructing detail off the main thread avoids a visible stall,
-  including the additional worker memory and handoff cost.
+- Real mobile transfer, power and memory limits remain open. The worker comparison
+  below also uses local headless Chromium.
+
+
+## Worker reconstruction
+
+Compare the two upgrade routes under the same local conditions.
+
+```sh
+PP_WORKER=1 PP_REPEATS=5 node sdk/bench-progressive.mjs
+PP_WORKER=1 PP_STRESS=1 PP_REPEATS=5 node sdk/bench-progressive.mjs
+```
+
+Each row reports medians of five runs. Callback gap is the longest
+interval between animation callbacks overlapping the upgrade. Draw gap
+measures the longest interval between actual submissions, including the
+first detail draw. A held pose can produce a long draw gap while callbacks
+continue normally. North Mole deliberately holds poses. The synthetic
+stress scene requests a new pose every 16.7 ms. Both measurements concern
+browser scheduling. Neither observes physical display presentation.
+
+| Scene | Cache | Reconstruction | Upgrade ms | Callback gap ms | Draw gap ms | Peak KiB |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| North Mole | Cold | Main | 25.1 | 16.7 | 72.7 | 138,820 |
+| North Mole | Cold | Worker | 50.9 | 16.9 | 83.3 | 140,800 |
+| North Mole | Warm | Main | 4.3 | 16.7 | 31.3 | 138,260 |
+| North Mole | Warm | Worker | 11.6 | 16.7 | 38.4 | 140,168 |
+| Stress | Cold | Main | 796.3 | 38.2 | 38.5 | 214,944 |
+| Stress | Cold | Worker | 799.3 | 26.4 | 26.4 | 208,028 |
+| Stress | Warm | Main | 74.3 | 39.3 | 39.8 | 213,840 |
+| Stress | Warm | Worker | 79.4 | 32.9 | 32.8 | 206,956 |
+
+For the large cold upgrade the worker cost another 189 compressed body
+bytes and reduced the median longest draw gap by 12.1 ms. The opening
+kept playing while the worker applied the patch. The remaining gap
+still exceeded one 60 Hz frame. The main thread still validates and
+opens the reconstructed program, indexes poses and draws the switch.
+The small edition incurred worker startup cost without an improvement
+in callback spacing. These two fixtures do not establish a general
+size threshold.
+
+The earlier five-run stress comparison with a byte-at-a-time CRC loop
+had cold draw gaps of 45.2 ms on the main thread and 33.6 ms with a worker.
+The current reader uses slicing by eight on buffers of at least 1,024
+bytes. It lazily allocates an extra 8 KiB table per JS realm. Input and
+section checks remain enabled. The media tests compare 512 combinations
+of offsets and lengths with zlib. Run-to-run variation and scheduling
+can affect the gap measurements.
+
+Each route verifies the final pixel buffer against a fresh native process.
+The worker tests also interrupt a pending upgrade, force a missing module
+and block worker construction. The larger question for the next measurement
+is how much of the remaining gap belongs to indexing versus the first draw.
