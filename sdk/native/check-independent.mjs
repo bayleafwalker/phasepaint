@@ -8,6 +8,7 @@ import {openEdition} from '../request.mjs'
 import {open} from '../core.mjs'
 import {packMedia} from '../media/index.mjs'
 
+const bin=process.env.PP_CHECK_DIR??'out'
 const python=`
 import sys,json,base64
 sys.path.insert(0,'../independent')
@@ -28,7 +29,7 @@ for case in json.loads(sys.argv[2]):
 `
 const life=readFileSync('../../experiments/living/lifeblood/life.wasm')
 const file=process.argv[2]+'/edition.pp',moment=process.argv[2]+'/saved.pr'
-const plain=readFileSync('out/north-mole.lfb'),delta=readFileSync('out/north-mole.lfd')
+const plain=readFileSync(bin+'/north-mole.lfb'),delta=readFileSync(bin+'/north-mole.lfd')
 // Relocate the two clock records and every numeric reference to them.
 // An old PR01 must fail against the resulting edition, even with the same names.
 function swap(input){
@@ -91,7 +92,7 @@ for(const [program,names,gzip] of [[plain,['turn','swell'],true],[swap(plain),['
       assert.equal(results[i],null)
       assert.throws(()=>scene.restore(bad))
       writeFileSync(moment,bad)
-      assert.equal(spawnSync('out/check-request',[file,moment]).status,2)
+      assert.equal(spawnSync(bin+'/check-request',[file,moment]).status,2)
       corpus.push({request:row,reject:true})
       invalid++
       continue
@@ -109,7 +110,7 @@ for(const [program,names,gzip] of [[plain,['turn','swell'],true],[swap(plain),['
       filtered++
     }
     writeFileSync(moment,saved)
-    const n=spawnSync('out/check-request',args)
+    const n=spawnSync(bin+'/check-request',args)
     assert.equal(n.status,0,n.stderr.toString())
     assert.ok(n.stdout.subarray(0,saved.length).equals(saved))
     if(process.env.INJECT_REQUEST==='1'&&i===5)pixels[0]^=1

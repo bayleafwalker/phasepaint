@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Linux x86-64 -> Linux AArch64. Only the guest runs under QEMU.
+set -euo pipefail
+cd "$(dirname "$0")"
+d=$(mktemp -d)
+d=$(realpath "$d")
+trap 'rm -rf "$d"' EXIT
+ulimit -c 0
+if [[ -n ${PP_ARM_PATHS:-} ]]; then
+    cp "$PP_ARM_PATHS" "$d/paths"
+else
+    nix eval --raw --impure --expr '
+      let root = builtins.toString ../..;
+          pkgs = (builtins.getFlake root).inputs.nixpkgs.legacyPackages.aarch64-linux;
+      in with pkgs; builtins.concatStringsSep "\n" (map toString
+            [glibc glibc.dev zlib zlib.dev stdenv.cc.cc.lib]) + "\n"' >"$d/paths"
+    mapfile -t roots < "$d/paths"
+    nix-store --realise "${roots[@]}" >/dev/null
+fi
+# Select by content. Nix can return the outputs in any order.
+while read -r path; do
+    if [[ -e $path/lib/ld-linux-aarch64.so.1 ]]; then c=$path/lib; fi
+    if [[ -e $path/include/stdlib.h ]]; then headers=$path/include; fi
+    if [[ -e $path/lib/libz.so.1 ]]; then z=$path/lib; fi
+    if [[ -e $path/include/zlib.h ]]; then zh=$path/include; fi
+    if [[ -e $path/lib/libgcc_s.so.1 ]]; then g=$path/lib; fi
+done <"$d/paths"
+../blood/assemble.sh "$d/package" native
+(cd "$d/package"
+ HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
+    --release --emit staticlib --emit-header abi.h -o liblife.a)
+# Avoid injecting the build machine's glibc through the Nix compiler wrapper.
+cc=${CLANG:-clang}
+orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc
+if [[ -f $orig ]]; then cc=$(cat "$orig")/bin/clang; fi
+hosts=(check-media check-request check-panorama mole)
+for f in phasepaint media panorama "${hosts[@]}"; do
+    "$cc" --target=aarch64-unknown-linux-gnu -I"$d/package" -isystem "$headers" -isystem "$zh" \
+        -std=c11 -O2 -Wall -Wextra -Werror -fPIC -ffp-contract=off -fno-math-errno \
+        -c "$f.c" -o "$d/$f.o"
+done
+(
+    cd "$d"
+    echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > exports.map
+    ld.lld -shared -z defs --version-script=exports.map -o libphasepaint.so \
+        phasepaint.o panorama.o media.o package/liblife.a "$c/libc_nonshared.a" \
+        -rpath "$c:$z:$g" "$c/libc.so.6" "$c/libm.so.6" "$g/libgcc_s.so.1" "$z/libz.so.1"
+    readelf -h libphasepaint.so | grep -E 'Machine:.*AArch64'
+    for f in "${hosts[@]}"; do
+        ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" -rpath "\$ORIGIN:$c" \
+            -o "$f.arm" "$c/Scrt1.o" "$c/crti.o" "$f.o" -L. -lphasepaint "$c/libc.so.6" "$c/crtn.o"
+        printf '#!/bin/sh\nexec qemu-aarch64 "$0.arm" "$@"\n' > "$f"
+        chmod +x "$f"
+    done
+)
+gzip -dc ../../experiments/living/lifeblood/programs/north-mole.qfp.gz > "$d/north-mole.lfb"
+PYTHONPATH=../../blood-native/transport python3 -B -c '
+from pathlib import Path
+import sys
+from lfd import transform
+p = Path(sys.argv[1])
+p.with_suffix(".lfd").write_bytes(transform(p.read_bytes()))
+' "$d/north-mole.lfb"
+export PP_CHECK_DIR="$d"
+for suite in media request independent indexed indexed-time compact panorama; do
+    echo "ARM64 $suite"
+    node "check-$suite.mjs" "$d"
+done

@@ -6,15 +6,16 @@ import {openEdition} from '../request.mjs'
 import {packMedia} from '../media/index.mjs'
 import {painting} from '../panorama/painting.mjs'
 
+const bin=process.env.PP_CHECK_DIR??'out'
 const root=process.argv[2],file=root+'/scene.pp',bookmark=root+'/moment.pr'
 const life=readFileSync('../../experiments/living/lifeblood/life.wasm')
 const max=2n**64n-1n
 let accepted=0,rejected=0,previous
 function native(b){
   writeFileSync(bookmark,b)
-  return spawnSync('out/check-request',[file,bookmark])
+  return spawnSync(bin+'/check-request',[file,bookmark])
 }
-for(const input of [readFileSync('out/north-mole.lfb'),readFileSync('out/north-mole.lfd'),painting()]){
+for(const input of [readFileSync(bin+'/north-mole.lfb'),readFileSync(bin+'/north-mole.lfd'),painting()]){
   const spatial=input[0]===80
   const wire=await packMedia(gzipSync(input),spatial?{}:{clocks:['turn','swell']})
   writeFileSync(file,wire)

@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {openEdition} from '../request.mjs'
 
+const bin=process.env.PP_CHECK_DIR??'out'
 const indexed=readFileSync('../../web/runtime.wasm')
 const file=process.argv[2]+'/time.qfp',pr=process.argv[2]+'/time.pr'
 const area=1720*720,max=2n**64n-1n
@@ -50,7 +51,7 @@ for(const sample of [...Array.from({length:384},(_,j)=>BigInt(j)),2n**53n+9n,max
     if(sample===0n||sample===max-1000n){
       const saved=scene.save(request)
       writeFileSync(pr,saved)
-      const n=spawnSync('out/check-request',[file,pr])
+      const n=spawnSync(bin+'/check-request',[file,pr])
       assert.equal(n.status,0,n.stderr.toString())
       assert.equal(n.stdout.readUInt32LE(saved.length),expected)
       const dt=(wake??sample)-sample
@@ -95,7 +96,7 @@ for(const [x,y,value] of [
     if([0n,63n,149n,150n,383n,max-1n,max].includes(sample)){
       const saved=lake.save(q)
       writeFileSync(pr,saved)
-      const n=spawnSync('out/check-request',[file,pr])
+      const n=spawnSync(bin+'/check-request',[file,pr])
       assert.equal(n.status,0,n.stderr.toString())
       assert.equal(n.stdout.readUInt32LE(saved.length),expected)
       const dt=(next??sample)-sample

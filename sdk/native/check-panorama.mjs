@@ -9,6 +9,7 @@ import {packMedia} from '../media/index.mjs'
 import {painting} from '../panorama/painting.mjs'
 import {openPanorama} from '../panorama/index.mjs'
 
+const bin=process.env.PP_CHECK_DIR??'out'
 const dir=mkdtempSync(join(tmpdir(),'pn-check-'))
 const encoded=a=>Buffer.from('PN01'+JSON.stringify(a))
 const last=(1n<<64n)-1n
@@ -55,7 +56,7 @@ sys.exit(1)
 `,media])
       assert.equal(reject.status,0,reject.stderr.toString())
     }
-    const child=spawnSync('./out/check-panorama',[media],{stdio:[fd,'pipe','pipe'],maxBuffer:64<<20,timeout:30000})
+    const child=spawnSync(bin+'/check-panorama',[media],{stdio:[fd,'pipe','pipe'],maxBuffer:64<<20,timeout:30000})
     if(child.error)throw child.error
     assert.equal(child.status,status,child.stderr.toString()||String(child.signal))
     return child.stdout

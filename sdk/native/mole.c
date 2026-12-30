@@ -27,13 +27,14 @@ int main(int argc, char **argv) {
     if (pp_open_media(bytes,n,n,NULL,NULL,NULL,&s)) return 1;
 #endif
     free(bytes);
-    if (pp_describe(s,&info) || pp_create_renderer(s,&r)) return 1;
+    if (pp_describe(s,&info)) return 1;
     uint32_t w=info.width, h=info.height;
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
     if (argc == 9) {
         uint32_t values[6];
         for(int i=0;i<6;i++){
             const char *arg=argv[3+i];
+            errno = 0;
             unsigned long long value=strtoull(arg,&end,10);
             if(errno || *arg<'0' || *arg>'9' || *end || value>UINT32_MAX)return 2;
             values[i]=(uint32_t)value;
@@ -45,6 +46,14 @@ int main(int argc, char **argv) {
     if(!w||!h||w>3440||h>1440){
         fputs("Supply x y width height output_width output_height with output up to 3440 x 1440.\n",stderr);
         return 2;
+    }
+    // A one-shot host knows its output size before allocating scratch.
+    pp_result result = PP_UNSUPPORTED;
+    if (w*h <= 131072) result = pp_create_indexed_view(s, w*h, &r);
+    if (result == PP_UNSUPPORTED) result = pp_create_renderer(s, &r);
+    if (result != PP_OK) {
+        pp_close(s);
+        return 1;
     }
     pp_target dst = {malloc(4*w*h),4*w*h,4*w};
     uint64_t events;

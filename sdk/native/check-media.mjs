@@ -5,10 +5,11 @@ import {gzipSync,crc32} from 'node:zlib'
 import {openMedia,packMedia} from '../media/index.mjs'
 import {painting} from '../panorama/painting.mjs'
 
+const bin=process.env.PP_CHECK_DIR??'out'
 const file=process.argv[2]+'/input'
 const native=b=>{
   writeFileSync(file,b)
-  const r=spawnSync('out/check-media',[file],{encoding:'utf8'})
+  const r=spawnSync(bin+'/check-media',[file],{encoding:'utf8'})
   assert.equal(r.signal,null,r.stderr)
   return r
 }
@@ -42,7 +43,7 @@ function replaceMeta(b,fn){
   out.writeUInt32LE(crc32(meta),28)
   return out
 }
-for(const bytes of [readFileSync('out/north-mole.lfb'),readFileSync('out/north-mole.lfd'),painting()]){
+for(const bytes of [readFileSync(bin+'/north-mole.lfb'),readFileSync(bin+'/north-mole.lfd'),painting()]){
   const gzip=gzipSync(bytes)
   const pn=bytes[0]===80
   const options=pn?{}:{title:'Möle 🌊 "霧"',clocks:['turn','swell']}
@@ -62,7 +63,7 @@ for(const bytes of [readFileSync('out/north-mole.lfb'),readFileSync('out/north-m
     await reject(replaceMeta(pkg,s=>s.replace('tide','wave')))
   }else await reject(replaceMeta(pkg,s=>s.replace('turn','Turn')))
 }
-const sample=await packMedia(readFileSync('out/north-mole.lfb'),{title:'a'.repeat(64)})
+const sample=await packMedia(readFileSync(bin+'/north-mole.lfb'),{title:'a'.repeat(64)})
 const rewrite=json=>replaceMeta(sample,s=>json.padEnd(Buffer.byteLength(s)))
 await compare(rewrite(String.raw`{"clocks":["a","b"],"title":"\ud83c\udf0a: \"ok\""}`))
 for(const bad of ['{"title":"one","title":"two"}',String.raw`{"title":"\ud800"}`,

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import {openEdition} from '../request.mjs'
 import {packMedia} from '../media/index.mjs'
 
+const bin=process.env.PP_CHECK_DIR??'out'
 const dir=process.argv[2],file=dir+'/demo.qfp.gz',pr=dir+'/q.pr'
 const indexed=readFileSync('../../web/runtime.wasm')
 const area=1720*720,max=2n**64n-1n
@@ -25,7 +26,7 @@ packed.writeUInt32LE(6,4)
 function run(command,args){
   const n=spawnSync(command,args,{maxBuffer:6*1024*1024,env:{...process.env,PP_PACK_DIR:dir}})
   assert.equal(n.status,0,n.stderr?.toString())
-  if(command==='out/check-request'&&args.length===2){
+  if(command===bin+'/check-request'&&args.length===2){
     assert.equal(n.stderr.toString().trim(),expectedDeadlines)
   }
   return n.stdout
@@ -90,19 +91,22 @@ for(const [id,bytes,hz] of [
       desktop++
     }
     writeFileSync(file,sample===1n?bytes:wire)
-    assert.ok(run('out/mole',[file,String(sample)]).equals(Buffer.from(pixels)),id)
+    assert.ok(run(bin+'/mole',[file,String(sample)]).equals(Buffer.from(pixels)),id)
     const q={sample,viewport:{x:13,y:2,width:1663,height:715},outputWidth:137,outputHeight:55}
     const record=scene.save(q)
     writeFileSync(pr,record)
     writeFileSync(file,wire)
     const dt=(b.nextChange(q)??sample)-sample
     expectedDeadlines=dt+' '+dt
-    const result=run('out/check-request',[file,pr])
+    const result=run(bin+'/check-request',[file,pr])
     assert.deepEqual(result.subarray(0,48),Buffer.from(record))
     const target=new Uint8Array(137*55*4)
     assert.equal(b.draw(scene.restore(record),target),target)
     assert.ok(result.subarray(48).equals(target))
     assert.ok(crop(pixels,q).equals(target))
+    const {x,y,width,height}=q.viewport
+    const args=[sample,x,y,width,height,q.outputWidth,q.outputHeight].map(String)
+    assert.ok(run(bin+'/mole',[file,...args]).equals(target),'compact host '+id)
     const witness=Buffer.from(target)
     if(process.env.INJECT_REPLAY_PIXEL==='1'&&!accepted)witness[0]^=1
     corpus.push({request:Buffer.from(record).toString('hex'),hidden:[],events:[],rgba:witness.toString('base64')})
@@ -155,7 +159,7 @@ const huge=Buffer.concat([header,plate,words(1720,720),plate,words(54),Buffer.al
 async function reject(bytes){
   await assert.rejects(openEdition(bytes,{indexed}))
   writeFileSync(file,bytes)
-  const n=spawnSync('out/mole',[file,'0'])
+  const n=spawnSync(bin+'/mole',[file,'0'])
   assert.equal(n.status,1,n.stderr?.toString())
   const probe=spawnSync('python3',['-B','-c',`
 import sys

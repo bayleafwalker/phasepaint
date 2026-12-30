@@ -17,6 +17,57 @@ cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -lm -lz -o /tmp/rea
 
 The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
 
+## ARM64 replay
+
+Run `sdk/native/check-arm64.sh` from the repository root on x86-64 Linux.
+It also requires Bash, Nix with flakes enabled, ld.lld and qemu-aarch64.
+Nix obtains guest glibc, zlib, headers and libgcc from the repository's
+locked nixpkgs. For an offline build with those outputs already present,
+set PP_ARM_PATHS to a file listing their five store paths, one per line.
+
+Blood targets aarch64-unknown-linux-gnu. Clang and LLD link the shared
+library and C hosts in a temporary directory, leaving the x86 build
+intact. The harness verifies the ELF machine and runs guest programs
+under QEMU. The host Node and Python readers supply reference results.
+The optional PLAYER comparison runs on the build machine.
+
+Local ARM64 emulation covered 196 layered requests including 84 visibility
+overrides, 42 saved indexed views and 397 panorama views. The suites
+also check malformed packages, held clocks, event membership, wake
+deadlines, viewport changes and compact projections. A cropped CLI
+request exposed stale errno after loading a scene. Each numeric argument
+now starts with a cleared error indicator. Direct cropped CLI output
+is checked against the same pixels as saved requests.
+
+These checks exercise guest instruction execution and the Linux ABI.
+Physical ARM hardware, Android libc, GPU presentation, speed and battery
+life remain unmeasured by this suite.
+
+## Playback under memory pressure
+
+The example selects a compact indexed renderer for destinations up to
+131,072 pixels. On this x86-64 Linux workstation the following request
+failed under the old full-renderer allocation and produced all 30,140
+bytes after the change. Every byte matched an unrestricted full renderer.
+
+```sh
+(ulimit -v 24576
+ sdk/native/out/mole experiments/longform/demo.qfp.gz 617 0 0 1720 720 137 55 > /tmp/view.rgba)
+```
+
+The absolute process limit depends on the system loader and libraries.
+For a repeatable check, [check-pressure.c](check-pressure.c) measures
+virtual address space after loading the file and adjusts the soft limit
+inside a separate Linux process. With 1 MiB of headroom, opening each
+of two indexed fixtures must report PP_NOMEM without publishing metadata.
+With 20 MiB the same input opens. Allowing 1 MiB above the open scene
+then permits a compact view and denies a general one. The test rejects
+an oversized request without touching the destination, resizes down,
+seeks to the maximum sample, returns to the original view and checks
+pixels and wake timing against a full renderer after restoring the limit.
+This qualifies allocation failure handling on the host. Resident memory
+is measured [separately](#native-gzip-opening).
+
 ## Opening distributed files
 
 The default build opens the same PP01 packages as the browser for QFP1,

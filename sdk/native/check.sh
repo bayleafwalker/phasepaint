@@ -45,4 +45,9 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   node check-indexed.mjs "$work"
   node check-indexed-time.mjs "$work"
   node check-compact.mjs
+  if [ "$(uname -s)" = Linux ]; then
+    "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-pressure.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-pressure
+    out/check-pressure ../../blood-native/packs/demo.qfp.gz
+    out/check-pressure ../../experiments/longform/demo.qfp.gz
+  fi
 fi

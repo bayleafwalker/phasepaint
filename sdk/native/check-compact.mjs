@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import {open} from '../core.mjs'
 import {gzipSync,gunzipSync} from 'node:zlib'
 import {packMedia,readDirectory,openMedia} from '../media/index.mjs'
+const bin=process.env.PP_CHECK_DIR??fileURLToPath(new URL('./out',import.meta.url))
 const read=path=>readFileSync(new URL(path,import.meta.url))
 const indexed=read('../../web/runtime.wasm')
 for(const file of ['../../blood-native/packs/demo.qfp.gz','../../experiments/longform/demo.qfp.gz','../../experiments/living/lifeblood/packs/north-mole.qfp.gz']){
@@ -81,11 +82,11 @@ function native(input,valid,expanded){
     const path=join(dir,'input')
     writeFileSync(path,input)
     if(expanded){
-      const probe=spawnSync(fileURLToPath(new URL('./out/check-media',import.meta.url)),
+      const probe=spawnSync(join(bin,'check-media'),
         [path,String(expanded)])
       assert.equal(probe.status,0,probe.stderr?.toString())
     }
-    const {status,stdout,stderr}=spawnSync(fileURLToPath(new URL('./out/mole',import.meta.url)),
+    const {status,stdout,stderr}=spawnSync(join(bin,'mole'),
       [path,'0'],{maxBuffer:expected.length+1024})
     assert.equal(status,valid?0:1,stderr?.toString())
     if(valid)assert.ok(expected.equals(stdout),'native chunk pixels differ')
