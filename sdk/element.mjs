@@ -1,7 +1,7 @@
 import {load} from './host.mjs'
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','poster','autoplay','detail-src','workers']
+  static observedAttributes=['src','poster','autoplay','detail-src','workers','render-width']
   #session
   #visible=false
   #observer=new IntersectionObserver(([entry])=>{
@@ -50,7 +50,9 @@ export class PhasePaint extends HTMLElement {
       }})
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
-      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'&&!workers?1720:3440)/width,1440/height):1
+      const cap=Number(this.getAttribute('render-width')??(workers?3440:1720))
+      if(!Number.isInteger(cap)||cap<1||cap>3440)throw RangeError('Expected render-width from 1 to 3440')
+      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'?cap:3440)/width,1440/height):1
       canvas.width=Math.max(1,Math.round(width*scale))
       canvas.height=Math.max(1,Math.round(height*scale))
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'
@@ -71,21 +73,34 @@ export class PhasePaint extends HTMLElement {
           settle(playing)
           const sample=BigInt(Math.floor(ms*hz/1000))
           if(sample!==last){
+            const measure=this.hasAttribute('stats')
+            const start=measure?performance.now():0
+            const selected=ms
             const result=renderer.draw({sample})
             if(result?.then){
               pending=true
               try{await result}finally{pending=false}
               if(lost||signal.aborted||document.hidden||!this.#visible)return
-              settle(playing)
               cancel()
             }
             last=sample
+            if(measure){
+              const submitMs=performance.now()-start
+              this.dispatchEvent(new CustomEvent('framesubmit',{detail:{
+                sample,hz,selectedMs:selected,submitMs,width:canvas.width,height:canvas.height
+              }}))
+              if(signal.aborted)return
+            }
           }
           if(!playing)return
           const next=renderer.nextChange({sample},false)
           if(next!==null){
-            const delay=Math.min(2147483647,Number(next)*1000/hz-ms)
-            if(delay<12)frame=requestAnimationFrame(render)
+            // Spend only the time left after drawing and finding the wake.
+            // Leave room for the browser to deliver the animation callback.
+            settle(playing)
+            const lead=12
+            const delay=Math.min(2147483647,Number(next)*1000/hz-ms-lead)
+            if(delay<lead)frame=requestAnimationFrame(render)
             else timer=setTimeout(()=>{frame=requestAnimationFrame(render)},delay)
           }
         }catch(error){fail(error)}

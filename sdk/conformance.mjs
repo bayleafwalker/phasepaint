@@ -280,6 +280,49 @@ try{
     console.log(request.join(' '),{mae,max,big})
     assert(max<=1&&mae<0.1)
   }
+  // A 26 ms draw plus a 2 ms deadline lookup at 24 Hz should request
+  // the next animation frame immediately. The old host waited another
+  // full 41.67 ms after the drawing work before requesting a callback.
+  const paced=await browser.newPage({reducedMotion:'no-preference'})
+  await paced.route('**/*',route=>{
+    const f=new URL(route.request().url()).pathname
+    if(f==='/element.mjs')return route.fulfill({path:join(root,'element.mjs')})
+    if(f==='/host.mjs')return route.fulfill({contentType:'text/javascript',body:`
+      export async function load(id){
+        return {info:{profile:'layers',width:8,height:8,clocks:[],hz:24},close(){},
+          createRenderer(){return {draw(){window.now+=26;if(id==='async')return Promise.resolve()},
+            nextChange({sample}){window.now+=2;return sample+1n},close(){}}}}
+      }`})
+    return route.fulfill({contentType:'text/html',body:`
+      <script>
+      window.now=0
+      performance.now=()=>window.now
+      window.waits=[]
+      const timeout=window.setTimeout
+      window.setTimeout=(fn,ms)=>{window.waits.push(ms);return timeout(fn,ms)}
+      </script>
+      <script type="module" src="./element.mjs"></script>
+      <phase-paint style="display:block" autoplay stats></phase-paint>`})
+  })
+  await paced.goto(origin)
+  for(const mode of ['sync','async']){
+    const result=await paced.evaluate(async mode=>{
+      const el=document.querySelector('phase-paint')
+      window.waits=[]
+      const detail=await new Promise(resolve=>{
+        el.addEventListener('framesubmit',e=>resolve(e.detail),{once:true})
+        el.setAttribute('src',mode)
+      })
+      // Allow the host to finish scheduling before inspecting the timer.
+      await Promise.resolve()
+      el.removeAttribute('src')
+      return {waits:window.waits,detail}
+    },mode)
+    assert.deepEqual(result.waits,[])
+    assert.deepEqual(result.detail,{sample:0n,hz:24,selectedMs:0,submitMs:26,width:8,height:8})
+  }
+  await paced.close()
+  console.log('Both schedulers account for draw and deadline cost')
   // A sleeping base has no visual edge. Time must still reach a detail
   // edition, and pausing must account for the interval since the last draw.
   const sleeper=await browser.newPage({reducedMotion:'no-preference'})

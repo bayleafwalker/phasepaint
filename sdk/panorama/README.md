@@ -348,3 +348,68 @@ The direct Firefox four-worker control spent a median 47 ms drawing
 and 1 ms submitting. The parallel host spent a median 16 ms waiting
 for the workers and 2 ms submitting. Total elapsed time includes
 preflight. The results describe these workloads on one machine.
+
+### Submission deadlines and CPU cost
+
+Use `render-width="3440"` to override the PN01 width ceiling independently
+of worker count. This is a cap. The component still fits the available
+width at the current device pixel ratio and limits height to 1440.
+Add `stats` to receive a `framesubmit` event on each completed draw of
+the playback loop. Its detail includes the BigInt sample, hz, backing
+width and height, visible elapsed time at selection (`selectedMs`) and
+elapsed draw time including worker waits (`submitMs`). Events omit
+repeated callbacks where nothing is drawn. A gap in sample numbers can
+be deliberate on a held view.
+
+```sh
+taskset -c 0-3 node sdk/bench-cadence.mjs
+taskset -c 0 node sdk/bench-cadence.mjs
+```
+
+This Linux benchmark uses Playwright, Chromium and the static component
+at 3440 × 1440. Run the two commands sequentially on available logical
+CPUs. Each launches a fresh browser. The browser and its children inherit
+the process affinity. Restricting them to one logical CPU forces threads
+to share it. It does not simulate a phone. After eight warmup submissions
+per configuration, the harness observes at least 48 sample intervals.
+It runs 0, 2, 4, 4, 2 and 0 workers in that order. Here 0 means direct.
+
+The Hestvik overview requests a change every sample. Submission is late
+when its elapsed completion time reaches the next 24 Hz sample boundary.
+Skipped slots count separately. The CPU estimate sums changes in process
+CPU seconds reported by Chromium's SystemInfo.getProcessInfo, including
+worker threads and other browser activity. The harness requires the same
+process IDs at both ends. Short-lived processes between snapshots can be
+missed. Measurement boundaries include controller overhead. Timings cover
+browser submission only. Physical display, power and battery impact remain
+unmeasured.
+
+| Logical CPUs | Workers | On time / 98 | Skipped | Late | CPU ms per submission |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 | 0 | 90 | 0 | 8 | 30.51 |
+| 4 | 2 | 98 | 0 | 0 | 34.69 |
+| 4 | 4 | 98 | 0 | 0 | 36.22 |
+| 1 | 0 | 95 | 0 | 3 | 32.14 |
+| 1 | 2 | 69 | 1 | 28 | 33.30 |
+| 1 | 4 | 47 | 1 | 50 | 34.33 |
+
+One local run aggregated both windows per configuration. CPU cost per
+submission divides summed process CPU by submitted frames. In the
+four-CPU run two workers met the same number of deadlines as four for
+less CPU time. On one CPU the synchronous renderer led on both measures.
+This is why the web component keeps parallel playback opt-in.
+
+An earlier direct scheduler submitted 97 of 98 samples late on the
+four-CPU setup. Its timer ignored time already spent drawing. The
+component now settles the clock after drawing and the deadline lookup,
+then allows 12 ms for the browser to schedule a callback. A deterministic
+control in `sdk/conformance.mjs` advances the clock by 26 ms during draw
+and 2 ms during lookup. The old synchronous host then waited a further
+41.67 ms. Both paths now request the next callback immediately for this
+case. The regression also checks the event's sample and measured cost.
+
+A repeat on CPUs 0–3 delivered 77 of 98 direct submissions on time.
+All 21 late calls came in one of the two direct windows. Both worker
+counts again met 98 of 98 deadlines. The two-worker run consumed 33.88
+CPU ms per submission and four consumed 36.73. A short run with no
+misses gives limited evidence about sustained playback.
