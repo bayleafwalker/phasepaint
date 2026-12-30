@@ -267,7 +267,8 @@ pp_result pp_panorama_clock(const pp_panorama *p, uint32_t i, char name[49], uin
 
 typedef struct {
     int top, bottom, w, h, x, y, vw, vh, step[32], held[32], rows[1440], origins[1440], count;
-    uint32_t flat[1440];
+    uint32_t flat[1440], clip[4];
+    int strips;
     // Last opaque rectangle covering every column, in compositing order.
     uint16_t cover[1440];
 } view;
@@ -277,6 +278,9 @@ static int setup(const pp_panorama *p, const pp_request *q, view *v) {
         return 0;
     v->w = q->output_width;
     v->h = q->output_height;
+    v->strips = 0;
+    v->clip[0] = 0;
+    v->clip[1] = v->w;
     v->top = 0;
     v->bottom = v->h;
     v->x = q->world.x;
@@ -355,9 +359,20 @@ static void row(const pp_panorama *p, view *v, const pp_target *out, const shape
     for (int k = 0; k + 1 < n; k += 2) {
         int lo = pn_column(edges[k] - x, v->vw, v->w),
             hi = pn_column(edges[k + 1] - x, v->vw, v->w);
-        if (lo < hi)
-            v->flat[screen] = pn_paint(dst, v->w * 4, lo, hi, color, a->alpha, v->flat[screen],
-                                      upper, second ? second->alpha : 0);
+        if (!v->strips) {
+            if (lo < hi)
+                v->flat[screen] = pn_paint(dst,v->w*4,lo,hi,color,a->alpha,v->flat[screen],
+                                          upper,second ? second->alpha : 0);
+            continue;
+        }
+        for (int i=0; i<v->strips; i++) {
+            int l = (int)v->clip[2*i], r = (int)v->clip[2*i+1];
+            if (l < lo) l = lo;
+            if (r > hi) r = hi;
+            if (l < r)
+                v->flat[screen] = pn_paint(dst, v->w * 4, l, r, color, a->alpha, v->flat[screen],
+                                          upper, second ? second->alpha : 0);
+        }
     }
 }
 static void translation(const pp_panorama *p, const group *g, int step, int *x, int *y) {
@@ -372,9 +387,22 @@ static void translation(const pp_panorama *p, const group *g, int step, int *x, 
 typedef struct {
     const pp_panorama_state *old;
     uint8_t rows[1440];
+    int32_t columns[431];
+    int wide;
 } damage;
-static void mark(damage *d, int h, int mirror, int first, int end) {
-    if (first < end) memset(d->rows + (mirror ? h-end : first),1,end-first);
+static void mark_columns(damage *d, const view *v, const shape *s, int dx, int reach) {
+    if (d->wide) return;
+    if (s->l+dx-reach <= v->x && s->r+dx+reach >= v->x+v->vw) {
+        d->wide = 1;
+        return;
+    }
+    pn_mark_columns(d->columns,(v->w+7)/8+1,s->l+dx-v->x-reach,s->r+dx-v->x+reach,v->vw,v->w);
+}
+static void mark(damage *d, const view *v, int mirror, int first, int end,
+                 const shape *s, int dx, int reach) {
+    if (first >= end) return;
+    memset(d->rows + (mirror ? v->h-end : first),1,end-first);
+    mark_columns(d,v,s,dx,reach);
 }
 _Static_assert(3*SHAPES <= UINT16_MAX, "panorama paint order must fit");
 static void remember(pp_panorama_state *state, const pp_request *q,
@@ -426,7 +454,7 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 } else {
                     if (ranges) ranges[k] = 0;
                     if (moved && s->r + oldx > v->x - reach && s->l + oldx < v->x + v->vw + reach)
-                        mark(dirty,v->h,mirror,lower(v,s->t+oldy),lower(v,s->b+oldy));
+                        mark(dirty,v,mirror,lower(v,s->t+oldy),lower(v,s->b+oldy),s,oldx,reach);
                     if (s->r + x1 <= v->x - reach || s->l + x0 >= v->x + v->vw + reach)
                         continue;
                     first = lower(v, s->t + y0);
@@ -450,10 +478,18 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                             tint(a,dirty->old->steps[c]+a->offset,p->period[c]) !=
                             tint(a,v->step[c]+a->offset,p->period[c]);
                         if (moved || color_change)
-                            mark(dirty,v->h,mirror,first,end);
+                            mark(dirty,v,mirror,first,end,s,dx,reach);
                         else if (covers)
                             memset(dirty->rows+top,0,end-first);
                         else if (ripple && !uniform) {
+                            // A ripple moves the boundaries of a stationary
+                            // rectangle. Its row colour is constant in x.
+                            if (!s->type && !dirty->wide) {
+                                int left = s->l+dx-v->x, right = s->r+dx-v->x;
+                                size_t count = (v->w+7)/8+1;
+                                pn_mark_columns(dirty->columns,count,left-reach,left+reach,v->vw,v->w);
+                                pn_mark_columns(dirty->columns,count,right-reach,right+reach,v->vw,v->w);
+                            } else mark_columns(dirty,v,s,dx,reach);
                             for (int j=top; j<top+end-first; j++)
                                 if (!dirty->rows[j]) dirty->rows[j] = 2;
                         }
@@ -575,6 +611,11 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
                              p->line ? state->steps[p->tide] : 0,
                              p->line ? v.step[p->tide] : 0,
                              p->line ? p->period[p->tide] : 1,p->amp)) return PP_INTERNAL;
+        if (!changed.wide) {
+            v.strips = pn_strips(changed.columns,pitch+1,v.w,v.clip,4);
+            if (!v.strips) return PP_INTERNAL;
+            if (v.strips == 1 && !v.clip[0] && v.clip[1] == (unsigned)v.w) v.strips = 0;
+        }
         memset(cells,0,count*sizeof *cells);
     }
     int drawn = 0;
@@ -588,11 +629,25 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
         }
         drawn += v.bottom-v.top;
         int height = v.bottom - v.top;
-        for (int j = v.top; j < v.bottom; ++j)
-            v.flat[j] = v.cover[j] ? 0 : pn_paint(output.rgba + output.stride*(j-v.top), v.w*4, 0, v.w, 0, 255, 0, 0, 0);
+        for (int j = v.top; j < v.bottom; ++j) {
+            v.flat[j] = 0;
+            if (v.cover[j]) continue;
+            if (!v.strips)
+                v.flat[j] = pn_paint(output.rgba + output.stride*(j-v.top),v.w*4,0,v.w,0,255,0,0,0);
+            else
+                for (int k=0; k<v.strips; k++)
+                    v.flat[j] = pn_paint(output.rgba + output.stride*(j-v.top), v.w*4,
+                                         v.clip[2*k],v.clip[2*k+1],0,255,0,0,0);
+        }
         walk(p, &v, &output, 0, intervals, NULL);
         size_t pixels = v.w * height;
-        if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,
+        if (v.strips) {
+            // The gap in scratch is intentionally uninitialized.
+            for (int k=0; k<v.strips; k++)
+                if (!pn_strip_delta(*scratch,pixels,prior+v.top*v.w,pixels,
+                                    cells+(v.top/8)*pitch,pitch*((height+7)/8),
+                                    v.w,height,v.clip[2*k],v.clip[2*k+1])) return PP_INTERNAL;
+        } else if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,
                            cells+(v.top/8)*pitch,pitch*((height+7)/8),0)) return PP_INTERNAL;
     }
     remember(state,q,&v,p->clocks,drawn);

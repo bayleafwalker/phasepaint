@@ -196,3 +196,71 @@ pub fn life_fit_grid(w:u32,h:u32,index:u32) -> u32 {
     if y==0 { y=1 }
     (x<<16)|y
 }
+
+// Accumulate the union of old and new projected bounds in 8-column
+// cells. The caller includes the maximum sideways reach of the mirror.
+@export("pn_mark_columns")
+pub fn pn_mark_columns(mut counts:[i32],left:i64,right:i64,width:i64,w:i64) {
+    if w<1 || w>3440 || width<1 || counts.len()!=((w+7)/8+1).to_u64() { return }
+    let a=pn_column(left,width,w)
+    let b=pn_column(right,width,w)
+    if a<b {
+        let first=(a/8).to_u64()
+        let end=((b+7)/8).to_u64()
+        counts[first]+=1
+        counts[end]=counts[end]-1
+    }
+}
+
+// One or two disjoint strips. Leave full width as the conservative
+// default when a subpixel footprint reaches no sampled column.
+@export("pn_strips")
+pub fn pn_strips(counts:[i32],w:u64,mut clip:[u32]) -> u32 {
+    if w==0 || w>3440 || counts.len()!=(w+7)/8+1 || clip.len()!=4 { return 0 }
+    let first=w
+    let end=0u64
+    let a=0u64
+    let b=0u64
+    let depth=0i32
+    for i in 0..(counts.len()-1) {
+        depth+=counts[i]
+        if depth>0 {
+            let x=i*8
+            if first==w { first=x }
+            else if x-end>b-a { a=end; b=x }
+            end=x+8
+        }
+    }
+    if end>w { end=w }
+    if first==w { first=0; end=w }
+    clip[0]=first.to_u32()
+    clip[1]=end.to_u32()
+    if b-a>=32 {
+        clip[1]=a.to_u32()
+        clip[2]=b.to_u32()
+        clip[3]=end.to_u32()
+        return 2
+    }
+    1
+}
+
+// Only the selected columns of the current band have been initialized.
+// The caller clears the damage map once before comparing either strip.
+@export("pn_strip_delta")
+pub fn pn_strip_delta(grid:[u32],mut prior:[u32],mut cells:[u32],
+                      w:u64,h:u64,left:u64,right:u64) -> u32 {
+    if w==0 || w>3440 || h==0 || h>1440 || left>=right || right>w ||
+       grid.len()!=w*h || prior.len()!=w*h || cells.len()!=((w+7)/8)*((h+7)/8) { return 0 }
+    for y in 0..h {
+        let row=y*w
+        let band=(y/8)*((w+7)/8)
+        for x in left..right {
+            let color=grid[row+x]
+            if prior[row+x]!=color {
+                prior[row+x]=color
+                cells[band+x/8]=1
+            }
+        }
+    }
+    1
+}

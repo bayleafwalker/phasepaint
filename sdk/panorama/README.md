@@ -648,7 +648,9 @@ reversed seeks and checks that a repeated sample triggers no upload.
 
 Serial retained playback records the left and right limits of both the
 old and new footprints of each moving shape. It includes the full ripple
-margin for reflected shapes and uses the same pixel-centre convention as
+margin around each edge of a stationary reflected rectangle when only
+its horizontal displacement changes. Moving shapes use their entire
+footprint plus the margin. The calculation uses the same pixel-centre convention as
 the rasterizer. One signed difference array needs four bytes per output
 column plus four bytes, at most 13,764 bytes per tracked update. A prefix
 scan finds the outer extent and the largest untouched gap. For a gap of

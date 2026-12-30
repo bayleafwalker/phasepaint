@@ -221,6 +221,23 @@ try{
     different[6][1][3][1][field]++
     await checkRows(different,undefined,[0,37,48,0],53,29)
   }
+  // Separated moving shapes under two coincident translucent washes.
+  // Exercise old/new positions, signed jumps, mirror reach, and partial
+  // final damage cells. Each native update checks every flag and pixel.
+  const strips=structuredClone(base)
+  strips[1]=513
+  strips[2]=80
+  strips[7]=[40,2,3,2]
+  strips[5].push([0x473217,0xccde31,0,80,113,-1,0],[0x42ae32,0xc0e2ff,0,80,255,-1,0])
+  strips[6]=[[-1,0,[0,0],[[2,0,0,0,513,80]]],
+    [0,0,[-9,0,7,5,0,-8],[[0,0,0,0,20,29],[0,1,486,3,513,35],
+      [0,2,34,10,53,24,49,1,32,13]]]]
+  strips[8]=[[-1,0,[0,0],[[1,0,0,0,513,80],[1,0,0,0,513,80]]]]
+  await check(encoded(strips),[63,64,65,257,513,3440].flatMap(w=>
+    [0,1,32,64,last,0].map(t=>[t,0,0,513,80,w,31])))
+  strips[6].shift()
+  strips[8]=[]
+  await check(encoded(strips),[0,16,85,0,7,12].map(t=>[t,5,4,500,73,321,103]))
   // Old coverage must be restored after exit, including through the
   // reflection pass. Hold tide and tint to isolate translation.
   const exit=structuredClone(base)

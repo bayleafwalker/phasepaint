@@ -50,6 +50,18 @@ for kind in so a; do
         "$arm/lib/libphasepaint.$kind" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
         "$z/libz.so.1" "$c/crtn.o"
 done
+# Retained strips must reproduce full draws and exact 8 x 8 flags on
+# both packaged architectures. Compile against the installed headers.
+cp "$src/check-panorama.c" .
+"${CLANG:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -Ix86/include/phasepaint \
+    check-panorama.c x86/lib/libphasepaint.a -lm -pthread -o split-x86
+"$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
+    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c check-panorama.c -o split.o
+ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
+    -rpath "$arm/lib:$c:$z" -o split-arm "$c/Scrt1.o" "$c/crti.o" split.o \
+    "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
+    "$z/libz.so.1" "$c/crtn.o"
+bash "$src/check-strips.sh"
 # Exercise a persistent renderer so the previous grid can supply warm keys.
 cp "$src/bench-pan.c" .
 "$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \

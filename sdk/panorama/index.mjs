@@ -216,7 +216,11 @@ function compilePass(world,layers,projection,steps,plan,limit,free,damage){
             damage.rows[plan.v.h-1-j]=1
             touched=true
           }
-          if(touched)markColumns(damage,plan.v,left+dx-reach,right+dx+reach)
+          if(touched&&type===0){
+            // A stationary rectangle varies only at its two rippling edges.
+            markColumns(damage,plan.v,left+dx-reach,left+dx+reach)
+            markColumns(damage,plan.v,right+dx-reach,right+dx+reach)
+          }else if(touched)markColumns(damage,plan.v,left+dx-reach,right+dx+reach)
         }
       }
       if(!free)commands.push({shape,first,end,dx,dy,fixed:c<0&&!reverse})

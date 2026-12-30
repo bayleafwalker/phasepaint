@@ -1114,3 +1114,58 @@ uses two integer rounding steps per channel. From this directory use
 Set `PP_BAD_BLEND=1` to inject a channel error. The panorama suite also
 compares moving gradients, clipped reflections, separate translation
 groups and single-coordinate changes against the JavaScript reader.
+
+### Retained horizontal strips
+
+`pp_update_panorama` projects both the old and new horizontal bounds
+of moving shapes to eight-column cells. Blood records interval starts
+and ends and finds the largest uncovered gap. The composition pass can
+then skip one interior gap of at least four cells as well as both margins.
+A change to the mirror clock alone can affect only the edges of a
+stationary rectangle, since its colour is constant along each row.
+Both readers include the full ripple reach around each such edge.
+Moving, recoloured and nonrectangular shapes keep conservative bounds.
+
+The native reader still admits work at full cost. It adds a fixed
+431-entry signed counter array (1,724 bytes) to the local damage record.
+The existing 1 MiB heap scratch ceiling, external state, API and file
+format are unchanged. Blood compares only the initialized strips against
+the retained image and marks the exact 8 × 8 cells containing changed
+pixels. A full-width band still uses the general delta path. The row
+counter measures vertical coverage and can stay the same even when
+most of each row is skipped.
+
+Use the earlier library at `7b647ce` and the benchmark above. To create
+the two synthetic inputs in an empty scratch directory, run the fixture
+section of [check-strips.sh](check-strips.sh) there. The packaged Linux
+suite uses the same inputs for x86-64 and emulated ARM64.
+
+```sh
+# From sdk/native, with the old library saved as earlier.so
+src=$PWD
+work=$(mktemp -d)
+(cd "$work" && bash "$src/check-strips.sh" --fixtures)
+for file in "$work/split.pn" "$work/wide.pn" out/bench.pn; do
+    out/bench-panorama "$file" ./earlier.so out/libphasepaint.so --both
+done
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --both boat
+out/bench-panorama out/bench.pn ./earlier.so out/libphasepaint.so --both tide
+```
+
+Local x86-64 median thread CPU milliseconds at 3440 × 1440 across 40
+adjacent draws after five warmups. The second number in each column
+reverses library order. Every RGBA byte and damage flag agreed in both
+orders at this size and at 1280 × 535.
+
+| Active motion | Whole rows | Strips |
+| --- | --- | --- |
+| Two objects, background ends at viewport | 8.13 / 8.32 | 1.77 / 1.71 |
+| Two objects, background extends past ripple reach | 7.60 / 7.83 | 1.69 / 1.74 |
+| Panorama boat | 21.93 / 30.52 | 13.90 / 14.34 |
+| Panorama tide | 17.82 / 20.03 | 18.01 / 20.12 |
+| Panorama all clocks | 33.39 / 35.48 | 33.76 / 35.25 |
+
+Concurrent builds and emulation caused substantial contention, particularly
+in the second boat run. Full-width workloads show no convincing speedup.
+These are computational costs only. Neither display timing nor power was
+measured here.

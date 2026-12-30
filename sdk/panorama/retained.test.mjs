@@ -123,3 +123,21 @@ test('cropped strips track signed translations and reflected polygon edges acros
     if(w>=347)assert.ok(clipped>=30)
   }
 })
+
+test('ripples only disturb the edges of a stationary reflected gradient',async()=>{
+  for(const alpha of [127,255]){
+    const s=openPanorama(new TextEncoder().encode('PN01'+JSON.stringify(['Shore',512,96,24,
+      [['water',17],['ink',13]],[[0xaabbcc,0xffddaa,0,48,alpha,-1,0]],
+      [[-1,0,[0,0],[[0,0,0,0,512,48]]]],[48,0,4,1],[]])))
+    const v=await s.createRenderer(),ref=await s.createRenderer({spanCacheBytes:0})
+    for(let i=0;i<34;i++){
+      const q={sample:i}
+      const {pixels,pixelsDrawn,rowsDrawn}=v.updatePanorama(q)
+      if(i){
+        assert.ok(rowsDrawn>0&&rowsDrawn<=48)
+        assert.equal(pixelsDrawn,16*rowsDrawn)
+      }
+      assert.deepEqual(pixels,ref.draw(q))
+    }
+  }
+})
