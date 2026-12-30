@@ -22,6 +22,9 @@ pp_result pp_panorama_clock(const pp_panorama *, uint32_t, char name[49], uint32
 /* Estimate includes the clear. Zero wake delta means held to the end of
    sample time. Supply NULL budget for profile ceilings. */
 pp_result pp_panorama_estimate(const pp_panorama *, const pp_request *, pp_panorama_work *);
+/* Conservative for every sample with the same viewport, output and phase
+   holds. PP_LIMIT can mean the bound is too loose to certify playback. */
+pp_result pp_panorama_playback(const pp_panorama *, const pp_request *, pp_panorama_work *);
 pp_result pp_panorama_next(const pp_panorama *, const pp_request *, uint64_t *delta);
 pp_result pp_panorama_render(const pp_panorama *, const pp_request *, const pp_panorama_work *,
                              const pp_target *);

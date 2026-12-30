@@ -24,14 +24,15 @@ export async function openEdition(input,options={}){
 
 function portable(scene,codec,planner,maxPixels){
   let closed=false
-  function preflight(request={},limits={}){
+  function check(request={},limits={},playback=false){
     if(closed)throw Error('Scene closed')
     const q=codec.restore(codec.save(request))
     const pixels=q.outputWidth*q.outputHeight
     if(pixels>maxPixels)throw RangeError('View exceeds the resident pixel budget')
     const outputBytes=4*pixels
     const {maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}=scene.info.cost
-    const work=planner?{scope:'request',outputBytes,...planner.estimate(q)}:
+    const work=planner?{scope:playback?'playback':'request',outputBytes,
+      ...(playback?planner.playback(q):planner.estimate(q))}:
       {scope:'scene',outputBytes,maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}
     if(!limits||![null,Object.prototype].includes(Object.getPrototypeOf(limits)))
       throw RangeError('Invalid work limits')
@@ -42,7 +43,9 @@ function portable(scene,codec,planner,maxPixels){
     }
     return work
   }
-  return Object.freeze({...scene,...codec,preflight,
+  return Object.freeze({...scene,...codec,
+    preflight:(q,limits)=>check(q,limits),
+    preflightPlayback:(q,limits)=>check(q,limits,true),
     close(){closed=true;planner?.close();scene.close()}})
 }
 

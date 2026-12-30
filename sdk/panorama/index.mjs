@@ -52,7 +52,12 @@ function parse(input,limits){
     const [c,offset,path,items]=g
     check((c===-1||clock(c))&&int(offset,0,10000000)&&list(path,2,128)&&path.length%2===0&&
       path.every(coord)&&list(items,1,20000))
-    return {c,offset,path,items:items.map(item=>{
+    let minX=path[0],maxX=minX,minY=path[1],maxY=minY
+    if(c>=0)for(let k=2;k<path.length;k+=2){
+      minX=Math.min(minX,path[k]);maxX=Math.max(maxX,path[k])
+      minY=Math.min(minY,path[k+1]);maxY=Math.max(maxY,path[k+1])
+    }
+    return {c,offset,path,minX,maxX,minY,maxY,items:items.map(item=>{
       check(++shapes<=20000&&list(item,6,130)&&item.length%2===0&&int(item[0],0,paints.length-1)&&
         int(item[1],0,2)&&(coords+=item.length-2)<=300000)
       const [paint,type,...points]=item
@@ -132,29 +137,33 @@ function projection(world,v,steps,reverse=false){
   return {rows:rows.subarray(0,valid),origins,reverse,
     scale:2*w,denominator:2*width,half:width}
 }
-function compilePass(world,layers,projection,steps,plan,limit){
+function compilePass(world,layers,projection,steps,plan,limit,free){
   const {rows,reverse}=projection
   const reach=reverse?2*world.mirror[2]:0
   const {x,width,w}=plan.v
   const commands=[]
   plan.passes.push({commands,projection})
-  for(const {items,c,offset,path} of layers){
+  for(const {items,c,offset,path,minX,maxX,minY,maxY} of layers){
     const n=c<0?1:world.clocks[c][1]
     const q=c<0?0:((steps[c]+offset)%n)*path.length/2
     const a=2*Math.floor(q/n),b=(a+2)%path.length
     const dx=path[a]+Math.floor((path[b]-path[a])*(q%n)/n)
     const dy=path[a+1]+Math.floor((path[b+1]-path[a+1])*(q%n)/n)
+    const sweep=free&&free[c]
+    const x0=sweep?minX:dx,x1=sweep?maxX:dx,y0=sweep?minY:dy,y1=sweep?maxY:dy
     for(const shape of items){
       const {top,bottom,left,right,type,points}=shape
-      if(right+dx<=x-reach||left+dx>=x+width+reach)continue
-      const first=lower(rows,top+dy),end=lower(rows,bottom+dy)
+      if(right+x1<=x-reach||left+x0>=x+width+reach)continue
+      const first=lower(rows,top+y0),end=lower(rows,bottom+y1)
       if(first===end)continue
-      const lines=end-first
+      // Each position covers at most a shape height of rows, even when
+      // the path crosses the whole camera. Reflection reverses the lattice.
+      const lines=sweep?Math.min(end-first,Math.ceil((bottom-top)*plan.v.h/plan.v.height)):end-first
       // Even-odd polygon spans are disjoint, even on self-intersections.
       plan.writes+=lines*Math.min(w,Math.ceil((right-left)*w/width))
       plan.edges+=lines*(type===2?points.length/2:1)
       check(plan.writes<=limit.writes&&plan.edges<=limit.edges,'PN01 draw budget exceeded')
-      commands.push({shape,first,end,dx,dy,fixed:c<0&&!reverse})
+      if(!free)commands.push({shape,first,end,dx,dy,fixed:c<0&&!reverse})
     }
   }
 }
@@ -310,12 +319,7 @@ function dependencies(world,v){
   }
   function visit(groups,reflected){
     for(const g of groups){
-      const {path,c}=g
-      let minX=path[0],maxX=minX,minY=path[1],maxY=minY
-      if(c>=0)for(let k=2;k<path.length;k+=2){
-        minX=Math.min(minX,path[k]);maxX=Math.max(maxX,path[k])
-        minY=Math.min(minY,path[k+1]);maxY=Math.max(maxY,path[k+1])
-      }
+      const {c,minX,maxX,minY,maxY}=g
       let visible=false
       for(const {left,top,right,bottom,paint} of g.items){
         const l=left+minX,t=top+minY,r=right+maxX,b=bottom+maxY
@@ -399,7 +403,7 @@ export function openPanorama(bytes,limits={}){
           int(w,1,3440)&&int(h,1,1440)&&w*h<=maxPixels&&(!canvas||resize||w===canvas.width&&h===canvas.height),'Invalid viewport or output')
         return {x,y,width:vw,height:vh,w,h,firstRow:0,fullHeight:h}
       }
-      function prepare(request,band){
+      function prepare(request,band,free){
         const v=camera(request),steps=phaseValues(clocks,request)
         if(band){
           check(!ctx&&int(band.start,0,v.h-1)&&int(band.count,1,v.h-band.start),'Invalid row range')
@@ -410,9 +414,9 @@ export function openPanorama(bytes,limits={}){
         const plan={v,passes:[],writes:w*h,edges:0}
         check(plan.writes<=budget.writes,'PN01 draw budget exceeded')
         const normal=projection(world,v,steps)
-        compilePass(world,world.layers,normal,steps,plan,budget)
-        if(world.mirror)compilePass(world,world.layers,projection(world,v,steps,true),steps,plan,budget)
-        compilePass(world,world.overlay,normal,steps,plan,budget)
+        compilePass(world,world.layers,normal,steps,plan,budget,free)
+        if(world.mirror)compilePass(world,world.layers,projection(world,v,steps,true),steps,plan,budget,free)
+        compilePass(world,world.overlay,normal,steps,plan,budget,free)
         return {plan,steps}
       }
       function paint(plan,steps,dst){
@@ -446,6 +450,11 @@ export function openPanorama(bytes,limits={}){
         },
         planBands(r,n,previous){
           return splitRows(world,prepare(r).plan,n,previous)
+        },
+        playback(r={}){
+          const free=clocks.map(([name,period])=>period>1&&!Object.hasOwn(r.phases??{},name))
+          const {plan:{writes,edges}}=prepare(r,null,free)
+          return {writes,edges}
         },
         estimate(r={}){
           const {plan:{writes,edges}}=prepare(r)

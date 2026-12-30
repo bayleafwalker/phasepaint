@@ -37,6 +37,7 @@ for(const [id,input] of [
       request:edition.restore(saved),work:edition.preflight(q),events:view.events(q),
       nextChange:view.nextChange(q),nextVisualChange:view.nextChange(q,false)},
       (_,value)=>typeof value==='bigint'?String(value):value))
+    write(name+'.bound',JSON.stringify(edition.preflightPlayback(q)))
     write(name+'.pr',saved)
     write(name+'.rgba',view.draw(q))
     const events=view.events(q).map(n=>n+'\n').join('')

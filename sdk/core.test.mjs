@@ -738,3 +738,31 @@ test('portable preflight checks an exact destination before drawing',async()=>{
     assert.throws(()=>scene.preflight(q),/closed/)
   }
 })
+
+test('playback preflight catches a future crossing, respects holds and bounds every phase',async()=>{
+  const {openEdition}=await import('./request.mjs')
+  const pn=(layers,mirror=null,overlay=[])=>new TextEncoder().encode('PN01'+JSON.stringify([
+    'Crossing',128,128,24,[['move',17],['ripple',7]],[[1,1,0,0,255,-1,0]],layers,mirror,overlay]))
+  const q={viewport:{width:64,height:64},outputWidth:3440,outputHeight:1440}
+  const scene=await openEdition(pn([[0,0,[64,0,0,0],Array(65).fill([0,0,0,0,64,64])]]))
+  assert.equal(scene.preflight(q).writes,3440*1440)
+  assert.throws(()=>scene.preflight({...q,sample:8}),/budget/)
+  assert.throws(()=>scene.preflightPlayback(q),/budget/)
+  assert.equal(scene.preflightPlayback({...q,phases:{move:[0,1]}}).writes,3440*1440)
+  scene.close()
+  const shapes=[[0,2,1,3,14,24,28,5],[0,1,11,0,23,11],[0,0,2,5,21,6]]
+  const moving=[0,5,[-8,2,41,46,16,-7],shapes]
+  const s=await openEdition(pn([moving],[55,1,8,2],[[1,0,[13,50,24,72],shapes]]))
+  for(const [x,y,w,h] of [[0,0,128,128],[34,71,11,20],[0,53,60,55],[36,0,31,96]]){
+    for(const phases of [{},{move:[1,3]},{ripple:[6,7]}]){
+      const r={viewport:{x,y,width:w,height:h},outputWidth:53,outputHeight:41,phases}
+      const bound=s.preflightPlayback(r)
+      assert.equal(bound.scope,'playback')
+      for(let sample=0;sample<119;sample++){
+        const one=s.preflight({...r,sample})
+        assert.ok(one.writes<=bound.writes&&one.edges<=bound.edges)
+      }
+    }
+  }
+  s.close()
+})

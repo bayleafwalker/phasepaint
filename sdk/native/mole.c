@@ -105,14 +105,16 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     const pp_panorama *world = pp_scene_panorama(scene);
     pp_panorama_work view;
     pp_work bounds;
+    int playback = !strcmp(argv[2], "--inspect-playback");
     if (world) {
-        pp_result rc = pp_panorama_estimate(world, &q, &view);
+        pp_result rc = playback ? pp_panorama_playback(world, &q, &view)
+                                : pp_panorama_estimate(world, &q, &view);
         if (rc != PP_OK) return rc == PP_LIMIT ? 2 : 1;
     } else if (pp_describe_work(scene, &bounds)) return 1;
     printf("{\"work\":{\"outputBytes\":%u,", 4*q.output_width*q.output_height);
     if (world) {
-        printf("\"scope\":\"request\",\"writes\":%" PRIu64 ",\"edges\":%" PRIu64,
-               view.writes, view.edges);
+        printf("\"scope\":\"%s\",\"writes\":%" PRIu64 ",\"edges\":%" PRIu64,
+               playback ? "playback" : "request", view.writes, view.edges);
     } else {
         printf("\"scope\":\"scene\",\"maxSpans\":%" PRIu64 ",\"maxSourceWrites\":%" PRIu64
                ",\"maxWakeEdges\":%" PRIu64 ",\"maxWakeSpans\":%" PRIu64,
@@ -159,7 +161,7 @@ int main(int argc, char **argv) {
     play = argc == 6 && !strcmp(argv[2], "--play");
     if (play && (!decimal(argv[4], UINT64_MAX, &count) || !count ||
                  !decimal(argv[5], UINT64_MAX, &step) || !step)) return 2;
-    int edit = argc >= 3 && (!strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--save"));
+    int edit = argc >= 3 && (!strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback") || !strcmp(argv[2], "--save"));
     replay = edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;

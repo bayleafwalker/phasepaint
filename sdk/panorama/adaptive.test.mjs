@@ -92,3 +92,14 @@ test('quality responds to missed deadlines with bounded changes and gradual reco
   for(let i=0;i<4;i++)window(0)
   assert.deepEqual(window(0),[3440,1440])
 })
+
+test('adaptive output skips uncertified grids in both directions',()=>{
+  const grid=outputGrid(400,200,25,q=>q.outputWidth!==300)
+  for(let i=0;i<24;i++)grid.observe(50,20)
+  assert.equal(grid.dimensions.outputWidth,200)
+  for(let i=0;i<96;i++)grid.observe(10,4)
+  assert.equal(grid.dimensions.outputWidth,400)
+  const small=outputGrid(400,200,25,q=>q.outputWidth<400)
+  assert.equal(small.dimensions.outputWidth,300)
+  assert.throws(()=>outputGrid(400,200,25,()=>false),/No playback grid/)
+})

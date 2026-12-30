@@ -254,6 +254,39 @@ the edition for persistent limits. The counters exclude decoder memory,
 scratch, display resources and scheduling overhead. Trusted shader
 extensions have no CPU estimate and report null in the element.
 
+## Checking every sample before playback
+
+A passing view check may only mean the expensive layers are still
+offscreen. For a fixed camera, destination and set of holds, call
+`scene.preflightPlayback(request, limits)` or the portable element's
+`preflightPlayback(request, limits)`. The arguments and counters match
+the single-view API. For PN01, `scope` becomes `playback` and the
+bounds cover every sample. The four other CPU formats already report
+scene bounds. A host can compare counts before drawing or pass tighter
+ceilings as the second argument. Recheck when changing any input other
+than the sample.
+
+```html
+<phase-paint src="fjord.pp" bounded-playback quality="auto" autoplay></phase-paint>
+```
+
+`bounded-playback` selects portable playback and checks the profile
+ceilings at startup and on view or hold edits. A rejected edit leaves
+the previous view and pending seek intact. For an unsaved PN01 view
+with automatic quality, only grids passing the playback check are
+eligible, including during recovery to higher resolution. If none of
+the full, three-quarter or half grids pass, the element reports an error.
+Explicit saved views keep their requested size. Trusted shader extensions
+cannot opt into this check.
+
+The [Linux reader](native/USING.md#inspect-or-edit-a-portable-view)
+offers `--inspect-playback`. For the 68,800 × 28,800 Hestvik overview
+at 3,440 × 1,440 with all clocks free it reported at most 65,652,211
+writes and 1,676,242 edges. These are conservative work counts. They
+do not establish a frame rate or peak process memory. A failed bound
+can include moving objects that never enter the view together, so a
+host can still choose ordinary per-sample checks.
+
 ## Reading and driving individual clocks
 
 After `viewready`, call `inspectView()` to discover a portable painting's

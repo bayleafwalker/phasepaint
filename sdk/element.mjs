@@ -3,7 +3,7 @@ import {load,get} from './host.mjs'
 const max=(1n<<64n)-1n
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','view-src','portable','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
+  static observedAttributes=['src','view-src','portable','bounded-playback','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
   #ready(){
     if(!this.#session?.save||this.#session.signal.aborted)throw Error('No portable frame available')
@@ -17,6 +17,7 @@ export class PhasePaint extends HTMLElement {
     return this.#ready().seek(sample)
   }
   preflightView(request,limits){return this.#ready().preflight(request,limits)}
+  preflightPlayback(request,limits){return this.#ready().preflight(request,limits,true)}
   inspectView(){return this.#ready().inspect()}
   async setPhases(changes){return this.#ready().phases(changes)}
   async restoreView(bytes){return this.#ready().restore(bytes)}
@@ -64,7 +65,8 @@ export class PhasePaint extends HTMLElement {
       this.dispatchEvent(new CustomEvent('error',{detail:error}))
     }
     try{
-      const portable=this.hasAttribute('portable')||this.hasAttribute('view-src')
+      const bounded=this.hasAttribute('bounded-playback')
+      const portable=bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
       const updates=this.getAttribute('updates')??'full'
       if(!['auto','full'].includes(updates))throw RangeError('Expected auto or full updates')
@@ -94,13 +96,22 @@ export class PhasePaint extends HTMLElement {
       canvas.height=saved?.outputHeight??Math.max(1,Math.round(height*scale))
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'
       if(id==='field')playing=false
+      const admit=bounded?request=>scene.preflightPlayback(request):null
+      if(bounded&&!scene.preflightPlayback)throw Error('No portable work bounds for this renderer')
       let grid
       if(!saved&&id==='panorama'&&this.getAttribute('quality')==='auto'){
         const {outputGrid}=await import('./panorama/quality.mjs')
         if(signal.aborted)return
-        grid=outputGrid(canvas.width,canvas.height,hz)
+        grid=outputGrid(canvas.width,canvas.height,hz,admit?size=>{
+          try{admit(size);return true}
+          catch(error){
+            if(error.message==='PN01 draw budget exceeded')return false
+            throw error
+          }
+        }:undefined)
         canvas.style.aspectRatio=canvas.width+'/'+canvas.height
       }
+      if(admit&&!grid)admit(saved??{outputWidth:canvas.width,outputHeight:canvas.height})
       renderer=await scene.createRenderer({canvas,resize:portable||!!grid})
       if(signal.aborted){renderer.close();return}
       // Drawing may sleep for the whole edition. Settle the elapsed
@@ -293,9 +304,9 @@ export class PhasePaint extends HTMLElement {
         playing=value
         sync()
       }
-      session.preflight=(request,limits)=>{
+      session.preflight=(request,limits,playback)=>{
         if(!scene.preflight)throw Error('No portable work bounds for this renderer')
-        return scene.preflight(request,limits)
+        return playback?scene.preflightPlayback(request,limits):scene.preflight(request,limits)
       }
       session.inspect=()=>{
         // Read a single presentation instant even if a held pose is sleeping.
@@ -324,7 +335,8 @@ export class PhasePaint extends HTMLElement {
         }
         const q=view??scene.restore(session.save())
         const checked=scene.restore(scene.save({...q,sample:jump?.sample??q.sample,phases}))
-        if(id==='panorama')renderer.estimate(checked)
+        if(admit)admit(checked)
+        else if(id==='panorama')renderer.estimate(checked)
         return session.seek(jump?.sample,view,checked.phases)
       }
       session.restore=bytes=>{
@@ -332,7 +344,8 @@ export class PhasePaint extends HTMLElement {
         if(view.outputWidth*view.outputHeight>(limits?.maxPixels??3440*1440))
           throw RangeError('View exceeds the resident pixel budget')
         // Validate the aggregate cost before cancelling an accepted seek.
-        if(id==='panorama')renderer.estimate(view)
+        if(admit)admit(view)
+        else if(id==='panorama')renderer.estimate(view)
         return session.seek(view.sample,view)
       }
       session.set=request=>session.restore(scene.save(request))

@@ -399,6 +399,23 @@ The JS host also accepts signed and wider ratios. Spatial scenes have
 no events or layer visibility controls. Layer-specific work, patch,
 control and ground operations are unavailable.
 
+Use `pp_panorama_playback` for a conservative bound on all samples
+with the same camera, output and phase holds. Check the result against
+any tighter host ceilings. As with the single-view check, require PP_OK
+before using the counts. PP_LIMIT can reflect an overestimate.
+
+Path interpolation between integer knots stays inside their coordinate
+extrema, even after floor rounding. The check expands each shape by
+these extrema for free clocks, keeping the exact translation for held
+and single-step clocks. It charges every potentially visible shape on
+the direct, reflected and overlay passes. The rows charged are bounded
+by both the swept interval on the sampled grid and the ceiling of the
+shape height scaled to that grid. The latter follows because the centres
+are uniformly spaced and the shape interval is half open. Reversing
+and clipping rows for the mirror preserves this bound. Columns and
+horizontal mirror reach use the same ceilings as a single draw. No
+joint period enumeration or frame history is needed.
+
 pp_panorama_estimate computes the requested view's writes and shape
 edges, including the mirror pass. pp_panorama_render accepts an optional
 tighter budget, including literal zeroes. It checks all commands before

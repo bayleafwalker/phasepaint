@@ -169,6 +169,8 @@ try{
     el.style.display='block'
     el.setAttribute('src',id+'.pp')
     el.setAttribute('updates',updates)
+    if(id==='crossing'||id==='grid')el.setAttribute('bounded-playback','')
+    if(id==='grid')el.setAttribute('quality','auto')
     if(file)el.setAttribute('view-src',file)
     else el.setAttribute('portable','')
     if(id==='base')el.setAttribute('detail-src','north-mole.pp')
@@ -347,6 +349,35 @@ try{
     const canvas=el.querySelector('canvas')
     return [error,await valid,canvas.width,canvas.height]
   }),['PN01 draw budget exceeded',513n,64,64])
+  // Current sample fits. Releasing a held group would eventually break
+  // the draw budget. Keep the last accepted seek and its original holds.
+  writeFileSync(join(root,'crossing.pp'),'PN01'+JSON.stringify([
+    'Crossing',128,128,24,[['move',17]],[[1,1,0,0,255,-1,0]],
+    [[0,0,[64,0,0,0],Array(12800).fill([0,0,0,0,64,64])]],null,[]]))
+  writeFileSync(join(root,'grid.pp'),'PN01'+JSON.stringify([
+    'Grid',160,160,24,[['move',17]],[[1,1,0,0,255,-1,0]],
+    [[0,0,[160,0,0,0],Array(12800).fill([0,0,0,0,160,160])]],null,[]]))
+  assert.ok((await mount('grid')).saved)
+  assert.deepEqual(await embed.evaluate(()=>{
+    const {outputWidth,outputHeight}=document.querySelector('phase-paint').inspectView().request
+    return [outputWidth,outputHeight]
+  }),[120,120])
+  assert.ok((await mount('crossing')).saved)
+  await embed.context().setOffline(true)
+  assert.deepEqual(await embed.evaluate(async()=>{
+    const el=document.querySelector('phase-paint')
+    const q={viewport:{width:64,height:64},outputWidth:160,outputHeight:160}
+    const one=el.preflightView(q)
+    const error=await el.setView(q).catch(e=>e.message)
+    const held={...q,phases:{move:[0,1]}}
+    const bound=el.preflightPlayback(held)
+    await el.setView(held)
+    const valid=el.seek(8)
+    const release=await el.setPhases({move:null}).catch(e=>e.message)
+    return [one.writes,error,bound.writes,release,await valid,el.inspectView().request.phases.move]
+  }),[25600,'PN01 draw budget exceeded',25600,'PN01 draw budget exceeded',8n,[0,1]])
+  await embed.context().setOffline(false)
+  console.log('Offline playback admission caught a future crossing before releasing a held clock')
   await mount('north-mole','view-4.pr')
   assert.match(await embed.evaluate(async()=>document.querySelector('phase-paint')
     .setView({outputWidth:17,outputHeight:10}).catch(e=>e.message)),/resident pixel budget/)

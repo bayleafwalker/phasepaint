@@ -32,6 +32,10 @@ for record in *.pr; do
     python3 -c 'import json,sys
 if json.load(open("snapshot")) != json.load(open(sys.argv[1])):
     raise SystemExit("inspection mismatch: "+sys.argv[1])' "$base.json"
+    "$@" "$id.pp" --inspect-playback --from "$record" > snapshot
+    python3 -c 'import json,sys
+if json.load(open("snapshot"))["work"] != json.load(open(sys.argv[1])):
+    raise SystemExit("playback estimate mismatch: "+sys.argv[1])' "$base.bound"
     "$@" "$id.pp" --save --from "$record" > restored
     cmp "$record" restored
     args=(--sample "${base##*-}")
@@ -60,3 +64,15 @@ reject "$@" pn.pp --save --view 0 0 1 1 3441 1
 reject "$@" pn.pp --save --view 0 0 1 1 1
 reject "$@" pn.pp --inspect --sample 18446744073709551616
 echo "Native inspection and editing matched ten SDK snapshots and records across five formats"
+
+python3 -c 'import json
+print("PN01"+json.dumps(["Crossing",128,128,24,[["move",17]],[[1,1,0,0,255,-1,0]],
+    [[0,0,[64,0,0,0],[[0,0,0,0,64,64]]*65]],None,[]]))' > crossing.bin
+camera=(--view 0 0 64 64 3440 1440)
+"$@" crossing.bin --inspect "${camera[@]}" > snapshot
+reject "$@" crossing.bin --inspect --sample 8 "${camera[@]}"
+reject "$@" crossing.bin --inspect-playback "${camera[@]}"
+"$@" crossing.bin --inspect-playback --hold move 0 1 "${camera[@]}" > snapshot
+python3 -c 'import json
+if json.load(open("snapshot"))["work"]["writes"] != 3440*1440: raise SystemExit("held work")'
+echo "Playback bounds matched SDK estimates and caught an offscreen crossing"

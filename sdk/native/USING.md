@@ -62,6 +62,15 @@ camera, output, sample and holds. An over-budget panorama exits 2
 without JSON. Recheck changes before relying on these counts. They
 exclude memory for decoding, scratch buffers and display resources.
 
+Use `--inspect-playback` with the same arguments to check all samples
+before starting a long run. For PN01 it reports `scope` as `playback`.
+It charges every shape that could enter the camera or its reflections
+along a free path. Held clocks keep their specified positions. Exit 2
+can mean the conservative bound exceeds the profile, even when some
+or all individual frames fit. Try a smaller destination or hold a
+moving layer. Repeat after changing the camera, dimensions or holds.
+For the other four profiles the scene bounds already cover playback.
+
 `--save` writes binary PR01 bytes for the same edition. Both commands
 accept the same edits. If present, `--from file.pr` must come first.
 Without a record, start at sample zero with the entire world visible.
