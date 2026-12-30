@@ -15,6 +15,8 @@ assert.ok(Number.isInteger(frames)&&frames>=30&&frames<=3600)
 const zoom=process.argv.includes('--zoom')
 const mixed=process.argv.includes('--mixed')
 if(mixed)assert.ok(zoom&&frames>=128,'Use --mixed with --zoom and at least 128 frames')
+const display=process.argv.includes('--display')
+if(display)assert.ok(zoom&&!mixed&&process.env.WAYLAND_DISPLAY==='phase-display'&&process.env.HEADED==='1','Use virtual-display.sh --layers')
 const samples=mixed?['mixed']:['spot','scattered']
 let browser
 try{
@@ -28,8 +30,9 @@ try{
     writeFileSync(join(root,name+'.pr'),scene.save({outputWidth:3440,outputHeight:1440}))
     scene.close()
   }
-  browser=await chromium.launch({executablePath:process.env.CHROME})
-  const page=await browser.newPage({reducedMotion:'no-preference',viewport:zoom?{width:3440,height:1536}:undefined})
+  browser=await chromium.launch({executablePath:process.env.CHROME,headless:!display,
+    args:display?['--enable-gpu','--use-angle=gl','--ozone-platform=wayland']:[]})
+  const page=await browser.newPage({reducedMotion:'no-preference',viewport:display?null:zoom?{width:3440,height:1536}:undefined})
   const origin='https://painting.test/'
   const errors=[]
   page.on('pageerror',e=>errors.push(String(e)))
@@ -41,6 +44,19 @@ try{
     return route.fulfill({path:join(root,url.pathname)})
   })
   await page.goto(origin)
+  if(display){
+    const {measure}=await import('./layer-display.mjs')
+    await measure(browser,page,samples)
+  }else{
+    await benchmark(page)
+  }
+  assert.deepEqual(errors,[])
+}finally{
+  await browser?.close()
+  rmSync(root,{recursive:true,force:true})
+}
+
+async function benchmark(page){
   await page.evaluate(async()=>{
     await import('./element.mjs')
     const raf=window.requestAnimationFrame.bind(window)
@@ -136,8 +152,4 @@ try{
       else if(zoom)assert.ok(row.patches>0&&row.patches<frames/3)
     }
   }
-  assert.deepEqual(errors,[])
-}finally{
-  await browser?.close()
-  rmSync(root,{recursive:true,force:true})
 }

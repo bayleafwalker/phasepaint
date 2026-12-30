@@ -915,7 +915,7 @@ trace had a callback gap. With timestamp selection, all eight local
 blocks across both sources and both modes reached 60 submissions/s
 with zero gaps, skips or empty callbacks. Median highlight submissions
 took 0.6 ms in automatic mode and 3.8 ms in full mode. The test checks
-final pixels. Physical presentation and energy remain unmeasured.
+final pixels. The [virtual display runs](LAYER-DISPLAY.md) separately measure compositor feedback, browser CPU and GPU board power. Physical presentation and whole-device energy remain unmeasured.
 
 `node sdk/conformance.mjs` also drives 120 regular frame timestamps with
 alternating 10 and 0.1 ms callback delays, skips three callbacks and
