@@ -131,12 +131,41 @@ try {
     assert.deepEqual(cue.objectIds,
       JSON.parse(readFileSync(join(bundlePath, cue.directory, 'inspection.json'), 'utf8')).objectIds);
   }
+  // The bundle manifest is also the portable handoff index for a large
+  // painting. Verify that a cold native export can seek the 4.95-terapixel
+  // Drifting Static world directly and that every cue exposes the resulting
+  // viewport digest without reopening its PDF.
+  const fieldBundlePath = file('All cues field seek');
+  const fieldBundle = publishAll({ output: fieldBundlePath, drawing, capturePath: capture,
+    sample: 10137, time: 1170, world: 'field', tick: 5760000000137 });
+  assert.equal(fieldBundle.cues.length, drawing.cues.length);
+  for (const cue of fieldBundle.cues) {
+    assert.equal(cue.painting.world, 'field');
+    assert.equal(cue.painting.tick, 5760000000137);
+    assert.deepEqual(cue.painting.worldSize, [3440000, 1440000]);
+    assert.equal(cue.painting.sha256RGBA.length, 64);
+    const inspection = JSON.parse(readFileSync(
+      join(fieldBundlePath, cue.directory, 'inspection.json'), 'utf8'));
+    assert.equal(inspection.painting.sha256RGBA, cue.painting.sha256RGBA);
+    assert.deepEqual(inspection.painting.camera, cue.painting.camera);
+  }
   const bad = file('Truncated recording');
   writeFileSync(bad, fixture.capture.subarray(0, 110));
   const fallback = publish({ output: file('Unavailable'), drawing, cue: 'retry', capturePath: bad });
   assert.equal(fallback.recording, 'invalid');
   assert.equal(fallback.readings.inbox.value, null);
   assert.deepEqual(fallback.labels.inbox.readout.lines, ['Unavailable']);
+  // The failure is visible in the portable output, not merely in the return
+  // value. A reader can still inspect the diagram and understand why its
+  // value is absent. Exporting a valid recording afterwards must recover into
+  // a fresh handout without reusing the failed output directory.
+  const unavailableText = readFileSync(join(file('Unavailable'), 'Reading-order.txt'), 'utf8');
+  assert.match(unavailableText, /Unavailable/u);
+  const unavailablePdf = execFileSync('pdftotext', ['-layout', join(file('Unavailable'), 'Handout.pdf'), '-'], { encoding: 'utf8' });
+  assert.match(unavailablePdf, /Unavailable/u);
+  const recovered = publish({ output: file('Recovered'), drawing, cue: 'retry', capturePath: capture, sample: 10137 });
+  assert.equal(recovered.recording, 'available');
+  assert.equal(recovered.readings.inbox.value, 49);
   const empty = publish({ output: file('Drained'), drawing, cue: 'retry', capturePath: capture, sample: 17000 });
   assert.equal(empty.readings.inbox.value, 0);
   assert.throws(() => publish({ output, drawing }), /new output directory/);

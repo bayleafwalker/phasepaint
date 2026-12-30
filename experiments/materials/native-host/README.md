@@ -73,6 +73,13 @@ The bundle is deliberately a directory rather than a single PDF: a presenter
 can replace one cue, inspect its JSON, or reopen its editable source without
 invalidating the others. Existing output directories are rejected.
 
+Each bundle cue also has a `painting` entry when a world was requested. It
+records the world identifier, safe-integer tick, world dimensions, camera
+rectangle, RGBA digest and native GL driver. That makes a large-world handoff
+inspectable from `manifest.json` without opening every PDF, and lets a second
+host verify that it sought the same terapixel viewport rather than merely
+reusing a screenshot.
+
 ## Check both hosts
 
 Use `npm ci` at the repository root. Start the check with Poppler
@@ -94,6 +101,11 @@ the normal cue. The C99 reader, desk and handout agree on 49 waiting
 around 10.1 seconds and distinguish the drained zero from unavailable.
 The same check exports all three demo cues as a bundle and verifies every
 manifest entry against its per-cue inspection report.
+
+The browser/native check also corrupts an optional painting resource after the
+talk is open. The talk reports that painting as unavailable while the queue
+recording remains readable and navigable; removing the fault and selecting the
+same painting again recovers it without reloading the document.
 
 The two spatial hosts run the same checked-in procedural shader. The
 test checks seven separate views across the 1.98 gigapixel Night Mail

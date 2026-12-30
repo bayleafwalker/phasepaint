@@ -348,3 +348,21 @@ keyboard creation, ink undo/redo, a missing-signal state, source re-edit and
 isolated reading with 10/10 studio tests passing. This is an accessibility and
 failure-surface improvement; it is not a claim that arbitrary user SVG or
 markup is safe to execute.
+
+## 30 December 2026 · A handoff can survive a bad painting
+
+The browser talk now has a cold recovery check for optional painting material.
+After the talk is open, the harness replaces `reed-light.qfp.gz` with a corrupt
+body. The recording remains readable at 57 waiting, navigation still reaches
+the next cue at zero, and the same painting recovers after the fault is removed
+without reloading the document. This keeps the data/presentation boundary
+explicit: a bad image is reported locally and does not erase the talk state.
+
+The native handout bundle now records each cue's painting handoff in
+`manifest.json`: world ID, requested tick, full world dimensions, camera,
+RGBA digest and native driver. A cold `publishAll` export sought the
+4.95-terapixel Drifting Static world at tick 5,760,000,000,137 and verified the
+same digest and metadata in every cue's inspection report. Invalid recording
+data appeared as **Unavailable** in both the PDF and reading-order transcript;
+re-exporting with the repaired recording restored the typed value. This is a
+portable handoff and recovery contract, not browser/native pixel parity.

@@ -126,6 +126,18 @@ export function publishAll({ output, drawing, capture, capturePath, time = 620,
         id: cue.id, title: cue.title, caption: cue.caption,
         directory: cue.id, objectIds: reports[cue.id].objectIds,
         readings: reports[cue.id].readings,
+        // Keep the large-painting handoff inspectable without opening every
+        // PDF. A native host may seek a terapixel world directly, so the
+        // manifest carries the requested tick and the resulting viewport
+        // digest as data rather than relying on filenames or screenshots.
+        painting: reports[cue.id].painting ? {
+          world: reports[cue.id].painting.world,
+          tick: reports[cue.id].painting.tick,
+          worldSize: reports[cue.id].painting.worldSize,
+          camera: reports[cue.id].painting.camera,
+          sha256RGBA: reports[cue.id].painting.sha256RGBA,
+          driver: reports[cue.id].painting.driver,
+        } : null,
       })),
     };
     writeFileSync(join(temporary, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
