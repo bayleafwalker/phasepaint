@@ -48,7 +48,7 @@ def stage(source, stage_dir, name):
 
 
 def run(source, name, mode, target, *extra):
-    with tempfile.TemporaryDirectory(dir=ROOT, prefix='.bridge-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='phasepaint-harbour-') as tmp:
         stage(source, Path(tmp), name)
         subprocess.run([sys.executable, '-I', '-B', str(ROOT / 'bridge.py'), tmp, name,
                         mode, str(target), *map(str, extra)], check=True)

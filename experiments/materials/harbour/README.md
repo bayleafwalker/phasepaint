@@ -99,7 +99,10 @@ These are local file sizes. The 13,171-byte JS reader is counted once per
 cold load, before optional HTTP compression. The comparator initially
 requests five files totalling 1,010,823 B for the harbour including HTML,
 CSS and both modules. No other painting is fetched until requested.
-Header bytes, a surrounding site and the licence notice are excluded.
+Header bytes, a surrounding site and the licence notice are excluded. With gzip-9 on
+the four text files, a local HTTP server sent 994,104 B of response bodies
+for the first view. Swapping to the falls fetched one additional packet.
+Swapping back reused the browser cache under an immutable response policy.
 The decoded column describes the packet alone. The reader also holds
 the plate, its working output, masks and lookup tables. Each full RGBA
 buffer takes 4,953,600 B. The comparison host adds two history buffers,
@@ -162,6 +165,7 @@ node --test harbour.test.mjs
 python -m pip install playwright
 export TEST_CHROME="$(command -v chromium)"
 python viewer_test.py
+python http_test.py
 python check.py --source "$LR" --full --output /tmp/harbour-check.json
 ```
 
@@ -188,3 +192,27 @@ In the cancelled history the full harbour images at 02:18 and 11:30
 match exactly. The two samples are separated by 23 complete local loops.
 See the [measured comparison](measurements.json) and [licensing and
 source record](NOTICE.txt).
+
+## Playback costs
+
+The final local run in headless Chromium 158.0.8127.0 matched all 2,640
+reference images after the network was disconnected. Median and 95th
+percentile timings below are in milliseconds on a shared machine.
+
+| Painting | Python reference draw | Browser draw | Warm browser draw and canvas write |
+| --- | ---: | ---: | ---: |
+| Talvisatama | 9.43 / 40.37 | 5.95 / 36.3 | 7.95 / 28.4 |
+| Kipinäkoski | 15.05 / 88.35 | 5.70 / 39.5 | 6.90 / 67.3 |
+
+The first two columns use the 1,320 samples per painting. The last uses
+160 consecutive draws of one active history after 20 warm-up draws.
+Canvas writes use `putImageData`. The timing excludes display, hashing
+and reading pixels back. The demonstration draws two histories and
+computes its difference map only while paused.
+
+At 24 Hz, a presentation interval lasts 41.67 ms. The waterfall's 95th
+percentile exceeded it in this run. Other runs on the same host varied
+substantially. The host samples current time and skips missed frames.
+These measurements establish transfer sizes and correctness at sampled
+times. Real display smoothness, power draw, Safari and phones remain
+untested.

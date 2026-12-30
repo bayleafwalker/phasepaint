@@ -5,42 +5,42 @@
       "scene": "talvisatama",
       "checked": 1320,
       "failures": [],
-      "openMs": 778.4,
+      "openMs": 1588.6,
       "referenceDrawMs": {
         "n": 1320,
-        "median": 6.96,
-        "p95": 16.192
+        "median": 9.425,
+        "p95": 40.366
       },
       "jsDrawMs": {
         "n": 1320,
-        "median": 5.0,
-        "p95": 19.5
+        "median": 5.95,
+        "p95": 36.3
       },
       "jsDrawAndPutMs": {
         "n": 160,
-        "median": 6.4,
-        "p95": 31
+        "median": 7.95,
+        "p95": 28.4
       }
     },
     {
       "scene": "kipinakoski",
       "checked": 1320,
       "failures": [],
-      "openMs": 998.7,
+      "openMs": 3511.1,
       "referenceDrawMs": {
         "n": 1320,
-        "median": 10.807,
-        "p95": 34.329
+        "median": 15.054,
+        "p95": 88.345
       },
       "jsDrawMs": {
         "n": 1320,
-        "median": 4.0,
-        "p95": 11.6
+        "median": 5.7,
+        "p95": 39.5
       },
       "jsDrawAndPutMs": {
         "n": 160,
-        "median": 3.9,
-        "p95": 15.3
+        "median": 6.9,
+        "p95": 67.3
       }
     }
   ]

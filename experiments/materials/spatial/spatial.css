@@ -1,0 +1,281 @@
+:root {
+  --paper: #f0ede0;
+  --muted: #a9b5b6;
+  --accent: #ffce85;
+  --line: #33474e;
+  --mono: ui-monospace, Menlo, Consolas, "Liberation Mono", monospace;
+  color: var(--paper);
+  background: #101d24;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body,
+h1,
+p {
+  margin: 0;
+}
+main {
+  max-width: 1090px;
+  margin: auto;
+  padding: 20px 30px;
+}
+header,
+nav,
+.group,
+.heading,
+.tools,
+.timeline,
+#seek,
+.meters {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+header,
+.heading,
+nav {
+  justify-content: space-between;
+}
+header,
+footer,
+.tools,
+.meters,
+#seek {
+  font: 13px/1.45 var(--mono);
+  color: var(--muted);
+}
+header {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.heading {
+  margin: 22px 0;
+}
+h1 {
+  font:
+    normal clamp(36px, 4.5vw, 57px)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+}
+.heading p {
+  max-width: 46ch;
+  color: #d4d8d1;
+  font-size: 15px;
+}
+nav {
+  margin-bottom: 14px;
+}
+button,
+input,
+select {
+  font: inherit;
+  font-size: 14px;
+  color: inherit;
+  border: 1px solid #53656c;
+  border-radius: 5px;
+  background: #1a3039;
+  padding: 7px 12px;
+  min-height: 37px;
+}
+button,
+select,
+input[type="range"],
+summary {
+  cursor: pointer;
+}
+input[type="range"] {
+  accent-color: var(--accent);
+  padding: 0;
+  min-width: 80px;
+  flex: 1;
+}
+button:hover,
+select:hover {
+  border-color: var(--accent);
+}
+button[aria-pressed="true"],
+#play {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #132839;
+}
+button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+button:focus-visible,
+canvas:focus-visible,
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 2px solid #73ddeb;
+  outline-offset: 3px;
+}
+#stage {
+  position: relative;
+  line-height: 0;
+  background: #0b141a;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+canvas:active {
+  cursor: grabbing;
+}
+canvas:focus-visible {
+  outline-offset: -3px;
+}
+#marker,
+#outline {
+  position: absolute;
+  pointer-events: none;
+}
+#marker {
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid white;
+  box-shadow: 0 0 0 2px #17243399;
+  background: #ffb23c;
+}
+#label {
+  position: absolute;
+  left: 13px;
+  top: -11px;
+  white-space: nowrap;
+  padding: 4px 7px;
+  background: #0a1a25de;
+  font: 13px/1.35 var(--mono);
+  color: #fff;
+  border-radius: 4px;
+}
+#outline {
+  border: 1px dashed var(--accent);
+  box-shadow: 0 0 0 1px #0e233755;
+}
+#warning {
+  position: absolute;
+  inset: 30% 5% auto;
+  text-align: center;
+  line-height: 1.5;
+  background: #0b141a;
+  padding: 15px;
+  color: var(--accent);
+}
+.tools {
+  padding: 10px 0 13px;
+  border-bottom: 1px solid var(--line);
+}
+.tools button {
+  color: var(--paper);
+}
+#focus {
+  margin-left: auto;
+}
+.timeline {
+  padding: 14px 0;
+}
+#play {
+  min-width: 80px;
+}
+#tick {
+  width: 11ch;
+  color: var(--paper);
+  padding: 5px 7px;
+}
+#seek button {
+  color: var(--paper);
+}
+#error {
+  color: var(--accent);
+}
+.meters {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 17px 0;
+  border-block: 1px solid var(--line);
+}
+.meters strong {
+  display: block;
+  margin-top: 3px;
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--paper);
+}
+#status {
+  color: var(--accent);
+}
+.hint,
+details p {
+  font-size: 14px;
+  color: #c2ced0;
+  max-width: 84ch;
+  margin: 15px 0;
+}
+summary {
+  color: var(--paper);
+}
+footer {
+  padding: 18px 0;
+}
+@media (max-width: 780px) {
+  main {
+    padding: 16px;
+  }
+  .group {
+    gap: 6px;
+  }
+  .tools {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  #focus {
+    margin-left: 0;
+  }
+  .heading {
+    margin: 15px 0;
+  }
+  .meters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+  }
+  .meters strong {
+    font-size: 15px;
+  }
+  .meters span {
+    font-size: 12px;
+  }
+  button,
+  select {
+    padding: 6px 9px;
+  }
+  header {
+    font-size: 12px;
+    gap: 3px;
+  }
+  #seek {
+    margin-left: auto;
+  }
+  #warning {
+    inset: 0;
+    font-size: 14px;
+    padding: 10px;
+  }
+  .tools {
+    font-size: 12px;
+  }
+  #label {
+    font-size: 11px;
+  }
+}

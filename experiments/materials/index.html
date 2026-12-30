@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letters after dark · Phasepaint</title>
+<link rel="stylesheet" href="host/edition.css">
+<script type="module" src="host/talk.mjs"></script>
+</head>
+<body>
+<header><a class="brand" href="index.html">Phasepaint</a><nav aria-label="Editions"><a aria-current="page" href="index.html">Talk</a><a href="figure.html">Figure</a><a href="handout.html">Handout</a><a href="room.html">Room</a></nav></header>
+<main>
+<div class="line"><p class="folio">Letters after dark  /  <span id="number"></span></p>
+<div class="buttons"><button id="prev" aria-label="Previous view">←</button><button id="next" aria-label="Next view">→</button></div></div>
+<div class="spread">
+<section class="copy">
+<h1 id="heading" aria-live="polite">Letters after dark</h1>
+<p class="intro" id="caption"></p>
+<div class="still"><canvas id="art" role="img" aria-label="Last Ferry, a night crossing" width="160" height="80"></canvas>
+<p id="notice" role="status"></p></div>
+<div class="line picturebar"><label>Painting <select id="painting" aria-label="Painting"><option value="last-ferry">Last Ferry</option></select></label>
+<button id="motion">Pause painting</button></div>
+</section>
+<section class="body">
+<div class="buttons tools" role="group" aria-label="Material"><button id="counts" aria-pressed="true">Recorded run</button><button id="drawing" aria-pressed="false">Drawn route</button></div>
+<div id="table"></div>
+<div id="drawing-panel" hidden><div id="sketch"></div><p>Authored motion · Each mark illustrates a route. Counts are in the recorded run.</p></div>
+<div class="line foot"><span id="status" role="status">Opening the recording…</span><a id="open" href="figure.html">Open figure ↗</a></div>
+</section></div>
+<nav id="tabs" aria-label="Jump to a view"></nav>
+<footer><span>Use ← and → to present. The painting and the queue have separate controls.</span>
+<button type="button" id="prepare">Prepare for offline presentation</button>
+<a href="https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/">Research note ↗</a></footer>
+</main></body></html>

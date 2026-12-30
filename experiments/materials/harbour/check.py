@@ -129,7 +129,7 @@ def main():
     args = parser.parse_args()
     from playwright.sync_api import sync_playwright
     results = []
-    with tempfile.TemporaryDirectory(dir=ROOT, prefix='.bridge-') as tmp:
+    with tempfile.TemporaryDirectory(prefix='phasepaint-harbour-') as tmp:
         with sync_playwright() as browser_api:
             browser = browser_api.chromium.launch(executable_path=args.chrome)
             version = browser.version

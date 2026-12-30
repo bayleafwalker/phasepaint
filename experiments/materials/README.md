@@ -1,27 +1,146 @@
-# What keeps moving when the slide changes?
+# Letters after dark
 
-An experiment in sharing one drawing between a figure, a talk and a room.
-[Research note and interactive queue](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/).
+Open a drawing in an article, ask a question in the middle of a talk, or
+leave the painting running while listening to something. Each host has a
+different reason to keep time. The drawing keeps its identity.
 
-This directory is an isolated development track. It builds on the checked-in
-Phasepaint tree at d22d7e7. Existing painting programs and decoders stay intact.
-The companion formats are provisional. A simulated queue does not measure a
-deployed broker.
+[Research note and interactive experiment](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/) ·
+[Measurements and open questions](PROGRESS.md)
 
-## Reproduce the first experiment
+This experiment sits beside the existing Phasepaint decoders. It uses the
+three Blood programs in the public tree at d22d7e7 and a separate reader
+for two Listening Room paintings. No change to a painting file is required.
+The locally reported SDK revision 35ce9ed is outside this baseline.
 
-From this directory, with Node 24 and a C99 compiler, run
+## Run it
+
+With Node 24, from the repository root, build a small static edition.
 
 ```sh
-node --test queue/model.test.mjs recording/parity.test.mjs
+cd experiments/materials
+node publish.mjs
+node offline/bundle.mjs
+python3 -m http.server 8024 --bind 127.0.0.1 --directory dist
+```
+
+Open [the talk](http://127.0.0.1:8024/materials/#retries), then
+[the figure](http://127.0.0.1:8024/materials/figure.html#retries),
+[the handout](http://127.0.0.1:8024/materials/handout.html) or
+[the room](http://127.0.0.1:8024/materials/room.html).
+Alternatively open `offline/out/Letters-after-dark.html` straight from disk.
+It contains the talk, seven recorded runs, three paintings and the drawn
+routes. There is no need to run an application service. Generated outputs
+are disposable. Edit the sources outside `dist` and `out`.
+
+At the **Retries** cue there are 57 letters waiting. Go to **One attempt**
+and return directly to **Retries**. The counts come back. The painting's
+phase continues. Prepare all views before disconnecting a served talk.
+A figure reads only one run. The handout loads every run without a painting.
+The **Drawn route** panel uses the same SVG material as the drawing desk.
+Its moving marks are illustrations. Use the recorded run for counts.
+
+### Bring the harbour and the waterfall
+
+Build the two optional packs using the verified inputs and pinned Python
+dependencies in [the harbour instructions](harbour/README.md). Then run
+`node publish.mjs --harbour` to include them in the static edition. For a
+full workshop run `node lab.mjs` instead. It builds the large edition and
+adds the editor, history comparison, offline queue, standalone talk, drawn
+route and a WebGL2 window onto two large procedural worlds. Serve
+`out/Phasepaint-lab` or open its index for the four direct-file examples.
+
+### Put one figure on a page
+
+Keep the published relative paths under `materials/`. Load the module once.
+The source is a same-origin manifest. A view can be addressed independently.
+
+```html
+<script type="module" src="/materials/host/figure.mjs"></script>
+<phase-figure src="/materials/runs/views.json" view="retries">
+  At ten seconds, 57 messages are waiting and 66 are dead letters.
+</phase-figure>
+```
+
+Use the `ready` and `unavailable` events, change the `view` attribute,
+call `seek(integerMilliseconds)` or read `positionMs`. Direct navigation
+uses the cue's absolute pin. [The presentation](talk.json) keeps captions,
+view names, focus targets and pins separate from [the rules](queue/model.mjs)
+and [the recording](recording/FORMAT.md). The reader checks the version,
+bounds, known signal order, worker limit and conservation of messages.
+A failed load reports the missing view. The C99 reader checks the binary
+structure independently and reads the same integer signals.
+
+### Keep the room public and the library private
+
+The default build has no station. A visitor can choose a local audio file
+and press **Listen**. A file stays in the browser. The room has its own
+painting clock, a history selector on compatible scenes, local pause and
+optional UTC visual phase. UTC does not synchronise media buffers.
+
+A publisher with permission to link a station can build with
+`node publish.mjs --station=/path/to/station.json`. The example uses a
+reserved domain. Omit `stream` for a link to the provider's own player.
+
+```json
+{
+  "name": "Example station",
+  "origins": ["https://radio.example"],
+  "home": "https://radio.example/",
+  "stream": "https://radio.example/live"
+}
+```
+
+Use a stable, public HTTPS address. Every supplied origin and both URLs
+become public. No tokens, personal paths, local services or signed links.
+The room rejects credentials, queries, fragments and off-list origins.
+Its generated policy allows direct media from the selected streaming origin
+only, plus local media. The visitor initiates a connection. Check permission,
+browser compatibility and the provider's behaviour on redirects. The room
+has no proxy, audio capture, analysis, provider extraction or autoplay.
+
+## Work on the parts independently
+
+- [Queue](queue/README.md) has two FIFO lanes, a shared worker pool, an
+  outage, classified failures, a branch cursor and individual message histories.
+  [The sweep](queue/SWEEP.md) asks when a retry lands after recovery.
+- [Drawing desk](studio/README.md) has native text input, geometry, ink,
+  paths, undo, a protected source, reviewable edit proposals and a detachable
+  HTML reader. The saved source remains editable offline.
+- [Two histories](harbour/README.md) explores cancellation, propagation and
+  late seeks with measured RGBA comparisons against the external reference.
+- [Spatial explorer](spatial/README.md) compares bounded redraws with full
+  viewport redraws and checks extreme world coordinates. It uses a deliberately
+  bounded moving region over the trusted Night Mail plate.
+- [Standalone talk](offline/README.md) checks cold offline starts, keyboard
+  presentation and browser painting parity. A portable compiled edition is
+  separate from its authoring tools.
+
+## Check the build
+
+Install the repository development dependencies once with `npm ci` at
+the root. The following commands run from `experiments/materials`.
+Use a C99 compiler and a local Chromium executable. Optional harbour tests
+need their generated data for full coverage.
+
+```sh
+export CHROME="$(command -v chromium)"
+export TEST_CHROME="$CHROME"
+node --test */*.test.mjs
+node publish.mjs
+node check.mjs
+node host/audio-check.mjs
+node offline/bundle.mjs
+node offline/check.mjs
+node studio/check.mjs
+node queue/browser.mjs
+node spatial/render-check.mjs
+node spatial/browser.mjs
 node recording/bench.mjs
 ```
 
-[The model](queue/model.mjs) makes decisions in logical time. It can replay
-an outage, classify permanent failures and give another FIFO access to the
-same five workers. [The recording](recording/FORMAT.md) stores point samples.
-A reader can answer a timing question with no queue code or connection.
-The C implementation takes an immutable byte buffer and caller-supplied output
-space. It has no graphics, JS, Wasm, heap or system clock dependency.
-
-See [the research log](PROGRESS.md) for what has been tested and what remains.
+For the five paintings repeat `node publish.mjs --harbour` and
+`node check.mjs`. Build the standalone offline file again after a change to
+any of its inputs. To roll back a publication, restore the previous complete
+static directory. Keep different revisions in separate directories to avoid
+mixing new view descriptions with earlier recordings. No database or schema
+migration is involved.
