@@ -63,8 +63,13 @@ rule. pp_describe reports track count in layers and the LF01 sample rate
 when present, otherwise 12 Hz. Tracks have no external phase bindings or
 events. The native and headless Wasm deadline queries intersect the
 viewport with 32 × 24 tile masks. They include old and new sprite bounds
-over a 384-sample turn. A displaced destination tile stays awake every
-sample because it can read a changing source anywhere on the plate.
+over a 384-sample turn. For LIFT, clip each destination run to the view and
+include the tiles it currently reads, even across a row or outside the
+camera. Wake by the next change of any intersecting shift or source ink.
+Zero shifts preserve earlier writes, so overlapping runs contribute the
+union of their dependencies. A held displacement over a static source
+can sleep indefinitely. The desktop incremental draw path retains its
+full displacement damage masks.
 For overlapping palette tracks, each clock contributes its own earliest
 possible change. The query walks at most one turn of palette entries,
 using integer distances in the clock's direction. A skipped pose,
@@ -91,9 +96,13 @@ two full frames (including a mode switch), track lengths, displacement run lengt
 per-tick sum of sprite areas. It counts even transparent and clipped
 sprites. The SDK rejects more than 66 million potential writes per draw.
 This bounds source writes. It excludes destination transfer, validation,
-memory reads and wall time. For T tracks, max_wake_edges bounds inspected
-clock entries and sprite ticks by (T + 1) × 384. max_wake_spans bounds
-tile mask row reads by (T + 384) × 30.
+memory reads and wall time. For T tracks, G displacement groups
+and R runs, max_wake_edges bounds palette and displacement curve scans
+and sprite ticks by (T + G + 1) × 384. max_wake_spans bounds tile mask
+row comparisons and run visits by (T + 384) × 30 + R. Each run reads
+its current shift. A 752-byte scratch area holds 30 source masks and a
+4096-bit set to avoid scanning any group twice. Deploy the indexed Wasm
+and JS binding together because the internal wake call now takes scratch.
 
 Run `sdk/native/check.sh` with PLAYER set to the desktop Blood executable
 to also compare its seeks through sample 1,000,000,000. The desktop CLI

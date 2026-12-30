@@ -36,16 +36,14 @@ export async function openIndexed(wasm,bytes,maxPixels=3440*1440){
     spare=input
     end=input+bytes.length
   }
-  const count=Number(e.q_layout()),table=alloc(8*count),bounds=alloc(16)
-  const hz=e.q_index(data,words,table,count,bounds,2)
+  const count=Number(e.q_layout()),table=alloc(8*count),bounds=alloc(32),scratch=alloc(94*8)
+  const hz=e.q_index(data,words,table,count,bounds,4)
   if(!hz)throw RangeError('Invalid QFP1 program')
-  const [maxSpans,maxSourceWrites]=Array.from(new BigUint64Array(e.memory.buffer,bounds,2),Number)
+  const [maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans]=Array.from(new BigUint64Array(e.memory.buffer,bounds,4),Number)
   if(maxSourceWrites>66000000)throw RangeError('Exceeds indexed draw budget')
   const compact=maxPixels<=131072
   const capacity=compact?maxPixels:area
-  const tracks=new Uint32Array(e.memory.buffer,data,6)[4]
-  const cost=Object.freeze({maxSpans,maxSourceWrites,
-    maxWakeEdges:(tracks+1)*384,maxWakeSpans:(tracks+384)*30})
+  const cost=Object.freeze({maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans})
   const free=[]
   const surfaceBytes=compact?12*capacity:8*area
   const stats={linearBytes:0,slots:0}
@@ -64,7 +62,7 @@ export async function openIndexed(wasm,bytes,maxPixels=3440*1440){
     return {hz,memory,cost,another:compact?create:null,
       close(){if(compact&&start!==undefined)free.push(start);start=undefined;rgba=null},
       next(t,v){
-        const delta=e.q_wake(data,words,table,count,t,v.x,v.y,v.width,v.height)
+        const delta=e.q_wake(data,words,table,count,scratch,94,t,v.x,v.y,v.width,v.height)
         return delta?t+delta:null
       },
       draw(t,v){

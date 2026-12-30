@@ -55,11 +55,10 @@ static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *l
     else if(q_unpack(bytes,n,s->data,words)!=words){free(s);return PP_INVALID;}
     s->indexed=calloc(q_layout(),sizeof(uint64_t));
     if(!s->indexed){free(s);return PP_NOMEM;}
-    uint64_t cost[2]={0};
-    s->indexed_hz=q_index(s->data,words,s->indexed,q_layout(),cost,2);
+    uint64_t cost[4]={0};
+    s->indexed_hz=q_index(s->data,words,s->indexed,q_layout(),cost,4);
     if(!s->indexed_hz){pp_close(s);return PP_INVALID;}
-    uint64_t tracks=s->data[4];
-    s->work=(pp_work){cost[0],cost[1],(tracks+1)*384,(tracks+384)*30};
+    s->work=(pp_work){cost[0],cost[1],cost[2],cost[3]};
     if(cost[1]>66000000 || (budget &&
         (cost[0]>budget->max_spans || cost[1]>budget->max_source_writes ||
          s->work.max_wake_edges>budget->max_wake_edges ||
@@ -410,7 +409,8 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
         if(!q||!delta||!pp_view_fits(q,PITCH,720))return PP_INVALID;
         if(hidden||q->phase_count)return PP_UNSUPPORTED;
         pp_rect64 v=q->world;
-        *delta=q_wake(s->data,s->words,s->indexed,q_layout(),q->sample,v.x,v.y,v.width,v.height);
+        uint64_t scratch[94];
+        *delta=q_wake(s->data,s->words,s->indexed,q_layout(),scratch,94,q->sample,v.x,v.y,v.width,v.height);
         return PP_OK;
     }
     if(s && s->world){

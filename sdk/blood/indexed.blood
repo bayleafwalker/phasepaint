@@ -68,7 +68,8 @@ pub fn q_layout() -> u64 { Q_STORAGE }
 // transparent pixels. Use the busiest command list, not the sum of all ticks.
 @export("q_index")
 pub fn q_index(data:[u32], mut table:[u64], mut cost:[u64]) -> u32 {
-    if cost.len()!=2 || !index_pack(data,data.len(),mut table) { return 0 }
+    if (cost.len()!=2 && cost.len()!=4) ||
+       !index_pack_damage(data,data.len(),mut table,table.len()!=Q_STORAGE) { return 0 }
     if table.len()==Q_STORAGE { table[Q_MAP]=0 }
     let writes=SIZE
     let at=6+SIZE
@@ -83,6 +84,11 @@ pub fn q_index(data:[u32], mut table:[u64], mut cost:[u64]) -> u32 {
         let span=lift+3+PERIOD*data[lift+1].to_u64()
         cost[0]=data[lift+2].to_u64()
         for i in 0..cost[0] { writes+=data[span+3*i+1].to_u64() }
+    }
+    if cost.len()==4 {
+        let groups=if lift==0 { 0u64 } else { data[lift+1].to_u64() }
+        cost[2]=(data[4].to_u64()+1+groups)*PERIOD
+        cost[3]=(data[4].to_u64()+PERIOD)*BANDS+cost[0]
     }
     let peak:u64=0
     for t in 0..PERIOD {
@@ -333,17 +339,57 @@ priv fn q_hit(table:[u64], at:u64, mask:u64, first:u64, end:u64) -> bool {
     false
 }
 
-// DAMAGE includes both departing and arriving sprites. Every LIFT
-// destination stays awake because it can read a moving off-view source.
+// SDK damage contains sprite arrivals and departures only. For each
+// intersecting LIFT run, include its current source tiles until the next
+// shift. A zero shift leaves earlier writes intact, so union all sources.
+// Each group is scanned at most once even when many runs share a curve.
+priv fn q_sources(data:[u32], lift:u64, mut scratch:[u64], tick:u64,
+                  x:u64,y:u64,w:u64,h:u64,limit:u64) -> u64 {
+    for i in BANDS..(BANDS+64) { scratch[i]=0 }
+    let curves=lift+3
+    let spans=curves+data[lift+1].to_u64()*PERIOD
+    let best=limit
+    for i in 0..data[lift+2].to_u64() {
+        let at=spans+3*i
+        let start=data[at].to_u64()
+        let row=start/WIDTH
+        if row<y || row>=y+h { continue }
+        let a=std.num.max(start,row*WIDTH+x)
+        let b=std.num.min(start+data[at+1].to_u64(),row*WIDTH+x+w)
+        if a>=b { continue }
+        let group=data[at+2].to_u64()
+        let curve=curves+group*PERIOD
+        let shift=data[curve+tick]
+        let index=BANDS+group/64
+        let bit=1u64<<(group%64)
+        if (scratch[index]&bit)==0 {
+            scratch[index]=scratch[index]|bit
+            for dt in 1..best {
+                if data[curve+(tick+dt)%PERIOD]!=shift {
+                    if dt==1 { return 1 }
+                    best=dt
+                    break
+                }
+            }
+        }
+        if shift!=0 {
+            let src=(a.to_i64()+signed(shift)).to_u64()
+            let band=src/(WIDTH*24)
+            scratch[band]=scratch[band]|columns(src%WIDTH,src%WIDTH+(b-a))
+        }
+    }
+    best
+}
+
 @export("q_wake")
-pub fn q_wake(data:[u32], table:[u64], t:u64, left:u32, top:u32, width:u32, height:u32) -> u64 {
+pub fn q_wake(data:[u32], table:[u64], mut scratch:[u64], t:u64, left:u32, top:u32, width:u32, height:u32) -> u64 {
     let remain=18446744073709551615u64-t
     if remain==0 { return 0 }
     let first=top.to_u64()/24
     let end=(top.to_u64()+height.to_u64()+23)/24
     let mask=columns(left.to_u64(),left.to_u64()+width.to_u64())
     let best:u64=0
-    if data[5]!=0 || table[128+PERIOD]!=0 {
+    if data[5]!=0 {
         for j in 0..PERIOD {
             let dt=j+1
             if dt>remain { break }
@@ -354,11 +400,33 @@ pub fn q_wake(data:[u32], table:[u64], t:u64, left:u32, top:u32, width:u32, heig
             }
         }
     }
+    if best==1 { return 1 }
+    let lift=table[128+PERIOD]
+    if lift!=0 {
+        if scratch.len()<BANDS+64 { return 1 }
+        for row in 0..BANDS {
+            scratch[row]=if row>=first && row<end { mask } else { 0u64 }
+        }
+        let limit=if best==0 { PERIOD } else { best }
+        let dt=q_sources(data,lift,mut scratch,t%PERIOD,left.to_u64(),top.to_u64(),
+                         width.to_u64(),height.to_u64(),limit)
+        if dt<limit && dt<=remain { best=dt }
+    }
     let at=6+SIZE
     for track in 0..data[4].to_u64() {
         if best==1 { break }
         let steps=at+3+2*data[at].to_u64()+data[at+1].to_u64()*data[at+2].to_u64()
-        if q_hit(table,MASKS+track*BANDS,mask,first,end) {
+        let hit=false
+        if lift==0 { hit=q_hit(table,MASKS+track*BANDS,mask,first,end) }
+        else {
+            for row in 0..BANDS {
+                if (table[MASKS+track*BANDS+row]&scratch[row])!=0 {
+                    hit=true
+                    break
+                }
+            }
+        }
+        if hit {
             let dt=q_track_wake(data,table,steps,track,t)
             if dt!=0 && dt<=remain && (best==0 || dt<best) { best=dt }
         }

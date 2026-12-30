@@ -41,6 +41,10 @@ priv fn merge_damage(mut table: [u64], mask: [u64], tick: u64) {
 // including commands for frames we may never visit, before drawing any pixel.
 // The first 128 slots point to sprites. The rest index the tick command lists.
 priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
+    index_pack_damage(data,n,mut table,true)
+}
+
+priv fn index_pack_damage(data:[u32], n:u64, mut table:[u64], mark_lift:bool) -> bool {
     if n < 6 + SIZE || n > data.len() || table.len() < Q_TABLE { return false }
     if data[0] != 0x31504651 || data[1] != 1720 || data[2] != 720 || data[3] != 384 { return false }
     if data[4] > 64 || data[5] > 128 { return false }
@@ -208,7 +212,7 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
         at += 3
     }
     // A stationary destination may still read from a cycling source.
-    for tick in 0..PERIOD { merge_damage(mut table, mask, tick) }
+    if mark_lift { for tick in 0..PERIOD { merge_damage(mut table, mask, tick) } }
     true
 }
 

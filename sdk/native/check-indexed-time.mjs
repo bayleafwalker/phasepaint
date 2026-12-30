@@ -64,14 +64,45 @@ r.close();scene.close()
 
 // A moving plate pixel is outside the viewport. A LIFT run reads it,
 // even while a neighbouring overlapping run has zero displacement.
-const shifts=Array.from({length:384},(_,i)=>i%3===0?0:100)
-const lift=Buffer.concat([words(0x31504651,1720,720,384,1,0),base,track(100),Buffer.alloc(384*4),
-  words(0x5446494c,2,2,...shifts,...Array(384).fill(0),0,1,0,0,1,1)])
+const shifts=Array.from({length:384},(_,i)=>i<64||i>=320?0:100)
+const below=1720*48
+const sprites=Array.from({length:384},(_,i)=>i===150?words(1,0,320,48,255):words(0))
+const lift=Buffer.concat([words(0x31504651,1720,720,384,1,1),base,track(100),
+  words(1,1,0xff123456),...sprites,
+  words(0x5446494c,4096,5,...shifts,...Array(384).fill(0),...Array(384).fill(100-below)),
+  Buffer.alloc(4092*384*4),words(...Array(384).fill(100),
+    0,1,0,0,1,1,below,1,2,below+160,1,4095,below+320,1,4095)])
 const lake=await openEdition(lift,{indexed,limits:{maxPixels:1}}),detail=await lake.createRenderer()
-for(let i=0;i<384;i++){
-  const q={sample:i,viewport:{x:0,y:0,width:1,height:1}}
-  assert.equal(Buffer.from(detail.draw(q)).readUInt32LE(),shifts[i]?ink(schedule[i]):0xff223344)
-  assert.equal(detail.nextChange(q),BigInt(i+1))
+writeFileSync(file,lift)
+assert.equal(lake.info.cost.maxWakeEdges,4098*384)
+assert.equal(lake.info.cost.maxWakeSpans,385*30+5)
+let displacements=0
+for(const [x,y,value] of [
+  [0,0,i=>shifts[i]?ink(schedule[i]):0xff223344],
+  [0,48,i=>ink(schedule[i])],
+  [160,48,()=>0xff223344],
+  [320,48,i=>i===150?0xff123456:0xff223344]
+]){
+  for(const sample of [...Array.from({length:384},(_,i)=>BigInt(i)),max-1n,max]){
+    const q={sample,viewport:{x,y,width:1,height:1}}
+    const expected=value(Number(sample%384n))
+    let next=null
+    for(let d=1n;d<384n&&sample+d<=max;d++){
+      if(value(Number((sample+d)%384n))!==expected){next=sample+d;break}
+    }
+    assert.equal(Buffer.from(detail.draw(q)).readUInt32LE(),expected)
+    assert.equal(detail.nextChange(q),next)
+    if([0n,63n,149n,150n,383n,max-1n,max].includes(sample)){
+      const saved=lake.save(q)
+      writeFileSync(pr,saved)
+      const n=spawnSync('out/check-request',[file,pr])
+      assert.equal(n.status,0,n.stderr.toString())
+      assert.equal(n.stdout.readUInt32LE(saved.length),expected)
+      const dt=(next??sample)-sample
+      assert.equal(n.stderr.toString().trim(),dt+' '+dt)
+    }
+    displacements++
+  }
 }
 detail.close();lake.close()
-console.log({probes,transitions,displacements:384})
+console.log({probes,transitions,displacements})
