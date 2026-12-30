@@ -160,6 +160,71 @@ not finish within its work allowance. The browser check enumerates all
 The independent small schedule checks run with
 `node --test --test-isolation=none studio/reveal/retime.test.mjs`.
 
+## Carry brush work to a moved mask
+
+Use a [gesture archive](#what-one-brush-mark-costs) and a revised
+source envelope containing `scene` and `drivers`. The archive identifies
+the earlier source and every local brush coordinate, including a return
+to the original ink. A revised layer with the same name is matched
+directly. For a rename, add a top-level entry such as
+`"layerLinks": [["punt-7", "boat-side"]]` to the revised envelope.
+A link is an artist's decision. Each target can be used once.
+The world, layer kind and local mask dimensions must still match.
+Position, colour, layer order, pose path and timing can change.
+
+Set PLAYER to the Blood executable and use a new directory each time.
+
+```sh
+node studio/reveal/transfer.mjs pass1 brush/gestures.json revised.json
+```
+
+The [transfer tool](transfer.mjs) compares the earlier, painted and
+revised coverage at each mask coordinate. It preserves independent
+edits, applies missing corrections, and counts matching edits once.
+Two binary changes from the same starting value agree. A stroke that
+deliberately returned a pixel to its earlier value may disagree with
+the revision. Only the gesture side has a record of such returns.
+The revised input describes its final coverage.
+
+If decisions remain, open `pass1/review.html` offline. The outlined
+pixel is the same local cell on both masks, with an eleven-pixel
+neighbourhood on each side. Choose the brush or the revision, move
+to the next unresolved cell, and save decisions. Resume unfinished
+reviews with the same command below. Decisions are bound to both
+inputs and the ordered conflict coordinates. A changed input needs a
+fresh review. No pack is compiled until every choice is resolved.
+
+```sh
+node studio/reveal/transfer.mjs pass2 brush/gestures.json revised.json decisions.json
+```
+
+Open `corrected.html` for standalone playback or `compare.html` for
+both paintings. The comparison pairs `painted.pp` with `corrected.pp`.
+The original revised bundle is `revision.json`. Open it in the living
+editor and restore `corrected.edits` to undo changes one mask at a time.
+Keep `corrected.json` for the corrected scene and custom drivers. Mask
+coverage must still contain ink. The tool refuses a transfer that would
+exceed the editor's undo budget. Keep review files private because they
+contain local artwork and decisions.
+
+To bring a saved view from the exact painted PP01, supply the PR01
+and an earlier touched mask name. Use `-` for the decisions file
+when there are no conflicts.
+
+```sh
+node studio/reveal/transfer.mjs pass3 brush/gestures.json revised.json decisions.json painted.pr punt-7
+sdk/native/out/mole pass3/corrected.pp --request pass3/corrected.pr > frame.rgba
+```
+
+The view follows the selected mask's origin at that sample, including
+the pose displacement under each edition's clock schedule. Holds follow
+driver IDs across reordering. A missing held driver stops export.
+The output size and sample stay fixed, and the translated camera clamps
+to the world. The offline file opens on this same view. The report
+includes the resulting camera origin, event names and RGBA SHA-256.
+The saved camera represents one instant. Further playback follows the
+revised clocks from there.
+
 ## Reopen a marked branch and inspect its edition
 
 Save the original bundle in the [living editor](../../experiments/living/).

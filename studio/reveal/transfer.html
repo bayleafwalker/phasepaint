@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Phasepaint · Mask transfer</title>
+<style>
+:root{color-scheme:dark;font:1rem/1.5 system-ui;background:#111b20;color:#efeee5}
+body{max-width:56rem;margin:auto;padding:1rem}h1{font:2rem Georgia,serif;margin:.5rem 0}
+p,output{overflow-wrap:anywhere}main,nav{display:flex;flex-wrap:wrap;gap:1rem;margin:1.2rem 0}
+figure{margin:0;flex:1 1 14rem}canvas{display:block;width:100%;image-rendering:pixelated;margin:.5rem 0}
+button{color:inherit;background:#203440;border:1px solid #6f8990;border-radius:.3rem;font:inherit;padding:.45rem .8rem;cursor:pointer}
+button[aria-pressed=true],#save{color:#141b21;background:#ffcf80}
+button:disabled{opacity:.5}#progress,small{color:#b4d2d7}strong{color:#ffcf80}
+</style>
+<h1>Choose the ink to keep</h1>
+<p>Both branches touched the outlined pixel. The brush returned it to the earlier coverage.
+Compare the same local area after the subject moved. Light pixels carry ink and dark pixels are clear.</p>
+<output id="progress" aria-live="polite"></output>
+<p id="location"></p>
+<main>
+<figure><figcaption>Earlier brush work</figcaption><canvas id="painted" width="207" height="207"></canvas>
+<button id="brush">Use brush</button></figure>
+<figure><figcaption>Revised mask</figcaption><canvas id="revision" width="207" height="207"></canvas>
+<button id="later">Use revision</button></figure>
+</main>
+<nav><button id="prev">Previous</button><button id="next">Next</button><button id="pending">Next unresolved</button>
+<button id="clear">Undo choice</button></nav>
+<nav><button id="save">Save decisions</button></nav>
+<small>Saving includes unfinished choices. Supply the downloaded review file on the next transfer to resume or compile. Other pixels keep independent edits from both sides.</small>
+<script>
+const {report,planes}=/*DATA*/
+const cells=report.conflicts
+let index=0,layer,ink
+const get=id=>document.getElementById(id)
+function render(){
+  const cell=cells[index],remaining=cells.filter(c=>c.choice===null).length
+  const p=planes.find(p=>p.id===cell.layer)
+  if(layer!==p){
+    layer=p
+    ink={painted:atob(p.painted),revision:atob(p.revision)}
+  }
+  get('progress').textContent='Overlap '+(index+1)+' of '+cells.length+' · '+remaining+' unresolved'
+  get('location').textContent=p.id+' · local ('+cell.x+', '+cell.y+') · mask origin moved by ('+p.dx+', '+p.dy+')'
+  for(const [side,key,label] of [['painted','brush','Use brush'],['revision','later','Use revision']]){
+    const ctx=get(side).getContext('2d')
+    ctx.fillStyle='#0b1115'
+    ctx.fillRect(0,0,207,207)
+    for(let i=0;i<23;i++)for(let j=0;j<23;j++){
+      const x=cell.x+i-11,y=cell.y+j-11
+      if(x<0||x>=p.w||y<0||y>=p.h)continue
+      ctx.fillStyle=ink[side].charCodeAt(x+y*p.w)?'#cde3da':'#31464d'
+      ctx.fillRect(i*9,j*9,8,8)
+    }
+    ctx.lineWidth=2
+    ctx.strokeStyle='#ffae52'
+    ctx.strokeRect(98,98,10,10)
+    get(key).textContent=label+' · '+(cell[side]?'ink':'clear')
+    get(key).setAttribute('aria-pressed',String(cell.choice===side))
+    get(key).onclick=()=>{cell.choice=side;render()}
+  }
+  get('prev').disabled=index===0
+  get('next').disabled=index===cells.length-1
+  get('pending').disabled=!remaining
+  get('clear').disabled=cell.choice===null
+}
+get('prev').onclick=()=>{index--;render()}
+get('next').onclick=()=>{index++;render()}
+get('pending').onclick=()=>{
+  do{index=(index+1)%cells.length}while(cells[index].choice!==null)
+  render()
+}
+get('clear').onclick=()=>{cells[index].choice=null;render()}
+get('save').onclick=()=>{
+  const link=document.createElement('a')
+  link.download='decisions.json'
+  link.href=URL.createObjectURL(new Blob([JSON.stringify(report)],{type:'application/json'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+render()
+</script>
+</html>
