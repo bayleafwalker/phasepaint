@@ -14,6 +14,8 @@ enum { PITCH = 1720 };
 typedef struct { uint16_t left, top, right, bottom; } bounds;
 struct pp_scene {
     pp_panorama *world;
+    uint64_t *indexed;
+    uint32_t indexed_hz;
     size_t words;
     uint64_t index[INDEX];
     bounds extents[64];
@@ -24,6 +26,7 @@ struct pp_renderer {
     const pp_scene *scene;
     uint64_t index[INDEX];
     uint32_t *ground;
+    uint64_t *indexed;
     uint64_t hidden;
     bounds edits;
     int retained;
@@ -31,6 +34,38 @@ struct pp_renderer {
 };
 
 uint32_t pp_abi_version(void) { return PP_ABI_VERSION; }
+
+// Keep the large QFP index out of small layered scenes. The immutable
+// template is copied once per view because the compositor tracks damage.
+static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *limits,
+                              const pp_work *budget, pp_scene **out) {
+    int packed=bytes[3]=='2';
+    if(n>(packed?35*1024*1024:MAX_BYTES) ||
+       (limits && (n>limits->max_bytes || MAX_PIXELS>limits->max_pixels)))return PP_LIMIT;
+    if(!packed && n%4)return PP_INVALID;
+    uint32_t dummy=0;
+    size_t words=packed?q_unpack(bytes,n,&dummy,0):n/4;
+    if(words<6+MAX_PIXELS || words>MAX_BYTES/4)return PP_INVALID;
+    if(limits && words*4>limits->max_bytes)return PP_LIMIT;
+    pp_scene *s=calloc(1,sizeof *s+words*4);
+    if(!s)return PP_NOMEM;
+    s->words=words;
+    if(!packed)memcpy(s->data,bytes,n);
+    else if(q_unpack(bytes,n,s->data,words)!=words){free(s);return PP_INVALID;}
+    s->indexed=calloc(q_layout(),sizeof(uint64_t));
+    if(!s->indexed){free(s);return PP_NOMEM;}
+    uint64_t cost[2]={0};
+    s->indexed_hz=q_index(s->data,words,s->indexed,q_layout(),cost,2);
+    if(!s->indexed_hz){pp_close(s);return PP_INVALID;}
+    s->work=(pp_work){cost[0],cost[1],0,0};
+    if(cost[1]>66000000 || (budget &&
+        (cost[0]>budget->max_spans || cost[1]>budget->max_source_writes))){
+        pp_close(s);
+        return PP_LIMIT;
+    }
+    *out=s;
+    return PP_OK;
+}
 
 pp_result pp_open(const uint8_t *bytes, size_t n, const pp_limits *limits, pp_scene **out) {
     return pp_open_bounded(bytes,n,limits,NULL,out);
@@ -41,6 +76,8 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
     if (!out) return PP_INVALID;
     *out = NULL;
     if (!bytes || n < 4) return PP_INVALID;
+    if (!memcmp(bytes,"QFP1",4)||!memcmp(bytes,"QFP2",4))
+        return open_indexed(bytes,n,limits,budget,out);
     if (!memcmp(bytes,"PN01",4)) {
         if (budget) return PP_UNSUPPORTED;
         if (limits && (n>limits->max_bytes || !limits->max_pixels)) return PP_LIMIT;
@@ -57,6 +94,7 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
     pp_scene *s = malloc(sizeof *s + n);
     if (!s) return PP_NOMEM;
     s->world=NULL;
+    s->indexed=NULL;
     s->words = n / 4;
     memcpy(s->data, bytes, n);
     if (!program_index(s->data, s->words, s->index, INDEX)) {
@@ -125,6 +163,10 @@ const pp_panorama *pp_scene_panorama(const pp_scene *s) {
 pp_result pp_describe(const pp_scene *s, pp_scene_info *out) {
     if (!s || !out) return PP_INVALID;
     const uint32_t *d = s->data;
+    if(s->indexed){
+        *out=(pp_scene_info){PITCH,720,s->indexed_hz,0,d[4],0};
+        return PP_OK;
+    }
     if(s->world)return pp_panorama_describe(s->world,out);
     *out = (pp_scene_info){d[1],d[2],d[3],d[4],d[5],d[6]};
     return PP_OK;
@@ -135,7 +177,7 @@ static const uint32_t *event(const pp_scene *s, uint32_t index) {
 }
 
 pp_result pp_event_name(const pp_scene *s, uint32_t index, char name[49]) {
-    if (!s || s->world || !name || index >= s->data[6]) return PP_INVALID;
+    if (!s || s->world || s->indexed || !name || index >= s->data[6]) return PP_INVALID;
     const uint32_t *e = event(s,index);
     for (uint32_t i=0; i<e[5]; ++i) name[i] = (char)e[6+i];
     name[e[5]] = 0;
@@ -146,9 +188,16 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     if (!out) return PP_INVALID;
     *out = NULL;
     if (!s) return PP_INVALID;
-    pp_renderer *r = malloc(sizeof *r + (s->world?0:s->data[1]*s->data[2]*4));
+    pp_renderer *r = malloc(sizeof *r + (s->world?0:s->indexed?8*MAX_PIXELS:s->data[1]*s->data[2]*4));
     if (!r) return PP_NOMEM;
     r->scene = s;
+    r->indexed=NULL;
+    if(s->indexed){
+        r->indexed=malloc(q_layout()*sizeof(uint64_t));
+        if(!r->indexed){free(r);return PP_NOMEM;}
+        memcpy(r->indexed,s->indexed,q_layout()*sizeof(uint64_t));
+        memcpy(r->frame+MAX_PIXELS,s->data+6,MAX_PIXELS*4);
+    }
     r->ground = NULL;
     r->hidden=0;
     r->edits=(bounds){0};
@@ -160,7 +209,7 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
 
 pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
     if (!r) return PP_INVALID;
-    if(r->scene->world)return PP_UNSUPPORTED;
+    if(r->scene->world||r->indexed)return PP_UNSUPPORTED;
     pp_result result=pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
     if(result==PP_OK)r->retained=0;
     return result;
@@ -185,13 +234,13 @@ pp_result pp_update_ground(pp_renderer *r,pp_rect64 v,const pp_target *src) {
 }
 
 static int valid_mask(const pp_renderer *r,uint64_t hidden) {
-    if(r->scene->world)return !hidden;
+    if(r->scene->world||r->indexed)return !hidden;
     uint32_t clocks=r->scene->data[4];
     return !hidden || (r->ground && (clocks==64 || !(hidden>>clocks)));
 }
 
 static int valid(const pp_scene *s, const pp_request *q) {
-    if (!s || s->world || !q) return 0;
+    if (!s || s->world || s->indexed || !q) return 0;
     if(!pp_view_fits(q,s->data[1],s->data[2])) return 0;
     if (q->phase_count && (!q->phases || q->phase_count>s->data[4])) return 0;
     for (uint32_t i=0; i<q->phase_count; ++i)
@@ -220,6 +269,17 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
 }
 
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
+    if(r && r->indexed){
+        if(!q||!target||!target->rgba||!pp_view_fits(q,PITCH,720))return PP_INVALID;
+        if(hidden||q->phase_count)return PP_UNSUPPORTED;
+        if(!pp_target_fits(target,q->output_width,q->output_height))return PP_LIMIT;
+        const pp_scene *s=r->scene;
+        if(!q_draw(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
+                   r->frame,MAX_PIXELS,q->sample))return PP_INTERNAL;
+        pp_transfer(r->frame,PITCH,q,target);
+        if(bits)*bits=0;
+        return PP_OK;
+    }
     if(r && r->scene->world){
         if(hidden)return PP_UNSUPPORTED;
         if(!q)return PP_INVALID;
@@ -286,8 +346,8 @@ pp_result pp_patch_filtered(pp_renderer *r,const pp_request *q,uint32_t *cells,s
     return PP_OK;
 }
 
-void pp_destroy_renderer(pp_renderer *r) { if(r) free(r->ground); free(r); }
-void pp_close(pp_scene *s) { if(s)pp_panorama_close(s->world); free(s); }
+void pp_destroy_renderer(pp_renderer *r) { if(r){free(r->indexed);free(r->ground);} free(r); }
+void pp_close(pp_scene *s) { if(s){free(s->indexed);pp_panorama_close(s->world);} free(s); }
 
 // A boundary with fractional residue b/d first includes ceil(b * modulus / d).
 // Walk towards each threshold in the shorter signed step direction. Rounding
@@ -309,6 +369,12 @@ static void edge(const uint32_t *clock, uint64_t time, uint64_t b, uint64_t den,
 
 static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *delta,
                              int include_events, uint64_t hidden) {
+    if(s && s->indexed){
+        if(!q||!delta||!pp_view_fits(q,PITCH,720))return PP_INVALID;
+        if(hidden||q->phase_count)return PP_UNSUPPORTED;
+        *delta=q->sample==UINT64_MAX?0:1;
+        return PP_OK;
+    }
     if(s && s->world){
         return pp_panorama_next(s->world,q,delta);
     }
@@ -394,7 +460,7 @@ static void control_wake(pp_control_state *state, uint64_t time, const uint32_t 
 }
 
 pp_result pp_control(const pp_scene *s, const pp_request *q, pp_control_state *out) {
-    if (s && s->world) return PP_UNSUPPORTED;
+    if (s && (s->world||s->indexed)) return PP_UNSUPPORTED;
     if (!s || !q || !out || q->phase_count>s->data[4] ||
         (q->phase_count && !q->phases)) return PP_INVALID;
     const uint32_t *d=s->data;

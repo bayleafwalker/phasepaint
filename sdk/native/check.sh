@@ -30,9 +30,15 @@ node wide.mjs
 (cd ../.. && node sdk/check-deadlines.mjs)
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-panorama.c out/libphasepaint.a -lm -pthread -o out/check-panorama
 node check-panorama.mjs
+"${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-indexed.c out/libphasepaint.a -lm -pthread -o out/check-indexed
+gzip -dc ../../blood-native/packs/demo.qfp.gz > "$work/demo.qfp"
+gzip -dc ../../experiments/living/lifeblood/packs/north-mole.qfp.gz > "$work/mole.qfp"
+out/check-indexed "$work/demo.qfp" 12
+out/check-indexed "$work/mole.qfp" 144
 if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-media.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-media
   node check-media.mjs "$work"
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-request.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-request
   node check-request.mjs "$work"
+  node check-indexed.mjs "$work"
 fi

@@ -20,7 +20,7 @@ export async function openEdition(input,options={}){
   const id=crc(wire),size=wire.length
   const scene=await open(wire,options)
   const {format,width,height,clocks}=scene.info
-  if(!['LFB1','LFD1','PN01'].includes(format)){
+  if(!['LFB1','LFD1','PN01','QFP1','QFP2'].includes(format)){
     scene.close()
     throw RangeError('Unsupported request profile')
   }
@@ -67,7 +67,7 @@ export async function openEdition(input,options={}){
       for(let j=0;j<48&&b[i+j];j++)name+=String.fromCharCode(b[i+j])
       phases[name]=[read(i+48),read(i+52)]
     }
-    const r={sample:v.getBigUint64(12,true),phases,viewport:{
+    const r={sample:v.getBigUint64(12,true),...(clocks.length?{phases}:{}),viewport:{
       x:read(20),y:read(24),width:read(28),height:read(32)},outputWidth:read(36),outputHeight:read(40)}
     // Canonical round trip checks identity, CRC, padding, duplicates and order.
     const expected=save(r)

@@ -19,8 +19,8 @@ The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive l
 
 ## Opening distributed files
 
-The default build opens the same PP01 packages as the browser for LFB1,
-LFD1 and PN01. Pass the file contents to the library. The host chooses how
+The default build opens the same PP01 packages as the browser for QFP1,
+QFP2, LFB1, LFD1 and PN01. Pass the file contents to the library. The host chooses how
 to read them. No filename, network, window or clock is required.
 
 ```c
@@ -45,13 +45,45 @@ The loader verifies both section CRCs and accepts one complete gzip
 member or plain DATA. CRCs detect accidental damage. They provide no
 publisher identity. Duplicate keys, conflicting PN01 bindings, invalid
 Unicode, control characters in titles and trailing compressed bytes
-fail admission. QFP and trusted spatial extensions still use other players.
+fail admission. Trusted spatial extensions still require their matching renderer.
 
 The static archive keeps media support in a separate object. Callers of
 pp_open alone can omit -lz. For a build without zlib, run
 `PP_DECODED_ONLY=1 sdk/native/check.sh`. This omits the media and saved request APIs and
 builds the example for raw input. For custom zlib locations supply
 ZLIB_CFLAGS and ZLIB_LIBS.
+
+## Indexed playback
+
+Open QFP1 or QFP2 with pp_open. For gzip or PP01 use pp_open_media or
+pp_open_edition. The same pp_create_renderer, pp_render, pp_next_change
+and [PR01](../media/PR01.md) functions work with these files. The source
+is 1720 × 720. A request can crop and resize using the layered pixel-centre
+rule. pp_describe reports track count in layers and the LF01 sample rate
+when present, otherwise 12 Hz. Tracks have no external phase bindings or
+events. The conservative deadline is the following sample until UINT64_MAX.
+Partial phase holds, filtered draws, editable ground and patches require
+other profiles.
+
+The [Blood transport reader](../blood/indexed.blood) sizes a QFP2 payload
+before allocating its expanded words. Limits apply to both stored and
+expanded sizes. QFP2 input is capped at 35 MiB, expanded QFP1 at 32 MiB.
+The native scene retains the expanded program and an index of 106,465 u64
+entries. Each renderer owns an index copy and two 1,238,400-pixel surfaces.
+One holds the undisplaced plate with its palette writes and the other holds
+the composite. Every draw evaluates the whole source before cropping.
+
+pp_describe_work reports LIFT runs as max_spans. max_source_writes sums
+a full frame, track lengths, displacement run lengths and the largest
+per-tick sum of sprite areas. It counts even transparent and clipped
+sprites. The SDK rejects more than 66 million potential writes per draw.
+This bounds source writes. It excludes destination transfer, validation,
+memory reads and wall time.
+
+Run `sdk/native/check.sh` with PLAYER set to the desktop Blood executable
+to also compare its seeks through sample 1,000,000,000. The desktop CLI
+has a smaller sample range. SDK checks cover UINT64_MAX directly.
+`INJECT_INDEXED_PIXEL=1` forces the first pixel comparison to fail.
 
 ## Spatial playback
 
@@ -129,7 +161,7 @@ A 19 × 17 fixture checks partial edge cells, static overlays, malformed ground 
 
 The static test exercises 16 simultaneous renderer objects, sample and phase equivalence, bounds, cropped scaling, row padding and the proposed sleep intervals against 1,440 consecutive North Mole frames. An additional 6 × 5 North Mole crop at (58, 26) falls inside an animated layer’s bounding box and misses all of its spans. Across all 2,880 samples of the joint cycle the visual deadline stays zero and every pixel stays fixed. The event-aware deadline still finds every entry and exit of `passing-light`. Shifting the crop left by one pixel includes an identical portion of the pole in all six poses. The query now sleeps through that whole cycle too. See the [projection checks](../#sleep-through-an-unchanged-view).
 
-The dynamically linked example runs in 28 fresh processes across North Mole and Reed Light, LFB1 and LFD1, and seven samples through UINT64_MAX. Compare its outputs byte for byte with the Wasm decoder and compare event names. Run `INJECT_PIXEL=1 sdk/native/check.sh` to force a mismatch. Neither software path exercises GPU drawing or QFP.
+The dynamically linked example runs in 28 fresh processes across North Mole and Reed Light, LFB1 and LFD1, and seven samples through UINT64_MAX. Compare its outputs byte for byte with the Wasm decoder and compare event names. Run `INJECT_PIXEL=1 sdk/native/check.sh` to force a mismatch. That layered comparison covers software drawing. The separate indexed checks below exercise QFP.
 
 ## Bound work before creating a renderer
 

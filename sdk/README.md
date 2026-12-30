@@ -54,7 +54,7 @@ scene.close()
 - A viewport is an integer rectangle in the authored world. Sample output pixel centres with floor rounding. The default is the full rectangle. Output is bounded to 3,440 × 1,440 and any tighter caller limit. For a canvas the backing dimensions determine the output.
 - Layered RGBA8 results without a destination may be overwritten by the next draw. Supply caller-owned memory or copy before retaining. A borrowed buffer cannot be passed back as a destination. GPU results stay on the canvas.
 - JS `nextChange(request)` returns the earliest possible **absolute sample** or null. Pass false as the second argument for visible motion alone. C reports a relative delta with zero for no further deadline. Changing inputs, camera or edition invalidates a deadline. The layered renderer accounts for spans in every pose. The [PN01 reader](panorama/#viewport-deadlines) includes reflected dependencies. Indexed and trusted shader profiles conservatively assume the next sample may differ.
-- [Media discovery](media/) uses bytes, including older files with identical extensions. The [LFB1 specification](media/LFB1.md) defines exact layer semantics. The [C SDK](native/#opening-distributed-files) opens raw, gzip and PP01 editions of LFB1, LFD1 and [PN01](native/#spatial-playback). The [GLES3 adapter](spatial/) is a separate native API. The browser supports indexed QFP, with native-size CPU fallback for sprite packs, and named WebGL2 extensions. The extension descriptor requires the matching trusted renderer and shader. It cannot supply code.
+- [Media discovery](media/) uses bytes, including older files with identical extensions. The [LFB1 specification](media/LFB1.md) defines exact layer semantics. The [C SDK](native/#opening-distributed-files) opens raw, gzip and PP01 editions of QFP1, QFP2, LFB1, LFD1 and [PN01](native/#spatial-playback). The [GLES3 adapter](spatial/) is a separate native API. The browser supports indexed QFP, with native-size CPU fallback for sprite packs, and named WebGL2 extensions. The extension descriptor requires the matching trusted renderer and shader. It cannot supply code.
 
 ## Evidence and limits
 
@@ -156,3 +156,30 @@ steps, skipped slots, stopped clocks and the unsigned 64-bit time limit.
 The browser test replaces an indefinitely sleeping base after two seconds
 playing, nine paused and three more playing. At 60 Hz the new edition
 must start at sample 300.
+
+## Indexed files without a window
+
+Supply the trusted pack.wasm module from the SDK build as the indexed
+option. This selects the portable Blood compositor in Node, a worker or
+a browser. It accepts both QFP representations, arbitrary crops, caller
+storage and [saved requests](media/PR01.md). No canvas is required.
+
+```js
+import {openEdition} from './request.mjs'
+const scene = await openEdition(paintingBytes, {indexed: packWasmBytes})
+const renderer = await scene.createRenderer()
+const saved = scene.save({sample: 1000000000n, outputWidth: 430, outputHeight: 180})
+const target = new Uint8Array(430 * 180 * 4)
+renderer.draw(scene.restore(saved), target)
+renderer.close()
+scene.close()
+```
+
+The [native profile limits](native/#indexed-playback) describe the shared
+draw budget. Each Wasm instance has its own program and scratch memory.
+For QFP2 this includes the packed bytes alongside the expanded words.
+Use scene.info.hz after opening with indexed to pick up LF01 rates.
+Header discovery alone reports the legacy 12 Hz default. The separate
+browser WebGL backend retains its existing device and canvas requirements.
+Rebuild pack.wasm from source with `bash web/build.sh`, then run the
+SDK build. The layered life.wasm module remains separate.

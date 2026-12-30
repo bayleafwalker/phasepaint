@@ -1,5 +1,8 @@
 namespace phasepaint
 
+priv const RATE: u64 = Q_RATE
+priv const TABLE: u64 = Q_TABLE
+
 extern service Platform {
     fn record(data: [u32], name: u64, sample: u64) -> u32 = "pp_record";
     fn identify(data: [u32]) -> u32 = "pp_identify";

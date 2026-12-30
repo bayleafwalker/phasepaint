@@ -33,15 +33,17 @@ try{
   await page.evaluate(async()=>{
     const {openEdition}=await import('./request.mjs')
     const bytes=async file=>new Uint8Array(await (await fetch(file)).arrayBuffer())
-    const life=await bytes('./life.wasm')
+    const life=await bytes('./life.wasm'),indexed=await bytes('./pack.wasm')
     window.editions={}
-    for(const id of ['fjord','north-mole']){
-      const scene=await openEdition(await bytes('./'+id+'.pp'),{life})
+    for(const id of ['fjord','north-mole','light']){
+      const scene=await openEdition(await bytes('./'+id+'.pp'),{life,indexed})
       editions[id]={scene,renderer:await scene.createRenderer()}
     }
   })
   await page.context().setOffline(true)
   for(const [id,q] of [
+    ['light',{sample:18446744073709551615n,viewport:{x:421,y:102,width:703,height:355},
+      outputWidth:127,outputHeight:69}],
     ['fjord',{sample:331n,viewport:{x:23920,y:18360,width:10240,height:5600},
       outputWidth:128,outputHeight:70,phases:{tide:[7,8]}}],
     ['north-mole',{sample:287n,phases:{turn:[2,5]}}],

@@ -1,11 +1,12 @@
 // Expose the native compositor and a palette-only dense GPU plan.
 // All slices live in the host's disjoint arena, with one validated pack per instance.
 @export("layout")
-pub fn layout() -> u32 { TABLE.to_u32() }
+pub fn layout() -> u32 { Q_TABLE.to_u32() }
 
 @export("prepare")
 pub fn prepare(data: [u32], mut table: [u64], mut source: [u32]) -> u32 {
-    if source.len() != SIZE || !index_pack(data, data.len(), mut table) { return 0 }
+    let cost = Vec.filled<u64>(2, 0)
+    if source.len() != SIZE || q_index(data, mut table, mut cost) == 0 || cost[1] > 66000000 { return 0 }
     for i in 0..SIZE { source[i] = data[6+i] }
     if data[5] > 0 { 1 } else { 2 }
 }

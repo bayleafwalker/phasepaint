@@ -1,0 +1,105 @@
+// QFP2 blocks may begin at any byte. First pass sizes the exact allocation,
+// second pass expands into host storage. Both check every input extent.
+priv fn qword(b:[u8], i:u64) -> u64 {
+    b[i].to_u64() | (b[i+1].to_u64()<<8) | (b[i+2].to_u64()<<16) | (b[i+3].to_u64()<<24)
+}
+
+@export("q_unpack")
+pub fn q_unpack(b:[u8], mut dst:[u32]) -> u64 {
+    if b.len()<8 || qword(b,0)!=0x32504651 { return 0 }
+    let blocks=qword(b,4)
+    if blocks==0 || blocks>2048 { return 0 }
+    let at:u64=8
+    let used:u64=0
+    for _ in 0..blocks {
+        if at+8>b.len() { return 0 }
+        let kind=qword(b,at)
+        let n=qword(b,at+4)
+        at+=8
+        if kind>6 || n==0 || used+n>8388608 { return 0 }
+        let size=if kind==1 { 1024+n } else if kind==2 { 2*n } else if kind==6 { 8 } else { 4*n }
+        if at+size>b.len() { return 0 }
+        if (kind==3 || kind==4) && (n%kind!=0 || n/kind>2048) { return 0 }
+        if kind==6 && (n<=PERIOD || qword(b,at)+n>used || qword(b,at+4)>=PERIOD) { return 0 }
+        if dst.len()!=0 {
+            if used+n>dst.len() { return 0 }
+            if kind==6 {
+                let from=qword(b,at)
+                let shift=qword(b,at+4)
+                for i in 0..(n-PERIOD) { dst[used+i]=dst[from+i] }
+                for i in 0..PERIOD {
+                    dst[used+n-PERIOD+i]=dst[from+n-PERIOD+(shift+i)%PERIOD]
+                }
+            } else if kind==3 || kind==4 {
+                let rows=n/kind
+                for c in 0..kind {
+                    for r in 0..rows {
+                        let j=used+r*kind+c
+                        let v=qword(b,at+4*(c*rows+r))
+                        let base=if kind==3 && c==0 && r>0 { dst[j-3].to_u64() } else { 0 }
+                        dst[j]=((v+base)&0xffffffff).to_u32()
+                    }
+                }
+            } else {
+                for j in 0..n {
+                    let v=if kind==1 { qword(b,at+4*b[at+1024+j].to_u64()) }
+                        else if kind==2 { b[at+2*j].to_u64()+256*b[at+2*j+1].to_u64() }
+                        else { qword(b,at+4*j) }
+                    if kind==5 && j>0 {
+                        if v==0 { return 0 }
+                        v+=dst[used+j-1].to_u64()
+                        if v>0xffffffff { return 0 }
+                    }
+                    dst[used+j]=v.to_u32()
+                }
+            }
+        }
+        used+=n
+        at+=size
+    }
+    if at!=b.len() || used<6+SIZE { return 0 }
+    used
+}
+
+@export("q_layout")
+pub fn q_layout() -> u64 { Q_TABLE }
+
+// After validation, bound writes by whole sprite footprints even for
+// transparent pixels. Use the busiest command list, not the sum of all ticks.
+@export("q_index")
+pub fn q_index(data:[u32], mut table:[u64], mut cost:[u64]) -> u32 {
+    if cost.len()!=2 || !index_pack(data,data.len(),mut table) { return 0 }
+    let writes=SIZE
+    let at=6+SIZE
+    for _ in 0..data[4].to_u64() {
+        let n=data[at].to_u64()
+        writes+=n
+        at+=3+2*n+data[at+1].to_u64()*data[at+2].to_u64()+PERIOD
+    }
+    let lift=table[128+PERIOD]
+    cost[0]=0
+    if lift!=0 {
+        let span=lift+3+PERIOD*data[lift+1].to_u64()
+        cost[0]=data[lift+2].to_u64()
+        for i in 0..cost[0] { writes+=data[span+3*i+1].to_u64() }
+    }
+    let peak:u64=0
+    for t in 0..PERIOD {
+        let list=table[128+t]
+        let count:u64=0
+        for j in 0..data[list].to_u64() {
+            let sprite=table[data[list+1+j*4].to_u64()]
+            count+=data[sprite].to_u64()*data[sprite+1].to_u64()
+        }
+        if count>peak { peak=count }
+    }
+    cost[1]=writes+peak
+    if table[Q_RATE]==0 { 12 } else { table[Q_RATE].to_u32() }
+}
+
+@export("q_draw")
+pub fn q_draw(data:[u32], mut table:[u64], mut source:[u32], mut pixels:[u32], t:u64) -> u32 {
+    if table.len()!=Q_TABLE || source.len()!=SIZE || pixels.len()!=SIZE { return 0 }
+    indexed_frame(mut source,mut pixels,data,mut table,t,false,0)
+    1
+}

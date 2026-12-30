@@ -159,7 +159,7 @@ function transfer(src,stride,{x,y,width,height,w,h},dst){
     }
   }
 }
-export async function open(input,{limits={},life,backend,ground,patches=false}={}){
+export async function open(input,{limits={},life,indexed,backend,ground,patches=false}={}){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
       throw RangeError('Invalid ground size')
@@ -184,14 +184,19 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
   const {bytes,...details}=media
   const clocks=Object.freeze([...details.clocks])
   const layers=details.profile==='layers'
-  const wasm=layers?new Uint8Array(typeof life==='function'?await life():life):null
-  let first=layers?await openProgram(wasm,bytes,ground,{patches}):null
+  const cpuIndexed=details.profile==='indexed'&&indexed!==undefined
+  const runtime=layers?life:cpuIndexed?indexed:null
+  const wasm=layers||cpuIndexed?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
+  const create=layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
+    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes):null
+  let first=create?await create():null
   const index=layers?inspect(first):null
-  const info=Object.freeze({...details,clocks,cost:index?.cost??null})
-  if(!layers&&!backend)throw Error('Missing backend for '+info.profile)
+  const info=Object.freeze({...details,hz:cpuIndexed?first.hz:details.hz,clocks,
+    cost:index?.cost??first?.cost??null})
+  if(!create&&!backend)throw Error('Missing backend for '+info.profile)
   if(index&&(index.cost.maxWakeEdges>maxWakeEdges||index.cost.maxWakeSpans>maxWakeSpans))
     throw RangeError('Exceeds wake budget')
-  if(index&&(index.cost.maxSpans>maxSpans||index.cost.maxSourceWrites>maxSourceWrites))
+  if(info.cost&&(info.cost.maxSpans>maxSpans||info.cost.maxSourceWrites>maxSourceWrites))
     throw RangeError('Exceeds draw budget')
   let closed=false
   return Object.freeze({info,close(){closed=true;first=null},
@@ -199,9 +204,9 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
       if(closed)throw Error('Scene closed')
       let p=first
       first=null
-      if(!p)p=layers?await openProgram(wasm,bytes,ground,{patches}):await backend(media,canvas)
-      const context=layers&&canvas?canvas.getContext('2d',{alpha:false}):null
-      if(layers&&canvas&&!context)throw Error('Canvas unavailable')
+      if(!p)p=create?await create():await backend(media,canvas)
+      const context=create&&canvas?canvas.getContext('2d',{alpha:false}):null
+      if(create&&canvas&&!context)throw Error('Canvas unavailable')
       let image,window,edges,borrowed
       function live(){if(!p)throw Error('Renderer closed')}
       return Object.freeze({
@@ -276,14 +281,16 @@ export async function open(input,{limits={},life,backend,ground,patches=false}={
           const t=sample(r.sample),v=checkedView(info,r,canvas,maxPixels)
           if(r.dusk!==undefined&&(info.renderer!=='mail'||!Number.isInteger(r.dusk)||r.dusk<0||r.dusk>65535))
             throw RangeError('Dusk requires the mail profile and an unsigned 16-bit value')
-          if(!layers){
+          if(cpuIndexed&&(r.palette||r.hidden!==undefined||Object.keys(r.phases??{}).length))
+            throw RangeError('Unsupported indexed input')
+          if(!create){
             v.dusk=r.dusk??0
             if(target||r.phases||r.palette||r.hidden!==undefined)throw Error('Unsupported GPU target or inputs')
             return p.draw(t,v)
           }
           if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
             target.buffer===borrowed||target.byteLength<v.w*v.h*4))throw RangeError('Expected caller-owned RGBA8 output')
-          const ratios=turns(p,clocks,r)
+          const ratios=layers?turns(p,clocks,r):null
           const hidden=visibility(clocks,r)
           const src=ratios?p.drawPhases(ratios,r.palette,hidden):p.draw(t)
           borrowed=src.buffer

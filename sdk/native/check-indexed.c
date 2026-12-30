@@ -1,0 +1,64 @@
+#include "phasepaint.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+// The static archive must open both QFP representations without zlib.
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    FILE *f = fopen(argv[1], "rb");
+    assert(f && !fseek(f, 0, SEEK_END));
+    size_t n = ftell(f);
+    rewind(f);
+    uint8_t *bytes = malloc(n);
+    assert(bytes && fread(bytes, 1, n, f) == n);
+    fclose(f);
+    pp_scene *scene = NULL;
+    pp_scene_info info;
+    pp_limits limits = {32 * 1024 * 1024, 1720 * 720};
+    assert(!pp_open(bytes, n, &limits, &scene));
+    assert(!pp_describe(scene, &info));
+    assert(info.width == 1720 && info.height == 720 && info.hz == (unsigned)atoi(argv[2]));
+    assert(!info.clocks && !info.events);
+    pp_work cost;
+    assert(!pp_describe_work(scene, &cost) && cost.max_source_writes >= 1720 * 720);
+    pp_close(scene);
+    limits.max_pixels--;
+    assert(pp_open(bytes, n, &limits, &scene) == PP_LIMIT && !scene);
+    limits.max_pixels++;
+    cost.max_source_writes--;
+    assert(pp_open_bounded(bytes, n, &limits, &cost, &scene) == PP_LIMIT && !scene);
+    cost.max_source_writes++;
+    if (cost.max_spans) {
+        cost.max_spans--;
+        assert(pp_open_bounded(bytes, n, &limits, &cost, &scene) == PP_LIMIT && !scene);
+        cost.max_spans++;
+    }
+    assert(!pp_open_bounded(bytes, n, &limits, &cost, &scene));
+    memset(bytes, 0, n);
+    free(bytes);
+    pp_renderer *a, *b;
+    assert(!pp_create_renderer(scene, &a) && !pp_create_renderer(scene, &b));
+    assert(pp_set_ground(a, NULL) == PP_UNSUPPORTED);
+    pp_request q = {UINT64_MAX, {0, 0, 1720, 720}, 64, 37, NULL, 0};
+    uint8_t first[64 * 37 * 4], second[sizeof first];
+    pp_target x = {first, sizeof first, 64 * 4}, y = {second, sizeof second, 64 * 4};
+    uint64_t bits = 99, delta;
+    assert(!pp_next_change(scene, &q, &delta) && !delta);
+    assert(!pp_render(a, &q, &x, &bits) && !bits);
+    q.sample = 33;
+    assert(!pp_next_visual_change(scene, &q, &delta) && delta == 1);
+    assert(!pp_render(a, &q, &y, NULL));
+    q.sample = UINT64_MAX;
+    assert(!pp_render(b, &q, &y, NULL) && !memcmp(first, second, sizeof first));
+    assert(!pp_render(a, &q, &y, NULL) && !memcmp(first, second, sizeof first));
+    y.capacity--;
+    assert(pp_render(a, &q, &y, NULL) == PP_LIMIT);
+    q.phase_count = 1;
+    assert(pp_render(a, &q, &x, NULL) == PP_UNSUPPORTED);
+    assert(pp_next_change(scene, &q, &delta) == PP_UNSUPPORTED);
+    pp_destroy_renderer(a);
+    pp_destroy_renderer(b);
+    pp_close(scene);
+}

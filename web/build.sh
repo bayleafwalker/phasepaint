@@ -9,7 +9,7 @@ Package {
  name: "phasepaint"
  caps: []
  ffi: Ffi {
-   symbols: ["layout","prepare","frame","atlas","inks"]
+   symbols: ["layout","prepare","frame","atlas","inks","q_layout","q_index","q_unpack","q_draw"]
    common: Link { ld_flags: ["--export-memory"] }
  }
 }
@@ -18,6 +18,7 @@ PKG
  echo 'namespace phasepaint'
  cat ../blood-native/life/kernel.blood
  cat ../blood-native/life/indexed.blood
+ cat ../sdk/blood/indexed.blood
  cat exports.blood
 } >"$work/src/phasepaint.blood"
 (cd "$work"; blood build phasepaint --target wasm32 --release --emit cdylib --opt z -o runtime.wasm)

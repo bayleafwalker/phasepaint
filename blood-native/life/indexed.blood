@@ -9,12 +9,12 @@ priv const CLOCKS: u64 = OVERLAP + 1
 priv const MASKS: u64 = CLOCKS + 64
 priv const ACTIVE: u64 = MASKS + 64*BANDS
 priv const TINT: u64 = ACTIVE + BANDS
-priv const RATE: u64 = TINT + 64
-priv const LIFE: u64 = RATE + 1
-priv const TABLE: u64 = LIFE + 64*3
+priv const Q_RATE: u64 = TINT + 64
+priv const LIFE: u64 = Q_RATE + 1
+priv const Q_TABLE: u64 = LIFE + 64*3
 
 priv fn track_pose(table: [u64], track: u64, time: u64, duration: u64) -> u64 {
-    if table[RATE] == 0 { return pose(time, duration) }
+    if table[Q_RATE] == 0 { return pose(time, duration) }
     let i = LIFE + track*3
     let phase = life_phase(time, duration, table[i], table[i+1])
     let slots = table[i+2]
@@ -41,10 +41,10 @@ priv fn merge_damage(mut table: [u64], mask: [u64], tick: u64) {
 // including commands for frames we may never visit, before drawing any pixel.
 // The first 128 slots point to sprites. The rest index the tick command lists.
 priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
-    if n < 6 + SIZE || n > data.len() || table.len() < TABLE { return false }
+    if n < 6 + SIZE || n > data.len() || table.len() < Q_TABLE { return false }
     if data[0] != 0x31504651 || data[1] != 1720 || data[2] != 720 || data[3] != 384 { return false }
     if data[4] > 64 || data[5] > 128 { return false }
-    for i in DAMAGE..TABLE { table[i] = 0 }
+    for i in DAMAGE..Q_TABLE { table[i] = 0 }
     let mask = Vec.filled<u64>(BANDS, 0)
     let seen = Vec.filled<u64>(SIZE/64, 0)
     let at = 6 + SIZE
@@ -153,7 +153,7 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
         if tracks == 0 || data[5] != 0 || at + 2 + tracks*4 != n { return false }
         let rate = data[at+1].to_u64()
         if rate == 0 || rate > 1000 { return false }
-        table[RATE] = rate
+        table[Q_RATE] = rate
         at += 2
         for track in 0..tracks {
             let modulus = data[at].to_u64()
