@@ -1,6 +1,7 @@
 """Portable QFP1/QFP2 reference evaluator. See ../media/QFP.md."""
 from array import array
 from bisect import bisect_left
+from collections import OrderedDict
 import struct
 import sys
 
@@ -9,6 +10,29 @@ from lfb1 import require, uint
 W, H, TURN = 1720, 720, 384
 AREA = W * H
 MASK = (1 << 32) - 1
+# Two address/key planes plus either three words per run or two
+# fixed/active planes, and one coordinate per axis.
+PLAN_WORDS = 5*65536 + W + H
+PLAN_COUNT = 4
+
+
+def _expand(grid, width, height, cols, rows):
+    """Replicate completed RGBA pixels with exact integer centre sampling."""
+    if (width,height) == (cols,rows):
+        return grid
+    offsets = [(2*i+1)*width//(2*cols)*4 for i in range(cols)] if width != cols else None
+    lines = []
+    previous = -1
+    for j in range(rows):
+        source = (2*j+1)*height//(2*rows)
+        if source != previous:
+            start = source*width*4
+            line = grid[start:start+width*4]
+            if offsets is not None:
+                line = b"".join(line[i:i+4] for i in offsets)
+            previous = source
+        lines.append(line)
+    return b"".join(lines)
 
 
 def integers(data, kind="I"):
@@ -109,6 +133,8 @@ class Indexed:
         require((w,h,ticks) == (W,H,TURN) and tracks <= 64 and sprites <= 128, "bad header")
         self.base = take(AREA)
         self._projection = None
+        self._plans = OrderedDict()
+        self._plan_words = 0
         self.tracks = []
         writes = 2*AREA
         for _ in range(tracks):
@@ -192,10 +218,12 @@ class Indexed:
 
     def _project(self, sample, camera):
         x,y,w,h,cols,rows = camera
-        plan = self._projection
-        if plan is None or plan[0] != camera:
-            xs = [x+(2*i+1)*w//(2*cols) for i in range(cols)]
-            ys = [y+(2*i+1)*h//(2*rows) for i in range(rows)]
+        if camera in self._plans:
+            plan, _ = self._plans[camera]
+            self._plans.move_to_end(camera)
+        else:
+            xs = array("I", (x+(2*i+1)*w//(2*cols) for i in range(cols)))
+            ys = array("I", (y+(2*i+1)*h//(2*rows) for i in range(rows)))
             pixels = array("I", (py*W+px for py in ys for px in xs))
             # For sparse animation it is cheaper to visit the painted
             # positions and locate them on the grid than the reverse.
@@ -219,7 +247,13 @@ class Indexed:
                 fixed = array("I", (self.base[p] for p in pixels))
                 active = array("I", (j for j,k in enumerate(keys) if k))
             plan = camera,pixels,keys,spans,xs,ys,fixed,active
-            self._projection = plan
+            words = sum(len(part) for part in plan[1:] if part is not None)
+            while len(self._plans) >= PLAN_COUNT or self._plan_words + words > PLAN_WORDS:
+                _, (_, old_words) = self._plans.popitem(last=False)
+                self._plan_words -= old_words
+            self._plans[camera] = plan, words
+            self._plan_words += words
+        self._projection = plan
         _,pixels,keys,spans,xs,ys,fixed,active = plan
         tick = sample % TURN
         # Apply shifts in authored order. Every nonzero shift reads the
@@ -274,8 +308,10 @@ class Indexed:
                 and 1 <= rows <= 1440, "invalid view")
         # Downsampling keeps the source addresses unique and row ordered.
         # Bound both the camera plan and projected displacement directory.
-        if cols <= w and rows <= h and cols*rows <= 65536 and len(self.runs) <= 3*65536:
-            return self._project(sample,(x,y,w,h,cols,rows))
+        gw,gh = min(w,cols),min(h,rows)
+        if gw*gh <= 65536 and len(self.runs) <= 3*65536:
+            grid = self._project(sample,(x,y,w,h,gw,gh))
+            return _expand(grid,gw,gh,cols,rows)
         return self._full(sample,crop,(cols,rows))
 
     def _full(self, sample, crop, size):

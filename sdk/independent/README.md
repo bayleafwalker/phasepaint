@@ -40,8 +40,9 @@ layers_at_origin = p.stack(0, 0, phases=pairs)
 profile](../media/QFP.md) with the same request module. Indexed PR01
 has no holds, hidden layers or events.
 
-For a crop or reduction with up to 65,536 destination pixels and at most
-65,536 displacement runs, the reader keeps one camera plan per edition.
+The reader uses a grid with the smaller of crop and destination sizes
+on each axis. For up to 65,536 grid positions and at most 65,536
+displacement runs it keeps up to four recent camera plans per edition.
 It maps pixel centres to source addresses and resolves winning palette
 tracks once. A displacement can read outside the crop. Each nonzero
 shift uses the original address, and overlapping shifts retain file order.
@@ -49,10 +50,18 @@ Sprites blend in command order after displacement. A stationary grid
 without projected displacement reuses its ground and visits only animated
 positions before sprites. Every sample remains directly seekable.
 
-Magnification on either axis and larger workloads use the whole-plate
-implementation. It also serves as a reference for the smaller path.
-The input still decodes in full. Planning adds startup work, especially
-when the camera changes frequently.
+Magnification repeats completed RGBA samples at integer pixel centres.
+Outputs with the same crop and grid can reuse a plan across different
+display sizes. The whole-plate implementation covers larger workloads
+and supplies an unconditional comparison. The input still decodes in
+full. Planning adds startup work when the camera changes frequently.
+
+The least recently used plans leave first. Their combined array payload
+is limited to 330,120 unsigned words, the upper bound for one maximum
+plan. This covers two address and key arrays, row and column coordinates
+and either projected runs or fixed pixels and active indices. The bound
+excludes Python object overhead, spare array capacity, incoming plan
+construction, the decoded painting and destination buffers.
 
 Run `python3 -B sdk/independent/bench_indexed.py` from the repository root.
 It compares every byte at eleven sample positions including reverse
@@ -80,6 +89,41 @@ moment = scene.save(617, crop=(100, 30, 500, 300), size=(137, 55))
 pixels, events = scene.evaluate(moment)
 assert len(pixels) == 30140 and events == ()
 ```
+
+### Moving and revisited cameras
+
+From the repository root run the following after building the native SDK.
+Omit the native option to run with only Python and the three fixtures.
+
+```sh
+python3 -B sdk/independent/bench_camera.py --native sdk/native/out/mole
+```
+
+The benchmark compares every output byte with whole-plate rendering
+and optionally sends each saved PR01 to a fresh native process. The
+`--fault` control changes one byte and must fail on the first frame.
+Each edition receives ten unique pan positions, ten alternating views,
+three visits to four viewpoints and ten output sizes or revisits on a
+fixed crop, including 3440 × 1440 and mixed reduction and enlargement.
+Samples include the last unsigned 64-bit instant and reverse seeks.
+
+Local median Python process CPU milliseconds per draw follow. The
+baseline used the reader at dbd935a on the same paths. Both runs
+include planning and output creation, excluding file opening,
+verification and presentation. The zoom sequence mixes sizes and
+its median does not describe full ultrawide throughput.
+
+| Scene | Pan before / after | Alternating | Four views | Zoom |
+| --- | ---: | ---: | ---: | ---: |
+| Lighthouse | 18.942 / 18.883 | 17.827 / 5.941 | 16.518 / 5.973 | 796.469 / 6.370 |
+| Displaced demo | 10.779 / 10.983 | 12.993 / 5.109 | 13.580 / 4.942 | 72.247 / 2.863 |
+| North Mole | 1.140 / 1.205 | 1.120 / 0.007 | 1.114 / 0.008 | 1.974 / 0.613 |
+
+All 126 views matched both comparisons. The largest observed retained
+plan payload was 484,920 bytes. Revisits benefit most. A continuous pan still rebuilds each plan and
+can cost more than full composition for sparse art. The tests exercise
+the entry count and payload limits separately. This reader is maintained
+in the same project. Third-party implementation remains unverified.
 
 ## Panoramic views
 

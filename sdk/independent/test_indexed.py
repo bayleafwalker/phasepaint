@@ -63,7 +63,7 @@ class IndexedTests(unittest.TestCase):
 
     def test_projection_limits(self):
         p = request.decode(PROGRAM).program
-        for crop,size in [((0,0,1,1),(2,2)),((0,0,257,256),(257,256))]:
+        for crop,size in [((0,0,257,256),(257,256)),((0,0,512,256),(257,512))]:
             self.assertEqual(p.draw(1,crop=crop,size=size),p._full(1,crop,size))
             self.assertIsNone(p._projection)
         crop = (0,0,256,256)
@@ -74,6 +74,39 @@ class IndexedTests(unittest.TestCase):
         self.assertIs(p._projection, plan)
         p.draw(2,crop=(0,0,1,1))
         self.assertIsNot(p._projection, plan)
+
+    def test_camera_eviction_and_reuse(self):
+        p = request.decode(PROGRAM).program
+        def draw(x):
+            crop = (x,0,101,4)
+            self.assertEqual(p.draw(x,crop=crop),p._full(x,crop,crop[2:]))
+            return p._projection
+        plans = [draw(x) for x in range(4)]
+        self.assertIs(draw(0),plans[0])
+        draw(4)
+        self.assertIs(draw(0),plans[0])
+        self.assertIsNot(draw(1),plans[1])
+        self.assertEqual(len(p._plans),4)
+        # Each of these plans fits alone, but the pair exceeds the word cap.
+        p = request.decode(PROGRAM).program
+        for x in (0,1,0):
+            p.draw(0,crop=(x,0,256,256))
+            self.assertEqual(len(p._plans),1)
+            self.assertLessEqual(p._plan_words,indexed.PLAN_WORDS)
+            self.assertEqual(p._plan_words,sum(len(a) for a in p._projection[1:] if a is not None))
+
+    def test_mixed_magnification(self):
+        p = request.decode(PROGRAM).program
+        for crop in [(0,0,1,1),(98,0,7,3),(0,0,137,55),(1717,718,3,2)]:
+            for size in [(13,3),(3,13),(137,1),(1,137),(279,113)]:
+                with self.subTest(crop=crop,size=size):
+                    expected = p._full(617,crop,size)
+                    self.assertEqual(p.draw(617,crop=crop,size=size),expected)
+                    self.assertEqual(p._projection[0],crop+(min(size[0],crop[2]),min(size[1],crop[3])))
+        p.draw(0,crop=(98,0,7,3),size=(190,70))
+        plan = p._projection
+        p.draw(1,crop=(98,0,7,3),size=(3440,1440))
+        self.assertIs(p._projection,plan)
 
     def test_seek(self):
         for relative, expected in [
