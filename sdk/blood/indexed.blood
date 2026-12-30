@@ -521,3 +521,31 @@ pub fn q_wake(data:[u32], table:[u64], mut scratch:[u64], t:u64, left:u32, top:u
     }
     best
 }
+
+// A hint for choosing full transfer versus exact comparison. Probe final
+// colours, including displacement and sprites. Never infer a clean frame
+// from this lattice. A miss always takes the exact comparison path.
+@export("q_dense")
+pub fn q_dense(grid:[u32], cols:u32, rows:u32, mut previous:[u32], moving:u32) -> u32 {
+    let w=cols.to_u64()
+    let h=rows.to_u64()
+    if w==0 || h==0 || w>WIDTH || h>720 || grid.len()!=w*h || previous.len()!=256 { return 0 }
+    let changes:u32=0
+    let runs:u32=0
+    for j in 0..16 {
+        let start=(2*j+1)*h/32*w
+        let active=false
+        for i in 0..16 {
+            let at=j*16+i
+            let ink=grid[start+(2*i+1)*w/32]
+            let dirty=previous[at]!=ink
+            if dirty {
+                changes+=1
+                if !active { runs+=1 }
+            }
+            previous[at]=ink
+            active=dirty
+        }
+    }
+    if changes>=64 || (changes>=32 && (moving!=0 || runs>=24)) { 1 } else { 0 }
+}

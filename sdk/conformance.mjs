@@ -203,6 +203,38 @@ try{
       await embed.context().setOffline(false)
     }
   }
+  // Exercise the element's adaptive dispatch with the network disconnected.
+  await mount('light',records[0].file)
+  await embed.context().setOffline(true)
+  const adaptive=await embed.evaluate(async()=>{
+    const el=document.querySelector('phase-paint')
+    const canvas=el.querySelector('canvas'),ctx=canvas.getContext('2d')
+    const put=ctx.putImageData.bind(ctx)
+    let uploads=0
+    ctx.putImageData=(...args)=>{uploads++;put(...args)}
+    const modes=[]
+    el.setAttribute('stats','')
+    el.addEventListener('framesubmit',e=>modes.push(e.detail.updateMode))
+    const result=[]
+    for(const x of [697,698,699,700,700]){
+      const before=uploads
+      await el.setView({sample:617n,viewport:{x,y:303,width:81,height:39},outputWidth:127,outputHeight:69})
+      const image=ctx.getImageData(0,0,127,69).data
+      result.push({uploads:uploads-before,mode:modes.at(-1),image:btoa(String.fromCharCode(...image))})
+    }
+    return result
+  })
+  assert.ok(adaptive.slice(1,4).some(v=>v.mode==='draw'&&v.uploads===1))
+  assert.equal(adaptive[4].mode,'patch')
+  assert.equal(adaptive[4].uploads,0)
+  for(const [i,row] of adaptive.entries()){
+    const x=697+Math.min(i,3)
+    const result=spawnSync('sdk/native/out/mole',[join(root,'light.pp'),'617',String(x),'303','81','39','127','69'])
+    assert.equal(result.status,0)
+    assert.ok(result.stdout.equals(Buffer.from(row.image,'base64')))
+  }
+  await embed.context().setOffline(false)
+  console.log('Offline indexed pan matched native and resumed patching without a redundant upload')
   // Jump across the u64 range with the network disconnected. Preserve
   // holds and camera, and compare each new PR01 with a fresh native process.
   for(const {id,file,saved} of records){

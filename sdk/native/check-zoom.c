@@ -33,6 +33,9 @@ int main(void) {
         memset(storage,0xab,h*pitch+2);
         pp_target target={storage+1,h*pitch,pitch};
         pp_patch_layout layout={0};
+        pp_indexed_state state={0};
+        uint32_t *adaptive=malloc(w*h*4);
+        assert(adaptive);
         for(size_t t=0;t<12;t++){
             pp_request q={t==11?UINT64_MAX:t*181,{left,top,96,48},96,48,NULL,0};
             uint64_t bits,expected;
@@ -60,9 +63,22 @@ int main(void) {
             assert(!pp_patch_sequence(r,&q,prior,w*h,cells,count,&layout,&bits,0));
             assert(bits==expected && !memcmp(cells,changed,4*count));
             for(size_t y=0;y<h;y++)assert(!memcmp(prior+y*w,target.rgba+y*pitch,4*w));
+            if(indexed){
+                pp_indexed_state before=state;
+                assert(pp_update_indexed(r,&q,adaptive,w*h-1,cells,count,&state)==PP_INVALID);
+                assert(!memcmp(&state,&before,sizeof state));
+                memset(cells,0xee,count*4);
+                assert(!pp_update_indexed(r,&q,adaptive,w*h,cells,count,&state));
+                assert(!memcmp(adaptive,prior,w*h*4));
+                if(!state.full) assert(!memcmp(cells,changed,4*count));
+                else for(size_t j=0;j<count;j++)assert(cells[j]==0xeeeeeeee);
+                assert(!pp_update_indexed(r,&q,adaptive,w*h,cells,count,&state));
+                assert(!state.full);
+                for(size_t j=0;j<count;j++)assert(cells[j]==0);
+            }else assert(pp_update_indexed(r,&q,adaptive,w*h,cells,count,&state)==PP_UNSUPPORTED);
             tested++;
         }
-        free(changed);free(cells);free(prior);free(storage);
+        free(adaptive);free(changed);free(cells);free(prior);free(storage);
     }
     printf("%zu magnified native views matched source pixels, dirty cells, events and row guards\n",tested);
     pp_destroy_renderer(r);

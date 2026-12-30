@@ -901,3 +901,73 @@ test('indexed retained output matches final pixel differences across cameras and
   }
   ref.close();normal.close()
 })
+
+test('indexed adaptation never hides an unsampled pixel and recovers after dense pans',async()=>{
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const area=1720*720
+  const pack=new Uint32Array(6+area+384)
+  pack.set([0x31504651,1720,720,384,0,0])
+  pack.fill(0xff000000,6,6+area)
+  // 32x32 probes hit only odd coordinates. The isolated white corner
+  // occupies exactly one 8x8 output cell and escapes every probe.
+  pack[6+32]=0xffffffff
+  for(let y=0;y<32;y++)pack.fill(0xffbbbbbb,6+64+y*1720,6+96+y*1720)
+  const limits={maxGridPixels:1024,maxPixels:256*256}
+  const scene=await open(new Uint8Array(pack.buffer),{indexed,limits,patches:'view'})
+  const r=await scene.createRenderer(),other=await scene.createRenderer()
+  const at=x=>({viewport:{x,width:32,height:32},outputWidth:256,outputHeight:256})
+  const quiet=result=>assert.ok(result.blocks&&!result.blocks.some(Boolean))
+  assert.equal(r.updateIndexed(at(0)).blocks,null)
+  assert.equal(other.updateIndexed(at(64)).blocks,null)
+  const single=r.updateIndexed(at(32))
+  assert.equal(single.blocks[0],1)
+  assert.ok(!single.blocks.subarray(1).some(Boolean))
+  assert.equal(single.rgba[0],255)
+  assert.equal(single.rgba[8*4],0)
+  assert.throws(()=>r.updateIndexed(at(1710)))
+  quiet(r.updateIndexed(at(32)))
+  quiet(other.updateIndexed(at(64)))
+  assert.equal(r.updateIndexed(at(64)).blocks,null)
+  quiet(r.updateIndexed(at(64)))
+  assert.ok(!r.patch(at(64)).blocks.some(Boolean))
+  assert.equal(r.updateIndexed(at(64)).blocks,null)
+  r.invalidate()
+  assert.equal(r.updateIndexed(at(64)).blocks,null)
+  const peak=scene.info.memory.linearBytes
+  r.close()
+  for(let i=0;i<80;i++){
+    const v=await scene.createRenderer()
+    assert.equal(v.updateIndexed(at(32)).blocks,null)
+    quiet(v.updateIndexed(at(32)))
+    v.close()
+  }
+  assert.equal(scene.info.memory.linearBytes,peak)
+  other.close();scene.close()
+})
+
+test('Blood transfer hint distinguishes contiguous, scattered and moving changes at equal area',async()=>{
+  const wasm=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const {instance:{exports:e}}=await WebAssembly.instantiate(wasm)
+  e.__wasm_call_ctors()
+  const grid=e.blood_alloc(1024,16),prior=e.blood_alloc(1024,16)
+  const data=new Uint32Array(e.memory.buffer,grid,256)
+  const before=new Uint32Array(e.memory.buffer,prior,256)
+  function probe(n,stride,moving){
+    before.fill(0);data.fill(0)
+    for(let i=0;i<n;i++)data[i*stride]=1
+    const hint=e.q_dense(grid,256,16,16,prior,256,moving)
+    assert.deepEqual(before,data)
+    assert.equal(e.q_dense(grid,256,16,16,prior,256,moving),0)
+    return hint
+  }
+  assert.equal(probe(32,1,0),0)
+  assert.equal(probe(32,1,1),1)
+  assert.equal(probe(32,2,0),1)
+  assert.equal(probe(31,2,1),0)
+  assert.equal(probe(64,1,0),1)
+  before.fill(77)
+  for(const [length,w,h,count] of [[255,16,16,256],[256,0,16,256],[256,16,16,255]]){
+    assert.equal(e.q_dense(grid,length,w,h,prior,count,1),0)
+    assert.ok(before.every(n=>n===77))
+  }
+})

@@ -167,6 +167,11 @@ export class PhasePaint extends HTMLElement {
         return w>0&&h>0&&w*h*2>=v.width*v.height
       }
       const submit=(view,q)=>{
+        if(retained&&profile==='indexed'){
+          const result=view.updateIndexed(q)
+          updateMode=result.blocks?'patch':'draw'
+          return result
+        }
         if(view!==renderer){direct=0;fullUploads=0}
         if(direct&&wide&&!widespread(view,q))direct=0
         if(!retained||direct||patches===true&&q.viewport){
@@ -238,7 +243,7 @@ export class PhasePaint extends HTMLElement {
                 if(canvas.height>h)canvas.height=h
                 if(canvas.width!==w)canvas.width=w
                 if(canvas.height!==h)canvas.height=h
-                if(retained)renderer.invalidate()
+                if(retained&&profile!=='indexed')renderer.invalidate()
               }
             }
             const result=submit(renderer,request)

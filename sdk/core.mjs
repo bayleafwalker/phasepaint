@@ -255,6 +255,19 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
       if(software&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
       let image,window,edges,borrowed,frame
       function live(){if(!p)throw Error('Renderer closed')}
+      function projected(r,adaptive){
+        if(r.dusk!==undefined)throw RangeError('Unsupported patch input')
+        if(indexedPatches&&(r.palette||r.hidden!==undefined||Object.keys(r.phases??{}).length))
+          throw RangeError('Unsupported indexed input')
+        const v=checkedView(info,r,canvas,maxPixels)
+        const result=indexedPatches?{...p.patch(sample(r.sample),v,adaptive)}:p.project(sample(r.sample),turns(p,clocks,r),r.palette,visibility(clocks,r),v,null)
+        borrowed=result.rgba.buffer
+        if(context){
+          try{result.fullUpload=presentPatch(context,result)}
+          catch(error){p.invalidate();throw error}
+        }
+        return result
+      }
       return Object.freeze({
         close(){p?.close?.();p=null;image=null;borrowed=null;frame=null},
         updateGround(rect,value){
@@ -284,21 +297,14 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
           if(!indexedPatches&&(!patches||!layers))throw Error('Expected retained playback')
           p.invalidate()
         },
+        updateIndexed(r={}){
+          live()
+          if(!indexedPatches)throw Error('Expected retained indexed playback')
+          return projected(r,true)
+        },
         patch(r={}){
           live()
-          if(patches==='view'){
-            if(r.dusk!==undefined)throw RangeError('Unsupported patch input')
-            if(indexedPatches&&(r.palette||r.hidden!==undefined||Object.keys(r.phases??{}).length))
-              throw RangeError('Unsupported indexed input')
-            const v=checkedView(info,r,canvas,maxPixels)
-            const result=indexedPatches?{...p.patch(sample(r.sample),v)}:p.project(sample(r.sample),turns(p,clocks,r),r.palette,visibility(clocks,r),v,null)
-            borrowed=result.rgba.buffer
-            if(context){
-              try{result.fullUpload=presentPatch(context,result)}
-              catch(error){p.invalidate();throw error}
-            }
-            return result
-          }
+          if(patches==='view')return projected(r,false)
           if(!patches||!layers||(canvas&&patches!==true)||[r.viewport,r.outputWidth,r.outputHeight,r.palette,r.dusk].some(v=>v!==undefined))
             throw RangeError('Open a layered scene with patches and use source-size output')
           if((canvas&&(canvas.width!==info.width||canvas.height!==info.height))||info.width*info.height>maxPixels)
@@ -390,6 +396,10 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
 // Combine horizontal runs. A busy view submits one frame instead of
 // spending unbounded time crossing the canvas API for isolated cells.
 function presentPatch(context,{rgba,width,height,columns,rows,blocks}){
+  if(!blocks){
+    context.putImageData(new ImageData(rgba,width,height),0,0)
+    return true
+  }
   let runs=0
   for(let i=0;i<blocks.length;i++){
     if(blocks[i]&&(i%columns===0||!blocks[i-1])&&++runs>32)break

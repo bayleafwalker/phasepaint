@@ -55,6 +55,18 @@ int main(void) {
         qsort(times,80,sizeof(double),compare);
         printf("%s %.3f\n",names[mode],times[39]);
     }
+    // Exercise adaptive playback through both native package ABIs.
+    pp_indexed_state state={0};
+    uint32_t prior[256*128],mask[32*16];
+    for(unsigned i=0;i<8;i++){
+        pp_request q={617+i*13,{697+i,303,81,39},256,128,NULL,0};
+        assert(!pp_render(regular,&q,&x,NULL));
+        assert(!pp_update_indexed(compact,&q,prior,256*128,mask,32*16,&state));
+        assert(!memcmp(prior,a,sizeof a));
+        assert(!pp_update_indexed(compact,&q,prior,256*128,mask,32*16,&state));
+        assert(!state.full);
+        for(unsigned j=0;j<32*16;j++)assert(!mask[j]);
+    }
     pp_destroy_renderer(compact);
     // Mixed reduction and magnification. The reduced grid is 256 x 7.
     assert(pp_create_indexed_grid(scene,256*128,0,&compact)==PP_INVALID && !compact);

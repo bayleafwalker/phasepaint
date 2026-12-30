@@ -984,22 +984,53 @@ A grid shape change at the same output dimensions compares all destination
 pixels. Native hosts can use [the same retained layout](native/#magnified-indexed-playback).
 A host that knows the camera is moving continuously can prefer direct draws.
 
+### Adaptive indexed presentation
+
+For the indexed CPU path, `renderer.updateIndexed(q)` uses the same
+opening options and ownership rules as `patch(q)`. The result always
+contains a complete `rgba` view. When `blocks === null`, present the full
+image. Otherwise the mask describes exact changes. With a canvas the
+SDK presents it for you. The portable element selects this path with
+`updates="auto"` and either a saved view or an explicit output cap.
+On first use, after a reset, or on a grid or destination resize, it
+draws the complete image. A direct draw invalidates history. Switching
+back from an exact patch seeds the adaptive estimate again.
+
+[Blood](blood/indexed.blood) samples a 16 × 16 lattice of final colours,
+using 1,024 bytes per active adaptive view for previous samples. It picks
+a full transfer when 64 samples change, or when 32 change and either the
+camera moved or the changes form at least 24 horizontal runs. These are
+tuning choices. A miss always takes the exact comparison path. A test
+changes one pixel between all probe positions and checks its enlarged
+footprint. The next quiet frame can resume sparse presentation immediately.
+Older Wasm readers without the hint continue with exact comparisons.
+
 Run `node sdk/native/bench-retained.mjs` to compare destination updates
 and verify all pixels after each seek. The 81 × 39 crops start at
-(697, 303) and fill a 3440 × 1440 target. The benchmark alternates two
+(697, 303) and fill a 3440 × 1440 target. The benchmark rotates three
 renderers, discards six warmups and reports the lower median of 30 draws.
-It excludes presentation and verification. Chromium canvas conformance
-separately interrupts an upload, resizes the canvas, reads back 80
-changing views per profile and checks that 80 repeated requests cause
-zero additional uploads.
+It excludes presentation and verification. [Native reproduction](native/#adaptive-indexed-output)
+uses the same requests. Chromium conformance separately interrupts an
+upload, resizes the canvas, reads back 80 changing views per profile,
+checks 80 repeats each and compares an offline pan with native playback.
 
-Local Node/Wasm lighthouse medians in milliseconds per draw were
-0.443 direct and 0.070 retained for a held sample, 0.437 and 0.159
-when stepping by 13 samples, and 0.415 and 0.716 when also panning one
-source pixel per draw. Panning changed 38.82% of destination blocks.
-The native 3440 × 1440 stepping run measured 0.337 ms direct, 0.216 ms
-with retained layout and 6.533 ms comparing arbitrary prior contents.
-These are host-specific draw costs. They exclude screen presentation.
+Local lighthouse results in milliseconds per draw on x86-64 follow.
+Running advances 13 samples per frame. Panning also shifts one source
+pixel each frame. Both hosts chose full transfers for the same number
+of measured frames and resumed exact comparisons immediately on stop.
+
+| Host and path | Direct | Exact retained | Adaptive | Adaptive full transfers |
+| --- | ---: | ---: | ---: | ---: |
+| Native held | 0.322 | 0.038 | 0.038 | 0/30 |
+| Native running | 0.319 | 0.083 | 0.082 | 7/30 |
+| Native pan | 0.322 | 0.364 | 0.339 | 30/30 |
+| Node/Wasm held | 0.428 | 0.075 | 0.071 | 0/30 |
+| Node/Wasm running | 0.438 | 0.205 | 0.194 | 7/30 |
+| Node/Wasm pan | 0.452 | 0.856 | 0.490 | 30/30 |
+
+Direct drawing remained fastest during continuous panning. A different
+crop can have different damage. These measurements do not establish
+a display rate or energy benefit.
 
 ## Destination-sized layered drawing
 

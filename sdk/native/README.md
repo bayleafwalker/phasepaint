@@ -672,6 +672,33 @@ respectively. The latter two produce identical masks. The checker also
 compares every destination pixel and cell to a separate source crop,
 including changed grid shapes, partial edge cells and padded row guards.
 
+### Adaptive indexed output
+
+For QFP playback, keep a zero-initialized `pp_indexed_state` beside each
+packed destination. Use the same disjoint pixel and cell buffers as
+`pp_patch_sequence`. After a successful call, present the whole target
+if `state.full` is set. The cell array is untouched in that case and
+may contain stale data. Otherwise use the exact 8 × 8 mask and skip
+presentation for an empty mask. Zero the state after losing the target,
+modifying pixels externally or switching renderers.
+
+```c
+pp_indexed_state state = {0};
+/* Keep state, pixels and cells across the calls in the playback loop. */
+pp_result rc = pp_update_indexed(view, &request, pixels, pixel_count,
+                                 cells, cell_count, &state);
+```
+
+The [shared Blood decision](../#adaptive-indexed-presentation) affects
+transfer cost only. To compare all output bytes, verify exact masks
+and check the stop after a moving camera, run from sdk/native after
+`./build.sh`.
+
+```sh
+clang -std=c11 -O2 bench-retained.c out/libphasepaint.a -lm -pthread -o out/bench-retained
+gzip -dc ../../experiments/longform/demo.qfp.gz | out/bench-retained
+```
+
 ### Panning a compact indexed view
 
 A pan can keep nearly every sampled source address and move it to a

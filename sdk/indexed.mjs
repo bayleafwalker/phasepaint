@@ -126,7 +126,7 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume){
   const compact=maxPixels<=131072
   const capacity=compact?maxPixels:area
   const cost=Object.freeze({maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans})
-  const free=[]
+  const free=[],probes=[]
   const surfaceBytes=compact?12*capacity:8*area
   const stats={linearBytes:0,slots:0}
   const memory=memoryInfo(compact,surfaceBytes,stats,4*words,consume?(packed?.blocks?2:1):0)
@@ -200,15 +200,34 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume){
       if(!e.q_draw(data,words,table,count,source,area,frame,area,t))throw Error('Indexed draw failed')
       return rgba
     }
-    let history
-    function invalidate(){history=undefined}
-    function patch(t,v){
+    let history,probe,camera
+    function invalidate(){history=camera=undefined}
+    function patch(t,v,adaptive=false){
+      const next=adaptive?{x:v.x,y:v.y,width:v.width,height:v.height}:undefined
+      if(adaptive&&e.q_dense&&probe===undefined){
+        probe=probes.pop()??alloc(1024)
+        stats.linearBytes=e.memory.buffer.byteLength
+      }
       const src=draw(t,v,true)
-      history=expandChanged(src,v,history)
+      let dense=false
+      if(adaptive&&e.q_dense){
+        const moved=camera&&(camera.x!==next.x||camera.y!==next.y||
+          camera.width!==next.width||camera.height!==next.height)
+        dense=!!e.q_dense(frame,v.width*v.height,v.width,v.height,probe,256,moved?1:0)
+      }
+      // A regular patch can leave the probe stale. Seed it again without
+      // trusting the estimate until two consecutive adaptive submissions.
+      const direct=adaptive&&(!camera||dense||!history?.rgba.byteLength||history.width!==v.w||history.height!==v.h||history.gw!==v.width||history?.gh!==v.height)
+      history=expandChanged(src,v,history,direct)
+      camera=next
       return history
     }
     return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,another:compact?create:null,
-      close(){if(compact&&start!==undefined)free.push(start);start=undefined;rgba=null;invalidate()}
+      close(){
+        if(compact&&start!==undefined)free.push(start)
+        if(probe!==undefined)probes.push(probe)
+        start=probe=undefined;rgba=null;invalidate()
+      }
     }
   }
   return create()
@@ -216,10 +235,14 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume){
 
 // Keep the expanded pixels in host memory. One representative per
 // footprint suffices only when both the grid and destination shapes match.
-function expandChanged(src,{width:gw,height:gh,w,h},prior){
+function expandChanged(src,{width:gw,height:gh,w,h},prior,direct){
   const reset=!prior||prior.width!==w||prior.height!==h||!prior.rgba.byteLength
   const columns=Math.ceil(w/8),rows=Math.ceil(h/8)
   const rgba=reset?new Uint8ClampedArray(4*w*h):prior.rgba
+  if(direct){
+    transfer(src,gw,{x:0,y:0,width:gw,height:gh,w,h},rgba)
+    return {rgba,blocks:null,width:w,height:h,columns,rows,gw,gh}
+  }
   const blocks=new Uint32Array(columns*rows)
   const input=new Uint32Array(src.buffer,src.byteOffset,gw*gh)
   const output=new Uint32Array(rgba.buffer)

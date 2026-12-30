@@ -84,6 +84,17 @@ typedef struct { uint32_t width, height, cols, rows; } pp_patch_layout;
 pp_result pp_patch_sequence(pp_renderer *, const pp_request *, uint32_t *prior, size_t length,
                             uint32_t *cells, size_t count, pp_patch_layout *layout,
                             uint64_t *event_bits, uint64_t hidden);
+/* QFP only. Zero-initialize one state per destination and clear it after
+   any external write. On success full=1 means the entire image was drawn
+   and cells is untouched. Otherwise cells holds exact 8x8 damage.
+   Supply the same disjoint prior and cells buffers as pp_patch_sequence. */
+typedef struct {
+    pp_patch_layout layout;
+    pp_rect64 camera;
+    uint32_t probes[256], full;
+} pp_indexed_state;
+pp_result pp_update_indexed(pp_renderer *, const pp_request *, uint32_t *prior, size_t length,
+                            uint32_t *cells, size_t count, pp_indexed_state *state);
 /* Full-size incremental render. Supply ceil(width/8)*ceil(height/8)
    u32 cells in row order. A set cell covers the clipped 8x8 block.
    Surface is borrowed and read-only until the next render or destruction.

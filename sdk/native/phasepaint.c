@@ -443,13 +443,13 @@ pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target
 
 static pp_result patch_output(pp_renderer *r,const pp_request *q,const pp_target *target,
                               uint64_t *bits,uint64_t hidden,uint32_t *prior,size_t length,
-                              uint32_t *cells,size_t count_cells,int reset,int same);
+                              uint32_t *cells,size_t count_cells,int reset,int same,pp_indexed_state *state);
 
 pp_result pp_patch_view(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
                         uint32_t *cells,size_t count,int reset,uint64_t *bits,uint64_t hidden) {
     if(!r || !q || !prior || !cells || (reset!=0 && reset!=1))return PP_INVALID;
     if(r->scene->world)return PP_UNSUPPORTED;
-    return patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,0);
+    return patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,0,NULL);
 }
 
 pp_result pp_patch_sequence(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
@@ -461,9 +461,16 @@ pp_result pp_patch_sequence(pp_renderer *r,const pp_request *q,uint32_t *prior,s
     pp_patch_layout next={w,h,q->world.width<w?q->world.width:w,q->world.height<h?q->world.height:h};
     int reset=layout->width!=w || layout->height!=h;
     int same=!reset && layout->cols==next.cols && layout->rows==next.rows;
-    pp_result result=patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,same);
+    pp_result result=patch_output(r,q,NULL,bits,hidden,prior,length,cells,count,reset,same,NULL);
     if(result==PP_OK)*layout=next;
     return result;
+}
+
+pp_result pp_update_indexed(pp_renderer *r,const pp_request *q,uint32_t *prior,size_t length,
+                            uint32_t *cells,size_t count,pp_indexed_state *state) {
+    if(!r || !q || !prior || !cells || !state)return PP_INVALID;
+    if(!r->scene->indexed)return PP_UNSUPPORTED;
+    return patch_output(r,q,NULL,NULL,0,prior,length,cells,count,0,0,state);
 }
 
 static int over_capacity(const pp_renderer *r,const pp_request *q) {
@@ -485,12 +492,12 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
         return result;
     }
     if(!target || !target->rgba)return PP_INVALID;
-    return patch_output(r,q,target,bits,hidden,NULL,0,NULL,0,0,0);
+    return patch_output(r,q,target,bits,hidden,NULL,0,NULL,0,0,0,NULL);
 }
 
 static pp_result patch_output(pp_renderer *r,const pp_request *q,const pp_target *target,
                               uint64_t *bits,uint64_t hidden,uint32_t *prior,size_t length,
-                              uint32_t *cells,size_t count_cells,int reset,int same) {
+                              uint32_t *cells,size_t count_cells,int reset,int same,pp_indexed_state *state) {
     if(r && r->scene->indexed){
         if(!q||!pp_view_fits(q,PITCH,720))return PP_INVALID;
         if(hidden||q->phase_count)return PP_UNSUPPORTED;
@@ -518,11 +525,30 @@ static pp_result patch_output(pp_renderer *r,const pp_request *q,const pp_target
             pitch=cols;
         }else if(!q_draw(s->data,s->words,r->indexed,q_layout(),r->frame+MAX_PIXELS,MAX_PIXELS,
                         r->frame,MAX_PIXELS,q->sample))return PP_INTERNAL;
+        if(state){
+            pp_patch_layout old=state->layout;
+            pp_rect64 camera=state->camera;
+            int moving=v.x!=camera.x || v.y!=camera.y || v.width!=camera.width || v.height!=camera.height;
+            int dense=q_dense(r->frame,cols*rows,cols,rows,state->probes,256,moving);
+            same=old.width==w && old.height==h && old.cols==cols && old.rows==rows;
+            if(!same || dense){
+                pp_target dst={(uint8_t*)prior,length*4,w*4};
+                pp_transfer(r->frame,pitch,&local,&dst);
+                state->full=1;
+                state->layout=(pp_patch_layout){w,h,cols,rows};
+                state->camera=v;
+                return PP_OK;
+            }
+        }
         if(prior){
             int ok=same?program_repeat(r->frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells):
                         program_delta(r->frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells,reset);
             if(!ok)return PP_INTERNAL;
         }else pp_transfer(r->frame,pitch,&local,target);
+        if(state){
+            state->full=0;
+            state->camera=v;
+        }
         if(bits)*bits=0;
         return PP_OK;
     }
