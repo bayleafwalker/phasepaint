@@ -56,6 +56,7 @@ export function retime(data,index,span){
   }
   for(const c of data.cues)c.at=shift(c.at);
   for(const area of data.areas||[]){
+    if(area.period)continue;
     area.at=shift(area.at);
     if(area.end!==undefined)area.end=shift(area.end);
   }

@@ -13,7 +13,7 @@ test('portable reader and complete downloads stay small',async()=>{
   const sizes=(name,raw,limit)=>assert.ok(gzip(raw)<=limit,name+' exceeded '+limit+' compressed bytes');
   sizes('reader',read('./show.mjs'),4608);
   assert.throws(()=>sizes('oversized fixture',read('./examples/lock.json'),4608),/oversized fixture exceeded/);
-  for(const [name,full,small] of [['lock',33792,27648],['post',18432,12288]]){
+  for(const [name,full,small] of [['lock',33792,27648],['mole',19456,13312],['post',18432,12288]]){
     const show=JSON.parse(read('./examples/'+name+'.json'));
     sizes(name,await standalone(show),full);
     sizes(name+' figure',await standalone(show,{small:true}),small);
@@ -55,4 +55,21 @@ test('website generation is repeatable and contains a valid central directory',a
     p+=46+n;
   }
   assert.deepEqual(names,['index.html','start.mjs','show.json','show.mjs','figure.mjs','LICENSE','README.txt']);
+});
+
+test('offline workshop binds only its own modules, escapes JSON and covers its code with CSP',async()=>{
+  const {workshop}=await import('./offline.mjs');
+  const get=async url=>readFileSync(url,'utf8');
+  const html=await workshop(get);
+  assert.ok(gzip(html)<80*1024);
+  const code=html.match(/<script type="module">([\s\S]*)<\/script>/)[1];
+  const hash=createHash('sha256').update(code).digest('base64');
+  assert.ok(html.includes("script-src 'sha256-"+hash+"'"));
+  assert.ok(html.includes("connect-src 'none'"));
+  assert.equal(html.split('</script>').length,3);
+  assert.doesNotMatch(html.replace(code,''),/<script[^>]*\ssrc=|<link rel="stylesheet"/);
+  const data=JSON.parse(html.match(/id="offline-shows">([\s\S]*?)<\/script>/)[1]);
+  assert.deepEqual(Object.keys(data).sort(),['lock','mole','post']);
+  await assert.rejects(workshop(async url=>url.pathname.endsWith('/app.mjs')?
+    "import {foo} from './missing.mjs';\n"+await get(url):get(url)),/Unknown workshop dependency/);
 });

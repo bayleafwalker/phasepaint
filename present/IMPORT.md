@@ -3,9 +3,17 @@
 In the [drawing desk](../experiments/materials/studio/README.md), choose
 **Save drawing**. Keep the saved JSON for further edits. To include a
 queue observation, save the recording at the desired time from the talk.
-Import that file along with the drawing. The recording’s saved position
-determines the readings on **every** cue. To use a later observation,
-save a new recording at that point and import again.
+Choose **Open local files** in the presentation picker and select both
+files, or drop them together. Choose how to use the recording.
+
+- **Keep the saved reading** holds the saved count on every cue. Each cue lasts eight seconds.
+- **Play the recording** creates one shared step track per bound signal. Counts change at the original 100 ms sample positions. The cues divide the run evenly with at least one second per cue for short clips. The last sample holds after the recording ends. Drag the recording bar to time-travel or select the counter to return to the saved sample.
+
+Playback includes the full history of the bound counts in the exported files.
+Only import data you intend to share. For a count above one million, a
+recording too dense for the [show budgets](FORMAT.md), or a drawing with
+no bindings, use the saved reading instead. An invalid recording is rejected
+in either mode.
 
 For a scripted conversion, run this from `present/` using Node 24. Omit
 the last argument to show **Unavailable** on each bound shape.
@@ -22,12 +30,13 @@ JS
 ```
 
 The browser API is `fromDrawing(parsedDrawing, captureBytes = null)`.
+Pass `{replay:true}` as the third argument to animate the recording.
 Pass a `Uint8Array` of UTF-8 recording JSON. A malformed capture fails
 the conversion. A valid zero remains visible. The show contains the
 displayed values but omits the capture name and recording payload.
 Review the labels and counts before sharing.
 
-Each cue lasts eight seconds. Shared objects keep their IDs and persist
+Shared objects keep their IDs and persist
 through cue changes. Local items appear only on their own cue. Connector
 marks follow the independent animation clock. Elbow turns round to the
 nearest millisecond, and moving marks require whole-millisecond periods.

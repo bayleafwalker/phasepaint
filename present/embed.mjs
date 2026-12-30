@@ -2,7 +2,7 @@ import {figure} from './figure.mjs';
 const main=document.querySelector('main');
 try{
   const params=new URLSearchParams(location.search);
-  const id=params.get('show')==='post'?'post':'lock';
+  const id=['mole','post'].includes(params.get('show'))?params.get('show'):'lock';
   const response=await fetch('./examples/'+id+'.json');
   if(!response.ok)throw Error('Missing show data');
   const data=await response.json();

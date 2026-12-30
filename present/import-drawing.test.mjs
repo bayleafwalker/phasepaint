@@ -80,3 +80,29 @@ test('literal labels stay text and invalid or oversized projections are rejected
   for(let i=0;i<15;i++)dense.items.push({id:'stroke-'+i,type:'ink',tone:'ocean',width:1,points});
   assert.throws(()=>fromDrawing(dense),/path budget/);
 });
+
+test('recorded updates are shared by signal, seekable, and explicit about their data',()=>{
+  const data=fromDrawing(office(),capture,{replay:true});
+  const player=createShow(data);
+  assert.equal(data.duration,3000);
+  assert.deepEqual(data.cues.map(c=>c.at),[0,1000,2000]);
+  const expected={counter:[8,11,11],inbox:[2,0,0],worker:[2,3,0],shelf:[1,2,0],
+    delivered:[3,5,10],review:[0,1,1],rejected:[0,1,1]};
+  const seen=new Set();
+  for(const [id,values] of Object.entries(expected)){
+    const label=find(data,id).group.at(-1);
+    seen.add(label.value);
+    for(const t of [3000,0,99,199,200,100,1,97,999]){
+      assert.equal(player.sample(label.value,t),values[Math.min(2,Math.floor(t/100))]);
+    }
+  }
+  assert.equal(seen.size,6);
+  assert.equal(data.areas[0].at,100);
+  assert.equal(data.areas[1].end,200);
+  assert.ok(!JSON.stringify(data).includes('Private run'));
+  assert.ok(!JSON.stringify(data).includes(JSON.parse(new TextDecoder().decode(capture)).frames));
+  assert.throws(()=>fromDrawing(office(),null,{replay:true}),/recording/);
+  const large=makeCapture('Large',0,record(1,8,100,()=>[1000001,0,0,0,1000001,0,0,0]));
+  assert.throws(()=>fromDrawing(office(),large,{replay:true}),/count/);
+  assert.equal(find(fromDrawing(office(),large),'delivered').group.at(-1).text,'1000001 done');
+});

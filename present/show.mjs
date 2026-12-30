@@ -23,14 +23,16 @@ export function createShow(data) {
   if(data.areas!==undefined){
     check(Array.isArray(data.areas) && data.areas.length<=32,'Too many interactive areas');
     for(const a of data.areas){
-      record(a,['label','rect','at','end','axis','smooth']);
+      record(a,['label','rect','at','end','axis','smooth','period']);
+      const limit=a.period===undefined?duration:a.period-1;
+      if(a.period!==undefined)check(time(a.period,3600000) && a.period>0,'Invalid ambient area period');
       check(text(a.label,100) && a.label.trim() && Array.isArray(a.rect) && a.rect.length===4 &&
-        time(a.at,duration),'Invalid interactive area');
+        time(a.at,limit),'Invalid interactive area');
       const [x,y,w,h]=a.rect;
       check(number(x,0,1200) && number(y,0,600) && number(w,1,1200-x) && number(h,1,600-y),
         'Interactive area outside the stage');
       if(a.end===undefined)check(a.axis===undefined && a.smooth===undefined);
-      else check(time(a.end,duration) && a.end!==a.at && ['x','y'].includes(a.axis) &&
+      else check(time(a.end,limit) && a.end!==a.at && ['x','y'].includes(a.axis) &&
         (a.smooth===undefined || typeof a.smooth==='boolean'),'Invalid scrub range');
     }
   }
@@ -110,7 +112,8 @@ export function createShow(data) {
       check(o.note===undefined || typeof o.note==='boolean');
       for(const k of pose) if (o[k]!==undefined) check(slot(o[k]),'Invalid '+k+' in '+(o.id||'object'));
       if (o.group!==undefined) {
-        record(o,[...common,'group']);
+        record(o,[...common,'group','crisp']);
+        check(o.crisp===undefined || typeof o.crisp==='boolean','Invalid pixel alignment');
         inspect(o.group,depth+1);
       } else if (o.path!==undefined) {
         record(o,[...common,'path','fill','stroke','width','dash','offset']);
@@ -191,6 +194,7 @@ export function createShow(data) {
       const el=o.group?make('g',{},parent):o.path?make('path',{d:o.path,fill:paint(o.fill??'none')},parent):
         make('text',{fill:paint(o.fill??'#ffffff'),'font-size':o.size??20,'font-weight':o.weight??400,
           'text-anchor':o.align??'start'},parent);
+      if(o.crisp)el.setAttribute('shape-rendering','crispEdges');
       if(o.id)el.setAttribute('data-id',o.id);
       if(o.note){notes.push(el);el.setAttribute('data-note','')}
       if(o.clip){

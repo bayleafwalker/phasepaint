@@ -29,17 +29,17 @@ browser engine and installed video decoder are outside the counts.
 | File | Bytes | Gzip bytes |
 | --- | ---: | ---: |
 | lock.json | 63,883 | 18,922 |
-| show.mjs | 10,898 | 4,170 |
-| Show and reader | 74,781 | 23,092 |
-| Complete article figure HTML | 81,665 | 26,480 |
-| Complete presentation HTML | 97,305 | 31,616 |
+| show.mjs | 11,232 | 4,263 |
+| Show and reader | 75,115 | 23,185 |
+| Complete article figure HTML | 82,139 | 26,614 |
+| Complete presentation HTML | 99,574 | 32,315 |
 | H.264 MP4 | 2,088,431 | — |
 
 The two HTML rows each include the whole reader, scene, styling and
 interactive controls in a single file with speaker notes removed. Rebuild
 them using `node present/pack.mjs`. For this walkthrough the MP4 was
-66.1 times the size of the gzipped presentation, 78.9 times the gzipped
-article figure or 21.5 times the uncompressed presentation on disk.
+64.6 times the size of the gzipped presentation, 78.5 times the gzipped
+article figure or 21.0 times the uncompressed presentation on disk.
 
 The viewer can still turn off labels, change the speed and drag the water
 level. It draws reusable shapes at playback time. Video fixes the fonts and appearance at capture time and works
@@ -70,4 +70,4 @@ The script reports SHA-256 for both inputs. Rerun after changing either
 file. Local fonts and encoder versions also affect the output.
 
 - lock.json — `b2de0a48d30c9eca990d41759e2fa8a95bb260f0ae7a5cc723b6de36245cec5e`
-- show.mjs — `4ee50581f14644861f94bf11ec36e005d23d0fe39b7f00f68a01ef4280b71471`
+- show.mjs — `47aedb39949ba5749b92dccd0e3380cf06c66d887e2c190c3bff52624e8fd53d`

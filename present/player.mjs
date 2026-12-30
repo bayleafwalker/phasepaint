@@ -13,7 +13,7 @@ export function player(root, data, options={}) {
   let ms=options.at??0, air=options.air??ms, labels=options.labels??true;
   let playing=Boolean(options.play && !motion.matches), breeze=options.breeze??!motion.matches;
   let speed=options.speed??1, stepped=options.stepped??false, active=-1;
-  let handle=0, timer=0, last=0, lastDraw=0, inView=true, disposed=false;
+  let handle=0, timer=0, last=0, lastDraw=0, inView=true, disposed=false, held=false;
   const paths={
     back:'M5 5v14M19 5L8 12l11 7z', next:'M19 5v14M5 5l11 7L5 19z',
     play:'M6 4l13 8-13 8Z',pause:'M8 5v14M16 5v14',
@@ -21,6 +21,7 @@ export function player(root, data, options={}) {
     target:'M5 9a7 7 0 1 1 0 6M2 12h10M12 2v3M12 19v3M19 12h3M12 9a3 3 0 1 1 0 6a3 3 0 1 1 0-6',
     tags:'M3 5h13l6 7-6 7H3zM8 12h.2',
     air:'M2 8h11a3 3 0 1 0-3-3M2 12h17a2.5 2.5 0 1 0-2.5-2.5M4 16h9a3 3 0 1 1-3 3',
+    zoom:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6M7 10h6M10 7v6',
     expand:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
     close:'M6 6l12 12M6 18L18 6',
     again:'M4 11a8 8 0 1 1 2 7M4 4v7h7',
@@ -36,6 +37,9 @@ export function player(root, data, options={}) {
 .pp [hidden]{display:none!important}
 .pp .stage{position:relative;aspect-ratio:2;background:#101f36;overflow:hidden;border-radius:12px}
 .pp .art{position:absolute;inset:0}
+.pp .stage.detail .art{overflow:auto;cursor:grab;scrollbar-width:thin;overscroll-behavior:contain}
+.pp .stage.detail .art>svg{width:var(--factor);height:var(--factor);max-width:none;user-select:none}
+@container(min-width:621px){.pp .stage.detail .words{visibility:hidden}}
 .pp .words{position:absolute;top:4.7%;left:3.75%;width:57%;pointer-events:none;color:white;text-shadow:0 2px 6px #101e4388;overflow-wrap:anywhere}
 .pp h1{font-size:3.65cqw;line-height:1.08;letter-spacing:-.042em;margin:0;font-weight:720;text-wrap:balance}
 .pp .caption{font-size:1.67cqw;line-height:1.36;letter-spacing:-.012em;font-weight:500;max-width:94%;margin:.8cqw 0 0;text-wrap:pretty}
@@ -88,7 +92,7 @@ export function player(root, data, options={}) {
 .pp.theatre .words{font-size:min(1vw,calc((100dvh - 106px)*.02))}
 .pp.theatre h1{font-size:3.65em}.pp.theatre .caption{font-size:1.67em;margin-top:.8em}
 .pp.theatre .sheet{max-height:70dvh}
-@container(max-width:870px){
+@container(max-width:910px){
   .pp .tools span{display:none}.pp .tools button{padding:0 7px}.pp .bar{gap:0}
   .pp .cluster{gap:1px}.pp .clock{margin-left:5px;font-size:13px}.pp .index{font-size:14px}
 }
@@ -105,7 +109,7 @@ export function player(root, data, options={}) {
   .pp.theatre{padding:10px}.pp.theatre .controls{padding-inline:0;width:100%}
   .pp .sheet{bottom:105px;max-height:calc(100% - 108px)}
 }
-@container(max-width:475px){.pp .tools span{display:none}.pp .clock{font-size:12px}.pp .index svg:first-child{display:none}}
+@container(max-width:505px){.pp .tools span{display:none}.pp .clock{font-size:12px}.pp .index svg:first-child{display:none}}
 </style>
 <section class="stage">
   <div class="art"></div>
@@ -127,6 +131,7 @@ export function player(root, data, options={}) {
       ${button('tags','Diagram labels (L)','tags','<span>Labels</span>')}
       ${button('air','Ambient motion (A)','air')}
       <select aria-label="Playback speed" title="Playback speed">${[.25,.5,1,1.5,2].map(n=>'<option value="'+n+'">'+n+'×</option>').join('')}</select>
+      ${button('zoom','Magnify and pan (Z)','zoom')}
       ${button('expand','Full screen (F)','expand')}
     </div>
   </div>
@@ -137,7 +142,10 @@ export function player(root, data, options={}) {
 </aside>`;
   const el=sel=>root.querySelector(sel);
   const scene=show.mount(el('.art'));
-  const highlight=inspect(scene.svg,data.areas,t=>seek(t));
+  const highlight=inspect(scene.svg,data.areas,(t,ambient)=>{
+    if(ambient){air=t;breeze=false;reset()}
+    else seek(t);
+  });
   const scrub=el('.scrub input'),rail=el('.rail'),tip=el('.tip'),sheet=el('.sheet'),list=el('ol');
   const media=el('.start'), expanded=()=>root.classList.contains('theatre');
   const fmt=t=>Math.floor(t/60000)+':'+String(Math.floor(t/1000)%60).padStart(2,'0');
@@ -210,7 +218,7 @@ export function player(root, data, options={}) {
   function paint(){
     const i=scene.seek(ms,air,labels);
     if(active!==i)cue(i);
-    highlight(ms);
+    highlight(ms,air);
     if(ms!==previous){
       scrub.value=ms;
       scrub.setAttribute('aria-valuetext',precise(ms)+' · '+cues[i].title);
@@ -226,13 +234,13 @@ export function player(root, data, options={}) {
     handle=timer=last=lastDraw=0;
   }
   function schedule(){
-    if(disposed || document.hidden || !inView || handle || timer || !(playing || (show.ambient && breeze)))return;
+    if(disposed || held || document.hidden || !inView || handle || timer || !(playing || (show.ambient && breeze)))return;
     if(playing)handle=requestAnimationFrame(tick);
     else timer=setTimeout(()=>{timer=0;handle=requestAnimationFrame(tick)},55);
   }
   function tick(now){
     handle=0;
-    if(document.hidden || !inView || disposed)return;
+    if(held || document.hidden || !inView || disposed)return;
     const dt=last?Math.max(0,now-last):0;
     last=now;
     if(playing){
@@ -274,6 +282,29 @@ export function player(root, data, options={}) {
     if(!notes)el('[aria-current]').focus({preventScroll:true});
     else el('.close').focus({preventScroll:true});
   }
+  const stage=el('.stage'),art=el('.art'),lens=el('.zoom');
+  function zoom(enabled=!stage.classList.contains('detail')){
+    stage.classList.toggle('detail',enabled);
+    lens.setAttribute('aria-pressed',enabled);
+    lens.title=enabled?'Fit the diagram (Z)':'Magnify and pan (Z)';
+    lens.setAttribute('aria-label',lens.title);
+    if(enabled){
+      art.style.setProperty('--factor',art.clientWidth<620?'270%':'180%');
+      art.scrollTo((art.scrollWidth-art.clientWidth)/2,(art.scrollHeight-art.clientHeight)/2);
+    }else art.scrollTo(0,0);
+  }
+  lens.onclick=()=>zoom();
+  lens.setAttribute('aria-pressed',false);
+  let pan;
+  art.onpointerdown=e=>{
+    if(e.pointerType!=='mouse'||e.button!==0||!stage.classList.contains('detail')||e.target.closest('[data-inspect]'))return;
+    pan=[e.clientX+art.scrollLeft,e.clientY+art.scrollTop];
+    art.setPointerCapture(e.pointerId);
+  };
+  art.onpointermove=e=>{
+    if(pan&&art.hasPointerCapture(e.pointerId))art.scrollTo(pan[0]-e.clientX,pan[1]-e.clientY);
+  };
+  art.onlostpointercapture=()=>{pan=null};
   function clean(){
     root.classList.remove('theatre');
     status();
@@ -297,7 +328,8 @@ export function player(root, data, options={}) {
   el('.index').onclick=()=>panel(false);
   el('.notes').onclick=()=>panel(true);
   el('.close').onclick=closePanel;
-  el('.sheet input').onchange=e=>{stepped=e.target.checked;reset()};
+  function step(on){el('.sheet input').checked=stepped=on;reset()}
+  el('.sheet input').onchange=e=>step(e.target.checked);
   el('select').onchange=e=>{speed=+e.target.value;reset()};
   scrub.oninput=()=>seek(+scrub.value);
   const ruler=el('.scrub');
@@ -320,6 +352,7 @@ export function player(root, data, options={}) {
     if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||document.querySelector('dialog[open]'))return;
     if(e.key==='Escape'){
       if(!sheet.hidden)closePanel();
+      else if(stage.classList.contains('detail'))zoom(false);
       else if(expanded())fullscreen();
       return;
     }
@@ -329,7 +362,7 @@ export function player(root, data, options={}) {
     const doIt={
       ' ':toggle,ArrowLeft:()=>jump(active-1),ArrowRight:()=>jump(active+1),
       PageUp:()=>jump(active-1),PageDown:()=>jump(active+1),Home:()=>seek(0),End:()=>seek(duration),
-      i:()=>explore.click(),a:()=>el('.air').click(),l:()=>el('.tags').click(),f:fullscreen,n:()=>!el('.notes').hidden&&el('.notes').click(),
+      z:()=>{if(lens.offsetWidth)zoom()},i:()=>explore.click(),a:()=>el('.air').click(),l:()=>el('.tags').click(),f:fullscreen,n:()=>!el('.notes').hidden&&el('.notes').click(),
       ',':()=>seek(Math.floor(ms)-1),'.':()=>seek(Math.floor(ms)+1)
     }[e.key];
     if(doIt){e.preventDefault();doIt()}
@@ -340,6 +373,6 @@ export function player(root, data, options={}) {
   const size=new ResizeObserver(()=>{if(active>=0)cue(active)});
   visibility.observe(root);size.observe(root);
   reset();
-  return {state,scene,seek,jump,toggle,fullscreen,pause:()=>{if(playing)toggle()},
+  return {state,scene,seek,jump,toggle,fullscreen,zoom,step,notes(on){if(!on && list.hidden)closePanel();el('.notes').hidden=!on||!cues.some(c=>c.notes)},hold(on){held=on;stop();schedule()},pause:()=>{if(playing)toggle()},
     destroy(){disposed=true;stop();size.disconnect();visibility.disconnect();abort.abort();root.replaceChildren()}};
 }

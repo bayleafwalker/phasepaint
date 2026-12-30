@@ -4,16 +4,20 @@
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.
 
-## Try two short explanations
+## Try three short explanations
 
 1. [Lift a boat](https://bayleafwalker.github.io/phasepaint/present/?show=lock&at=12250). Drag the ruler through the four-metre rise. Select either valve to see its current, or a gate to see it half open. Toggle the wind icon and watch what happens to the hull and the water while the explanation stays at the same time.
 2. [Follow letter #357](https://bayleafwalker.github.io/phasepaint/present/?show=post&at=6888). Press **.** once. A delivery succeeds. Scrub the chart between ten seconds and the end to see a lead of 37 become a deficit of 13. Select any of the six attempts to inspect its position. The [generator](examples/post.mjs) uses a five-worker simulation. Counts are sampled every 100 ms. Each attempt appears at the first whole millisecond at or after its original event. The [independent check](examples/post.test.mjs) uses the agenda in the materials lab.
 
-Choose **Explore** to reveal the parts you can operate. Both demonstrations work with touch, pointer and keyboard. Playback starts once, unless the address pins a frame or the system requests reduced motion. A hidden tab or offscreen player stops advancing. With no clock running the player sleeps.
+3. [Hold the sea at North Mole](https://bayleafwalker.github.io/phasepaint/present/?show=mole). Drag the mint track as the explanation plays. The water stops and the beam carries on. Press the wind button to let the glints move again. Select the lantern inset to catch a signal that lasts just 1/12 second.
+
+Choose **Explore** to reveal the parts you can operate. All three demonstrations work with touch, pointer and keyboard. Playback starts once, unless the address pins a frame or the system requests reduced motion. A hidden tab or offscreen player stops advancing. With no clock running the player sleeps.
 
 ## Give the talk
 
 Choose **Present** for full screen. Open the numbered cue menu and select **Pause at the end of each cue** to advance one section at a time with Play. The end of an intermediate cue holds one millisecond before the next cue. Use **Notes** for rehearsal. Everyone looking at that display sees the open notes.
+
+For two displays, open **Speaker** in the workshop. Put that window on your own screen, then use **Present** on the audience screen. The speaker window shows notes, the next cue, transport controls and an elapsed timer. The audience notes control stays hidden until the speaker window closes. The windows share one player. Keep the audience tab visible. If opening a pop-up is blocked, the original tab keeps working.
 
 | Key | Action |
 | --- | --- |
@@ -23,7 +27,8 @@ Choose **Present** for full screen. Open the numbered cue menu and select **Paus
 | Comma, period | Back or forward one millisecond |
 | I, L, A | Reveal interactions, toggle labels, toggle ambient movement |
 | N, F, Escape | Notes, full screen, dismiss |
-| E | Open or close the editor in the workshop |
+| Z | Magnify the drawing and pan by dragging |
+| E, S | In the workshop, toggle editing or open Speaker |
 
 On a focused control, the control's own keyboard actions take priority. Tab to the water gauge, then use Up and Down to change the level by five percent. On the chart use Left and Right.
 
@@ -33,8 +38,13 @@ Select the title to start a new presentation, switch examples or open a local fi
 
 - Use **Edit → Cues** to rewrite the explanation, add notes and split or retime cues. Moving a boundary retimes the presentation tracks and interactions together. Ambient clocks keep their periods.
 - Under **Objects**, add a label, box or moving flow. Choose a named group or a text label on the drawing. Moving it shifts its entire path. Turn on **Record position**, move the playhead and drag again to put a key there. Undo and redo retain up to 32 revisions.
+- Under **Areas**, draw a rectangle over any part of the picture. Link it to a cue or the current instant, or choose a direction for scrubbing. Set start and end times, optionally in reverse order. Add a useful accessible label. Choose **Done** to test it.
 - **Colour** changes shared inks across the whole show. **JSON** exposes the [complete format](FORMAT.md). A failed validation leaves the last working version on screen.
 - **Export → Editable source** keeps your work, including any notes. Edits live in this tab until exported. There is no account or upload.
+
+## Work offline
+
+Select the title and **Save offline workshop** to download one HTML file with the editor, three examples, speaker window, importers, format reference and export tools. It opens from disk. Also export the editable source to bring along your own changes. Open that source inside the offline workshop. The download includes only the standard examples, never the active local document.
 
 ## Ship the whole player
 
@@ -62,6 +72,12 @@ For published examples, copy a pinned link or a figure embed in Export. Try the 
 
 The first argument selects the explanation in milliseconds, the second selects the ambient phase, and the third controls label visibility. The call returns the zero-based cue index. The host owns the clocks. The [SVG reader](show.mjs) evaluates keyframes directly on a retained scene. [Hit testing](inspect.mjs), [article controls](figure.mjs), the [talk player](player.mjs) and [editing](studio.mjs) are separate. The show format is a browser vector profile. It does not replace the indexed painting or native scene readers.
 
+## How the painting travels
+
+The [North Mole compiler](examples/mole.mjs) renders the existing 144 Hz [LFB1 program](../experiments/living/lifeblood/programs/north-mole.qfp.gz) in Blood at build time. It keeps a fixed plate and groups the changed horizontal pixel runs for the lamp, flag and sea. Discrete tracks turn these differences on and off at the first whole millisecond on or after each sample boundary. Four beam turns last twenty seconds. The sea repeats three times in a four-second ambient loop. Touching a track in the talk holds just that clock. The article figure has a single play control and holds both on manual input.
+
+An [independent rasterizer](examples/mole.test.mjs) checks all 2,881 sample positions including the wrap, the passing-light event and 4,096 pairs of independently selected phases. [Browser checks](mole-check.mjs) compare centres of all 4,608 source pixels in 13 Chromium captures. The converter is specific to these disjoint regions. It does not import arbitrary LFB programs or prove a display showed every sample at 144 Hz.
+
 ## Reproduce
 
 From the repository root, serve the unbuilt files and open [the workshop](http://127.0.0.1:8792/present/).
@@ -70,7 +86,7 @@ From the repository root, serve the unbuilt files and open [the workshop](http:/
 python3 -m http.server 8792 --bind 127.0.0.1
 ```
 
-With Node 24, run the tests and make local downloads under `present/out/`. The examples are checked in. Run `node present/examples/lock.mjs` and `node present/examples/post.mjs` to rebuild their JSON.
+With Node 24, run the tests and make local downloads under `present/out/`. The examples are checked in. Run `node present/examples/lock.mjs`, `node present/examples/mole.mjs` and `node present/examples/post.mjs` to rebuild their JSON.
 
 ```sh
 node --test --test-isolation=none present/*.test.mjs present/examples/*.test.mjs
@@ -82,6 +98,11 @@ With repository development dependencies, Python 3 and the browsers installed, r
 ```sh
 export CHROME="$(command -v chromium)"
 node present/player-check.mjs
+node present/mole-check.mjs
 node present/workshop-check.mjs
+node present/speaker-check.mjs
+node present/workshop-check.mjs "file://$PWD/present/out/Phasepaint-workshop.html"
 FIREFOX="$(command -v firefox)" node present/firefox-check.mjs
 ```
+
+With WebKitGTK MiniBrowser, WebKitWebDriver, a shared MIME database and Xvfb on Linux, run `GDK_BACKEND=x11 xvfb-run -a node present/webkit-check.mjs`. Set `WEBKIT_DRIVER` if needed. The Firefox and WebKit checks use only loopback and local files. To check a previous queue edition, run `node present/kit-check.mjs /path/to/Phasepaint-queue-kit.zip`.

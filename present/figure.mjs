@@ -16,14 +16,18 @@ export function figure(root,data,{at=0,air=at,labels=true,play=true}={}){
   <figcaption><b></b> <span></span></figcaption></figure>`;
   const el=q=>root.querySelector(q);
   const view=show.mount(el('.picture')),input=el('input'),button=el('button');
-  const highlight=inspect(view.svg,data.areas,t=>{ms=t;play=false;schedule()});
+  const highlight=inspect(view.svg,data.areas,(t,ambient)=>{
+    if(ambient)air=t;
+    else ms=t;
+    play=false;schedule();
+  });
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let ms=at,last=0,handle=0,visible=false,active=-1;
   input.max=data.duration;
   play=play&&!reduced.matches;
   function paint(){
     const i=view.seek(ms,air,labels);
-    highlight(ms);
+    highlight(ms,air);
     if(i!==active){
       el('b').textContent=data.cues[i].title;
       el('span').textContent=data.cues[i].body;

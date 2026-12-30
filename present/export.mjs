@@ -84,7 +84,7 @@ The source is editable in Phasepaint. Speaker notes are excluded.
 `
   });
 }
-function download(name,contents,type){
+export function download(name,contents,type){
   const url=URL.createObjectURL(contents instanceof Blob?contents:new Blob([contents],{type}));
   const a=document.createElement('a');
   a.href=url;
@@ -95,6 +95,8 @@ function download(name,contents,type){
 export function frame(reader){
   const svg=reader.scene.svg.cloneNode(true);
   svg.querySelector('[data-inspect]')?.remove();
+  svg.querySelector('[data-map]')?.remove();
+  svg.removeAttribute('data-mapping');
   for(const node of svg.querySelectorAll('[data-edit]')){
     node.removeAttribute('data-edit');
     node.removeAttribute('data-selected');

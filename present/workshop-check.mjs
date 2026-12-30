@@ -23,8 +23,9 @@ function watch(context){
   });
 }
 try{
-  const c=await browser.newContext({reducedMotion:'reduce',acceptDownloads:true,viewport:{width:1380,height:840}});
+  const c=await browser.newContext({offline:base.protocol==='file:',reducedMotion:'reduce',acceptDownloads:true,viewport:{width:1380,height:840}});
   watch(c);
+  const issued=[];c.on('request',req=>issued.push(req.url()));
   const p=await c.newPage();
   const el=q=>p.locator(q);
   const text=s=>p.getByText(s,{exact:true});
@@ -128,10 +129,24 @@ try{
   ][i]));
   await choose([json('desk.drawing.json',office()),
     {name:'retries.queue.json',mimeType:'application/json',buffer:Buffer.from(recording)}]);
+  await text('Keep the saved reading').click();
   await el('[data-id=inbox]').waitFor();
   assert.match(await el('[data-id=inbox]').textContent(),/0 waiting/);
   const imported=await save('Editable source','office.json');
   assert.ok(!readFileSync(imported,'utf8').includes('Restricted name'));
+  await choose([json('desk.drawing.json',office()),
+    {name:'retries.queue.json',mimeType:'application/json',buffer:Buffer.from(recording)}]);
+  await text('Play the recording').click();
+  await el('#panel').waitFor({state:'hidden'});
+  assert.match(await el('[data-id=inbox]').textContent(),/2 waiting/);
+  await p.getByRole('button',{name:'Inspect the saved reading'}).click();
+  assert.match(await el('[data-id=inbox]').textContent(),/0 waiting/);
+  await seek(200);
+  assert.match(await el('[data-id=delivered]').textContent(),/10 done/);
+  await seek(99);
+  assert.match(await el('[data-id=inbox]').textContent(),/2 waiting/);
+  const replayed=await save('Editable source','replay.json');
+  assert.ok(!readFileSync(replayed,'utf8').includes('Restricted name'));
   await el('#choose').click();await text('New presentation').click();
   await el('#editor').waitFor();
   await text('Objects').click();
@@ -140,6 +155,35 @@ try{
   }
   assert.equal(await el('[data-id^="box-"]').count(),1);
   assert.equal(await el('[data-id^="flow-"]').count(),1);
+  await text('Areas').click();
+  await seek(3900);
+  await text('Draw area').click();
+  const bounds=await el('.art svg').boundingBox();
+  const point=(x,y)=>p.mouse.move(bounds.x+x*bounds.width/1200,bounds.y+y*bounds.height/600,{steps:5});
+  await point(500,260);await p.mouse.down();await point(700,430);await p.mouse.up();
+  await revise('Accessible label','Inspect the relay');
+  await p.getByLabel('Jump to cue').selectOption('3000');
+  await el('#edit').click();
+  await seek(0);
+  await p.getByRole('button',{name:'Inspect the relay'}).click();
+  assert.equal(await el('.scrub input').inputValue(),'3000');
+  await el('#edit').click();await text('Areas').click();
+  await p.getByLabel('Action',{exact:true}).selectOption('x');
+  await revise('End (ms)','7000');
+  await p.getByLabel('Match a smooth motion curve').check();
+  await text('Remove area').click();
+  await el('#undo').click();
+  const mapSource=await save('Editable source','areas.json');
+  const area=JSON.parse(readFileSync(mapSource)).areas.at(-1);
+  assert.equal(area.axis,'x');
+  assert.equal(area.smooth,true);
+  assert.ok(area.rect.every((n,i)=>Math.abs(n-[500,260,200,170][i])<3));
+  assert.equal(area.end,7000);
+  await el('#edit').click();
+  await p.getByRole('slider',{name:'Inspect the relay'}).press('End');
+  assert.equal(await el('.scrub input').inputValue(),'7000');
+  if(base.protocol==='file:')assert.deepEqual(issued,[new URL('?show=lock&at=12250&air=1555',base).href]);
+  console.log('Drew a jump target, linked it to a cue, changed it to an eased slider and reopened its source.');
   console.log('Revised a cue, retimed, split, undid and redid, recoloured, recorded a drag, exported and reopened. Desk pin and zero preserved.');
   await c.close();
   const offline=await browser.newContext({offline:true,reducedMotion:'reduce',viewport:{width:375,height:790}});

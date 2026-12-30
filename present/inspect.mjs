@@ -1,5 +1,5 @@
 // Transparent hit areas belong to the host. A show cannot navigate or run code.
-export function inspect(svg,areas,seek){
+export function inspect(svg,areas,move){
   if(!areas?.length)return ()=>{};
   svg.setAttribute('role','group');
   const layer=document.createElementNS(svg.namespaceURI,'g');
@@ -9,6 +9,7 @@ export function inspect(svg,areas,seek){
   const sliders=[];
   for(const area of areas){
     const {rect:[x,y,w,h],at,end,axis,label}=area;
+    const seek=t=>move(t,area.period!==undefined);
     const target=document.createElementNS(svg.namespaceURI,'rect');
     const range=end!==undefined;
     const attrs={x,y,width:w,height:h,rx:Math.min(10,h/3),fill:'#68efcf','fill-opacity':0,
@@ -60,9 +61,9 @@ export function inspect(svg,areas,seek){
       e.preventDefault();
     };
   }
-  return ms=>{
+  return (ms,air)=>{
     for(const [target,area] of sliders){
-      const t=pct(area,ms);
+      const t=pct(area,area.period?air%area.period:ms);
       const f=area.smooth?t*t*(3-2*t):t;
       const value=String(Math.round(100*(area.end>area.at?f:1-f)));
       if(target.getAttribute('aria-valuenow')!==value)target.setAttribute('aria-valuenow',value);

@@ -23,7 +23,7 @@ a{color:var(--mint)}
 .brand{font-size:21px;font-weight:700;letter-spacing:-.7px}
 .actions{margin-left:auto;gap:4px}
 .mast #present{margin-left:10px}
-.mast #edit[aria-pressed=true]{background:#68efcf18;color:var(--mint)}
+.mast [aria-pressed=true]{background:#68efcf18;color:var(--mint)}
 .divide{height:24px;width:1px;background:var(--line);margin-left:5px}
 #choose{min-width:0;padding:0 6px;color:#c0cee1}
 #choose:hover{color:white}
@@ -59,6 +59,7 @@ dialog input[type=checkbox]{accent-color:var(--mint);width:18px;height:18px}
 #error{background:#622e3a;color:#fff4ed;padding:12px;border-radius:8px;overflow-wrap:anywhere}
 #notice{position:fixed;left:50%;transform:translateX(-50%);bottom:24px;border-radius:9px;padding:12px 20px;
   background:var(--paper);color:#102239;box-shadow:0 8px 32px #0005;z-index:10;max-width:90%;width:max-content}
+@media(max-width:1050px){#speaker span{display:none}}
 @media(max-width:980px){
   .mast{height:64px;gap:6px}.actions{gap:0}.mast #present{margin-left:3px}
   .mast button{padding-inline:10px}

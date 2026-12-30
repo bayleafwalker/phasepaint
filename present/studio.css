@@ -1,7 +1,7 @@
 .editing main{width:95%;max-width:1800px;display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:24px;align-items:start}
 .editing #surface{width:100%;margin:0 auto}
 .editing #chapters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
-.editing .pp:not(.theatre) :is([data-inspect],.hint,.explore:is(button)){display:none}
+.editing .pp:not(.theatre) :is([data-inspect],.hint,button.explore,.zoom){display:none}
 .editing .pp:not(.theatre) .art{touch-action:none}
 .editing .pp:not(.theatre) [data-edit]{cursor:move}
 .editing .pp:not(.theatre) [data-edit]:hover,.editing .pp:not(.theatre) [data-selected]{outline:2px solid #68efcf;outline-offset:4px}
@@ -10,7 +10,7 @@
 #editor header{margin-bottom:10px;font-size:16px}
 #editor header button{min-height:32px;padding:4px 8px}
 #editor .tabs{gap:2px;border-bottom:1px solid var(--line);margin-bottom:12px}
-#editor .tabs button{border-radius:0;color:var(--muted);padding:4px 6px;font-size:13px;border-bottom:2px solid transparent}
+#editor .tabs button{border-radius:0;color:var(--muted);padding:4px 5px;font-size:13px;border-bottom:2px solid transparent}
 #editor .tabs [aria-pressed=true]{color:var(--mint);border-bottom-color:currentColor}
 #editor .fields{display:grid;grid-template-columns:100%;gap:13px}
 #editor .fields button{min-height:34px;background:#223750;color:#e8fafa;padding:5px 10px;font-size:13px}
@@ -33,3 +33,7 @@
   #editor{max-height:none;margin-top:18px}
   .editing #chapters{display:none}
 }
+
+.pp.theatre [data-map]{display:none}
+.editing .pp:not(.theatre) [data-mapping] [data-edit]{cursor:default;outline:none}
+@media(max-width:390px){#editor{padding:12px}#editor .tabs button{padding-inline:3px;font-size:12px}}

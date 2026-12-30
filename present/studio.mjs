@@ -1,3 +1,4 @@
+import {areaEditor} from './areas.mjs';
 import {createShow} from './show.mjs';
 import {starter,retime,split,position,slotValue,objectAt,insert,identify} from './timeline.mjs';
 export {starter};
@@ -22,7 +23,7 @@ export function studio(side,{root,read,view,update,notify,history}){
     <button id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="M21 9H10a6 6 0 0 0 0 12h2M15 3l6 6-6 6"/></svg></button></div>
     </header><div class="tabs">
     <button data-tab="script">Cues</button><button data-tab="art">Objects</button>
-    <button data-tab="style">Colour</button><button data-tab="raw">JSON</button>
+    <button data-tab="areas">Areas</button><button data-tab="style">Colour</button><button data-tab="raw">JSON</button>
     </div><div class="fields"></div><p role="status" class="warning" hidden></p>`;
   const el=q=>side.querySelector(q);
   const fields=el('.fields');
@@ -125,7 +126,9 @@ export function studio(side,{root,read,view,update,notify,history}){
       if(item.group)walk(item.group,node,path+'/',visit);
     });
   }
+  const areas=areaEditor({read,view,edit,make,row,action,field,render,report});
   function decorate(){
+    areas.decorate(tab==='areas');
     walk(read().art,view().scene.svg,'',(item,node,path)=>{
       node.dataset.edit=path;
       node.toggleAttribute('data-selected',path===selected&&tab==='art');
@@ -239,8 +242,15 @@ export function studio(side,{root,read,view,update,notify,history}){
         createShow(data);edit((o,n)=>{n.data=data;n.selected=''});
       }catch(e){report(e)}
     });
-    const link=make('a','Format reference');
-    link.href='./FORMAT.md';link.target='_blank';link.rel='noopener';
+    const spec=document.getElementById('format');
+    if(spec){
+      const details=make('details');
+      make('summary','Format reference',details);
+      make('pre',spec.textContent,details).style.whiteSpace='pre-wrap';
+    }else{
+      const link=make('a','Format reference');
+      link.href='./FORMAT.md';link.target='_blank';link.rel='noopener';
+    }
     make('p','Apply changes before switching tabs. An invalid show leaves the current presentation intact.');
   }
   function render(){
@@ -249,10 +259,10 @@ export function studio(side,{root,read,view,update,notify,history}){
     fields.replaceChildren();
     for(const b of side.querySelectorAll('[data-tab]'))b.setAttribute('aria-pressed',b.dataset.tab===tab);
     status();decorate();
-    ({script,art:diagram,style,raw})[tab]();
+    ({script,art:diagram,areas:areas.form,style,raw})[tab]();
   }
   for(const b of side.querySelectorAll('[data-tab]'))b.onclick=()=>{
-    view().pause();tab=b.dataset.tab;report(null);render();
+    view().pause();areas.cancel();tab=b.dataset.tab;report(null);render();
   };
   el('#undo').onclick=()=>travel(undo,redo);
   el('#redo').onclick=()=>travel(redo,undo);
@@ -263,6 +273,7 @@ export function studio(side,{root,read,view,update,notify,history}){
   });
   on(root,'pointerdown',e=>{
     if(e.button!==0||root.classList.contains('theatre'))return;
+    if(tab==='areas')return areas.down(e);
     const node=e.target.closest('[data-edit]');
     if(!node)return;
     view().pause();
@@ -273,10 +284,12 @@ export function studio(side,{root,read,view,update,notify,history}){
     const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(inverse);
     const start=point(e),original=node.getAttribute('transform');
     drag={node,point,start,original,id:e.pointerId,x:slotValue(show,o.x,s.ms,s.air),y:slotValue(show,o.y,s.ms,s.air)};
+    view().hold(true);
     root.setPointerCapture(e.pointerId);
     e.preventDefault();
   });
   on(root,'pointermove',e=>{
+    if(tab==='areas')return areas.move(e);
     if(!drag||drag.id!==e.pointerId)return;
     const {node,point,start,original}=drag;
     const now=point(e),dx=now.x-start.x,dy=now.y-start.y;
@@ -287,8 +300,10 @@ export function studio(side,{root,read,view,update,notify,history}){
     el('#pose-y').value=round(drag.y+dy);
   });
   function drop(e){
+    if(tab==='areas')return areas.up(e);
     if(!drag||drag.id!==e.pointerId)return;
     const {node,original,moved,x,y,dx,dy}=drag;drag=null;
+    view().hold(false);
     if(original===null)node.removeAttribute('transform');else node.setAttribute('transform',original);
     if(moved&&e.type==='pointerup'){
       edit((d,n,s)=>position(d,objectAt(d,selected),n.at,s.air,round(x+dx),round(y+dy),record));
@@ -303,7 +318,8 @@ export function studio(side,{root,read,view,update,notify,history}){
       if(tab==='art')showPosition(s);
     },
     destroy(){
-      signal.abort();
+      signal.abort();areas.cancel();
+      if(drag)drop({pointerId:drag.id});
       root.querySelectorAll('[data-edit]').forEach(node=>{
         node.removeAttribute('data-edit');node.removeAttribute('data-selected');
       });

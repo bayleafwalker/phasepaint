@@ -65,3 +65,15 @@ test('interaction accepts only bounded internal time targets',()=>{
   }
   assert.throws(()=>createShow({...data,areas:Array(33).fill(base)}));
 });
+
+test('ambient scrubbing has its own bounds and does not retime with a cue',()=>{
+  const data=starter();
+  const loop={label:'Wind',rect:[300,280,500,40],at:0,end:17999,axis:'x',period:18000};
+  data.areas=[loop];
+  createShow(data);
+  retime(data,0,5000);
+  assert.equal(loop.end,17999);
+  for(const period of [0,null,'18000',17999,3600001])
+    assert.throws(()=>createShow({...data,areas:[{...loop,period}]}));
+  assert.throws(()=>createShow({...data,art:[{group:[],crisp:1}]}),/pixel/);
+});

@@ -64,7 +64,7 @@ function label(o,w,h) {
   throw Error('Enlarge the shape or shorten the label on '+o.id);
 }
 
-function shape(o) {
+function shape(o,motion) {
   const {id,x,y,w,h,stroke,fill,reading}=o;
   const group=[];
   if(o.type!=='text') group.push({path:o.type==='ellipse'?oval(w,h):`M0 0H${w}V${h}H0Z`,fill,stroke,width:2.5});
@@ -72,20 +72,25 @@ function shape(o) {
   group.push(...label(o,w,h-band));
   if(reading) {
     const {value,signal}=reading;
-    const text=value===null?'Unavailable':value+' '+signal;
+    const binding=motion.get(signal);
+    const text=binding?'{} '+signal:value===null?'Unavailable':value+' '+signal;
     const width=Math.max(126,o.type==='ellipse'?w*.72:w-8);
     const cx=Math.max(width/2,Math.min(960-width/2,x+w/2))-x;
-    const size=Math.min(24,band*.68,width/(text.length*.68));
+    const length=binding?binding.digits+1+signal.length:text.length;
+    const size=Math.min(24,band*.68,width/(length*.68));
     if(width>w-8) group.push({x:cx-width/2,y:h-band,path:`M0 0H${width}V${band}H0Z`,fill:paper});
-    group.push({text,x:cx,y:h-band/2+size*.34,size,weight:700,align:'middle',fill:value===null?'#922b1e':stroke});
+    group.push({text,...(binding?{value:binding.track}:{}),x:cx,y:h-band/2+size*.34,size,weight:700,align:'middle',fill:value===null?'#922b1e':stroke});
   }
   return {id,x,y,group};
 }
 
-export function fromDrawing(drawing,capture=null) {
+export function fromDrawing(drawing,capture=null,{replay=false}={}) {
   validateDrawing(drawing);
   const run=capture===null?null:openCapture(capture);
+  if(replay && !run)throw Error('Choose a recording to replay.');
   const signals=run?.at(run.atMs);
+  const duration=replay?Math.max(1000*drawing.cues.length,run.durationMs):step*drawing.cues.length;
+  const cueTime=i=>Math.floor(i*duration/drawing.cues.length);
   const tracks={};
   let count=0;
   function track(spec) {
@@ -98,19 +103,37 @@ export function fromDrawing(drawing,capture=null) {
   for(const item of [...drawing.cues,...sources]) {
     if(item.id.length>48) throw Error('Shorten the ID to 48 characters: '+item.id);
   }
+  // One track per *bound* signal. Include only changes at their recorded
+  // times. Never turn a missing sample into a numeric zero.
+  const motion=new Map();
+  if(replay){
+    const used=new Set(sources.filter(o=>o.binding).map(o=>o.binding.signal));
+    if(!used.size)throw Error('The drawing has no recorded-data bindings.');
+    for(const name of used)motion.set(name,{keys:[],digits:1});
+    for(let ms=0;ms<=run.durationMs;ms+=run.step){
+      const row=run.at(ms);
+      for(const [name,binding] of motion){
+        const value=row[name]?.value;
+        if(!Number.isInteger(value) || value>1000000)throw Error('Check the '+name+' count at '+ms+' ms. Try the saved reading instead.');
+        if(binding.keys.at(-1)!==value)binding.keys.push(ms,value);
+        binding.digits=Math.max(binding.digits,String(value).length);
+      }
+    }
+    for(const binding of motion.values())binding.track=track({curve:'step',keys:binding.keys});
+  }
   const periods=new Map(sources.filter(o=>o.type==='link').map(o=>[o.id,o.period]));
   const layers={link:[],shape:[],ink:[]};
   const cues=drawing.cues.map((cue,i)=>{
     const scene=snapshot(drawing,cue.id,0,signals);
-    const at=i*step;
+    const at=cueTime(i);
     const opacity=drawing.cues.length===1 || !cue.items.length ? 1 : track({curve:'step',keys:[
-      ...(i?[0,0]:[]),at,1,...(i+1<drawing.cues.length?[at+step,0]:[])
+      ...(i?[0,0]:[]),at,1,...(i+1<drawing.cues.length?[cueTime(i+1),0]:[])
     ]});
     // Each scene begins with the same shared layer. Emit it just once.
     for(let j=i?drawing.items.length:0;j<scene.items.length;j++) {
       const o=scene.items[j];
       const art=o.type==='ink'?{id:o.id,path:line(o.points),stroke:o.stroke,width:o.width}:
-        o.type==='link'?connector(o,periods.get(o.id),track):shape(o);
+        o.type==='link'?connector(o,periods.get(o.id),track):shape(o,motion);
       if(j>=drawing.items.length) art.opacity=opacity;
       layers[o.type==='link'?'link':o.type==='ink'?'ink':'shape'].push(art);
     }
@@ -118,12 +141,28 @@ export function fromDrawing(drawing,capture=null) {
     return {id:cue.id,at,title:cue.title||cue.id,body:cue.caption};
   });
   if(drawing.title.length>80) throw Error('Shorten the drawing title to 80 characters');
-  const show={format:'phasepaint.show/1',title:drawing.title.trim()||drawing.id,duration:step*cues.length,
+  const show={format:'phasepaint.show/1',title:drawing.title.trim()||drawing.id,duration,
     palette:{},tracks,cues,art:[
       {path:'M0 0H1200V600H0Z',fill:'#12252c'},
       {x:230.4,y:160,sx:.77,sy:.77,clip:page,
         group:[{path:page,fill:paper},...layers.link,...layers.shape,...layers.ink]}
     ]};
+  if(replay){
+    const pointer=track({keys:run.durationMs?[0,0,run.durationMs,1]:[0,0]});
+    const unit=run.durationMs<=1000000?1:1000;
+    const clock=track({keys:run.durationMs?[0,0,run.durationMs,run.durationMs/unit]:[0,0]});
+    show.art.push({note:true,group:[
+      {text:'Recording',x:1125,y:51,size:21,align:'end',fill:'#91ccbd'},
+      {text:unit===1?'{} ms':'≈ {} s',x:1125,y:96,size:34,weight:600,align:'end',fill:'#fffdf7',value:clock},
+      {path:'M852 123H1125',stroke:'#507072',width:5},
+      {path:'M0 0H273',x:852,y:123,sx:pointer,stroke:'#86efce',width:5},
+      {path:'M-8 0a8 8 0 1 1 16 0a8 8 0 1 1 -16 0Z',x:[pointer,273,852],y:123,fill:'#86efce'}
+    ]});
+    if(run.durationMs)show.areas=[
+      {label:'Inspect the saved reading',rect:[832,19,310,78],at:run.atMs},
+      {label:'Scrub the recorded data',rect:[852,98,273,50],axis:'x',at:0,end:run.durationMs}
+    ];
+  }
   createShow(show);
   return show;
 }
