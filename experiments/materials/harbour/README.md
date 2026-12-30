@@ -75,7 +75,7 @@ directly.
 | branches | Harbour uses `crossing`, `cancelled`. Falls uses `tended`, `unattended`. Each defaults to the first. |
 | draw(ms, branch) | A borrowed Uint8ClampedArray containing opaque row-major RGBA8. Copy with `.slice()` before retaining it across draws. The host supplies elapsed milliseconds. Fractional values floor to integer milliseconds. Finite values within the safe integer range wrap both ways. |
 | drawPair(ms, first, second) | Draws both histories in branch order into two caller-owned Uint8ClampedArray frame buffers. The buffers must be distinct and each have `width * height * 4` bytes. The local materials are painted once and both histories then apply their own world effects. |
-| dirtyRects | A frozen rectangle list when opening a compatible painting with `{damage:true}`. Otherwise null. See the [rendering experiment](PERFORMANCE.md). |
+| dirtyRects | A frozen rectangle list when opening a compatible painting with `{damage:true}`. The first target write must be full-frame, then these conservative rectangles may be submitted. Otherwise null. See the [rendering experiment](PERFORMANCE.md). |
 
 One host time drives both histories. Sample the same time with the other
 branch to compare. When time advances, the 576-step local loop runs at

@@ -10,6 +10,7 @@ Use Node 24 from `experiments/materials`.
 node event/build.mjs
 node event/verify.mjs event/dist/letter-10.queue-comparison.json event/dist/letter-357.queue-comparison.json
 node --test event/ledger.test.mjs
+node --test event/mev1.test.mjs
 TEST_CHROME=/path/to/chromium node event/browser.mjs
 node event/bench.mjs
 ```
@@ -62,5 +63,12 @@ across the four histories, 684 rows and 5,472 values. The test exercises the
 existing C MTS1 reader and introduces no native event decoder. Chromium 158
 opens the HTML with networking disabled and exercises selection, keyboard
 seeking, save/reopen and malformed input. It requests one local document.
+
+`mev1.c` is an independent bounded wire reader. It does not import the
+JavaScript scheduler or validate policy semantics. `mev1.test.mjs` compiles
+it with the host C99 compiler, feeds all four exact MEV1 streams, compares
+event counts, ticks, IDs and kind totals, then rejects bad magic and a
+truncated record. This is a format-level cross-check, not an independent
+queue simulation.
 
 See the [file format](FORMAT.md) for the event layout and validity checks.

@@ -103,25 +103,62 @@ export function publish({
   }
 }
 
+// Export every authored cue into one portable directory. Each cue keeps its
+// own inspection report and editable source, while the manifest makes the
+// stable cue/object IDs discoverable without opening a PDF.
+export function publishAll({ output, drawing, capture, capturePath, time = 620,
+  sample, world, tick = 5760000000137, rect, size }) {
+  output = resolve(output);
+  if (existsSync(output)) throw Error('Choose a new output directory');
+  const temporary = mkdtempSync(join(dirname(output), '.' + basename(output) + '-'));
+  const reports = {};
+  try {
+    for (const cue of drawing.cues) {
+      reports[cue.id] = publish({
+        output: join(temporary, cue.id), drawing, capture, capturePath,
+        cue: cue.id, time, sample, world, tick, rect, size,
+      });
+    }
+    const manifest = {
+      format: 'phasepaint.handout-bundle/1', drawing: drawing.id,
+      revision: drawing.revision,
+      cues: drawing.cues.map(cue => ({
+        id: cue.id, title: cue.title, caption: cue.caption,
+        directory: cue.id, objectIds: reports[cue.id].objectIds,
+        readings: reports[cue.id].readings,
+      })),
+    };
+    writeFileSync(join(temporary, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+    if (existsSync(output)) throw Error('The output directory appeared during export');
+    renameSync(temporary, output);
+    return manifest;
+  } finally {
+    rmSync(temporary, { recursive: true, force: true });
+  }
+}
+
 function main() {
   const { values } = parseArgs({ options: {
     out: { type: 'string' }, drawing: { type: 'string' }, cue: { type: 'string' },
     run: { type: 'string' }, sample: { type: 'string' }, time: { type: 'string' },
     world: { type: 'string' }, tick: { type: 'string' }, view: { type: 'string' },
-    demo: { type: 'boolean' }, help: { type: 'boolean' },
+    demo: { type: 'boolean' }, allCues: { type: 'boolean' }, 'all-cues': { type: 'boolean' }, help: { type: 'boolean' },
   } });
   if (values.help) {
-    console.log('node handout.mjs --out NEW_DIR (--demo | --drawing FILE) [--cue ID] [--run CAPTURE] [--sample MS] [--time MS] [--world mail|field] [--tick TICK] [--view X,Y,W,H]');
+    console.log('node handout.mjs --out NEW_DIR (--demo | --drawing FILE) [--all-cues] [--cue ID] [--run CAPTURE] [--sample MS] [--time MS] [--world mail|field] [--tick TICK] [--view X,Y,W,H]');
     return;
   }
-  if (!values.out || Boolean(values.demo) === Boolean(values.drawing))
+  const allCues = values.allCues || values['all-cues'];
+  if (!values.out || (allCues
+    ? (!values.demo && !values.drawing) || (values.demo && values.drawing)
+    : Boolean(values.demo) === Boolean(values.drawing)))
     throw Error('Supply --out and either --demo or --drawing. Use --help for the other controls.');
   if ((values.view || values.tick) && !values.world)
     throw Error('Select --world before supplying a view or painting tick');
   const original = values.demo ? examples() : {
     drawing: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(readLocal(values.drawing))),
   };
-  const report = publish({
+  const options = {
     ...original, output: values.out, capturePath: values.run,
     cue: values.cue ?? (values.demo ? 'retry' : undefined),
     sample: values.sample === undefined ? undefined : integer(values.sample),
@@ -129,8 +166,14 @@ function main() {
     world: values.world,
     tick: values.tick === undefined ? undefined : integer(values.tick),
     rect: values.view?.split(',').map(integer),
-  });
-  console.log('Wrote ' + resolve(values.out) + ' · ' + report.cue + ' · recording ' + report.recording);
+  };
+  if (allCues) {
+    const manifest = publishAll(options);
+    console.log('Wrote ' + resolve(values.out) + ' · ' + manifest.cues.length + ' cues');
+  } else {
+    const report = publish(options);
+    console.log('Wrote ' + resolve(values.out) + ' · ' + report.cue + ' · recording ' + report.recording);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

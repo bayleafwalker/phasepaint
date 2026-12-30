@@ -58,8 +58,17 @@ function paintBranch(index) {
   const image=index===0?first:second
   const context=index===0?left:right
   image.data.set(room.draw(sample,room.branches[index]))
-  context.putImageData(image,0,0)
+  paintImage(context,image,drawn[index]===undefined)
   drawn[index]=sample
+}
+
+function paintImage(context,image,full=false) {
+  if (full || !room.dirtyRects) {
+    context.putImageData(image,0,0)
+    return
+  }
+  for (const {x,y,width,height} of room.dirtyRects)
+    context.putImageData(image,0,0,x,y,width,height)
 }
 
 function visibleBranches(value) {
@@ -75,8 +84,8 @@ function paintBoth() {
     return
   }
   room.drawPair(sample,first.data,second.data)
-  left.putImageData(first,0,0)
-  right.putImageData(second,0,0)
+  paintImage(left,first,drawn[0]===undefined)
+  paintImage(right,second,drawn[1]===undefined)
   drawn[0]=drawn[1]=sample
 }
 
@@ -163,7 +172,7 @@ async function select(name) {
   message.hidden=false
   for (const el of document.querySelectorAll('input,button:not([data-room])')) el.disabled=true
   try {
-    const next=await openHarbour(name)
+    const next=await openHarbour(name,{damage:true})
     if (generation!==version) return
     room=next
     edition=rooms[name]

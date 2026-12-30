@@ -291,5 +291,32 @@ and `node --test */*.test.mjs`. Optional harbour pack tests require the pinned
 Listening Room checkout described in [harbour/README.md](harbour/README.md);
 the generated packs are intentionally ignored. The published article and
 both main branches remain untouched. Remaining work is real-device energy,
-independent event decoding in C, broader font fallback tests and artist
-authoring trials.
+policy-semantics validation across an independent simulator, broader font
+fallback tests, real-device energy measurements and artist authoring trials.
+
+## 30 December 2026 · The wire has an independent reader
+
+The event study now includes [`mev1.c`](event/mev1.c), a bounded C99 reader
+for the MEV1 byte format. It validates the header, exact record count,
+monotone ticks, message IDs, event kind/reason, worker and attempt fields,
+then exposes a small JSON summary. The test compiles it with `cc`, feeds all
+four exact histories and rejects bad magic and truncation. Seven event tests
+pass. This is independent wire validation, not an independent reimplementation
+of the queue policy; `ledger.mjs` remains the semantic reader.
+
+## 30 December 2026 · A handout can contain the whole talk
+
+The native host now supports `--all-cues`. It exports each authored cue into
+its own directory with a PDF, editable drawing, reading-order transcript and
+inspection report, plus a bundle manifest keyed by stable cue and object IDs.
+The existing offline browser → native PDF → browser check now verifies every
+demo cue as well as the single-cue path. This makes the native host useful as
+a portable handout path without pretending it is the browser SDK.
+
+The public harbour viewer now opts into conservative dirty rectangles for the
+waterfall. A browser harness measured 5,273,984 submitted pixels per canvas
+over the controlled playback window, compared with 6,192,000 for five full
+frames, while retaining the exact 78,241-pixel history difference at the
+Kipinäkoski witness. The harness waits for the named painting to finish
+loading and therefore does not turn network or decode latency into a timing
+assertion. This remains a submitted-area measurement, not an energy claim.

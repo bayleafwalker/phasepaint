@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { standaloneDesk } from '../offline/desk.mjs';
 import { examples } from './demo.mjs';
-import { publish } from './handout.mjs';
+import { publish, publishAll } from './handout.mjs';
 import { compareViewports } from './viewports.mjs';
 
 const directory = mkdtempSync(join(tmpdir(), 'phasepaint handout '));
@@ -121,6 +121,16 @@ try {
     assert.ok(extracted.includes(fragment), fragment);
   const normal = publish({ output: file('Normal'), drawing, cue: 'normal', capturePath: capture });
   assert.ok(!normal.objectIds.includes('retry-underline'));
+  const bundlePath = file('All cues');
+  const bundle = publishAll({ output: bundlePath, drawing, capturePath: capture,
+    sample: 10137, time: 1170, world: 'mail', tick: 137 });
+  assert.equal(bundle.cues.length, drawing.cues.length);
+  for (const cue of bundle.cues) {
+    assert.ok(existsSync(join(bundlePath, cue.directory, 'Handout.pdf')));
+    assert.ok(existsSync(join(bundlePath, cue.directory, 'Editable.drawing.json')));
+    assert.deepEqual(cue.objectIds,
+      JSON.parse(readFileSync(join(bundlePath, cue.directory, 'inspection.json'), 'utf8')).objectIds);
+  }
   const bad = file('Truncated recording');
   writeFileSync(bad, fixture.capture.subarray(0, 110));
   const fallback = publish({ output: file('Unavailable'), drawing, cue: 'retry', capturePath: bad });

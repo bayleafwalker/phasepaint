@@ -62,6 +62,12 @@ or reset target before writing only the returned rectangles. All rects use
 native pixel coordinates. They are conservative across the two histories and
 independent of branch order, so backward seeks can use them as well.
 
+The public comparator now opens with `{damage:true}`. Its first frame for each
+canvas is full-frame, then only the conservative rectangles are submitted. A
+Chromium playback check over the waterfall wrote about 50.9% of the full-frame
+pixel area per visible canvas on this run. This is a canvas upload-area
+measurement, not a display or energy measurement.
+
 ## What ran faster
 
 The observed times are median / 95th percentile milliseconds for the
@@ -115,6 +121,7 @@ node --test harbour.test.mjs
 python viewer_test.py
 python http_test.py
 python schedule_test.py
+python damage_test.py
 python check.py --source "$LR" --full --colors merged --patch-rows --damage --pair
 python measure.py --frames 128 --repeats 4 --output /tmp/harbour-performance.json
 ```

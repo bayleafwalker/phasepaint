@@ -58,6 +58,21 @@ world-sized image is created. `inspection.json` records the coordinates,
 phase, local GL renderer and RGBA digest. The cropped `painting.png`
 also works as a standalone still.
 
+To make a portable handout bundle for every cue in a saved drawing, pass
+`--all-cues`. The output is a new directory containing one subdirectory per
+stable cue ID and a `manifest.json` listing each cue's title, object IDs and
+typed readings. The same recording and painting options apply to every cue.
+
+```sh
+node native-host/handout.mjs --drawing Sorting-office.drawing.json \
+  --run Retries.queue.json --all-cues --world mail --tick 137 \
+  --out native-host/out/all-cues
+```
+
+The bundle is deliberately a directory rather than a single PDF: a presenter
+can replace one cue, inspect its JSON, or reopen its editable source without
+invalidating the others. Existing output directories are rejected.
+
 ## Check both hosts
 
 Use `npm ci` at the repository root. Start the check with Poppler
@@ -77,6 +92,8 @@ Japanese remain present with explicit line breaks, and combining marks
 and angle brackets survive as text. Ink on the retry cue stays outside
 the normal cue. The C99 reader, desk and handout agree on 49 waiting
 around 10.1 seconds and distinguish the drained zero from unavailable.
+The same check exports all three demo cues as a bundle and verifies every
+manifest entry against its per-cue inspection report.
 
 The two spatial hosts run the same checked-in procedural shader. The
 test checks seven separate views across the 1.98 gigapixel Night Mail
