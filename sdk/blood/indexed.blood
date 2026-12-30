@@ -181,7 +181,7 @@ pub fn q_view(data:[u32], mut table:[u64], mut keys:[u32], mut pixels:[u32], t:u
     let oh=rows.to_u64()
     if x+w>WIDTH || y+h>HEIGHT || ow==0 || oh==0 || ow>w || oh>h ||
        table.len()!=Q_STORAGE || keys.len()!=SIZE || pixels.len()<ow*oh { return 0 }
-    let build=table[Q_MAP]==0
+    let build=table[Q_MAP]!=1
     if build {
         for i in 0..SIZE { keys[i]=0 }
     }

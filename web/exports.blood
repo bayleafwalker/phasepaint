@@ -43,6 +43,15 @@ pub fn atlas(data: [u32], table: [u64], mut keys: [u32], mut paths: [u32]) -> u3
     count.to_u32()
 }
 
+// Shared SDK surfaces alternate between the plate (0), CPU lookup (1)
+// and GPU upload planes (2). Even a rejected atlas overwrites CPU keys.
+@export("q_atlas")
+pub fn q_atlas(data: [u32], mut table: [u64], mut keys: [u32], mut paths: [u32]) -> u32 {
+    if table.len()!=Q_STORAGE || keys.len()!=SIZE || paths.len()!=SIZE { return 0xffffffff }
+    table[Q_MAP]=2
+    atlas(data,table,mut keys,mut paths)
+}
+
 @export("inks")
 pub fn inks(data: [u32], table: [u64], mut colors: [u32], tick: u64) {
     let t = tick%PERIOD

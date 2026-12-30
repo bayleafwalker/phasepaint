@@ -140,32 +140,68 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume){
     }
     const source=compact?start+1024:start,frame=source+(compact?8*capacity:4*area)
     let rgba
-    return {hz,tracks,memory,cost,another:compact?create:null,
-      close(){if(compact&&start!==undefined)free.push(start);start=undefined;rgba=null},
-      next(t,v){
-        const delta=e.q_wake(data,words,table,count,scratch,94,t,v.x,v.y,v.width,v.height)
-        return delta?t+delta:null
-      },
-      draw(t,v){
-        // Another view's allocation can detach the old linear memory buffer.
-        if(rgba?.buffer!==e.memory.buffer)
-          rgba=new Uint8ClampedArray(e.memory.buffer,frame,4*capacity)
-        const cols=Math.min(v.width,v.w),rows=Math.min(v.height,v.h)
-        if(cols*rows<=131072){
-          if(compact){
-            if(!e.q_compact(data,words,table,count,start,128,source,2*capacity,frame,capacity,
-                t,v.x,v.y,v.width,v.height,cols,rows))throw Error('Compact indexed view failed')
-          }else if(!e.q_view(data,words,table,count,source,area,frame,area,t,v.x,v.y,v.width,v.height,cols,rows))
-            throw Error('Indexed view failed')
-          v.x=v.y=0
-          v.pitch=v.width=cols
-          v.height=rows
-          return rgba
+    function next(t,v){
+      const delta=e.q_wake(data,words,table,count,scratch,94,t,v.x,v.y,v.width,v.height)
+      return delta?t+delta:null
+    }
+
+    // One resident program per scene. Atlas upload and CPU composition
+    // are synchronous. Reuse the two full surfaces for either operation.
+    function display(scanout){
+      if(compact)throw Error('Display requires full indexed scratch')
+      const plane=ptr=>new Uint32Array(e.memory.buffer,ptr,area)
+      const sprites=new DataView(e.memory.buffer).getUint32(data+20,true)
+      let eligible=!sprites&&!!e.q_atlas,atlas=false,lookup
+      function cpu(t,v){
+        atlas=false
+        return draw(t,v)
+      }
+      return canvas=>{
+        if(!canvas)throw Error('A dedicated canvas is required')
+        if(eligible&&!atlas){
+          const groups=e.q_atlas(data,words,table,count,source,area,frame,area)
+          atlas=true
+          eligible=groups>=0
+          if(eligible&&!lookup){
+            const length=Math.ceil((4096*tracks+groups+1)/1024)*1024
+            const ptr=alloc(4*length)
+            lookup=new Uint32Array(e.memory.buffer,ptr,length)
+            stats.linearBytes=e.memory.buffer.byteLength
+          }
         }
-        v.pitch=1720
-        if(!e.q_draw(data,words,table,count,source,area,frame,area,t))throw Error('Indexed draw failed')
+        const gl=eligible&&canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false})
+        if(!gl)return {next,draw:cpu}
+        const submit=scanout(gl,plane(data+24),plane(source),plane(frame),lookup,4096*tracks)
+        return {gl,next,draw(t,v){
+          if(gl.isContextLost())throw Error('Graphics context lost')
+          e.inks(data,words,table,count,lookup.byteOffset,lookup.length,t)
+          submit(v)
+        },close(){gl.getExtension('WEBGL_lose_context')?.loseContext()}}
+      }
+    }
+    function draw(t,v){
+      // Another view's allocation can detach the old linear memory buffer.
+      if(rgba?.buffer!==e.memory.buffer)
+        rgba=new Uint8ClampedArray(e.memory.buffer,frame,4*capacity)
+      const cols=Math.min(v.width,v.w),rows=Math.min(v.height,v.h)
+      if(cols*rows<=131072){
+        if(compact){
+          if(!e.q_compact(data,words,table,count,start,128,source,2*capacity,frame,capacity,
+              t,v.x,v.y,v.width,v.height,cols,rows))throw Error('Compact indexed view failed')
+        }else if(!e.q_view(data,words,table,count,source,area,frame,area,t,v.x,v.y,v.width,v.height,cols,rows))
+          throw Error('Indexed view failed')
+        v.x=v.y=0
+        v.pitch=v.width=cols
+        v.height=rows
         return rgba
-      }}
+      }
+      v.pitch=1720
+      if(!e.q_draw(data,words,table,count,source,area,frame,area,t))throw Error('Indexed draw failed')
+      return rgba
+    }
+    return {hz,tracks,memory,cost,next,display,draw,another:compact?create:null,
+      close(){if(compact&&start!==undefined)free.push(start);start=undefined;rgba=null}
+    }
   }
   return create()
 }

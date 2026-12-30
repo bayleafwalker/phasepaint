@@ -54,7 +54,7 @@ scene.close()
 - A viewport is an integer rectangle in the authored world. Sample output pixel centres with floor rounding. The default is the full rectangle. Output is bounded to 3,440 × 1,440 and any tighter caller limit. For a canvas the backing dimensions determine the output.
 - Layered RGBA8 results without a destination may be overwritten by the next draw. Supply caller-owned memory or copy before retaining. A borrowed buffer cannot be passed back as a destination. GPU results stay on the canvas.
 - JS `nextChange(request)` returns the earliest possible **absolute sample** or null. Pass false as the second argument for visible motion alone. C reports a relative delta with zero for no further deadline. Changing inputs, camera or edition invalidates a deadline. The layered renderer accounts for spans in every pose. The [PN01 reader](panorama/#viewport-deadlines) includes reflected dependencies. Indexed and trusted shader profiles conservatively assume the next sample may differ.
-- [Media discovery](media/) uses bytes, including older files with identical extensions. The [LFB1 specification](media/LFB1.md) defines exact layer semantics. The [C SDK](native/#opening-distributed-files) opens raw, gzip and PP01 editions of QFP1, QFP2, LFB1, LFD1 and [PN01](native/#spatial-playback). The [GLES3 adapter](spatial/) is a separate native API. The browser supports indexed QFP, with native-size CPU fallback for sprite packs, and named WebGL2 extensions. The extension descriptor requires the matching trusted renderer and shader. It cannot supply code.
+- [Media discovery](media/) uses bytes, including older files with identical extensions. The [LFB1 specification](media/LFB1.md) defines exact layer semantics. The [C SDK](native/#opening-distributed-files) opens raw, gzip and PP01 editions of QFP1, QFP2, LFB1, LFD1 and [PN01](native/#spatial-playback). The [GLES3 adapter](spatial/) is a separate native API. The browser supports indexed QFP, with cropped CPU fallback for sprite packs, and named WebGL2 extensions. The extension descriptor requires the matching trusted renderer and shader. It cannot supply code.
 
 ## Evidence and limits
 
@@ -283,5 +283,43 @@ respectively. The Node benchmark emits a hint row for QFP2 inputs.
 
 These are opening measurements for one scene and output budget. They
 exclude GPU and browser processes outside the active tab, physical
-presentation and power. The WebGL host, native gzip wrapper and public
+presentation and power. The native gzip wrapper and public
 openMedia discovery API still materialize the inflated payload.
+
+
+## Indexed WebGL recovery
+
+The SDK host and element now open indexed files through the same bounded
+Blood loader as headless playback. A display scene keeps one expanded
+program, index and two 1720 × 720 working planes. Each WebGL2 canvas
+has its own textures. The host releases the compressed and inflated
+transport after preparation. Restoring a context rebuilds its textures
+from the resident program. The standalone legacy web player still has
+its own loader.
+
+Blood marks the working planes as GPU upload data whenever it builds an
+atlas, including when overlapping displacement prevents use of that
+atlas. The next CPU draw reconstructs the source plate or projected lookup
+as needed. A canvas with a 2D context, an unavailable WebGL2 context,
+sprites or overlapping runs uses software projection. Cropping and
+viewport deadlines work across both paths. The working planes are shared
+synchronously. Use a separate canvas for each live view. A display scene
+reserves full working planes even under a small output budget.
+
+Run `PP_DISPLAY=1 node sdk/bench-browser-open.mjs` to include loading
+the SDK's light.pp through host.mjs, creating WebGL2 resources and
+reading the first frame back. The harness routes requests to local files.
+It compares the 137 × 55 result at sample 617 with a Node CPU render.
+With three fresh headless Linux Chromium launches per build and SwiftShader,
+the median increase in renderer VmHWM was 101,596 KiB at bd3db62 and
+68,644 KiB with shared preparation. Median elapsed time was 176.9 and
+160.5 ms respectively. The new Wasm arena used 26,607,616 bytes. These
+figures exclude the GPU process and do not establish hardware power or
+presentation performance.
+
+`node sdk/conformance.mjs` loses and restores the indexed context three
+times offline, changing camera and sample through the maximum u64.
+It compares a second GPU canvas, the restored canvas, a 2D view and
+fresh native processes, checks CPU and GPU deadlines and asserts no
+Wasm growth or network requests. Set INJECT_INDEXED_GL=1 to perturb
+one readback byte and exercise the mismatch check.

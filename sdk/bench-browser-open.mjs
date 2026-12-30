@@ -9,11 +9,12 @@ import assert from 'node:assert/strict'
 import {build} from './build.mjs'
 import {openEdition} from './request.mjs'
 
+const display=process.env.PP_DISPLAY==='1'
 const origin='https://embed.test/'
 const request={sample:617n,outputWidth:137,outputHeight:55}
 const limits={maxPixels:137*55}
 async function measure(dir,id,expected){
-  const browser=await chromium.launch({executablePath:process.env.CHROME})
+  const browser=await chromium.launch({executablePath:process.env.CHROME,args:display?['--enable-unsafe-swiftshader','--use-angle=swiftshader']:[]})
   try{
     const cdp=await browser.newBrowserCDPSession()
     const page=await browser.newPage()
@@ -25,7 +26,8 @@ async function measure(dir,id,expected){
       return route.fulfill({path:join(dir,url.pathname.slice(1))})
     })
     await page.goto(origin)
-    await page.evaluate(async id=>{
+    if(display)await page.evaluate(async()=>{window.load=(await import('./host.mjs')).load})
+    else await page.evaluate(async id=>{
       const get=async name=>new Uint8Array(await (await fetch(name)).arrayBuffer())
       window.openEdition=(await import('./request.mjs')).openEdition
       window.input=await get(id+'.pp')
@@ -51,12 +53,28 @@ async function measure(dir,id,expected){
     const baselineKiB=peak()
     const info=await page.evaluate(async limits=>{
       const t=performance.now()
-      window.scene=await openEdition(input,{indexed,life,limits})
+      if(window.load){
+        window.scene=await load('light.pp',{limits})
+        const canvas=document.createElement('canvas')
+        canvas.width=137
+        canvas.height=55
+        const renderer=await scene.createRenderer({canvas})
+        const gl=canvas.getContext('webgl2')
+        if(!gl)throw Error('Missing indexed WebGL2')
+        renderer.draw({sample:617n})
+        const bottomUp=new Uint8Array(137*55*4)
+        gl.readPixels(0,0,137,55,gl.RGBA,gl.UNSIGNED_BYTE,bottomUp)
+        if(gl.getError()!==gl.NO_ERROR)throw Error('Indexed readback failed')
+        window.rgba=new Uint8Array(bottomUp.length)
+        for(let i=0;i<55;i++)
+          rgba.set(bottomUp.subarray(137*4*i,137*4*(i+1)),137*4*(54-i))
+      }else window.scene=await openEdition(input,{indexed,life,limits})
       return {ms:performance.now()-t,linear:scene.info.memory?.linearBytes,
         passes:scene.info.memory?.inflatePasses}
     },limits)
     const peakKiB=peak()
     const pixels=await page.evaluate(async request=>{
+      if(window.rgba)return Array.from(rgba)
       const r=await scene.createRenderer()
       return Array.from(r.draw(scene.restore(scene.save(request))))
     },request)
@@ -72,7 +90,7 @@ try{
   await build(root)
   const repeats=Number(process.env.PP_REPEATS??3)
   assert.ok(Number.isInteger(repeats)&&repeats>0&&repeats<=49&&repeats%2===1)
-  for(const id of ['light','fjord','north-mole']){
+  for(const id of display?['light']:['light','fjord','north-mole']){
     const read=name=>readFileSync(join(root,name))
     const scene=await openEdition(read(id+'.pp'),{life:read('life.wasm'),indexed:read('pack.wasm'),limits})
     const r=await scene.createRenderer()
@@ -83,6 +101,6 @@ try{
     for(let i=0;i<repeats;i++)results.push(await measure(process.argv[2]??root,id,expected))
     const median=Object.fromEntries(Object.keys(results[0]).map(k=>
       [k,results.map(row=>row[k]).sort((a,b)=>a-b)[Math.floor(repeats/2)]]))
-    console.log(JSON.stringify({id,repeats,...median}))
+    console.log(JSON.stringify({id,display,repeats,...median}))
   }
 }finally{rmSync(root,{recursive:true,force:true})}

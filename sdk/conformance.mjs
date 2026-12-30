@@ -1,5 +1,5 @@
 import {chromium} from 'playwright'
-import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {mkdtempSync,rmSync,writeFileSync,readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
@@ -174,6 +174,80 @@ try{
   page.on('request',req=>requestsAfterLoad.push(req.url()))
   await page.context().setOffline(true)
   await page.evaluate(()=>recover())
+  // Mix GPU and 2D views in the same scene. A CPU draw reuses the
+  // staging surfaces a restored context needs to populate its textures.
+  const restored=await page.evaluate(async inject=>{
+    const {scene,canvas}=views.light
+    const {memory}=scene.info
+    if(memory.inflatePasses!==1||memory.slots!==1)throw Error('Missing resident index')
+    const resident=memory.linearBytes
+    const gl=canvas.getContext('webgl2')
+    const fallback=document.createElement('canvas')
+    const ctx=fallback.getContext('2d',{alpha:false})
+    const cpu=await scene.createRenderer({canvas:fallback})
+    const sibling=document.createElement('canvas')
+    const other=await scene.createRenderer({canvas:sibling})
+    const otherGL=sibling.getContext('webgl2')
+    if(!gl||!otherGL)throw Error('Indexed GPU unavailable')
+    canvas.addEventListener('webglcontextlost',event=>event.preventDefault())
+    function once(name){
+      return new Promise((resolve,reject)=>{
+        const id=setTimeout(()=>reject(Error('Timeout '+name)),5000)
+        canvas.addEventListener(name,()=>{clearTimeout(id);resolve()},{once:true})
+      })
+    }
+    const records=[]
+    for(const [sample,x,y,w,h] of [[0n,0,0,137,55],[617n,200,7,213,101],
+        [(1n<<64n)-1n,546,250,101,49]]){
+      const request={sample,viewport:{x,y,width:1720-x,height:720-y},outputWidth:w,outputHeight:h}
+      for(const c of [canvas,fallback,sibling]){c.width=w;c.height=h}
+      const ext=gl.getExtension('WEBGL_lose_context')
+      if(!ext)throw Error('Missing context extension')
+      const lost=once('webglcontextlost')
+      ext.loseContext()
+      await lost
+      let failed=false
+      try{views.light.renderer.draw(request)}catch(e){failed=e.message==='Graphics context lost'}
+      if(!failed)throw Error('Lost context accepted a draw')
+      cpu.draw(request)
+      const expected=ctx.getImageData(0,0,w,h).data
+      const check=(device,r)=>{
+        r.draw(request)
+        const out=new Uint8Array(w*h*4)
+        device.readPixels(0,0,w,h,device.RGBA,device.UNSIGNED_BYTE,out)
+        if(inject)out[0]^=1
+        for(let i=0;i<out.length;i++){
+          const j=(h-1-Math.floor(i/(4*w)))*4*w+i%(4*w)
+          if(out[j]!==expected[i])throw Error('Indexed GPU mismatch at '+sample+' byte '+i)
+        }
+        if(r.nextChange(request)!==cpu.nextChange(request))throw Error('Deadline mismatch')
+      }
+      check(otherGL,other)
+      await new Promise(resolve=>requestAnimationFrame(resolve))
+      const ready=once('webglcontextrestored')
+      ext.restoreContext()
+      await ready
+      views.light.renderer=await scene.createRenderer({canvas})
+      check(gl,views.light.renderer)
+      if(memory.linearBytes!==resident||memory.slots!==1)throw Error('Arena grew on restoration')
+      records.push({request,frame:btoa(String.fromCharCode(...expected))})
+    }
+    cpu.close()
+    other.close()
+    return records
+  },process.env.INJECT_INDEXED_GL==='1')
+  const {openEdition}=await import('./request.mjs')
+  const oracle=await openEdition(readFileSync(join(root,'light.pp')),
+    {indexed:readFileSync(join(root,'pack.wasm')),limits:{maxPixels:213*101}})
+  for(const {request,frame} of restored){
+    const saved=oracle.save(request)
+    const pr=join(root,'indexed.pr')
+    writeFileSync(pr,saved)
+    const native=spawnSync('sdk/native/out/check-request',[join(root,'light.pp'),pr])
+    assert.equal(native.status,0,native.stderr.toString())
+    assert.ok(native.stdout.subarray(saved.length).equals(Buffer.from(frame,'base64')))
+  }
+  oracle.close()
   assert.deepEqual(requestsAfterLoad,[])
   console.log('Offline context restoration, source removal and indexed CPU playback passed')
   for(const sample of ['288','0','18446744073709551615','1000000000','288']){

@@ -21,9 +21,9 @@ export async function load(url,{signal,limits}={}){
   const data=await get(url,signal,Math.min(limits?.maxBytes??Infinity,36*1024*1024))
   const backend=async(media,canvas)=>{
     const {openDevice}=await import('./webgl.mjs')
-    if(media.profile==='indexed')return openDevice(media,canvas,{pack:await asset('pack.wasm')})
     const [cycle,source]=await Promise.all([asset('cycle.wasm'),asset('night.txt')])
     return openDevice(media,canvas,{cycle,plate:new TextDecoder().decode(source)})
   }
-  return open(data,{life:()=>asset('life.wasm'),backend,limits})
+  return open(data,{life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
+    indexedScanout:async()=> (await import('./webgl.mjs')).scanout,backend,limits})
 }

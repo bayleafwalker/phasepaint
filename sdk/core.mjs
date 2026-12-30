@@ -169,7 +169,7 @@ export async function openIdentified(input,options){
   return {scene,...identity}
 }
 
-async function load(input,{limits={},life,indexed,backend,ground,patches=false}={},identity){
+async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,patches=false}={},identity){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
       throw RangeError('Invalid ground size')
@@ -179,13 +179,14 @@ async function load(input,{limits={},life,indexed,backend,ground,patches=false}=
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
   const {maxPixels:_,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
+  const capacity=indexedScanout?1720*720:maxPixels
   let indexedModule
   const stream=indexed===undefined?null:async source=>{
     if((policy.maxWidth??1720)<1720||(policy.maxHeight??720)<720)
       throw RangeError('World exceeds limits')
     const {openIndexedStream}=await import('./indexed.mjs')
     indexedModule??=new Uint8Array(typeof indexed==='function'?await indexed():indexed)
-    return openIndexedStream(indexedModule,source,maxPixels)
+    return openIndexedStream(indexedModule,source,capacity)
   }
   let {media,panorama,first,reopen}=await prepareMedia(input,policy,
     {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges},identity,stream)
@@ -204,7 +205,7 @@ async function load(input,{limits={},life,indexed,backend,ground,patches=false}=
   const runtime=layers?life:cpuIndexed?indexed:null
   const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
   let create=reopen??(layers?()=>openProgram(wasm,bytes,ground,{patches}):cpuIndexed?
-    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,maxPixels):null)
+    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity):null)
   if(!first)first=create?await create():null
   // A shared index owns its expanded words. No future view reopens the input.
   if(first?.another){media=null;bytes=null;create=first.another}
@@ -216,14 +217,20 @@ async function load(input,{limits={},life,indexed,backend,ground,patches=false}=
     throw RangeError('Exceeds wake budget')
   if(info.cost&&(info.cost.maxSpans>maxSpans||info.cost.maxSourceWrites>maxSourceWrites))
     throw RangeError('Exceeds draw budget')
-  const software=!!create
+  if(cpuIndexed&&indexedScanout){
+    create=first.display(await indexedScanout())
+    first=null
+    media=null
+    bytes=null
+  }
   let closed=false
   return Object.freeze({info,close(){closed=true;first=null;create=null},
     async createRenderer({canvas}={}){
       if(closed)throw Error('Scene closed')
       let p=first
       first=null
-      if(!p)p=create?await create():await backend(media,canvas)
+      if(!p)p=create?await create(canvas):await backend(media,canvas)
+      const software=!!create&&!p.gl
       const context=software&&canvas?canvas.getContext('2d',{alpha:false}):null
       if(software&&canvas&&!context){p.close?.();throw Error('Canvas unavailable')}
       let image,window,edges,borrowed

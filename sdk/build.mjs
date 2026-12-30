@@ -19,7 +19,7 @@ export async function build(out){
     put(name,read(name))
   for(const name of ['program.mjs','life.wasm'])put(name,read(life+name))
   put('webgl.mjs',['../wasm.js','../web/runtime.js','../web/night.js','../web/device.js']
-    .map(read).join('\n')+'\nexport {openDevice}\n')
+    .map(read).join('\n')+'\nexport {openDevice,scanout}\n')
   for(const [name,src] of Object.entries({'cycle.wasm':'../blood.wasm','pack.wasm':'../web/runtime.wasm',
     'night.txt':'../experiments/giga/plate.frag','LICENSE':'../LICENSE','BLOOD-LICENSE.txt':'../BLOOD-LICENSE.txt'}))
     put(name,read(src))

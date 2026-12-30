@@ -106,3 +106,33 @@ for(const [x,y,value] of [
 }
 detail.close();lake.close()
 console.log({probes,transitions,displacements})
+
+// Both sprites and overlapping runs force the canvas adapter to use CPU
+// composition. A failed GPU atlas has already overwritten both surfaces.
+const overlap=Buffer.concat([words(0x31504651,1720,720,384,1,0),base,track(100),
+  Buffer.alloc(384*4),words(0x5446494c,2,2,...shifts,...Array(384).fill(0),
+    0,1,0,0,1,1)])
+for(const input of [lift,overlap]){
+  const scene=await openEdition(input,{indexed,indexedScanout:async()=>assert.fail})
+  const canvas={width:1720,height:720,getContext(kind){
+    assert.equal(kind,'2d')
+    return {
+      createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(width*height*4)}),
+      putImageData(){},
+    }
+  }}
+  const cpu=await scene.createRenderer({canvas})
+  for(const [w,h,sample] of [[1720,720,150],[1,1,320],[137,55,64],[1720,720,64]]){
+    canvas.width=w;canvas.height=h
+    const viewport={x:0,y:0,width:w,height:h}
+    const pixels=Buffer.from(cpu.draw({sample,viewport}))
+    assert.equal(pixels.readUInt32LE(0),shifts[sample]?ink(schedule[sample]):0xff223344)
+    if(w===1720){
+      assert.equal(pixels.readUInt32LE(4),0xff223344)
+      const sprite=input===lift&&sample===150
+      assert.equal(pixels.readUInt32LE(4*(below+320)),sprite?0xff123456:0xff223344)
+    }
+  }
+  cpu.close()
+  scene.close()
+}
