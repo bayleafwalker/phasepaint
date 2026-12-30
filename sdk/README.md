@@ -329,9 +329,9 @@ Choose 30, 120 or 300 seconds and press **Measure playback** to run
 the applied view at the authored rate. The reader pauses normal playback, measures the scene, checks
 selected frames in a second pass and restores the original view. The
 test stops early at the unsigned 64-bit sample limit. Cancel or hide the
-page to interrupt even a long sleep. Save the version 3 JSON report and
+page to interrupt even a long sleep. Save the JSON report and
 run the same `verify-probe.mjs` command as above. The verifier still
-reads version 2 reports from 30-second runs. The new counters record
+reads version 2 reports from 30-second runs. The counters record
 timer and animation callbacks during the measurement, including the
 final wake and excluding startup and verification. These count browser
 callbacks. OS wakeups and display presentation need separate instruments.
@@ -374,6 +374,37 @@ with zero late submissions, held 15,838 slots and passed one scheduled
 slot. The timed loop used 1,440 timer callbacks and one animation
 callback. Submission p95 was 0.2 ms. All 31 native checks matched.
 These local runs do not establish device power or presentation timing.
+
+### Timed report encoding
+
+The offline reader writes version 4 for dense traces and retains version 3
+JSON rows when there are fewer draws than one per 32 sample slots.
+Both verifiers retain the 8 MiB file limit. Version 4 keeps the version 3
+header fields and replaces `rows` with three fields.
+
+* `trace` is standard padded Base64. The first `samples` decoded bytes
+  each describe one slot. Bit 0 marks a draw. Bit 1 marks a deadline
+  set by the previous draw. Other bits are zero. Process a deadline
+  before a draw in the same slot. Slot zero contains only a draw.
+  A wake may precede the following draw if the host was late. Each
+  subsequent draw requires exactly one preceding or coincident wake
+  since the last draw. A final wake can occur without a draw. A final
+  draw with no wake has a null next offset.
+* After the flags, each draw contributes two little-endian binary64
+  values in draw order, elapsed milliseconds and submission milliseconds.
+  `crc32` covers the decoded flags and timing bytes together. Keeping
+  offsets separate from elapsed times lets a verifier catch incorrect
+  sample selection.
+* `witnesses` contains up to 31 captured results in draw order, each
+  with its sample offset, event list and RGBA checksum or spatial grid.
+
+Run `node sdk/check-report.mjs` with the native reader built. A synthetic
+clock drives an alternating one-pixel Blood program through 300,000 draws
+in a five-minute sample window at 1,000 Hz. The version 3 file occupied
+18,567,989 bytes and version 4 occupied 6,801,895 bytes. Every row matched
+after decoding. Native and standalone Python verification covered 31
+witnesses each. The simulated clock tests capacity and precision.
+It provides no measurement of attainable frame rate.
 
 ## Application interface
 

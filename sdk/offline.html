@@ -52,7 +52,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 <details><summary>Licences</summary><pre>@@license@@</pre></details>
 <script type=importmap>@@modules@@</script>
 <script type=module>
-import {probe,summary,timedProbe,timedSummary,wakeDelay} from 'pp/probe'
+import {packReport,probe,summary,timedProbe,timedSummary,wakeDelay} from 'pp/probe'
 import {openEdition} from 'pp/request'
 const $=id=>document.getElementById(id)
 let canvas=document.querySelector('canvas')
@@ -281,12 +281,13 @@ function frame(delay=0){
 }
 $('cancel').onclick=()=>cancelFrame?.()
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelFrame?.()})
-$('download').onclick=()=>download(JSON.stringify(runReport),'playback.json')
+$('download').onclick=()=>download(JSON.stringify(packReport(runReport)),'playback.json')
 $('probe').onclick=()=>measure(false)
 $('timed').onclick=()=>measure(true)
 async function measure(timed){
   freeze()
   lock(true)
+  runReport=null
   $('download').hidden=true
   $('cancel').hidden=false
   const seconds=Number($('seconds').value)
@@ -342,6 +343,7 @@ async function load(input,file,saved){
       show(initial,true)
     }
     syncCamera()
+    runReport=null
     $('download').hidden=true
     $('result').textContent=''
   }catch(e){report(e)}

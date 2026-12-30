@@ -5,11 +5,12 @@ import {spawnSync} from 'node:child_process'
 import assert from 'node:assert/strict'
 import {openEdition} from './request.mjs'
 import {crc} from './media/index.mjs'
-import {witnessGrid,lengthAt,summary,sampleWindow,checkpoints,timedSummary} from './probe.mjs'
+import {unpackReport,witnessGrid,lengthAt,summary,sampleWindow,checkpoints,timedSummary} from './probe.mjs'
 
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const ms=value=>Number.isFinite(value)&&value>=0
 export async function verifyProbe(file,report,reader){
+  report=unpackReport(report)
   const timed=report.version===2||report.version===3
   const seconds=report.version===3?report.seconds:30
   if(!timed)assert.equal(report.version,1)

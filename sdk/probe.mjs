@@ -139,3 +139,77 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30){
   }
   return {version:3,seconds,wakes:{frames,timers},format,hz,samples,elapsedMs,request:Array.from(scene.save(q)),rows}
 }
+
+// A timed run can submit 300,000 draws. Keep both measured doubles and
+// both reported sample positions, including wakes missed by the host.
+function valid(ok){
+  if(!ok)throw RangeError('Invalid packed playback report')
+}
+function base64(bytes){
+  let out=''
+  for(let i=0;i<bytes.length;i+=24576)
+    out+=btoa(String.fromCharCode(...bytes.subarray(i,i+24576)))
+  return out
+}
+export function packReport(report){
+  if(report.version!==3)return report
+  const {rows,samples,...meta}=report
+  valid(Number.isInteger(samples)&&samples>0&&samples<=300000&&rows.length>0&&rows.length<=samples)
+  // Sparse reports are cheaper as ordinary JSON. At the maximum window
+  // this branch retains fewer than 9,375 rows.
+  if(rows.length*32<samples)return report
+  const data=new Uint8Array(samples+16*rows.length)
+  const view=new DataView(data.buffer)
+  let due=0,pos=samples
+  const witnesses=[]
+  for(const {offset,next,atMs,submitMs,...capture} of rows){
+    valid(Number.isInteger(offset)&&offset>=due&&offset<samples&&(pos!==samples||offset===0))
+    data[offset]|=1
+    due=next===null?samples:next
+    valid(Number.isInteger(due)&&due>offset&&(next===null||due<samples))
+    if(next!==null)data[next]|=2
+    view.setFloat64(pos,atMs,true)
+    view.setFloat64(pos+8,submitMs,true)
+    pos+=16
+    if(Object.keys(capture).length)witnesses.push({offset,...capture})
+  }
+  valid(witnesses.length<=31)
+  return {...meta,version:4,samples,trace:base64(data),crc32:crc(data),witnesses}
+}
+export function unpackReport(report){
+  if(report.version!==4)return report
+  const {trace,crc32,witnesses,samples,...meta}=report
+  valid(!Object.hasOwn(meta,'rows')&&Number.isInteger(samples)&&samples>0&&samples<=300000&&
+    typeof trace==='string'&&trace.length<=4*Math.ceil(samples*17/3)&&
+    Array.isArray(witnesses)&&witnesses.length<=31)
+  valid(trace.length%4===0&&!/[^A-Za-z0-9+/=]/.test(trace))
+  const raw=atob(trace)
+  valid(raw.length>samples&&(raw.length-samples)%16===0&&raw.length<=samples*17)
+  const data=new Uint8Array(raw.length)
+  for(let i=0;i<raw.length;i++)data[i]=raw.charCodeAt(i)
+  valid(crc(data)===crc32&&data[0]===1)
+  const rows=[],view=new DataView(data.buffer)
+  let pos=samples,seen=0,pending=null
+  for(let i=0;i<samples;i++){
+    const flag=data[i]
+    valid(flag<=3)
+    if(flag&2){
+      valid(pending!==null)
+      pending.next=i
+      pending=null
+    }
+    if(flag&1){
+      valid(!pending&&pos+16<=data.length)
+      pending={offset:i,atMs:view.getFloat64(pos,true),submitMs:view.getFloat64(pos+8,true),next:null}
+      pos+=16
+      if(witnesses[seen]?.offset===i){
+        const {offset,...fields}=witnesses[seen++]
+        valid(Object.keys(fields).every(k=>['rgbaCRC32','events','grid'].includes(k)))
+        Object.assign(pending,fields)
+      }
+      rows.push(pending)
+    }
+  }
+  valid(pos===data.length&&seen===witnesses.length)
+  return {...meta,version:3,samples,rows}
+}

@@ -174,11 +174,13 @@ QFP2 and PN01. SP01 needs a graphics host.
   unsigned 64-bit sample. Python evaluates every sample from scratch,
   including skipped draws, and compares the frame CRC and event names.
   It also compares every held result byte for byte with the last draw.
-* Versions 2 and 3 record elapsed time. The checker validates the window,
+* Versions 2 through 4 record elapsed time. The checker validates the window,
   offsets and wake ordering. It checks pixels and events at the first
   draw, each new time bucket and the last draw. A bucket spans one
   thirtieth of the requested duration, including when the run ends early.
-  Version 2 uses 30 seconds. Version 3 supports 30, 120 and 300 seconds.
+  Version 2 uses 30 seconds. Versions 3 and 4 support 30, 120 and 300 seconds.
+  The [packed trace](../#timed-report-encoding) in version 4 keeps the
+  maximum draw count inside the same 8 MiB input budget.
 * With `--scan-holds`, Python also renders each timed draw with a hold
   and every sample the scheduler promised could be skipped, up to the
   next declared wake or the end of the window. It compares all bytes and

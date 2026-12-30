@@ -1,4 +1,6 @@
 import unittest
+import base64
+import struct
 from zlib import crc32
 
 import playback
@@ -56,3 +58,22 @@ class Playback(unittest.TestCase):
             data["rows"][1][key] = value
             with self.subTest(key=key), self.assertRaises(ValueError):
                 playback.verify(self.edition, data)
+
+    def test_packed(self):
+        data = self.timed()
+        rows = data.pop("rows")
+        timings = b"".join(struct.pack("<dd", row["atMs"], row["submitMs"]) for row in rows)
+        witnesses = [dict(offset=i, **self.witness(i)) for i in range(30)]
+
+        def packed(flags):
+            raw = bytes(flags) + timings
+            return dict(data, version=4, witnesses=witnesses, crc32=crc32(raw),
+                        trace=base64.b64encode(raw).decode())
+
+        good = packed([1]+[3]*29)
+        self.assertEqual(playback.verify(self.edition, good)["witnesses"], 30)
+        for bad in (dict(good, crc32=0), dict(good, samples=300001), dict(good, rows=[]),
+                    dict(good, witnesses=witnesses[::-1]), dict(good, trace="!"),
+                    packed([3]+[3]*29), packed([1,1]+[3]*28), packed([1,5]+[3]*28)):
+            with self.assertRaises(ValueError):
+                playback.verify(self.edition, bad)

@@ -1,5 +1,7 @@
 """Repaint CPU playback reports without the SDK, a browser or native libraries."""
 import argparse
+import base64
+import struct
 import json
 import math
 import sys
@@ -13,8 +15,45 @@ def ms(value):
     return type(value) in (float, int) and 0 <= value <= 2**53
 
 
+def unpack(report):
+    """Expand v4 positions independently of elapsed time and the renderer."""
+    samples, trace, witnesses = report.get("samples"), report.get("trace"), report.get("witnesses")
+    require("rows" not in report and uint(samples, 32) and 1 <= samples <= 300000
+            and type(trace) is str and len(trace) <= 4 * ((17 * samples + 2) // 3)
+            and type(witnesses) is list and len(witnesses) <= 31, "bad packed header")
+    data = base64.b64decode(trace, validate=True)
+    require(samples < len(data) <= samples * 17 and (len(data) - samples) % 16 == 0
+            and data[0] == 1 and uint(report.get("crc32"), 32)
+            and zlib.crc32(data) == report["crc32"], "damaged trace")
+    captures = {}
+    last = -1
+    for item in witnesses:
+        require(type(item) is dict and item.keys() == {"offset", "rgbaCRC32", "events"}
+                and uint(item["offset"], 32) and last < item["offset"] < samples
+                and data[item["offset"]] & 1, "bad witness")
+        last = item["offset"]
+        captures[last] = item
+    rows = []
+    pos = samples
+    for offset, flag in enumerate(data[:samples]):
+        require(flag <= 3, "reserved trace flags")
+        if flag & 2:
+            require(rows and rows[-1]["next"] is None, "unexpected wake")
+            rows[-1]["next"] = offset
+        if flag & 1:
+            require((not rows or rows[-1]["next"] is not None) and pos + 16 <= len(data),
+                    "unexpected draw")
+            at, cost = struct.unpack_from("<dd", data, pos)
+            pos += 16
+            rows.append(dict(captures.get(offset, {}), offset=offset, atMs=at, submitMs=cost, next=None))
+    require(pos == len(data), "trailing trace")
+    return dict(report, version=3, rows=rows)
+
+
 def verify(edition, report, *, scan_holds=False):
     require(type(report) is dict, "expected object")
+    if type(report.get("version")) is int and report["version"] == 4:
+        report = unpack(report)
     version = report.get("version")
     require(uint(version, 8) and version in (1, 2, 3), "unknown version")
     raw = report.get("request")

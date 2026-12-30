@@ -7,6 +7,7 @@ import {pathToFileURL} from 'node:url'
 import {fixtures,portableCheck} from './portable-check.mjs'
 import assert from 'node:assert/strict'
 import {verifyProbe} from './verify-probe.mjs'
+import {unpackReport} from './probe.mjs'
 import {offline} from './offline.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-offline-'))
@@ -223,16 +224,18 @@ try{
       await assert.rejects(verifyProbe(path('lfb.pp'),fault),/Events at 288/)
       const seconds=Number(process.env.PP_SECONDS??30)
       await page.selectOption('#seconds',String(seconds))
-      const timed=await check('#timed')
+      const packed=await check('#timed')
+      assert.equal(packed.version,4)
+      const timed=unpackReport(packed)
       assert.equal(timed.seconds,seconds)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,wakes:{frames:0,timers:0}}),/Invalid wake/)
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,seconds:3600}),/Unsupported measurement/)
-      const measured=await verifyProbe(path('lfb.pp'),timed)
+      const measured=await verifyProbe(path('lfb.pp'),packed)
       assert.equal(measured.samples,seconds*timed.hz)
       assert.ok(measured.nativeChecks>=2)
       assert.equal(measured.draws+measured.held+measured.overdue,measured.samples)
       assert.ok((await pixels()).equals(before))
-      const audit=independent(name,timed,seconds===30)
+      const audit=independent(name,packed,seconds===30)
       assert.equal(audit.witnesses,measured.nativeChecks)
       if(seconds===30)assert.equal(audit.heldSamplesChecked,measured.held)
       console.log('Timed playback',measured,audit)

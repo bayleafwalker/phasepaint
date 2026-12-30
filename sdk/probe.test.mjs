@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {witnessGrid,timedProbe,timedSummary,checkpoints,wakeDelay} from './probe.mjs'
+import {packReport,unpackReport,witnessGrid,timedProbe,timedSummary,checkpoints,wakeDelay} from './probe.mjs'
 
 const max=(1n<<64n)-1n
 async function simulate({sample=0n,hz=10,change=null,cost=0,seconds}={}){
@@ -81,4 +81,36 @@ test('spatial witnesses use pixel centres and flip only GPU scanlines',()=>{
   assert.deepEqual(grid.slice(-4),[65,37,0,255])
   assert.deepEqual(witnessGrid(pixels,width,height,true).slice(0,4),[1,37,0,255])
   assert.deepEqual(witnessGrid(pixels,1,1),[0,0,0,255])
+})
+
+test('packed reports preserve holds, overdue wakes, fractional timings and tail requests',async()=>{
+  for(const settings of [{hz:144,change:4n,cost:0.123456789012345},
+    {hz:1000,change:1n,cost:11.625},{sample:max-9n,change:2n,cost:300},{sample:max}]){
+    const {report}=await simulate(settings)
+    const packed=packReport(report)
+    assert.equal(packed.version,4)
+    assert.deepEqual(unpackReport(JSON.parse(JSON.stringify(packed))),report)
+  }
+  const {report}=await simulate({seconds:300,hz:1000})
+  assert.equal(packReport(report),report)
+  assert.ok(JSON.stringify(report).length<500)
+})
+
+test('packed traces reject damaged data, wrong flags, extra timings and conflicting witnesses',async()=>{
+  const {crc}=await import('./media/index.mjs')
+  const {report}=await simulate({sample:max-9n,hz:100,change:3n})
+  const packed=packReport(report)
+  const badTrace=edit=>{
+    let bytes=Buffer.from(packed.trace,'base64')
+    bytes=edit(bytes)
+    return {...packed,trace:bytes.toString('base64'),crc32:crc(bytes)}
+  }
+  const flag=(offset,value)=>badTrace(b=>{b[offset]=value;return b})
+  for(const bad of [{...packed,crc32:packed.crc32^1},{...packed,rows:[]},{...packed,samples:300001},
+    flag(0,0),flag(1,4),flag(1,1),flag(1,2),badTrace(b=>b.subarray(0,-16)),
+    badTrace(b=>Buffer.concat([b,Buffer.alloc(16)])),
+    {...packed,witnesses:[{offset:0,next:1}]},{...packed,witnesses:[{offset:1}]},
+    {...packed,witnesses:packed.witnesses.slice().reverse()}]){
+    assert.throws(()=>unpackReport(bad),/Invalid packed/)
+  }
 })
