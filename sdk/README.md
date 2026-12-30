@@ -222,6 +222,40 @@ layered and parallel panorama elements. It compares PR01 bytes and
 pixels with fresh renders, checks rejection of a different painting's
 record, then restores the first view on the same canvas.
 
+## Reading and driving individual clocks
+
+After `viewready`, call `inspectView()` to discover a portable painting's
+controls. The returned snapshot includes `format`, `title`, world `width`
+and `height`, `hz`, ordered clock names in `clocks`, the play setting
+`playing`, the current PR01-compatible `request` and active event names
+in `events`. Changes to the returned data do not affect playback.
+
+For example, hold North Mole's light on the first sample of its passing
+interval while the water continues to move, then return it to its clock.
+
+```js
+if (painting.inspectView().clocks.includes('turn')) {
+  await painting.setPhases({turn: [2, 5]})
+  console.log(painting.inspectView().events) // ['passing-light']
+  await painting.setPhases({turn: null})
+}
+```
+
+Supply one or more known names. Use unsigned 32-bit integer pairs with
+a positive denominator and a numerator below it. A null value releases
+a hold. Omitted clocks retain their settings. Each edit preserves the
+camera, output policy and timebase. The promise resolves to the submitted
+sample. Edits queued together merge their settings, including the camera
+or sample of a pending view change. The latest promise wins and earlier
+ones reject with AbortError. Invalid input leaves accepted edits queued.
+
+`nextVisualChange` and `nextChange` are conservative absolute sample
+deadlines. The latter includes event membership. A null deadline means
+no wake is required under the present controls. Neither field guarantees
+that a pixel will change at that sample. Reading a snapshot does not
+subscribe to events. During a visual hold, read it again at the event
+deadline to observe new membership. Visibility suspension still applies.
+
 ## Offline reader
 
 Use Node 24 from the repository root to create a file you can open directly

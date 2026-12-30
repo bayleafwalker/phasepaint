@@ -16,6 +16,8 @@ export class PhasePaint extends HTMLElement {
     if(typeof sample!=='bigint'||sample<0n||sample>max)throw RangeError('Expected unsigned 64-bit sample')
     return this.#ready().seek(sample)
   }
+  inspectView(){return this.#ready().inspect()}
+  async setPhases(changes){return this.#ready().phases(changes)}
   async restoreView(bytes){return this.#ready().restore(bytes)}
   async setView(request){return this.#ready().set(request)}
   saveView(){
@@ -148,7 +150,12 @@ export class PhasePaint extends HTMLElement {
         }
         return result
       }
-      const requestAt=sample=>saved?{...saved,sample}:grid?{sample,...grid.dimensions}:{sample}
+      let holds=saved?.phases
+      const requestAt=sample=>{
+        const q=saved?{...saved,sample}:grid?{sample,...grid.dimensions}:{sample}
+        if(holds)q.phases=holds
+        return q
+      }
       const remember=request=>{
         presented=request
         if(!portable)return
@@ -178,12 +185,13 @@ export class PhasePaint extends HTMLElement {
             starting=false
           }
           const target=jump
-          if(target)selected=0
+          if(target?.sample!==undefined)selected=0
           const sample=target?.sample??position(selected)
           if(target||sample!==last&&(next===undefined||(next!==null&&sample>=next))){
             const measure=this.hasAttribute('stats')
             const start=measure||grid?performance.now():0
             const request=target?.view??requestAt(sample)
+            if(target?.holds)request.phases=target.holds
             if(target?.view){
               direct=0
               fullUploads=0
@@ -209,13 +217,19 @@ export class PhasePaint extends HTMLElement {
             if(target&&target===jump){
               if(target.view){
                 saved=request
-                defaultClocks=!Object.keys(saved.phases??{}).length
                 grid=undefined
                 canvas.style.aspectRatio=''
               }
-              origin=sample
-              ms=0
-              stamp=playing&&!document.hidden&&this.#visible?performance.now():null
+              if(target.view||target.holds){
+                holds=request.phases
+                defaultClocks=saved&&!Object.keys(holds??{}).length
+              }
+              // A phase edit leaves the timebase of every free clock intact.
+              if(target.sample!==undefined){
+                origin=sample
+                ms=0
+                stamp=playing&&!document.hidden&&this.#visible?performance.now():null
+              }
               button.disabled=false
               button.textContent=playing?'Pause':'Play'
               jump=undefined
@@ -278,6 +292,35 @@ export class PhasePaint extends HTMLElement {
         playing=value
         sync()
       }
+      session.inspect=()=>{
+        // Read a single presentation instant even if a held pose is sleeping.
+        const request=scene.restore(session.save())
+        const {format,title,clocks}=scene.info
+        const nextVisualChange=renderer.nextChange(request,false)
+        return {format,title,width,height,hz,clocks:[...clocks],playing,request,
+          events:profile==='layers'?[...renderer.events(request)]:[],
+          nextVisualChange,nextChange:profile==='layers'?renderer.nextChange(request):nextVisualChange}
+      }
+      session.phases=changes=>{
+        if(!changes||![Object.prototype,null].includes(Object.getPrototypeOf(changes)))
+          throw RangeError('Expected named phase edits')
+        const names=Object.keys(changes)
+        const clocks=scene.info.clocks
+        if(!names.length||names.some(name=>!clocks.includes(name)))throw RangeError('Expected known clocks')
+        // Compose fast slider updates against the last accepted edit. Detach
+        // the pairs and check every ratio before superseding a pending draw.
+        const view=jump?.view
+        const phases=Object.assign(Object.create(null),jump?.holds??view?.phases??holds)
+        for(const name of names){
+          const value=changes[name]
+          if(value===null)delete phases[name]
+          else phases[name]=value
+        }
+        const q=view??scene.restore(session.save())
+        const checked=scene.restore(scene.save({...q,sample:jump?.sample??q.sample,phases}))
+        if(id==='panorama')renderer.estimate(checked)
+        return session.seek(jump?.sample,view,checked.phases)
+      }
       session.restore=bytes=>{
         const view=scene.restore(bytes)
         if(view.outputWidth*view.outputHeight>(limits?.maxPixels??3440*1440))
@@ -287,9 +330,9 @@ export class PhasePaint extends HTMLElement {
         return session.seek(view.sample,view)
       }
       session.set=request=>session.restore(scene.save(request))
-      session.seek=(sample,view)=>new Promise((resolve,reject)=>{
+      session.seek=(sample,view,holds)=>new Promise((resolve,reject)=>{
         jump?.reject(new DOMException('Superseded seek','AbortError'))
-        jump={sample,view,resolve,reject}
+        jump={sample,view,holds,resolve,reject}
         sync()
       })
       button.onclick=()=>session.play(!playing)

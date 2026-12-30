@@ -268,6 +268,20 @@ try{
       request.viewport.x=0
       if(await first!==request.sample)throw Error('View sample changed')
       const a=snapshot()
+      const current=el.inspectView()
+      if(current.request.sample!==request.sample)throw Error('Incorrect snapshot')
+      if(current.format==='PN01'){
+        const pending=el.setView(current.request).catch(e=>e.name)
+        const update=el.setPhases({tide:[7,8]})
+        if(await pending!=='AbortError'||await update!==request.sample)throw Error('Pending view lost')
+        const {request:q,events}=el.inspectView()
+        if(events.length||q.phases.boat[1]!==7||q.phases.tide[0]!==7)throw Error('Worker lost a clock')
+        await el.setPhases({tide:null})
+      }
+      if(current.format.startsWith('QFP')){
+        if(current.clocks.length||current.events.length||
+          await el.setPhases({turn:[0,1]}).catch(e=>e.name)!=='RangeError')throw Error('Unexpected indexed controls')
+      }
       const broken=el.saveView()
       broken[4]^=1
       for(const invalid of [broken,Uint8Array.from(other)]){
@@ -308,6 +322,65 @@ try{
   await mount('north-mole','view-4.pr')
   assert.match(await embed.evaluate(async()=>document.querySelector('phase-paint')
     .setView({outputWidth:17,outputHeight:10}).catch(e=>e.message)),/resident pixel budget/)
+  await embed.context().setOffline(true)
+  const controls=await embed.evaluate(async()=>{
+    const el=document.querySelector('phase-paint')
+    const original=el.inspectView()
+    const pair=[2n,5n]
+    const first=el.setPhases({turn:pair}).catch(e=>e.name)
+    pair[0]=4n
+    const next=el.setPhases({swell:[4,6]})
+    for(const bad of [{unknown:null},{turn:[1,1]},[],null]){
+      if(await el.setPhases(bad).catch(e=>e.name)!=='RangeError')throw Error('Invalid clock edit accepted')
+    }
+    const result=[await first,await next]
+    const snapshot=el.inspectView()
+    const copy=el.inspectView()
+    copy.request.phases.turn[0]=0
+    copy.request.viewport.x=0
+    copy.events.length=0
+    const still=el.inspectView()
+    const canvas=el.querySelector('canvas')
+    const image=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height)
+    const record=Array.from(el.saveView())
+    await el.setPhases({turn:null})
+    const released=el.inspectView()
+    await el.seek(288)
+    const start=el.inspectView()
+    await el.seek(300)
+    const end=el.inspectView()
+    const queued=el.seek(287).catch(e=>e.name)
+    const update=el.setPhases({swell:null})
+    if(await queued!=='AbortError'||await update!==287n)throw Error('Pending sample lost')
+    el.play()
+    const samples=[]
+    for(let i=0;i<6;i++)samples.push(await el.setPhases({swell:[i,7]}))
+    el.pause()
+    return {original,result,snapshot,still,released,start,end,record,
+      image:btoa(String.fromCharCode(...image.data)),samples}
+  })
+  assert.deepEqual(controls.original.clocks,['turn','swell'])
+  assert.deepEqual(controls.result,['AbortError',287n])
+  assert.deepEqual(controls.snapshot,controls.still)
+  assert.deepEqual(controls.snapshot.request.phases,{turn:[2,5],swell:[4,6]})
+  assert.deepEqual(controls.snapshot.request.viewport,controls.original.request.viewport)
+  assert.equal(controls.snapshot.nextChange,null)
+  assert.equal(controls.snapshot.nextVisualChange,null)
+  assert.deepEqual(controls.snapshot.events,['passing-light'])
+  assert.deepEqual(controls.released.request.phases,{swell:[4,6]})
+  assert.equal(controls.released.nextChange,288n)
+  assert.deepEqual(controls.released.events,[])
+  assert.deepEqual(controls.start.events,['passing-light'])
+  assert.deepEqual(controls.end.events,[])
+  assert.ok(controls.samples.at(-1)>controls.samples[0],'Clock edits froze playback')
+  const moment=join(root,'holds.pr')
+  writeFileSync(moment,Buffer.from(controls.record))
+  const held=spawnSync('sdk/native/out/mole',[join(root,'north-mole.pp'),'--request',moment])
+  assert.equal(held.status,0)
+  assert.equal(held.stderr.toString(),'passing-light\n')
+  assert.ok(held.stdout.equals(Buffer.from(controls.image,'base64')))
+  await embed.context().setOffline(false)
+  console.log('Offline clock edits, event boundaries and held pixels matched native replay')
   assert.match(await mount('north-mole','view-0.pr'),/incompatible/)
   assert.match(await mount('north-mole','large.pr'),/Oversized/)
   assert.match(await mount('north-mole',null,'invalid'),/updates/)
