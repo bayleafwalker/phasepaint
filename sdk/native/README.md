@@ -656,6 +656,22 @@ rendered under that limit while creating a general renderer failed.
 The CLI matched the general Wasm output byte for byte on three packs.
 [Browser usage](../#magnified-indexed-playback) uses the same sampling rule.
 
+For QFP1 and QFP2, use `pp_patch_sequence` with a zeroed
+`pp_patch_layout` per packed destination. Blood compares the projected
+colours using the same functions as layered playback. Keep that layout
+with the destination and zero it after losing the pixels. Use
+`pp_patch_view` for arbitrary prior contents. Indexed scenes have no
+event bits or hidden clock inputs. The [browser contract](../#retaining-indexed-output)
+uses the same 8 × 8 mask convention.
+
+The native zoom checks now include indexed packs. From this directory,
+after compiling bench-zoom.c as above, run
+`gzip -dc ../../experiments/longform/demo.qfp.gz | out/bench-zoom`.
+The three columns time direct, arbitrary prior and retained layout
+respectively. The latter two produce identical masks. The checker also
+compares every destination pixel and cell to a separate source crop,
+including changed grid shapes, partial edge cells and padded row guards.
+
 ### Panning a compact indexed view
 
 A pan can keep nearly every sampled source address and move it to a

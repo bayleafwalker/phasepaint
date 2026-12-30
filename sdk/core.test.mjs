@@ -855,3 +855,49 @@ test('indexed grid and destination limits are independent across draws, wakes an
   assert.throws(()=>tiny.preflightPlayback(tooBig),/budget/)
   for(const handle of [t,tiny,r,ref,scene,normal])handle.close()
 })
+
+test('indexed retained output matches final pixel differences across cameras and lost surfaces',async()=>{
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const wire=readFileSync(new URL('../blood-native/packs/demo.qfp.gz',import.meta.url))
+  const normal=await open(wire,{indexed}),ref=await normal.createRenderer()
+  for(const compact of [false,true]){
+    const limits={maxPixels:3440*1440,...compact?{maxGridPixels:131072}:{}}
+    const scene=await open(wire,{indexed,limits,patches:compact?'auto':'view'})
+    const r=await scene.createRenderer()
+    let last,changed=0
+    function verify(q){
+      const expected=ref.draw(q).slice()
+      const {rgba,blocks,width:w,height:h,columns,rows}=r.patch(q)
+      assert.ok(Buffer.from(expected).equals(Buffer.from(rgba)))
+      const mask=new Uint32Array(columns*rows)
+      const newInk=new Uint32Array(expected.buffer,expected.byteOffset,w*h)
+      if(!last||last.w!==w||last.h!==h)mask.fill(1)
+      else for(let j=0;j<w*h;j++){
+        if(last.ink[j]!==newInk[j])mask[Math.floor(j/w/8)*columns+((j%w)>>3)]=1
+      }
+      assert.deepEqual(blocks,mask)
+      if(mask.some(Boolean)&&mask.some(v=>!v))changed++
+      last={w,h,ink:newInk}
+    }
+    for(const [outputWidth,outputHeight] of [[199,83],[1,511],[512,1],[144,72],[513,257],[3440,1440]]){
+      const q={outputWidth,outputHeight,viewport:{x:700,y:310,width:97,height:43},sample:617}
+      verify(q)
+      verify(q)
+      assert.throws(()=>r.patch({...q,hidden:[]}))
+      verify({...q,sample:113})
+      q.viewport.x+=7
+      verify(q)
+      q.viewport.width=101
+      verify(q)
+      r.invalidate();last=null;verify(q)
+      r.draw(q);last=null;verify(q)
+    }
+    if(!compact){
+      verify({sample:327,outputWidth:1024,outputHeight:500})
+      verify({sample:0,outputWidth:1024,outputHeight:500})
+    }
+    assert.ok(changed>0)
+    r.close();scene.close()
+  }
+  ref.close();normal.close()
+})

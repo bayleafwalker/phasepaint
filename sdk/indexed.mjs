@@ -1,3 +1,4 @@
+import {transfer} from './program.mjs'
 import {indexedBlocks,indexedBlockLength,WrongExtent} from './media/index.mjs'
 
 // The table is unused until q_index. Borrow its first 64 KiB for input.
@@ -179,12 +180,12 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume){
         },close(){gl.getExtension('WEBGL_lose_context')?.loseContext()}}
       }
     }
-    function draw(t,v){
+    function draw(t,v,project=false){
       // Another view's allocation can detach the old linear memory buffer.
       if(rgba?.buffer!==e.memory.buffer)
         rgba=new Uint8ClampedArray(e.memory.buffer,frame,4*capacity)
       const cols=Math.min(v.width,v.w),rows=Math.min(v.height,v.h)
-      if(cols*rows<=131072){
+      if(project||cols*rows<=131072){
         if(compact){
           if(!e.q_compact(data,words,table,count,start,128,source,2*capacity,frame,capacity,
               t,v.x,v.y,v.width,v.height,cols,rows))throw Error('Compact indexed view failed')
@@ -199,9 +200,63 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume){
       if(!e.q_draw(data,words,table,count,source,area,frame,area,t))throw Error('Indexed draw failed')
       return rgba
     }
-    return {hz,tracks,memory,cost,next,display,draw,another:compact?create:null,
-      close(){if(compact&&start!==undefined)free.push(start);start=undefined;rgba=null}
+    let history
+    function invalidate(){history=undefined}
+    function patch(t,v){
+      const src=draw(t,v,true)
+      history=expandChanged(src,v,history)
+      return history
+    }
+    return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,another:compact?create:null,
+      close(){if(compact&&start!==undefined)free.push(start);start=undefined;rgba=null;invalidate()}
     }
   }
   return create()
+}
+
+// Keep the expanded pixels in host memory. One representative per
+// footprint suffices only when both the grid and destination shapes match.
+function expandChanged(src,{width:gw,height:gh,w,h},prior){
+  const reset=!prior||prior.width!==w||prior.height!==h||!prior.rgba.byteLength
+  const columns=Math.ceil(w/8),rows=Math.ceil(h/8)
+  const rgba=reset?new Uint8ClampedArray(4*w*h):prior.rgba
+  const blocks=new Uint32Array(columns*rows)
+  const input=new Uint32Array(src.buffer,src.byteOffset,gw*gh)
+  const output=new Uint32Array(rgba.buffer)
+  if(reset){
+    transfer(src,gw,{x:0,y:0,width:gw,height:gh,w,h},rgba)
+    blocks.fill(1)
+  }else if(prior.gw===gw&&prior.gh===gh&&4*gw*gh<=w*h){
+    // Above this fill budget, keep computing exact masks against the old
+    // footprints and finish with one contiguous expansion.
+    const budget=Math.floor(gw*gh/16)
+    let changed=0
+    for(let j=0;j<gh;j++){
+      const top=Math.floor((2*j*h+gh-1)/(2*gh))
+      const bottom=Math.floor((2*(j+1)*h+gh-1)/(2*gh))
+      for(let i=0,left=0;i<gw;i++){
+        const right=Math.floor((2*(i+1)*w+gw-1)/(2*gw))
+        const ink=input[j*gw+i]
+        if(output[top*w+left]!==ink){
+          if(++changed<=budget)for(let y=top;y<bottom;y++)output.fill(ink,y*w+left,y*w+right)
+          for(let y=top>>3;y<=((bottom-1)>>3);y++)
+            blocks.fill(1,y*columns+(left>>3),y*columns+((right+7)>>3))
+        }
+        left=right
+      }
+    }
+    if(changed>budget)transfer(src,gw,{x:0,y:0,width:gw,height:gh,w,h},rgba)
+  }else{
+    for(let y=0;y<h;y++){
+      const row=Math.floor((2*y+1)*gh/(2*h))*gw
+      for(let x=0;x<w;x++){
+        const ink=input[row+(w===gw?x:Math.floor((2*x+1)*gw/(2*w)))]
+        if(output[y*w+x]!==ink){
+          output[y*w+x]=ink
+          blocks[(y>>3)*columns+(x>>3)]=1
+        }
+      }
+    }
+  }
+  return {rgba,blocks,width:w,height:h,columns,rows,gw,gh}
 }

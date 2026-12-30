@@ -7,15 +7,20 @@
 // Every output word and mask bit is checked against full native frames.
 // The unaligned target must leave row padding and guard bytes intact.
 int main(void) {
-    uint8_t input[65536];
-    size_t size=fread(input,1,sizeof input,stdin);
+    const size_t limit=32*1024*1024;
+    uint8_t *input=malloc(limit);
+    assert(input);
+    size_t size=fread(input,1,limit,stdin);
     pp_scene *scene;
     pp_renderer *r,*reference;
-    assert(size && size<sizeof input && !ferror(stdin));
+    assert(size && size<limit && !ferror(stdin));
     assert(!pp_open(input,size,NULL,&scene));
+    free(input);
     assert(!pp_create_renderer(scene,&reference));
-    assert(!pp_create_layer_view(scene,3440*1440,&r));
+    int indexed=pp_create_indexed_grid(scene,3440*1440,96*48,&r)==PP_OK;
+    if(!indexed)assert(!pp_create_layer_view(scene,3440*1440,&r));
     uint32_t source[96*48];
+    const unsigned left=indexed?697:0,top=indexed?303:0;
     pp_target full={(uint8_t*)source,sizeof source,96*4};
     const size_t shapes[][2]={{3440,1440},{257,117},{117,257},{3440,1},{1,1440},{9,7},{64,17}};
     size_t tested=0;
@@ -29,10 +34,10 @@ int main(void) {
         pp_target target={storage+1,h*pitch,pitch};
         pp_patch_layout layout={0};
         for(size_t t=0;t<12;t++){
-            pp_request q={t==11?UINT64_MAX:t*181,{0,0,96,48},96,48,NULL,0};
+            pp_request q={t==11?UINT64_MAX:t*181,{left,top,96,48},96,48,NULL,0};
             uint64_t bits,expected;
             assert(!pp_render(reference,&q,&full,&expected));
-            q.world=(pp_rect64){t%4,t%3,t<5?81:t<9?73:1,t<5?39:t<9?41:1};
+            q.world=(pp_rect64){left+t%4,top+t%3,t<5?81:t<9?73:1,t<5?39:t<9?41:1};
             q.output_width=w;
             q.output_height=h;
             assert(!pp_render(r,&q,&target,&bits) && bits==expected);
@@ -42,7 +47,7 @@ int main(void) {
                 uint8_t *row=target.rgba+y*pitch;
                 for(size_t x=0;x<w;x++){
                     size_t sx=q.world.x+(2*x+1)*q.world.width/(2*w);
-                    uint32_t ink=source[sy*96+sx];
+                    uint32_t ink=source[(sy-top)*96+sx-left];
                     assert(!memcmp(row+4*x,&ink,4));
                     if(!t || ink!=prior[y*w+x])changed[(y/8)*((w+7)/8)+x/8]=1;
                 }

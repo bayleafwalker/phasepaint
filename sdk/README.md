@@ -963,6 +963,44 @@ When either limit would be exceeded, `fitPlayback` can choose a smaller
 output while keeping the camera. The saved PR01 remains independent of
 the host's budgets. See [native playback](native/#magnified-indexed-playback).
 
+### Retaining indexed output
+
+For repeated views, pass `patches: 'view'` and an explicit
+`limits.maxPixels` to the indexed CPU reader. Call `renderer.patch(q)`
+instead of `draw(q)`. The result includes a borrowed, read-only `rgba`
+array and a row-major `blocks` mask of clipped 8 × 8 destination cells.
+Each bit of damage follows the final pixel colours after displacement,
+occlusion and sprites. First presentation, resize, a direct draw or
+`invalidate()` resets history. Call `invalidate()` after external changes
+to the destination. A failed canvas upload invalidates automatically.
+A portable element with `updates="auto"` and a saved view or explicit
+output cap can use this path. GPU scanout stays separate.
+
+Blood resolves the sampled grid. The browser keeps one expanded result in
+host memory and compares one representative per footprint for unchanged
+grid shapes with at least fourfold area expansion. For dense changes the
+host finishes with a contiguous transfer after 1/16 of the grid changes.
+A grid shape change at the same output dimensions compares all destination
+pixels. Native hosts can use [the same retained layout](native/#magnified-indexed-playback).
+A host that knows the camera is moving continuously can prefer direct draws.
+
+Run `node sdk/native/bench-retained.mjs` to compare destination updates
+and verify all pixels after each seek. The 81 × 39 crops start at
+(697, 303) and fill a 3440 × 1440 target. The benchmark alternates two
+renderers, discards six warmups and reports the lower median of 30 draws.
+It excludes presentation and verification. Chromium canvas conformance
+separately interrupts an upload, resizes the canvas, reads back 80
+changing views per profile and checks that 80 repeated requests cause
+zero additional uploads.
+
+Local Node/Wasm lighthouse medians in milliseconds per draw were
+0.443 direct and 0.070 retained for a held sample, 0.437 and 0.159
+when stepping by 13 samples, and 0.415 and 0.716 when also panning one
+source pixel per draw. Panning changed 38.82% of destination blocks.
+The native 3440 × 1440 stepping run measured 0.337 ms direct, 0.216 ms
+with retained layout and 6.533 ms comparing arbitrary prior contents.
+These are host-specific draw costs. They exclude screen presentation.
+
 ## Destination-sized layered drawing
 
 For ordinary LFB1 and LFD1 views, Blood now projects the selected

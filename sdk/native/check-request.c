@@ -69,7 +69,7 @@ int main(int argc, char **argv) {
         assert(!pp_render(r, &q, &dst, &bits) && !pp_next_change(s, &q, &delta) &&
                !pp_next_visual_change(s, &q, &visual));
     }
-    if (!memcmp(e.media.format, "LF", 2)) {
+    if (!memcmp(e.media.format, "LF", 2) || !memcmp(e.media.format, "QFP", 3)) {
         const size_t count = ((w + 7) / 8) * ((h + 7) / 8);
         uint32_t *prior = malloc(dst.capacity), *cells = malloc(count * sizeof *cells);
         assert(prior && cells);

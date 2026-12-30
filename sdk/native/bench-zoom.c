@@ -21,12 +21,13 @@ static int order(const void *a,const void *b) {
 static void bench(pp_scene *scene,uint32_t w,uint32_t h) {
     size_t area=w*h,count=((w+7)/8)*((h+7)/8);
     pp_renderer *r;
-    assert(!pp_create_layer_view(scene,area,&r));
+    int indexed=pp_create_indexed_grid(scene,area,81*39,&r)==PP_OK;
+    if(!indexed)assert(!pp_create_layer_view(scene,area,&r));
     uint32_t *frames[3],*blocks=malloc(count*4),*mask=malloc(count*4);
     for(int i=0;i<3;i++)assert((frames[i]=malloc(area*4)));
     assert(blocks && mask);
     pp_target output={(uint8_t*)frames[0],area*4,w*4};
-    pp_request q={0,{3,7,81,39},w,h,NULL,0};
+    pp_request q={0,{indexed?697:3,indexed?303:7,81,39},w,h,NULL,0};
     pp_patch_layout layout={0};
     double times[3][12];
     int batch=area>1000000?3:40;
@@ -58,11 +59,14 @@ static void bench(pp_scene *scene,uint32_t w,uint32_t h) {
 }
 
 int main(void) {
-    uint8_t input[65536];
-    size_t length=fread(input,1,sizeof input,stdin);
+    const size_t limit=32*1024*1024;
+    uint8_t *input=malloc(limit);
+    assert(input);
+    size_t length=fread(input,1,limit,stdin);
     pp_scene *scene;
-    assert(length && length<sizeof input && !ferror(stdin));
+    assert(length && length<limit && !ferror(stdin));
     assert(!pp_open(input,length,NULL,&scene));
+    free(input);
     bench(scene,137,55);
     bench(scene,639,359);
     bench(scene,1920,1080);

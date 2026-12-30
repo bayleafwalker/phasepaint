@@ -200,9 +200,11 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
     for(const n of [maxWakeEdges,maxWakeSpans])
       if(n!==undefined&&(!Number.isSafeInteger(n)||n<0))throw RangeError('Invalid wake budget')
   }
-  if(patches==='auto')patches=media.profile==='layers'?'view':false
-  if(patches==='view'&&(media.profile!=='layers'||limits.maxPixels===undefined))
-    throw RangeError('Projected patches require layers and an explicit maxPixels')
+  const indexedPatches=media.profile==='indexed'&&indexed!==undefined&&!indexedScanout&&
+    (patches==='auto'||patches==='view')&&limits.maxPixels!==undefined
+  if(patches==='auto')patches=media.profile==='layers'||indexedPatches?'view':false
+  if(patches==='view'&&!indexedPatches&&(media.profile!=='layers'||limits.maxPixels===undefined))
+    throw RangeError('Projected patches require layers or indexed CPU and an explicit maxPixels')
   if(ground&&media.profile!=='layers')throw Error('Ground requires layers')
   if(panorama&&limits.maxSpans!==undefined)throw RangeError('Span limit requires layered or indexed media')
   if(panorama)return panorama
@@ -279,15 +281,17 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
         },
         invalidate(){
           live()
-          if(!patches||!layers)throw Error('Expected retained layers')
+          if(!indexedPatches&&(!patches||!layers))throw Error('Expected retained playback')
           p.invalidate()
         },
         patch(r={}){
           live()
           if(patches==='view'){
-            if(r.dusk!==undefined)throw RangeError('Unsupported layered input')
+            if(r.dusk!==undefined)throw RangeError('Unsupported patch input')
+            if(indexedPatches&&(r.palette||r.hidden!==undefined||Object.keys(r.phases??{}).length))
+              throw RangeError('Unsupported indexed input')
             const v=checkedView(info,r,canvas,maxPixels)
-            const result=p.project(sample(r.sample),turns(p,clocks,r),r.palette,visibility(clocks,r),v,null)
+            const result=indexedPatches?{...p.patch(sample(r.sample),v)}:p.project(sample(r.sample),turns(p,clocks,r),r.palette,visibility(clocks,r),v,null)
             borrowed=result.rgba.buffer
             if(context){
               try{result.fullUpload=presentPatch(context,result)}
@@ -352,6 +356,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
           }
           if(target!==undefined&&(!(target instanceof Uint8Array||target instanceof Uint8ClampedArray)||
             target.buffer===borrowed||target.byteLength<v.w*v.h*4))throw RangeError('Expected caller-owned RGBA8 output')
+          if(indexedPatches)p.invalidate()
           const ratios=layers?turns(p,clocks,r):null
           const hidden=visibility(clocks,r)
           const full=!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&v.width===v.w&&v.height===v.h

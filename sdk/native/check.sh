@@ -28,6 +28,8 @@ node check.mjs "$work" "$@"
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-zoom.c out/libphasepaint.a -lm -pthread -o out/check-zoom
 out/check-zoom < out/north-mole.lfb
 out/check-zoom < out/north-mole.lfd
+gzip -dc ../../blood-native/packs/demo.qfp.gz | out/check-zoom
+gzip -dc ../../experiments/longform/demo.qfp.gz | out/check-zoom
 node wide.mjs
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-deadlines.c out/libphasepaint.a -lm -pthread -o out/check-deadlines
 (cd ../.. && node sdk/check-deadlines.mjs)

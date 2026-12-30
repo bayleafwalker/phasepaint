@@ -77,7 +77,7 @@ export class PhasePaint extends HTMLElement {
     }
     try{
       const policy=this.getAttribute('playback-limits')
-      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxPixels','maxEdges'])
+      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxPixels','maxGridPixels','maxEdges'])
       const bounded=policy!==null||this.hasAttribute('bounded-playback')
       const portable=bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
@@ -97,6 +97,7 @@ export class PhasePaint extends HTMLElement {
       }})
       if(signal.aborted){scene.close();return}
       const {width,height,title,hz,profile,renderer:id}=scene.info
+      const retained=patches&&(profile==='layers'||(portable&&profile==='indexed'&&patches==='auto'))
       let saved=record?scene.restore(record):null
       let origin=saved?.sample??0n
       const position=(elapsed=ms)=>{
@@ -157,7 +158,7 @@ export class PhasePaint extends HTMLElement {
       let defaultClocks=saved&&!Object.keys(saved.phases??{}).length
       let fullUploads=0,direct=0,wide=false,updateMode
       function widespread(view,q){
-        if(!defaultClocks||!presented)return false
+        if(profile!=='layers'||!defaultClocks||!presented)return false
         const box=view.damage(presented.sample,q.sample)
         if(!box)return false
         const v=q.viewport
@@ -168,7 +169,7 @@ export class PhasePaint extends HTMLElement {
       const submit=(view,q)=>{
         if(view!==renderer){direct=0;fullUploads=0}
         if(direct&&wide&&!widespread(view,q))direct=0
-        if(!patches||profile!=='layers'||direct||patches===true&&q.viewport){
+        if(!retained||direct||patches===true&&q.viewport){
           if(direct)direct--
           updateMode='draw'
           return view.draw(q)
@@ -237,7 +238,7 @@ export class PhasePaint extends HTMLElement {
                 if(canvas.height>h)canvas.height=h
                 if(canvas.width!==w)canvas.width=w
                 if(canvas.height!==h)canvas.height=h
-                if(patches&&profile==='layers')renderer.invalidate()
+                if(retained)renderer.invalidate()
               }
             }
             const result=submit(renderer,request)
@@ -285,7 +286,7 @@ export class PhasePaint extends HTMLElement {
             if(measure){
               this.dispatchEvent(new CustomEvent('framesubmit',{detail:{
                 ...(workers==='auto'?{workers:renderer.workers??0}:{}),
-                ...(patches&&profile==='layers'?{updateMode}:{}),
+                ...(retained?{updateMode}:{}),
                 sample,hz,selectedMs:selected,callbackLagMs:lag,submitMs,width:canvas.width,height:canvas.height
               }}))
               if(signal.aborted)return
@@ -380,7 +381,7 @@ export class PhasePaint extends HTMLElement {
       button.onclick=()=>session.play(!playing)
       document.addEventListener('visibilitychange',sync,{signal})
       motion.addEventListener('change',()=>{if(motion.matches){playing=false;sync()}},{signal})
-      if(patches&&profile==='layers')canvas.addEventListener('contextrestored',()=>{
+      if(retained)canvas.addEventListener('contextrestored',()=>{
         direct=0;fullUploads=0
         renderer.invalidate()
         last=null
