@@ -37,3 +37,109 @@ export function scanCell(before,after,mark,start,count,holds){
   }
   return {runs,totals}
 }
+
+// One bit per mark and sample, at most 8 MiB. Consecutive samples sharing
+// every layer pose need only one set of Blood stack queries.
+export async function indexVisibility(program,groups,start,count,holds={},progress=async()=>{}){
+  if(typeof start!=='bigint'||start<0n||start>max)throw RangeError('Invalid sample')
+  if(!Number.isInteger(count)||count<1||count>4096)throw RangeError('Choose 1–4096 samples')
+  count=Math.min(count,Number(max-start+1n))
+  const size=groups.reduce((n,g)=>n+g.points.length,0)
+  if(!size||size>16384)throw RangeError('Expected 1–16384 changed cells')
+  const stride=Math.ceil(count/32),bits=new Uint32Array(stride*size)
+  const triples=new Uint32Array(3*Math.min(size,4096)),results=new Uint8Array(triples.length/3)
+  const pose=new Int32Array(program.layers.length).fill(-1)
+  const clocks=program.schedule.map(row=>row.map(BigInt))
+  const ratios=clocks.map(([m],i)=>holds[i]??[0,Number(m)])
+  const offsets=groups.map(()=>[0,0])
+  // Each key names a full pose vector, never a hash of the scene. The
+  // value points at an already computed column of the packed matrix.
+  const columns=new Map()
+  let previous=0,poses=0,key
+  async function measure(end){
+    const reuse=columns.get(key)
+    let cell=0,group=0,local=0
+    while(cell<size){
+      const n=Math.min(4096,size-cell)
+      if(reuse===undefined){
+        for(let j=0;j<n;j++){
+          const {points,layer}=groups[group]
+          const point=points[local],shift=offsets[group]
+          triples[3*j]=point[0]+shift[0]
+          triples[3*j+1]=point[1]+shift[1]
+          triples[3*j+2]=layer
+          if(++local===points.length){group++;local=0}
+        }
+        program.exposureAtPhases(selected,triples.subarray(0,n*3),results)
+      }else{
+        const word=reuse>>>5,mask=1<<(reuse&31)
+        for(let j=0;j<n;j++)results[j]=bits[(cell+j)*stride+word]&mask?2:0
+      }
+      for(let j=0;j<n;j++)if(results[j]===2){
+        const base=(cell+j)*stride
+        for(let i=previous;i<end;){
+          const stop=Math.min(end,(i|31)+1)
+          bits[base+(i>>>5)]|=(-1<<(i&31))&(-1>>>((32-stop)&31))
+          i=stop
+        }
+      }
+      cell+=n
+      await progress(previous,count)
+    }
+    if(reuse===undefined)columns.set(key,previous)
+    poses++
+  }
+  let selected
+  for(let t=0;t<count;t++){
+    for(let i=0;i<clocks.length;i++)if(!holds[i]){
+      const [m,s,o]=clocks[i]
+      ratios[i][0]=Number(((start+BigInt(t))*s+o)%m)
+    }
+    let different=false
+    for(let i=0;i<pose.length;i++){
+      const {clock,poses}=program.layers[i]
+      const slot=clock===null?0:Number(BigInt(ratios[clock][0])*BigInt(poses)/BigInt(ratios[clock][1]))
+      if(slot!==pose[i]){different=true;pose[i]=slot}
+    }
+    if(!different)continue
+    if(t)await measure(t)
+    key=String.fromCharCode(...pose)
+    previous=t
+    if(!columns.has(key)){
+      selected=ratios.map(pair=>pair.slice())
+      for(let i=0;i<groups.length;i++)offsets[i]=groups[i].path[pose[groups[i].layer]]
+    }
+  }
+  await measure(count)
+
+  // Exact binary strings preserve equality even when two windows have
+  // identical durations but different starting samples.
+  const index=new Map(),words=new Uint16Array(bits.buffer)
+  let cell=0
+  for(const [group,g] of groups.entries())for(let point=0;point<g.points.length;point++,cell++){
+    const base=cell*stride
+    const key=String.fromCharCode(...words.subarray(base*2,(base+stride)*2))
+    let entry=index.get(key)
+    if(!entry){
+      let visible=0,shortest=null,windows=0
+      for(let i=0;i<count;){
+        if(!(bits[base+(i>>>5)]&(1<<(i&31)))){i++;continue}
+        const from=i++
+        while(i<count&&bits[base+(i>>>5)]&(1<<(i&31)))i++
+        const length=i-from,edge=from===0||i===count
+        visible+=length
+        windows++
+        if(!shortest||edge<shortest.edge||edge===shortest.edge&&length<shortest.length)
+          shortest={from,length,edge}
+      }
+      entry={visible,windows,shortest,cells:[]}
+      index.set(key,entry)
+    }
+    entry.cells.push({group,point})
+    if((cell&255)===255)await progress(count,count)
+  }
+  const patterns=[...index.values()].sort((a,b)=>
+    (a.shortest?+a.shortest.edge:2)-(b.shortest?+b.shortest.edge:2)||
+    (a.shortest?.length??0)-(b.shortest?.length??0)||a.visible-b.visible)
+  return {patterns,poses,unique:columns.size,size,count}
+}

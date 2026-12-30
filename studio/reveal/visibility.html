@@ -28,6 +28,17 @@ small{color:#bdd1db}
 <label hidden id="pin"><input type="checkbox" checked id="hold">Keep saved clock holds</label>
 <button id="scan">Inspect</button>
 </form>
+<details>
+<summary>Find fleeting marks across all layers</summary>
+<p>Find pixels that show at exactly the same times. The shortest complete appearances come first. A window edge can hide the true duration.</p>
+<nav><button id="find">Search all marks</button><button id="cancel" hidden>Cancel search</button></nav>
+<output id="progress" aria-live="polite"></output>
+<div id="results" hidden>
+<nav><button id="earlier">Previous group</button><button id="later">Next group</button>
+<button id="member">Next mark in group</button></nav>
+<p id="pattern"></p>
+</div>
+</details>
 <output id="totals"></output>
 <div class="strip"></div>
 <small>Teal · visible &nbsp; Slate · covered &nbsp; Gold · same colour</small>
@@ -47,7 +58,7 @@ The requests preserve the crop and sample without the outline.</small>
 import {crc,openMedia} from 'data:text/javascript;base64,MEDIA_MODULE'
 import {requestCodec} from 'data:text/javascript;base64,RECORD_MODULE'
 import {openProgram} from 'data:text/javascript;base64,PROGRAM_MODULE'
-import {scanCell,inspectCell} from 'data:text/javascript;base64,VISIBILITY_MODULE'
+import {scanCell,inspectCell,indexVisibility} from 'data:text/javascript;base64,VISIBILITY_MODULE'
 const data=/*DATA*/
 const ui=id=>document.getElementById(id)
 const decode=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
@@ -147,7 +158,7 @@ async function start(){
     }
   }
   ui('seek').oninput=()=>show(first+BigInt(ui('seek').value))
-  ui('layer').onchange=()=>{
+  function layerChanged(){
     const size=data.marks[ui('layer').selectedIndex].points.length
     ui('cell').max=size
     ui('cell').value=1
@@ -156,7 +167,66 @@ async function start(){
   }
   ui('cell').onchange=ui('hold').onchange=inspect
   document.querySelector('form').onsubmit=e=>{e.preventDefault();inspect()}
-  ui('layer').onchange()
+  ui('layer').onchange=layerChanged
+  layerChanged()
+  let generation=0
+  function invalidate(){
+    generation++
+    ui('find').disabled=false
+    ui('cancel').hidden=ui('results').hidden=true
+    ui('progress').textContent=''
+  }
+  for(const key of ['start','length','hold'])ui(key).addEventListener('input',invalidate)
+  ui('cancel').onclick=()=>{invalidate();ui('progress').textContent='Search cancelled.'}
+  ui('find').onclick=async()=>{
+    invalidate()
+    inspect()
+    if(ui('error').textContent)return
+    const token=generation
+    ui('find').disabled=true
+    ui('cancel').hidden=false
+    ui('progress').textContent='Checking marks…'
+    let last=performance.now()
+    try{
+      const result=await indexVisibility(b,data.marks,first,Number(ui('length').value),pins,async(done,count)=>{
+        if(performance.now()-last<12)return
+        ui('progress').textContent=done===count?'Grouping marks…':done+' of '+count+' samples checked'
+        await new Promise(resolve=>setTimeout(resolve,0))
+        if(token!==generation)throw Error('Cancelled')
+        last=performance.now()
+      })
+      if(token!==generation)return
+      const {patterns,size,count}=result
+      ui('progress').textContent=size+' marks · '+patterns.length+' groups · '+count+' samples'
+      let current=0,member=0
+      function jump(){
+        const {cells,shortest,windows,visible}=patterns[current]
+        const {group,point}=cells[member]
+        ui('layer').selectedIndex=group
+        const n=data.marks[group].points.length
+        ui('cell').max=n
+        ui('cell').value=point+1
+        ui('count').textContent='of '+n
+        inspect()
+        if(ui('error').textContent)return
+        const sample=first+BigInt(shortest?.from??0)
+        show(sample)
+        ui('pattern').textContent='Group '+(current+1)+' · mark '+(member+1)+' of '+cells.length+
+          ' · '+visible+' visible samples in '+windows+' intervals. '+
+          (shortest?'Showing '+shortest.length+' samples from '+sample+(shortest.edge?' at a window edge.':'.'):
+            'No visible change in this window.')
+        ui('earlier').disabled=current===0
+        ui('later').disabled=current===patterns.length-1
+        ui('member').disabled=cells.length<2
+      }
+      ui('earlier').onclick=()=>{current--;member=0;jump()}
+      ui('later').onclick=()=>{current++;member=0;jump()}
+      ui('member').onclick=()=>{member=(member+1)%patterns[current].cells.length;jump()}
+      ui('results').hidden=false
+      jump()
+    }catch(error){if(token===generation)ui('progress').textContent=error.message}
+    finally{if(token===generation){ui('find').disabled=false;ui('cancel').hidden=true}}
+  }
   document.querySelector('main').hidden=false
 }
 start().catch(e=>ui('error').textContent=e.message)

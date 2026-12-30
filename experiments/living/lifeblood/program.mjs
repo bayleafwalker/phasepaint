@@ -304,6 +304,24 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false}={}){
         return rgba
       }finally{if(inks)apply(palette)}
     },
+    // Independent layer toggles on opaque native ink. Share the existing
+    // trace block with drawing and invalidate its incremental state.
+    exposureAtPhases(ratios,points,out){
+      if(ground||!e.program_exposure)throw Error('Expected ungrounded exposure support')
+      if(!(points instanceof Uint32Array)||points.length%3||points.length>3*traceBlock)
+        throw RangeError('Expected up to 4096 x, y, layer triples')
+      const count=points.length/3
+      out??=new Uint8Array(count)
+      if(!(out instanceof Uint8Array)||out.length<count)throw RangeError('Short exposure buffer')
+      phases.set(encode(ratios,clocks))
+      retained=false
+      const scratch=new Uint32Array(e.memory.buffer,pixels,points.length)
+      scratch.set(points)
+      if(!e.program_exposure(base,words,table,129,inputs,phases.length,pixels,points.length))
+        throw RangeError('Invalid exposure point')
+      for(let i=0;i<count;i++)out[i]=scratch[3*i]
+      return out
+    },
     stackAtPhases(ratios,x,y){
       retained=false
       if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=width||y>=height)

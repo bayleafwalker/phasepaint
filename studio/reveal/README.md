@@ -293,6 +293,39 @@ and the native SDK reader available.
 node --test --test-isolation=none studio/reveal/*.test.mjs
 ```
 
+### Find fleeting marks
+
+In `visibility.html`, expand **Find fleeting marks across all layers**
+and choose **Search all marks**. This searches the chosen time window
+and clock holds across all changed cells. A group contains cells with
+the same visible samples. Covered cells and exposed ink of the same
+colour both count as invisible. The single-mark strip distinguishes them.
+
+The inspector jumps to the shortest fully observed appearance. Windows
+that touch a search boundary have uncertain duration and rank after
+complete ones. Marks that never show in the interval come last.
+**Next mark in group** visits another pixel with the same timing.
+The crop and both downloadable requests follow each jump.
+Change the sample range or holds to invalidate results. Cancelling an
+unfinished search leaves the single-mark inspector usable.
+
+The Blood batch query selects the scene's layer poses once per batch
+of up to 4,096 points. Each point tests one independent toggle in the
+corrected stack. The editor reuses the first result for an identical
+vector of layer poses, since this profile has fixed opaque inks.
+The packed visibility matrix takes at most 8 MiB for 16,384 cells and
+4,096 samples. Group keys, results, scene storage and the browser UI
+require additional memory. Exact bit strings distinguish groups whose
+visible durations are equal but whose timing differs.
+
+The full-budget synthetic curtain test alternates two poses on every
+sample. It found two groups of 8,192 cells with one-sample appearances
+at opposite phases. One local Node run including compilation took
+2.66 seconds before pose reuse and 0.57 seconds after. Scenes with
+unique poses cannot benefit from this reuse. The test compares the
+selected sample for every cell with its expected phase. Smaller
+fixtures also compare the groups to pointwise Blood stack queries.
+
 ## Reopen a marked branch and inspect its edition
 
 Save the original bundle in the [living editor](../../experiments/living/).

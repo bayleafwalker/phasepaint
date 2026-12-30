@@ -6,8 +6,12 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync} from 'node:child_process'
 import {pathToFileURL} from 'node:url'
-import {scanCell,inspectCell} from './visibility.mjs'
+import {scanCell,inspectCell,indexVisibility} from './visibility.mjs'
 import {changedCells} from './transfer.mjs'
+import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
+import {compileEdition} from './editions.mjs'
+import {openMedia} from '../../sdk/media/index.mjs'
+import {stroke} from './mark.mjs'
 
 const end=(1n<<64n)-1n
 test('an accepted pixel can be covered while another edit changes its colour',()=>{
@@ -93,7 +97,15 @@ test('offline visibility boundaries agree with native draws and exported crops',
         }
       }
     }
+    await page.click('details summary')
+    await page.click('#find')
+    await page.waitForSelector('#results:visible',{timeout:4000})
+    assert.match(await page.textContent('#pattern'),/360 visible samples in 10 intervals.*36 samples from 36/)
+    assert.equal(await page.inputValue('#seek'),'36')
+    await download('after','fleeting.pr')
+    assert.equal(readFileSync(path('fleeting.pr')).readBigUInt64LE(12),36n)
     await page.fill('#start',String(end+1n))
+    assert.equal(await page.isVisible('#results'),false)
     await page.click('#scan')
     assert.match(await page.textContent('#error'),/64-bit/)
     assert.equal(await page.isDisabled('#after'),true)
@@ -103,4 +115,79 @@ test('offline visibility boundaries agree with native draws and exported crops',
     assert.equal(await page.isDisabled('#after'),false)
     assert.deepEqual(errors,[])
   }finally{await browser.close();rmSync(dir,{recursive:true,force:true})}
+})
+
+
+test('batch index matches pointwise stack checks across holds, moving overlaps and the u64 tail',
+  {skip:!process.env.PLAYER},async()=>{
+  const wasm=readFileSync('experiments/living/lifeblood/life.wasm')
+  const compile=async input=>openProgram(wasm,(await openMedia(await compileEdition(input))).bytes)
+  const base=structuredClone(source)
+  base.scene.layers.push({kind:'mask',id:'second',rect:[15,8,6,1],color:'#16324a',coverage:'AAAAAAD/'})
+  const final=stroke(stroke(base,'light',[0,0]),'second',[1,0,2,0,3,0])
+  const a=await compile(base),b=await compile(final),groups=changedCells(base,final)
+  for(const [start,count,holds] of [[0n,720,{}],[31n,129,{}],[end-68n,4096,{}],[0n,512,{0:[1,3]}]]){
+    const indexed=await indexVisibility(b,groups,start,count,holds)
+    if(holds[0])assert.equal(indexed.poses,1)
+    assert.equal(indexed.size,4)
+    const seen=new Set()
+    for(const pattern of indexed.patterns){
+      let prior
+      for(const {group,point} of pattern.cells){
+        const g=groups[group]
+        const ref=scanCell(a,b,{...g,point:g.points[point]},start,count,holds)
+        assert.equal(pattern.visible,ref.totals.visible)
+        const signature=ref.runs.map(r=>(r.status==='visible'?'1':'0').repeat(Number(r.end-r.start+1n))).join('')
+        if(prior!==undefined)assert.equal(signature,prior)
+        prior=signature
+        const hits=[...signature.matchAll(/1+/g)].map(m=>({from:m.index,length:m[0].length,
+          edge:m.index===0||m.index+m[0].length===signature.length})).sort((a,b)=>a.edge-b.edge||a.length-b.length)
+        assert.deepEqual(pattern.shortest,hits[0]??null)
+        assert.equal(pattern.windows,hits.length)
+      }
+      assert.ok(!seen.has(prior))
+      seen.add(prior)
+    }
+  }
+})
+
+test('16,384 cells share one pose over 4,096 samples, with an interruptible scan',async()=>{
+  const mask={layer:0,points:Array.from({length:16384},(_,i)=>[i%128,i>>>7]),path:[[0,0]]}
+  let batches=0
+  const p={layers:[{clock:null,poses:1}],schedule:[],exposureAtPhases(_,triples,out){
+    batches++
+    assert.equal(triples.length,4096*3)
+    out.fill(2)
+  }}
+  const result=await indexVisibility(p,[mask],0n,4096)
+  assert.equal(result.patterns.length,1)
+  assert.equal(result.patterns[0].visible,4096)
+  assert.equal(result.patterns[0].cells.length,16384)
+  assert.equal(batches,4)
+  await assert.rejects(indexVisibility(p,[mask,mask],0n,4096),/16384/)
+  await assert.rejects(indexVisibility(p,[mask],0n,4096,{},()=>{throw Error('stop')}),/stop/)
+  assert.equal(batches,5)
+})
+
+test('one-sample reveals across a full brush budget use Blood stack batches',{skip:!process.env.PLAYER},async()=>{
+  const length=16384
+  const scene={version:2,id:'curtain',width:128,height:129,clocks:[{id:'motion'}],events:[],layers:[
+    {kind:'plate',id:'wall',rect:[0,0,128,129],color:'#16324a'},
+    {kind:'mask',id:'ink',rect:[0,0,128,129],coverage:Buffer.alloc(128*129,255).toString('base64'),color:'#feb332'},
+    {kind:'pose',id:'curtain',rect:[0,0,64,128],color:'#479089',clock:'motion',path:[[0,0],[64,0]]}
+  ]}
+  const wire=await compileEdition({scene,drivers:[{id:'motion',seconds:[1,72],offset:[0,1]}]})
+  const program=await openProgram(readFileSync('experiments/living/lifeblood/life.wasm'),(await openMedia(wire)).bytes)
+  const points=Array.from({length},(_,i)=>[i%128,i>>>7,true])
+  const result=await indexVisibility(program,[{layer:1,path:[[0,0]],points}],0n,4096)
+  assert.equal(result.patterns.length,2)
+  assert.equal(result.unique,2)
+  assert.equal(result.poses,4096)
+  for(const entry of result.patterns){
+    assert.equal(entry.cells.length,8192)
+    assert.equal(entry.shortest.length,1)
+    assert.equal(entry.shortest.edge,false)
+    assert.equal(entry.visible,2048)
+    for(const {point} of entry.cells)assert.equal(entry.shortest.from,point%128<64?1:2)
+  }
 })

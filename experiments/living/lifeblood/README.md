@@ -190,3 +190,16 @@ only push lower layers further down. This also handles correlated changes
 and unequal pose counts. Shares assume independent uniform phases. A real
 driver can visit a smaller set or spend different amounts of time there.
 The [offline viewer](../../../studio/reveal/) opens the witnesses.
+
+### Batch visibility of layer edits
+
+For an ungrounded LFB1 or LFD1 program, call
+`program.exposureAtPhases(ratios, points, output)` with up to 4,096
+triples of world x, world y and zero-based layer index in a Uint32Array.
+Each result describes reversing just that layer's coverage at the point.
+A higher layer gives 0, equal ink on the layer below gives 1 and a colour
+change gives 2. Supply a Uint8Array with room for one byte per point or
+omit it to allocate the result. The input triples remain unchanged with
+a separate output buffer. An invalid triple rejects the entire batch.
+The [offline mark search](../../../studio/reveal/#find-fleeting-marks)
+uses this operation with the same validated layer table as playback.

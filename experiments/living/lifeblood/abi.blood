@@ -423,3 +423,34 @@ pub fn program_difference(data:[u32], first:u32, stop:u32, second:u32, end:u32, 
     }
     0
 }
+
+// Assess toggling each selected layer independently against the final stack.
+// Triples are (world x, world y, zero-based layer). Replace the first word
+// with 0 for covered, 1 for matching ink or 2 for a visible colour change.
+@export("program_exposure")
+pub fn program_exposure(data: [u32], mut table: [u64], inputs: [u32], mut points: [u32]) -> u32 {
+    if !life_inputs_valid(data,inputs) || table.len() < TABLE ||
+        points.len() > 12288 || points.len()%3 != 0 { return 0 }
+    for i in 0..(points.len()/3) {
+        let at = i*3
+        if points[at] >= data[1] || points[at+1] >= data[2] || points[at+2] >= data[5] { return 0 }
+    }
+    let _ = life_choose(data,mut table,0,inputs,false)
+    for i in 0..(points.len()/3) {
+        let at = i*3
+        let bits = life_stack(data,table,points[at].to_u64(),points[at+1].to_u64())
+        let layer = points[at+2].to_u64()
+        let bit = 1u64 << layer
+        points[at] = 0
+        if (bits & ~(bit | (bit-1))) != 0 { continue }
+        let below = bits & (bit-1)
+        let ink = data[7]
+        let j = layer
+        while j > 0 && below != 0 {
+            j -= 1
+            if (below & (1u64 << j)) != 0 { ink = data[table[j]]; break }
+        }
+        points[at] = if ink == data[table[layer]] { 1 } else { 2 }
+    }
+    1
+}

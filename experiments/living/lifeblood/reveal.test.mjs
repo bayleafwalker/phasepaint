@@ -247,3 +247,29 @@ test('native trace is identical to Wasm through block boundaries and rejects bef
     assert.deepEqual(last.stdout,Buffer.concat([Buffer.alloc(24,255),Buffer.alloc(8)]))
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+test('Blood exposure batches agree with independent stack toggles at both layer limits',async()=>{
+  const p=await program(fixture(Array.from({length:64},()=>[64,[1]]),0))
+  const points=Uint32Array.of(0,0,0,0,0,62,0,0,63,1,0,63,1,0,0)
+  assert.deepEqual([...p.exposureAtPhases([],points)],[0,0,1,1,1])
+  const out=new Uint8Array(4096).fill(77)
+  for(const bad of [[2,0,0],[0,1,0],[0,0,64],[0,0,0,0,0,0xffffffff],[0,0]]){
+    assert.throws(()=>p.exposureAtPhases([],new Uint32Array(bad),out),RangeError)
+    assert.ok(out.every(v=>v===77))
+  }
+  assert.throws(()=>p.exposureAtPhases([],new Uint32Array(4097*3)),RangeError)
+  assert.throws(()=>p.exposureAtPhases([],points,new Uint8Array(4)),RangeError)
+  const q=await program(gunzipSync(pack))
+  const triples=new Uint32Array(4096*3)
+  for(let i=0;i<4096;i++)triples.set([i%q.width,Math.floor(i/q.width)%q.height,i%q.layers.length],3*i)
+  const phases=[[3,7],[1,8]]
+  const image=q.drawPhases(phases).slice()
+  assert.equal(q.exposureAtPhases(phases,triples,out),out)
+  const color=stack=>q.palette[stack===0n?0:stack.toString(2).length]
+  for(let i=0;i<4096;i++){
+    const [x,y,j]=triples.subarray(i*3,i*3+3)
+    const bits=q.stackAtPhases(phases,x,y)
+    assert.equal(out[i],bits>>BigInt(j+1)?0:color(bits)===color(bits^(1n<<BigInt(j)))?1:2)
+  }
+  assert.deepEqual(q.drawPhases(phases),image)
+})

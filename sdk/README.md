@@ -279,8 +279,8 @@ it examines each moving run twice, using constant additional space.
 JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
-comparison export conservatively wake at pose edges. The updated module
-occupies 28,983 bytes. Occlusion by another layer, equal colours and
+comparison export conservatively wake at pose edges. The module including batch visibility queries
+occupies 30,491 bytes. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
