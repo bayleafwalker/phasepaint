@@ -134,10 +134,11 @@ try{
   })
   await embed.goto(origin)
   writeFileSync(join(root,'large.pr'),Buffer.alloc(3633))
-  const mount=(id,file)=>embed.evaluate(async([id,file])=>{
+  const mount=(id,file,updates='auto')=>embed.evaluate(async([id,file,updates])=>{
     const el=document.createElement('phase-paint')
     el.style.display='block'
     el.setAttribute('src',id+'.pp')
+    el.setAttribute('updates',updates)
     if(file)el.setAttribute('view-src',file)
     else el.setAttribute('portable','')
     if(id==='base')el.setAttribute('detail-src','north-mole.pp')
@@ -152,7 +153,7 @@ try{
     })
     document.body.replaceChildren(el)
     return result
-  },[id,file])
+  },[id,file,updates])
   for(const {id,file,saved,image,sample} of records){
     assert.deepEqual(await mount(id,file),{saved,image})
     if(sample===18446744073709551613n){
@@ -170,7 +171,19 @@ try{
   }
   assert.match(await mount('north-mole','view-0.pr'),/incompatible/)
   assert.match(await mount('north-mole','large.pr'),/Oversized/)
+  assert.match(await mount('north-mole',null,'invalid'),/updates/)
   const fresh=await mount('north-mole')
+  const recovered=await embed.evaluate(async()=>{
+    const el=document.querySelector('phase-paint'),canvas=el.querySelector('canvas')
+    canvas.width=canvas.width
+    await new Promise(resolve=>{
+      el.addEventListener('viewready',resolve,{once:true})
+      canvas.dispatchEvent(new Event('contextrestored'))
+    })
+    return btoa(String.fromCharCode(...canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data))
+  })
+  assert.equal(recovered,fresh.image)
+  assert.deepEqual(await mount('north-mole',null,'full'),fresh)
   assert.equal(Buffer.from(fresh.saved).readBigUInt64LE(12),0n)
   // Move an actual playing view from the element into a fresh native
   // process, including the clock that is held through the transition.

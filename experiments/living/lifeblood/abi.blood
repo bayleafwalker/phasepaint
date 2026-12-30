@@ -207,6 +207,71 @@ priv fn patch_pose(data: [u32], slot: u64, mut blocks: [u32], mut pixels: [u32],
     }
 }
 
+// Repaint only the marked horizontal runs of a sparse source patch.
+// Each layer is sorted, so a lower bound finds the first stroke that
+// ends after the left edge. Clip both sides to protect adjacent ink.
+priv fn patch_strips(data:[u32], table:[u64], mut pixels:[u32], blocks:[u32], hidden:u64) -> bool {
+    if pixels.len()<16384 { return false }
+    let count:u64=0
+    for i in 0..blocks.len() {
+        count+=blocks[i].to_u64()
+        if count*8>blocks.len() { return false }
+    }
+    // A row search per layer can cost more than a short sequential scan.
+    let runs:u64=0
+    let visible:u64=0
+    for layer in 0..data[5].to_u64() {
+        let at=table[layer]
+        let clock=data[at+1].to_u64()
+        if clock<64 && (hidden & (1u64<<clock))!=0 { continue }
+        let slot=at+3+table[64+layer]
+        runs+=(data[slot+1]-data[slot]).to_u64()/2
+        visible+=1
+    }
+    if runs<count*visible*8 { return false }
+    let w=data[1].to_u64()
+    let h=data[2].to_u64()
+    let pitch=(w+7)/8
+    let i:u64=0
+    while i<blocks.len() {
+        if blocks[i]==0 { i+=1; continue }
+        let x=(i%pitch)*8
+        let y=(i/pitch)*8
+        let limit=(i/pitch+1)*pitch
+        i+=1
+        while i<limit && blocks[i]!=0 { i+=1 }
+        let right=(pitch+i-limit)*8
+        for layer in 0..data[5].to_u64() {
+            let at=table[layer]
+            let clock=data[at+1].to_u64()
+            if clock<64 && (hidden & (1u64<<clock))!=0 { continue }
+            let slot=at+3+table[64+layer]
+            let first=data[slot].to_u64()
+            let end=data[slot+1].to_u64()
+            for row in y..(y+8) {
+                if row>=h || first==end { break }
+                let left=row*WIDTH+x
+                let stop=row*WIDTH+right
+                let high=end
+                while first<high {
+                    let mid=first+2*((high-first)/4)
+                    if data[mid+1].to_u64()<=left { first=mid+2 } else { high=mid }
+                }
+                while first<end && data[first].to_u64()<stop {
+                    let a=data[first].to_u64()
+                    let b=data[first+1].to_u64()
+                    let start=if a<left { left } else { a }
+                    let finish=if b>stop { stop } else { b }
+                    let dst=row*w+(start-row*WIDTH)
+                    for j in dst..(dst+finish-start) { pixels[j]=data[at] }
+                    first+=2
+                }
+            }
+        }
+    }
+    true
+}
+
 // table and pixels belong to one previously indexed, immutable painting.
 // The first request, an invalidated surface or a new ground requires reset.
 @export("program_patch")
@@ -266,7 +331,7 @@ pub fn program_patch_filtered(data: [u32], mut table: [u64], mut pixels: [u32], 
                 table[64+layer]=pose
             }
         }
-        if !changed { return 1 }
+        if !changed || patch_strips(data,table,mut pixels,blocks,hidden) { return 1 }
     }
     life_visible(mut pixels,data,table,data[1].to_u64(),hidden)
     1

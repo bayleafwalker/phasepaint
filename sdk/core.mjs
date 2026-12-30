@@ -283,10 +283,16 @@ async function load(input,{limits={},life,indexed,indexedScanout,backend,ground,
             }
             return result
           }
-          if(!patches||!layers||canvas||[r.viewport,r.outputWidth,r.outputHeight,r.palette,r.dusk].some(v=>v!==undefined))
+          if(!patches||!layers||(canvas&&patches!==true)||[r.viewport,r.outputWidth,r.outputHeight,r.palette,r.dusk].some(v=>v!==undefined))
             throw RangeError('Open a layered scene with patches and use source-size output')
+          if((canvas&&(canvas.width!==info.width||canvas.height!==info.height))||info.width*info.height>maxPixels)
+            throw RangeError('Patch requires a source-sized destination within the pixel limit')
           const result=p.patch(sample(r.sample),turns(p,clocks,r)??undefined,visibility(clocks,r))
           borrowed=result.rgba.buffer
+          if(context){
+            try{presentPatch(context,{...result,width:info.width,height:info.height})}
+            catch(error){p.invalidate();throw error}
+          }
           return result
         },
         setGround(value){

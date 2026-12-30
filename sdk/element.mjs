@@ -3,7 +3,7 @@ import {load,get} from './host.mjs'
 const max=(1n<<64n)-1n
 
 export class PhasePaint extends HTMLElement {
-  static observedAttributes=['src','view-src','portable','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality']
+  static observedAttributes=['src','view-src','portable','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
   saveView(){
     const save=this.#session?.save
@@ -52,13 +52,16 @@ export class PhasePaint extends HTMLElement {
     try{
       const portable=this.hasAttribute('portable')||this.hasAttribute('view-src')
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
+      const updates=this.getAttribute('updates')??'full'
+      if(!['auto','full'].includes(updates))throw RangeError('Expected auto or full updates')
+      const patches=updates==='auto'&&!record
       const setting=this.getAttribute('workers')
       const workers=setting==='auto'?setting:Number(setting)
       if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
       const patchURL=this.getAttribute('detail-patch')
       const patch=patchURL&&{url:patchURL,worker:this.hasAttribute('detail-worker'),
         pin:this.getAttribute('detail-pin'),basePin:this.getAttribute('detail-base'),fullPin:this.getAttribute('detail-full')}
-      scene=await load(src,{signal,portable,patch,workers,onFallback:error=>{
+      scene=await load(src,{signal,portable,patch,patches,workers,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
@@ -94,6 +97,7 @@ export class PhasePaint extends HTMLElement {
       }
       // Undefined means unqueried. Null holds until the renderer changes.
       let pending=false,next,presented
+      const submit=(view,q)=>patches&&profile==='layers'?view.patch(q):view.draw(q)
       const requestAt=sample=>saved?{...saved,sample}:grid?{sample,...grid.dimensions}:{sample}
       const remember=request=>{
         presented=request
@@ -119,7 +123,7 @@ export class PhasePaint extends HTMLElement {
             const start=measure||grid?performance.now():0
             const selected=ms
             const request=requestAt(sample)
-            const result=renderer.draw(request)
+            const result=submit(renderer,request)
             if(result?.then){
               pending=true
               try{await result}finally{pending=false}
@@ -174,6 +178,12 @@ export class PhasePaint extends HTMLElement {
       button.onclick=()=>{playing=!playing;sync()}
       document.addEventListener('visibilitychange',sync,{signal})
       motion.addEventListener('change',()=>{if(motion.matches){playing=false;sync()}},{signal})
+      if(patches&&profile==='layers')canvas.addEventListener('contextrestored',()=>{
+        renderer.invalidate()
+        last=null
+        next=undefined
+        sync()
+      },{signal})
       canvas.addEventListener('webglcontextlost',event=>{
         event.preventDefault()
         cancel()
@@ -213,7 +223,7 @@ export class PhasePaint extends HTMLElement {
                 if(signal.aborted)return
               }
             }
-            edition??=await load(detail,{signal,portable,expected:patch?.fullPin})
+            edition??=await load(detail,{signal,portable,patches,expected:patch?.fullPin})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')
@@ -223,7 +233,7 @@ export class PhasePaint extends HTMLElement {
             if(document.hidden||!this.#visible)throw Error('Painting hidden during upgrade')
             settle(playing)
             const request=requestAt(position())
-            candidate.draw(request)
+            submit(candidate,request)
             renderer.close();scene.close()
             scene=edition;renderer=candidate
             edition=candidate=null

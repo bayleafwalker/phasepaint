@@ -20,3 +20,33 @@ export function pattern(layers){
   }
   return new Uint8Array(Uint32Array.from(words).buffer)
 }
+
+// A moving highlight over alternating pixels and under long opaque rails.
+// Partial edge blocks and distant marks test disjoint clipping.
+export function strips({width=637,height=357,spacing=2,spots=1}={}){
+  const data=[0x3142464c,width,height,60,1,3,0,0xff121212,64,1,0]
+  function layer(ink,clock,n,paint){
+    data.push(ink,clock,n)
+    const table=data.length
+    for(let i=0;i<=n;i++)data.push(0)
+    for(let i=0;i<n;i++){
+      data[table+i]=data.length
+      paint(i,(y,x,len)=>data.push(1720*y+x,1720*y+Math.min(width,x+len)))
+    }
+    data[table+n]=data.length
+  }
+  layer(0xff336699,64,1,(_,run)=>{
+    for(let y=0;y<height;y++)for(let x=y%spacing;x<width;x+=spacing)run(y,x,1)
+  })
+  layer(0xff88aacc,0,64,(i,run)=>{
+    for(let k=0;k<spots;k++){
+      const y=Math.floor((k+1)*height/spots)-1
+      const x=(width-1+i*29+k*43)%width
+      run(y,x,11)
+    }
+  })
+  layer(0xffccbbaa,64,1,(_,run)=>{
+    for(let y=2;y<height;y+=7)run(y,3,width-6)
+  })
+  return new Uint8Array(Uint32Array.from(data).buffer)
+}

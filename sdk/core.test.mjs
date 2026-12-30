@@ -511,3 +511,43 @@ test('tiny patches retain bounded output and suppress changes behind static ink'
   assert.equal(r.patch(q).blocks[0],0)
   r.close();scene.close()
 })
+
+test('source strips preserve final ink on arbitrary seeks, partial blocks, ground edits and clock toggles',async()=>{
+  const {strips}=await import('./layer-fixture.mjs')
+  const width=259,height=131
+  for(const spots of [1,9,131]){
+    const data=strips({width,height,spots})
+    const ground=new Uint8Array(width*height*4).fill(255)
+    const scene=await open(data,{life,ground,patches:true})
+    const a=await scene.createRenderer(),b=await scene.createRenderer()
+    const visible=new Uint32Array(width*height)
+    for(let i=0;i<129;i++){
+      const sample=i===128?2n**64n-1n:i*47
+      const q={sample,hidden:i%11===1?['clock-0']:[]}
+      if(i%3===0)q.phases={'clock-0':[i*11,137]}
+      if(i%4===0){
+        const x=i===0?width-1:(i*17)%width,y=i===0?height-1:(i*31)%height
+        for(const view of [a,b])view.updateGround({x,y,width:1,height:1},Uint8Array.of(i,4,5,255))
+      }
+      if(i%41===0)a.invalidate()
+      const {rgba,blocks,columns}=a.patch(q)
+      const expected=b.draw(q)
+      assert.deepEqual(rgba,expected)
+      const pixels=new Uint32Array(rgba.buffer)
+      for(let j=0;j<blocks.length;j++){
+        if(!blocks[j])continue
+        const x=(j%columns)*8,y=Math.floor(j/columns)*8
+        for(let v=y;v<Math.min(y+8,height);v++){
+          const start=v*width+x
+          visible.set(pixels.subarray(start,start+Math.min(width-x,8)),start)
+        }
+      }
+      assert.deepEqual(visible,pixels)
+    }
+    a.close();b.close();scene.close()
+  }
+  const cap=await open(input,{life,patches:true,limits:{maxPixels:1}})
+  const r=await cap.createRenderer()
+  assert.throws(()=>r.patch(),/pixel limit/)
+  r.close();cap.close()
+})

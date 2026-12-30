@@ -1,3 +1,4 @@
+import {strips} from '../layer-fixture.mjs'
 import {readFileSync,writeFileSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {gzipSync,crc32} from 'node:zlib'
@@ -64,3 +65,18 @@ for(const input of [readFileSync(bin+'/north-mole.lfb'),readFileSync(bin+'/north
   scene.close()
 }
 console.log({accepted,rejected})
+
+// check-request also compares twenty source patches against fresh native
+// draws for each of these full-size requests. Keep stdout below 1 MiB.
+for(const spots of [1,32,357]){
+  const wire=await packMedia(gzipSync(strips({spots})))
+  writeFileSync(file,wire)
+  const scene=await openEdition(wire,{life}),view=await scene.createRenderer()
+  const saved=scene.save({sample:max})
+  const n=native(saved)
+  assert.equal(n.status,0,n.stderr.toString())
+  assert.ok(n.stdout.subarray(saved.length).equals(Buffer.from(view.draw({sample:max}))))
+  view.close()
+  scene.close()
+}
+console.log('Native sparse, banded and dense patch seeks matched full draws')

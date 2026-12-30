@@ -236,8 +236,10 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
         return {rgba,dense:!result,count}
       }
       const blocks=maskView.slice()
-      if(reset)rgba.set(bytes)
-      else for(let j=0;j<cells;j++){
+      let changed=0
+      for(let j=0;j<cells;j++)changed+=blocks[j]
+      if(changed*8>cells)rgba.set(bytes)
+      else if(changed)for(let j=0;j<cells;j++){
         if(!blocks[j])continue
         const x=(j%columns)*8,y=Math.floor(j/columns)*8
         const right=Math.min(width,x+8),bottom=Math.min(height,y+8)

@@ -520,7 +520,7 @@ JavaScript caches sorted edge positions per output grid, with at most
 one visual edge per pose and two event edges per event before deduplication.
 It binary searches the cached arrays. Earlier Wasm builds without the
 comparison export conservatively wake at pose edges. The module including
-batch visibility queries, layer admission, destination projection and patch comparison occupies 28,001 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
+batch visibility queries, layer admission, destination projection and patch comparison occupies 29,617 bytes with full link-time optimization and Binaryen 133. Occlusion by another layer, equal colours and
 skipped intermediate poses may still cause early wakeups.
 
 ### Conformance
@@ -656,6 +656,73 @@ Wasm linear memory. Last Ferry stayed at 1,376,256 bytes. A repeat at
 320 × 180 and 639 × 359 showed the checkerboard about 8% slower with
 projection. The compact path enforces the requested scratch cap even
 when a full frame would be faster.
+
+## Adaptive source updates
+
+For a layered painting shown at its authored resolution, enable retained
+composition with one attribute.
+
+```html
+<phase-paint src="harbour.pp" updates="auto" autoplay></phase-paint>
+```
+
+The default is `updates="full"`. Automatic updates keep one private
+source surface per renderer for LFB1 and LFD1. A saved `view-src`
+request continues to use direct projection. Other profiles keep their
+own renderers. In a custom host use `open(bytes,{life,patches:true})`,
+create a source-sized canvas renderer and call `view.patch({sample})`.
+The same method works headlessly. Source patches require the source
+area to fit the output budget. Call `invalidate()` after losing canvas
+contents. The element does this on the 2D context restoration event.
+
+On a seek, Blood erases the previous strokes that disappeared, marks
+the old and new extents, and includes edited ground pixels. The mask
+conservatively covers affected 8 × 8 cells. When damage is sparse and
+the stack is expensive, the compositor groups adjacent cells into
+horizontal strips. For each row and visible layer it binary-searches
+the sorted spans for the first one ending beyond the left edge, then
+replays strokes clipped to both edges in painter's order. Adjacent
+unmarked pixels remain untouched. Holds can return an empty mask.
+
+The current heuristic uses the ordinary sequential replay below 16,384
+source pixels, above one eighth of blocks marked, or when visible
+spans number less than eight per affected block per visible layer.
+The host also switches to a bulk pixel copy above one eighth of blocks.
+It combines canvas uploads as described under destination patches.
+The extra work includes a block scan, layer counts and at most eight
+binary searches per marked block per visible layer, with bounded row
+and span indices. This is separate from the source write budget.
+
+Run `node sdk/bench-strips.mjs` to alternate ordinary projection,
+exact destination comparison and source patches against synthetic
+layers. An optional preceding Wasm path adds a fourth arm using the
+same current binding. The harness checks the last frame in each block
+against the ordinary draw. Local Node 24 median microseconds with
+the preceding Wasm from 91ffa69 follow.
+
+| Scene | Ordinary | Destination | Source | Previous source |
+| --- | ---: | ---: | ---: | ---: |
+| Highlight on a checkerboard | 348 | 633 | 17 | 298 |
+| 32 moving bands | 350 | 642 | 91 | 308 |
+| 32 bands on a simple plate | 75 | 373 | 37 | 35 |
+| Scattered motion | 72 | 399 | 48 | 47 |
+
+`node sdk/bench-layer-canvas.mjs` runs the static element in headless
+Chromium, alternating full, auto, auto and full for each scene. After
+12 warmup submissions it measures 180 frames per run and checks the
+last canvas against a fresh full render. Set `PP_FRAMES` for longer
+runs. Local results per run were consistent across both orders.
+
+| Scene | Mode | Canvas calls | Pixels submitted | Median submit ms |
+| --- | --- | ---: | ---: | ---: |
+| Highlight, 637 × 357 | full | 180 | 40,933,620 | 0.4 |
+| Highlight, 637 × 357 | auto | 360 | 31,980 | 0.1 |
+| Scattered, 640 × 360 | full | 180 | 41,472,000 | 0.1 |
+| Scattered, 640 × 360 | auto | 180 | 41,472,000 | 0.1 |
+
+Each run reached 60 submissions per second. Submit times include the
+canvas API and exclude scheduling and physical presentation. These
+short synthetic runs do not establish device power or GPU traffic.
 
 ## Destination patches
 

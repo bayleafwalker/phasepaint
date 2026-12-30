@@ -71,7 +71,7 @@ async function rebuild(base,patch,limits,signal,onFallback){
   }
 }
 
-export async function load(url,{signal,limits,workers=0,onFallback,portable=false,patch,expected}={}){
+export async function load(url,{signal,limits,workers=0,onFallback,portable=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
     if(!cache.has(name))cache.set(name,get(new URL(name,import.meta.url),signal))
@@ -87,7 +87,7 @@ export async function load(url,{signal,limits,workers=0,onFallback,portable=fals
   }
   // Portable views use the same CPU projection as the offline reader.
   const decode=portable?(await import('./request.mjs')).openEdition:open
-  const options={life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
+  const options={patches,life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
     indexedScanout:portable?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
   const scene=await decode(data,options)
   if(patch&&scene.info.profile==='layers'){
