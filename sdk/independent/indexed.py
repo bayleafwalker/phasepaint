@@ -1,5 +1,6 @@
 """Portable QFP1/QFP2 reference evaluator. See ../media/QFP.md."""
 from array import array
+from bisect import bisect_left
 import struct
 import sys
 
@@ -107,6 +108,7 @@ class Indexed:
         w, h, ticks, tracks, sprites = take(5)
         require((w,h,ticks) == (W,H,TURN) and tracks <= 64 and sprites <= 128, "bad header")
         self.base = take(AREA)
+        self._projection = None
         self.tracks = []
         writes = 2*AREA
         for _ in range(tracks):
@@ -178,12 +180,107 @@ class Indexed:
         self.work = dict(maxSpans=len(self.runs)//3, maxSourceWrites=writes+peak,
                          maxWakeEdges=(tracks+groups+1)*TURN, maxWakeSpans=(tracks+TURN)*30+len(self.runs)//3)
 
+    def _address(self, pixel):
+        # The last track wins, even for tint, which reads the original plate.
+        for i in range(len(self.tracks)-1, -1, -1):
+            pixels, keys = self.tracks[i][:2]
+            if pixels[0] <= pixel <= pixels[-1]:
+                j = bisect_left(pixels, pixel)
+                if j < len(pixels) and pixels[j] == pixel:
+                    return ((i+1) << 12) | keys[j]
+        return 0
+
+    def _project(self, sample, camera):
+        x,y,w,h,cols,rows = camera
+        plan = self._projection
+        if plan is None or plan[0] != camera:
+            xs = [x+(2*i+1)*w//(2*cols) for i in range(cols)]
+            ys = [y+(2*i+1)*h//(2*rows) for i in range(rows)]
+            pixels = array("I", (py*W+px for py in ys for px in xs))
+            # For sparse animation it is cheaper to visit the painted
+            # positions and locate them on the grid than the reverse.
+            if sum(len(t[0]) for t in self.tracks) < len(pixels):
+                keys = array("I", [0])*len(pixels)
+                for i,(addresses,inks,*_) in enumerate(self.tracks):
+                    for address,key in zip(addresses,inks):
+                        j = bisect_left(pixels,address)
+                        if j < len(pixels) and pixels[j] == address:
+                            keys[j] = ((i+1)<<12) | key
+            else:
+                keys = array("I", map(self._address, pixels))
+            spans = array("I")
+            for a,length,g in zip(self.runs[::3],self.runs[1::3],self.runs[2::3]):
+                begin = bisect_left(pixels, a)
+                end = bisect_left(pixels, a+length, begin)
+                if begin < end:
+                    spans.extend((begin,end,g))
+            fixed = active = None
+            if not spans:
+                fixed = array("I", (self.base[p] for p in pixels))
+                active = array("I", (j for j,k in enumerate(keys) if k))
+            plan = camera,pixels,keys,spans,xs,ys,fixed,active
+            self._projection = plan
+        _,pixels,keys,spans,xs,ys,fixed,active = plan
+        tick = sample % TURN
+        # Apply shifts in authored order. Every nonzero shift reads the
+        # immutable source address, never the result of an earlier shift.
+        source = pixels
+        if spans:
+            source = pixels[:]
+            for i in range(0,len(spans),3):
+                d = signed(self.curves[spans[i+2]*TURN+tick])
+                if d:
+                    for j in range(spans[i],spans[i+1]):
+                        source[j] = pixels[j]+d
+        banks = []
+        for (_,_,colors,poses,stride),(m,s,o,k),tint in zip(self.tracks,self.rates,self.tint):
+            slot = ((sample*s+o)%m)*k//m
+            bank,rotation = divmod(poses[slot*TURN//k],16)
+            banks.append((colors,bank*stride,rotation,tint))
+        frame = fixed[:] if fixed is not None else array("I", [0])*len(source)
+        for j in active if active is not None else range(len(source)):
+            pixel = source[j]
+            code = keys[j] if source is pixels or pixels[j] == pixel else self._address(pixel)
+            if code:
+                colors,start,rotation,tint = banks[(code>>12)-1]
+                ink = colors[start+(code&4080)+((code+rotation)&15)]
+                if tint:
+                    ink = blend(ink,self.base[pixel],ink>>24)
+            else:
+                ink = self.base[pixel]
+            frame[j] = ink
+        commands = self.commands[tick]
+        for i in range(0,len(commands),4):
+            sprite,sx,sy,opacity = commands[i:i+4]
+            sw,sh,inks = self.sprites[sprite]
+            sx,sy = signed(sx),signed(sy)
+            left,right = bisect_left(xs,sx),bisect_left(xs,sx+sw)
+            for row in range(bisect_left(ys,sy),bisect_left(ys,sy+sh)):
+                for col in range(left,right):
+                    ink = inks[(ys[row]-sy)*sw+xs[col]-sx]
+                    alpha = ((ink>>24)*opacity+127)//255
+                    if alpha:
+                        j = row*cols+col
+                        frame[j] = blend(ink,frame[j],alpha)
+        if sys.byteorder == "big":
+            frame.byteswap()
+        return frame.tobytes()
+
     def draw(self, sample=0, *, crop=(0,0,W,H), size=None):
         x,y,w,h = crop
         cols,rows = (w,h) if size is None else size
         require(uint(sample,64) and all(uint(v,32) for v in (x,y,w,h,cols,rows))
                 and w and h and x+w <= W and y+h <= H and 1 <= cols <= 3440
                 and 1 <= rows <= 1440, "invalid view")
+        # Downsampling keeps the source addresses unique and row ordered.
+        # Bound both the camera plan and projected displacement directory.
+        if cols <= w and rows <= h and cols*rows <= 65536 and len(self.runs) <= 3*65536:
+            return self._project(sample,(x,y,w,h,cols,rows))
+        return self._full(sample,crop,(cols,rows))
+
+    def _full(self, sample, crop, size):
+        x,y,w,h = crop
+        cols,rows = size
         tick = sample%TURN
         source = array("I")
         source.frombytes(self.base.cast("B"))

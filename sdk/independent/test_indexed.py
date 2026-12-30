@@ -22,6 +22,59 @@ PROGRAM = HEADER + BASE + TRACK + EMPTY
 
 
 class IndexedTests(unittest.TestCase):
+    def test_projected_grid(self):
+        # Compare with an unconditional full plate at the same instant.
+        # Alternate crops so a plan cannot accidentally reuse the last camera.
+        for relative in ("blood-native/packs/demo.qfp.gz","experiments/longform/demo.qfp.gz"):
+            p = request.decode((ROOT/relative).read_bytes()).program
+            for sample in (0, 617, 2**64-1):
+                full = p.draw(sample)
+                for x,y,w,h,cols,rows in [(0,0,1720,720,137,55),(85,31,657,356,80,81),
+                                          (1710,715,10,5,10,5),(0,0,1720,720,1,1)]:
+                    expected = bytearray()
+                    for row in range(rows):
+                        sy = y+(2*row+1)*h//(2*rows)
+                        for col in range(cols):
+                            sx = x+(2*col+1)*w//(2*cols)
+                            at = 4*(sy*1720+sx)
+                            expected.extend(full[at:at+4])
+                    self.assertEqual(p.draw(sample,crop=(x,y,w,h),size=(cols,rows)),expected)
+                    self.assertEqual(len(p._projection[1]),cols*rows)
+
+    def test_projected_composition(self):
+        # Overlapping tracks tint the original ground. A shifted output
+        # can read a source outside the crop. Two sprites overlap it.
+        track = words(1,16,1,100,0,*([0x800000ff]*16))+EMPTY
+        sprite = words(2,1,0x80808080,0xff111111)
+        commands = words(2,0,-1,0,255,0,0,0,111)*384
+        field = b"LIFT"+words(2,3)+words(100)*384+EMPTY+words(0,1,0,0,1,1,0,1,0)
+        data = (b"QFP1"+words(1720,720,384,2,1)+BASE+TRACK+track+sprite+commands+
+                b"TINT"+words(0,1)+field)
+        p = request.decode(data).program
+        full = p.draw(0)
+        self.assertEqual(p.draw(0,crop=(0,0,2,1)),full[:8])
+        self.assertEqual(p.draw(0,crop=(0,0,1,1)),full[:4])
+        self.assertEqual(p.draw(0,crop=(100,0,1,1)),full[400:404])
+        self.assertEqual(len(p._projection[1]),1)
+        # Sparse track compilation and an in-place sample change.
+        for sample in [0,1,384]:
+            expected = p._full(sample,(0,0,120,1),(120,1))
+            self.assertEqual(p.draw(sample,crop=(0,0,120,1)),expected)
+
+    def test_projection_limits(self):
+        p = request.decode(PROGRAM).program
+        for crop,size in [((0,0,1,1),(2,2)),((0,0,257,256),(257,256))]:
+            self.assertEqual(p.draw(1,crop=crop,size=size),p._full(1,crop,size))
+            self.assertIsNone(p._projection)
+        crop = (0,0,256,256)
+        self.assertEqual(p.draw(1,crop=crop),p._full(1,crop,(256,256)))
+        self.assertEqual(len(p._projection[1]),65536)
+        plan = p._projection
+        self.assertEqual(p.draw(2,crop=crop),p._full(2,crop,(256,256)))
+        self.assertIs(p._projection, plan)
+        p.draw(2,crop=(0,0,1,1))
+        self.assertIsNot(p._projection, plan)
+
     def test_seek(self):
         for relative, expected in [
             ("blood-native/packs/demo.qfp.gz", [0x729c9239,0xd893aa43,0xf2e3b777]),

@@ -37,10 +37,40 @@ layers_at_origin = p.stack(0, 0, phases=pairs)
 ## Indexed views
 
 [Indexed playback](indexed.py) supports the [QFP1 and QFP2 software
-profile](../media/QFP.md) with the same request module. The evaluator
-rebuilds the whole source before applying displacement, sprites and
-pixel-centre sampling. Indexed PR01
+profile](../media/QFP.md) with the same request module. Indexed PR01
 has no holds, hidden layers or events.
+
+For a crop or reduction with up to 65,536 destination pixels and at most
+65,536 displacement runs, the reader keeps one camera plan per edition.
+It maps pixel centres to source addresses and resolves winning palette
+tracks once. A displacement can read outside the crop. Each nonzero
+shift uses the original address, and overlapping shifts retain file order.
+Sprites blend in command order after displacement. A stationary grid
+without projected displacement reuses its ground and visits only animated
+positions before sprites. Every sample remains directly seekable.
+
+Magnification on either axis and larger workloads use the whole-plate
+implementation. It also serves as a reference for the smaller path.
+The input still decodes in full. Planning adds startup work, especially
+when the camera changes frequently.
+
+Run `python3 -B sdk/independent/bench_indexed.py` from the repository root.
+It compares every byte at eleven sample positions including reverse
+seeks and the last unsigned 64-bit sample. Each local process CPU time
+below is in milliseconds for a 137 × 55 overview. The first draw includes
+planning and excludes opening the file. The other columns are medians
+over the next ten draws, alternating which path runs first.
+
+| Input | Whole plate | First projected draw | Reused plan |
+| --- | ---: | ---: | ---: |
+| Long-form lighthouse | 786.130 | 17.907 | 5.525 |
+| Displaced demo | 67.362 | 11.846 | 2.743 |
+| North Mole indexed | 0.831 | 1.211 | 0.009 |
+
+These results describe the Python replay checker only. In particular
+the sparse scene costs more to draw once through the projected path.
+The checks in `test_indexed.py` also exercise boundaries, displaced
+reads, overlapping tint and sprites, cache replacement and crop changes.
 
 ```python
 import request
