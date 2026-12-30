@@ -29,6 +29,11 @@ export async function portableCheck(root,reader='sdk/native/out/mole'){
       if(error)throw error
       assert.equal(status,0,stderr.toString())
       assert.equal(stdout.length,137*55*4,'Native frame length')
+      const reference=spawnSync('python3',['-B','sdk/independent/request.py',path('.pp'),record,'--with-events'])
+      if(reference.error)throw reference.error
+      assert.equal(reference.status,0,reference.stderr.toString())
+      assert.ok(reference.stdout.equals(stdout),'Python pixel mismatch '+name+suffix)
+      assert.ok(reference.stderr.equals(stderr),'Python event mismatch '+name+suffix)
       views.push({request:readFileSync(record,'base64'),pixels:stdout.toString('base64'),events:stderr.toString()})
     }
     files.push({name,painting:readFileSync(path('.pp'),'base64'),views})

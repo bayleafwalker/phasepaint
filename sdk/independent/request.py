@@ -82,6 +82,7 @@ class Edition:
     clocks: tuple
     checksum: int
     length: int
+    format: str
 
     def save(self, sample=0, *, crop=None, size=None, holds=None):
         p = self.program
@@ -146,13 +147,13 @@ def decode(wire):
             names = meta.get("clocks", [f"clock-{i}" for i in range(len(p.clocks))])
             require(meta.get("title", "") == p.title and names == list(p.clocks),
                     "conflicting panorama metadata")
-        return Edition(p, p.title, p.clocks, zlib.crc32(wire), len(wire))
+        return Edition(p, p.title, p.clocks, zlib.crc32(wire), len(wire), raw[:4].decode("ascii"))
     p = indexed.Indexed(raw) if raw[:4] in (b"QFP1", b"QFP2") else lfb1.decode(raw)
     clocks = meta.get("clocks", [f"clock-{i}" for i in range(len(p.clocks))])
     require(isinstance(clocks, list) and len(clocks) == len(p.clocks)
             and all(isinstance(k, str) and re.fullmatch("[a-z][a-z0-9-]{0,47}", k) for k in clocks)
             and len(set(clocks)) == len(clocks), "invalid clock directory")
-    return Edition(p, meta.get("title", ""), tuple(clocks), zlib.crc32(wire), len(wire))
+    return Edition(p, meta.get("title", ""), tuple(clocks), zlib.crc32(wire), len(wire), raw[:4].decode("ascii"))
 
 
 def read(path, limit):
@@ -164,17 +165,19 @@ def main():
     parser = argparse.ArgumentParser(description="Render a saved request offline")
     parser.add_argument("edition")
     parser.add_argument("request")
-    parser.add_argument("--events", action="store_true")
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument("--events", action="store_true")
+    output.add_argument("--with-events", action="store_true", help="RGBA on stdout, active names on stderr")
     args = parser.parse_args()
     try:
         scene = decode(read(args.edition, WIRE))
         pixels, events = scene.evaluate(read(args.request, MAX_REQUEST))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
-    if args.events:
+    if args.events or args.with_events:
         for name in events:
-            print(name)
-    else:
+            print(name, file=sys.stderr if args.with_events else sys.stdout)
+    if not args.events:
         sys.stdout.buffer.write(pixels)
 
 

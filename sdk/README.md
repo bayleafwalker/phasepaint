@@ -237,12 +237,14 @@ device. The check starts with the maximum sample, seeks backwards, exercises
 held clocks and compares the saved request bytes, active events and every
 canvas byte at 137 × 55. The reader stays available after the check.
 
-Headless Chromium and Firefox 162.0.2 passed all 20 views across QFP1,
+The builder also cross-checks every native frame and event list with the
+standalone Python decoder before embedding it. Headless Chromium and
+Firefox 162.0.2 passed all 20 views across QFP1,
 QFP2, PN01, LFD1 and LFB1 on Linux. The Chromium suite also flips one
 readback byte and requires the page to report failure. This tests the
 portable CPU profiles on two browser engines. Both use the same Blood
-implementation. Physical display timing, independent decoder agreement
-and GPU extensions need separate checks.
+implementation. Physical display timing, external reproduction and GPU
+extensions need separate checks.
 
 ### Offline CPU checks
 
@@ -257,6 +259,11 @@ those five requests under qemu-aarch64 as well.
 Physical phone performance and file-opening policies remain unmeasured.
 
 ## Checking playback on a device
+
+For a standalone CPU check, run
+`python3 -B sdk/independent/playback.py painting.pp playback.json`.
+The [report checker](independent/#offline-playback-reports) can also
+repaint all samples covered by a timed sleep with `--scan-holds`.
 
 Open the offline reader, load an edition and optionally a matching PR01,
 then choose **Check playback**. The reader pauses, tests the applied view

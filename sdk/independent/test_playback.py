@@ -1,0 +1,58 @@
+import unittest
+from zlib import crc32
+
+import playback
+import request
+from test_lfb1 import example, event, pack
+
+
+class Playback(unittest.TestCase):
+    def setUp(self):
+        self.edition = request.decode(pack(example([event("lamp")], clocks=((4, 1, 0),))))
+
+    def witness(self, sample):
+        pixels, events = self.edition.evaluate(self.edition.save(sample))
+        return dict(rgbaCRC32=crc32(pixels), events=list(events))
+
+    def timed(self, version=3):
+        data = dict(format="LFB1", request=list(self.edition.save()), version=version, hz=1,
+                    samples=30, elapsedMs=30001, rows=[
+                        dict(offset=i, atMs=i*1000, submitMs=1, next=i+1 if i<29 else None,
+                             **self.witness(i)) for i in range(30)])
+        if version == 3:
+            data.update(seconds=30, wakes=dict(timers=30, frames=0))
+        return data
+
+    def test_timed(self):
+        for version in (2, 3):
+            data = self.timed(version)
+            self.assertEqual(playback.verify(self.edition, data)["witnesses"], 30)
+            # Omit an event-only change, retaining plausible sample times.
+            del data["rows"][1]
+            data["rows"][0]["next"] = 2
+            with self.assertRaisesRegex(ValueError, "missed change"):
+                playback.verify(self.edition, data, scan_holds=True)
+
+    def test_fixed(self):
+        data = dict(format="LFB1", request=list(self.edition.save()), version=1, hz=1,
+                    rows=[dict(draw=True, deadline=str(i+1), **self.witness(i)) for i in range(60)])
+        self.assertEqual(playback.verify(self.edition, data)["witnesses"], 60)
+        data["rows"][0]["deadline"] = "2"
+        data["rows"][1]["draw"] = False
+        with self.assertRaisesRegex(ValueError, "missed change"):
+            playback.verify(self.edition, data)
+        data["rows"][1]["events"] = data["rows"][0]["events"]
+        with self.assertRaisesRegex(ValueError, "event mismatch"):
+            playback.verify(self.edition, data)
+
+    def test_invalid(self):
+        for key, value in [("format","LFD1"), ("version",True), ("hz",True), ("seconds",60),
+                           ("wakes",{}), ("samples",29), ("elapsedMs",0), ("request",[256])]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                playback.verify(self.edition, dict(self.timed(), **{key:value}))
+        for key, value in [("offset",2), ("next",30), ("atMs",float("nan")), ("submitMs",-1),
+                           ("rgbaCRC32",0), ("events",["bad"])]:
+            data = self.timed()
+            data["rows"][1][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                playback.verify(self.edition, data)

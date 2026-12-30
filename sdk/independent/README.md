@@ -151,3 +151,52 @@ also agree with the SDK serializer. Set INJECT_PANORAMA_REPLAY=1 to
 corrupt the first expected panoramic pixel. Python, JavaScript and
 native code are all project-local. The author inspected existing source.
 Independent third-party reproduction from the specification remains open.
+
+## Offline playback reports
+
+The [offline reader](../#checking-playback-on-a-device) exports a JSON
+report for a specific painting and saved view. Copy the following files
+to a Python 3.9+ machine alongside the painting and report.
+
+```sh
+cp sdk/independent/{lfb1,indexed,panorama,request,playback}.py "$out/"
+cd "$out"
+python3 -B playback.py painting.pp playback.json
+python3 -B playback.py painting.pp timed.json --scan-holds
+```
+
+The checker uses only the standard library. The edition must match the
+recorded PR01 binding, file format and sample rate. The saved view carries
+the camera and any fixed clocks. Supported formats are LFB1, LFD1, QFP1,
+QFP2 and PN01. SP01 needs a graphics host.
+
+* Version 1 covers up to 60 consecutive samples, ending at the maximum
+  unsigned 64-bit sample. Python evaluates every sample from scratch,
+  including skipped draws, and compares the frame CRC and event names.
+  It also compares every held result byte for byte with the last draw.
+* Versions 2 and 3 record elapsed time. The checker validates the window,
+  offsets and wake ordering. It checks pixels and events at the first
+  draw, each new time bucket and the last draw. A bucket spans one
+  thirtieth of the requested duration, including when the run ends early.
+  Version 2 uses 30 seconds. Version 3 supports 30, 120 and 300 seconds.
+* With `--scan-holds`, Python also renders each timed draw with a hold
+  and every sample the scheduler promised could be skipped, up to the
+  next declared wake or the end of the window. It compares all bytes and
+  events, including changes invisible in the pixels. Late samples after a
+  wake are outside that promise. This can require hundreds of thousands
+  of evaluations. Use trusted reports for full scans.
+
+These checks can demonstrate missed changes within a measured window.
+They cannot prove a deadline is optimal, measure physical presentation,
+or validate the reported timing against a second clock. CRC equality is
+weaker than pixel equality. The [portable check](../#portable-playback-check)
+uses raw native RGBA and event lists and requires exact agreement from
+`request.py --with-events` before embedding the 20 reference views.
+
+The Linux Chromium run checked 300 consecutive samples across five
+editions, including 167 skipped draws. The 30-second North Mole run at
+144 Hz covered 4,320 slots. The browser drew 361 times and was overdue
+by one sample. Python checked 31 recorded witnesses and re-evaluated
+all 3,958 held samples without any pixel or event discrepancies.
+This is project-local evidence on one run. The unit tests deliberately
+suppress an event while the image stays still and require rejection.

@@ -158,6 +158,12 @@ try{
     await page.click('#wider')
     assert.equal(await page.inputValue('#width'),String(w))
   }
+  const independent=(name,report,scan=false)=>{
+    const file=path(name+'.json')
+    writeFileSync(file,JSON.stringify(report))
+    return JSON.parse(execFileSync('python3',['-B','sdk/independent/playback.py',
+      path(name+'.pp'),file,...(scan?['--scan-holds']:[])]))
+  }
   const check=async(button='#probe')=>{
     await page.click(button)
     await page.waitForSelector('#download:visible',{timeout:330000})
@@ -183,6 +189,8 @@ try{
     const result=await verifyProbe(path(name+'.pp'),report)
     assert.equal(result.samples,60)
     assert.equal(result.nativeChecks,60)
+    assert.deepEqual(independent(name,report),{
+      format:report.format,witnesses:60,heldSamplesChecked:result.skipped})
     console.log(JSON.stringify(result))
     if(name!=='lfb'){
       // A short real-time run exercises the other formats at the u64 tail.
@@ -190,6 +198,7 @@ try{
       await page.click('form button')
       const tail=await check('#timed')
       const replay=await verifyProbe(path(name+'.pp'),tail)
+      assert.equal(independent(name,tail,true).witnesses,replay.nativeChecks)
       assert.equal(replay.samples,12)
       assert.equal(replay.draws+replay.held+replay.overdue,12)
       assert.ok(replay.nativeChecks>=1)
@@ -223,7 +232,10 @@ try{
       assert.ok(measured.nativeChecks>=2)
       assert.equal(measured.draws+measured.held+measured.overdue,measured.samples)
       assert.ok((await pixels()).equals(before))
-      console.log('Timed playback',measured)
+      const audit=independent(name,timed,seconds===30)
+      assert.equal(audit.witnesses,measured.nativeChecks)
+      if(seconds===30)assert.equal(audit.heldSamplesChecked,measured.held)
+      console.log('Timed playback',measured,audit)
       for(const [field,value,error] of [['offset',1,/Incorrect sample/],['next',0,/Incorrect wake/],
         ['rgbaCRC32',-1,/Pixels at/],['submitMs',-1,/Invalid elapsed/]]){
         const invalid=structuredClone(timed)

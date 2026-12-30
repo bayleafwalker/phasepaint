@@ -1,0 +1,123 @@
+"""Repaint CPU playback reports without the SDK, a browser or native libraries."""
+import argparse
+import json
+import math
+import sys
+import zlib
+
+import request
+from lfb1 import require, uint
+
+
+def ms(value):
+    return type(value) in (float, int) and 0 <= value <= 2**53
+
+
+def verify(edition, report, *, scan_holds=False):
+    require(type(report) is dict, "expected object")
+    version = report.get("version")
+    require(uint(version, 8) and version in (1, 2, 3), "unknown version")
+    raw = report.get("request")
+    require(type(raw) is list and len(raw) <= request.MAX_REQUEST and
+            all(uint(b, 8) for b in raw), "invalid saved view")
+    q = edition.restore(bytes(raw))
+    hz = report.get("hz")
+    p = edition.program
+    require(report.get("format") == edition.format and uint(hz, 32) and
+            hz == (p.rate if isinstance(p, request.lfb1.Program) else p.hz), "wrong edition")
+    rows = report.get("rows")
+    require(type(rows) is list and rows and all(type(r) is dict for r in rows), "missing rows")
+    remaining = 2**64 - q.sample
+    checks = scanned = 0
+
+    def render(offset):
+        record = edition.save(q.sample + offset, crop=q.crop, size=q.size, holds=dict(q.holds))
+        return edition.evaluate(record)
+
+    def witness(row, offset, result):
+        pixels, events = result
+        crc = row.get("rgbaCRC32")
+        require(uint(crc, 32) and crc == zlib.crc32(pixels), f"pixel mismatch at {offset}")
+        require(row.get("events") == list(events), f"event mismatch at {offset}")
+
+    if version == 1:
+        require(len(rows) == min(60, remaining), "incomplete playback")
+        deadline = q.sample
+        for i, row in enumerate(rows):
+            sample = q.sample + i
+            draw = deadline is not None and sample >= deadline
+            require(row.get("draw") is draw, f"draw mismatch at {i}")
+            if draw:
+                value = row["deadline"]
+                if value is not None:
+                    require(type(value) is str and 1 <= len(value) <= 20 and value.isascii()
+                            and value.isdecimal() and str(int(value)) == value
+                            and sample < int(value) < 2**64, "invalid deadline")
+                deadline = None if value is None else int(value)
+            require(row["deadline"] == (None if deadline is None else str(deadline)),
+                    "deadline changed without draw")
+            result = render(i)
+            witness(row, i, result)
+            if draw:
+                displayed = result
+            else:
+                require(result == displayed, f"missed change at {i}")
+                scanned += 1
+            checks += 1
+    else:
+        seconds = report.get("seconds") if version == 3 else 30
+        require(uint(seconds, 16) and seconds in (30, 120, 300), "invalid duration")
+        samples = min(remaining, hz * seconds)
+        require(uint(report.get("samples"), 32) and report["samples"] == samples
+                and len(rows) <= samples, "wrong sample window")
+        elapsed = report.get("elapsedMs")
+        require(ms(elapsed) and elapsed >= samples * 1000 / hz, "short run")
+        if version == 3:
+            wakes = report.get("wakes")
+            require(type(wakes) is dict and all(uint(wakes.get(k), 53) for k in ("frames", "timers"))
+                    and len(rows) <= wakes["frames"] + wakes["timers"] < 2**53, "bad wakes")
+        earliest = due = 0
+        bucket = -1
+        for i, row in enumerate(rows):
+            at, cost, start = row.get("atMs"), row.get("submitMs"), row.get("offset")
+            require(ms(at) and ms(cost) and (i or at == 0) and at + 1e-6 >= earliest
+                    and at + cost <= elapsed + 1e-6, "invalid submission time")
+            earliest = at + cost
+            require(uint(start, 32) and due <= start < samples
+                    and start == math.floor(at * hz / 1000), "invalid offset")
+            due = samples if row["next"] is None else row["next"]
+            require(uint(due, 32) and start < due <= samples and row["next"] != samples,
+                    "invalid wake")
+            current = math.floor(at / (1000 * (seconds // 30)))
+            check = current != bucket or i == len(rows) - 1
+            bucket = current
+            if check or scan_holds and due > start + 1:
+                result = render(start)
+                if check:
+                    witness(row, start, result)
+                    checks += 1
+                if scan_holds:
+                    for offset in range(start + 1, due):
+                        require(render(offset) == result, f"missed change at {offset}")
+                        scanned += 1
+    return {"format": edition.format, "witnesses": checks, "heldSamplesChecked": scanned}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("painting")
+    parser.add_argument("report")
+    parser.add_argument("--scan-holds", action="store_true", help="repaint every promised hold in timed runs")
+    args = parser.parse_args()
+    data = request.read(args.report, 8 << 20)
+    require(len(data) <= 8 << 20, "oversized report")
+    report = json.loads(data, object_pairs_hook=request.unique_object)
+    edition = request.decode(request.read(args.painting, request.WIRE))
+    print(json.dumps(verify(edition, report, scan_holds=args.scan_holds)))
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, RecursionError, OSError) as exc:
+        sys.exit(f"Playback failed: {exc}")
