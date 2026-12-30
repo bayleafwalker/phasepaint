@@ -96,6 +96,10 @@ int main(int argc, char **argv) {
         assert(pp_panorama_render(p, &q, &cost, &target) == PP_OK);
         printf("%llu %llu %llu\n", (unsigned long long)cost.writes, (unsigned long long)cost.edges,
                (unsigned long long)delta);
+        pp_panorama_work bound;
+        assert(pp_panorama_playback(p, &q, &bound) == PP_OK);
+        assert(bound.writes >= cost.writes && bound.edges >= cost.edges);
+        printf("%llu %llu\n", (unsigned long long)bound.writes, (unsigned long long)bound.edges);
         assert(mem[0] == 0x5a);
         unsigned char *reference = malloc(cap);
         assert(reference);

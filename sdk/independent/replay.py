@@ -3,6 +3,7 @@ import argparse
 import base64
 import json
 
+import bounds
 import request
 from lfb1 import require
 
@@ -34,6 +35,11 @@ def replay(stream):
                 bad += 1
                 continue
             raise ValueError(f"case {good + bad} unexpectedly opened")
+        for label in ("estimate", "playback"):
+            if label in row:
+                counts = bounds.work(edition, record, playback=label == "playback")
+                require({k: counts[k] for k in ("writes", "edges")} == row[label],
+                        f"{label} mismatch in case {good + bad}")
         pixels, events = edition.evaluate(record, hidden=row["hidden"])
         require(list(events) == row["events"], f"event mismatch in case {good + bad}")
         require(pixels == base64.b64decode(row["rgba"], validate=True),

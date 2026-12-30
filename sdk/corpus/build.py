@@ -14,6 +14,10 @@ import zlib
 from check import check
 from invalid import editions
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'independent'))
+import bounds
+import request
+
 
 def spec(path, start=None, end=None):
     text = Path(path).read_text(encoding="utf-8")
@@ -37,6 +41,7 @@ def corpus(root, source):
                       ('qfp1', 'QFP1'), ('qfp2', 'QFP2')]:
         wire = (source / (name+'.pp')).read_bytes()
         (root / (fmt+'.pp')).write_bytes(wire)
+        edition = request.decode(wire)
 
         def case(label, record, reason=None):
             prefix = fmt+'-'+label
@@ -51,6 +56,9 @@ def corpus(root, source):
                 w, h = struct.unpack_from('<II', record, 36)
                 row.update(width=w, height=h, pixels=prefix+'.rgba', events=result.stderr.decode().splitlines())
                 (root / row['pixels']).write_bytes(result.stdout)
+                row.update(frame=bounds.work(edition, record, playback=False),
+                           playback=bounds.work(edition, record),
+                           fit=bounds.fit(edition, record, outputBytes=4096).hex())
             rows.append(row)
 
         held = (source / (name+'-288.pr')).read_bytes()
@@ -96,6 +104,7 @@ def build(output, browser):
             path = Path(file) if file == 'LICENSE' else Path('sdk/corpus')/file
             (root/file).write_bytes(path.read_bytes())
         docs = {
+            'PLAYBACK': spec('sdk/media/PLAYBACK.md'),
             'PP01': spec('sdk/media/README.md', '## PP01 binary layout', 'Run `node sdk/media'),
             'PR01': spec('sdk/media/PR01.md', '## Wire contract', 'Run `sdk/native'),
             'QFP': spec('sdk/media/QFP.md'),
@@ -108,6 +117,11 @@ def build(output, browser):
         for cmd in (['sdk/native/out/mole', '{painting}', '--request', '{request}'],
                     [sys.executable, '-B', 'sdk/independent/request.py', '{painting}', '{request}', '--with-events']):
             print(cmd[0], check(root, cmd))
+        for mode, option in [('frame','--inspect'), ('playback','--inspect-playback'), ('fit','--fit')]:
+            cmd = ['sdk/native/out/mole', '{painting}', option, '--from', '{request}']
+            if mode == 'fit':
+                cmd.extend(['--output-bytes', '4096'])
+            print(mode, check(root, cmd, compare=mode))
         if browser:
             subprocess.run(['node', 'sdk/corpus/browser.mjs', root], check=True)
         with zipfile.ZipFile(output, 'x') as out:

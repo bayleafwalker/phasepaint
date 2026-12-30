@@ -94,6 +94,9 @@ async function check(bytes,requests){
     const {writes,edges}=estimate
     const wake=r.nextChange(req)
     assert.equal(line(),[writes,edges,wake===null?0:wake-BigInt(sample)].join(' '),'work or wake at '+sample)
+    const playback=r.playback(req)
+    assert.equal(line(),[playback.writes,playback.edges].join(' '),'playback bound at '+sample)
+    if(process.env.INJECT_PLAYBACK_BOUND==='1'&&!total)playback.writes++
     const expected=Buffer.from(r.draw(req)),actual=data.subarray(at,at+expected.length)
     if(process.argv.includes('--inject')&&!total)actual[0]^=1
     if(!expected.equals(actual)){
@@ -110,7 +113,7 @@ async function check(bytes,requests){
       rejected++
     }
     if(process.env.INJECT_PANORAMA_REPLAY==='1'&&!total)expected[0]^=1
-    corpus.push({request:record.toString('hex'),hidden:[],events:[],rgba:expected.toString('base64')})
+    corpus.push({request:record.toString('hex'),hidden:[],events:[],estimate,playback,rgba:expected.toString('base64')})
     at+=expected.length
     total++
     pixels+=expected.length/4

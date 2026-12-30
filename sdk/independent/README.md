@@ -70,6 +70,35 @@ q = e.save(331, crop=(23920, 18360, 10240, 5600), size=(256, 140),
 pixels, events = e.evaluate(q)
 ```
 
+## Checking work before drawing
+
+The standalone [bounds reader](bounds.py) accepts the same edition and
+PR01 as the pixel reader. It implements the [work and fitting rules](../media/PLAYBACK.md)
+using Python integers. It counts panorama rows by inverting the sampling
+inequality at each endpoint. Reflected intervals map back to the original
+camera before counting. No destination pixels or projected row arrays
+are needed.
+
+```sh
+python3 -B sdk/independent/bounds.py harbour.pp window.pr --frame
+python3 -B sdk/independent/bounds.py harbour.pp window.pr
+python3 -B sdk/independent/bounds.py harbour.pp window.pr --fit --output-bytes 4096 > small.pr
+```
+
+The first two commands return JSON for the requested frame and for
+continuous playback respectively. The third writes a complete PR01.
+Fitting also accepts `--writes` and `--edges` on PN01. In Python call
+`bounds.work(edition, record, playback=False)`, `bounds.work(edition, record)`
+or `bounds.fit(edition, record, outputBytes=4096)`. Check failures use
+the same process exit statuses as the saved-view reader.
+
+The panorama suite checked both estimates on 401 accepted requests
+across the Python, JavaScript and native readers. The test deliberately
+altering the first playback write count failed at case one. Reproduce
+from sdk/native with `INJECT_PLAYBACK_BOUND=1 node check-panorama.mjs`
+after building the check binary. These are project-maintained comparisons.
+Reproduction by an outside implementer remains open.
+
 ## Saved layered views
 
 [request.py](request.py) opens bare or single-member gzip LFB1 and LFD1,
@@ -228,6 +257,12 @@ The extraction test then runs the shipped checker against native playback
 and deliberately damages pixels, frame length, event membership, rejection
 expectations and manifest coverage. Use only a locally built archive for
 that test because it executes the enclosed script.
+
+The optional `--compare frame`, `--compare playback` and `--compare fit`
+checks use PLAYBACK.md and the same input corpus. Expected counts and
+fitted records come from the standalone Python reader. The builder
+compares them against native output and, with `--browser`, offline
+Chromium. See the [extracted checker instructions](../corpus/).
 
 The local suite covers 35 accepted views, 26 invalid requests and 30
 invalid paintings. Each damaged painting has a matching request.

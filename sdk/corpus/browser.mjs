@@ -57,6 +57,14 @@ try{
           continue
         }
         if(row.reject)throw Error('Accepted '+row.request)
+        for(const [kind,work] of [['frame',scene.preflight(q)],['playback',scene.preflightPlayback(q)]]){
+          const expected=row[kind]
+          if(Object.keys(work).length!==Object.keys(expected).length||
+             Object.keys(expected).some(key=>work[key]!==expected[key]))throw Error(kind+' mismatch '+row.request)
+        }
+        const fitted=scene.save(scene.fitPlayback(q,{outputBytes:4096}).request)
+        if(Array.from(fitted,b=>b.toString(16).padStart(2,'0')).join('')!==row.fit)
+          throw Error('Fitted PR01 mismatch '+row.request)
         const renderer=await scene.createRenderer()
         try{
           const pixels=renderer.draw(q),expected=bytes(row.pixels)

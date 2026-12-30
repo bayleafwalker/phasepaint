@@ -254,6 +254,10 @@ the edition for persistent limits. The counters exclude decoder memory,
 scratch, display resources and scheduling overhead. Trusted shader
 extensions have no CPU estimate and report null in the element.
 
+The [portable work rules](media/PLAYBACK.md) define all five profiles.
+Use the [standalone reader](independent/#checking-work-before-drawing)
+to check estimates or reproduce a fitted request without the SDK.
+
 ## Checking every sample before playback
 
 A passing view check may only mean the expensive layers are still

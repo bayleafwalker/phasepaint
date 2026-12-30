@@ -145,6 +145,7 @@ class Indexed:
             require(tracks and max(self.tint) <= 1, "invalid tint")
         self.hz = 12
         self.rates = [(m,1,0,TURN) for m in periods]
+        groups = 0
         self.runs = ()
         if tag(b"LF01"):
             self.hz, = take(1)
@@ -173,6 +174,9 @@ class Indexed:
                         a%W+left >= 0 and a%W+length+right <= W, "run outside plate")
             writes += total
         require(pos == len(data) and writes+peak <= 66000000, "trailing data or excess work")
+
+        self.work = dict(maxSpans=len(self.runs)//3, maxSourceWrites=writes+peak,
+                         maxWakeEdges=(tracks+groups+1)*TURN, maxWakeSpans=(tracks+TURN)*30+len(self.runs)//3)
 
     def draw(self, sample=0, *, crop=(0,0,W,H), size=None):
         x,y,w,h = crop

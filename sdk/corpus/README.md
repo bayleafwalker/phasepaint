@@ -47,6 +47,21 @@ malformed file. Each inner fault has valid outer checksums. The checker
 verifies the supplied input digests before each run to catch missing
 or damaged files. Use a trusted archive.
 
+## Optional resource and fitting checks
+
+PLAYBACK.md defines the counts. Accepted cases include `frame` for one
+sample and `playback` for all samples with the same holds. In these modes
+return a JSON object with the named integer counters and scope, either
+directly or nested under `work`. For `fit`, write the raw fitted PR01 to
+stdout. The `fit` field stores those bytes in lowercase hexadecimal. Use a
+4,096-byte output budget. Error status rules apply in every mode.
+
+```sh
+python3 check.py --compare frame -- ./my-reader '{painting}' --inspect --from '{request}'
+python3 check.py --compare playback -- ./my-reader '{painting}' --inspect-playback --from '{request}'
+python3 check.py --compare fit -- ./my-reader '{painting}' --fit --from '{request}' --output-bytes 4096
+```
+
 Report the implementation, operating system, CPU architecture, kit digest,
 formats attempted and exact results. Describe any reference code consulted.
 A matching run covers only these finite cases. Additional readers, paintings

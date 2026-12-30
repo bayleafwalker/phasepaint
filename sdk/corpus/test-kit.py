@@ -7,9 +7,13 @@ import tempfile
 import zipfile
 
 
-def run(root, *opts, failure=None):
-    cmd = [sys.executable, "-B", "check.py", *opts, "--",
-           str(Path("sdk/native/out/mole").resolve()), "{painting}", "--request", "{request}"]
+def run(root, *opts, failure=None, mode="pixels"):
+    operation = {"pixels":["--request"], "frame":["--inspect","--from"],
+                 "playback":["--inspect-playback","--from"], "fit":["--fit","--from"]}[mode]
+    cmd = [sys.executable, "-B", "check.py", *opts, "--compare", mode, "--",
+           str(Path("sdk/native/out/mole").resolve()), "{painting}", *operation, "{request}"]
+    if mode == "fit":
+        cmd.extend(["--output-bytes", "4096"])
     p = subprocess.run(cmd, cwd=root, capture_output=True, text=True, timeout=120)
     if not failure:
         if p.returncode:
@@ -42,6 +46,17 @@ with tempfile.TemporaryDirectory() as work:
     print("Eight file and input failure classifications passed")
     manifest = root/"cases.json"
     cases = json.loads(manifest.read_text())
+    if "fit" in cases[0]:
+        for mode in ("frame", "playback", "fit"):
+            run(root, mode=mode)
+            changed = json.loads(manifest.read_text())
+            if mode == "fit":
+                changed[0]["fit"] = "00"
+            else:
+                changed[0][mode]["outputBytes"] += 1
+            manifest.write_text(json.dumps(changed))
+            run(root, mode=mode, failure="fitted PR01 mismatch" if mode == "fit" else mode+" work mismatch")
+            manifest.write_text(json.dumps(cases))
     bad = next(row for row in cases if row.get("stage") == "media")
     request = root/bad["request"]
     saved = request.read_bytes()
