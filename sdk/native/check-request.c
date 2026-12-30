@@ -1,0 +1,77 @@
+#include "request.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    FILE *f = fopen(argv[1], "rb");
+    assert(f && !fseek(f, 0, SEEK_END));
+    size_t n = ftell(f);
+    rewind(f);
+    uint8_t *b = malloc(n);
+    assert(b && fread(b, 1, n, f) == n);
+    fclose(f);
+    pp_scene *s;
+    pp_edition e;
+    assert(!pp_open_edition(b, n, n, NULL, NULL, &e, &s));
+    free(b);
+    uint8_t buf[PP_REQUEST_BYTES + 1];
+    f = fopen(argv[2], "rb");
+    assert(f);
+    n = fread(buf, 1, sizeof buf, f);
+    fclose(f);
+    pp_phase phases[64];
+    pp_request q = {0};
+    if (pp_restore_request(&e, buf, n, phases, &q)) {
+        assert(!q.phases);
+        pp_close(s);
+        return 2;
+    }
+    size_t len = 0;
+    uint8_t saved[PP_REQUEST_BYTES];
+    assert(pp_save_request(&e, &q, saved, n - 1, &len) == PP_LIMIT && !len);
+    assert(!pp_save_request(&e, &q, saved, n, &len) && len == n && !memcmp(saved, buf, n));
+    pp_renderer *r;
+    assert(!pp_create_renderer(s, &r));
+    size_t w = q.output_width, h = q.output_height;
+    pp_target dst = {malloc(w * h * 4), w * h * 4, w * 4};
+    uint64_t bits, delta, visual;
+    assert(!pp_render(r, &q, &dst, &bits) && !pp_next_change(s, &q, &delta) &&
+           !pp_next_visual_change(s, &q, &visual));
+    fprintf(stderr, "%llu %llu\n", (unsigned long long)delta, (unsigned long long)visual);
+    for (unsigned i = 0; i < 64; i++)
+        if (bits >> i & 1) {
+            char name[49];
+            assert(!pp_event_name(s, i, name));
+            fprintf(stderr, "%s\n", name);
+        }
+    if (!memcmp(e.media.format, "LF", 2) && w == e.width && h == e.height && q.world.width == w &&
+        q.world.height == h) {
+        size_t count = ((w + 7) / 8) * ((h + 7) / 8);
+        uint32_t *cells = calloc(count, sizeof *cells);
+        const uint32_t *surface;
+        uint64_t events;
+        assert(!pp_patch(r, &q, cells, count, &surface, &events) && events == bits &&
+               !memcmp(surface, dst.rgba, dst.capacity));
+        pp_renderer *fresh;
+        assert(!pp_create_renderer(s, &fresh));
+        pp_target reference = {malloc(dst.capacity), dst.capacity, dst.stride};
+        for (unsigned j = 0; j < 20; j++) {
+            q.sample += 37;
+            uint64_t expected;
+            assert(!pp_render(fresh, &q, &reference, &expected));
+            assert(!pp_patch(r, &q, cells, count, &surface, &events) && events == expected &&
+                   !memcmp(surface, reference.rgba, reference.capacity));
+        }
+        free(reference.rgba);
+        pp_destroy_renderer(fresh);
+        free(cells);
+    }
+    assert(fwrite(saved, 1, len, stdout) == len &&
+           fwrite(dst.rgba, 1, dst.capacity, stdout) == dst.capacity);
+    free(dst.rgba);
+    pp_destroy_renderer(r);
+    pp_close(s);
+}

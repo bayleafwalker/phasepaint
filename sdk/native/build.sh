@@ -39,7 +39,7 @@ ar rcs "$work/libphasepaint.a" "$@"
 cp "$work/libphasepaint.a" out/
 echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > "$work/exports.map"
 "$cc" -shared -pthread -Wl,-z,defs -Wl,--version-script="$work/exports.map" -o out/libphasepaint.so "$@" -lm $libs
-cp phasepaint.h panorama.h media.h out/
+cp phasepaint.h panorama.h media.h request.h out/
 cat > out/phasepaint.pc <<'PC'
 prefix=${pcfiledir}
 Name: Phasepaint

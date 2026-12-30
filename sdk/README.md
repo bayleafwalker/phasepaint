@@ -33,6 +33,8 @@ canvas.height = 144
 renderer.draw({sample: 1920n, viewport: {x: 12460, y: 16600, width: 3440, height: 1440}})
 ```
 
+[Save a view and named phase holds](media/PR01.md) to resume on a disconnected browser or native host.
+
 For worker or Node use, supply the media and trusted Wasm bytes directly. No DOM, system clock or network is required for layered playback.
 
 ```js

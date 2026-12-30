@@ -49,8 +49,8 @@ pp_result pp_set_ground(pp_renderer *, const pp_target *);
    Row zero starts at src->rgba. Updates accumulate until the next patch.
    Invalid input changes neither the ground nor pending damage. */
 pp_result pp_update_ground(pp_renderer *, pp_rect64 rect, const pp_target *src);
-/* Per-renderer calls must be serialized. A nonempty phase array replaces
-   all clocks with canonical fractions. Surface and event bits are caller-owned. */
+/* Per-renderer calls must be serialized. A phase prefix holds selected
+   clocks. Omitted entries and {0,0} follow the sample. Surface and event bits are caller-owned. */
 /* A set bit suppresses all strokes of that clock for this draw only.
    Requires an opaque ground for nonzero masks. Events are unchanged. */
 pp_result pp_render_filtered(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits, uint64_t hidden);

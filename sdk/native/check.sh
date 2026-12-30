@@ -33,4 +33,6 @@ node check-panorama.mjs
 if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-media.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-media
   node check-media.mjs "$work"
+  "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-request.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-request
+  node check-request.mjs "$work"
 fi

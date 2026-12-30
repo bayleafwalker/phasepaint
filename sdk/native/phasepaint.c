@@ -193,10 +193,26 @@ static int valid_mask(const pp_renderer *r,uint64_t hidden) {
 static int valid(const pp_scene *s, const pp_request *q) {
     if (!s || s->world || !q) return 0;
     if(!pp_view_fits(q,s->data[1],s->data[2])) return 0;
-    if (q->phase_count && (!q->phases || q->phase_count!=s->data[4])) return 0;
+    if (q->phase_count && (!q->phases || q->phase_count>s->data[4])) return 0;
     for (uint32_t i=0; i<q->phase_count; ++i)
-        if (q->phases[i].numerator>=q->phases[i].denominator) return 0;
+        if (q->phases[i].numerator && q->phases[i].numerator>=q->phases[i].denominator) return 0;
     return 1;
+}
+
+static int held_at(const pp_request *q,uint32_t i) {
+    return i<q->phase_count && q->phases[i].denominator;
+}
+
+// Resolve omitted clocks through the Blood schedule at the requested sample.
+static size_t resolve_pairs(const uint32_t *d,const pp_request *q,uint32_t pairs[128]) {
+    if (!q->phase_count) return 0;
+    for (uint32_t i=0;i<d[4];i++) {
+        const uint32_t *c=d+8+3*i;
+        pp_phase p=held_at(q,i)?q->phases[i]:(pp_phase){phase(q->sample,c[0],c[1],c[2]),c[0]};
+        pairs[2*i]=p.numerator;
+        pairs[2*i+1]=p.denominator;
+    }
+    return 2*d[4];
 }
 
 pp_result pp_render(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits) {
@@ -221,11 +237,7 @@ pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_targe
     uint64_t events;
     if (q->phase_count) {
         uint32_t pairs[128];
-        for (size_t i=0; i<q->phase_count; ++i) {
-            pairs[2*i] = q->phases[i].numerator;
-            pairs[2*i+1] = q->phases[i].denominator;
-        }
-        size_t count = 2*q->phase_count;
+        size_t count = resolve_pairs(d,q,pairs);
         if (!(r->ground ? program_filtered(d,s->words,r->index,INDEX,r->frame,n,r->ground,n,0,pairs,count,hidden) :
               program_draw_phases(d,s->words,r->index,INDEX,r->frame,n,pairs,count)) ||
             !program_events_phases(d,s->words,pairs,count,&events,1)) return PP_INTERNAL;
@@ -254,21 +266,18 @@ pp_result pp_patch_filtered(pp_renderer *r,const pp_request *q,uint32_t *cells,s
     if(q->world.x||q->world.y||q->world.width!=w||q->world.height!=h||
        q->output_width!=w||q->output_height!=h||count!=((w+7)/8)*((h+7)/8))return PP_INVALID;
     uint32_t pairs[128]={0};
-    for(size_t i=0;i<q->phase_count;i++){
-        pairs[2*i]=q->phases[i].numerator;
-        pairs[2*i+1]=q->phases[i].denominator;
-    }
+    size_t pair_count=resolve_pairs(d,q,pairs);
     int reset=!r->retained;
     r->retained=0;
     bounds b=r->edits;
     uint64_t region=b.left | (uint64_t)b.top<<16 | (uint64_t)b.right<<32 | (uint64_t)b.bottom<<48;
     if(!program_patch_filtered(d,s->words,r->index,INDEX,r->frame,area,r->ground?r->ground:d,
-                      r->ground?area:0,q->sample,pairs,2*q->phase_count,cells,count,reset,
+                      r->ground?area:0,q->sample,pairs,pair_count,cells,count,reset,
                       reset?0:r->hidden,hidden,reset?0:region))
         return PP_INTERNAL;
     if(bits){
         if(!q->phase_count)*bits=program_events(d,s->words,q->sample);
-        else if(!program_events_phases(d,s->words,pairs,2*q->phase_count,bits,1))return PP_INTERNAL;
+        else if(!program_events_phases(d,s->words,pairs,pair_count,bits,1))return PP_INTERNAL;
     }
     r->hidden=hidden;
     r->edits=(bounds){0};
@@ -305,13 +314,12 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
     }
     if (!valid(s,q) || !delta) return PP_INVALID;
     *delta=0;
-    if (q->phase_count) return PP_OK;
     const uint32_t *d=s->data;
     for (uint32_t i=0; i<d[5]; ++i) {
         const uint32_t *layer=d+s->index[i];
         bounds box=s->extents[i];
         pp_rect64 v=q->world;
-        if (layer[2]==1 || (hidden & (UINT64_C(1)<<layer[1])) || !box.right || box.left>=v.x+v.width || box.top>=v.y+v.height ||
+        if (layer[2]==1 || held_at(q,layer[1]) || (hidden & (UINT64_C(1)<<layer[1])) || !box.right || box.left>=v.x+v.width || box.top>=v.y+v.height ||
             box.right<=v.x || box.bottom<=v.y) continue;
         const uint32_t *clock=d+8+3*layer[1];
         uint64_t now=((q->sample%clock[0])*clock[1]+clock[2])%clock[0];
@@ -335,6 +343,7 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
     if (!include_events) return PP_OK;
     for (uint32_t i=0; i<d[6]; ++i) {
         const uint32_t *e=event(s,i), *clock=d+8+3*e[0];
+        if (held_at(q,e[0])) continue;
         edge(clock,q->sample,e[1],e[2],delta);
         edge(clock,q->sample,e[3],e[4],delta);
     }

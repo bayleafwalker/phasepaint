@@ -1,5 +1,5 @@
 import {chromium} from 'playwright'
-import {mkdtempSync,rmSync} from 'node:fs'
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {spawnSync} from 'node:child_process'
@@ -30,7 +30,41 @@ try{
     const scene=await open(new Uint8Array(await (await fetch('./fjord.pp')).arrayBuffer()))
     window.pn=await scene.createRenderer()
   })
+  await page.evaluate(async()=>{
+    const {openEdition}=await import('./request.mjs')
+    const bytes=async file=>new Uint8Array(await (await fetch(file)).arrayBuffer())
+    const life=await bytes('./life.wasm')
+    window.editions={}
+    for(const id of ['fjord','north-mole']){
+      const scene=await openEdition(await bytes('./'+id+'.pp'),{life})
+      editions[id]={scene,renderer:await scene.createRenderer()}
+    }
+  })
   await page.context().setOffline(true)
+  for(const [id,q] of [
+    ['fjord',{sample:331n,viewport:{x:23920,y:18360,width:10240,height:5600},
+      outputWidth:128,outputHeight:70,phases:{tide:[7,8]}}],
+    ['north-mole',{sample:287n,phases:{turn:[2,5]}}],
+    ['north-mole',{sample:287n,phases:{swell:[1,3]},viewport:{x:2,y:3,width:45,height:23},
+      outputWidth:17,outputHeight:9}]]){
+    const saved=await page.evaluate(([id,q])=>Array.from(editions[id].scene.save(q)),[id,q])
+    const path=join(root,'moment.pr')
+    writeFileSync(path,Buffer.from(saved))
+    const result=spawnSync('sdk/native/out/check-request',[join(root,id+'.pp'),path])
+    assert.equal(result.status,0,result.stderr.toString())
+    const restored=Array.from(result.stdout.subarray(0,saved.length))
+    const [image,events]=await page.evaluate(([id,bytes])=>{
+      const {renderer,scene}=editions[id]
+      const req=scene.restore(new Uint8Array(bytes))
+      const delta=flag=>(renderer.nextChange(req,flag)??req.sample)-req.sample
+      return [btoa(String.fromCharCode(...renderer.draw(req))),
+        [delta(true)+' '+delta(false),...renderer.events(req)].join('\n')]
+    },[id,restored])
+    assert.deepEqual(restored,saved)
+    assert.ok(result.stdout.subarray(saved.length).equals(Buffer.from(image,'base64')))
+    assert.equal(result.stderr.toString().trim(),events)
+  }
+  console.log('Offline browser and native PR01 pixels, events and both deadlines agree')
   for(const [sample,x,y,width,height,outputWidth,outputHeight] of [
     ['0',0,0,68800,28800,344,144],
     ['18446744073709551615',42240,18360,2064,5760,86,240],

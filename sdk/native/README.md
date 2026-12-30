@@ -7,7 +7,7 @@ sdk/native/check.sh
 sdk/native/out/mole sdk/native/out/north-mole.lfb 288 > /tmp/north-mole.rgba
 ```
 
-The example writes 96 × 48 top-down RGBA8 to stdout and prints `passing-light` to stderr. [mole.c](mole.c) is a regular C11 application. It uses [phasepaint.h](phasepaint.h) and [media.h](media.h). To build just the library and example run `sdk/native/build.sh`. Keep all three headers, two libraries and pkg-config file in `out/` together for a relocatable development package.
+The example writes 96 × 48 top-down RGBA8 to stdout and prints `passing-light` to stderr. [mole.c](mole.c) is a regular C11 application. It uses [phasepaint.h](phasepaint.h) and [media.h](media.h). To build just the library and example run `sdk/native/build.sh`. Keep all four headers, two libraries and pkg-config file in `out/` together for a relocatable development package.
 
 ```sh
 export PKG_CONFIG_PATH="$PWD/sdk/native/out"
@@ -49,7 +49,7 @@ fail admission. QFP and trusted spatial extensions still use other players.
 
 The static archive keeps media support in a separate object. Callers of
 pp_open alone can omit -lz. For a build without zlib, run
-`PP_DECODED_ONLY=1 sdk/native/check.sh`. This omits pp_open_media and
+`PP_DECODED_ONLY=1 sdk/native/check.sh`. This omits the media and saved request APIs and
 builds the example for raw input. For custom zlib locations supply
 ZLIB_CFLAGS and ZLIB_LIBS.
 
@@ -113,9 +113,9 @@ and independent third-party implementations remain open.
 
 - Supply a decoded LFB1 or LFD1 byte slice. The host owns decompression and file I/O. Use a bounded decompressor for untrusted input. The example uses local fixtures. The library copies at most 32 MiB at open, expands LFD1 in place and applies the Blood index checks. Pass NULL limits for profile maxima or set both fields to tighter ceilings for input bytes and source pixels.
 - The scene is immutable. It can supply many independent renderers. All renderers share the scene’s 512-byte layer bounds index. Each retains one RGBA working surface at the painting's native size, up to 1,720 × 720, and a private pose index. Serialize access to each renderer. Destroy all renderers before closing their scene.
-- At each draw supply an unsigned 64-bit sample or one canonical numerator and denominator per clock in file order. A nonempty array overrides the sample. Supply a positive integer world rectangle inside the source and an output up to 3,440 × 1,440. For destination column i, evaluate `x + floor((2*i+1)*world.width/(2*output_width))`. The same rule applies vertically.
+- Supply an unsigned 64-bit sample and an optional prefix of phase pairs in file order. Omitted entries and {0,0} follow the sample. Other entries hold a phase with numerator below denominator. [PR01](../media/PR01.md) carries these holds by name between hosts. Supply a positive integer world rectangle inside the source and an output up to 3,440 × 1,440. For destination column i, evaluate `x + floor((2*i+1)*world.width/(2*output_width))`. The same rule applies vertically.
 - Destination bytes, request, phases and optional event mask must be valid, nonoverlapping host storage. Stride and capacity count bytes. The library checks the last row, writes opaque RGBA8 and leaves padding untouched. The caller retains the result across future draws. Events occupy bits in declaration order. `pp_event_name` writes to a caller-supplied 49-byte buffer.
-- `pp_next_change` returns the number of samples to a possible pose or event edge. The query filters moving layers by bounds and compares projected coverage along the direction of each clock. An event always counts even if its subject is offscreen. Use `pp_next_visual_change` to skip event-only wakeups. Both queries account for the exact pixel centres sampled by the output. Occlusion, palette collisions and jumps over short poses can still cause early wakes. Use pp_next_filtered with a renderer to apply the same mask as pp_render_filtered. Its include_events flag keeps event delivery independent of ink visibility. A zero result means there is no later deadline through the last representable sample or the host supplied phases. Recompute the deadline after every camera move, seek or external input change.
+- `pp_next_change` returns the number of samples to a possible pose or event edge. The query filters moving layers by bounds and compares projected coverage along the direction of each clock. An event always counts even if its subject is offscreen. Use `pp_next_visual_change` to skip event-only wakeups. Both queries account for the exact pixel centres sampled by the output. Occlusion, palette collisions and jumps over short poses can still cause early wakes. Use pp_next_filtered with a renderer to apply the same mask as pp_render_filtered. Its include_events flag keeps event delivery independent of ink visibility. A zero result means there is no later deadline through the last representable sample given the current holds. Recompute the deadline after every camera move, seek or external input change.
 
 ## Editing a retained surface
 

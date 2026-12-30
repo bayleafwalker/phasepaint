@@ -11,7 +11,7 @@ const table=Uint32Array.from({length:256},(_,i)=>{
   for(let n=0;n<8;n++)i=(i>>>1)^((i&1)?0xedb88320:0)
   return i
 })
-function crc(bytes){
+export function crc(bytes){
   let n=-1
   for(let i=0;i<bytes.length;i++)n=table[(n^bytes[i])&255]^(n>>>8)
   return ~n>>>0

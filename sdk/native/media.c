@@ -1,6 +1,7 @@
-#include "media.h"
 #include "panorama.h"
+#include "request.h"
 #include "strings-json.h"
+#include "surface.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <zlib.h>
@@ -66,6 +67,11 @@ static int bindings(pp_scene *scene, pp_media_info *m, const uint8_t *meta, size
                 return 0;
             strcpy(m->names[i], name);
         }
+    }
+    // PR01 stores the first 48 bytes of each slot including zero padding.
+    for (unsigned i = 0; i < m->clocks; i++) {
+        size_t used = strlen(m->names[i]);
+        memset(m->names[i] + used, 0, 49 - used);
     }
     return 1;
 }
@@ -137,5 +143,93 @@ pp_result pp_open_media(const uint8_t *b, size_t n, size_t max_wire, const pp_li
     }
     if (info)
         *info = m;
+    return PP_OK;
+}
+
+pp_result pp_open_edition(const uint8_t *b, size_t n, size_t max_wire, const pp_limits *limits,
+                          const pp_work *work, pp_edition *edition, pp_scene **out) {
+    if (!out)
+        return PP_INVALID;
+    *out = NULL;
+    if (!edition)
+        return PP_INVALID;
+    pp_result rc = pp_open_media(b, n, max_wire, limits, work, &edition->media, out);
+    if (rc)
+        return rc;
+    pp_scene_info info;
+    pp_describe(*out, &info);
+    edition->width = info.width;
+    edition->height = info.height;
+    edition->crc = crc32(0, b, n);
+    return PP_OK;
+}
+
+static void put(uint8_t *p, uint32_t x) {
+    for (int i = 0; i < 4; i++)
+        p[i] = x >> (8 * i);
+}
+pp_result pp_save_request(const pp_edition *e, const pp_request *q, uint8_t *out, size_t cap,
+                          size_t *written) {
+    if (!e || !q || !out || !written || e->media.clocks > 64 || q->phase_count > e->media.clocks ||
+        (q->phase_count && !q->phases) || !pp_view_fits(q, e->width, e->height))
+        return PP_INVALID;
+    uint8_t buf[PP_REQUEST_BYTES] = {0};
+    memcpy(buf, "PR01", 4);
+    put(buf + 4, e->crc);
+    put(buf + 8, e->media.wire_bytes);
+    put(buf + 12, q->sample);
+    put(buf + 16, q->sample >> 32);
+    put(buf + 20, q->world.x);
+    put(buf + 24, q->world.y);
+    put(buf + 28, q->world.width);
+    put(buf + 32, q->world.height);
+    put(buf + 36, q->output_width);
+    put(buf + 40, q->output_height);
+    size_t at = 44;
+    for (unsigned i = 0; i < q->phase_count; i++) {
+        pp_phase p = q->phases[i];
+        if (!p.denominator && !p.numerator)
+            continue;
+        if (p.numerator >= p.denominator)
+            return PP_INVALID;
+        memcpy(buf + at, e->media.names[i], 48);
+        put(buf + at + 48, p.numerator);
+        put(buf + at + 52, p.denominator);
+        at += 56;
+    }
+    if (cap < at + 4)
+        return PP_LIMIT;
+    put(buf + at, crc32(0, buf, at));
+    memcpy(out, buf, at + 4);
+    *written = at + 4;
+    return PP_OK;
+}
+pp_result pp_restore_request(const pp_edition *e, const uint8_t *b, size_t n, pp_phase storage[64],
+                             pp_request *out) {
+    if (!e || !b || !storage || !out || n < 48 || n > PP_REQUEST_BYTES || (n - 48) % 56 ||
+        e->media.clocks > 64 || memcmp(b, "PR01", 4) || word(b + 4) != e->crc ||
+        word(b + 8) != e->media.wire_bytes || word(b + n - 4) != crc32(0, b, n - 4))
+        return PP_INVALID;
+    pp_request q = {word(b + 12) | ((uint64_t)word(b + 16) << 32),
+                    {word(b + 20), word(b + 24), word(b + 28), word(b + 32)},
+                    word(b + 36),
+                    word(b + 40),
+                    storage,
+                    0};
+    if (!pp_view_fits(&q, e->width, e->height))
+        return PP_INVALID;
+    pp_phase pairs[64] = {0};
+    for (size_t at = 44; at < n - 4; at += 56) {
+        unsigned i = q.phase_count;
+        while (i < e->media.clocks && memcmp(b + at, e->media.names[i], 48))
+            i++;
+        pp_phase p = {word(b + at + 48), word(b + at + 52)};
+        if (i == e->media.clocks || p.numerator >= p.denominator)
+            return PP_INVALID;
+        pairs[i] = p;
+        q.phase_count = i + 1;
+    }
+    memcpy(storage, pairs, sizeof pairs);
+    *out = q;
     return PP_OK;
 }
