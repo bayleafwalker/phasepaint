@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <title>What does a retry buy? · Phasepaint</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="study.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <svg viewBox="0 0 38 24" width="38" height="24" aria-hidden="true">
+            <path
+              d="M1 4h13l9 16h14M1 20h13l9-16h14"
+              fill="none"
+              stroke="#14685e"
+              stroke-width="3"
+            />
+            <path
+              d="M12 4h2l9 16h14"
+              fill="none"
+              stroke="#ad4426"
+              stroke-width="3"
+            />
+          </svg>
+          <span>Phasepaint</span><span class="divider">/</span> Queue study
+        </div>
+        <span class="tag">Synthetic traffic</span>
+      </header>
+      <section class="intro">
+        <h1>What does a retry buy?</h1>
+        <p>
+          Two runs give five workers the same arrivals. One policy retries every
+          failure. The other recognises a permanently invalid message and sends
+          it straight to dead letter.
+        </p>
+      </section>
+      <form class="controls" id="rules">
+        <label
+          >Arrivals
+          <select id="rate" name="rate">
+            <option value="60">60/s</option>
+            <option value="90" selected>90/s</option>
+            <option value="120">120/s</option>
+          </select>
+        </label>
+        <label
+          >Attempts
+          <select id="limit" name="limit">
+            <option>1</option>
+            <option>2</option>
+            <option selected>3</option>
+          </select>
+        </label>
+        <label
+          ><input id="bad" type="checkbox" checked />Every tenth invalid</label
+        >
+        <label
+          ><input id="outage" type="checkbox" checked />Outage, 4–6 s</label
+        >
+        <label><input id="shared" type="checkbox" />Share with queue B</label>
+        <button id="reset-rules" type="button">Reset</button>
+      </form>
+
+      <section
+        class="result"
+        aria-label="Outcome after drain"
+        aria-live="polite"
+      >
+        <h2 id="finding">
+          Open the offline edition or serve this folder locally.
+        </h2>
+        <p id="interpretation">
+          Run <code>node build.mjs</code> and open
+          <code>dist/index.html</code> to play from disk.
+        </p>
+      </section>
+      <noscript>Enable JavaScript to run this local comparison.</noscript>
+      <section class="instrument" aria-label="Explore the two runs">
+        <div class="left">
+          <div class="plot-title">
+            <label
+              ><span class="sr">Plot</span>
+              <select id="metric">
+                <option value="1">Waiting</option>
+                <option value="3">Retry delay</option>
+                <option value="5">Dead letters</option>
+                <option value="6">Head age (ms)</option>
+                <option value="B" disabled>B waiting</option>
+              </select>
+            </label>
+            <div class="legend">
+              <span class="base">Retry all</span>
+              <span class="alt">Classify</span>
+            </div>
+          </div>
+          <div id="plot" title="Select a point to inspect it">
+            <svg id="chart" role="img" aria-label="Count over time"></svg>
+          </div>
+          <div class="playback">
+            <button type="button" class="play" id="play">Play</button>
+            <input
+              type="range"
+              id="clock"
+              min="0"
+              max="61200"
+              step="10"
+              value="36000"
+              aria-label="Simulation time"
+            />
+            <output for="clock" id="time">10.000 s</output>
+          </div>
+        </div>
+        <div class="right">
+          <table>
+            <caption class="sr">
+              Exact counts at the selected time and final outcomes
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" id="now">At cursor</th>
+                <th scope="col" class="base">Retry all</th>
+                <th scope="col" class="alt">Classify</th>
+              </tr>
+            </thead>
+            <tbody id="counts"></tbody>
+            <tbody id="totals"></tbody>
+          </table>
+          <p id="capacity"></p>
+        </div>
+        <div class="jumpbar">
+          <button id="split">First split</button>
+          <button id="recover">Recovery</button>
+          <button id="close">Input ends</button>
+          <button id="drain">Drain</button>
+          <button
+            id="fork"
+            title="Keep prior decisions. Classify failures from the cursor onwards."
+          >
+            Classify from here
+          </button>
+        </div>
+      </section>
+      <p class="difference" id="difference"></p>
+      <section class="witness">
+        <div class="witness-bar">
+          <h2>Follow a message</h2>
+          <div id="picks"></div>
+          <form id="lookup">
+            <label for="message">ID</label>
+            <input
+              type="text"
+              id="message"
+              size="5"
+              maxlength="5"
+              autocomplete="off"
+              spellcheck="false"
+              aria-describedby="invalid"
+            />
+            <button>Find</button>
+          </form>
+        </div>
+        <p id="invalid" role="alert"></p>
+        <p id="story"></p>
+        <div class="trails" id="trails"></div>
+        <p class="hint">
+          Select any event to inspect both runs at that instant. Outlined times
+          mark the last event so far for this message.
+        </p>
+      </section>
+      <details>
+        <summary>What the two runs assume</summary>
+        <p>
+          Queue A accepts evenly spaced arrivals for ten seconds starting at
+          zero. Each attempt occupies a worker for 50 ms. A failed attempt waits
+          500 ms before rejoining the tail. The attempt limit includes the
+          original delivery.
+        </p>
+        <p>
+          During the outage, valid A attempts finishing from 4.000 s up to 6.000
+          s fail transiently. A completion at 6.000 s succeeds. An invalid A
+          item stays invalid throughout, even during the outage. Classification
+          is perfect and costs no time.
+        </p>
+        <p>
+          When enabled, B accepts 180 valid messages at 30/s from 2 s up to 8 s.
+          Each occupies a shared worker for 100 ms. Busy workers finish their
+          current job. When both queues have work, dispatch alternates between
+          them. The chart combines both queues unless “B waiting” is selected.
+          Head age uses the older of the two front messages, measured since
+          original arrival.
+        </p>
+        <p>
+          At a shared tick, completions precede new arrivals, which precede
+          returning retries. An available worker can start after each event. The
+          model counts 3,600 ticks per second. Lines join samples 100 ms apart.
+          The cursor and event log use exact ticks rounded to milliseconds for
+          display. Replaying a run changes only the cursor.
+        </p>
+        <p>
+          “Classify from here” creates a fresh comparison against the retry-all
+          baseline. Only completions from the cursor onward use classification.
+          Existing delays still return. Changing a traffic setting resets the
+          branch to the start.
+        </p>
+      </details>
+      <details>
+        <summary>What would make this evidence about a real system?</summary>
+        <p>
+          Start with anonymised delivery IDs linked across attempts. Capture
+          enqueue, service start, completion, retry eligibility, retry admission
+          and final disposition with clock uncertainty. Measure worker
+          concurrency, per-queue service distributions, dispatch fairness,
+          backoff and jitter, and the dependency’s failure and recovery times.
+        </p>
+        <p>
+          Check whether a supposedly permanent error ever recovers. Count false
+          classifications, timeouts, redeliveries, expiry, lost acknowledgements
+          and dead-letter redrives. Look at successful work and delay per queue
+          as well as total drain time.
+        </p>
+        <p>
+          Fit the model to one interval. Compare its occupancy, latency
+          percentiles and terminal outcomes against held-out incidents before
+          changing policy. A replay alone cannot tell us whether the alternative
+          load would have changed the outage itself.
+        </p>
+      </details>
+      <footer>
+        <span>Phasepaint · Queue study</span
+        ><span>Local simulation · No telemetry</span>
+      </footer>
+    </main>
+    <script type="module" src="study.mjs"></script>
+  </body>
+</html>
