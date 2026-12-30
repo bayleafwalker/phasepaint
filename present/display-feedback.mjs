@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
 
 // Scope is the one temporary Chromium process. Timestamps on either side
 // come from CLOCK_MONOTONIC, including the two NVML samples.
@@ -12,8 +14,27 @@ export function feedback(trace,a,b,active){
     if(t>=a.ms && t<b.ms){times.push(t);refresh.add(period);flags.add(kind)}
   }
   const gaps=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
-  if(active)assert(times.length>2 && refresh.size===1 && gaps[0]>=0,'Missing or ambiguous presentation feedback');
+  if(active){
+    assert(times.length>2 && refresh.size===1 && gaps[0]>=0,'Missing or ambiguous presentation feedback');
+    const [period]=refresh;
+    assert(Number.isInteger(period)&&period>0,'Missing display refresh period');
+  }
   const nth=q=>gaps[Math.floor(q*gaps.length)];
   return {ms:b.ms-a.ms,joules:(b.mJ-a.mJ)/1000,watts:(b.mJ-a.mJ)/(b.ms-a.ms),
     presentations:times.length,refreshNs:[...refresh],flags:[...flags],medianMs:nth(.5),p95Ms:nth(.95),maxMs:gaps.at(-1)};
+}
+
+const cg=()=>readFileSync('/proc/self/cgroup','utf8').match(/^0::(.*)$/m)?.[1];
+export function cpu(){
+  try{
+    const root=join('/sys/fs/cgroup',cg());
+    const limit=readFileSync(join(root,'cpu.max'),'utf8').trim();
+    const raw=readFileSync(join(root,'cpu.stat'),'utf8').trim();
+    return {limit,...Object.fromEntries(raw.split('\n').map(s=>s.split(' ')))};
+  }catch{return null}
+}
+export function pressure(a,b){
+  if(!a||!b || a.limit!==b.limit)return undefined;
+  return {limit:a.limit,periods:b.nr_periods-a.nr_periods,throttled:b.nr_throttled-a.nr_throttled,
+    usageMs:(b.usage_usec-a.usage_usec)/1000,throttledMs:(b.throttled_usec-a.throttled_usec)/1000};
 }

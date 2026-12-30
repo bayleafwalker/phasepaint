@@ -1,0 +1,430 @@
+{
+  "display": false,
+  "count": 18,
+  "complete": true,
+  "sha256": "5bbb18ffdb4a2cc1d86874cff71de926a56c26b5f473d78ca9aa2d7a66bae535",
+  "browser": "159.0.8154.112",
+  "renderer": false,
+  "width": 1200,
+  "height": 600,
+  "svgElements": 389,
+  "duration": 34000,
+  "windows": [
+    {
+      "mode": "replay",
+      "index": 1,
+      "elapsed": 34022.800000000745,
+      "updates": 1234,
+      "slots": 687,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 340,
+        "usageMs": 40792.195,
+        "throttledMs": 106617.83
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 3047572
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 2,
+      "elapsed": 34065.40000000037,
+      "updates": 1166,
+      "slots": 645,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 341,
+        "usageMs": 40866.195,
+        "throttledMs": 129564.792
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 647,
+        "jsEventListeners": 77,
+        "usedSize": 3047140
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 3,
+      "elapsed": 34097,
+      "updates": 1334,
+      "slots": 700,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 341,
+        "usageMs": 40907.169,
+        "throttledMs": 106974.296
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 644,
+        "jsEventListeners": 77,
+        "usedSize": 2498772
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 4,
+      "elapsed": 34008.60000000056,
+      "updates": 1022,
+      "slots": 592,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 340,
+        "usageMs": 40826.504,
+        "throttledMs": 159546.281
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 648,
+        "jsEventListeners": 77,
+        "usedSize": 3215388
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 5,
+      "elapsed": 34088.200000000186,
+      "updates": 1157,
+      "slots": 652,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 317,
+        "usageMs": 39805.184,
+        "throttledMs": 150821.764
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 653,
+        "jsEventListeners": 77,
+        "usedSize": 3204232
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 6,
+      "elapsed": 34096.700000000186,
+      "updates": 951,
+      "slots": 596,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 341,
+        "usageMs": 40907.354,
+        "throttledMs": 197039.661
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 647,
+        "jsEventListeners": 77,
+        "usedSize": 2949468
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 7,
+      "elapsed": 34003.09999999963,
+      "updates": 1272,
+      "slots": 673,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 324,
+        "usageMs": 39817.984,
+        "throttledMs": 132412.827
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 653,
+        "jsEventListeners": 77,
+        "usedSize": 2810832
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 8,
+      "elapsed": 34093.5,
+      "updates": 1127,
+      "slots": 655,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 312,
+        "usageMs": 39585.071,
+        "throttledMs": 159924.479
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 651,
+        "jsEventListeners": 77,
+        "usedSize": 3323212
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 9,
+      "elapsed": 34018.59999999963,
+      "updates": 1472,
+      "slots": 727,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 341,
+        "usageMs": 40857.554,
+        "throttledMs": 111641.701
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 644,
+        "jsEventListeners": 77,
+        "usedSize": 2574944
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 10,
+      "elapsed": 34029.60000000056,
+      "updates": 1664,
+      "slots": 769,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 339,
+        "usageMs": 40867.653,
+        "throttledMs": 76814.721
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 651,
+        "jsEventListeners": 77,
+        "usedSize": 3370336
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 11,
+      "elapsed": 34017,
+      "updates": 1747,
+      "slots": 770,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 279,
+        "usageMs": 36737.404,
+        "throttledMs": 60641.147
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 2916476
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 12,
+      "elapsed": 34029.799999999814,
+      "updates": 1872,
+      "slots": 799,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 80,
+        "usageMs": 22858.26,
+        "throttledMs": 18735.938
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 649,
+        "jsEventListeners": 77,
+        "usedSize": 2745064
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 13,
+      "elapsed": 34063.200000000186,
+      "updates": 1831,
+      "slots": 785,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 80,
+        "usageMs": 22961.6,
+        "throttledMs": 22834.666
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 2641384
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 14,
+      "elapsed": 34029.40000000037,
+      "updates": 1657,
+      "slots": 773,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 338,
+        "usageMs": 40664.828,
+        "throttledMs": 59608.771
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 2819492
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 15,
+      "elapsed": 34050,
+      "updates": 1301,
+      "slots": 712,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 341,
+        "usageMs": 40846.6,
+        "throttledMs": 99562.741
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 649,
+        "jsEventListeners": 77,
+        "usedSize": 3094284
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 16,
+      "elapsed": 34023.59999999963,
+      "updates": 1086,
+      "slots": 635,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 341,
+        "throttled": 341,
+        "usageMs": 40912.943,
+        "throttledMs": 131433.747
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 649,
+        "jsEventListeners": 77,
+        "usedSize": 2859992
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 17,
+      "elapsed": 34023.59999999963,
+      "updates": 1454,
+      "slots": 715,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 254,
+        "usageMs": 34925.95,
+        "throttledMs": 98258.357
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 651,
+        "jsEventListeners": 77,
+        "usedSize": 2918516
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 18,
+      "elapsed": 34029.39999999944,
+      "updates": 1473,
+      "slots": 728,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "group": {
+        "limit": "120000 100000",
+        "periods": 340,
+        "throttled": 300,
+        "usageMs": 38064.7,
+        "throttledMs": 85997.613
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 648,
+        "jsEventListeners": 77,
+        "usedSize": 3189660
+      }
+    }
+  ],
+  "networkRequests": 0,
+  "errors": []
+}

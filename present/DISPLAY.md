@@ -73,3 +73,39 @@ node measure-display.mjs "$out/lock.mp4" "$out/encode.json" --pair > "$out/pair.
 | Still, 10 s | 0 | 0 | — | 116.41 | 48 / 100 |
 
 The first updated pass reached 58.6 surface presentations per second. It still missed seven 24 Hz intervals. The second updated pass fell to 50.1 presentations per second. The observed change in scheduling is consistent with the controlled test. The differing CPU pressure prevents a clean estimate of speedup or energy cost. Sustained tests on a dedicated host and measurements on mobile hardware with a hardware video decoder remain open.
+
+## Repeated playback of the exported HTML
+
+Run from `present/` after `node pack.mjs`. The first run is headless. Only the second opens a visible window, calls NVML and reads Wayland presentation reports. Each replay takes about 34 seconds of real time. An optional copy of the file supplied as the first argument must match the generated talk byte for byte.
+
+```sh
+node sustain.mjs out/lock.html 18 > "$out/replay.json"
+node sustain.mjs out/lock.html 18 --display > "$out/physical.json"
+```
+
+[The test](sustain.mjs) loads one offline presentation in a local, non-interactive frame. It presses Play and then Replay without remounting the reader, allowing the water clock to continue. Each pass must visit all six headings and reach the last pose with a stable live element count. A change to the scrub control records an update. The 24 Hz bins here use that control's integer millisecond position. Memory counters are samples taken before any forced collection. A constant element count alone cannot establish that all memory is reclaimed. Other programs shared the CPU quota.
+
+### Visible window on the workstation
+
+This was a **partial run** using [the offline edition from f506dc2](https://github.com/bayleafwalker/phasepaint/tree/f506dc2bbf59798c6bcb947dd0cd85869bb247a5/present), before the phone layout and gesture changes. The talk SHA-256 was `36c3250dfd7cb771c4e1a94d076c68e7891160a832e8436eaabf08c968913540`. Two preliminary trials showed motion in the still window and were discarded. For the measured run the outer page isolated the talk from desktop input. Ten seconds of stillness yielded zero presentations and 55.14 W.
+
+The browser closed during pass nine of eighteen. The table preserves all eight complete progress records. The terminal printed power and gap to two decimals. Only those fields and the counts below survived the interruption. The current tool also emits the completed rows on a browser error and marks the report incomplete.
+
+| Replay | Bins visited | Presentations | p95 gap (ms) | Board power (W) | Throttled periods | Used JS heap (bytes) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 767 | 1,711 | 69.55 | 42.72 | 258 | 3,320,524 |
+| 2 | 778 | 1,837 | 62.59 | 42.87 | 336 | 2,697,384 |
+| 3 | 789 | 1,902 | 41.71 | 43.03 | 247 | 3,318,992 |
+| 4 | 814 | 2,027 | 20.90 | 57.10 | 52 | 2,941,728 |
+| 5 | 807 | 1,936 | 27.82 | 109.38 | 150 | 2,961,240 |
+| 6 | 782 | 1,748 | 69.51 | 43.15 | 269 | 3,167,200 |
+| 7 | 771 | 1,663 | 69.59 | 42.03 | 306 | 3,308,500 |
+| 8 | 788 | 1,867 | 55.64 | 42.66 | 282 | 2,898,900 |
+
+Over 272 seconds of content, the talk reached 6,296 of 6,528 sampled intervals. The compositor reported 14,691 presentations and the talk contained 496 live elements at every finish. Board power varied from 42.03 to 109.38 W. The cause of the closure is unknown. The last still window is missing. This run cannot establish ten minutes of uninterrupted physical playback or a reliable energy cost.
+
+### Headless completion
+
+[The 18-pass run](replay-headless.json) used Chromium 159.0.8154.112 and [the article release](https://github.com/bayleafwalker/phasepaint/tree/786d0b359d465caf8c9ce3209573267016f993c1/present) with networking disabled. The SHA-256 digest matches both the packed and installed offline talk. The active windows totalled 612.79 seconds for 612 seconds of content. All 108 cue visits completed. Every finish contained 496 live elements. Chromium reported 77 event listeners at each sample. Heap use varied from 2,498,772 to 3,370,336 bytes.
+
+The reader visited 12,613 of 14,688 timeline bins. The shared CPU group hit its limit in 5,349 of 6,130 periods. Other test jobs ran concurrently. This checks offline continuity and recovery of the final pose under load. A headless window provides no evidence of display presentation or energy consumption.

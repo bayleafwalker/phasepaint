@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
-import {feedback} from './display-feedback.mjs';
+import {cpu,pressure,feedback} from './display-feedback.mjs';
 import {createShow} from './show.mjs';
 import {inspect} from './inspect.mjs';
 import {player} from './player.mjs';
@@ -30,25 +30,11 @@ assert.equal(encode.info.nb_frames,'816');
 const meter=()=>JSON.parse(execFileSync('python3',[fileURLToPath(new URL('../experiments/materials/harbour/meter.py',import.meta.url))]));
 const {device}=meter();
 // The pair compares the earlier host, pinned to a specific reviewed commit.
-// Only the clock policy differs. Neither authoring code nor a different scene
-// is part of this comparison.
+// The same scene and hit testing run in both. The measured release in
+// DISPLAY.md differed only in clock policy. Later controls can also change.
 const first='bfed1b95f5907c1391ff962aed7bec35202138e7';
 const old=mode!=='--pair'?'':execFileSync('git',['show',first+':present/player.mjs'],{encoding:'utf8'});
 const previous=old.replace(/^import .*$/gm,'').replace('export function player(','function before(');
-const cg=()=>readFileSync('/proc/self/cgroup','utf8').match(/^0::(.*)$/m)?.[1];
-function cpu(){
-  try{
-    const root=join('/sys/fs/cgroup',cg());
-    const limit=readFileSync(join(root,'cpu.max'),'utf8').trim();
-    const raw=readFileSync(join(root,'cpu.stat'),'utf8').trim();
-    return {limit,...Object.fromEntries(raw.split('\n').map(s=>s.split(' ')))};
-  }catch{return null}
-}
-function pressure(a,b){
-  if(!a||!b || a.limit!==b.limit)return undefined;
-  return {limit:a.limit,periods:b.nr_periods-a.nr_periods,throttled:b.nr_throttled-a.nr_throttled,
-    usageMs:(b.usage_usec-a.usage_usec)/1000,throttledMs:(b.throttled_usec-a.throttled_usec)/1000};
-}
 const dir=mkdtempSync(join(tmpdir(),'phasepaint-lock-display-'));
 const trace=join(dir,'feedback'),wrapper=join(dir,'launch');
 const result={sha256:{video:sha(video),spec:sha(spec),reader:encode.reader.sha256,player:sha(read('player.mjs')),figure:sha(read('figure.mjs')),inspect:sha(read('inspect.mjs'))},device,decoder:{},windows:[]};
