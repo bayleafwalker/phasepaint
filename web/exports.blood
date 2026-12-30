@@ -74,3 +74,7 @@ pub fn inks(data: [u32], table: [u64], mut colors: [u32], tick: u64) {
         }
     }
 }
+
+// Older Wasm builds require an eager host copy of the plate before q_draw.
+@export("q_lazy")
+pub fn q_lazy() -> u32 { 1 }

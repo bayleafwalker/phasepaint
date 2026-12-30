@@ -299,7 +299,6 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
         r->indexed=malloc(q_layout()*sizeof(uint64_t));
         if(!r->indexed){free(r);return PP_NOMEM;}
         memcpy(r->indexed,s->indexed,q_layout()*sizeof(uint64_t));
-        memcpy(r->frame+MAX_PIXELS,s->data+6,MAX_PIXELS*4);
     }
     r->ground = NULL;
     r->hidden=0;

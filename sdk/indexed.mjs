@@ -134,7 +134,7 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume){
     if(start===undefined){
       start=alloc(surfaceBytes+(compact?1024:0))
       if(compact)new Uint32Array(e.memory.buffer,start+1024,2*capacity).fill(0)
-      else new Uint32Array(e.memory.buffer,start,area).set(new Uint32Array(e.memory.buffer,data+24,area))
+      else if(!e.q_lazy)new Uint32Array(e.memory.buffer,start,area).set(new Uint32Array(e.memory.buffer,data+24,area))
       stats.linearBytes=e.memory.buffer.byteLength
       stats.slots++
     }

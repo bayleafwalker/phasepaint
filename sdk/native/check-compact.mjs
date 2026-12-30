@@ -74,8 +74,15 @@ const packed=Buffer.concat([prefix,delta,words(0,tail.length/4+384),tail,command
 const direct=await open(raw,{indexed}),staged=await open(packed,{indexed})
 assert.equal(staged.info.memory.linearBytes,direct.info.memory.linearBytes)
 const a=await direct.createRenderer(),b=await staged.createRenderer()
-assert.ok(Buffer.from(a.draw({sample:0n})).equals(Buffer.from(b.draw({sample:0n}))))
-const expected=Buffer.from(a.draw({sample:0n}))
+const firstFrame=Buffer.from(a.draw({sample:0n}))
+assert.ok(firstFrame.equals(Buffer.from(b.draw({sample:0n}))))
+const expected=firstFrame
+// This fixture has no tracks. Compare the very first full frame directly
+// with the authored plate, including after overwriting scratch with keys.
+const plate=raw.subarray(header.length,header.length+1720*720*4)
+assert.ok(expected.equals(plate))
+b.draw({sample:7n,outputWidth:64,outputHeight:32})
+assert.ok(Buffer.from(b.draw({sample:9n})).equals(plate))
 function native(input,valid,expanded){
   const dir=mkdtempSync(join(tmpdir(),'pp-chunk-'))
   try{

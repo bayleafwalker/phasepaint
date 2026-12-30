@@ -759,3 +759,38 @@ buffers, the browser and the display. The JS host still inflates a complete
 payload. A compact scene releases that reference after indexing. Full
 instances still need the payload to open another independent view.
 Native decoding already reads directly from the caller's supplied bytes.
+
+### Choosing an index for interactive playback
+
+On Linux, build with `sdk/native/build.sh`, then run
+`python3 sdk/native/bench-session.py`. Use the general renderer for frequent
+camera changes when memory permits. The compact view is useful for constrained
+hosts and quick previews. Both reuse one renderer and one caller-owned target
+throughout this test. Compact reserves capacity for 131,072 output pixels.
+
+| Scene | Index | First draw including open (ms) | Resize (ms/draw) | Session (ms) | Peak RSS (KiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Lighthouse | General | 21.95 | 0.391 | 144.2 | 24,088 |
+| Lighthouse | Compact | 19.38 | 0.893 | 311.0 | 19,440 |
+| Displacement | General | 13.88 | 0.265 | 96.2 | 18,886 |
+| Displacement | Compact | 11.82 | 0.489 | 154.8 | 14,236 |
+| North Mole | General | 6.14 | 0.170 | 60.6 | 14,770 |
+| North Mole | Compact | 4.80 | 0.543 | 158.5 | 10,144 |
+
+Local x86-64 medians of six fresh processes per row, alternating order.
+Each pair first passed a separate byte comparison of all 320 RGBA frames.
+Set `PP_SESSION_FAULT=1` to check that the comparison stops at frame 128.
+Five 64-draw stages hold the camera, zoom, resize from 128 × 64 to
+512 × 256 and back, pan at maximum output and return to 256 × 128.
+The return starts at the last unsigned 64-bit sample and seeks back.
+Resize measures changing the grid within reserved capacity. Peak RSS is
+the process high-water mark including decompression. The script also prints
+resident samples before opening, at maximum output and after returning.
+
+Session time includes opening compressed bytes already in memory, renderer
+and target setup, and timed draws. It excludes disk reads, scheduling,
+presentation and teardown. No battery or device-wide power inference follows.
+The initial Blood surface now starts unassigned. A cropped first draw builds
+keys directly, avoiding a redundant 4,953,600-byte plate copy. Full draws
+still restore the original plate. The copy removal alone gave no clear
+first-frame speedup against the preceding build.

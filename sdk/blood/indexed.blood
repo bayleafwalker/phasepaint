@@ -93,7 +93,8 @@ pub fn q_layout() -> u64 { Q_STORAGE }
 pub fn q_index(data:[u32], mut table:[u64], mut cost:[u64]) -> u32 {
     if (cost.len()!=2 && cost.len()!=4) ||
        !index_pack_damage(data,data.len(),mut table,table.len()!=Q_STORAGE) { return 0 }
-    if table.len()==Q_STORAGE { table[Q_MAP]=0 }
+    // No surface exists yet. The first draw chooses plate, keys or atlas.
+    if table.len()==Q_STORAGE { table[Q_MAP]=3 }
     let writes=SIZE
     let at=6+SIZE
     for _ in 0..data[4].to_u64() {
