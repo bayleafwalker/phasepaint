@@ -75,6 +75,8 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   node --input-type=module -e 'import {packRegions} from "../panorama/regions.mjs"; import {painting} from "../panorama/painting.mjs"; process.stdout.write(await packRegions(painting()))' | out/check-region
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-request.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-request
   node check-request.mjs "$work"
+  "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-take.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-take
+  (cd ../.. && node sdk/check-take.mjs && node --test sdk/take.test.mjs)
   python3 -B -m unittest discover -s ../independent
   node check-independent.mjs "$work"
   node check-indexed.mjs "$work"

@@ -79,14 +79,35 @@ async function gallery(){
         throw Error('Readback overtook preview')
       return [names[i],[[...record],btoa(String.fromCharCode(...pixels)),events],last.timing]
     }))
-    return JSON.stringify({shots,exact,previews})
+    const {load}=await import('./host.mjs')
+    const {compileTake,openTake}=await import('./take.mjs')
+    const takes=[]
+    for(const [i,name] of names.entries()){
+      const scene=await load(name+'.pp',{portable:true})
+      try{
+        const frame={outputWidth:64,outputHeight:32}
+        const request=scene.restore(Uint8Array.from(previews[i][1][0]))
+        delete request.sample
+        const bytes=compileTake(scene,[{us:0,request:{...frame,sample:11n}},
+          {us:3001,request},{us:900000,request:{...frame,sample:42n}}])
+        const take=openTake(scene,bytes)
+        await views[i].set(take.recordAt(1000000))
+        const us=BigInt(Math.ceil(1e6/take.hz))
+        const state=await views[i].set(take.recordAt(us))
+        const {record,pixels,events}=await views[i].snapshot({pixels:true})
+        if(new DataView(record.buffer,record.byteOffset).getBigUint64(12,true)!==12n)
+          throw Error('A camera edit restarted the sample clock')
+        takes.push([name,[[...record],btoa(String.fromCharCode(...pixels)),events],state.timing])
+      }finally{scene.close()}
+    }
+    return JSON.stringify({shots,exact,previews,takes})
   }finally{delete document.hidden;pool.close()}
 }
 
 export async function checkClock(page,path,compare){
   function verify(json){
     const result=JSON.parse(json)
-    for(const shots of [result.shots,result.exact,result.previews]){
+    for(const shots of [result.shots,result.exact,result.previews,result.takes]){
       assert.deepEqual(shots.map(([name])=>name),['lfb','pn','lfd','qfp1','qfp2'])
       for(const [name,shot,timing] of shots){
         compare(name,shot)

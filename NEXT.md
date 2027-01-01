@@ -52,6 +52,8 @@ These are overlapping priorities for the coming year. The order follows the depe
 
 Carry the [portable draw request](MEDIA.md#one-rendering-contract) through Blood, a C-compatible caller and Wasm. Save a view with its resolved controls and replay it out of order across hosts. Include boundary poses and resource errors in the conformance fixtures.
 
+[TK01](sdk/media/TK01.md) now carries camera edits, recorded signals and time jumps between hosts. A reader can seek directly and compute the next wake while unbound clocks keep their fractional progress. The five portable CPU formats passed 55 local seek comparisons and 55 rejection cases. Chromium and Firefox replayed worker edits. Next, exercise timed playback on physical ARM64, measure wake costs during long holds and compare dense signal recordings against a compact change stream. Keep the explicit request as the reference for each comparison.
+
 An artist can pin the tide, move the sun and scrub the glitter on the water. A performer can drive a branch with a gesture, save a take locally and replay it over another background. Show the source of each input, its current value and what will change next. Make it easy to return to live control without a jump.
 
 The [compiled player](experiments/living/lifeblood/program.mjs) already accepts samples and supplied turns. Carry the [scene editor's named phases](experiments/living/phases.mjs) through export, revision and replay. Bind names to clock slots and the correct program revision. Surface a stale binding before a gesture moves the wrong layer. Keep smoothing in the driver and record the actual values supplied.

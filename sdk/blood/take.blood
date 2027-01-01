@@ -1,0 +1,39 @@
+// TK01 rows are checked at admission. Return the last key at or before us.
+@export("tk_find")
+pub fn tk_find(b:[u8], count:u32, us:u64) -> u32 {
+    let lo:u64=0
+    let hi=count.to_u64()
+    if hi==0 || b.len()<12+16*hi { return 0 }
+    while lo+1<hi {
+        let mid=(lo+hi)/2
+        let pos=12+16*mid
+        let time=qword(b,pos) | (qword(b,pos+4)<<32)
+        if time<=us { lo=mid } else { hi=mid }
+    }
+    lo.to_u32()
+}
+
+// Split at whole seconds. At <= 1 MHz the result never exceeds elapsed.
+@export("tk_sample")
+pub fn tk_sample(base:u64, elapsed:u64, rate:u32) -> u64 {
+    let hz=rate.to_u64()
+    if hz>1000000 { return base }
+    let ticks=(elapsed/1000000)*hz+((elapsed%1000000)*hz)/1000000
+    if ticks>18446744073709551615u64-base { return 18446744073709551615u64 }
+    base+ticks
+}
+
+// Absolute deadline for a relative sample delta. Zero means unreachable.
+// Preserve the fractional sample already elapsed, even across camera keys.
+@export("tk_deadline")
+pub fn tk_deadline(us:u64, origin:u64, delta:u64, rate:u32) -> u64 {
+    let hz=rate.to_u64()
+    if delta==0 || hz==0 || hz>1000000 || us<origin { return 0 }
+    let remain=18446744073709551615u64-us
+    let seconds=(delta-1)/hz
+    if seconds>remain/1000000 { return 0 }
+    let credit=(((us-origin)%1000000)*hz)%1000000
+    let partial=(((delta-1)%hz+1)*1000000-credit+hz-1)/hz
+    if partial>remain-seconds*1000000 { return 0 }
+    us+seconds*1000000+partial
+}

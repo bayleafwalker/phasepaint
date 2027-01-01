@@ -175,6 +175,14 @@ compares each view against native output and exercises a stalled
 download, rejected edits, view replacement and shutdown with work
 in flight.
 
+### Recording an editable take
+
+[TK01](media/TK01.md) stores successive cameras and named phase holds
+as directly seekable views. Time jumps are explicit. A pan leaves the
+free clocks running at their original cadence. The JavaScript, native
+Blood and standalone Python readers can seek without replaying earlier
+frames. See the [authoring example](media/TK01.md#authoring).
+
 ### Scrubbing a portable view
 
 Use `view.preview(request)` during a pointer drag and `view.set(request)`

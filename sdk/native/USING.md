@@ -16,7 +16,15 @@ request paired with its exact edition. The examples use files you supply.
 bin/phasepaint-render harbour.pp 288 > full.rgba
 bin/phasepaint-render harbour.pp 288 0 0 96 48 32 16 > small.rgba
 bin/phasepaint-render harbour.pp --request window.pr > window.rgba
+bin/phasepaint-render harbour.pp --take route.tk 4000000 > route.rgba
 ```
+
+The last command seeks four seconds into a TK01 take. The final argument
+is an unsigned 64-bit time in microseconds. The reader checks the whole
+take against the painting, including all view records and time origins.
+A camera change preserves the painting clock unless it specifies a seek.
+Use pp_open_take, pp_take_at and pp_take_next in request.h for repeated
+seeks and wake queries without reopening the file.
 
 The six crop arguments are world x, y, width, height, output width and
 output height. Maximum output is 3440 × 1440. Standard output contains

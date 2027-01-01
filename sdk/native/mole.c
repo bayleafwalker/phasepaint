@@ -26,13 +26,13 @@ static pp_result for_grid(pp_scene *s, const pp_request *req, pp_renderer **r) {
     return result;
 }
 
-static int read_file(const char *path, int replay, uint8_t **data, size_t *length) {
+static int bounded_file(const char *path, int replay, uint8_t **data, size_t *length, long max) {
     FILE *f = fopen(path,"rb");
     if (!f) return replay ? 1 : 2;
     if (fseek(f,0,SEEK_END)) { fclose(f); return replay ? 1 : 2; }
     long n = ftell(f);
     if (n < 0) { fclose(f); return 1; }
-    if (n<32 || n>36*1024*1024) { fclose(f); return replay ? 3 : 2; }
+    if (n<32 || n>max) { fclose(f); return replay ? 3 : 2; }
     rewind(f);
     uint8_t *bytes = malloc(n);
     if (!bytes || fread(bytes,1,n,f)!=(size_t)n) {
@@ -44,6 +44,9 @@ static int read_file(const char *path, int replay, uint8_t **data, size_t *lengt
     *data = bytes;
     *length = n;
     return 0;
+}
+static int read_file(const char *path, int replay, uint8_t **data, size_t *length) {
+    return bounded_file(path,replay,data,length,36*1024*1024);
 }
 
 #ifndef PP_DECODED_ONLY
@@ -606,7 +609,10 @@ int main(int argc, char **argv) {
     int stream = delta || (!collection && argc == 4 && !strcmp(argv[2], "--stream"));
     uint64_t limit = 0;
     if (stream && (!decimal(argv[3], 3440*1440, &limit) || !limit)) return 2;
-    replay = collection || stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
+    uint64_t us=0;
+    int timed=!collection && !regional && argc==5 && !strcmp(argv[2],"--take");
+    if (timed && !decimal(argv[4],UINT64_MAX,&us)) return 2;
+    replay = timed || collection || stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;
     if (pp_abi_version() != PP_ABI_VERSION) return 1;
@@ -690,7 +696,16 @@ int main(int argc, char **argv) {
     }
     pp_phase storage[64];
     if (replay) {
-        int status = collection ? (pp_restore_request(&edition,record,record_size,storage,&req) ? 2 : 0)
+        int status;
+        if (timed) {
+            uint8_t *wire=NULL;
+            size_t length=0;
+            pp_take take;
+            status=bounded_file(argv[3],1,&wire,&length,PP_TAKE_BYTES);
+            if (status==3 || (!status && (pp_open_take(&edition,info.hz,wire,length,&take) ||
+                                          pp_take_at(&take,us,storage,&req)))) status=2;
+            free(wire);
+        } else status = collection ? (pp_restore_request(&edition,record,record_size,storage,&req) ? 2 : 0)
                                 : read_view(argv[3], &edition, storage, &req);
         if (status) { pp_close(s); return status; }
         if (regional && (req.world.x!=rect.x || req.world.y!=rect.y ||

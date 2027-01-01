@@ -1232,3 +1232,13 @@ void pp_gallery_destroy(pp_gallery *g) {
     while(g->scenes)pp_gallery_detach(g,g->scenes->scene);
     free(g);
 }
+
+uint32_t pp_internal_take_find(const uint8_t *b, size_t n, uint32_t count, uint64_t us) {
+    return tk_find(b,n,count,us);
+}
+uint64_t pp_internal_take_sample(uint64_t base, uint64_t elapsed, uint32_t hz) {
+    return tk_sample(base,elapsed,hz);
+}
+uint64_t pp_internal_take_deadline(uint64_t us, uint64_t origin, uint64_t delta, uint32_t hz) {
+    return tk_deadline(us,origin,delta,hz);
+}
