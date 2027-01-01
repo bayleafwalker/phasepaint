@@ -16,24 +16,29 @@ export function edition(path){
     assert.equal(body.length,info.bytes)
     data.set('/'+name,body)
   }
+  const required=['/index.html']
   for(const [asset,source] of [[engine,'../../../experiments/living/lifeblood/life.wasm'],
     [works.find(w=>w.id==='ferry').program,'../../../experiments/living/ferry/last-ferry.qfp.gz'],
     [works.find(w=>w.id==='station').program,'../post/last-collection.qfp.gz']]){
     assert.equal(files[asset.path].sha256,digest(read(new URL(source,import.meta.url))),'Wrong public media')
+    required.push('/'+asset.path)
   }
-  return {data,hashes:{manifest:digest(bytes),index:files['index.html'].sha256,wasm:files[engine.path].sha256}}
+  return {data,required,hashes:{manifest:digest(bytes),index:files['index.html'].sha256,wasm:files[engine.path].sha256}}
 }
 
-export function browserMs(before,after){
-  let ms=0,stable=0
+export function browserMs(before,after,paused=false){
+  let ms=0,stable=0,hasHistory=false
   for(const p of before){
     const q=after.find(o=>o.id===p.id&&o.type===p.type)
     if(!q)continue
-    assert(Number.isFinite(q.cpuTime)&&q.cpuTime>=p.cpuTime,'Bad CPU counter')
+    assert(Number.isFinite(p.cpuTime)&&p.cpuTime>=0&&Number.isFinite(q.cpuTime)&&q.cpuTime>=p.cpuTime,'Bad CPU counter')
+    hasHistory||=p.cpuTime>0
     ms+=(q.cpuTime-p.cpuTime)*1000
     stable++
   }
-  assert(stable>0&&ms>0,'Missing browser CPU counters')
+  // A quiet browser can stay below one visible counter increment. Require
+  // working, previously nonzero counters, and positive deltas during motion.
+  assert(stable>0&&(ms>0||(paused&&hasHistory)),'Missing browser CPU counters')
   return {browserCpuMs:ms,processes:stable,churn:before.length+after.length-2*stable}
 }
 
@@ -57,16 +62,20 @@ export function endGaps(trace,start,end){
   return first===undefined?end-start:Math.max(first-start,end-last)
 }
 
-export function verify(row){
+export function verify(row,display=true){
   const {elapsedMs,ms,duration,mode,writes,lamps,water,presentations}=row
   assert(Object.hasOwn(hashes,mode),'Wrong mode')
+  assert(Number.isInteger(writes)&&writes>=0,'Inconsistent write count')
   assert(Number.isInteger(row.updates)&&row.updates>=0&&row.updates<=writes,'Inconsistent image count')
   assert(elapsedMs>=duration-2&&elapsedMs<duration+1500,'Interrupted playback')
-  assert(ms>=elapsedMs&&ms<elapsedMs+500,'Misaligned energy sample window')
+  if(display)assert(ms>=elapsedMs&&ms<elapsedMs+500,'Misaligned energy sample window')
+  else for(const key of ['presentations','ms','joules','watts','estimatedJoules','estimatedWatts',
+    'intervals','maxSampleGapMs','refreshNs','flags','medianMs','p95Ms','maxMs','edgeMs'])
+    assert(!(key in row),'Headless observations cannot include physical measurements')
   if(mode==='still')assert.equal(writes,0,'Unexpected writes when paused')
   else{
-    const gap=Math.max(row.writeMaxMs,row.maxMs,row.edgeMs)
-    assert(row.updates>2&&presentations>2&&gap<=2000,'Stalled playback')
+    assert(row.updates>2&&row.writeMaxMs<=2000,'Stalled playback')
+    if(display)assert(presentations>2&&Math.max(row.maxMs,row.edgeMs)<=2000,'Missing feedback')
     assert(water>1,'Frozen water')
     if(mode==='moored')assert.equal(lamps,1,'Boat moved while moored')
     else assert(lamps>1,'Frozen lamp')

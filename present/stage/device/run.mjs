@@ -12,23 +12,25 @@ import {probe} from './probe.mjs'
 import {browserMs,edition,hashes,order,verify,endGaps} from './trial.mjs'
 
 const [input,option]=process.argv.slice(2)
-assert(input&&['--display','--smoke'].includes(option)&&process.env.CHROME,
-  'Set CHROME and supply a built publication directory and --smoke or --display')
+assert(input&&['--display','--smoke','--headless'].includes(option)&&process.env.CHROME,
+  'Set CHROME and supply a built publication directory and --smoke, --display or --headless')
 const smoke=option==='--smoke'
 const {data,hashes:sha256}=edition(input)
-const meter=openMeter()
+const display=option!=='--headless'
+const meter=display?openMeter():null
 const work=mkdtempSync(join(tmpdir(),'phasepaint-stage-'))
 const trace=join(work,'feedback'),wrapper=join(work,'launch')
-const output={complete:false,smoke,sha256,device:meter.device,meter:meter.meta,windows:[]}
+const output={complete:false,display,smoke,sha256,device:meter?.device,meter:meter?.meta,windows:[]}
 const origin='https://phasepaint.invalid'
 const blocked=[],errors=[],requested=new Set()
 let browser
 try{
-  writeFileSync(wrapper,`#!/usr/bin/env bash
+  if(display)writeFileSync(wrapper,`#!/usr/bin/env bash
 exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presentation > "$PP_LOG")
 `,{mode:0o700})
-  browser=await chromium.launch({executablePath:wrapper,headless:false,env:{...process.env,PP_LOG:trace},
-    args:['--ozone-platform=wayland','--use-gl=angle','--use-angle=gl','--disable-background-networking','--window-size=960,580','--app=about:blank']})
+  browser=await chromium.launch(display?{executablePath:wrapper,headless:false,env:{...process.env,PP_LOG:trace},
+    args:['--ozone-platform=wayland','--use-gl=angle','--use-angle=gl','--disable-background-networking','--window-size=960,580','--app=about:blank']}
+    :{executablePath:process.env.CHROME,headless:true,args:['--disable-gpu','--disable-background-networking']})
   output.browser=browser.version()
   const page=await browser.newPage({offline:true,serviceWorkers:'block',reducedMotion:'no-preference',
     viewport:{width:960,height:580},deviceScaleFactor:1})
@@ -50,14 +52,15 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
   await page.addInitScript(probe)
   const cdp=await browser.newBrowserCDPSession()
   const cpu=async()=>(await cdp.send('SystemInfo.getProcessInfo')).processInfo
-  const gl=await page.evaluate(()=>{
+  const metrics=await page.context().newCDPSession(page)
+  const gl=display&&await page.evaluate(()=>{
     const gl=document.createElement('canvas').getContext('webgl')
     const info=gl.getExtension('WEBGL_debug_renderer_info')
     const name=gl.getParameter(info.UNMASKED_RENDERER_WEBGL)
     gl.getExtension('WEBGL_lose_context').loseContext()
     return name
   })
-  await meter.verify(browser,gl)
+  if(display)await meter.verify(browser,gl)
   const check=()=>{assert.deepEqual(errors,[]);assert.deepEqual(blocked,[])}
   async function prepare(mode){
     await page.goto('about:blank')
@@ -75,7 +78,7 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
     await wait(1000)
     check()
   }
-  if(!smoke){
+  if(display&&!smoke){
     await prepare('sailing')
     // Wayland can discard an obscured Chromium surface even while the DOM
     // reports visibility. Require a live surface before timing the holds.
@@ -95,32 +98,42 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
     await prepare(mode)
     for(let i=0;i<count;i++){
       const before=await cpu()
-      const a=meter.read()
+      const a=meter?.read()
       const counts=await page.evaluate(input=>window.measureStage(input),{mode,duration})
-      const b=meter.read()
+      const b=meter?.read()
       const after=await cpu()
-      await wait(150)
-      const log=readFileSync(trace,'utf8')
-      let timing
-      try{timing=feedback(log,a,b,mode!=='still')}
-      catch(e){
-        console.error('Rejected observation',mode,counts,feedback(log,a,b,false))
-        console.error('Discarded callbacks since launch',log.match(/\.discarded\(\)/g)?.length??0)
-        throw e
+      const row={mode,duration,...counts,...browserMs(before,after,mode==='still')}
+      const {nodes,jsEventListeners}=await metrics.send('Memory.getDOMCounters')
+      const {usedSize}=await metrics.send('Runtime.getHeapUsage')
+      row.memory={nodes,jsEventListeners,usedSize}
+      if(display){
+        await wait(150)
+        const log=readFileSync(trace,'utf8')
+        try{Object.assign(row,feedback(log,a,b,mode!=='still'))}
+        catch(e){
+          console.error('Rejected observation',mode,counts,feedback(log,a,b,false))
+          console.error('Discarded callbacks since launch',log.match(/\.discarded\(\)/g)?.length??0)
+          throw e
+        }
+        if(mode!=='still')row.edgeMs=endGaps(log,a.ms,b.ms)
       }
-      const row={mode,duration,...counts,...browserMs(before,after),...timing}
-      if(mode!=='still')row.edgeMs=endGaps(log,a.ms,b.ms)
       check()
-      verify(row)
+      verify(row,display)
       output.windows.push(row)
       console.error(mode,i+1,'writes',row.writes,'changed',row.updates,
-        'presented',row.presentations,'W',(row.estimatedWatts??row.watts).toFixed(2))
+        display?'presented '+row.presentations+' W '+(row.estimatedWatts??row.watts).toFixed(2):'headless')
+    }
+    if(mode==='post'){
+      output.continuous=await page.evaluate(()=>window.finishStage())
+      assert(output.continuous.elapsedMs>=duration*count-2&&output.continuous.maxGapMs<=2000,'Broken hold')
+      assert(output.continuous.writes>=output.windows.filter(r=>r.mode==='post').reduce((n,r)=>n+r.writes,0))
+      check()
     }
   }
   output.requested=[...requested].sort()
   output.complete=true
 }finally{
-  meter.close()
+  meter?.close()
   console.log(JSON.stringify(output,(_,n)=>Number.isFinite(n)?Number(n.toFixed(3)):n,2))
   await browser?.close()
   rmSync(work,{recursive:true,force:true})

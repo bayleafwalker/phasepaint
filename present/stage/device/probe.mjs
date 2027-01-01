@@ -49,12 +49,13 @@ export function probe(){
   document.addEventListener('visibilitychange',()=>{if(started&&document.hidden)hidden=true})
   window.addEventListener('resize',()=>{if(started)resized=true})
   const draw=CanvasRenderingContext2D.prototype.putImageData
-  let inspect
+  let inspect,continuous
   CanvasRenderingContext2D.prototype.putImageData=function(image,...rest){
     draw.call(this,image,...rest)
     if(this.canvas!==document.querySelector('main canvas'))return
     lastImage=image
     inspect?.(image)
+    continuous?.(image)
   }
   window.measureStage=async({mode,duration})=>{
     const canvas=document.querySelector('main canvas'),r=canvas.getBoundingClientRect()
@@ -62,6 +63,23 @@ export function probe(){
       r.right<=innerWidth+1&&r.bottom<=innerHeight+1,'Artwork outside viewport')
     check(lastImage,'Missing first write')
     started=true
+    if(mode==='post'&&!continuous){
+      const start=performance.now()
+      let last=start,writes=0,maxGapMs=0
+      continuous=image=>{
+        if(!inspect)landmarks(image,mode)
+        const now=performance.now()
+        maxGapMs=Math.max(maxGapMs,now-last)
+        last=now
+        writes++
+      }
+      window.finishStage=()=>{
+        check(!hidden&&!document.hidden&&!resized,'Lost visibility during hold')
+        const end=performance.now()
+        continuous=null
+        return {elapsedMs:end-start,writes,maxGapMs:Math.max(maxGapMs,end-last)}
+      }
+    }
     const times=[],lamps=new Set(),water=new Set()
     const sample=image=>{
       const v=landmarks(image,mode)
