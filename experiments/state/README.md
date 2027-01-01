@@ -28,7 +28,7 @@ no stored horizon.
   and cheap, and it is a pattern generator more than a material.
 
 Seasons are checked by sample and not proved to close for every epoch. A host must check for 65535 in either map.
-Nothing here is in a playback format yet, and no artist has used it.
+[Frost over the cove](frost/) carries one growth season into an ordinary QFP2 painting. No artist has used it.
 
 ```sh
 node --test experiments/state/*.test.mjs

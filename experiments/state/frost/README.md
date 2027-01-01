@@ -1,0 +1,29 @@
+# Frost over the cove
+
+Frost spreads from scattered seeds across the rocks of [the opening painting](../../../demo.png), holds, and melts.
+The sea keeps its own clocks. The file is an ordinary QFP2 pack and plays in the unmodified native player.
+
+```sh
+python3 experiments/state/frost/frost.py out/demo.qfp.gz --epoch 0   # needs numpy, scipy, Pillow
+PP_PACK_DIR=out phasepaint demo
+python3 experiments/state/frost/check.py /path/to/phasepaint /path/to/node
+```
+
+One season lasts 1,536 ticks, 128 seconds. `--epoch` picks a different season, `--period` its length.
+
+**How it fits an existing format.** A palette key holds a pixel's freeze bank, thaw bank and shade. Each of the 24
+colour banks is one moment of the season. Sixteen tracks change bank in turn, which resolves all 384 schedule steps.
+Freezing lands on its simulated step. Thawing rounds to the nearest turn of the same track, at most 8 steps
+or 32 ticks away.
+
+**Checked.** The Python growth rule matches `../state.mjs` on three epochs, including one above 2^40. Two seasons match
+the simulation in the native player at 20 seeks each, half of them past tick 10^12.
+
+**Costs and limits**
+
+- A season adds about 420 KB to an 808 KB pack (five seasons measured). The same season is 12 bytes of parameters
+  to a reader that could grow it. That gap is the case for a growth section in the format.
+- Each file repeats one season. Seasons that never repeat need that reader, or a host that swaps files while the rock is bare.
+- Between 177 and 550 of roughly 55,000 cells were still frozen at the last step and clear together.
+- About 4 to 6% of the land never freezes because no seed reaches it in time.
+- The land mask is fitted to this painting by hand. No artist has used or reviewed it, and the browser player was not run.
