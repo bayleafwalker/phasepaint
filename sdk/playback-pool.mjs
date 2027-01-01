@@ -8,7 +8,10 @@ function positive(value){
   return value
 }
 export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
-  maxBytes=36*MiB,maxDecodedBytes=70*MiB}={}){
+  maxBytes=36*MiB,maxDecodedBytes=70*MiB,maxReadbackBytes=Math.min(4*maxPixels,Number.MAX_SAFE_INTEGER)}={}){
+  if(!Number.isSafeInteger(maxReadbackBytes)||maxReadbackBytes<0)
+    throw RangeError('Invalid playback pool budget')
+  let readbackBytes=0
   positive(workers)
   positive(maxViews)
   const budget={maxPixels,maxBytes,maxDecodedBytes}
@@ -49,8 +52,20 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     let resolve
     const promise=new Promise(done=>{resolve=done})
     let closing=false
+    const readbacks=new Set()
+    // A queued resize may change the output before a snapshot runs.
+    const bytes=4*charge.maxPixels
     const endpoint={
-      postMessage:(message,transfer)=>port1.postMessage(message,transfer),
+      postMessage(message,transfer){
+        if(closing||!lane.entries.has(entry))throw Error('Playback view closed')
+        const pixels=message.op==='snapshot'&&message.value
+        if(pixels&&bytes>maxReadbackBytes-readbackBytes)throw RangeError('Playback pool readback limit')
+        port1.postMessage(message,transfer)
+        if(pixels){
+          readbacks.add(message.id)
+          readbackBytes+=bytes
+        }
+      },
       terminate(){
         if(!closing&&lane.entries.has(entry)){
           closing=true
@@ -69,6 +84,8 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
       else endpoint.onerror?.({message:error.message,preventDefault(){}})
     },release(){
       if(!lane.entries.delete(entry))return
+      readbackBytes-=readbacks.size*bytes
+      readbacks.clear()
       port1.close()
       views--
       lane.pixels-=charge.maxPixels
@@ -80,6 +97,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     lane.pixels+=charge.maxPixels
     for(const key of keys)used[key]+=charge[key]
     port1.onmessage=event=>{
+      if(readbacks.delete(event.data.id))readbackBytes-=bytes
       if(event.data.released){
         entry.release()
         if(!lane.entries.size)retire(lane)
@@ -96,7 +114,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
   }
   return {
     reserve,
-    stats:()=>({workers:lanes.size,views,...used}),
+    stats:()=>({workers:lanes.size,views,readbackBytes,...used}),
     close(){
       closed=true
       for(const lane of [...lanes])retire(lane)

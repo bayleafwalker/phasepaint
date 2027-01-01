@@ -4,7 +4,7 @@ import {once} from 'node:events'
 import {channels,sharedRuntime} from './playback-pool.mjs'
 
 const small={maxBytes:4096,maxDecodedBytes:8192,maxPixels:512}
-const empty={workers:0,views:0,maxBytes:0,maxDecodedBytes:0,maxPixels:0}
+const empty={workers:0,views:0,readbackBytes:0,maxBytes:0,maxDecodedBytes:0,maxPixels:0}
 function setup(t,settings){
   const workers=[]
   const original=globalThis.Worker
@@ -61,7 +61,7 @@ test('a failed worker releases only its own reservations and can be replaced',t=
   assert.deepEqual(workers.map(w=>w.ports.length),[1,3])
   workers[1].onerror({preventDefault(){},message:'test failure'})
   assert.deepEqual(failed,[1,2,3])
-  assert.deepEqual(pool.stats(),{workers:1,views:1,...small,maxPixels:900})
+  assert.deepEqual(pool.stats(),{workers:1,views:1,readbackBytes:0,...small,maxPixels:900})
   pool.reserve(small)
   assert.equal(workers.length,3)
   pool.close()
@@ -110,4 +110,40 @@ test('a failed runtime request rejects every waiter and a retry fetches fresh by
   for(const item of results)assert.equal(item.reason.message,'Network failed')
   assert.deepEqual(await runtime(url,signal),Uint8Array.of(1))
   assert.equal(calls,2)
+})
+
+test('readback reservations span ports and are returned on replies, failure and shutdown',async t=>{
+  const {pool,workers}=setup(t,{workers:1,maxReadbackBytes:2048})
+  const a=pool.reserve(small),b=pool.reserve(small)
+  const shot={op:'snapshot',value:true,id:1}
+  a.postMessage(shot,[])
+  assert.throws(()=>b.postMessage(shot,[]),/readback/)
+  assert.equal(pool.stats().readbackBytes,2048)
+  b.postMessage({...shot,value:false},[])
+  const [left,right]=workers[0].ports
+  const received=new Promise(resolve=>{a.onmessage=resolve})
+  left.postMessage({id:1,error:'Canvas unavailable'})
+  await received
+  assert.equal(pool.stats().readbackBytes,0)
+  assert.throws(()=>b.postMessage(shot,[{}]))
+  assert.equal(pool.stats().readbackBytes,0)
+  b.postMessage({...shot,id:2},[])
+  const done=b.terminate()
+  assert.equal(pool.stats().readbackBytes,2048)
+  right.postMessage({released:true})
+  await done
+  assert.equal(pool.stats().readbackBytes,0)
+  a.postMessage(shot,[])
+  pool.close()
+  assert.equal(pool.stats().readbackBytes,0)
+})
+
+test('zero readback budget leaves state snapshots available',t=>{
+  for(const maxReadbackBytes of [-1,0.5,NaN,Infinity,Number.MAX_SAFE_INTEGER+1])
+    assert.throws(()=>channels({maxReadbackBytes}),/budget/)
+  const {pool}=setup(t,{maxReadbackBytes:0})
+  const view=pool.reserve(small)
+  assert.throws(()=>view.postMessage({id:1,op:'snapshot',value:true}),/readback/)
+  view.postMessage({id:2,op:'snapshot',value:false})
+  assert.equal(pool.stats().readbackBytes,0)
 })

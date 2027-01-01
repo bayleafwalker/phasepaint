@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 // Run against installed SDK modules and the ordinary saved-view fixtures.
 export async function checkPool(page,compare){
-  const empty={workers:0,views:0,maxPixels:0,maxBytes:0,maxDecodedBytes:0}
+  const empty={workers:0,views:0,readbackBytes:0,maxPixels:0,maxBytes:0,maxDecodedBytes:0}
   const names=['lfb','lfd','pn','qfp1','qfp2',...Array(11).fill('lfb')]
   let life=0,pack=0
   page.on('request',req=>{
@@ -20,17 +20,21 @@ export async function checkPool(page,compare){
     window.reopen=open
     return pool.stats()
   },names)
-  assert.deepEqual(count,{workers:2,views:16,maxPixels:16384,maxBytes:16*1048576,maxDecodedBytes:256*1048576})
+  assert.deepEqual(count,{workers:2,views:16,readbackBytes:0,maxPixels:16384,maxBytes:16*1048576,maxDecodedBytes:256*1048576})
   assert.equal(page.workers().length,2)
   assert.equal(life,2,'One Lifeblood module download per worker')
   assert.equal(pack,2,'One indexed module download per worker')
   await assert.rejects(page.evaluate(()=>reopen(0)),/view limit/)
   const shots=await page.evaluate(async()=>{
     await Promise.all(views.map((view,i)=>view.set({sample:BigInt(1597*i),outputWidth:32,outputHeight:32})))
-    return Promise.all(views.map(async view=>{
+    const all=Promise.all(views.map(async view=>{
       const {record,pixels,events}=await view.snapshot({pixels:true})
       return [Array.from(record),btoa(String.fromCharCode(...pixels)),events]
     }))
+    const overflow=views[0].snapshot({pixels:true}).then(()=>false,e=>/readback/.test(e.message))
+    const [frames,rejected]=await Promise.all([all,overflow])
+    if(!rejected||pool.stats().readbackBytes)throw Error('Readback accounting failed')
+    return frames
   })
   for(const [i,shot] of shots.entries()){
     assert.equal(Buffer.from(shot[0]).readBigUInt64LE(12),BigInt(1597*i))

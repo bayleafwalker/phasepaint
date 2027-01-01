@@ -128,6 +128,15 @@ reserved under each limit. These counts exclude Wasm arenas, canvas
 copies, runtime modules and JS overhead. Measure peak process memory
 separately. A pixel reservation alone cannot predict drawing time.
 
+The pool reserves four bytes per declared view pixel for each pending
+`snapshot({pixels:true})`, even when the current output is smaller.
+This covers resizes queued before a snapshot. The aggregate
+`maxReadbackBytes` defaults to four times the pool pixel limit. Set it
+to zero to disable pixel copies while retaining state and control calls.
+Excess requests reject before dispatch. Check `pool.stats().readbackBytes`
+for outstanding reservations. A reply or session release returns credit.
+The caller owns delivered arrays and must budget for any it retains.
+
 Use `await view.close()` before spending its budget again. An opening
 view accepts an abort signal. A sibling can keep playing while the
 worker aborts the fetch, releases the decoder and acknowledges closure.
@@ -150,6 +159,40 @@ crash isolation and cancellation races. `node sdk/check-playback.mjs`
 compares each view against native output and exercises a stalled
 download, rejected edits, view replacement and shutdown with work
 in flight.
+
+### Ten paintings in a browser
+
+Run `node sdk/bench-playback-pool.mjs` with Linux Chromium and
+`sdk/native/out/mole` built. Each fresh browser opens two 256 × 140
+views of each portable CPU format. The panorama views show water and
+the overview. Arguments select worker counts, with zero giving each
+view its own worker. The default sequence is `2 0 0 2`. Set `PP_SECONDS`
+to change the five-second observation window. JSON lines include each
+view's ready time, missed poses and late submissions.
+
+| Workers | First / all ready ms | Page peak MiB | Browser PSS MiB | Play through pause ms | Missed poses of 605 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | 11300 / 13520 | 225.3 | 356.5 | 5004 | 41 |
+| 10 | 788 / 1395 | 310.8 | 567.7 | 5004 | 105 |
+| 10 | 1487 / 2488 | 313.1 | 595.7 | 19398 | 309 |
+| 2 | 6800 / 9787 | 225.3 | 354.6 | 5420 | 221 |
+
+The original process ended after three complete rows. The last row
+ran separately with the readback budget enabled. Snapshot copying
+occurs after timing. All 40 paused pixel digests and event lists agreed
+with fresh native processes. Setting `PP_BAD_PIXEL=1` caused a mismatch
+as expected. There were four intercepted Wasm requests per pooled run
+and eight per dedicated run, with no new requests during playback.
+
+Ready time starts after importing the SDK. Page peak is the renderer
+process Linux VmHWM through pause. PSS apportions shared pages across
+processes and is sampled across Chromium once when all views are ready.
+The two pooled runs used less memory and opened more slowly here.
+Heavy workstation contention delayed even the pause timer. Compare
+only the first five seconds of each view's sample timeline for missed
+poses. Replay counts runs of pixels and events skipped in the submission
+trace. Display presentation, portable device power and a reliable speed
+ranking remain open.
 
 ### Paired worker timing
 
