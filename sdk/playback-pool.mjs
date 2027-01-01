@@ -19,12 +19,14 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
   for(const key of keys)positive(budget[key])
   const lanes=new Set()
   let serial=0,views=0,closed=false,knownPixels=0,knownCost=0
-  function select(){
-    if(lanes.size<workers)return start()
+  function select(exclusive){
+    if(lanes.size<workers)return start(exclusive)
+    const available=exclusive?[]:[...lanes].filter(lane=>!lane.exclusive)
+    if(!available.length)throw RangeError('Playback pool worker limit')
     // Estimate unknown work from the current gallery's cost per pixel.
     const perPixel=knownPixels?knownCost/knownPixels:1
     const load=lane=>lane.cost+lane.unknown*perPixel
-    return [...lanes].sort((a,b)=>load(a)-load(b)||a.pixels-b.pixels||
+    return available.sort((a,b)=>load(a)-load(b)||a.pixels-b.pixels||
       a.entries.size-b.entries.size)[0]
   }
   function retire(lane,error){
@@ -34,9 +36,9 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     for(const entry of entries)entry.release()
     for(const entry of entries)entry.notify(error)
   }
-  function start(){
+  function start(exclusive){
     const worker=new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})
-    const lane={worker,id:++serial,entries:new Set(),pixels:0,cost:0,unknown:0}
+    const lane={worker,exclusive,id:++serial,entries:new Set(),pixels:0,cost:0,unknown:0}
     lanes.add(lane)
     worker.onerror=e=>{
       e.preventDefault()
@@ -45,7 +47,8 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     worker.onmessageerror=()=>retire(lane,Error('Invalid worker message'))
     return lane
   }
-  function reserve(limits,shutdown,demand){
+  function reserve(limits,shutdown,demand,exclusive=false){
+    if(typeof exclusive!=='boolean')throw TypeError('Invalid exclusive reservation')
     if(closed)throw Error('Playback pool closed')
     if(views>=maxViews)throw RangeError('Playback pool view limit')
     const charge={}
@@ -62,11 +65,18 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
         throw RangeError('Invalid playback demand')
       cost=Math.max(1,Math.ceil(drawUs*drawHz))
     }
-    const {port1,port2}=new MessageChannel()
-    const lane=select()
+    const lane=select(exclusive)
+    let ports
+    try{ports=new MessageChannel()}
+    catch(error){
+      if(!lane.entries.size)retire(lane)
+      throw error
+    }
+    const {port1,port2}=ports
     function account(sign){
       const pixels=sign*charge.maxPixels
       lane.pixels+=pixels
+      if(exclusive)return
       if(cost){
         lane.cost+=sign*cost
         knownPixels+=pixels

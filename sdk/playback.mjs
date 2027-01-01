@@ -10,7 +10,7 @@ export function playbackPool(options){
 
 export function playback(canvas,source,options){return open(canvas,source,options)}
 
-async function open(canvas,source,{request={},thread='auto',limits,work,demand,trace=0,
+async function open(canvas,source,{request={},thread='auto',limits,work,demand,exclusive=false,trace=0,
   signal,onError=console.error}={},pool){
   if(!['auto','worker','main'].includes(thread)||!Number.isInteger(trace)||trace<0||trace>65536)
     throw RangeError('Invalid playback options')
@@ -42,19 +42,32 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,t
     return new Promise((resolve,reject)=>{
       if(closed)throw Error('Playback closed')
       if(local){resolve(local.command(op,value));return}
-      if(pending.size>=32)throw Error('Playback queue full')
+      // A stalled gallery must still accept a pause and visibility
+      // notification. Keep both in FIFO order after admitted edits.
+      const pause=op==='pause'||op==='pauseAt'
+      if(pending.size>=32&&op!=='hidden'&&(!pause||[...pending.values()].some(job=>job.pause)))
+        throw Error('Playback queue full')
       const id=++serial
       const transfers=op==='attach'?[value]:op==='open'&&value.source instanceof Uint8Array?[value.source.buffer]:[]
-      const timed=!!trace&&(op==='pause'||op==='pauseAt')
+      const timed=!!trace&&pause
       const sent=timed?performance.now():undefined
       worker.postMessage({id,op,value,hidden:document.hidden,timed},transfers)
-      pending.set(id,{resolve,reject,sent})
+      pending.set(id,{resolve,reject,sent,pause})
     })
   }
-  function visibility(){call('hidden',document.hidden).catch(fail)}
+  let notifying=false
+  function visibility(){
+    if(closed||notifying)return
+    const hidden=document.hidden
+    notifying=true
+    call('hidden',hidden).then(()=>{
+      notifying=false
+      if(!closed&&hidden!==document.hidden)visibility()
+    },fail)
+  }
   try{
     if(thread!=='main'&&canvas.transferControlToOffscreen&&typeof Worker==='function'){
-      try{worker=pool?pool.reserve(limits,close,demand):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
+      try{worker=pool?pool.reserve(limits,close,demand,exclusive):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
       catch(e){if(thread==='worker')throw e}
     }
     const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
@@ -85,7 +98,9 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,t
           if(job.sent!==undefined){
             const {received,serviceMs}=data.result.timing
             const dispatchMs=Math.max(0,received-(performance.timeOrigin+job.sent))
-            data.result.timing={dispatchMs,serviceMs,roundTripMs:performance.now()-job.sent}
+            const roundTripMs=performance.now()-job.sent
+            const replyMs=Math.max(0,roundTripMs-dispatchMs-serviceMs)
+            data.result.timing={dispatchMs,serviceMs,replyMs,roundTripMs}
           }
           job.resolve(data.result)
         }

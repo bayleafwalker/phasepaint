@@ -121,7 +121,7 @@ async function report({shots,open,pauseMs,commands,...run}){
     // Exclude the cold draw unless no later pose was submitted.
     const costs=drawUs.slice(offsets.length>1?1:0,offsets.length)
     const meanUs=Math.max(1,Math.round(costs.reduce((x,y)=>x+y,0)/costs.length))
-    for(const key of ['dispatchMs','serviceMs','roundTripMs'])
+    for(const key of ['dispatchMs','serviceMs','replyMs','roundTripMs'])
       assert.ok(Number.isFinite(commands[i][key])&&commands[i][key]>=0)
     rows.push({name,lane,startup,command:commands[i],meanUs,pauseMs:pauseMs[i],demand:views[i].demand,readyMs:Math.round(open[i]),draws:offsets.length,...poses})
     renderer.close()

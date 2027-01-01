@@ -137,6 +137,21 @@ Excess requests reject before dispatch. Check `pool.stats().readbackBytes`
 for outstanding reservations. A reply or session release returns credit.
 The caller owns delivered arrays and must budget for any it retains.
 
+For a foreground view that must remain responsive during a sibling's
+long draw, pass `exclusive: true` to `pool.open`. Open it before the
+other views. It reserves one physical worker until close. If all
+workers are occupied, the request rejects before fetching the painting
+or transferring the canvas. A pool consisting entirely of exclusive
+workers also rejects new shared views. All views share the pool's
+memory and readback limits. This separates worker queues. The page
+thread, hardware and operating system remain shared.
+
+A view normally admits 32 commands in flight. At capacity it can
+still accept a pause if none is pending, and one visibility update.
+While that update is pending, the host retains the latest visibility
+state and sends it on acknowledgement if it differs. At most 34
+messages are outstanding. Pause follows admitted edits in order.
+
 Use `await view.close()` before spending its budget again. An opening
 view accepts an abort signal. A sibling can keep playing while the
 worker aborts the fetch, releases the decoder and acknowledges closure.
@@ -293,7 +308,8 @@ With tracing enabled, a worker's `pause()` or `pauseAt()` reply includes
 `timing.dispatchMs` from sending to worker receipt, `serviceMs` for
 command handling including a final draw if due, and `roundTripMs`
 through receipt by the page. Dispatch includes message transport and
-queueing. Clock precision can round short intervals to zero. The
+queueing. The remaining `replyMs` includes serialization, return
+transport and time waiting for the page to handle the reply. Clock precision can round short intervals to zero. The
 ten-view benchmark records these fields under each row's `command`.
 
 Run `FIREFOX=$(which firefox) node sdk/check-playback.mjs` with Chromium
@@ -312,6 +328,32 @@ round trips were 9.5 ms and 382 ms respectively. The two passes do
 different work and load varied sharply. The selected sample survived
 that delay. Input responsiveness under contention, physical scanout
 and real OS suspension need separate measurement.
+
+### Isolating slow controls
+
+The [worker control check](check-worker-control.mjs) deliberately blocks
+the worker shared by a panorama and a layered painting. A second worker
+has an exclusive reservation for the same layered painting in another
+encoding. The test queues 32 snapshots on the blocked worker, checks
+that a 33rd rejects and asks both paintings to pause at the same instant.
+It releases the first worker only after the exclusive view answers and
+at least 60 ms have passed. Both saved requests must match sample 310,
+each other’s pixels and events, and fresh native renders.
+
+A separate check holds the page thread for 60 ms after the worker posts
+its reply. The two stalls must show up in dispatch and reply time
+respectively. The test uses shared memory and isolation headers on a
+loopback test page only. Normal embedding needs neither. The barriers
+verify which queue can still make progress. They give no upper bound
+on latency under operating system or hardware contention.
+
+One Linux run of `FIREFOX=$(which firefox) node sdk/check-playback.mjs`
+gave the following times in milliseconds with the deliberate stalls.
+
+| Browser | Blocked worker dispatch | Exclusive pause round trip | Blocked page reply |
+| --- | ---: | ---: | ---: |
+| Chromium | 94.78 | 0.23 | 88.91 |
+| Firefox 162.0.2 | 70.44 | 0.54 | 95.18 |
 
 ### Controlled deadline replay
 

@@ -1,3 +1,4 @@
+import {barriers,control,verifyControl} from './check-worker-control.mjs'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
 import {readFileSync} from 'node:fs'
@@ -70,7 +71,7 @@ export async function checkClock(page,path,compare){
       assert.deepEqual(shots.map(([name])=>name),['lfb','pn','lfd','qfp1','qfp2'])
       for(const [name,shot,timing] of shots){
         compare(name,shot)
-        for(const field of ['dispatchMs','serviceMs','roundTripMs'])
+        for(const field of ['dispatchMs','serviceMs','replyMs','roundTripMs'])
           assert.ok(Number.isFinite(timing[field])&&timing[field]>=0)
       }
       console.log(JSON.stringify(shots.map(([name,,timing])=>({name,...timing}))))
@@ -78,13 +79,19 @@ export async function checkClock(page,path,compare){
   }
   verify(await page.evaluate(gallery))
   console.log('Chromium shared clock matched native playback')
-  if(!process.env.FIREFOX)return
   const server=createServer((req,res)=>{
+    const isolated=req.url.startsWith('/control/')
+    if(isolated){
+      res.setHeader('Cross-Origin-Opener-Policy','same-origin')
+      res.setHeader('Cross-Origin-Embedder-Policy','require-corp')
+      req.url=req.url.slice(8)
+    }
     if(req.url==='/')return res.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><body>')
     if(!/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:mjs|pp|wasm)$/.test(req.url))
       return res.writeHead(404).end()
     try{
-      const data=readFileSync(path(req.url.slice(1)))
+      let data=readFileSync(path(req.url.slice(1)))
+      if(isolated&&req.url==='/playback-worker.mjs')data=data.toString()+'\n;('+barriers+')()'
       const type=req.url.endsWith('.mjs')?'text/javascript':req.url.endsWith('.wasm')?'application/wasm':'application/octet-stream'
       res.writeHead(200,{'Content-Type':type}).end(data)
     }catch{res.writeHead(404).end()}
@@ -92,13 +99,23 @@ export async function checkClock(page,path,compare){
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   try{
+    const url='http://127.0.0.1:'+server.address().port+'/'
+    const local=await page.context().browser().newPage()
+    try{
+      await local.goto(url+'control/')
+      verifyControl(await local.evaluate(control),compare)
+    }finally{await local.close()}
+    if(!process.env.FIREFOX)return
     await withFirefox(async({send,context,capabilities})=>{
-      const url='http://127.0.0.1:'+server.address().port+'/'
       await send('browsingContext.navigate',{context,url,wait:'complete'})
       const result=await send('script.evaluate',{target:{context},awaitPromise:true,expression:'('+gallery+')()'})
       assert.equal(result.type,'success',result.exceptionDetails?.text)
       verify(result.result.value)
       console.log('Firefox',capabilities.browserVersion,'shared clock matched native playback')
+      await send('browsingContext.navigate',{context,url:url+'control/',wait:'complete'})
+      const barrier=await send('script.evaluate',{target:{context},awaitPromise:true,expression:'('+control+')()'})
+      assert.equal(barrier.type,'success',barrier.exceptionDetails?.text)
+      verifyControl(barrier.result.value,compare)
     },90000)
   }finally{server.close()}
 }
