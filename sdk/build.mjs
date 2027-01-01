@@ -3,6 +3,8 @@ import {gzipSync} from 'node:zlib'
 import {join} from 'node:path'
 import {packRegions,splitRegions} from './panorama/regions.mjs'
 import {painting} from './panorama/painting.mjs'
+import {openEdition} from './request.mjs'
+import {compileTake} from './take.mjs'
 import {basicMole} from './edition.mjs'
 import {packMedia,spatialMedia} from './media/index.mjs'
 
@@ -44,7 +46,20 @@ export async function build(out){
     'night.txt':'../experiments/giga/plate.frag'}))
     put(name,read(src))
   put('base.pp',await packMedia(basicMole(read(life+'programs/north-mole.qfp.gz')),{title:'North Mole',clocks:['turn','swell']}))
-  put('north-mole.pp',await packMedia(read(life+'programs/north-mole.qfp.gz'),{title:'North Mole',clocks:['turn','swell']}))
+  const mole=await packMedia(read(life+'programs/north-mole.qfp.gz'),{title:'North Mole',clocks:['turn','swell']})
+  put('north-mole.pp',mole)
+  const scene=await openEdition(mole,{life:read(life+'life.wasm')})
+  try{
+    const full={outputWidth:96,outputHeight:48}
+    put('north-mole.tk',compileTake(scene,[
+      {us:0,request:full},
+      {us:4000000,request:{...full,viewport:{x:48,y:0,width:48,height:24}}},
+      {us:8000000,request:{...full,viewport:{x:5,y:23,width:48,height:24},phases:{turn:[2,5]}}},
+      {us:12000000,request:{...full,phases:{turn:[2,5],swell:[1,3]}}},
+      {us:16000000,request:full}
+    ]))
+    put('take.html',read('take.html'))
+  }finally{scene.close()}
   put('light.pp',await packMedia(read('../experiments/longform/demo.qfp.gz'),{title:'The Passing Light'},{indexedHint:true}))
   for(const [id,title] of [['mail','The Night Mail'],['field','Drifting Static']])
     put(id+'.pp',await packMedia(spatialMedia(id),{title}))

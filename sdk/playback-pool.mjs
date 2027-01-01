@@ -1,6 +1,7 @@
 // The pool meters declared ceilings, including views still opening or
 // closing. A physical worker can own multiple isolated ports.
 const MiB=1024*1024
+const takeCap=8*MiB
 const maxima={maxPixels:3440*1440,maxBytes:36*MiB,maxDecodedBytes:35*MiB}
 const keys=Object.keys(maxima)
 function positive(value){
@@ -8,10 +9,12 @@ function positive(value){
   return value
 }
 export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
-  maxBytes=36*MiB,maxDecodedBytes=70*MiB,maxReadbackBytes=Math.min(4*maxPixels,Number.MAX_SAFE_INTEGER)}={}){
-  if(!Number.isSafeInteger(maxReadbackBytes)||maxReadbackBytes<0)
+  maxBytes=36*MiB,maxDecodedBytes=70*MiB,maxTakeBytes=takeCap,
+  maxReadbackBytes=Math.min(4*maxPixels,Number.MAX_SAFE_INTEGER)}={}){
+  if(!Number.isSafeInteger(maxReadbackBytes)||maxReadbackBytes<0||
+    !Number.isSafeInteger(maxTakeBytes)||maxTakeBytes<0)
     throw RangeError('Invalid playback pool budget')
-  let readbackBytes=0
+  let readbackBytes=0,retained=0
   positive(workers)
   positive(maxViews)
   const budget={maxPixels,maxBytes,maxDecodedBytes}
@@ -47,10 +50,13 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     worker.onmessageerror=()=>retire(lane,Error('Invalid worker message'))
     return lane
   }
-  function reserve(limits,shutdown,demand,exclusive=false){
+  function reserve(limits,shutdown,demand,exclusive=false,takeBytes=0){
     if(typeof exclusive!=='boolean')throw TypeError('Invalid exclusive reservation')
     if(closed)throw Error('Playback pool closed')
     if(views>=maxViews)throw RangeError('Playback pool view limit')
+    if(!Number.isSafeInteger(takeBytes)||takeBytes<0||takeBytes>takeCap)
+      throw RangeError('Invalid take size')
+    if(takeBytes>maxTakeBytes-retained)throw RangeError('Playback pool exceeds maxTakeBytes')
     const charge={}
     for(const key of keys){
       charge[key]=positive(limits[key]??maxima[key])
@@ -74,6 +80,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     }
     const {port1,port2}=ports
     function account(sign){
+      retained+=sign*takeBytes
       const pixels=sign*charge.maxPixels
       lane.pixels+=pixels
       if(exclusive)return
@@ -149,7 +156,8 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
   }
   return {
     reserve,
-    stats:()=>({workers:lanes.size,views,readbackBytes,...used}),
+    // Keep the untimed stats record compatible with existing hosts.
+    stats:()=>({workers:lanes.size,views,readbackBytes,...used,...(retained?{takeBytes:retained}:{})}),
     close(){
       closed=true
       for(const lane of [...lanes])retire(lane)

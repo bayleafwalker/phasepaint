@@ -10,13 +10,28 @@ export function playbackPool(options){
 
 export function playback(canvas,source,options){return open(canvas,source,options)}
 
-async function open(canvas,source,{request={},thread='auto',limits,work,demand,exclusive=false,trace=0,
+async function open(canvas,source,{request,take,timeUs,maxTakeBytes=8*1024*1024,thread='auto',limits,work,demand,exclusive=false,trace=0,
   signal,onError=console.error}={},pool){
   if(!['auto','worker','main'].includes(thread)||!Number.isInteger(trace)||trace<0||trace>65536)
     throw RangeError('Invalid playback options')
   signal?.throwIfAborted()
   if(source instanceof Uint8Array&&source.byteLength>Math.min(limits?.maxBytes??Infinity,36*1024*1024))
     throw RangeError('Oversized asset')
+  if(!Number.isSafeInteger(maxTakeBytes)||maxTakeBytes<0||maxTakeBytes>8*1024*1024)
+    throw RangeError('Invalid take byte limit')
+  let takeBytes=0
+  if(take===undefined){
+    if(timeUs!==undefined)throw RangeError('Time requires a take')
+    if(request===undefined)request={}
+  }else{
+    if(request!==undefined)throw RangeError('Ambiguous initial request')
+    if(take instanceof Uint8Array)takeBytes=take.byteLength
+    else if((typeof take==='string'&&take.length)||take instanceof URL){
+      take=new URL(take,document.baseURI).href
+      takeBytes=maxTakeBytes
+    }else throw TypeError('Expected take bytes or URL')
+    if(!takeBytes||takeBytes>maxTakeBytes)throw RangeError('Invalid take size')
+  }
   limits={...limits}
   work=work===undefined?undefined:structuredClone(work)
   let worker,local,info,released,closed=false,ready=false,serial=0
@@ -47,7 +62,7 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
     if(!waiting)return
     const job=waiting
     waiting=undefined
-    const sent=latest=send('set',job.request)
+    const sent=latest=send(job.op,job.request)
     function done(){
       if(sent!==latest)return
       latest=undefined
@@ -56,12 +71,12 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
     sent.then(done,done)
     sent.then(job.resolve,job.reject)
   }
-  function preview(request){
+  function preview(request,op='set'){
     return new Promise((resolve,reject)=>{
       if(closed)throw Error('Playback closed')
       const copy=structuredClone(request)
       waiting?.resolve(null)
-      waiting={request:copy,resolve,reject}
+      waiting={op,request:copy,resolve,reject}
       if(!latest)flush()
     })
   }
@@ -80,7 +95,8 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
         throw Error('Playback queue full')
       const id=++serial
       const transfers=op==='attach'?[value]:op==='open'&&value.source instanceof Uint8Array?[value.source.buffer]:[]
-      const timed=!!trace&&(pause||op==='set')
+      if(op==='open'&&value.take instanceof Uint8Array)transfers.push(value.take.buffer)
+      const timed=!!trace&&(pause||op==='set'||op==='seekTime')
       const sent=timed?performance.now():undefined
       worker.postMessage({id,op,value,hidden:document.hidden,timed},transfers)
       pending.set(id,{resolve,reject,sent,pause})
@@ -98,11 +114,11 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
   }
   try{
     if(thread!=='main'&&canvas.transferControlToOffscreen&&typeof Worker==='function'){
-      try{worker=pool?pool.reserve(limits,close,demand,exclusive):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
+      try{worker=pool?pool.reserve(limits,close,demand,exclusive,takeBytes):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
       catch(e){if(thread==='worker')throw e}
     }
     const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
-      request:structuredClone(request),limits,work,trace}
+      request:structuredClone(request),take:take instanceof Uint8Array?new Uint8Array(take):take,timeUs,maxTakeBytes,limits,work,trace}
     if(worker){
       signal?.addEventListener('abort',abort,{once:true})
       // A browser may accept the constructor and later refuse the
@@ -170,7 +186,8 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
         if(!Number.isFinite(at)||at<0||at>performance.now())throw RangeError('Invalid playback pause')
         return call('pauseAt',at)
       },
-      pause:()=>call('pause'),set:next=>call('set',next),preview,
+      pause:()=>call('pause'),set:next=>call('set',next),preview:next=>preview(next),
+      seekTime:us=>call('seekTime',us),previewTime:us=>preview(us,'seekTime'),
       snapshot:({pixels=false}={})=>call('snapshot',pixels),close:()=>close()})
   }catch(error){await close();throw error}
 }

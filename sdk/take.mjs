@@ -104,7 +104,7 @@ export function openTake(scene,input){
         }
         return {...template,viewport:{...template.viewport},phases}
       }
-      return reader(scene,count,hz,at,()=>0,column,()=>template.sample)
+      return reader(scene,count,hz,at,()=>0,column,()=>template.sample,true)
     }
     const stride=8+8*names.length
     check(names.length>0&&start+(count-1)*stride===end)
@@ -122,7 +122,7 @@ export function openTake(scene,input){
       }
       return {...template,viewport:{...template.viewport},phases}
     }
-    return reader(scene,count,hz,at,()=>0,request,()=>template.sample)
+    return reader(scene,count,hz,at,()=>0,request,()=>template.sample,true)
   }
   check(word(0)===0x31304b54&&row(count)+48*count<=end)
   const at=i=>wide(row(i))
@@ -139,7 +139,7 @@ export function openTake(scene,input){
   return reader(scene,count,hz,at,origin,request,i=>wide(offset(i)+12))
 }
 
-function reader(scene,count,hz,at,origin,request,base){
+function reader(scene,count,hz,at,origin,request,base,fixedCamera=false){
   function locate(us){
     const t=time(us)
     let lo=0,hi=count
@@ -154,7 +154,7 @@ function reader(scene,count,hz,at,origin,request,base){
     const i=locate(us)
     return {...request(i),sample:advance(base(origin(i)),BigInt(us)-at(origin(i)),hz)}
   }
-  return Object.freeze({count,hz,locate,at:evaluate,recordAt:us=>scene.save(evaluate(us)),
+  return Object.freeze({count,hz,fixedCamera,locate,at:evaluate,recordAt:us=>scene.save(evaluate(us)),
     nextChange(renderer,us,includeEvents=true){
       const i=locate(us),a=origin(i)
       const key=i+1<count?at(i+1):null

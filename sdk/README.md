@@ -7,7 +7,7 @@ node sdk/build.mjs /tmp/paint
 python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/paint
 ```
 
-[Open North Mole](http://127.0.0.1:8080/). Copy the generated directory to any static site and embed a painting with two tags.
+[Open North Mole](http://127.0.0.1:8080/) or [play the timed recording](http://127.0.0.1:8080/take.html). Copy the generated directory to any static site and embed a painting with two tags.
 
 ```html
 <script type="module" src="/paint/element.mjs"></script>
@@ -91,6 +91,61 @@ formats, including phase holds, cropped views, rejected changes, and
 maximum sample requests. The harness injects document visibility and
 worker context events and checks the restored pixels. The context test
 clears the worker canvas. It does not force a physical GPU reset.
+
+### Playing a timed recording
+
+Run `node sdk/build.mjs /tmp/paint` and serve that directory over HTTP.
+Open `take.html` to play North Mole with two camera cuts and independent
+clock holds. The example uses a 2,246-byte painting and a 504-byte TK01
+recording, excluding shared player files. Both files also work with the
+[native reader](native/USING.md#play-a-recording-over-one-connection).
+
+```js
+const view = await playback(canvas, './north-mole.pp', {
+  take: './north-mole.tk', maxTakeBytes: 4096,
+  limits: {maxPixels: 96 * 48}
+})
+await view.play()
+await view.seekTime(8000000n)
+const {timeUs, wakeUs, record, events} = await view.pause()
+```
+
+The optional `take` is a URL relative to the document or a Uint8Array.
+The host loads it once. The same scheduler runs on the main thread,
+a dedicated worker or a shared worker. The caller retains its input
+array. Pass an initial `timeUs` in unsigned microseconds as a BigInt or
+safe integer, default zero. Omit `request` when opening a recording.
+`view.info.takeCount` reports its key count. The entire recording must
+bind to this exact painting. The player checks future camera budgets
+before attaching the canvas. For panoramas it tries the full motion
+envelope first, then checks individual held poses if necessary.
+
+* `seekTime(us)` jumps directly within the recording. The last timestamp
+  is 2⁶⁴ − 1. Playback keeps its current intent unless it reaches that
+  timestamp. The last key stays selected as free clocks continue.
+* `previewTime(us)` coalesces pending worker scrubs like `preview`.
+  Use `seekTime` for the final position. A rejected seek preserves the
+  previous request. `set` and `preview` switch to ordinary painting
+  playback. A timed seek returns to the loaded recording.
+* During timed playback `timeUs` identifies the selected request.
+  `wakeUs` is the next absolute recording timestamp requiring attention
+  or null when no wake remains. The ordinary sample deadline field is
+  null. A snapshot observes the last resolved position. Pause to resolve
+  the current instant even during a long hold. PR01 stores the resolved
+  pixels' inputs. Keep the recording and `timeUs` to resume its future
+  edits. Use `playAt` and `pauseAt` in page milliseconds as usual.
+* The player schedules the earlier of the next recording key and the
+  painting's event-aware deadline. A late host jumps to the current
+  position. Events describe membership at that position. A host that
+  needs every crossing must track skipped events separately.
+
+Each recording has an 8 MiB limit. For URL input the pool reserves
+the entire per-view `maxTakeBytes` ceiling, default 8 MiB. Array input
+reserves its exact byte length. Set the pool's separate `maxTakeBytes`
+to budget several simultaneous views. The default pool total is 8 MiB
+and zero disables recordings. `pool.stats().takeBytes ?? 0` reports held
+reservations. Credit returns on release. This is a retained wire budget
+and excludes temporary fetch buffers, JS objects and display surfaces.
 
 ### Sharing workers across paintings
 

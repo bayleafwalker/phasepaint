@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>North Mole · Timed playback</title>
+<style>
+  :root{color-scheme:dark;background:#141524;color:#ffefcf;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:60rem;margin:5vh auto;padding:0 3vw}
+  h1{font:normal clamp(2.4rem,7vw,5rem)/1 Georgia,serif;margin:.3em 0}
+  header,nav,footer{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+  header,footer{justify-content:space-between}
+  canvas{display:block;width:100%;height:auto;aspect-ratio:2;image-rendering:pixelated;background:#303965}
+  nav{margin:1rem 0}
+  button{font:inherit;cursor:pointer;background:#292b44;border:1px solid #494b63;color:inherit;padding:.6em 1em;border-radius:.3em}
+  button:hover,button:focus-visible{border-color:#ffd482}
+  #toggle{background:#ffd482;color:#191b38;min-width:6em}
+  button:disabled{opacity:.55}
+  footer,p,output{color:#c3bdd2}
+  a{color:#ffd482;text-underline-offset:.2em}
+</style>
+<main>
+<header><h1>North Mole</h1><output>Opening recording…</output></header>
+<canvas width="96" height="48" aria-label="Sunset and a lighthouse on the breakwater"></canvas>
+<nav aria-label="Playback and recording cues">
+  <button disabled id="toggle">Play</button>
+  <button disabled data-at="0">Start</button>
+  <button disabled data-at="4">Lamp</button>
+  <button disabled data-at="8">Water</button>
+  <button disabled data-at="12">Hold both</button>
+  <button disabled data-at="16">Release</button>
+</nav>
+<p>The camera moves every four seconds. Watch the water while the beam holds, then both clocks pause. At sixteen seconds the full view returns and both clocks run freely.</p>
+<footer><span>Download the pair for native playback</span>
+  <span><a download href="north-mole.pp">Painting</a> · <a download href="north-mole.tk">Recording</a></span>
+</footer>
+</main>
+<script type="module">
+import {playback} from './playback.mjs'
+const output=document.querySelector('output'),toggle=document.querySelector('#toggle')
+const buttons=document.querySelectorAll('button')
+function fail(error){
+  output.textContent=error.message
+  for(const button of buttons)button.disabled=true
+}
+try{
+  const player=await playback(document.querySelector('canvas'),'./north-mole.pp',{
+    take:'./north-mole.tk',maxTakeBytes:4096,limits:{maxPixels:4608},onError:fail
+  })
+  function show(state){
+    toggle.textContent=state.playing?'Pause':'Play'
+    output.textContent=state.playing?'Playing':'Paused · '+(Number(state.timeUs)/1e6).toFixed(3)+' s'
+  }
+  show(await player.snapshot())
+  for(const button of buttons){
+    button.disabled=false
+    button.onclick=async()=>{
+      try{
+        button.disabled=true
+        const action=button===toggle?(button.textContent==='Play'?player.play():player.pause()):
+          player.seekTime(Number(button.dataset.at)*1000000)
+        show(await action)
+        button.disabled=false
+      }catch(error){fail(error)}
+    }
+  }
+  addEventListener('pagehide',event=>{if(!event.persisted)player.close()})
+}catch(error){fail(error)}
+</script>
+</html>

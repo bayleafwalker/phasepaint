@@ -113,13 +113,83 @@ async function gallery(){
         }
       }finally{scene.close()}
     }
-    return JSON.stringify({shots,exact,previews,takes,dense})
+    await Promise.all(views.map(view=>view.close()))
+
+    // Let each worker own the recording and wake itself. Holding every
+    // clock means the two authored changes must wake an otherwise idle view.
+    const timed=[]
+    const limits={maxPixels:2048,maxBytes:1048576,maxDecodedBytes:16*1048576}
+    for(const [name,layout] of [['lfb','TK01'],['lfd','TD01'],['pn','TC01']]){
+      const source=name+'.pp'
+      const scene=await load(source,{portable:true})
+      let view,renderer
+      try{
+        const [id,...others]=scene.info.clocks
+        const frame={outputWidth:64,outputHeight:32,
+          phases:Object.fromEntries(others.map(k=>[k,[1,3]]))}
+        const frames=[0,60,140].map((ms,i)=>({ms,value:()=>[i,5]}))
+        const wire=layout==='TK01'?compileTake(scene,frames.map(({ms,value},i)=>({
+          us:ms*1000,request:{...frame,outputWidth:i===1?48:64,
+            phases:{...frame.phases,[id]:value()},...(i===2?{sample:29n}:{})}
+        }))):compilePerformance(scene,{channels:['drive'],frames},{[id]:'drive'},frame,layout)
+        const take=openTake(scene,wire)
+        renderer=await scene.createRenderer()
+        const canvas=document.body.appendChild(document.createElement('canvas'))
+        if(layout==='TK01'){
+          const bad=wire.slice()
+          bad[bad.length-1]^=1
+          const rejected=await pool.open(canvas,source,{limits,take:bad}).then(
+            v=>{v.close();return false},()=>true)
+          if(!rejected||pool.stats().views)throw Error('Damaged recording admitted or leaked')
+          // Reusing the same canvas detects premature transfer on rejection.
+        }
+        view=await pool.open(canvas,source,{limits,take:wire,timeUs:2000n})
+        if(view.info.takeCount!==3||pool.stats().takeBytes!==wire.length)
+          throw Error(layout+' recording not reserved')
+        wire.fill(0)
+        async function capture(at){
+          const snap=await view.snapshot({pixels:true})
+          const expected=take.recordAt(at)
+          if(snap.timeUs!==at||snap.wakeUs!==take.nextChange(renderer,at)||
+            expected.length!==snap.record.length||expected.some((b,i)=>snap.record[i]!==b))
+            throw Error(layout+' recording mismatch at '+at)
+          timed.push([name,layout,[[...snap.record],btoa(String.fromCharCode(...snap.pixels)),snap.events]])
+          return snap
+        }
+        const initial=await capture(2000n)
+        await view.play()
+        const until=performance.now()+8000
+        let crossed
+        do{
+          await wait(40)
+          crossed=await view.snapshot()
+        }while(crossed.timeUs<140000n&&performance.now()<until)
+        if(!(crossed.timeUs>=140000n)||crossed.draws<=initial.draws)
+          throw Error(layout+' missed automatic key change')
+        const paused=await view.pause()
+        await capture(paused.timeUs)
+        await view.seekTime(59999n)
+        await capture(59999n)
+        await view.seekTime(2000n)
+        // The follower receives an already elapsed interval, then seeks
+        // backwards to exactly the first switch, including the initial offset.
+        const start=Math.floor(performance.now())-200
+        await view.playAt(start,{follow:true})
+        await view.pauseAt(start+58)
+        await capture(60000n)
+      }finally{await view?.close();renderer?.close();scene.close()}
+    }
+    if(pool.stats().takeBytes||pool.stats().views)throw Error('Take reservation leaked')
+    return JSON.stringify({shots,exact,previews,takes,dense,timed})
   }finally{delete document.hidden;pool.close()}
 }
 
 export async function checkClock(page,path,compare){
   function verify(json){
     const result=JSON.parse(json)
+    assert.deepEqual(result.timed.map(([,layout])=>layout),
+      ['TK01','TD01','TC01'].flatMap(layout=>Array(4).fill(layout)))
+    for(const [name,,shot] of result.timed)compare(name,shot)
     assert.deepEqual(result.dense.map(([name])=>name),['lfb','pn','lfd'])
     for(const [name,shot] of result.dense)compare(name,shot)
     for(const shots of [result.shots,result.exact,result.previews,result.takes]){
