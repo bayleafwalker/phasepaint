@@ -13,7 +13,7 @@ export async function archive(files){
   }
   for(const [filename,source] of Object.entries(files)){
     if(!/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,80}$/.test(filename))throw Error('Invalid archive filename');
-    const name=utf8.encode(filename),raw=utf8.encode(source);
+    const name=utf8.encode(filename),raw=source instanceof Uint8Array?source:utf8.encode(source);
     let payload=raw,method=0,crc=-1;
     for(const byte of raw){
       crc^=byte;
