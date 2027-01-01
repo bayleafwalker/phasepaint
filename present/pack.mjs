@@ -8,6 +8,7 @@ import {standalone,website,illustrated} from './export.mjs';
 import {article} from './read.mjs';
 import {report,tick} from './tick.mjs';
 import {device} from './device.mjs';
+import {walkthrough} from './walk.mjs';
 
 const args=process.argv.slice(2);
 const refresh=args[0]==='--refresh-guide';
@@ -46,5 +47,8 @@ await emit('220-letters.html',mail);
 const trial=device();
 if(trial!==await readFile(new URL('device.html',import.meta.url),'utf8'))throw Error('Rebuild with node present/device.mjs');
 await emit('Phasepaint-device.html',trial);
+const tour=walkthrough();
+if(tour!==await readFile(new URL('walk.html',import.meta.url),'utf8'))throw Error('Rebuild with node present/walk.mjs');
+await emit('Phasepaint-walkthrough.html',tour);
 await emit('Phasepaint-workshop.html',await workshop(url=>readFile(url,'utf8')));
 console.table(rows);

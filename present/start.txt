@@ -5,6 +5,13 @@ one page. They share a single copy of the reader. Choose Catch the flash,
 then drag the water. Read the article offline or print it. The PDF has one
 page per drawing and links back to the public interactive edition.
 
+Open Phasepaint-walkthrough.html and play the tour. Choose Take control
+when the flash appears. Drag the water and choose Back to tour. Open your
+own .show.json to record a new explanation. Choose Record, then press on
+the drawing to point, play, pause or rewind. Finish and Save tour to share
+one offline HTML file. It carries the whole drawing and its bound history,
+without speaker notes, microphone audio or screen capture.
+
 Open 220-letters.html to compare two runs of a sorting office. Choose
 Replay. When it stops on letter 201, press +1 tick. Select any of the
 780 envelopes to inspect its two paths. Try The one that got ahead.

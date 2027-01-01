@@ -5,7 +5,7 @@ import { withFirefox } from '../assurance/firefox.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkArticle, readings, checkMail, mailReadings, checkSteps, stepReadings,
-  checkDevice, deviceReadings } from './read-proof.mjs';
+  checkDevice, deviceReadings, checkWalk, walkReadings } from './read-proof.mjs';
 import { check, checkGuide, checkDeviceSheet } from './print-proof.mjs';
 import { standalone } from './export.mjs';
 
@@ -151,6 +151,15 @@ await withFirefox(async ({tmp, send, capabilities, requests, context}) => {
     }
     assert.deepEqual(requests.filter(u=>u!==guide.href&&!u.startsWith('data:')),[]);
     console.log('Firefox',capabilities.browserVersion,guide.protocol,'illustrated guide passed');
+    const tour=new URL('walk.html',entry);
+    requests.length=0;
+    await send('browsingContext.navigate',{context,url:tour.href,wait:'complete'});
+    const walked=await send('script.evaluate',{target:{context},awaitPromise:false,
+      expression:'JSON.stringify(('+checkWalk+')())'});
+    assert.equal(walked.type,'success',walked.exceptionDetails?.text);
+    assert.deepEqual(JSON.parse(walked.result.value),walkReadings);
+    assert.deepEqual(requests.filter(u=>u!==tour.href&&!u.startsWith('data:')),[]);
+    console.log('Firefox',capabilities.browserVersion,tour.protocol,'walkthrough passed');
     const trial=new URL('device.html',entry);
     requests.length=0;
     await send('browsingContext.navigate',{context,url:trial.href,wait:'complete'});

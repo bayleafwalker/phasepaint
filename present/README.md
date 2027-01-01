@@ -4,6 +4,20 @@
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.
 
+## Perform a walkthrough
+
+Open [the North Mole walkthrough](https://bayleafwalker.github.io/phasepaint/present/walk.html) and choose **Play tour**. Watch the mint track stop while the beam advances. At twelve seconds the author catches the flash and lets the water go. Choose **Take control** and drag the gold track. **Back to tour** restores both clocks and the pointer at the moment you left.
+
+To make a new explanation, drag a `.show.json` onto the page or choose **Open show**. In the hosted workshop, **Export → Walkthrough recorder** prepares a local HTML file with the current drawing, clock positions and label setting. In the offline workshop, save **Editable source** and open that in the kit's `Phasepaint-walkthrough.html`.
+
+1. Pick a starting pose. Press **Record**. Both clocks start held.
+2. Use **Play diagram** for the explanation and **Ambient** for the independent clock. Press and drag on the drawing to point. Choose **Explore** to reveal targets. Try a jump, a long pause or a reversal with the timeline. Comma and period step by a millisecond.
+3. Choose **Finish**, check your tour and **Save tour**. **Cancel** retains the preceding tour. Hiding the page or moving the whole drawing out of view ends the recording and keeps the part already made.
+
+Send the HTML file. The recipient can take control, return to your tour or record a new one offline. The file keeps the **whole public drawing** including any bound signal history, even parts you skipped. It omits speaker notes. The recorder uses no microphone or screen capture.
+
+The [recorder](walk.mjs) samples the two clocks, labels and pressed pointer when the diagram changes. It saves integer millisecond positions and holds the last pose between updates. If two edits share a millisecond the last one wins. It stops at three minutes or 20,000 changes. The [small table of differences](walk-trace.mjs) sits beside the unchanged show. Seeking jumps directly between recorded positions so playback never invents intermediate events. The 16-second example has 844 changes. Its timing and pointer table alone takes 9,792 bytes, or 540 bytes with gzip level 9. A hand-drawn gesture or irregular callback timing will compress differently.
+
 ## Check a browser before giving the talk
 
 [Run the playback check](https://bayleafwalker.github.io/phasepaint/present/device.html) or select **Test this browser** in the workshop's title menu. Choose 34 seconds or 18 consecutive passes. Keep the drawing visible. The coloured bars show which parts of the timeline the player reached. The check stops and marks the report incomplete if you hide the page or resize the drawing.
@@ -120,8 +134,9 @@ These byte counts use the [pack script](pack.mjs) and gzip level 9 on Node 24. A
 | Sorting office presentation | 105,260 | 21,053 |
 | Sorting office article with 780 selectable letters | 115,088 | 23,891 |
 | Complete illustrated article, three figures | 129,625 | 37,679 |
+| North Mole walkthrough with recorder | 68,766 | 19,181 |
 | Standalone playback and print check | 122,005 | 40,045 |
-| Offline workshop with editor and examples | 252,243 | 79,034 |
+| Offline workshop with editor and examples | 253,081 | 79,304 |
 
 The hosted workshop loads seven resources on first opening a show. The small figure uses six, and the article uses one. The [delivery check](delivery-check.mjs) opens a fresh browser context for each edition, verifies response bytes against source and reports actual encoded body sizes separately from local compression estimates. Server headers and TLS costs are outside the counts.
 
@@ -159,7 +174,7 @@ node --test --test-isolation=none present/*.test.mjs present/examples/*.test.mjs
 node present/pack.mjs
 ```
 
-After changing the guide controls or lock show, rebuild the hosted example with `node present/pack.mjs --refresh-guide`. Rebuild the device page with `node present/device.mjs` after updating its layout, type samples, player, reader or lock show. The usual pack command checks both files against fresh builds.
+After changing the guide controls or lock show, rebuild the hosted example with `node present/pack.mjs --refresh-guide`. Rebuild the device page with `node present/device.mjs` after updating its layout, type samples, player, reader or lock show. Run `node present/walk.mjs` after changing the tour, recorder, reader or lighthouse. The usual pack command checks all three files against fresh builds.
 
 With repository development dependencies, Python 3 and the browsers installed, run the following against the loopback server. Chromium scripts also accept the deployed URL ending in `/present/` as the first argument. [Measure the encoded walkthrough](VIDEO.md) separately with FFmpeg.
 
@@ -171,6 +186,7 @@ node present/touch-check.mjs
 node present/read-check.mjs
 node present/tick-check.mjs
 node present/guide-check.mjs
+node present/walk-check.mjs
 node present/device-check.mjs --realtime
 node present/delivery-check.mjs
 node present/mole-check.mjs
@@ -197,4 +213,4 @@ python3 present/assessment.py Phasepaint-present.zip
 python3 present/assessment.py --verify Phasepaint-present.zip
 ```
 
-The 30 files include the editor, shared reader, four editable shows, four presentations, four figures, four illustrated guides, four website kits, both articles, the device check, the three-page handout, format, licence, getting-started instructions and SHA-256 manifest. The verifier regenerates the browser files and checks them byte for byte. It checks every manifest entry, rejects unexpected files and reads the handout through Poppler. Print timestamps, browser builds, local fonts and compression libraries can change the bytes of a fresh archive. The instructions record the source revision. To verify the origin of a particular copy, compare its ZIP digest with a separately supplied digest. For older editions use the corresponding verifier from the [29-file release](https://github.com/bayleafwalker/phasepaint/tree/c431270c08e393a8a008cf505be0579c292e665f/present) or [20-file release](https://github.com/bayleafwalker/phasepaint/tree/2a1dc515177e23ec71a7c18d6464081fffa67922/present).
+The 31 files include the editor, shared reader, four editable shows, four presentations, four figures, four illustrated guides, four website kits, both articles, the walkthrough recorder, the device check, the three-page handout, format, licence, getting-started instructions and SHA-256 manifest. The verifier regenerates the browser files and checks them byte for byte. It checks every manifest entry, rejects unexpected files and reads the handout through Poppler. Print timestamps, browser builds, local fonts and compression libraries can change the bytes of a fresh archive. The instructions record the source revision. To verify the origin of a particular copy, compare its ZIP digest with a separately supplied digest. For older editions use the corresponding verifier from the [30-file release](https://github.com/bayleafwalker/phasepaint/tree/e3a0032d3a24113fdf75f9b05be24313db3f41e3/present), [29-file release](https://github.com/bayleafwalker/phasepaint/tree/c431270c08e393a8a008cf505be0579c292e665f/present) or [20-file release](https://github.com/bayleafwalker/phasepaint/tree/2a1dc515177e23ec71a7c18d6464081fffa67922/present).
