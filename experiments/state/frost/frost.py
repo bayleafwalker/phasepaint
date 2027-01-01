@@ -51,6 +51,12 @@ def land(rgb):
     y, x = np.ogrid[:paint.H, :paint.W]
     dark &= ~((g > r + 8) & (b > r + 8) & (y > 380))  # sea and foam
     dark &= ((x < 625) & (y < 396)) | ((x > 890) & (y < 408 + (x-890)*.085)) | ((x < 375) & (y > 525))
+    # The horizon is the same mauve as the low rocks beside it, so follow their outline by hand.
+    ridge = np.interp(x[0], *zip((892, 405), (901, 397), (918, 394), (925, 403), (935, 393), (945, 390), (953, 383), (962, 377),
+                                 (973, 375), (991, 375), (993, 378), (1003, 379), (1008, 385), (1017, 383), (1026, 377), (1038, 367),
+                                 (1055, 367), (1065, 370)))
+    above = (x >= 885) & (x < 1066) & (y < ridge)
+    dark &= ~above
     labels, _ = ndimage.label(dark)
     size = np.bincount(labels.ravel())
     size[0] = 0
@@ -59,7 +65,7 @@ def land(rgb):
     holes, _ = ndimage.label(~dark)
     size = np.bincount(holes.ravel())
     yellow = ndimage.maximum(((r > 200) & (g > 170) & (b < 120)).astype(int), holes, np.arange(len(size))) > 0
-    dark |= (size[holes] < 900) & ~yellow[holes]
+    dark |= (size[holes] < 900) & ~yellow[holes] & ~above
     dark[:, :CELL] = False  # the growth rule wraps; keep the two shores apart
     return dark
 

@@ -11,10 +11,10 @@ import {openGrowth, expandSeason, seasonOf} from './grow.mjs'
 const file = new Uint8Array(readFileSync(new URL('cove.gr01', import.meta.url)))
 // SHA-256 of the expanded transport written by frost.py for the same season.
 const seasons = [
-  ['0', '18fc6be27e7c19d1f268cc7753b50abf76734cfc257c221cf8e20a79557cd7a4'],
-  ['1', 'e18ec44d5ecdbb92082534f928b3f6e8101e9bf641307b014db1ef3c3654c485'],
-  ['365', '2a96ee78c6cc5f65e519f8b65c8b9c38805424f069c8c2c8bfba45886e5d0bdd'],
-  ['12009599006321322', 'a36d474b5daa2391ad75346af4117813fd6828121f26b11af40ce2294c638c8e'],
+  ['0', '6bfb3664914f5b251cfdd26f861f064a1e78b7439367af1aef4b1a926b9281f1'],
+  ['1', '73fda939014470fe477eecd100a422b9d81d8e73ced588d4498bbdf597289517'],
+  ['365', '95a46389360518f683f8f89c7fc851b541a6ae05c467f5625ebe573e8221e966'],
+  ['12009599006321322', 'ca94283369d73f6217cb0fa51f76bee203c08ccf6de7a95700c5dcb8215cd6c5'],
 ]
 
 test('seasons match the separately written Python builder byte for byte, in any order', async () => {
