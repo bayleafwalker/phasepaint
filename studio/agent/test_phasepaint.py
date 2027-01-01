@@ -22,6 +22,58 @@ class Client(unittest.TestCase):
         self.addCleanup(env.stop)
         self.studio = Studio()
 
+    def test_questions_about_a_hidden_lamp_and_an_unaccepted_alternative(self):
+        dock = self.studio.open("quay", example="harbour")
+        fix = dock.propose("Drive from watch", CLOCK)
+        report = fix.occlusions("lamp", budget=2)
+        self.assertTrue(report["image"].startswith(b"\x89PNG"))
+        self.assertEqual(report["blockers"][0]["id"], "post")
+        at = report["blockers"][0]["peak"]
+        moment = at["phases"]
+        pixel = fix.explain(at["pixel"], at=moment, target="lamp")
+        self.assertEqual(pixel["visible"], "post")
+        self.assertEqual(pixel["owners"][1]["id"], "lamp")
+        self.assertEqual(fix.dependencies("lamp")["upstream"], [{"kind": "clock", "id": "watch"}])
+        self.assertTrue(fix.dependencies(clock="watch")["downstream"])
+        change = fix.next_change([0, 0, 16, 12], at=moment)["clocks"]
+        self.assertIsNone(change["tide"]["change"])
+        self.assertTrue(change["watch"]["change"]["wrapped"])
+        result = dock.distinguish([fix, dock.export()], target="lamp", observation_budget=1,
+                                  checks=[{"kind": "driver", "target": "lamp", "clock": "watch"}],
+                                  verify_playback=True)
+        self.assertEqual(result["review"]["matchingCandidates"], [1])
+        self.assertEqual(len(result["review"]["observations"]), 1)
+        self.assertTrue(result["alternatives"][0]["ok"])
+        self.assertEqual(self.studio.open("quay").revision, 1)
+        with self.assertRaises(ValueError):
+            dock.distinguish([])
+        with self.assertRaises(ValueError):
+            dock.dependencies("lamp", clock="tide")
+        controller = self.studio.open("controller", example="timing")
+        self.assertTrue(controller.dependencies("monitor")["upstream"])
+        with self.assertRaises(ValueError):
+            controller.occlusions("monitor")
+
+    def test_authored_checks_block_a_bad_decision_and_replay_in_another_workspace(self):
+        project = self.studio.open("check", example="harbour")
+        with self.assertRaisesRegex(StudioError, "Supply checks"):
+            project.verify()
+        checks = [{"kind": "driver", "target": "lamp", "clock": "watch"}]
+        self.assertFalse(project.verify(checks)["ok"])
+        change = {"op": "set", "id": "lamp", "field": "color", "value": "#bbeeff"}
+        wrong = project.propose("Change only the colour", [change], checks=checks)
+        self.assertEqual(wrong.verify()["checks"][0]["actual"], {"clock": "tide"})
+        with self.assertRaisesRegex(StudioError, "checks failed"):
+            wrong.accept(actor="synthetic")
+        wrong.reject(actor="synthetic")
+        repair = project.propose("Follow watch", CLOCK, checks=checks)
+        self.assertTrue(repair.verify()["ok"])
+        kept = repair.accept(actor="synthetic")
+        other = Studio(home=self.studio.home / "reopen")
+        copied = other.open("restored", bundle=kept.bundle())
+        self.assertTrue(copied.verify()["ok"])
+        self.assertEqual(copied.digest, kept.digest)
+
     def test_repair_across_python_sessions(self):
         dock = self.studio.open("dock", example="harbour")
         phases = {"tide": [0, 8], "watch": [6, 8]}
@@ -58,6 +110,28 @@ Studio().open("dock").proposal(sys.argv[1]).accept(actor="synthetic", reason="ch
         self.assertIn(b"night-train", html)
         self.assertNotIn(b"phasepaint.composition/1", html)
         self.assertNotIn(night.digest.encode(), html)
+
+    def test_reuse_material_after_the_source_library_goes_away(self):
+        night = self.studio.open("station", example="platform")
+        entry = night.remember("reflection-14", "glint", "Wet snow in lamplight")
+        results = Studio().discover("wet snow", scope="saved", compatible_with=["indexed"])
+        self.assertEqual(results["materials"], [entry])
+        material = night.export("material", target="reflection-14")
+        self.assertEqual(material["sourceDigest"], night.digest)
+        current = night.propose("Keep the window dark", [
+            {"op": "set", "id": "window-14", "field": "intensity", "value": 0}
+        ]).accept(actor="synthetic")
+        self.assertEqual(Studio().capture(entry), material)
+        with self.assertRaisesRegex(StudioError, "digest"):
+            self.studio.capture({**entry, "sourceDigest": current.digest})
+        dock = self.studio.open("dock", example="harbour")
+        proposal = dock.propose("Mirror on the canal", [
+            {"op": "bindLight", "id": "lamp", "intensity": 1, "unlit": "#303749"},
+            {"op": "useMaterial", "material": material, "clock": "tide", "id": "glint",
+             "at": [1, 9], "source": "lamp", "receiver": "water", "occludedBy": ["post"], "before": "post"},
+        ], mode="structure")
+        self.assertEqual(current.forget("glint"), entry["key"])
+        self.assertEqual(proposal.inspect(target="glint")["target"]["material"]["source"], "lamp")
 
     def test_transfer_separate_workspace_keeps_pending_work(self):
         desk = self.studio.open("board", example="blank")

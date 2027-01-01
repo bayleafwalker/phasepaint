@@ -132,3 +132,24 @@ test('a notification cannot create a project and read-only clients cannot provis
   await assert.rejects(run('open',{project}),/Unknown/)
   assert.equal((await editor.call('open',args)).structuredContent.revision,1)
 })
+
+test('even an editor can only export a material from the assigned project and discover public examples',async t=>{
+  const project='assigned'
+  const {revision,digest}=await run('open',{project,example:'harbour'})
+  const request={project,revision,digest,action:'remember',target:'lamp',name:'local',description:'Private lamp'}
+  await run('history',request)
+  const {rpc,call}=await client(t,project,'edit')
+  const schemas=Object.fromEntries((await rpc('tools/list')).tools.map(v=>[v.name,v.inputSchema.properties]))
+  assert.deepEqual(schemas.phasepaint_discover.scope.enum,['examples'])
+  for(const action of ['remember','forget']) {
+    assert.ok(!schemas.phasepaint_history.action.enum.includes(action))
+    assert.equal((await call('history',{...request,action})).isError,true)
+  }
+  for(const scope of ['saved','all'])
+    assert.equal((await call('discover',{scope})).isError,true)
+  assert.ok(!(await call('discover',{})).structuredContent.materials.some(e=>e.key.startsWith('saved/')))
+  const arg={project,format:'material',target:'lamp'}
+  assert.equal((await call('export',arg)).structuredContent.material.sourceDigest,digest)
+  assert.equal((await call('export',{...arg,project:'other'})).isError,true)
+  assert.equal((await run('discover',{scope:'saved'})).materials.length,1)
+})

@@ -149,7 +149,10 @@ short event can fall entirely between samples. Rate-specific journals keep
 sample numbers from different grids separate.
 
 The browser falls back to scalar drawing above four million layer-pose pixels
-or 500,000 runs. It can also use BigInt clocks when Wasm is unavailable.
+or 500,000 runs. Binary masks and masked poses are scanned in their cropped
+rectangles. The other layers use a full canvas per pose. The output canvas
+must itself fit the pixel budget. The browser can also use BigInt clocks
+when Wasm is unavailable.
 The raw `paint` export validates every selected layer before clearing or
 painting its output; malformed input returns failure with the destination intact.
 The shared kernel is extracted from the native source by `build.sh`. Its

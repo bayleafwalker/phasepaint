@@ -8,9 +8,9 @@ The unit of progress is a work another session can understand, change, verify an
 
 | Area | Available evidence | Next acceptance case |
 | --- | --- | --- |
-| Shared authoring | [Three workflows](workflows.test.mjs) cover an existing painting, a multi-view diagram and a generated station. [The desk](desk.md) and [bundle replay](bundle.test.mjs) preserve decisions and pending work in independent stores. | Exercise transfer on physically separate machines and reopen in the native editor. |
-| Observation | [Driver diagnostics](painting.test.mjs) reproduce 0/144 synchronized and 48/64 independent differences. [Two views separate 16 lamp variants](comparison-sheet.test.mjs). [Native checks](parity.md) cover every Aava cell. [Batch inspection](diagnosis/) measures what the local worker does with the evidence. | Test unfamiliar multi-step repairs with matched budgets across model families. |
-| Materials | [Executable examples](materials.mjs) include editable lights, masked footprints and [linked reflections](lights.md). [Turning a light off](composition.test.mjs) removes all its effects, including an approaching beam. | Extend reuse beyond built-in examples. Keep surface and occlusion checks active in the destination. |
+| Shared authoring | [Three fresh sessions](rehearsal/) repaired a painting and diagram, resumed both, then authored a new work with a transplanted light. [The desk](desk.md) and [bundle replay](bundle.test.mjs) preserve decisions and pending work in independent stores. | Exercise transfer on physically separate machines and reopen in the native editor. |
+| Observation | [Driver diagnostics](painting.test.mjs) reproduce 0/144 synchronized and 48/64 independent differences. [Two views separate 16 lamp variants](comparison-sheet.test.mjs). [Native checks](parity.md) cover every Aava and Last Reach cell. [Focused inspection](focus.test.mjs) follows causal connections and estimates joint review cost. [Batch inspection](diagnosis/) measures what the local worker does with the evidence. | Test unfamiliar multi-step repairs with matched budgets across model families. |
+| Materials | The [local library](library.md) keeps layers by revision. [Transfer tests](library.test.mjs) move lights, masked paint and linked reflections between independent projects with validated destination bindings. | Trial compound assemblies with several inputs, including diagrams. |
 | Access | [Nine tools](schemas.mjs), JS and [Python](python.md) SDKs, CLI, four [skills](../../skills/) and [stdio tests](mcp.test.mjs). | Verify the same behavior on a hosted service with established workspace identity and project limits. |
 | Shared preview | The [desk](desk.md) exercises clock holds, diagram controls, proposal decisions and selection sharing in Chromium. The [painting](player.md) and [interactive explanation](timing.md) run offline. | Verify a live ChatGPT host. The current HTTP process is loopback only. |
 | Generation | Three painting recipes, [bounded paint recovery](backing.md) and [mask jobs](jobs/) with cancellation, retry, stale checks and proposal-only results. | Evaluate the optional local model on cleared real plates. Keep model access on the worker side. |
@@ -22,6 +22,12 @@ The unit of progress is a work another session can understand, change, verify an
 For a paired example pipe JSON containing source, phases, clock and value into `node studio/agent/interventions.mjs`. Only the named clock changes. The exports grant no training rights. Keep raw artwork, corrections and generated observations local unless cleared for the intended use.
 
 Review enumerates the Cartesian product of the union of each clock's authored boundaries. It greedily chooses the next frame that separates the most remaining candidate pairs. Groups left together are unresolved under the selected observations. This measures rendered equality, including true coverage. It cannot establish intent, distinguish equal-colour owners by pixels alone or prove a globally minimal observation set. Over 4,096 cells or 64 million estimated layer-pixel evaluations the review refuses the comparison. A timed clip alone misses wrong dependencies.
+
+## Check an edit against its brief
+
+[Visibility inspection](visibility.md) counts the frontmost occluders and selects same-pixel comparisons over independent phases. [Tests](visibility.test.mjs) cover an equal-colour obstruction, two moving blockers on different clocks, a switched-off light and a foreground shadow that persists throughout the crossing.
+
+[Behaviour checks](checks.md) give the agent and the reviewer a common record of the expected result. The [offline demonstration](examples/kit.mjs) selects the intended lamp out of sixteen, verifies the train headlight before the crossing and exercises the controller's response to a stale measurement. [Negative cases](verification.test.mjs) include a wrong binding that passes playback, a missing target, a modified review record and a bundle carrying an invalid acceptance.
 
 ## Matched authoring study
 

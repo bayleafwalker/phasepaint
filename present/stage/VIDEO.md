@@ -8,6 +8,12 @@ only the pixels it needs and lets it stop storing identical frames.
 
 ## What changed the decision?
 
+The [two-belt comparison](counter/#would-a-movie-be-smaller) also measures
+a complete four-slide talk. The first fixed WebP took 26,052 bytes. A
+local browser transferred 33,067 body bytes for the interactive website.
+The three WebPs covering both belts together and each belt held took
+56,600 bytes in total.
+
 For a short fixed view the animated image won. Even two complete WebP
 loops of the rack, one at each count, took 20,634 bytes together. The
 single 25,477-byte scene let the audience choose from 111 observations

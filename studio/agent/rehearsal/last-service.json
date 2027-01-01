@@ -1,0 +1,125 @@
+{
+  "format": "phasepaint.studio/1",
+  "project": "last-service",
+  "kind": "painting",
+  "versions": [
+    {
+      "revision": 1,
+      "digest": "4a99975021f822b938160ab5f9e9ab1c28399976b53827753efc236119b2469f",
+      "note": {}
+    },
+    {
+      "revision": 2,
+      "digest": "c0114e1a0cf32936e4a7910e99f0695158477b51a5b5d105949aadf2b69cb961",
+      "note": {
+        "action": "accept",
+        "actor": "agent",
+        "reason": "The window-spill mask was fixed yellow paint over both snow banks. The new light binding clears both sides when dark and restores a soft spill when lit. All 48 train and weather combinations stay within the mask, with every painted layer unchanged.",
+        "proposal": "afe67b31-8a20-41fa-bfe9-cb2c1a2005d1"
+      }
+    }
+  ],
+  "proposals": [
+    {
+      "proposal": "afe67b31-8a20-41fa-bfe9-cb2c1a2005d1",
+      "revision": 1,
+      "digest": "4a99975021f822b938160ab5f9e9ab1c28399976b53827753efc236119b2469f",
+      "details": {
+        "intent": "Let the waiting-room windows cast a soft spill onto the platform only while the light is on. Keep all painted shapes and the train and spruce occlusions.",
+        "operations": [
+          {
+            "op": "bindReflection",
+            "id": "window-spill",
+            "source": "waiting-room",
+            "receiver": "platform",
+            "projection": "spill",
+            "attenuation": 0.36,
+            "occludedBy": [
+              "carriage",
+              "spruce"
+            ]
+          }
+        ],
+        "protect": [
+          "sky",
+          "platform",
+          "aava-ice",
+          "aava-marine",
+          "aava-white",
+          "aava-sea",
+          "aava-blue",
+          "northern-lights",
+          "aava-aurora",
+          "aava-cream",
+          "aava-snow",
+          "roof-snow",
+          "aava-night",
+          "aava-fir",
+          "aava-wine",
+          "station",
+          "aava-shadow",
+          "aava-amber",
+          "aava-steel",
+          "aava-red",
+          "rails",
+          "waiting-room",
+          "window-reflection",
+          "headlamp-spill",
+          "beam",
+          "carriage",
+          "coach-ice",
+          "coach-steel",
+          "coach-blue",
+          "coach-cream",
+          "coach-fir",
+          "coach-sea",
+          "coach-amber",
+          "coach-red",
+          "headlamp",
+          "spruce",
+          "front-steel",
+          "front-blue",
+          "front-bark",
+          "front-shadow",
+          "front-snow",
+          "front-red",
+          "front-ice",
+          "snowfall",
+          "flurries",
+          [
+            0,
+            0,
+            160,
+            54
+          ],
+          [
+            0,
+            58,
+            160,
+            32
+          ],
+          [
+            0,
+            54,
+            32,
+            4
+          ],
+          [
+            88,
+            54,
+            72,
+            4
+          ]
+        ],
+        "mode": "structure",
+        "candidateDigest": "c0114e1a0cf32936e4a7910e99f0695158477b51a5b5d105949aadf2b69cb961"
+      },
+      "decision": {
+        "action": "accept",
+        "actor": "agent",
+        "reason": "The window-spill mask was fixed yellow paint over both snow banks. The new light binding clears both sides when dark and restores a soft spill when lit. All 48 train and weather combinations stay within the mask, with every painted layer unchanged."
+      }
+    }
+  ],
+  "checksum": "331529cb9e79bc1bc6157ed82ffba9d2bb15937fdc55c8b4d7a0aa5d9c5b10f1"
+}

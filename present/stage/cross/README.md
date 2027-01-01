@@ -19,7 +19,7 @@ export CHROME="$(command -v chromium)"
 node present/stage/cross/field.mjs /path/to/Editor.html /path/to/new-results
 ```
 
-The check disables networking and takes screenshots at 320, 960 and
+The Chromium check disables networking and takes screenshots at 320, 960 and
 1,440 CSS pixels wide. Chromium reports the system fonts and glyph
 counts it actually used for each heading and paragraph. Each run keeps
 the editor and project hashes, screenshots, PDFs, extracted text and
@@ -27,8 +27,8 @@ font tables together. Each PDF should have four pages and each embedded
 painting should match the corresponding handout canvas. The last two
 racks must also print at the same scale. The check compares normalized
 text, text direction, authored breaks, pixel values and the resolution
-Poppler reports for each embedded image. Inspect the
-printed text as well. A font name or a successful text extraction alone
+Poppler reports for each embedded image. It also checks for embedded fonts.
+Inspect the printed text as well. A font name or a successful text extraction alone
 cannot establish that every glyph is legible or in the right place.
 
 The [first editor](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01)
@@ -40,6 +40,32 @@ between the two racks. The English paragraph crossed the 200-character
 threshold by one. The [handout](../handout.mjs) now groups repeated
 views before assigning the compact layout. Keep the project as written
 when reproducing this check.
+
+Run the same exercise with the Firefox and WebKitGTK drivers described
+below. From the repository root, set `editor` to an absolute path to the
+extracted `Editor.html`. Use a separate output directory per browser.
+
+```sh
+out=$(mktemp -d)
+for engine in firefox webkit webkit-embed
+do
+  GDK_BACKEND=x11 LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_COMPOSITING_MODE=1 \
+    xvfb-run -a -s '-screen 0 1700x1200x24 -dpi 96' \
+    node present/stage/cross/field.mjs "$editor" "$out/$engine" "$engine" || exit 1
+done
+```
+
+The field test loads the extracted editor from disk and checks the page's
+resource entries for sidecars. It compares all four handout canvases
+with the [original scenes](field-views.mjs). Firefox prints both PDFs.
+WebKitGTK's driver checks the handout on screen. Its browser toolbar
+limits the width, so the narrow desktop run requests 480 CSS pixels.
+The embedded run puts an unmodified editor in a 320-pixel iframe. It
+needs the 96 dpi virtual display for exact integer widths. The checker
+compares the document's scroll and client widths and inserts an over-wide
+line to prove the check can fail. A short screen can scroll down. The
+centre of **Next** must be reachable and each slide must open at the top.
+See the [published runs](../FINDINGS.md#can-another-reader-print-the-comparison).
 
 ## Exercise Firefox and WebKitGTK
 

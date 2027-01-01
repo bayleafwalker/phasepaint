@@ -1,6 +1,6 @@
 # Studio for agents
 
-[Review desk](desk.md) · [Python SDK](python.md) · [Track and evaluation](TRACK.md) · [Living scene contract](../../experiments/living/) · [Drawing desk](../../experiments/materials/studio/) · [Missing paint](backing.md)
+[Review desk](desk.md) · [Behaviour checks](checks.md) · [Material library](library.md) · [Python SDK](python.md) · [Track and evaluation](TRACK.md) · [Living scene contract](../../experiments/living/) · [Drawing desk](../../experiments/materials/studio/) · [Missing paint](backing.md)
 
 Use Node 24, run `npm ci` in the repository root and install Chromium with `npx playwright install chromium` or set `CHROME` to an installed executable. Chromium is used for diagram previews and browser tests. Run `npm run test:agent`. The [Python backing adapter](backing.md) has its own optional dependencies.
 
@@ -14,9 +14,26 @@ Run the [demonstration](examples/kit.mjs) from the repository root with a fresh 
 
 ```sh
 node studio/agent/examples/kit.mjs ./studio-examples
+node studio/agent/examples/check.mjs ./studio-examples
 ```
 
-Open `aava.html` or `timing.html` directly. The first is a [painting player](player.md). The second is an [interactive timing model](timing.md) with controls for feedback and recovery. Each has a matching `.bundle.json` file for Studio. The WebP shows the original light. The HTML painting includes the accepted dimmer windows. Compare them in `aava-review.png`. The script checks changed layers at all 48 independent combinations, compares Wasm at the chosen observation, then verifies both source digests in a fresh SQLite workspace.
+Open `studio-examples/index.html` in a browser and choose **Animate covers** or open any player. The gallery links to the original and revised lighting, selected differences, machine-readable checks and editable projects. All files work offline. The first command reopens the three saved `.bundle.json` files in a fresh SQLite workspace and checks the source digests. The second runs the [recipient checks](examples/check.mjs) in offline Chromium and resumes the projects through the CLI. You can repeat it on an unpacked copy.
+
+To keep editing the river in a private local desk, run the following in a terminal and use the printed link. Substitute `aava` or `timing` in both commands for another work. Import once per project name. Use the same home in later sessions and run only the server command.
+
+```sh
+export PHASEPAINT_HOME="$PWD/studio-examples/projects"
+node studio/agent/cli.mjs open - < ./studio-examples/reach.bundle.json
+node studio/agent/http.mjs reach edit
+```
+
+| Player | Try it |
+| --- | --- |
+| [Aava](night-train.md) · `aava.html` | Compare the dimmer waiting room with the original light in `aava.webp` and the selected changes in `aava-review.png`. Studio verifies the affected layers across all 48 train and weather combinations. |
+| [Voltage controller](timing.md) · `timing.html` | Freeze a measurement, add delay, then unfreeze and apply feedback. Step through the explanation independently of the simulated state. |
+| [The Last Reach](rehearsal/) · `reach.html` | Hold the skiff and scrub the current. The water carries a reflection made from the station's train headlamp. Examine the accepted structural proposal in `reach-review.png`. |
+
+![The Last Reach, an agent-authored painting of two weirs, a beacon and a skiff](examples/reach.webp)
 
 See [how to direct the crossing](night-train.md), [what still shines after lights out](lights.md) and [how a local worker proposes a mask](jobs/). To run a more controlled study, start with the [authoring benchmark](benchmark.md) and [pixel diagnosis results](diagnosis/).
 
@@ -40,8 +57,11 @@ console.log((await run('inspect',{project,phases,pixel:[2,4]})).inspection.owner
 const {proposal}=await run('edit',{project,revision,digest,
   intent:'Bind the lamp to watch and keep the post still',
   operations:[{op:'set',id:'lamp',field:'clock',value:'watch'}],
+  checks:[{kind:'driver',target:'lamp',clock:'watch'},
+    {kind:'owner',pixel:[8,4],phases,visible:'post',includes:['lamp']}],
   protect:['water','post',[8,0,1,12]]})
 const {review,image,playback}=await run('review',{project,proposal,verifyPlayback:true})
+if(!review.verification.ok) throw Error('The lamp missed its brief')
 if(!playback.ok) throw Error('Playback disagrees with source')
 writeFileSync(process.env.PHASEPAINT_HOME+'/review.png',Buffer.from(image.data,'base64'))
 console.log(review)
@@ -85,17 +105,41 @@ MCP names add the prefix `phasepaint_`. Render returns an inline image. In an Ap
 
 | Operation | Inputs and evidence |
 | --- | --- |
-| discover | Search description words, IDs and dependencies with query. Filter with compatibleWith. Optional preview frame or loop renders the first matching example. The cost is one uncompressed RGBA frame. |
-| open | Supply project alone to resume. Supply example harbour, station, platform, night-train, mail, blank or timing to create. For structural work supply kind painting or diagram and complete validated source under a fresh project name. Creation refuses overwrites. |
-| inspect | For paintings give phases as a complete map of named integer fractions and optional pixel [x,y] or pixels for 1–32 positions at once. Owners run front to back with original coordinates and part membership. Set nextChange to true and optionally region [x,y,w,h] or clock to seek the next visible change on each axis independently. For diagrams use cue, ms and a queue snapshot (retries, valid or missing) or a timing state. |
+| discover | Search description words, IDs and dependencies with query. Filter with compatibleWith. Set scope to examples (default), saved or all. Optional preview frame or loop renders the first match. The cost is one uncompressed RGBA frame. |
+| open | Supply project alone to resume. Supply example harbour, station, platform, night-train, last-reach, mail, blank or timing to create. For structural work supply kind painting or diagram and complete validated source under a fresh project name. Creation refuses overwrites. |
+| inspect | Use detail focus with a target, clock or pixel selection to see its upstream and downstream dependencies. For paintings give phases as a complete map of named integer fractions and optional pixel [x,y] or pixels for 1–32 positions at once. Owners run front to back with original coordinates and part membership. Set nextChange to true and optionally region [x,y,w,h] or clock to seek the next visible change on each axis independently. For diagrams use cue, ms and a queue snapshot (retries, valid or missing) or a timing state. |
 | edit | Submit project, revision, digest, intent, operations and optional protect. Select mode structure for [diagram topology](diagram-structure.md) or [layers and light bindings](lights.md). The response includes a proposal ID, candidate digest and review evidence. Layer IDs protect source fields. Rectangles [x,y,width,height] protect composited pixels across the joint phase grid. Diagram IDs also guard connector descriptions. |
-| review | Select a proposal, a numbered before revision, or up to 15 candidate source objects. Candidate 0 is the baseline. Optional target isolates a layer and measures its baseline occlusions. Budget 1–16 limits observations. A two-revision painting review includes a comparison sheet at the largest visible change, up to three native crops (maxCrops) and exact stacks of the affected pixels. Each suggestion provides a tool and pinned args. For experimental [repair advice](repair/), include explicit directions for pose layers. Set verifyPlayback to true for [Wasm checks](parity.md) at the supplied phases, distinguishing observations or the origin if no difference was found. Diagram comparison lists affected objects, routes and cues. |
-| render | Use frame, ownership, heatmap, sheet, loop or diff for paintings. Supply proposal or before for diff. Optional crop uses native pixels before nearest-neighbour scale. Target isolates a layer. Heatmap counts changes against phase zero. Diff counts changes against the old source. Both aggregate all cells unless phases are supplied. Sheet and loop normally sample the first second at 8 Hz. Aava plays an eight-second visit at 4 Hz. Supply 1–64 moments for a custom sequence and delay in milliseconds for a loop. |
-| history | List returns versions and proposals. Mutations require the latest revision and digest. Accept or reject by proposal, undo the last revision, restore by to, or branch to destination. Actor defaults to agent. Include reason for the correction record. |
-| export | Default source returns editable JSON. Use player for a standalone HTML file and living to lower a composition to Living v2. Use format portable for standalone diagram HTML or a native diagnostic pack with exact drivers at 144 Hz, subject to [compiler limits](../../experiments/living/native.mjs). Format corpus includes the whole local project and alternatives. Format bundle transfers the edit history for recovery. |
+| review | Select a proposal, a numbered before revision, or up to 15 candidate source objects. Candidate 0 is the baseline. Set estimate to true for just the grid sizes and work estimates. Optional target isolates a layer and measures its baseline occlusions. Budget 1–16 limits observations. A two-revision painting review includes a comparison sheet at the largest visible change, up to three native crops (maxCrops) and exact stacks of the affected pixels. Each suggestion provides a tool and pinned args. For experimental [repair advice](repair/), include explicit directions for pose layers. Set verifyPlayback to true for [Wasm checks](parity.md) at the supplied phases, distinguishing observations or the origin if no difference was found. Diagram comparison lists affected objects, routes and cues. |
+| render | Use frame, ownership, heatmap, sheet, loop or diff for paintings. Supply proposal or before for diff. Optional crop uses native pixels before nearest-neighbour scale. Target isolates a layer. Heatmap counts changes against phase zero. Diff counts changes against the old source. Both aggregate all cells unless phases are supplied. Sheet and loop normally sample the first second at 8 Hz. Aava plays an eight-second visit at 4 Hz. The Last Reach plays three seconds at 8 Hz. Supply 1–64 moments for a custom sequence and delay in milliseconds for a loop. |
+| history | List returns versions and proposals. Mutations require the latest revision and digest. Accept or reject by proposal, undo the last revision, restore by to, or branch to destination. Actor defaults to agent. Include reason for the correction record. Use remember or forget to manage the [local library](library.md). |
+| export | Default source returns editable JSON. Use material with a target to copy one layer and its behaviour into a [useMaterial edit](library.md). Use player for standalone HTML and living to lower a composition to Living v2. Use format portable for standalone diagram HTML or a native diagnostic pack with exact drivers at 144 Hz, subject to [compiler limits](../../experiments/living/native.mjs). Format corpus includes the whole local project and alternatives. Format bundle transfers the edit history for recovery. |
 | generate | The station, platform and night-train recipes use light and flakes. They preserve the brief as provenance. No language model interprets prose. The mask recipe queues a bounded [local worker job](jobs/). |
 
 Pass revision or proposal to inspect, render, review and export a specific version. Proposal responses retain the base digest and identify candidateDigest separately. A SHA-256 digest covers the serialized source, including key order. A stale base requires a new proposal. SQLite serializes writes in `$PHASEPAINT_HOME/studio.sqlite`, defaulting to `~/.phasepaint`. Projects are host-persistent. Use source to start a new project from one revision. Trusted stdio clients can read and modify every project in the directory. Use a separate directory per trust boundary. No HTTP listener or provider credentials are required.
+
+### Find what covers a layer
+
+Use [full-cycle inspection](visibility.md) for a painting target. Studio finds the strongest overlaps, looks for a moment when the same pixel becomes visible and returns the phases, exact owners and a sheet. In an interactive preview, select any painted pixel, choose a layer and use **Find occlusions** to step through the observations.
+
+### Verify the brief
+
+Include [checks](checks.md) in `edit` for claims that must hold before acceptance. A failed check records the actual result alongside the expectation. Reject that proposal and try a fresh one. Another session can repeat the checks after transfer. Send temporary checks to `review` to test the current project or compare alternatives. The [example kit](examples/kit.mjs) uses two visible pixels to select one of sixteen candidate lamps, including a test with clocks deliberately out of step.
+
+### Focus on one change
+
+```sh
+node studio/agent/cli.mjs open '{"project":"river","example":"last-reach"}'
+node studio/agent/cli.mjs inspect '{"project":"river","detail":"focus","target":"waterline"}'
+node studio/agent/cli.mjs review '{"project":"river","estimate":true}'
+```
+
+The waterline depends on the lantern, river, shore, heron and current. This [focused inspection](focus.mjs) follows incoming and outgoing dependencies separately. The other pools of light have the same emitter and stay out of this reply. For a clock use `clock` instead of `target`. With only pixels, the visible owners form the roots. Full owner stacks remain available even under foreground paint. For diagrams, use a component or connector as the target. Timing feedback cycles terminate at the first repeated object. A frozen monitor loses its live inputs.
+
+### Compare dense paintings
+
+Use `review` with `estimate:true` to count the joint cells of up to 16 inputs before drawing. The estimate uses the union of each clock's authored boundaries. `withinGridBudget` covers the comparison. `inputs[].bakePixels` estimates separate Wasm work. Actual span counts require compilation. The tool returns oversized cell counts as decimal strings beyond the safe integer range and skips the work estimate above 4,096 cells.
+
+The grid allows 64 million layer-pixel evaluations. A contiguous run of N static layers across F cells costs the canvas area times the smaller of N × F and N + F. For at least four cells, translated poses can use their cropped areas plus one full output plane per cell if that saves work. Articulated parts keep their full per-cell charge. Maps last for one operation. [Parity tests](grid-renderer.test.mjs) check the reference pixels and the work limits. Over-budget comparisons fail before reporting a partial result.
 
 ### Recover the whole project
 

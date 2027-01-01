@@ -17,6 +17,15 @@ node present/stage/device/run.mjs "$dir/talk" --headless > "$dir/headless.json"
 node present/stage/device/report.mjs "$dir/talk" "$dir/headless.json"
 ```
 
+For a separate offscreen observation, replace `--headless` with
+`--diagnose`. This adds a 100 ms interval on the page's main thread.
+Each window records the longest gap between writes and the longest
+single stretch without a timer callback **within that gap**. Both lists
+include the window edges. A delay elsewhere in the minute cannot inflate
+the overlap. The counter measures a coincidence, which can have several
+causes. The extra wakeups change the workload. Keep this mode separate
+from ordinary trials and physical energy measurements.
+
 The offscreen control runs in real time with Chromium's GPU disabled. It measures the application, the pixel buffers it submits and browser CPU time. Its reports cannot carry physical presentation or energy measurements.
 
 The physical trial additionally needs a Wayland desktop with presentation feedback, GPU-enabled Chromium, Bash and GNU grep. Use an AMD board with a readable `power1_average` sensor and a matching libdrm device list, or an NVIDIA board with the NVML cumulative energy counter and Python 3. See the [meter setup](../../DISPLAY.md#reproduce). The browser opens in a visible window. Keep it visible on one output. Closing it ends the trial.

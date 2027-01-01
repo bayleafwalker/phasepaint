@@ -1,0 +1,52 @@
+{
+  "format": "phasepaint.studio/1",
+  "project": "controller",
+  "kind": "diagram",
+  "versions": [
+    {
+      "revision": 1,
+      "digest": "1f060cd6d8db5a5a59fbca548230130977bfc133277744a255fe999e39846bd8",
+      "note": {}
+    },
+    {
+      "revision": 2,
+      "digest": "32785e99c47ac69df53e86624f5ea9d54393a67d55229e2adeba6844a4593a16",
+      "note": {
+        "action": "accept",
+        "actor": "agent",
+        "reason": "The default live monitor now reports the actual late arrival and recommends raising the level. The frozen +1 demonstration, layout, cues and retry remain intact.",
+        "proposal": "485b24ce-2e4f-47e7-80e4-66e3d730bb3b"
+      }
+    }
+  ],
+  "proposals": [
+    {
+      "proposal": "485b24ce-2e4f-47e7-80e4-66e3d730bb3b",
+      "revision": 1,
+      "digest": "1f060cd6d8db5a5a59fbca548230130977bfc133277744a255fe999e39846bd8",
+      "details": {
+        "intent": "Start the timing monitor live so the controller recommends raising voltage on the late path. Keep the saved +1 reading available for the frozen demonstration.",
+        "operations": [
+          {
+            "id": "monitor",
+            "set": {
+              "freeze": false
+            }
+          }
+        ],
+        "protect": [
+          "path",
+          "clock",
+          "recovery"
+        ],
+        "candidateDigest": "32785e99c47ac69df53e86624f5ea9d54393a67d55229e2adeba6844a4593a16"
+      },
+      "decision": {
+        "action": "accept",
+        "actor": "agent",
+        "reason": "The default live monitor now reports the actual late arrival and recommends raising the level. The frozen +1 demonstration, layout, cues and retry remain intact."
+      }
+    }
+  ],
+  "checksum": "6996cd1674ffd8762dfb9f7673e13bbcfa4f9fe3fc17e2792b5afc26a3ae3ba5"
+}

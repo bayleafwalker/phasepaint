@@ -4,19 +4,23 @@ import * as composition from './composition.mjs'
 import {living} from './composition.mjs'
 import * as diagram from './diagram.mjs'
 import {timing} from './timing.mjs'
-import {discover,generators,recipes} from './materials.mjs'
+import {discover,generators,recipes,paintings} from './materials.mjs'
+import {capture,remember} from './library.mjs'
+import {focus} from './focus.mjs'
+import {verify,checkViews} from './verification.mjs'
 import {transaction,digest} from './store.mjs'
 import {check} from './schemas.mjs'
-import {clockSteps} from './clocks.mjs'
+import {clockSteps,compareTurns} from './clocks.mjs'
 import {packBundle,unpackBundle,undoDestination} from './bundle.mjs'
 import {evidence} from './evidence.mjs'
 import {comparisonSheet} from './comparison-sheet.mjs'
+import {visibility} from './visibility.mjs'
 import {verifyPlayback} from './parity.mjs'
 import {maskJob} from './jobs/mask.mjs'
 export {schemas} from './schemas.mjs'
 
 const adapters={painting:composition,diagram}
-const examples={harbour:painting.example,mail:diagram.example,blank:diagram.blank,timing,...recipes}
+const examples={mail:diagram.example,blank:diagram.blank,timing,...paintings}
 const handle=({project,kind,revision,digest})=>({project,kind,revision,digest})
 
 function create(db,a,generate) {
@@ -59,11 +63,14 @@ function reviewPaintings(sources,options,scenes=sources.map(living)) {
 
 function verificationVectors(scene,review,phases) {
   const vectors=[]
+  const canonical=p=>Array.isArray(p)&&p.length===2&&p[0]>=0&&p[0]<p[1]&&p[1]<=0xffffffff
   function add(p) {
-    if(p && !vectors.some(q=>scene.clocks.every(({id})=>p[id]?.[0]===q[id]?.[0]&&p[id]?.[1]===q[id]?.[1])))
+    if(p && !vectors.some(q=>scene.clocks.every(({id})=>
+      canonical(p[id])&&canonical(q[id])&&compareTurns(p[id],q[id])===0)))
       vectors.push(p)
   }
   add(phases)
+  for(const entry of review.verification?.checks??[]) add(entry.expect.phases)
   for(const observation of review.observations) add(observation.phases)
   // The largest visible change in a proposal may differ from the first
   // distinguishing turn. Check the actual sheet and any event-only delta.
@@ -94,13 +101,14 @@ function requireBase(row,a) {
 function prepareChange(row,a) {
   const {kind,source}=row
   requireBase(row,a)
-  const {intent,operations,protect=[],cue,mode}=a
+  const {intent,operations,protect=[],cue,mode,checks}=a
   if(!intent.trim()) throw Error('Describe the intended change')
   if(kind==='painting' && cue!==undefined) throw Error('Cues require a diagram')
   const next=adapters[kind].edit(source,operations,protect,{cue,mode})
   if(digest(next)===row.digest) throw Error('No change')
   const evidence=compare(kind,source,next,{cue})
-  const details={intent,operations,protect,cue,mode,evidence,candidateDigest:digest(next)}
+  if(checks) evidence.verification=verify(kind,next,checks)
+  const details={intent,operations,protect,cue,mode,...(checks&&{checks}),evidence,candidateDigest:digest(next)}
   return {source:next,details}
 }
 
@@ -116,17 +124,42 @@ function change(a) {
   })
 }
 
-function history(db,row,a) {
+const commitment=p=>digest([p.details.candidateDigest,p.details.checks])
+
+// Keep rendering out of the SQLite write transaction. Confirm the result
+// still belongs to the same candidate and expectations in that transaction.
+function checkAcceptance(a) {
+  const {kind,p}=transaction(false,db=>{
+    const row=db.read(a.project)
+    requireBase(row,a)
+    if(!a.proposal) throw Error('Expected proposal')
+    const p=db.proposal(row.project,a.proposal)
+    if(p.decision) throw Error('Already decided')
+    requireBase(row,p)
+    return {kind:row.kind,p}
+  })
+  const {checks}=p.details
+  if(checks!==undefined) {
+    check('review',{project:a.project,checks})
+    const result=verify(kind,p.source,checks)
+    if(!result.ok) throw Error('Proposal checks failed. Review the observations or reject this proposal.')
+  }
+  return commitment(p)
+}
+
+function history(db,row,a,verified) {
   const {project,kind,revision}=row
   const {action='list',actor='agent',reason}=a
   if(action==='list') return {...handle(row),...db.history(project)}
   requireBase(row,a)
+  if(action==='remember'||action==='forget') return {...handle(row),...remember(db,row,a)}
   const note={action,actor,reason}
   if(action==='accept'||action==='reject') {
     if(!a.proposal) throw Error('Expected proposal')
     const p=db.proposal(project,a.proposal)
     if(p.decision) throw Error('Already decided')
     requireBase(row,p)
+    if(action==='accept'&&verified!==commitment(p)) throw Error('Stale proposal verification')
     db.decide(project,p.proposal,note)
     if(action==='reject') return {...handle(row),rejected:p.proposal}
     return db.append(project,kind,revision+1,p.source,{...note,proposal:p.proposal})
@@ -141,28 +174,36 @@ function history(db,row,a) {
   return db.append(project,kind,revision+1,source,{...note,to})
 }
 
-function select(db,a) {
+function select(db,a,review) {
   const p=a.proposal && db.proposal(a.project,a.proposal)
   const row=db.read(a.project,a.revision??p?.revision)
   if(p) requireBase(row,p)
   const before=a.before!==undefined?db.read(a.project,a.before).source:p?row.source:undefined
-  return {row,source:p?p.source:row.source,before}
+  const approved=review&&!p&&row.note.action==='accept'?db.proposal(a.project,row.note.proposal):null
+  return {row,source:p?p.source:row.source,before,checks:(p??approved)?.details.checks}
 }
 
 export async function run(tool,args={}) {
   check(tool,args)
   const a=structuredClone(args)
   if(tool==='discover') {
-    const materials=discover(a)
+    const saved=['saved','all'].includes(a.scope)?transaction(false,db=>db.materials()):[]
+    const materials=discover(a,saved)
     const first=materials[0]
     let image
     if(first && a.preview) {
       if(first.kind==='diagram'&&a.preview==='loop') throw Error('Diagram supports frame only')
-      const scale=first.example==='harbour'?12:3
-      const source=examples[first.example]()
-      image=first.kind==='painting'?await painting.render(living(source),{mode:a.preview,scale}):await diagram.render(source)
+      if(first.example) {
+        const scale=first.example==='harbour'?12:3
+        const source=examples[first.example]()
+        image=first.kind==='painting'?await painting.render(living(source),{mode:a.preview,scale}):await diagram.render(source)
+      } else {
+        const preview=await run('render',{...first.preview,mode:a.preview})
+        if(preview.digest!==first.sourceDigest) throw Error('Saved material source digest changed')
+        image=preview.image
+      }
     }
-    return {materials,image,generators:generators(),targets:['source','portable','corpus','bundle','living','player']}
+    return {materials,image,generators:generators(),targets:['source','portable','corpus','bundle','living','player','material']}
   }
   if(tool==='open'&&a.bundle) {
     if(a.source||a.kind||a.example) throw Error('Choose a bundle or a new source')
@@ -172,7 +213,10 @@ export async function run(tool,args={}) {
   if(tool==='generate'||(tool==='open'&&(a.example||a.kind||a.source)))
     return transaction(true,db=>create(db,a,tool==='generate'))
   if(tool==='edit') return change(a)
-  if(tool==='history') return transaction((a.action??'list')!=='list',db=>history(db,db.read(a.project),a))
+  if(tool==='history') {
+    const verified=a.action==='accept'?checkAcceptance(a):undefined
+    return transaction((a.action??'list')!=='list',db=>history(db,db.read(a.project),a,verified))
+  }
   if(tool==='export'&&['bundle','corpus'].includes(a.format)) {
     if(a.proposal||a.revision!==undefined) throw Error('Export covers the whole project')
     return transaction(false,db=>{
@@ -180,16 +224,26 @@ export async function run(tool,args={}) {
       return a.format==='bundle'?{...row,bundle:packBundle(row,log)}:{...row,...log}
     })
   }
-  const {row,source,before}=transaction(false,db=>select(db,a))
+  const {row,source,before,checks:stored}=transaction(false,db=>select(db,a,tool==='review'))
   if(a.state!==undefined&&source.format!=='phasepaint.timing/1') throw Error('State requires a timing diagram')
   const result=handle(row)
   if(a.proposal) Object.assign(result,{proposal:a.proposal,candidateDigest:digest(source)})
   const adapter=adapters[row.kind]
   switch(tool) {
     case 'open': return result
-    case 'inspect':
+    case 'inspect': {
       if(row.kind==='diagram'&&a.pixels) throw Error('Pixel stacks require a painting')
-      return {...result,inspection:adapter.inspect(source,a)}
+      if(a.over && (row.kind!=='painting'||a.target===undefined)) throw Error('Full-cycle inspection requires a painting target')
+      if(a.budget!==undefined&&!a.over) throw Error('An inspection budget requires over full-cycle')
+      const report=adapter.inspect(source,a)
+      const inspection=a.detail==='focus'?focus(report,a):report
+      if(a.over) {
+        const {coverage,image}=await visibility(living(source),result,a)
+        inspection.coverage=coverage
+        if(image) result.image=image
+      }
+      return {...result,inspection}
+    }
     case 'render': {
       if(row.kind==='diagram') {
         if((a.mode&&a.mode!=='frame')||a.crop||a.scale||a.moments||a.delay!==undefined) throw Error('Diagram supports frame only')
@@ -202,18 +256,44 @@ export async function run(tool,args={}) {
         width:scene.width,height:scene.height,image}
     }
     case 'review': {
+      const checks=[...stored??[],...a.checks??[]]
+      if(checks.length>16) throw Error('Expected up to 16 combined checks')
       if(before&&a.candidates) throw Error('Choose a comparison or a candidate set')
       if(row.kind==='diagram'&&a.candidates) throw Error('Compare diagram proposals or revisions')
       if(row.kind==='diagram') {
+        if(a.estimate) throw Error('Grid estimates require a painting')
         if(a.verifyPlayback) throw Error('Playback parity requires a painting')
         if(a.directions) throw Error('Repair directions require a painting')
-        return {...result,review:before?compare(row.kind,before,source,a):diagram.inspect(source,a)}
+        const review=before?compare(row.kind,before,source,a):diagram.inspect(source,a)
+        if(checks.length) {
+          review.verification=verify(row.kind,source,checks)
+          result.checkViews=checkViews(result,source,review.verification)
+        }
+        return {...result,review}
       }
       if(a.candidates?.length>15) throw Error('Expected up to 15 alternatives')
       const inputs=before?[before,source]:[source,...(a.candidates??[])]
       const candidates=inputs.map(living)
+      if(a.estimate) {
+        if(a.directions||a.verifyPlayback||a.checks) throw Error('An estimate skips playback, checks and advice')
+        if(a.target!==undefined&&!inputs.some(input=>hasTarget(input,a.target))) throw Error('Unknown layer '+a.target)
+        return {...result,estimate:painting.estimate(candidates,a.target)}
+      }
       const scene=candidates[before?1:0],previous=before&&candidates[0]
       const review=reviewPaintings(inputs,a,candidates)
+      if(checks.length) {
+        const budget={work:0}
+        review.verification=verify(row.kind,source,checks,budget)
+        result.checkViews=checkViews(result,source,review.verification)
+        if(a.candidates) {
+          review.matchingCandidates=review.verification.ok?[0]:[]
+          for(const [i,alternative] of a.candidates.entries()) {
+            const result=verify(row.kind,alternative,checks,budget)
+            review.comparisons[i].verification=result
+            if(result.ok) review.matchingCandidates.push(i+1)
+          }
+        }
+      }
       if(a.directions) {
         const {advise}=await import('./repair/advice.mjs')
         result.advice=advise(source,scene,a.directions)
@@ -239,9 +319,21 @@ export async function run(tool,args={}) {
       }
       const phases=review.observations?.[0]?.phases
       if(phases) return {...result,review,phases,...await comparisonSheet(candidates,review)}
+      // Preserve a comparison sheet when present. For a single work show
+      // the first failed pixel at its actual moment, without a second call.
+      const failed=review.verification?.checks.findIndex(c=>!c.ok&&c.expect.pixel)
+      if(failed>=0) {
+        const crop=result.checkViews[failed].crop
+        return {...result,review,checkImage:failed,phases:crop.phases,image:await painting.render(scene,crop)}
+      }
       return {...result,review}
     }
     case 'export': {
+      if(a.format==='material') {
+        if(row.kind!=='painting') throw Error('Material export requires a painting')
+        return {...result,material:capture(source,a.target)}
+      }
+      if(a.target!==undefined) throw Error('A target requires a material export')
       if(a.format==='player') {
         const html=row.kind==='diagram'?diagram.portable(source,a):
           await (await import('./player.mjs')).player(living(source))

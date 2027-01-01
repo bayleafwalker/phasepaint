@@ -49,6 +49,11 @@ ul{list-style:none;padding:0;margin:0}
 li{padding:6px 0;font-size:.93rem}
 li+li{border-top:1px solid #e1eaec}
 #changes{background:#eff6f6;padding:4px 12px;border-left:3px solid #006b70}
+#verification h2,#checks strong{font-size:.93rem;color:#006b70}
+#verification.failed h2,#checks .failed strong{color:#863a1f}
+#checks li{padding:5px 0}
+#checks .failed{background:#fff3e9;padding:7px 10px;border-left:3px solid #a34a24}
+#checks pre{margin:4px 0;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.88rem}
 #selection{display:flex;gap:12px;align-items:center}
 #thumb{max-height:70px;max-width:35%;object-fit:contain;image-rendering:pixelated}
 #selection p{min-width:0}
@@ -92,6 +97,10 @@ li+li{border-top:1px solid #e1eaec}
 <div>
   <p id="badge"></p><h2 id="heading"></h2>
   <ul id="changes" hidden></ul>
+  <section id="verification" aria-labelledby="check-summary" hidden>
+    <h2 id="check-summary"></h2>
+    <ul id="checks"></ul>
+  </section>
   <p id="description"></p><small id="protect"></small>
 </div>
 <form id="decision" hidden>
@@ -156,6 +165,91 @@ function state(p) {
   if (p.decision) return p.decision.action === 'accept' ? 'Accepted' : 'Rejected'
   return p.revision === log.revision && p.digest === log.digest ? 'Pending' : 'Stale'
 }
+function checkSummary(verification) {
+  const checks = verification?.checks ?? []
+  if (!checks.length) return ''
+  const failed = checks.filter(check => !check.ok).length
+  const total = checks.length+(checks.length === 1 ? ' check' : ' checks')
+  if (!failed) return total+' passed'
+  return (failed === checks.length ? total : failed+' of '+total)+' failed'
+}
+function clipped(text) {
+  return text.length > 512 ? text.slice(0,512)+'…' : text
+}
+function reading(value) {
+  return clipped(typeof value === 'string' ? value : JSON.stringify(value) ?? 'unknown')
+}
+function checkValues(e,a) {
+  const active = v => v ? 'active' : 'inactive'
+  const light = v => [v.reason, v.source && 'source '+v.source,
+    v.contributor === null ? 'no contributor' : v.contributor && 'from '+v.contributor,
+    v.coveredBy?.length && 'covered by '+v.coveredBy.join(', ')].filter(Boolean).join(' · ')
+  switch (e.kind) {
+    case 'driver': return [e.target+' clock',e.clock ?? 'no clock',a.clock ?? 'no clock']
+    case 'event': return [e.id+' event',active(e.active),active(a.active)]
+    case 'signal': return [e.field,e.value,a.value]
+    case 'object': return [e.target+' · '+e.field,e.value,a.value]
+    case 'owner': return ['Owner at '+e.pixel.join(', '),
+      (e.visible ?? 'background')+(e.includes?.length ? ' with '+e.includes.join(', ')+' in the stack' : ''),
+      (a.visible ?? 'background')+(a.stack?.length ? ' · stack '+a.stack.join(' → ') : '')]
+    case 'light': return [e.target+' at '+e.pixel.join(', '),light(e),light(a)]
+  }
+}
+function checkRow({expect,actual,ok},view) {
+  const li = document.createElement('li')
+  li.classList.toggle('failed',!ok)
+  const title = document.createElement('strong')
+  const prefix = ok ? 'Passed · ' : 'Failed · '
+  const values = checkValues(expect,actual)
+  if (!values) {
+    const details = document.createElement('details'), summary = document.createElement('summary')
+    title.textContent = prefix+reading(expect.kind)
+    summary.append(title)
+    const data = document.createElement('pre')
+    data.textContent = 'Expected\n'+clipped(JSON.stringify(expect,null,2))+'\nObserved\n'+clipped(JSON.stringify(actual,null,2))
+    details.open = !ok
+    details.append(summary,data)
+    li.append(details)
+    return li
+  }
+  const [name,expected,observed] = values
+  title.textContent = prefix+clipped(name)
+  const text = document.createElement('p')
+  text.textContent = 'Expected '+reading(expected)+', observed '+(actual.found === false ? 'no matching target' : reading(observed))+'.'
+  li.append(title,text)
+  const inputs = [
+    expect.cue, expect.snapshot, expect.ms != null && expect.ms+' ms',
+    ...Object.entries(expect.phases ?? {}).map(([id,f]) => id+' '+f.join('/')),
+    ...Object.entries(expect.state ?? {}).map(([key,v]) => key+' '+reading(v)),
+    expect.kind === 'light' && actual.off && 'off '+actual.off+' · on '+actual.on
+  ].filter(Boolean)
+  if (inputs.length) {
+    const context = document.createElement('small')
+    context.textContent = clipped(inputs.join(' · '))
+    li.append(context)
+  }
+  if (view && expect.kind !== 'driver') {
+    const jump = document.createElement('button')
+    jump.type = 'button'
+    jump.textContent = 'Show moment'
+    jump.onclick = () => perform(async () => {
+      await showPreview(view.render,view.inspect)
+      el('selection').hidden = true
+      el('mount').scrollIntoView({block:'nearest'})
+    })
+    li.append(jump)
+  }
+  return li
+}
+function showChecks(verification,views) {
+  const checks = verification?.checks ?? []
+  const failed = verification?.ok === false || checks.some(check => !check.ok)
+  el('accept').disabled = failed
+  el('verification').hidden = !checks.length
+  el('verification').classList.toggle('failed',failed)
+  el('check-summary').textContent = checkSummary(verification)
+  el('checks').replaceChildren(...checks.map((check,i) => checkRow(check,views?.[i])))
+}
 function preview(result) {
   const frame = document.createElement('iframe')
   frame.title = 'Interactive preview'
@@ -191,10 +285,11 @@ function preview(result) {
 }
 function receive({structuredContent:s,content}) {
   if (s.project !== project || pending) throw Error('Wrong project')
-  const id = s.component ?? s.owners[0]?.id
+  const id = s.component ?? s.tracedLayer ?? s.owners[0]?.id
   const where = s.pixel ? 'pixel '+s.pixel.join(', ') : [s.cue,s.snapshot,s.ms+' ms'].filter(Boolean).join(' · ')
   const clocks = s.phases ? ' · '+Object.entries(s.phases).map(([k,p]) => k+' '+p.join('/')).join(' · ') : ''
-  el('picked').textContent = (id ?? 'Background')+' · r'+s.revision+' · '+where+clocks
+  const behind = s.tracedLayer && s.owners[0]?.id !== id ? ' behind '+s.owners[0].id : ''
+  el('picked').textContent = (id ?? 'Background')+behind+' · r'+s.revision+' · '+where+clocks
   el('evidence').textContent = s.signals
     ? 'Margin '+s.signals.margin+' · monitor '+s.signals.measuredMargin+' · '+s.signals.action
     : s.lightTest
@@ -282,6 +377,8 @@ async function show() {
   const current = !proposal
   el('changes').hidden = current
   const details = proposal?.details
+  const saved = details?.evidence?.verification
+  showChecks(saved)
   const label = current ? 'Current' : state(proposal)
   el('badge').textContent = label+' · '+(current ? 'r'+log.revision : 'based on r'+proposal.revision)
   el('heading').textContent = details?.intent ?? (log.kind === 'painting' ? 'Painting' : 'Diagram')
@@ -296,7 +393,8 @@ async function show() {
     })
     list('changes',changes)
     const result = await tool('review',target)
-    const {review,phases} = result.structuredContent
+    const {review,phases,checkViews} = result.structuredContent
+    if (review.verification) showChecks(review.verification,checkViews)
     if (phases) target.phases = phases
     if (log.kind === 'diagram') {
       const {inspection} = (await tool('inspect',target)).structuredContent
@@ -317,11 +415,27 @@ async function show() {
     inspection = (await tool('inspect',target)).structuredContent.inspection
     setObjects(inspection.cue)
   }
-  preview(await tool('render',target))
+  await showPreview(target)
   const canDecide = access === 'edit' && (label === 'Pending' || current && log.revision > 1)
   el('decision').hidden = !canDecide
   el('accept').hidden = el('reject').hidden = current
   el('undo').hidden = !current
+}
+async function showPreview(target,focus) {
+  if (log.kind === 'diagram') {
+    // The sandboxed preview already renders the drawing from source. Fetch
+    // the pinned source directly so this path needs no server-side browser.
+    const result = await tool('export',{...target,format:'source'})
+    const {source,...info} = result.structuredContent
+    if (info.digest !== (proposal?.digest ?? log.digest) ||
+        info.candidateDigest !== proposal?.details.candidateDigest)
+      throw Error('Drawing changed during preview. Refresh to see the new version.')
+    preview({structuredContent:info,content:[],_meta:{drawing:source,preview:target,focus}})
+  } else {
+    const result = await tool('render',target)
+    result._meta.focus = focus
+    preview(result)
+  }
 }
 async function load(id) {
   log = (await tool('history')).structuredContent
@@ -331,7 +445,7 @@ async function load(id) {
   el('version').textContent = 'Revision '+log.revision+' · '+proposed.filter(p => state(p) === 'Pending').length+' pending'
   list('past',[...log.versions].reverse().map(v => 'r'+v.revision+' · '+(v.note.action ?? 'Created')+(v.note.reason ? ' · '+v.note.reason : '')))
   work.replaceChildren(new Option('Current · r'+log.revision,''),...proposed.map(p =>
-    new Option(state(p)+' · '+p.details.intent,p.proposal)))
+    new Option([state(p),checkSummary(p.details.evidence?.verification),p.details.intent].filter(Boolean).join(' · '),p.proposal)))
   work.value = id ?? proposed.find(p => state(p) === 'Pending')?.proposal ?? ''
   if (work.selectedIndex < 0) work.value = ''
   await show()
@@ -357,6 +471,7 @@ work.onchange = () => perform(show)
 el('decision').onsubmit = event => {
   event.preventDefault()
   const action = event.submitter?.value, reason = el('reason').value.trim()
+  if (action === 'accept' && el('accept').disabled) return notice('A failed check prevents acceptance.',true)
   if (!action || !reason) return notice('Enter a reason for this decision.',true)
   perform(async () => {
     const args = {...base(),action,reason,actor:'artist'}

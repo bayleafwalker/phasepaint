@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { run, schemas } from './index.mjs'
+import {focus} from './focus.mjs'
 import { timingRuntime } from './timing.mjs'
 import { drawScene, validateDrawing } from '../../experiments/materials/studio/reader.mjs'
 import { queueSnapshot } from '../../experiments/materials/studio/present.mjs'
@@ -13,14 +14,14 @@ const preview = {
   mimeType: 'text/html;profile=mcp-app'
 }
 const descriptions = {
-  discover: 'Find Phasepaint materials and executable examples.',
+  discover: 'Find Phasepaint materials and executable examples. A local library can retain materials by revision.',
   open: 'Create or resume an editable Phasepaint project.',
-  inspect: 'Inspect dependencies and ownership at a phase vector. Supply all relevant coordinates in pixels (up to 32) to see every owner, including hidden paint.',
-  edit: 'Stage a batch of edits against a specific source revision.',
+  inspect: 'Inspect dependencies and ownership. Use detail focus with a target, clock or pixel selection for its causes and effects. Supply up to 32 positions in pixels for hidden paint. For a layer target, over full-cycle reports occluders and shows 1–4 exact views.',
+  edit: 'Stage changes against a source revision and digest. Optional checks specify expected drivers, owners, lights, events, signals or objects. Failed proposals remain reviewable.',
   render: 'View a project or proposal. Use frame for interactive inspection.',
-  review: 'Compare candidates at distinguishing phases. Optional directions enable experimental pose repair suggestions.',
-  history: 'Inspect history, accept a proposal or restore a revision.',
-  export: 'Retrieve a portable editable project.',
+  review: 'Compare candidates at distinguishing phases. Repeat proposal checks or supply additional expectations. Set estimate to count cells without drawing. Optional directions enable experimental pose repair suggestions.',
+  history: 'Inspect history, decide on a proposal, restore a revision or remember a named material locally.',
+  export: 'Retrieve source, a player, a replayable project bundle or an editable material by target layer.',
   generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
 }
 const tools = Object.entries(schemas).map(([key, inputSchema]) => ({
@@ -38,10 +39,36 @@ async function previewResource() {
     .replace('/* Timing model */', () => String(timingRuntime))
 }
 
-function textFallback(data) {
+function textFallback(data,args) {
   const text = JSON.stringify(data)
   if (text.length <= 16384) return text
+  if(data.inspection?.coverage) {
+    const {project,revision,proposal,digest,candidateDigest}=data
+    const {target,frames,visibleFrames,emptyFrames,fullyCoveredFrames,views}=data.inspection.coverage
+    const summary={project,revision,proposal,digest,candidateDigest,target,frames,visibleFrames,
+      emptyFrames,fullyCoveredFrames,message:'Full occlusion data in structuredContent.'}
+    const first=JSON.stringify({...summary,firstView:views[0]})
+    return first.length<=16384?first:JSON.stringify(summary)
+  }
+  if(data.kind==='painting'&&data.inspection&&!data.inspection.roots&&
+      (args.target||args.pixel||args.pixels||data.inspection.clocks?.some(c=>c.id===args.clock))) {
+    const inspection=focus(data.inspection,args)
+    const concise=JSON.stringify({...data,inspection,message:'Focused view. Full result in structuredContent.'})
+    if(concise.length<=16384) return concise
+  }
   const { project, revision, digest, candidateDigest, proposal, kind, mimeType } = data
+  const verification=data.review?.verification??data.evidence?.verification
+  if(verification) {
+    const failed=verification.checks.filter(c=>!c.ok)
+    const summary={project,revision,digest,candidateDigest,proposal,kind,
+      passed:verification.checks.length-failed.length,failed:failed.length,
+      matchingCandidates:data.review?.matchingCandidates,
+      message:'Full observations are in structuredContent.'}
+    const index=verification.checks.indexOf(failed[0])
+    const first=JSON.stringify({...summary,firstFailure:failed[0],view:data.checkViews?.[index],
+      checkImage:data.checkImage})
+    return first.length<=16384?first:JSON.stringify(summary)
+  }
   return JSON.stringify({ project, revision, digest, candidateDigest, proposal, kind, mimeType,
     message: 'Full result available in structuredContent.', fields: Object.keys(data) })
 }
@@ -73,7 +100,7 @@ export async function dispatch({ method, params = {} }, execute = run) {
         const { image, ...structuredContent } = await execute(name.slice('phasepaint_'.length), args)
         if (image?.legend) structuredContent.legend = image.legend
         if (image?.moments) structuredContent.playback = {moments:image.moments,delay:image.delay}
-        const content = [{ type: 'text', text: textFallback(structuredContent) }]
+        const content = [{ type: 'text', text: textFallback(structuredContent,args) }]
         if (image) content.push({ type: 'image', data: image.data, mimeType: image.mimeType })
         const result = { content, structuredContent }
         if (name === 'phasepaint_render') {

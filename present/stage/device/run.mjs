@@ -12,15 +12,17 @@ import {probe} from './probe.mjs'
 import {browserMs,edition,hashes,order,recordWindow,endGaps} from './trial.mjs'
 
 const [input,option]=process.argv.slice(2)
-assert(input&&['--display','--smoke','--headless'].includes(option)&&process.env.CHROME,
-  'Set CHROME and supply a built publication directory and --smoke, --display or --headless')
+assert(input&&['--display','--smoke','--headless','--diagnose'].includes(option)&&process.env.CHROME,
+  'Set CHROME and supply a built publication directory and --smoke, --display, --headless or --diagnose')
 const smoke=option==='--smoke'
+const diagnose=option==='--diagnose'
 const {data,hashes:sha256}=edition(input)
-const display=option!=='--headless'
+const display=option==='--display'||smoke
 const meter=display?openMeter():null
 const work=mkdtempSync(join(tmpdir(),'phasepaint-stage-'))
 const trace=join(work,'feedback'),wrapper=join(work,'launch')
 const output={complete:false,display,smoke,sha256,device:meter?.device,meter:meter?.meta,setup:[],windows:[]}
+if(diagnose)output.diagnosticTimerMs=100
 const origin='https://phasepaint.invalid'
 const blocked=[],errors=[],requested=new Set()
 let browser
@@ -104,7 +106,7 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
       const before=await cpu()
       const base=groupCounter()
       const a=meter?.read()
-      const counts=await page.evaluate(input=>window.measureStage(input),{mode,duration})
+      const counts=await page.evaluate(input=>window.measureStage(input),{mode,duration,diagnose})
       const b=meter?.read()
       const group=pressure(base,groupCounter())
       const after=await cpu()

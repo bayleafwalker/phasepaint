@@ -1,6 +1,43 @@
 import {prepare,renderValidated} from '../render.mjs'
 import {poseCount} from '../drivers.mjs'
 import {rgba} from '../materials.mjs'
+import {decodeCoverage} from '../masks.mjs'
+
+export const MAX_BAKE_PIXELS=4_000_000
+
+// Binary mask layers and translated cutouts already contain exact cropped
+// coverage. Validation guarantees every translated rect stays on the canvas.
+export function paintingBakeWork(scene){
+  const area=scene.width*scene.height
+  const work=scene.layers.reduce((n,l)=>{
+    const samples=l.coverage?l.rect[2]*l.rect[3]:area
+    return n+samples*(poseCount(l)??1)
+  },0)
+  return Math.max(area,work)
+}
+
+function appendCropped(runs,coverage,layer,pose,stride){
+  const [x,y,w,h]=layer.rect
+  const [dx,dy]=layer.path?.[pose]??[0,0]
+  const initial=runs.length
+  for(let row=0;row<h;row++){
+    const base=(y+dy+row)*stride+x+dx
+    let col=0
+    while(col<w){
+      while(col<w&&!coverage[row*w+col])col++
+      if(col===w)break
+      const start=base+col
+      while(col<w&&coverage[row*w+col])col++
+      // Join contiguous full-width runs, never across two poses.
+      if(runs.length>initial&&runs.at(-1)===start)runs[runs.length-1]=base+col
+      else {
+        if(runs.length>=1_000_000)return false
+        runs.push(start,base+col)
+      }
+    }
+  }
+  return true
+}
 
 // Lower each layer independently. The product of its neighbours' poses
 // never enters this representation. Keep editing and recipe baking offline.
@@ -8,16 +45,21 @@ export function compilePainting(scene,module){
   prepare(scene)
   if(scene.version!==2)return null
   const area=scene.width*scene.height
-  const work=area*scene.layers.reduce((n,l)=>n+(poseCount(l)??1),0)
-  if(work>4_000_000)return null
+  if(paintingBakeWork(scene)>MAX_BAKE_PIXELS)return null
   const headers=[],offsets=[0],runs=[]
   const phases=Object.fromEntries(scene.clocks.map(({id})=>[id,[0,1]]))
   for(const layer of scene.layers){
     const count=poseCount(layer)??1
+    const crop=layer.coverage&&decodeCoverage(layer.coverage,layer.rect[2],layer.rect[3])
     const [r,g,b]=rgba(layer.color)
     headers.push(r|g<<8|b<<16|0xff000000,offsets.length-1,count,
       1+scene.clocks.findIndex(c=>c.id===layer.clock))
     for(let i=0;i<count;i++){
+      if(crop){
+        if(!appendCropped(runs,crop,layer,i,scene.width))return null
+        offsets.push(runs.length/2)
+        continue
+      }
       if(layer.clock)phases[layer.clock]=[i,count]
       const frame=renderValidated(scene,phases,layer.id)
       let start=-1

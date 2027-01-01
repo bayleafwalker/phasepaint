@@ -8,6 +8,7 @@ import {gunzipSync} from 'node:zlib'
 import {chromium} from 'playwright'
 import {station} from './materials.mjs'
 import {nightTrain} from './night-train.mjs'
+import {lastReach} from './last-reach.mjs'
 import {living} from './composition.mjs'
 import {example} from './painting.mjs'
 import {render} from '../../experiments/living/render.mjs'
@@ -17,6 +18,8 @@ import {compareWitness, verifyPlayback} from './parity.mjs'
 const scene = station()
 const aava=living(nightTrain())
 const aavaVectors=Array.from({length:48},(_,k)=>({train:[Math.floor(k/4),12],weather:[k%4,4]}))
+const reach=living(lastReach())
+const riverVectors=Array.from({length:96},(_,k)=>({current:[Math.floor(k/8),12],boat:[k%8,8]}))
 const vectors = [
   {weather:[1,8], train:[4,8]},
   {weather:[1,8], train:[7,8]},
@@ -67,6 +70,19 @@ test('refuse missing, out-of-range and oversized witnesses', async () => {
   await assert.rejects(verifyPlayback({...scene,width:1000}, vectors), /budget/)
 })
 
+test('bounded cropped motion can use the Wasm reader while scalar checks stay within their own budget', async () => {
+  const layer={kind:'pose',id:'boat',clock:'wind',rect:[0,1,2,1],color:'#ab9067',coverage:'/wA=',
+    path:Array.from({length:160},(_,i)=>[i,0])}
+  const s={version:2,id:'riverside',width:224,height:126,clocks:[{id:'wind'}],layers:[layer],events:[]}
+  const result=await verifyPlayback(s,[{wind:[0,1]},{wind:[159,160]}])
+  assert.ok(result.ok)
+  assert.notEqual(result.witnesses[0].rgbaSha256,result.witnesses[1].rgbaSha256)
+  s.width=1000
+  s.height=600
+  s.layers=Array.from({length:8},(_,i)=>({...layer,id:'boat-'+i}))
+  await assert.rejects(verifyPlayback(s,Array(16).fill({wind:[0,1]})),/reference.*budget/i)
+})
+
 test('Chromium runs the same witnesses through the browser Wasm reader', async t => {
   const browser = await chromium.launch({executablePath:process.env.CHROME})
   t.after(() => browser.close())
@@ -83,7 +99,7 @@ test('Chromium runs the same witnesses through the browser Wasm reader', async t
     })
   })
   await page.goto('https://studio.test/')
-  for (const [painting,turns] of [[scene,vectors],[aava,aavaVectors.slice(18,34)]]) {
+  for (const [painting,turns] of [[scene,vectors],[aava,aavaVectors.slice(18,34)],[reach,riverVectors.slice(29,45)]]) {
     const result = await page.evaluate(async ({scene,vectors}) => {
       const {verifyPlayback} = await import('/studio/agent/parity.mjs')
       return verifyPlayback(scene,vectors)
@@ -93,7 +109,7 @@ test('Chromium runs the same witnesses through the browser Wasm reader', async t
   }
 })
 
-for (const [painting,turns] of [[scene,vectors],[aava,aavaVectors]]) test(
+for (const [painting,turns] of [[scene,vectors],[aava,aavaVectors],[reach,riverVectors]]) test(
   'independent native compiler, draw and event reader agree for '+painting.id,
   {skip:!process.env.PLAYER}, async t => {
     const folder = mkdtempSync(join(tmpdir(),'phasepaint-parity-'))

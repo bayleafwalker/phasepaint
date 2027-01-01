@@ -168,3 +168,11 @@ print pagination and speaker controls in Present.
 [The shared-player study](present/stage/FINDINGS.md) supports illustrated
 talks and living diagrams. [The engineering direction](DIRECTION.md) and
 [roadmap](ROADMAP.md) describe what still has to be proved.
+
+In [The evening post](present/stage/counter/), two real queues supplied
+the pickup order. The author chose to slow the explanation down. The
+recorder owns the nanoseconds and the line order, Lifeblood owns the
+pickup windows in the picture, and Present lets the reader line up a
+first pickup with a last one. The website ships the same Phaseblood
+module and browser player as the ferry edition. The entire explanation
+can change while those two files stay byte-identical.

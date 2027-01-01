@@ -13,12 +13,12 @@ const play=icon('M6 4v16l13-8z')
 const close=icon('m6 6 12 12M6 18 18 6')
 
 export function page(book,{wall=false,stylesheet,script,offline=false}={}){
-  const title=escape(book.title),back=wall?'../':'./'
+  const title=escape(book.slides[0].title),back=wall?'../':'./'
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111831">
-<title>${wall?'Phasepaint Player':title+' · The last crossing'}</title>
+<title>${wall?'Phasepaint Player':title+' · Phasepaint Present'}</title>
 <meta name="description" content="${wall?'Open a living painting in Phasepaint Player. Hold a clock or replay a recorded scene.':escape(book.description)}">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ferry.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('currentColor','#ffda88'))}">
 ${stylesheet}

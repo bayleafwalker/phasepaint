@@ -1,0 +1,112 @@
+{
+  "index": "966bf19b0c3df94f55c3e227e9013a196725d0e0684cf136a595bce96eba7712",
+  "wasm": 11970,
+  "fps": 24,
+  "webp": "1.6.0",
+  "sharp": "0.35.5",
+  "ffmpeg": "9.1",
+  "cases": [
+    {
+      "name": "Both belts",
+      "seconds": 11,
+      "program": 12721,
+      "updates": 66,
+      "missedTicks": 30,
+      "total": 1584,
+      "frames": 264,
+      "ordinary": {
+        "bytes": 61313,
+        "maxDelta": 136,
+        "rgbPSNR": 26.3
+      },
+      "exact": {
+        "bytes": 79893,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 26052,
+        "pages": 67,
+        "ms": 11000,
+        "edgeMs": 0.333
+      },
+      "variable": {
+        "bytes": 26052,
+        "pages": 67,
+        "ms": 11000,
+        "edgeMs": 0.5,
+        "shortestMs": 62,
+        "writerMs": 11000,
+        "restored": 0
+      }
+    },
+    {
+      "name": "Upper held at B1",
+      "seconds": 11,
+      "program": 12721,
+      "updates": 66,
+      "missedTicks": 30,
+      "total": 1584,
+      "frames": 264,
+      "ordinary": {
+        "bytes": 53485,
+        "maxDelta": 121,
+        "rgbPSNR": 26.14
+      },
+      "exact": {
+        "bytes": 71238,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 15756,
+        "pages": 67,
+        "ms": 11000,
+        "edgeMs": 0.333
+      },
+      "variable": {
+        "bytes": 15756,
+        "pages": 67,
+        "ms": 11000,
+        "edgeMs": 0.5,
+        "shortestMs": 62,
+        "writerMs": 11000,
+        "restored": 0
+      }
+    },
+    {
+      "name": "Lower held at B8",
+      "seconds": 11,
+      "program": 12721,
+      "updates": 55,
+      "missedTicks": 0,
+      "total": 1584,
+      "frames": 264,
+      "ordinary": {
+        "bytes": 52167,
+        "maxDelta": 113,
+        "rgbPSNR": 26.02
+      },
+      "exact": {
+        "bytes": 65045,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 14792,
+        "pages": 56,
+        "ms": 11000,
+        "edgeMs": 0
+      },
+      "variable": {
+        "bytes": 14792,
+        "pages": 56,
+        "ms": 11000,
+        "edgeMs": 0,
+        "shortestMs": 125,
+        "writerMs": 11000,
+        "restored": 0
+      }
+    }
+  ]
+}

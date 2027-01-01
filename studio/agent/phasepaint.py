@@ -32,10 +32,21 @@ class Studio:
             raise StudioError(f"{tool}: {result.stderr.strip()}")
         return json.loads(result.stdout)
 
-    def discover(self, query="", *, compatible_with=(), editable=True, preview=None):
+    def discover(self, query="", *, compatible_with=(), editable=True, preview=None, scope="examples"):
         options = {} if preview is None else {"preview": preview}
         return self._call("discover", query=query, compatibleWith=compatible_with,
-                          editable=editable, **options)
+                          editable=editable, scope=scope, **options)
+
+    def capture(self, entry):
+        """Read a saved material or opened example at its advertised revision."""
+        if entry.get("kind") != "painting" or "capture" not in entry:
+            raise StudioError("Expected a painting material from discover")
+        request = entry["capture"]
+        result = self._call("export", project=request["project"], revision=request["revision"],
+                            target=entry["id"], format="material")
+        if result["digest"] != entry["sourceDigest"]:
+            raise StudioError("Material source digest changed")
+        return result["material"]
 
     def open(self, project, **options):
         """Resume by name or create from example, kind and source, or bundle."""
@@ -59,6 +70,40 @@ class _View:
     def inspect(self, **options):
         return self._read("inspect", **options)["inspection"]
 
+    def explain(self, pixel, *, at=None, target=None):
+        """Return the visible owner, hidden sources, connections and any light test."""
+        self._painting()
+        options = {} if target is None else {"target": target}
+        if at is not None:
+            options["phases"] = at
+        return self.inspect(pixel=pixel, detail="focus", **options)
+
+    def dependencies(self, target=None, *, clock=None):
+        """Follow inputs and effects separately, including diagram feedback loops."""
+        if (target is None) == (clock is None):
+            raise ValueError("Choose one target or clock")
+        if clock is not None:
+            self._painting()
+            return self.inspect(clock=clock, detail="focus")
+        return self.inspect(target=target, detail="focus")
+
+    def next_change(self, region=None, *, at=None, clock=None):
+        """Find the next visible change on each requested axis with other clocks fixed."""
+        self._painting()
+        options = {"region": region, "phases": at, "clock": clock}
+        return self.inspect(nextChange=True, **{k: v for k, v in options.items() if v is not None})["nextChange"]
+
+    def occlusions(self, target, *, over="full-cycle", budget=3):
+        """Count independent phase cells and return the selected contact sheet as PNG bytes."""
+        self._painting()
+        result = self._read("inspect", target=target, over=over, budget=budget, detail="focus")
+        sheet = base64.b64decode(result["image"]["data"], validate=True) if "image" in result else None
+        return {**result["inspection"]["coverage"], "image": sheet}
+
+    def _painting(self):
+        if self.base.kind != "painting":
+            raise ValueError("This observation requires a painting")
+
     def render(self, mode="frame", **options):
         image = self._read("render", mode=mode, **options)["image"]
         return base64.b64decode(image["data"], validate=True)
@@ -67,17 +112,26 @@ class _View:
         """Return the report plus any distinguishing frame and phases."""
         return self._read("review", **options)
 
+    def verify(self, checks=None):
+        """Repeat stored expectations, optionally supplementing them for this review."""
+        report = self.review(**({} if checks is None else {"checks": checks}))["review"]
+        if "verification" not in report:
+            raise StudioError("Supply checks or select a proposal or revision carrying them")
+        return report["verification"]
+
     def compare(self, before, **options):
         """Compare this selection with a numbered revision in the same project."""
         return self.review(before=before, **options)["review"]
 
     def export(self, format="source", **options):
         """Return editable JSON data or portable bytes for this selection."""
-        if format not in ("source", "portable", "living", "player"):
+        if format not in ("source", "portable", "living", "player", "material"):
             raise ValueError("Use Project.corpus() or Project.bundle() for whole projects")
         result = self._read("export", format=format, **options)
         if format in ("portable", "player"):
             return base64.b64decode(result["data"], validate=True)
+        if format == "material":
+            return result["material"]
         return result["source"]
 
 
@@ -98,14 +152,36 @@ class Project(_View):
         return self.studio._call(tool, project=self.project, revision=self.revision,
                                  digest=self.digest, **options)
 
-    def propose(self, intent, operations, *, protect=(), cue=None, mode="restricted"):
+    def propose(self, intent, operations, *, protect=(), cue=None, mode="restricted", checks=None):
         options = {} if cue is None else {"cue": cue}
+        if checks is not None:
+            options["checks"] = checks
         result = self._write("edit", intent=intent, operations=operations, protect=protect, mode=mode, **options)
         return Proposal(self, result["proposal"], result["candidateDigest"], result["evidence"])
+
+    def distinguish(self, candidates, *, target=None, observation_budget=4, checks=None, verify_playback=False):
+        """Compare this revision (0) with projects, proposals or editable sources (1–15)."""
+        self._painting()
+        alternatives = list(candidates)
+        if not 1 <= len(alternatives) <= 15:
+            raise ValueError("Supply 1–15 alternatives to this revision")
+        options = {"target": target, "checks": checks}
+        return self.review(candidates=[c.export() if isinstance(c, _View) else c for c in alternatives],
+                           budget=observation_budget, verifyPlayback=verify_playback,
+                           **{k: v for k, v in options.items() if v is not None})
 
     def queue_mask(self, brief, **mask):
         """Queue a bounded mask job against this revision. A worker must pull it."""
         return self._write("generate", recipe="mask", action="queue", brief=brief, mask=mask)
+
+    def remember(self, target, name, description):
+        """Save a material in the local library at this exact accepted revision."""
+        return self._write("history", action="remember", target=target,
+                           name=name, description=description)["saved"]
+
+    def forget(self, name):
+        """Remove a library entry. Neither revision history nor copied materials change."""
+        return self._write("history", action="forget", name=name)["forgotten"]
 
     def mask_job(self, job, action="status"):
         """Check, cancel or retry a mask job. Results still require review."""

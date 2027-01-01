@@ -11,8 +11,26 @@ const view={phases:{type:'object',additionalProperties:list(integer)},cue:string
 const base={project,revision:integer,digest:string}
 const direction=schema({id:string,driver:string,motion:choice('smooth','pulse'),tone:choice('bright','quiet')},
   ['id','driver','motion','tone'])
+const bool={type:'boolean'}
+const nullableString={oneOf:[string,choice(null)]}
+const pair={...list(integer),minItems:2,maxItems:2}
+const phases={type:'object',additionalProperties:pair}
+const atom={oneOf:[string,integer,bool,choice(null)]}
+const signalFields=choice('period','propagation','margin','measuredMargin','nextVoltage','action','violation','recovery')
+const checks={...list({oneOf:[
+  schema({kind:choice('driver'),target:string,clock:nullableString},['kind','target','clock']),
+  schema({kind:choice('owner'),pixel:pair,phases,visible:nullableString,includes:list(string)},['kind','pixel','phases','visible']),
+  schema({kind:choice('light'),target:string,pixel:pair,phases,contributor:nullableString,source:string,
+    reason:choice('responds','covered','outside-footprint','same-colour')},['kind','target','pixel','phases','reason']),
+  schema({kind:choice('event'),id:string,phases,active:bool},['kind','id','phases','active']),
+  schema({kind:choice('signal'),state:stateSchema,cue:string,ms:{type:'number'},field:signalFields,value:atom},['kind','field','value']),
+  schema({kind:choice('object'),target:string,cue:string,ms:{type:'number'},state:stateSchema,snapshot:string,
+    field:choice('text','visible','from','to','description','value'),value:atom},['kind','target','field','value'])
+]}),minItems:1,maxItems:16}
 const operation={oneOf:[
   ...drawingOperations,
+  schema({op:choice('useMaterial'),material:object,id:string,at:list(integer),before:string,clock:string,
+    source:string,receiver:string,occludedBy:list(string)},['op','material','id','at']),
   schema({op:choice('addLayer'),layer:object,before:string},['op','layer']),
   schema({op:choice('removeLayer','unbind'),id:string},['op','id']),
   schema({op:choice('bindLight'),id:string,intensity:{type:'number'},unlit:string},
@@ -23,20 +41,23 @@ const operation={oneOf:[
   schema({id:string,set:object},['id','set'])
 ]}
 export const schemas={
-  discover:schema({preview:choice('frame','loop'),query:string,compatibleWith:list(string),editable:{type:'boolean'}},[]),
-  open:schema({project,bundle:object,example:choice('harbour','station','mail','blank','platform','night-train','timing'),kind:choice('painting','diagram'),source:object}),
+  discover:schema({preview:choice('frame','loop'),query:string,compatibleWith:list(string),editable:{type:'boolean'},
+    scope:choice('examples','saved','all')},[]),
+  open:schema({project,bundle:object,example:choice('harbour','station','mail','blank','platform','night-train','last-reach','timing'),kind:choice('painting','diagram'),source:object}),
   generate:schema({...base,recipe:choice('station','platform','night-train','mask'),brief:string,light:string,flakes:integer,
     action:choice('queue','pull','status','cancel','retry','finish'),job:string,mask:maskSchema,result:resultSchema},['project','recipe']),
-  inspect:schema({...select,...view,target:string,pixel:list(integer),pixels:list(list(integer)),nextChange:{type:'boolean'},clock:string,region:list(integer)}),
-  edit:schema({...base,mode:choice('restricted','structure'),intent:string,operations:list(operation),protect:list({oneOf:[string,list(integer)]}),cue:string},
+  inspect:schema({...select,...view,detail:choice('full','focus'),target:string,pixel:list(integer),pixels:list(list(integer)),
+    nextChange:{type:'boolean'},clock:string,region:list(integer),over:choice('full-cycle'),budget:integer}),
+  edit:schema({...base,mode:choice('restricted','structure'),intent:string,operations:list(operation),protect:list({oneOf:[string,list(integer)]}),cue:string,checks},
     ['project','revision','digest','intent','operations']),
   render:schema({...select,...view,mode:choice('frame','sheet','diff','heatmap','loop','ownership'),target:string,before:integer,crop:list(integer),scale:integer,
     moments:list(view.phases),delay:integer}),
-  review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,
-    verifyPlayback:{type:'boolean'},directions:list(direction)}),
-  history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch'),
+  review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,estimate:{type:'boolean'},
+    verifyPlayback:{type:'boolean'},directions:list(direction),checks}),
+  history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch','remember','forget'),
+    name:project,target:string,description:string,
     to:integer,destination:project,actor:choice('artist','agent','synthetic'),reason:string}),
-  export:schema({...select,...view,format:choice('source','portable','corpus','bundle','living','player')})
+  export:schema({...select,...view,target:string,format:choice('source','portable','corpus','bundle','living','player','material')})
 }
 
 // Validate the same small JSON Schema subset for CLI, SDK and MCP.
@@ -44,7 +65,8 @@ function matches(s,v) {
   if(s.oneOf) return s.oneOf.filter(option=>matches(option,v)).length===1
   if(s.enum) return s.enum.includes(v)
   if(s.type==='integer') return Number.isSafeInteger(v)
-  if(s.type==='array') return Array.isArray(v)&&v.every(item=>matches(s.items,item))
+  if(s.type==='array') return Array.isArray(v)&&v.length>=(s.minItems??0)&&
+    v.length<=(s.maxItems??Infinity)&&v.every(item=>matches(s.items,item))
   if(s.type==='object') return v!==null && typeof v==='object' && !Array.isArray(v) &&
     (s.required??[]).every(k=>Object.hasOwn(v,k)) &&
     Object.entries(v).every(([k,item])=>Object.hasOwn(s.properties??{},k)

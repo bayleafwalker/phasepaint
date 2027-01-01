@@ -7,6 +7,14 @@ stdin to a fresh CLI process. An existing `PHASEPAINT_HOME` or
 `Studio(home=...)` keeps revisions available across sessions. This
 exercise uses a fresh temporary directory.
 
+See the [material library recipe](library.md) to remember a painted layer,
+search by behaviour, capture a specific revision and reuse the result in
+another project through a structural proposal.
+
+## Ask about a work
+
+Use [the train crossing](visibility.md) for a complete example of `explain(pixel, at=phases)`, `dependencies(target)`, `occlusions(target)` and `next_change(region, clock=...)`. All four work on selected revisions and proposals. For a diagram, `dependencies("monitor")` follows a feedback path in both directions. Use `inspect` to supply a simulated state or presentation cue.
+
 ## Find the lamp's driver and stage a repair
 
 ```sh
@@ -22,8 +30,15 @@ print(dock.inspect(pixel=[2, 4], phases=phases)["owners"])
 fix = dock.propose(
     "Move the lamp with watch. Keep water and post intact.",
     [{"op": "set", "id": "lamp", "field": "clock", "value": "watch"}],
+    checks=[{"kind": "driver", "target": "lamp", "clock": "watch"},
+            {"kind": "owner", "pixel": [8, 4], "phases": phases,
+             "visible": "post", "includes": ["lamp"]}],
     protect=["water", "post", [8, 0, 1, 12]],
 )
+assert fix.verify()["ok"]
+alternatives = dock.distinguish([fix], target="lamp", observation_budget=1,
+                                checks=[{"kind": "driver", "target": "lamp", "clock": "watch"}])
+assert alternatives["review"]["matchingCandidates"] == [1]
 assert fix.review()["review"]["comparisons"][0]["changedFrames"] == 48
 assert fix.inspect(pixel=[2, 4], phases=phases)["visible"] == "water"
 (studio.home / "difference.png").write_bytes(fix.render("diff", scale=16))
@@ -31,7 +46,8 @@ print(fix.id, studio.home / "difference.png")
 PY
 ```
 
-Open the difference image and check the post. The proposal persists but
+Open the difference image and check the post. The [behaviour checks](checks.md)
+also verify that the lamp is behind the post at this moment. The proposal persists but
 the current project still points at the original. To accept this exercise
 from another Python session, recover the proposal by ID. The example uses
 the only proposal in the fresh project.

@@ -32,7 +32,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 320,
@@ -61,7 +62,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 320,
@@ -98,7 +100,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 320,
@@ -129,7 +132,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 57
     },
     {
       "width": 960,
@@ -160,7 +164,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 960,
@@ -189,7 +194,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 960,
@@ -226,7 +232,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 960,
@@ -257,7 +264,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 1440,
@@ -288,7 +296,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 1440,
@@ -317,7 +326,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 1440,
@@ -354,7 +364,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     },
     {
       "width": 1440,
@@ -385,7 +396,8 @@
           ]
         ]
       },
-      "overflow": false
+      "overflow": false,
+      "scroll": 0
     }
   ],
   "print": [
@@ -584,5 +596,19 @@
       ]
     }
   ],
-  "browser": "159.0.8154.112"
+  "browser": "159.0.8154.112",
+  "fonts": {
+    "A4": [
+      "LiberationSans-Bold",
+      "LiberationSans",
+      "NotoSansCJKkr-Thin",
+      "DejaVuSans"
+    ],
+    "Letter": [
+      "LiberationSans-Bold",
+      "LiberationSans",
+      "NotoSansCJKkr-Thin",
+      "DejaVuSans"
+    ]
+  }
 }

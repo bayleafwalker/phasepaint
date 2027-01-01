@@ -44,7 +44,26 @@ export function probe(){
       return false
     }
   }
-  if(typeof window==='undefined')return {landmarks,tracker}
+  // Both lists include the two window edges. Measure the longest gap
+  // in timer callbacks *inside* the longest gap in submitted frames.
+  function silence(writes,timer){
+    for(const times of [writes,timer])check(times.length>=2&&times.every((t,i)=>
+      Number.isFinite(t)&&(!i||times[i-1]<=t)),'Unordered observations')
+    const begin=writes[0]
+    check(begin===timer[0]&&writes.at(-1)===timer.at(-1),'Different windows')
+    let start=begin,end=begin
+    for(let i=1;i<writes.length;i++)if(writes[i]-writes[i-1]>end-start){
+      start=writes[i-1]
+      end=writes[i]
+    }
+    let timerMaxMs=0,overlapMs=0
+    for(let i=1;i<timer.length;i++){
+      timerMaxMs=Math.max(timerMaxMs,timer[i]-timer[i-1])
+      overlapMs=Math.max(overlapMs,Math.min(end,timer[i])-Math.max(start,timer[i-1]))
+    }
+    return {startMs:start-begin,endMs:end-begin,timerMaxMs,overlapMs,callbacks:timer.length-2}
+  }
+  if(typeof window==='undefined')return {landmarks,tracker,silence}
   let started=false,hidden=false,resized=false,lastImage
   document.addEventListener('visibilitychange',()=>{if(started&&document.hidden)hidden=true})
   window.addEventListener('resize',()=>{if(started)resized=true})
@@ -57,7 +76,7 @@ export function probe(){
     inspect?.(image)
     continuous?.(image)
   }
-  window.measureStage=async({mode,duration})=>{
+  window.measureStage=async({mode,duration,diagnose})=>{
     const canvas=document.querySelector('main canvas'),r=canvas.getBoundingClientRect()
     check(!document.hidden&&!canvas.hidden&&r.width>0&&r.height>0&&r.x>=0&&r.y>=0&&
       r.right<=innerWidth+1&&r.bottom<=innerHeight+1,'Artwork outside viewport')
@@ -94,15 +113,17 @@ export function probe(){
       if(changed(image))updates++
       sample(image)
     }
-    const begin=performance.now()
+    const begin=performance.now(),timer=[begin]
+    const id=diagnose?setInterval(()=>timer.push(performance.now()),100):undefined
     await new Promise(resolve=>setTimeout(resolve,duration))
     const end=performance.now()
+    if(diagnose)clearInterval(id)
     inspect=null
     check(!hidden&&!document.hidden&&!resized,'Page hidden or resized during measurement')
     const edges=[begin,...times,end]
     const gaps=edges.slice(1).map((t,i)=>t-edges[i]).sort((a,b)=>a-b)
     return {elapsedMs:end-begin,writes:times.length,updates,lamps:lamps.size,water:water.size,
       writeP95Ms:gaps[Math.floor(.95*gaps.length)],writeMaxMs:gaps.at(-1),
-      canvasCss:[r.width,r.height]}
+      ...(diagnose?{timer:silence(edges,[...timer,end])}:{}),canvasCss:[r.width,r.height]}
   }
 }

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>Phasepaint Studio · Three studies in motion</title>
+<style>
+*{box-sizing:border-box}
+:root{background:#f6f3eb;color:#172d39;--ink:#172d39;--accent:#a13b20;--rule:#bdc4bd;--muted:#435d66;font:16px/1.53 system-ui,sans-serif}
+body{margin:0 auto;width:min(1160px,100% - clamp(40px,10vw,144px))}
+header,footer,.index,.links,nav{display:flex;align-items:center;gap:12px 24px;flex-wrap:wrap}
+header,footer,.index{justify-content:space-between}
+header{border-bottom:2px solid;padding:21px 0}
+h1{display:flex;align-items:center;gap:9px;font-size:1.04rem;letter-spacing:-.03em;margin:0}
+h1 span{font-weight:420}
+nav,.links,footer{font-size:.875rem}
+a{color:inherit;text-decoration:underline;text-decoration-color:#8b9b99;text-underline-offset:.25em}
+a:hover{color:var(--accent);text-decoration-color:currentColor}
+:focus-visible{outline:3px solid var(--accent);outline-offset:5px}
+.index{padding:21px 0}
+.kicker,summary,footer{font:600 .77rem/1.45 ui-monospace,monospace;text-transform:uppercase;letter-spacing:.085em}
+.kicker{color:var(--accent);margin:0}
+label{display:flex;gap:8px;align-items:center;font-size:.86rem;cursor:pointer}
+input{width:17px;height:17px;accent-color:var(--accent);margin:0}
+h2{font:normal clamp(2.15rem,3.8vw,3.15rem)/1.07 Georgia,serif;letter-spacing:-.044em;margin:.27em 0}
+.lead h2{font-size:clamp(3.2rem,6.1vw,5.1rem);max-width:9ch}
+p{margin:.75rem 0 1.25rem;max-width:55ch;color:var(--muted)}
+article,.experiment{scroll-margin:20px}
+.lead,.experiment{display:grid;grid-template-columns:1.88fr 1fr;align-items:center;gap:5%}
+.pair,.experiment,details{margin-top:42px;padding-top:36px;border-top:1px solid var(--rule)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:4%}
+.pair article{display:flex;flex-direction:column;align-items:flex-start}
+.pair article p:not(.kicker){flex:1}
+.pair .picture{width:100%}
+.pair .picture{margin-bottom:20px}
+.picture{display:block;position:relative;text-decoration:none}
+img{display:block;width:100%;height:auto}
+.painting{image-rendering:pixelated}
+.loop{display:none}
+body:has(#motion:checked) .still{display:none}
+body:has(#motion:checked) .loop{display:block}
+.launch{display:inline-block;font-weight:650;font-size:1rem;text-decoration:none;border-bottom:2px solid;padding:4px 0}
+.launch span{color:var(--accent);margin-left:.5em}
+.links{margin-top:1.25rem;gap:8px 18px}
+.experiment h2{font-size:clamp(2rem,3.25vw,2.7rem)}
+details{padding-top:0}
+summary{cursor:pointer;padding:23px 0}
+details p{max-width:76ch}
+pre{background:var(--ink);color:#eaf3e9;white-space:pre-wrap;overflow-wrap:anywhere;padding:22px;margin-bottom:26px;font-size:.9rem}
+footer{border-top:2px solid;padding:17px 0 38px}
+footer span{font-weight:400;letter-spacing:.045em}
+@media(max-width:860px){
+  .lead,.experiment{grid-template-columns:1fr;gap:21px}
+  .lead h2{max-width:none}
+  .lead p, .experiment p{max-width:70ch}
+}
+@media(max-width:640px){
+  body{width:calc(100% - 36px)}
+  .index{gap:7px}.kicker{font-size:.72rem}
+  nav{gap:16px}
+  .pair{display:block}
+  .pair article+article,.pair,.experiment,details{margin-top:28px}
+  .pair,.experiment{padding-top:28px}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="#172d39" d="M0 0h14v7H7v7H0zm7 7h14v7h-7v7H7z"/><path fill="#bc4727" d="M14 14h14v7H14zM0 21h14v7H0z"/></svg>Phasepaint <span>Studio</span></h1>
+  <nav aria-label="Studies"><a href="#reach">River</a><a href="#aava">Station</a><a href="#timing">Timing</a><a href="#edit">Edit a copy</a></nav>
+</header>
+<main>
+  <div class="index"><span class="kicker">Three studies in motion</span><label><input id="motion" type="checkbox">Animate covers</label></div>
+  <article class="lead" id="reach">
+    <a class="picture painting" href="reach.html" aria-label="Open The Last Reach in the player">
+      <img class="still" width="672" height="378" src="reach.png" alt="A heron watches a skiff pass the light on the far bank.">
+      <img class="loop" width="672" height="378" src="reach.webp" alt="">
+    </a>
+    <div>
+      <p class="kicker">01 &nbsp; / &nbsp; River &nbsp;·&nbsp; 96 poses</p>
+      <h2>The Last Reach</h2>
+      <p>Hold the boat and turn the current. The beacon casts a broken line of light across the water. Its shape came from the train headlamp in the next painting.</p>
+      <a class="launch" href="reach.html">Play the river <span aria-hidden="true">→</span></a>
+      <div class="links"><a download href="reach.bundle.json">Editable source</a><a href="reach-review.png">Change sheet</a><a href="reach-review.json">Report</a></div>
+    </div>
+  </article>
+  <section class="pair" aria-label="Two more studies">
+    <article id="aava">
+      <a class="picture painting" href="aava.html" aria-label="Open Last Train at Aava in the player">
+        <img class="still" width="640" height="360" src="aava.png" alt="Waiting room windows cast pools of light across a snowy Finnish platform.">
+        <img class="loop" width="640" height="360" src="aava-after.webp" alt="">
+      </a>
+      <p class="kicker">02 &nbsp; / &nbsp; Station &nbsp;·&nbsp; 48 poses</p>
+      <h2>Last Train at Aava</h2>
+      <p>Set the train to 5/12. Its lamp reaches the snow before the first carriage arrives. At 8/12 the carriage covers the window reflection. <a href="aava-visibility.png">See the same pixel uncovered</a>.</p>
+      <a class="launch" href="aava.html">Play the crossing <span aria-hidden="true">→</span></a>
+      <div class="links"><a download href="aava.bundle.json">Editable source</a><a href="aava.webp">Original light</a><a href="aava-review.png">Change sheet</a><a href="aava-review.json">Report</a><a href="aava-visibility.json">Occlusions</a></div>
+    </article>
+    <article id="timing">
+      <a class="picture" href="timing.html" aria-label="Open the interactive voltage controller">
+        <img width="960" height="540" src="timing.png" alt="The monitor still reports a positive margin while the recovery unit reports a late result.">
+      </a>
+      <p class="kicker">03 &nbsp; / &nbsp; Interactive diagram</p>
+      <h2>Voltage and timing</h2>
+      <p>Freeze the monitor and add delay. Watch the recovery unit call for a retry while the controller still sees time to spare. Unfreeze the reading and apply feedback.</p>
+      <a class="launch" href="timing.html">Try the controller <span aria-hidden="true">→</span></a>
+      <div class="links"><a download href="timing.bundle.json">Editable source</a><a href="timing-stale.json">Frozen reading</a><a href="timing-checks.json">Checks</a></div>
+    </article>
+  </section>
+  <section class="experiment" aria-labelledby="lamps">
+    <a class="picture" href="lamps.png"><img width="1076" height="400" src="lamps.png" alt="Sixteen lamp variants observed with both clocks at zero, then at independent turns."></a>
+    <div>
+      <p class="kicker">Observation study</p>
+      <h2 id="lamps">Sixteen lamps, two looks</h2>
+      <p>Studio found two views that distinguish every lamp. Two separate pixel checks identify the right one. Only candidate 8 follows the watch with the intended offset.</p>
+      <div class="links"><a href="lamps.png">Inspect both views</a><a href="lamps.json">Compare all candidates</a></div>
+    </div>
+  </section>
+  <details id="edit">
+    <summary>Edit a copy in Studio</summary>
+    <p>Keep this folder together. Open the players directly in a modern browser. Each source file contains a full Studio project, including its recorded decisions.</p>
+    <p>To continue the river from a Phasepaint checkout, install the project dependencies with Node 24, put this folder at <code>./studio-examples</code> and run the following in a terminal from the checkout root.</p>
+    <pre>export PHASEPAINT_HOME="$PWD/studio-examples/projects"
+node studio/agent/cli.mjs open - &lt; ./studio-examples/reach.bundle.json
+node studio/agent/http.mjs reach edit</pre>
+    <p>Use the private link printed in the terminal. Keep the same <code>PHASEPAINT_HOME</code> to resume later. Replace <code>reach</code> in both commands with <code>aava</code> or <code>timing</code> to edit another study.</p>
+  </details>
+</main>
+<footer>Phasepaint Studio <span>Offline edition &nbsp; / &nbsp; Art, source and review</span></footer>
+</body>
+</html>

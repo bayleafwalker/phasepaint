@@ -29,6 +29,36 @@ test('over-budget baking leaves the scalar preview available',()=>{
   const s={...reed,width:256,height:256}
   assert.equal(compilePainting(s,module),null)
 })
+
+test('bake small translated masks at the canvas edges without scanning their whole canvas per pose',()=>{
+  const layer={id:'wake',kind:'pose',rect:[0,0,3,2],clock:'boat',color:'#ffad41',
+    path:Array.from({length:160},(_,i)=>[i%2?221:0,i%3?124:0]),
+    coverage:Buffer.from([255,0,255,255,255,0]).toString('base64')}
+  const s={version:2,id:'river',width:224,height:126,clocks:[{id:'boat'}],events:[],layers:[
+    {kind:'plate',id:'water',rect:[0,0,224,126],color:'#192c59'},layer,
+    {kind:'mask',id:'bank',rect:[221,124,3,2],color:'#12192b',coverage:layer.coverage}]}
+  const paint=compilePainting(s,module)
+  assert.ok(paint)
+  for(const i of [0,1,2,3,159]) {
+    const p={boat:[i,160]}
+    for(const id of [null,'wake','bank'])assert.deepEqual(paint(p,id),render(s,p,id))
+  }
+})
+
+test('the cropped compiler still refuses excessive coverage and span counts',()=>{
+  const layer={id:'cloud',kind:'pose',rect:[0,0,200,200],clock:'wind',color:'#abcdef',
+    path:Array(100).fill([0,0]),coverage:Buffer.alloc(40000,255).toString('base64')}
+  const s={version:2,id:'sky',width:200,height:200,clocks:[{id:'wind'}],events:[],layers:[layer]}
+  const paint=compilePainting(s,module)
+  assert.ok(paint)
+  const phases={wind:[99,100]}
+  assert.deepEqual(paint(phases),render(s,phases))
+  layer.path.push([0,0])
+  assert.equal(compilePainting(s,module),null)
+  layer.path=layer.path.slice(0,26)
+  layer.coverage=Buffer.from(Array.from({length:40000},(_,i)=>i%2*255)).toString('base64')
+  assert.equal(compilePainting(s,module),null)
+})
 test('raw span interpreter rejects malformed runs, clock indices, and pose tables',()=>{
   const e=new WebAssembly.Instance(module).exports
   const p=e.memory.grow(1)*65536
