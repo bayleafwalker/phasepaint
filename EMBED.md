@@ -102,7 +102,7 @@ const engine = await readFile('experiments/living/lifeblood/life.wasm')
 const pack = await readFile('present/stage/letter/letter-357.qfp.gz')
 const scene = await openProgram(engine, gunzipSync(pack))
 const turns = [[31, 32], [20, 32]]
-const events = scene.eventsAtPhases(turns)
+const {events} = scene.evaluate(turns)
 const rgba = scene.drawPhases(turns).slice()
 console.log(events, scene.width, scene.height, rgba.length)
 ```
@@ -112,6 +112,11 @@ Expect the single event `ack`, a 160 × 80 picture and 51,200 RGBA
 bytes. Swap the turns and only `dead` is active. The order of calls
 does not determine the answer. Save a copy of the pixels if you need to
 keep them across another draw.
+
+For a diagram that drives your own view, [open a timing reader](experiments/living/lifeblood/#read-poses-without-drawing)
+with `openTimeline` in place of `openProgram`. Call `evaluate(turns)`
+to get both `poses` and `events` and omit the draw call. It uses the same
+engine and pack and skips the pixel buffers.
 
 Use `phasesAt(sample)` to start from the compiled schedules, or supply
 a sample per clock. Record the values you actually supplied when saving

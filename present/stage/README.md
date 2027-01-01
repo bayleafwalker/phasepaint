@@ -77,8 +77,10 @@ offline editor with the project to carry both to an unconnected computer.
 ## Inspect one frame
 
 [Hold the ferry at a quarter turn](https://kotona.app/phasepaint/#clocks/0.288h.0.0).
-Open **Inside the talk → Inspect this frame**. The first clock reads 288 / 1152
-and the event list includes `east-turn`. Close the panel, let the water move
+Open **Inside the talk → Inspect this frame**. The first clock reads 288 / 1152.
+The ferry holds pose 8 of 32 and the event list includes `east-turn`.
+The water drives two sets of layers, one with six poses and one with eight.
+Close the panel, let the water move
 and open it again. The values come from the last frame drawn when you opened
 the panel. Reading them does not advance a clock or deliver an event.
 

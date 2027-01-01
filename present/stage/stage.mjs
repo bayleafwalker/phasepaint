@@ -170,16 +170,24 @@ $('chapters').onclick=()=>{
 
 // The exact inputs of the frame on screen when the dialog opened. Reading
 // the host clock again here could land on a different sample.
-function inspectFrame(work,{phases,events,ink}){
+function inspectFrame({work,player},{phases,ink}){
   const detail=node('details',null,'snapshot')
   const rows=node('dl')
+  // Query only on inspection. Ordinary playback needs no per-layer copies.
+  const {poses,events}=player.evaluate(phases)
   for(const [i,[n,d]] of phases.entries()){
-    rows.append(node('dt',work.tracks[i].name),node('dd',n+' / '+d))
+    const label=node('dt',work.tracks[i].name)
+    const choices=new Set()
+    player.layers.forEach((layer,j)=>{
+      if(layer.clock===i)choices.add(poses[j]+' of '+layer.poses)
+    })
+    if(choices.size)label.append(node('small','Pose '+[...choices].join(' · ')))
+    rows.append(label,node('dd',n+' / '+d))
   }
   rows.append(node('dt','Active events'),node('dd',events.join(', ')||'None'))
   if(work.ink)rows.append(node('dt',work.ink.name),node('dd',ink?'Off':'On'))
   detail.append(node('summary','Inspect this frame · '+work.title),
-    node('p','When you opened this panel, each clock was this far through its turn. Lifeblood uses those fractions to choose poses and check which events are active.'),
+    node('p','Each fraction shows where a clock was when you opened this panel. Lifeblood uses it to select poses and test for active events. Layers can have different pose counts. The first pose is 0.'),
     rows,node('h3','Phaseblood · WebAssembly'),
     node('p','Phaseblood draws the layers in order using the selected inks. Change a slider and reopen this panel to compare frames.'))
   return detail
@@ -229,7 +237,7 @@ function inside(){
   }
   modal('Inside the talk',
     node('p','Phasepaint Present directs the same scenes you can open in Phasepaint Player. A slide chooses where to look and which clocks to run. The drawing stays the same.'),
-    ...(stage.active&&lastFrame?[inspectFrame(stage.active.work,lastFrame)]:[]),
+    ...(stage.active&&lastFrame?[inspectFrame(stage.active,lastFrame)]:[]),
     files,node('p','These are file sizes for the engine and compressed paintings. The slide text, controls and browser code add to the download.'),
     node('p',book.export?book.engine.data?'You can edit, print and publish from this file while disconnected. Save a project to keep your changes.':
       'Save offline keeps the talk and player in one HTML file. Make a copy to edit here, or take the editor with you.':

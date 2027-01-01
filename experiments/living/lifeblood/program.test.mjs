@@ -179,6 +179,7 @@ test('static programs and all 64 wrapped events accept complete vectors',{skip:!
   const still=await compile()
   assert.deepEqual(still.drawPhases([]).slice(),still.draw(0))
   assert.deepEqual(still.eventsAtPhases([]),[])
+  assert.deepEqual(still.evaluate([]),{poses:[0],events:[]})
   scene.clocks=Array.from({length:64},(_,i)=>({id:'c'+i}))
   scene.events=scene.clocks.map(({id})=>({id,clock:id,start:[3,4],end:[1,4]}))
   const p=await compile()
@@ -186,6 +187,7 @@ test('static programs and all 64 wrapped events accept complete vectors',{skip:!
     const ratios=scene.clocks.map(()=>pair)
     const phases=Object.fromEntries(scene.clocks.map(({id})=>[id,pair]))
     assert.deepEqual(p.eventsAtPhases(ratios),activeEvents(scene,phases))
+    assert.deepEqual(p.evaluate(ratios),{poses:[0],events:activeEvents(scene,phases)})
   }
 })
 

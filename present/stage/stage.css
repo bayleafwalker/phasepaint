@@ -134,6 +134,7 @@ dl {display:grid;grid-template-columns:1fr auto;gap:.45em;font-size:.92em;margin
 dd {text-align:right;font-variant-numeric:tabular-nums}
 .snapshot dl {grid-template-columns:1fr 1fr;color:var(--brass)}
 .snapshot :is(summary,dt,dd) {overflow-wrap:anywhere}
+.snapshot small {display:block;color:var(--fog);line-height:1.4;margin-top:.18em;font-variant-numeric:tabular-nums}
 .list {width:100%;text-align:left;justify-content:flex-start;line-height:1.22;gap:1em}
 .list strong {font-weight:550;overflow-wrap:anywhere}
 .list span {color:var(--dim);font-variant-numeric:tabular-nums}

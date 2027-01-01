@@ -90,7 +90,7 @@ compatible Player.
 | Phaseblood draws | [`life_paint` and `life_patch`](blood-native/life/program.blood) compose a frame or repair affected rows on native playback. The [Wasm entry points](experiments/living/lifeblood/abi.blood) use the full span painter. |
 | The host controls playback | [Browser hosts](experiments/applications/hosts/) and the [native host](blood-native/) supply time, map device input, handle presentation and decide when to deliver events or save history. |
 
-The current `life_choose` writes pose indices into the same table that the renderer uses to detect changes. Separating that bookkeeping from the temporal calculation is [planned work](NEXT.md#implementation-queue). Existing paths, function names, `nix run .#blood`, Wasm exports and pack identifiers stay valid.
+The [timing reader](experiments/living/lifeblood/#read-poses-without-drawing) exposes the boundary directly. It validates the same program, calls the existing Wasm `phase`, `slot` and event functions and skips the output surface. It still loads the painting and the complete module. In the draw path, `life_choose` writes poses into the same table that the renderer uses to detect changes. Separating that bookkeeping inside the native engine is [planned work](NEXT.md#implementation-queue). Existing paths, function names, `nix run .#blood`, Wasm exports and pack identifiers stay valid.
 
 ### Exact inputs and outputs
 
@@ -126,17 +126,19 @@ const p = await openProgram(read('experiments/living/lifeblood/life.wasm'),
   gunzipSync(read('experiments/living/ferry/last-ferry.qfp.gz')))
 const turns = p.phasesAt([288, 384, 384])
 assert.deepEqual(turns, [[288, 1152], [144, 240], [384, 432]])
-assert.deepEqual(p.eventsAtPhases(turns), ['east-turn'])
+const {poses, events} = p.evaluate(turns)
+assert.deepEqual(events, ['east-turn'])
 const lit = p.drawPhases(turns).slice()
 const inks = [...p.palette]
 const layers = ferry().layers
+assert.equal(poses[layers.findIndex(layer => layer.id === 'saloon')], 8)
 for (const [id, ink] of [['saloon', 0xff513721], ['lamplight', 0xff75552b]]) {
   const index = layers.findIndex(layer => layer.id === id)
   assert.ok(index >= 0)
   inks[index + 1] = ink  // The background occupies slot zero.
 }
 assert.notDeepEqual(p.drawPhases(turns, inks), lit)
-assert.deepEqual(p.eventsAtPhases(turns), ['east-turn'])
+assert.deepEqual(p.evaluate(turns), {poses, events})
 assert.deepEqual(p.drawPhases(turns), lit)
 assert.deepEqual(p.eventsAtPhases(p.phasesAt([360, 384, 384])), [])
 JS

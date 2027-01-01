@@ -55,6 +55,32 @@ motions. The [wallpaper and dashboard](../../applications/hosts/) read
 the same LFB1 file as Wayland. The editor remains a separate authoring
 surface and can open the original editable collection.
 
+## Read poses without drawing
+
+A simulation or inspector can ask for poses and event membership without
+creating a canvas or allocating the output pixels. For example, give this
+reader the same `life.wasm` and decompressed Last Ferry program as the player.
+
+```js
+import {openTimeline} from './program.mjs'
+
+const time = await openTimeline(wasmBytes, decoded)
+const turns = time.phasesAt([288, 384, 384])
+const {poses, events} = time.evaluate(turns)
+```
+
+The result holds 51 pose indices in program layer order and the active
+event `east-turn`. The cabin uses pose 8 of 32. Counting starts at zero
+and a still layer always holds pose 0. Both arrays belong to the caller.
+Repeat the query in any order. It does not record or deliver events.
+
+`openProgram` provides the same queries alongside the drawing methods.
+Use it to inspect a picture already on screen. Both readers validate a full
+LFB1 program and use the same WebAssembly module. For this 160 × 80 scene,
+`openTimeline` saves one 65,536-byte Wasm page and a 51,200-byte JavaScript
+pixel array. This is a memory saving. The download stays the same.
+[Compare all 51 indices with the painter](evaluation.test.mjs).
+
 ## Drive a compiled painting
 
 Use the program's own clocks when a host needs to pause or seek just

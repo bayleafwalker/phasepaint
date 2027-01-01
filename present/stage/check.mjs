@@ -204,10 +204,16 @@ async function verify(){
   assert.ok((await pixels(page)).equals(Buffer.from(held)),'cold ferry state')
   async function inspectFrame(phases,events,ink){
     await page.locator('#inside').click()
+    assert.doesNotMatch(await page.locator('#panelBody').innerText(),/\b(Blood|Phaseblood|Lifeblood)\b/i)
     await page.locator('.snapshot summary').click()
     const rows=await page.locator('.snapshot dd').allTextContents()
     assert.deepEqual(rows,[...phases.map(pair=>pair.join(' / ')),events.join(', ')||'None',...(ink?[ink]:[])])
-    assert.match(await page.locator('#panelBody').textContent(),/Phaseblood · WebAssembly/)
+    const snapshot=await page.locator('.snapshot').innerText()
+    assert.match(snapshot,/Phaseblood · WebAssembly/)
+    assert.match(snapshot,/Lifeblood/)
+    const poses=await page.locator('.snapshot small').allTextContents()
+    assert.deepEqual(poses,ink?['Pose 8 of 32','Pose 3 of 6 · 4 of 8','Pose 0 of 14 · 0 of 4']:
+      ['Pose 49 of 61','Pose 0 of 32','Pose 0 of 10 · 0 of 12'])
     await page.keyboard.press('Escape')
   }
   const turns=expected[0].phasesAt([288,120,0])

@@ -36,7 +36,15 @@ function encode(ratios,clocks){
   return words
 }
 
-export async function openProgram(wasmBytes,decoded){
+export function openProgram(wasmBytes,decoded){
+  return open(wasmBytes,decoded,true)
+}
+
+export function openTimeline(wasmBytes,decoded){
+  return open(wasmBytes,decoded,false)
+}
+
+async function open(wasmBytes,decoded,render){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {instance}=await WebAssembly.instantiate(wasmBytes)
@@ -57,9 +65,9 @@ export async function openProgram(wasmBytes,decoded){
   })
   const mask=table+129*8,inputs=mask+8
   const area=width*height
-  const pixels=e.memory.grow(Math.ceil(area/16384))*65536
-  const rgba=new Uint8ClampedArray(area*4)
-  const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
+  // Growing Wasm memory detaches prior views. Reserve the optional surface
+  // before creating any views retained by the timing reader.
+  const pixels=render?e.memory.grow(Math.ceil(area/16384))*65536:0
   const phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
   const result=new BigUint64Array(e.memory.buffer,mask,1)
   // Layer offsets are validated by the Blood index. Slot zero is the
@@ -67,24 +75,51 @@ export async function openProgram(wasmBytes,decoded){
   const header=new Uint32Array(e.memory.buffer,base,words)
   const offsets=new BigUint64Array(e.memory.buffer,table,header[5])
   const addresses=[7,...Array.from(offsets,Number)]
-  const palette=Object.freeze(addresses.map(i=>header[i]))
   // Describe the verified order, including empty layers. Never expose the live table.
   const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
     clock:header[at+1]===64?null:header[at+1],poses:header[at+2]
   })))
   const schedule=Object.freeze(Array.from({length:clocks},(_,i)=>
     Object.freeze(Array.from(header.subarray(8+i*3,11+i*3)))))
-  const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
-  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
+  const eventsAtPhases=ratios=>{
+    phases.set(encode(ratios,clocks))
+    if(!e.program_events_phases(base,words,inputs,phases.length,mask,1))throw Error('Invalid phase vector')
+    return active(result[0])
+  }
+  const timeline={width,height,hz,clockCount:clocks,layers,schedule,eventsAtPhases,
+    events(t){
+      return active(e.program_events(base,words,sample(t)))
+    },
+    // Let a host hold just one input, including on large seeks.
+    phasesAt(t){
+      const separate=Array.isArray(t)
+      if(separate&&t.length!==clocks)throw RangeError('Expected one sample per clock')
+      if(!separate)t=sample(t)
+      return schedule.map(([d,step,offset],i)=>[
+        e.phase(separate?sample(t[i]):t,d,step,offset)>>>0,d
+      ])
+    },
+    evaluate(ratios){
+      // Reuse the canonical vector checked for events. The slot export calls
+      // the same life_slot as the painter, without touching its redraw table.
+      const events=eventsAtPhases(ratios)
+      const poses=layers.map(({clock,poses})=>clock===null?0:
+        e.slot(phases[clock*2],phases[clock*2+1],poses)>>>0)
+      return {poses,events}
+    }
+  }
+  if(!render)return Object.freeze(timeline)
+  const rgba=new Uint8ClampedArray(area*4)
+  const bytes=new Uint8ClampedArray(e.memory.buffer,pixels,area*4)
+  const palette=Object.freeze(addresses.map(i=>header[i]))
+  const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
+  return Object.freeze({...timeline,palette,
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       if(!e.program_draw(base,words,table,129,pixels,area,sample(t)))throw Error('Drawing failed')
       rgba.set(bytes)
       return rgba
-    },
-    events(t){
-      return active(e.program_events(base,words,sample(t)))
     },
     drawPhases(ratios,inks){
       phases.set(encode(ratios,clocks))
@@ -99,21 +134,6 @@ export async function openProgram(wasmBytes,decoded){
         rgba.set(bytes)
         return rgba
       }finally{if(inks)apply(palette)}
-    },
-    // Let a host hold just one input without parsing the pack or doing its own
-    // phase arithmetic. Use this instance's Blood kernel, also for large seeks.
-    phasesAt(t){
-      const separate=Array.isArray(t)
-      if(separate&&t.length!==clocks)throw RangeError('Expected one sample per clock')
-      if(!separate)t=sample(t)
-      return schedule.map(([d,step,offset],i)=>[
-        e.phase(separate?sample(t[i]):t,d,step,offset)>>>0,d
-      ])
-    },
-    eventsAtPhases(ratios){
-      phases.set(encode(ratios,clocks))
-      if(!e.program_events_phases(base,words,inputs,phases.length,mask,1))throw Error('Invalid phase vector')
-      return active(result[0])
     }
   })
 }
