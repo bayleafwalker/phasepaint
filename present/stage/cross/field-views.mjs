@@ -1,12 +1,12 @@
 import {render} from '../../../experiments/living/render.mjs'
 import {ferry} from '../../../experiments/living/ferry/scene.mjs'
 import {harbour} from '../post/scene.mjs'
+import {painting} from '../counter/scene.mjs'
+import {bind} from '../counter/bind.mjs'
 
 // Render the four intended pictures independently of the editor and its
 // compiled programs. These cues and the crop also identify swapped sheets.
-export function pictures(){
-  const still=[0,1],turn={crossing:[1,4],current:still,wind:still}
-  const boat=ferry(),office=harbour()
+export function pictures(work='harbour'){
   const rgb=(scene,turns,x=0,y=0,w=scene.width,h=scene.height)=>{
     const source=render(scene,turns)
     const result=Buffer.alloc(w*h*3)
@@ -16,6 +16,14 @@ export function pictures(){
     }
     return result
   }
+  if(work==='counter'){
+    const {scene}=painting(bind())
+    const belts=(a,b)=>rgb(scene,{ordinary:[a,176],priority:[b,176]})
+    return [belts(0,0),belts(14,14),belts(168,168),belts(168,14)]
+  }
+  if(work!=='harbour')throw Error('Unknown field study')
+  const still=[0,1],turn={crossing:[1,4],current:still,wind:still}
+  const boat=ferry(),office=harbour()
   const pier=rgb(boat,turn)
   const cabin=rgb(boat,turn,28,22,92,46)
   const rack=n=>rgb(office,{mail:[n,61],lamp:still,water:still})
@@ -69,7 +77,7 @@ export async function visit(action,data){
     await wait(()=>$('#panelBody input[type=file]'))
     const picker=$('#panelBody input[type=file]')
     const transfer=new DataTransfer()
-    transfer.items.add(new File([data],'Harbour.phasepaint.json',{type:'application/json'}))
+    transfer.items.add(new File([data.source],data.name,{type:'application/json'}))
     picker.files=transfer.files
     picker.dispatchEvent(new Event('change'))
     await wait(()=>button('Open 4 slides'))
@@ -79,7 +87,7 @@ export async function visit(action,data){
     await document.fonts.ready
     await new Promise(requestAnimationFrame)
     if(scrollY!==0)throw Error('Slide opened below the heading on '+location.hash)
-    return {width:innerWidth,overflow:overflow(),label:$('.reading').textContent}
+    return {width:innerWidth,overflow:overflow(),labels:Array.from(document.querySelectorAll('.reading'),e=>e.textContent)}
   }else if(action==='overflow'){
     const trap=document.createElement('pre')
     trap.textContent='x'.repeat(500)

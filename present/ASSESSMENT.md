@@ -42,6 +42,39 @@ software playback checks. Compare each set of clocks with its own
 reference cycle. A single moving pixel or a browser timer alone
 cannot establish that the intended image was presented.
 
+## Can a reader turn a diagram into an explanation?
+
+Start at the [two belts](https://kotona.app/projects/phasepaint/#evening-post)
+with a fresh browser. Give the author the [diagram kit](https://github.com/bayleafwalker/phasepaint/releases/tag/present-evening-post-2027-01-01.2)
+and give the recipient only what the author chooses to send. Keep the
+observations below out of the brief.
+
+1. **Reader.** “Get both orange envelopes into the windows. Take that
+   picture into the talk. What happened to the other envelopes?”
+2. **Author.** “Add a view that catches the orange envelope in flight.
+   Keep the first comparison intact. Leave another person enough to
+   change the explanation without a connection.”
+3. **Recipient.** “Put the missed letter at the start of your explanation.
+   Publish it for a colleague to open in a browser. Give them a printed
+   copy too.”
+
+Check the handover at 168/176 above and 14/176 below. Seven envelopes
+moved back one place. A recipient can edit the project in its editor.
+An exported reader alone gives them no editing surface. Check that the
+recipient's order and caption survive on paper, the authored pickup
+remains in the original comparison, and the website opens from a clean
+profile. With scripts disabled the supplied example shows the first
+pickup and all captions. A still is a reference for the work, so it
+can differ from the recipient's chosen first frame.
+
+For each participant record the first action, where they asked for help,
+what they sent, what the next person could reopen and any unexpected
+change in another slide. Ask whether the display proves B8 was served
+faster in elapsed time. The picture preserves order and slows the two
+runs to a common pace. Timing requires the [event logs](../experiments/materials/event/posix/).
+Keep participant work local unless they agree to share it. Report
+scripted browser checks separately from observed authoring sessions.
+
 ## What does the browser observe?
 
 Open [the playback check](https://bayleafwalker.github.io/phasepaint/present/device.html)

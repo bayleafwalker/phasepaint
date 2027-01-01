@@ -26,6 +26,13 @@
   #share { background:#006b70; color:white }
   figure { margin:0; position:relative }
   img { display:block; width:100%; image-rendering:pixelated }
+  #motion { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; image-rendering:pixelated }
+  /* Keep the same hit target and keyboard focus without showing old paint
+     through transparent pixels in the new frame. */
+  figure:has(#motion:not([hidden])) #frame { opacity:0 }
+  #frame:focus-visible + #motion { outline:3px solid #2285de; outline-offset:-3px }
+  #events { color:#156158; font-size:.9em; margin:4px 14px; overflow-wrap:anywhere }
+  #events:empty { display:none }
   img[tabindex] { cursor:crosshair }
   :focus-visible { outline:3px solid #2285de; outline-offset:-3px }
   #mark { position:absolute; border:2px solid white; box-shadow:0 0 0 2px #103344; border-radius:50%; width:18px; height:18px; transform:translate(-50%,-50%); pointer-events:none }
@@ -60,8 +67,10 @@
 </style>
 <main>
 <header><strong id="title">Phasepaint Studio</strong><span id="revision"></span>
-<button id="compare" hidden>Compare</button><button id="play" hidden>Play</button></header>
-<figure><img id="frame" hidden alt="Rendered work"><span id="mark" hidden></span></figure>
+<button id="compare" hidden>Compare</button><button id="step" title="Next boundary of each free clock" hidden>Step</button>
+<button id="play" hidden>Play</button></header>
+<figure><img id="frame" hidden alt="Rendered work"><canvas id="motion" hidden aria-hidden="true"></canvas><span id="mark" hidden></span></figure>
+<p id="events"></p>
 <div id="drawing" hidden></div>
 <section id="controls" hidden aria-label="Diagram">
 <label>Cue<select id="cue"></select></label>
@@ -97,17 +106,19 @@
 <script type="module">
 /* Drawing desk */
 /* Timing model */
+/* Living preview */
 const el = id => document.getElementById(id)
 const frame = el('frame'), play = el('play'), share = el('share'), compare = el('compare')
 const report = el('report'), mark = el('mark'), dials = el('dials')
 const simulation = el('simulation'), timing = timingRuntime()
 const drawing = el('drawing'), cue = el('cue'), snapshot = el('snapshot'), time = el('time'), component = el('component')
-const pending = new Map(), frames = new Map()
+const pending = new Map(), frames = new Map(), performances = new Map()
+const motion = el('motion'), step = el('step'), events = el('events')
 const eighths = Array.from({length:8}, (_,i) => [i,8])
 const light = el('light'), cause = el('cause'), reading = el('reading')
 const trace = el('trace'), layer = el('layer'), study = el('study'), find = el('trace-layer')
 let animation, view, comparison, selectedId, observer, missingCue
-let serial = 0, generation = 0, timer, original, current, selection
+let serial = 0, generation = 0, original, current, selection
 const post = fields => parent.postMessage({jsonrpc:'2.0', ...fields}, '*')
 function request(method, params) {
   const id = ++serial
@@ -125,7 +136,6 @@ function request(method, params) {
   })
 }
 function stop() {
-  clearTimeout(timer)
   cancelAnimationFrame(animation)
   play.textContent = 'Play'
 }
@@ -185,13 +195,16 @@ function show(result, options = result._meta?.preview ?? {}, visit) {
   el('revision').textContent = 'r' + info.revision + (info.proposal ? ' · proposal' : '')
   el('controls').hidden = el('caption').hidden = drawing.hidden = !diagram
   frame.hidden = Boolean(diagram)
+  motion.hidden = true
+  events.textContent = ''
   frame.removeAttribute('tabindex')
   if (!diagram) {
     frame.src = imageURL(result)
     frame.alt = info.project + ' · ' + mode
     if (painting) frame.tabIndex = 0
   }
-  play.hidden = !diagram && !(painting && info.clocks.length)
+  step.hidden = !painting || !info.clocks.length
+  play.hidden = !diagram && (!painting || !info.timedPreview)
   compare.hidden = !interactive || !comparison
   if (comparison) compare.textContent = onOriginal()
     ? original.proposal && comparison.revision === original.revision ? 'View base' : 'View r' + comparison.revision
@@ -216,6 +229,7 @@ function show(result, options = result._meta?.preview ?? {}, visit) {
   } else {
     report.textContent = painting ? 'Select a pixel or use the arrow keys to inspect it.' : frame.alt
     if (painting) {
+      if (!step.hidden && play.hidden) report.textContent = 'Use Step to inspect poses. Export the player for timed playback.'
       syncClocks()
       if (pixel && play.textContent !== 'Pause') inspectPixel(...pixel,visit?.target ?? targetLight,visit)
     }
@@ -261,7 +275,6 @@ async function render(target, state, visit) {
       remember(id,result)
     }
     show(result,state,visit)
-    if (play.textContent === 'Pause') timer = setTimeout(advance, 150)
   } catch (error) { if (ticket === generation) fail(error) }
 }
 compare.onclick = () => {
@@ -317,7 +330,9 @@ function syncClocks() {
     slider.setAttribute('aria-valuetext',value.value)
   }
 }
-function advance() {
+step.onclick = () => {
+  stop()
+  ++generation
   const phases = {...view.phases}
   const moving = dials.querySelectorAll('input[type=checkbox]:not(:checked)')
   if (!moving.length) { stop(); report.textContent = 'Release a clock to play.'; return }
@@ -327,12 +342,65 @@ function advance() {
   }
   render(current, {phases})
 }
+
+const heldClocks = () => new Set([...dials.querySelectorAll('input[type=checkbox]:checked')].map(e=>e.value))
+async function playPainting() {
+  const ticket = ++generation
+  const id = JSON.stringify(handle(current))
+  const active = () => ticket === generation && play.textContent === 'Pause'
+  try {
+    if (heldClocks().size === current.clocks.length) throw Error('Release a clock to play.')
+    let reader = performances.get(id)
+    if (!reader) {
+      report.textContent = 'Preparing timed playback…'
+      const result = await call('export',{...handle(current),format:'living'})
+      if (!active()) return
+      const {source,...info} = unpack(result)
+      verify(info,current)
+      reader = livingPreview.performanceReader(source,current)
+      performances.set(id,reader)
+    }
+    reader.start(view.phases,heldClocks())
+    if (motion.width !== current.width) motion.width = current.width
+    if (motion.height !== current.height) motion.height = current.height
+    const context = motion.getContext('2d')
+    let last
+    function draw(delta) {
+      const held = heldClocks()
+      if (held.size === current.clocks.length) throw Error('Release a clock to play.')
+      const sample = reader.sample(delta,held)
+      if (sample.rgba) context.putImageData(new ImageData(sample.rgba,current.width,current.height),0,0)
+      events.textContent = sample.events.length ? 'Active · ' + sample.events.join(', ') : ''
+      view = {phases:sample.phases}
+      syncClocks()
+    }
+    function tick(now) {
+      if (!active()) return
+      try {
+        draw(last === undefined ? 0 : Math.max(0,now-last))
+        last = now
+        animation = requestAnimationFrame(tick)
+      } catch (error) { fail(error) }
+    }
+    draw(0)
+    motion.hidden = false
+    report.textContent = 'Playing at authored speed. Select a pixel to pause.'
+    animation = requestAnimationFrame(tick)
+  } catch (error) { if (active()) fail(error) }
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && play.textContent === 'Pause') {
+    ++generation
+    stop()
+    report.textContent = 'Paused while the preview was hidden.'
+  }
+})
 play.onclick = () => {
-  if (play.textContent === 'Pause') { ++generation; stop(); return }
+  if (play.textContent === 'Pause') { ++generation; stop(); report.textContent = 'Paused.'; return }
   clearSelection()
   selectedId = null
   play.textContent = 'Pause'
-  if (current.kind === 'painting') return advance()
+  if (current.kind === 'painting') return playPainting()
   ++generation
   report.textContent = 'Select a component to pause.'
   const start = performance.now(), initial = view.ms
@@ -558,11 +626,11 @@ share.onclick = async () => {
       canvas.height = Math.ceil((h+32)*scale)
       canvas.getContext('2d').drawImage(image,x-16,y-16,w+32,h+32,0,0,canvas.width,canvas.height)
     } else {
-      await frame.decode()
+      if (motion.hidden) await frame.decode()
       if (ticket !== generation) return
       canvas.width = canvas.height = 64
       const [x,y] = selection.pixel
-      canvas.getContext('2d').drawImage(frame,32-x,32-y,current.width,current.height)
+      canvas.getContext('2d').drawImage(motion.hidden ? frame : motion,32-x,32-y,current.width,current.height)
     }
     if (ticket !== generation) return
     await request('ui/update-model-context', {structuredContent:selection, content:[
@@ -577,6 +645,7 @@ function open(result) {
   stop()
   ++generation
   frames.clear()
+  performances.clear()
   dials.replaceChildren()
   drawing.replaceChildren()
   const focus = result._meta?.focus
@@ -601,7 +670,8 @@ window.addEventListener('message', ({source,data}) => {
   if (data.method === 'ui/notifications/tool-result') {
     try { open(data.params) }
     catch (error) {
-      frame.hidden = mark.hidden = compare.hidden = share.hidden = play.hidden = true
+      frame.hidden = motion.hidden = mark.hidden = compare.hidden = share.hidden = play.hidden = step.hidden = true
+      events.textContent = ''
       drawing.hidden = el('controls').hidden = el('caption').hidden = true
       el('legend').replaceChildren()
       fail(error)

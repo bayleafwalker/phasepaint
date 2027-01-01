@@ -41,6 +41,38 @@ threshold by one. The [handout](../handout.mjs) now groups repeated
 views before assigning the compact layout. Keep the project as written
 when reproducing this check.
 
+### The two belts
+
+The [diagram kit](https://github.com/bayleafwalker/phasepaint/releases/tag/present-evening-post-2027-01-01.2)
+contains `Which-letter.phasepaint.json` next to `Editor.html`.
+Extract both to the same directory. To repeat the four-sheet test
+with this drawing, add `counter` after the browser name.
+
+```sh
+node present/stage/cross/field.mjs "$editor" "$out/belts" chromium counter
+```
+
+The [source rendering](field-views.mjs) uses the pickup order from the
+event logs. Each clock has 176 positions. The four expected pairs are
+(0, 0), (14, 14), (168, 168) and (168, 14). The test checks the actual
+text of both pickup controls, every handout pixel and the scale of all
+four pictures on each paper size. A test with the two last pictures
+swapped would still count four orange envelopes in the windows across
+the four sheets. Their positions matter.
+
+On Linux, [Chromium](../proof/belts-field.json),
+[Firefox](../proof/belts-firefox.json), [WebKitGTK](../proof/belts-webkit.json)
+and [embedded WebKitGTK](../proof/belts-embed.json) opened the same
+published editor and project. The 48 measured layouts fit without
+scrolling. Chromium and Firefox printed all four sheets at 34 pixels
+per inch on A4 and Letter. The source pixels matched all 16 extracted
+images. Both browsers embedded Liberation Sans. Only Firefox tagged
+the pictures in this trial. Every picture in those PDFs used the same
+general description of the artwork, even when different envelopes
+reached the windows. Matching pixels and captions missed that difference.
+
+### Other browser drivers
+
 Run the same exercise with the Firefox and WebKitGTK drivers described
 below. From the repository root, set `editor` to an absolute path to the
 extracted `Editor.html`. Use a separate output directory per browser.

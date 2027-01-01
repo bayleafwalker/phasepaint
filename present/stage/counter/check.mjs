@@ -11,11 +11,13 @@ import {gunzipSync,gzipSync} from 'node:zlib'
 import {chromium} from 'playwright'
 import {openProgram} from '../../../experiments/living/lifeblood/program.mjs'
 import {hash} from '../build.mjs'
+import {inspectWebsite} from '../verify-site.mjs'
 import {makeEdition} from './edition.mjs'
 import {poses,dock,stride} from './scene.mjs'
 import * as score from './score.mjs'
 
-const {values}=parseArgs({options:{out:{type:'string'},url:{type:'string'},kit:{type:'string'}}})
+const {values}=parseArgs({options:{out:{type:'string'},url:{type:'string'},kit:{type:'string'},'kotona-search':{type:'boolean'}}})
+if(values['kotona-search']&&!values.url)throw Error('Use --kotona-search only with --url')
 if(!values.out)throw Error('Use --out PATH and optionally --kit PATH or --url https://host/path/')
 const out=resolve(values.out)
 await mkdir(out,{recursive:true})
@@ -149,6 +151,7 @@ async function inspect(page,where){
   await match(page,states[3])
 }
 try{
+  if(values.url)evidence.delivery=await inspectWebsite(files,root,values['kotona-search'])
   const page=await tab()
   await page.goto(root)
   await ready(page)

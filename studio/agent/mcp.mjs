@@ -5,6 +5,8 @@ import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { run, schemas } from './index.mjs'
 import {focus} from './focus.mjs'
+import {browserCode} from './browser-code.mjs'
+import {summarizeHistory} from './candidates.mjs'
 import { timingRuntime } from './timing.mjs'
 import { drawScene, validateDrawing } from '../../experiments/materials/studio/reader.mjs'
 import { queueSnapshot } from '../../experiments/materials/studio/present.mjs'
@@ -19,8 +21,8 @@ const descriptions = {
   inspect: 'Inspect dependencies and ownership. Use detail focus with a target, clock or pixel selection for its causes and effects. Supply up to 32 positions in pixels for hidden paint. For a layer target, over full-cycle reports occluders and shows 1–4 exact views.',
   edit: 'Stage changes against a source revision and digest. Optional checks specify expected drivers, owners, lights, events, signals or objects. Failed proposals remain reviewable.',
   render: 'View a project or proposal. Use frame for interactive inspection.',
-  review: 'Compare candidates at distinguishing phases. Repeat proposal checks or supply additional expectations. Set estimate to count cells without drawing. Optional directions enable experimental pose repair suggestions.',
-  history: 'Inspect history, decide on a proposal, restore a revision or remember a named material locally.',
+  review: 'Compare up to 15 paintings at distinguishing phases. Candidates accept same-project revision or proposal handles from history, or source objects. Supply checks to find matching candidates. Set estimate to count cells without drawing. Optional directions enable experimental pose repair suggestions.',
+  history: 'Inspect history. Use detail summary for compact views to pass to review. Decide on a proposal, restore a revision or remember a named material locally.',
   export: 'Retrieve source, a player, a replayable project bundle or an editable material. For a drawing target, include can name up to 31 more items in one view.',
   generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
 }
@@ -33,10 +35,13 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 
 // The HTML contains only trusted reader functions. Authored content crosses
 // the sandbox boundary as data, never as part of this script.
+let previewReader
 async function previewResource() {
-  const html = await readFile(new URL('preview.html', import.meta.url), 'utf8')
+  const [html,reader]=await Promise.all([readFile(new URL('preview.html', import.meta.url), 'utf8'),
+    previewReader??=browserCode('preview-motion.mjs','livingPreview')])
   return html.replace('/* Drawing desk */', () => [validateDrawing, drawScene, queueSnapshot].join('\n'))
     .replace('/* Timing model */', () => String(timingRuntime))
+    .replace('/* Living preview */', () => reader)
 }
 
 function textFallback(data,args) {
@@ -66,6 +71,27 @@ function textFallback(data,args) {
     if(concise.length<=16384) return concise
   }
   const { project, revision, digest, candidateDigest, proposal, kind, mimeType } = data
+  if(data.versions&&data.proposals&&data.kind&&args.format!=='corpus') {
+    const log=args.detail==='summary'?data:summarizeHistory(data)
+    const summary={project,revision,digest,kind,total:log.proposals.length,
+      message:'Recent proposals. Full history is in structuredContent.',proposals:[]}
+    for(let i=log.proposals.length-1;i>=0;i--) {
+      const {view,intent,decision,verified}=log.proposals[i]
+      summary.proposals.unshift({view,intent:intent.slice(0,240),decision:decision?.action??null,verified})
+      if(JSON.stringify(summary).length>16384) { summary.proposals.shift(); break }
+    }
+    return JSON.stringify(summary)
+  }
+  if(data.candidateViews&&data.review) {
+    const {observations,matchingCandidates,groups,frames}=data.review
+    const summary={project,revision,digest,kind,frames,matchingCandidates,groups,candidateViews:data.candidateViews,
+      message:'Full comparisons are in structuredContent.',observations:[]}
+    for(const entry of observations) {
+      summary.observations.push(entry.phases)
+      if(JSON.stringify(summary).length>16384) { summary.observations.pop(); break }
+    }
+    return JSON.stringify(summary)
+  }
   const verification=data.review?.verification??data.evidence?.verification
   if(verification) {
     const failed=verification.checks.filter(c=>!c.ok)

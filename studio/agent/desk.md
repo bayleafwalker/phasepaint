@@ -17,6 +17,8 @@ Open the private review link printed in the terminal. The local process listens 
 
 ## Repair the lamp
 
+When two or more proposals share the current painting revision, expand **Compare proposals**. Select up to 15. Choose **Find differences** to see a common set of clock settings. Each row uses the same phases across the proposals. Click a panel or use the selectors, then choose **Inspect this view** to open that version at the selected moment. Check any group the tool could not separate before deciding. The [sixteen-lamp study](candidates.md) includes all the proposals.
+
 1. Choose **Current** in the version menu. Click the yellow lamp and use **Share selection**. The local desk shows the pixel and phases and selects the frontmost owner in the proposal form. This action stays in the browser. Use the object menu to reach a covered layer.
 2. Select **lamp**, set **clock** to **watch** and protect **water, post**. Enter the intent and choose **Stage proposal**.
 3. Review the highlighted changes in the comparison sheet. The preview opens at a distinguishing phase combination. Use **View base** and **Return** to compare at the same moment. Hold one clock and scrub the other. The starter and repair differ at 48 of 64 combinations.
@@ -35,6 +37,14 @@ node studio/agent/http.mjs winter edit
 
 Select the strip beneath the leftmost window at pixel (14, 34). Arrow keys move the selection by one source pixel. Select **Clear** or press Escape to remove it. Enter an exact turn such as `5/13` beside a clock and press Enter. **Hold** keeps that fraction fixed while other clocks advance.
 
+### Watch the timing
+
+Use **Play** to watch the authored performance. The browser requests one lowered scene per viewed revision or proposal on the first play. The preview checks its project, revision and digests before drawing. Pausing, resuming and holding clocks need no server frames. A hidden tab pauses. Click the painting to stop at the current sample. **Share selection** now refers to the displayed pixels and their exact phases. The server still supplies the owners and light tests.
+
+At Aava, start both clocks at zero. The first light arrives after five seconds, just before the train enters. Hold the train at `5/12` to watch only the snow. The browser may skip frames when busy. For individual poses use **Step**, which advances every free clock by one authored boundary. For example, stepping the train once from zero reaches `1/12` even though the directed performance jumps from zero to `5/12`.
+
+The frame response sets `timedPreview` for interactive Living paintings up to 512 KiB of lowered JSON, 262,144 pixels and 4,194,304 pixels across the layers. Larger works keep the step and scrub controls. Use the [standalone player](player.md) or a WebP loop for timed review within their respective limits.
+
 **Test light** shows the result of switching a light fully off and on with every phase fixed. The leftmost reflection on the ground responds to `window-14`. Try `window-22` at that same pixel and check the unchanged colour. An opaque foreground layer can also hide a response. These tests leave the project untouched.
 
 Use **Share selection** on the current revision. The proposal form selects the visible owner. Set **attenuation** to change the reflected light, or choose **Edit source window-14** and set **intensity** to dim the window and its reflection together. Both controls take values from 0 to 1. The source's **unlit** colour uses `#RRGGBB`. The comparison sheet shows the actual affected pixels. The object menu still lists a disabled reflection when its source is dark.
@@ -47,7 +57,7 @@ Create a project with the `mail` example and run the same server command with it
 
 The version menu retains accepted, rejected and stale proposals. Use **Refresh** after an external edit or decision. Refresh and changing versions discard unsent form values. A stale revision or mismatched digest cannot apply a decision to a different source. Read the updated work and stage any further change from **Current**.
 
-The desk loads the same sandboxed preview as the MCP App from the project's local server. Its iframe can relay render and inspection requests for that project. Only the surrounding desk sends editing or history operations. Database storage is host-persistent. See the [SDK guide](README.md) for portable exports and recovery.
+The desk loads the same sandboxed preview as the MCP App from the project's local server. Its iframe can relay render and inspection requests for that project and fetch the displayed painting or comparison source. Only the surrounding desk sends editing or history operations. Database storage is host-persistent. See the [SDK guide](README.md) for portable exports and recovery.
 
 ## Use a second MCP client
 

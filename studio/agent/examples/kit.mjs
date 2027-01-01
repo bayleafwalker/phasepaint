@@ -5,7 +5,7 @@ import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {run} from '../index.mjs'
-import {edit,example} from '../painting.mjs'
+import {makeLampStudy} from './lamps.mjs'
 import {archive} from '../rehearsal/replay.mjs'
 import {makeRetryStudy} from './retry.mjs'
 
@@ -95,17 +95,8 @@ async function retries() {
 }
 
 async function choose() {
-  const project='compare'
-  const initial=example(), fixed=edit(initial,[{op:'set',id:'lamp',field:'clock',value:'watch'}])
-  const variants=Array.from({length:16},(_,i)=>edit(i<8?initial:fixed,[{op:'set',id:'lamp',field:'path',
-    value:Array.from({length:8},(_,j)=>[(i+j)%8,0])}]))
-  await run('open',{project,kind:'painting',source:variants[0]})
-  const checks=[
-    {kind:'owner',pixel:[2,4],phases:{tide:[0,8],watch:[0,8]},visible:'lamp'},
-    {kind:'owner',pixel:[7,4],phases:{tide:[1,8],watch:[5,8]},visible:'lamp'}
-  ]
-  const {image,...result}=await run('review',{project,candidates:variants.slice(1),target:'lamp',budget:2,
-    checks,verifyPlayback:true})
+  const project='lamps'
+  const {image,...result}=await makeLampStudy(project)
   assert.equal(result.review.groups.length,16)
   assert.equal(result.review.verification.ok,false)
   assert.deepEqual(result.review.matchingCandidates,[8])
@@ -113,6 +104,9 @@ async function choose() {
   assert.ok(result.playback.ok&&result.alternatives.every(a=>a.ok))
   binary('lamps.png',image)
   json('lamps',result)
+  const saved=await run('export',{project,format:'bundle'})
+  json('lamps.bundle',{project,bundle:saved.bundle})
+  return saved
 }
 
 async function reach() {
@@ -131,8 +125,7 @@ async function reach() {
 
 try {
   process.env.PHASEPAINT_HOME=join(folder,'studio')
-  const archives=[await train(),await diagram(),await reach(),await retries()]
-  await choose()
+  const archives=[await train(),await diagram(),await reach(),await retries(),await choose()]
   process.env.PHASEPAINT_HOME=join(folder,'reopened')
   for(const {project,digest} of archives) {
     const request=JSON.parse(readFileSync(join(out,project+'.bundle.json'),'utf8'))
@@ -140,6 +133,12 @@ try {
     assert.equal(restored.project,project)
     assert.equal(restored.digest,digest)
     if(['aava','retry'].includes(project)) assert.ok((await run('review',{project})).review.verification.ok)
+    if(project==='lamps') {
+      const {proposals}=await run('history',{project,detail:'summary'})
+      assert.equal(proposals.length,15)
+      assert.ok(proposals.every(p=>!p.decision))
+      assert.deepEqual(proposals.flatMap((p,i)=>p.verified?[i+1]:[]),[8])
+    }
     console.log(project+' reopened at revision '+restored.revision+' with digest '+digest)
   }
   const index=readFileSync(new URL('gallery.template.html',import.meta.url),'utf8')

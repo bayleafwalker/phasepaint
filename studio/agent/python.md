@@ -15,6 +15,8 @@ the counters again after transfer.
 
 ## Ask about a work
 
+To compare saved alternatives without sending paint back through the client, see [the two-view lamp exercise](candidates.md#compare-from-another-session). A project, a proposal or a compact view from `project.history(detail="summary")` can go directly into `project.distinguish(...)`.
+
 Use [the train crossing](visibility.md) for a complete example of `explain(pixel, at=phases)`, `dependencies(target)`, `occlusions(target)` and `next_change(region, clock=...)`. All four work on selected revisions and proposals. For a diagram, `dependencies("monitor")` follows a feedback path in both directions. Use `inspect` to supply a simulated state or presentation cue.
 
 ## Find the lamp's driver and stage a repair

@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
+import sharp from 'sharp'
 
 if(!process.argv[2]) throw Error('Supply the directory containing index.html')
 const folder=resolve(process.argv[2])
@@ -76,6 +77,31 @@ async function checkPages(browser) {
     if(['aava','retry'].includes(project)) assert.ok(review.review.verification.ok)
     console.log(project+' opened offline and resumed at r'+restored.revision+' · '+restored.digest)
   }
+  const restored=call('open',read('lamps.bundle.json'))
+  assert.equal(restored.revision,1)
+  const {candidateViews,review,panels}=JSON.parse(read('lamps.json'))
+  const rerun=call('review',JSON.stringify({project:'lamps',target:'lamp',budget:2,
+    candidates:candidateViews.slice(1),checks:review.verification.checks.map(v=>v.expect)}))
+  assert.deepEqual(rerun.review.observations,review.observations)
+  assert.deepEqual(rerun.review.matchingCandidates,[8])
+  assert.equal(rerun.review.groups.length,16)
+  assert.deepEqual(rerun.panels,panels)
+  // Captions can use different system fonts on the recipient's machine.
+  // Verify every pixel inside the actual 32 observation panels.
+  const decode=bytes=>sharp(bytes).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+  const recorded=await decode(readFileSync(join(folder,'lamps.png')))
+  const recovered=await decode(Buffer.from(rerun.image.data,'base64'))
+  const {width,height}=recorded.info
+  assert.equal(recovered.info.width,width)
+  assert.equal(recovered.info.height,height)
+  assert.equal(panels.length,32)
+  for(const {rect:[x,y,w,h]} of panels) {
+    for(let i=y;i<y+h;i++) {
+      const start=(i*width+x)*4
+      assert.deepEqual(recovered.data.subarray(start,start+w*4),recorded.data.subarray(start,start+w*4))
+    }
+  }
+  console.log('The 15 pending lamp proposals reopened and regenerated the same two views.')
   assert.deepEqual(errors,[])
 }
 
