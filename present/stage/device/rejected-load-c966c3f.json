@@ -1,0 +1,451 @@
+{
+  "complete": false,
+  "display": false,
+  "smoke": false,
+  "sha256": {
+    "manifest": "ae12a0fc9e05e19859aab9af426a48977c68775b729a12161ddb1245fcf0799c",
+    "index": "1fcfed33f49d2f13b78a0d7d715dc210ce3d21aa3ed45cb27b890b82ade8c22b",
+    "wasm": "b5edf1ea6727109d742f1483c7891cdecf383373302d6b1e1e2f62bad01da98b"
+  },
+  "setup": [
+    {
+      "mode": "still",
+      "canvasMs": 502.409
+    },
+    {
+      "mode": "sailing",
+      "canvasMs": 87.079
+    },
+    {
+      "mode": "moored",
+      "canvasMs": 284.491
+    },
+    {
+      "mode": "still",
+      "canvasMs": 93.708
+    },
+    {
+      "mode": "post",
+      "canvasMs": 27.707
+    }
+  ],
+  "windows": [
+    {
+      "mode": "still",
+      "duration": 10000,
+      "elapsedMs": 10000.3,
+      "writes": 0,
+      "updates": 0,
+      "lamps": 1,
+      "water": 1,
+      "writeP95Ms": 10000.3,
+      "writeMaxMs": 10000.3,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 20,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 100,
+        "throttled": 11,
+        "usageMs": 2486.494,
+        "throttledMs": 1872.663
+      },
+      "memory": {
+        "nodes": 222,
+        "jsEventListeners": 48,
+        "usedSize": 3166036
+      }
+    },
+    {
+      "mode": "sailing",
+      "duration": 20000,
+      "elapsedMs": 20000,
+      "writes": 285,
+      "updates": 270,
+      "lamps": 16,
+      "water": 55,
+      "writeP95Ms": 139.7,
+      "writeMaxMs": 208.6,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 720,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 200,
+        "throttled": 74,
+        "usageMs": 14082.817,
+        "throttledMs": 6046.008
+      },
+      "memory": {
+        "nodes": 205,
+        "jsEventListeners": 46,
+        "usedSize": 2700752
+      }
+    },
+    {
+      "mode": "moored",
+      "duration": 20000,
+      "elapsedMs": 20000.2,
+      "writes": 238,
+      "updates": 226,
+      "lamps": 1,
+      "water": 12,
+      "writeP95Ms": 167.5,
+      "writeMaxMs": 235.5,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 430,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 200,
+        "throttled": 49,
+        "usageMs": 9878.37,
+        "throttledMs": 9481.656
+      },
+      "memory": {
+        "nodes": 418,
+        "jsEventListeners": 94,
+        "usedSize": 4942552
+      }
+    },
+    {
+      "mode": "still",
+      "duration": 10000,
+      "elapsedMs": 10000.2,
+      "writes": 0,
+      "updates": 0,
+      "lamps": 1,
+      "water": 1,
+      "writeP95Ms": 10000.2,
+      "writeMaxMs": 10000.2,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 30,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 100,
+        "throttled": 28,
+        "usageMs": 5234.3,
+        "throttledMs": 4861.101
+      },
+      "memory": {
+        "nodes": 186,
+        "jsEventListeners": 46,
+        "usedSize": 3352920
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 890,
+      "updates": 812,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 125.7,
+      "writeMaxMs": 500.9,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1730,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 600,
+        "throttled": 366,
+        "usageMs": 55722.724,
+        "throttledMs": 104669.209
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 3977996
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 937,
+      "updates": 850,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 124.8,
+      "writeMaxMs": 182.2,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1790,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 600,
+        "throttled": 214,
+        "usageMs": 39853.507,
+        "throttledMs": 41913.534
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4580428
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60031.9,
+      "writes": 897,
+      "updates": 815,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 124.9,
+      "writeMaxMs": 231.2,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1890,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 601,
+        "throttled": 270,
+        "usageMs": 42718.403,
+        "throttledMs": 98492.206
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4840488
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.2,
+      "writes": 743,
+      "updates": 682,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 181.4,
+      "writeMaxMs": 797.1,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1730,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 601,
+        "throttled": 592,
+        "usageMs": 71574.359,
+        "throttledMs": 298987.577
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4613324
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.2,
+      "writes": 773,
+      "updates": 707,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 160.2,
+      "writeMaxMs": 302.9,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1900,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 612,
+        "throttled": 600,
+        "usageMs": 73036.177,
+        "throttledMs": 306889.18
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4482988
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 865,
+      "updates": 793,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 125.6,
+      "writeMaxMs": 299.8,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1920,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 601,
+        "throttled": 410,
+        "usageMs": 57785.133,
+        "throttledMs": 127983.243
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4048888
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 899,
+      "updates": 814,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 125.7,
+      "writeMaxMs": 198.3,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1610,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 600,
+        "throttled": 386,
+        "usageMs": 56166.807,
+        "throttledMs": 96253.302
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 3601328
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000,
+      "writes": 948,
+      "updates": 859,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 125.6,
+      "writeMaxMs": 189.8,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1570,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "120000 100000",
+        "periods": 600,
+        "throttled": 207,
+        "usageMs": 35928.198,
+        "throttledMs": 27804.749
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4137344
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60593.7,
+      "writes": 919,
+      "updates": 836,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 125.5,
+      "writeMaxMs": 688.9,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1420,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 3701960
+      }
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "rejected": {
+    "row": {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60304.3,
+      "writes": 525,
+      "updates": 478,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 156,
+      "writeMaxMs": 7214.5,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1390,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "100000 100000",
+        "periods": 619,
+        "throttled": 295,
+        "usageMs": 33412.633,
+        "throttledMs": 141373.236
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4315080
+      }
+    },
+    "reason": "Stalled playback"
+  }
+}

@@ -34,6 +34,14 @@ threshold applies even when the light and water reach every expected pose.
 The [regression test](trial.test.mjs) replays each rejection and checks
 that a short or incomplete run never qualifies for the long-run table.
 
+A [second offscreen run](rejected-load-c966c3f.json) reached minute ten.
+The longest gap that minute was 7,214.5 ms. The shared CPU group had
+120 ms per 100 ms during the first eight minutes and 100 ms per 100 ms
+during the last. Minute nine lacks comparable group counters. In the
+last sample the group was throttled in 295 of 619 periods. These figures
+include other processes and cannot identify the cause of the stall.
+The nine completed windows do not earn a ten-minute result.
+
 ## Physical display on the earlier edition
 
 **Yes.** On a 143.975 Hz Wayland output the [editable edition](display-e077ffd.json)
