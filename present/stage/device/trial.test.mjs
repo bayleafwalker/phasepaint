@@ -108,10 +108,10 @@ test('the recorded display and offscreen failures remain reproducible and earn n
   }
 })
 
-test('all three Harbour runs fail the same continuity check with or without the timer',async()=>{
+test('the rejected Harbour runs fail the same continuity check with or without the timer',async()=>{
   const {summary}=await import('./report.mjs')
-  const runs=['headless-91b5915','headless-91b5915-second','timer-91b5915']
-  for(const [i,name] of runs.entries()){
+  const runs=[['headless-91b5915',7],['headless-91b5915-second',1],['timer-91b5915',0],['headless-91b5915-third',5]]
+  for(const [name,minutes] of runs){
     const report=JSON.parse(read('rejected-'+name+'.json'))
     assert.deepEqual(report.sha256,{
       manifest:'f4f7bdf0cd3b9ddfcedcfd44afe189846db1569151477675cb760c97fd9378a9',
@@ -119,16 +119,17 @@ test('all three Harbour runs fail the same continuity check with or without the 
       wasm:digest(wasm)
     })
     assert.equal(report.display,false)
-    assert.equal(report.diagnosticTimerMs,i===2?100:undefined)
+    const timer=name.startsWith('timer')
+    assert.equal(report.diagnosticTimerMs,timer?100:undefined)
     assert.throws(()=>summary(report,{}),/complete long trial/)
     for(const row of report.windows)verify(row,false)
-    assert.equal(report.windows.filter(r=>r.mode==='post').length,[7,1,0][i])
+    assert.equal(report.windows.filter(r=>r.mode==='post').length,minutes)
     const {row,reason}=report.rejected
     assert.equal(row.mode,'post')
     assert.throws(()=>verify(row,false),{message:reason})
     assert(row.writeMaxMs>2000)
     verify({...row,writeMaxMs:2000},false)
-    if(i===2){
+    if(timer){
       assert.equal(row.timer.overlapMs,3889)
       assert(row.timer.overlapMs<row.timer.timerMaxMs&&row.timer.timerMaxMs<row.writeMaxMs)
     }
