@@ -1,3 +1,4 @@
+import {memory} from '../browser-memory.mjs'
 // Linux only. One fresh, non-headless Chromium process per print. No
 // remote debugging port or existing browser profile is used.
 import {withTabs} from './tabs.mjs'
@@ -32,25 +33,6 @@ const server=createServer((req,res)=>{
 server.listen(0,'127.0.0.1')
 await once(server,'listening')
 const origin='http://127.0.0.1:'+server.address().port+'/'
-async function memory(send){
-  const {processInfo}=await send('SystemInfo.getProcessInfo')
-  const result={pss:0,rss:0,renderers:0,private:0}
-  for(const {id,type} of processInfo){
-    let text
-    try{text=readFileSync('/proc/'+id+'/smaps_rollup','utf8')}
-    catch(e){if(e.code==='ENOENT'||e.code==='ESRCH')continue;throw e}
-    const pss=Number(text.match(/^Pss:\s+(\d+)/m)[1])*1024
-    result.pss+=pss
-    for(const key of ['Private_Clean','Private_Dirty']){
-      const row=text.split('\n').find(line=>line.startsWith(key+':'))
-      result.private+=Number(row.trim().split(/\s+/)[1])*1024
-    }
-    result.rss+=Number(text.match(/^Rss:\s+(\d+)/m)[1])*1024
-    if(type==='renderer')result.renderers+=pss
-  }
-  assert(result.renderers>0)
-  return result
-}
 async function run({send,js,switchTab,sessionId}){
   await js(`(async()=>{
     const {get}=await import(location.origin+'/host.mjs'),{open}=await import(location.origin+'/core.mjs')

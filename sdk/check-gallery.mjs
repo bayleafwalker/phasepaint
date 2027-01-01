@@ -5,6 +5,7 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {chromium} from 'playwright'
+import {memory as snapshot} from './browser-memory.mjs'
 import {build} from './build.mjs'
 import {fixtures} from './portable-check.mjs'
 
@@ -12,11 +13,12 @@ const root=mkdtempSync(join(tmpdir(),'pp-gallery-'))
 const path=name=>join(root,name)
 let browser
 try{
+  const measure=process.argv.includes('--memory')
   await build(root)
   fixtures(root)
   const names=['qfp2','lfb','lfd','qfp1','lfb','lfd','lfb','lfd','lfb','lfd']
   writeFileSync(path('gallery.html'),`<!doctype html><style>
-    body{margin:0;height:2500px}main{display:grid;grid-template-columns:repeat(5,180px)}
+    body{margin:0;height:2500px}main{margin-top:${measure?1200:0}px;display:grid;grid-template-columns:repeat(5,180px)}
     phase-paint{display:block;width:170px;height:110px}</style>
     <script type=module src="./element.mjs"></script><main>`+
     names.map((name,i)=>`<phase-paint src="${name}.pp" view-src="${name}-97.resume"
@@ -29,6 +31,13 @@ try{
   await page.route('**/*',route=>route.fulfill({path:path(new URL(route.request().url()).pathname.slice(1))}))
   await page.addInitScript(()=>{
     window.log=[]
+    window.hold=true
+    window.loads=[]
+    const fetch=window.fetch
+    window.fetch=(url,options)=>{
+      if(String(url).endsWith('.resume'))loads.push(options.signal)
+      return fetch(url,options)
+    }
     window.memories=[]
     window.waiters=[]
     window.active=0
@@ -52,7 +61,58 @@ try{
       },true)
   })
   await page.goto('https://gallery.test/gallery.html')
-  await page.waitForFunction(()=>log.filter(e=>e.type==='viewready').length===10)
+  let sample
+  if(measure){
+    const cdp=await browser.newBrowserCDPSession()
+    sample=()=>snapshot(method=>cdp.send(method))
+    await page.evaluate(()=>{window.hold=false})
+    assert.equal(await page.evaluate(()=>loads.length),0)
+    const baseline=await sample()
+    const readings=[]
+    await page.evaluate(()=>{window.started=performance.now();scrollTo(0,1200)})
+    const end=Date.now()+6000
+    do{
+      readings.push(await sample())
+      assert.ok(Date.now()<end,'Gallery startup timed out')
+    }while(!await page.evaluate(()=>log.filter(e=>e.type==='viewready').length===10))
+    readings.push(await sample())
+    console.log({baseline,samples:readings.length,peakPss:Math.max(...readings.map(s=>s.pss)),
+      peakRendererPss:Math.max(...readings.map(s=>s.renderers))})
+    // Return to the usual gallery coordinates in a single layout pass.
+    await page.evaluate(()=>{document.querySelector('main').style.marginTop='0';scrollTo(0,0)})
+  }else{
+    // Stop real decoders before they allocate. No other card should have
+    // requested even its saved camera yet.
+    await page.waitForFunction(()=>waiters.length>=2)
+    assert.equal(await page.evaluate(()=>loads.length),2)
+    await page.evaluate(()=>scrollTo(0,1200))
+    await page.waitForFunction(()=>loads.every(signal=>signal.aborted))
+    await page.evaluate(()=>{window.hold=false;waiters.splice(0).forEach(done=>done())})
+    await page.waitForFunction(()=>active===0)
+    assert.deepEqual(await page.evaluate(()=>[loads.length,log.length]),[2,0])
+    // Simulate a document visibility interruption without changing layout.
+    await page.evaluate(()=>{window.hold=true;scrollTo(0,0)})
+    await page.waitForFunction(()=>waiters.length>=2)
+    await page.evaluate(()=>{
+      Object.defineProperty(document,'hidden',{value:true,configurable:true})
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.hold=false
+      waiters.splice(0).forEach(done=>done())
+    })
+    await page.waitForFunction(()=>active===0)
+    assert.deepEqual(await page.evaluate(()=>[loads.length,loads.every(s=>s.aborted),log.length]),[4,true,0])
+    await page.evaluate(()=>{
+      window.started=performance.now()
+      delete document.hidden
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+    await page.waitForFunction(()=>log.filter(e=>e.type==='viewready').length===10)
+  }
+  const cold=await page.evaluate(()=>({peak,requests:loads.filter(signal=>!signal.aborted).length,
+    lastMs:log.filter(e=>e.type==='viewready').at(-1).at-started}))
+  assert.equal(cold.requests,10)
+  assert.equal(cold.peak,2)
+  console.log({cold})
   await page.context().setOffline(true)
   page.on('request',req=>traffic.push(req.url()))
   const memory=()=>page.evaluate(async()=>{
@@ -61,6 +121,7 @@ try{
     return {instances:bytes.length,bytes:bytes.reduce((a,b)=>a+b,0)}
   })
   const before=await memory()
+  if(sample)console.log({visible:await sample()})
   assert.equal(before.instances,10)
   await page.evaluate(()=>{
     window.cards=Array.from(document.querySelectorAll('phase-paint'))
@@ -70,6 +131,7 @@ try{
   })
   await page.waitForFunction(()=>log.filter(e=>e.state==='suspended').length===10)
   const idle=await memory()
+  if(sample)console.log({offscreen:await sample()})
   assert.deepEqual(idle,{instances:0,bytes:0})
   assert.deepEqual(await page.evaluate(()=>cards.map(el=>el.inspectView())),await page.evaluate(()=>inspections))
   await page.evaluate(()=>{

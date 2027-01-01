@@ -4,29 +4,29 @@ const max=(1n<<64n)-1n
 
 // A cancelled decoder occupies its slot until it has actually unwound.
 // A queued cancellation never instantiates the module.
-const restores=new Set()
-let activeRestores=0
+const decoders=new Set()
+let activeDecoders=0
 function pump(){
-  while(activeRestores<2&&restores.size){
-    const job=restores.values().next().value
-    restores.delete(job)
-    activeRestores++
+  while(activeDecoders<2&&decoders.size){
+    const job=decoders.values().next().value
+    decoders.delete(job)
+    activeDecoders++
     job()
   }
 }
-function enqueue(signal,restore){
+function enqueue(signal,decode){
   return new Promise((resolve,reject)=>{
     const cancel=()=>{
-      if(restores.delete(run))reject(signal.reason)
+      if(decoders.delete(run))reject(signal.reason)
     }
     function run(){
       signal.removeEventListener('abort',cancel)
-      Promise.resolve().then(()=>{signal.throwIfAborted();return restore()})
-        .then(resolve,reject).finally(()=>{activeRestores--;pump()})
+      Promise.resolve().then(()=>{signal.throwIfAborted();return decode()})
+        .then(resolve,reject).finally(()=>{activeDecoders--;pump()})
     }
     signal.throwIfAborted()
     signal.addEventListener('abort',cancel,{once:true})
-    restores.add(run)
+    decoders.add(run)
     pump()
   })
 }
@@ -71,10 +71,14 @@ export class PhasePaint extends HTMLElement {
     if(this.#visible&&!this.#session)this.#start()
     this.#session?.sync?.()
   })
+  #reenter=()=>{
+    if(!document.hidden&&this.#visible&&!this.#session)this.#start()
+  }
   connectedCallback(){this.#observer.observe(this)}
   disconnectedCallback(){this.#observer.disconnect();this.#visible=false;this.#stop()}
   attributeChangedCallback(){this.#stop();if(this.#visible)this.#start()}
   #stop(){
+    document.removeEventListener('visibilitychange',this.#reenter)
     this.#session?.abort()
     this.#session=null
     this.replaceChildren()
@@ -90,6 +94,25 @@ export class PhasePaint extends HTMLElement {
       poster.alt=this.getAttribute('aria-label')||'Painting'
       this.replaceChildren(poster)
     }else this.replaceChildren()
+    const open=()=>this.#open(src,session,poster,canvas)
+    if(!this.hasAttribute('suspend-after'))return open()
+    // Acquire the same slot as a resume before fetching even the camera.
+    // Once sync is installed, visibility follows the resident grace period.
+    const leave=session.sync=()=>{
+      if(this.#visible&&!document.hidden)return
+      session.abort()
+      this.#session=null
+      if(document.hidden)document.addEventListener('visibilitychange',this.#reenter)
+    }
+    document.removeEventListener('visibilitychange',this.#reenter)
+    document.addEventListener('visibilitychange',leave,{signal})
+    leave()
+    try{await enqueue(signal,open)}
+    catch(error){if(!signal.aborted)throw error}
+    finally{document.removeEventListener('visibilitychange',leave)}
+  }
+  async #open(src,session,poster,canvas){
+    const {signal}=session
     const motion=matchMedia('(prefers-reduced-motion: reduce)')
     const button=document.createElement('button')
     let scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false

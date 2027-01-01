@@ -939,8 +939,12 @@ also forgo workspace sharing between views of the same scene.
 
 The scene, canvas and last submitted request stay available. Visible time
 pauses through restoration. Only the latest pending seek is presented.
-Restores run in arrival order with two active per element module, including
-cancelled work until it unwinds. This limit excludes initial loads. Listen
+Initial loads and restores share two slots per element module in arrival
+order. A load takes a slot before fetching the camera or scene. Leaving
+the viewport or hiding the document during startup aborts that attempt
+immediately. Returning starts a fresh load. Cancelled work keeps its slot
+until it unwinds. Posters, optional detail upgrades and elements without
+`suspend-after` are outside this queue. Listen
 for `residencychange` and read `detail.state` (queued, restoring, resident,
 cancelled or suspended). Suspended and resident events include arena
 `detail.bytes`. A `restoreerror` leaves the retry button available.
@@ -955,6 +959,27 @@ matched native pixels. The check interrupts ten restores, supersedes a
 seek, injects a decoder failure, clears a held frame and removes a view
 during restoration. These measurements exclude physical presentation,
 process memory and device power.
+
+The same check holds two initial decoders and confirms that the eight
+waiting views have made zero camera requests. It interrupts startup by
+scrolling away and again with a synthetic document visibility change.
+
+On Linux, `node sdk/check-gallery.mjs --memory` instead starts with the
+gallery below the fold. It samples proportional set size (PSS) across
+Chromium processes via `smaps_rollup`. Three fresh local headless runs
+with the same ten cameras gave these increases over the loaded page
+before scrolling. MB are decimal.
+
+| Moment | Browser group | Renderer processes only |
+| --- | ---: | ---: |
+| Highest observed during entry | 111–113 MB | 67–68 MB |
+| Visible after forced collection | 94–96 MB | 49–51 MB |
+| Suspended after forced collection | 77–78 MB | 29–30 MB |
+
+Each run sampled startup 21–29 times. Sampling can miss transient peaks
+and adds overhead. Browser caches, retained scenes and canvases are all
+included. PSS does not identify which allocations account for the remainder.
+A limit on concurrent work still allows ten fully resident views.
 
 ### Measuring real-time playback offline
 
