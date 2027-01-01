@@ -1,11 +1,45 @@
 // Bundle the fixed SDK module graph. No input from a painting enters source code.
-import {readFileSync,writeFileSync} from 'node:fs'
+import {readFileSync,statSync,writeFileSync} from 'node:fs'
 import {openEdition} from './request.mjs'
-import {posix} from 'node:path'
+import {posix,dirname,resolve} from 'node:path'
+import {createHash} from 'node:crypto'
 
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const life='../experiments/living/lifeblood/'
-export async function offline(painting,view,{spatial=false}={}){
+const hash=bytes=>createHash('sha256').update(bytes).digest('hex')
+const cap=64*1024*1024
+function checkList(entries){
+  if(!Array.isArray(entries)||!entries.length||entries.length>128)throw Error('Expected 1–128 entries')
+}
+async function shelf(entries,life,indexed){
+  checkList(entries)
+  const rows=[],keys=new Set(),blocks=[]
+  let total=0
+  for(const [i,{key,src,view}] of entries.entries()){
+    if(typeof key!=='string'||!key.length||key.length>128||keys.has(key))throw Error('Invalid collection key')
+    keys.add(key)
+    if(!(src instanceof Uint8Array)||src.length>36*1024*1024||
+      (view!=null&&(!(view instanceof Uint8Array)||view.length>3632)))throw Error('Invalid collection member')
+    total+=src.length+(view?.length??0)
+    if(total>cap)throw Error('Collection exceeds 64 MiB')
+    const data=Buffer.from(src),camera=view==null?null:Buffer.from(view)
+    const scene=await openEdition(data,{life,indexed})
+    try{if(camera)scene.preflightPlayback(scene.restore(camera))}
+    finally{scene.close()}
+    rows.push([key,hash(data),camera?hash(camera):null])
+    blocks.push('<script type="application/octet-stream" id="media'+i+'">'+data.toString('base64')+'</script>')
+    if(camera)blocks.push('<script type="application/octet-stream" id="camera'+i+'">'+camera.toString('base64')+'</script>')
+  }
+  const id=hash(JSON.stringify(['Phasepaint collection 1',rows]))
+  const manifest=Buffer.from(JSON.stringify({id,rows})).toString('base64')
+  return `<fieldset id="shelf" disabled>
+<label>Collection <select id="collection"></select></label>
+<button id="positions">Save positions</button>
+<label>Resume positions <input type="file" id="resumeCollection"></label>
+</fieldset><output id="collectionStatus" role="status"></output>
+<script type="application/octet-stream" id="manifest">${manifest}</script>${blocks.join('\n')}`
+}
+export async function offline(painting,view,{spatial=false,collection}={}){
   const wasm=read(life+'life.wasm'),indexed=read('../web/runtime.wasm')
   if(view&&!painting)throw Error('A saved view requires its painting')
   if(painting){
@@ -28,7 +62,10 @@ export async function offline(painting,view,{spatial=false}={}){
     const {graphicsSource}=await import('./build.mjs')
     imports['pp/graphics']='data:text/javascript;base64,'+Buffer.from(graphicsSource()).toString('base64')
   }
+  if(collection&&(painting||spatial))throw Error('Use a standalone CPU collection')
   const embedded={
+    shelf:collection?await shelf(collection,wasm,indexed):'',
+    library:collection?read('offline-collection.js').toString():'',
     cycle:spatial?read('../blood.wasm').toString('base64'):'',
     plate:spatial?read('../experiments/giga/plate.frag').toString('base64'):'',
     modules:JSON.stringify({imports}),life:wasm.toString('base64'),
@@ -40,7 +77,23 @@ export async function offline(painting,view,{spatial=false}={}){
   }
   return read('offline.html').toString().replace(/@@(\w+)@@/g,(_,key)=>embedded[key])
 }
-if(import.meta.main){
+if(import.meta.main&&process.argv[2]==='--collection'){
+  const [list,out,...extra]=process.argv.slice(3)
+  if(!list||!out||extra.length)throw Error('Usage: node sdk/offline.mjs --collection list.json reader.html')
+  if(statSync(list).size>1048576)throw Error('Oversized collection list')
+  const entries=JSON.parse(readFileSync(list,'utf8'))
+  checkList(entries)
+  let left=cap
+  function asset(name,limit){
+    const path=resolve(dirname(list),name)
+    const stat=statSync(path)
+    if(!stat.isFile()||stat.size>limit||stat.size>left)throw Error('Invalid collection asset '+name)
+    left-=stat.size
+    return readFileSync(path)
+  }
+  const collection=entries.map(({key,src,view})=>({key,src:asset(src,36*1024*1024),view:view==null?null:asset(view,3632)}))
+  writeFileSync(out,await offline(null,null,{collection}))
+}else if(import.meta.main){
   const spatial=process.argv[2]==='--spatial'
   const [out,painting,view,...extra]=process.argv.slice(spatial?3:2)
   if(!out||extra.length)throw Error('Usage: node sdk/offline.mjs [--spatial] reader.html [painting.pp [view.pr]]')

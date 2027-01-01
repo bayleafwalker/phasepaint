@@ -15,6 +15,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 #clocks label{display:grid}summary{cursor:pointer}canvas{cursor:zoom-in}#controls,details{min-width:0}#clocks label{overflow-wrap:anywhere}
 </style>
 <h1>Phasepaint · Offline reader</h1>
+@@shelf@@
 <section><label>Painting <input type=file id=painting></label>
 <label>Saved view <input type=file id=view disabled></label></section>
 <div id=editions hidden>
@@ -373,7 +374,7 @@ function download(bytes,name){
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),30000)
 }
-let runReport,cancelFrame
+let runReport,cancelFrame,library
 function lock(busy){
   const suspended=renderer?.suspended
   busy=busy||!!restoration
@@ -381,6 +382,7 @@ function lock(busy){
   $('release').disabled=lost||(busy&&!restoration)
   $('release').textContent=restoration?'Cancel restore':suspended?'Restore renderer':'Release renderer'
   $('painting').disabled=busy
+  if(library)$('shelf').disabled=busy
   busy=busy||suspended
   $('editions').hidden=scene?.info.profile!=='layers'
   $('transfer').disabled=$('sameBudget').disabled=busy||lost||$('editions').hidden
@@ -474,7 +476,7 @@ async function measure(timed){
     if(!lost)show(q)
   }
 }
-async function load(input,file,saved){
+async function load(input,file,saved,member=null){
   const transfer=input===$('transfer')
   const resume=transfer&&running
   freeze()
@@ -517,11 +519,13 @@ async function load(input,file,saved){
         view=await next.createRenderer({canvas:target})
         draw(view,initial)
       }catch(e){view?.close();next.close();throw e}
+      library?.leave()
       install(target)
       renderer?.close()
       scene?.close()
       scene=next
       renderer=view
+      library?.enter(member)
       $('panorama').hidden=!canReuse(view)
       draws=0
       describe(fit)
@@ -531,10 +535,11 @@ async function load(input,file,saved){
     runReport=null
     $('download').hidden=true
     $('result').textContent=''
+    return true
   }catch(e){
     report(transfer&&e.code==='PP_WORK_LIMIT'?Error('The new edition exceeds the playback budget. Keeping the current edition.'):e)
   }finally{
-    input.value=''
+    if(input)input.value=''
     lock(false)
     if(resume&&!document.hidden&&!$('play').disabled)$('play').click()
   }
@@ -542,6 +547,7 @@ async function load(input,file,saved){
 for(const input of [$('painting'),$('view'),$('transfer')])input.onchange=()=>{
   if(input.files[0])load(input,input.files[0])
 }
+@@library@@
 const bundled='@@painting@@',saved='@@view@@'
 if(bundled)await load($('painting'),new Blob([unpack(bundled)]),saved?unpack(saved):null)
 </script>

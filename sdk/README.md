@@ -266,6 +266,49 @@ before first display and compare each view with native Blood output.
 The check also exercises a second host, missing media and Wasm, a one-byte
 shortfall, mutated caller buffers, wrong cameras and reordered entries.
 
+## Carrying a collection across browser restarts
+
+Build a self-contained HTML reader from a trusted local list. The list
+uses the same ordered keys and optional PR01 cameras as the web host.
+Paths resolve relative to the list. This example uses the standard SDK
+outputs and opens each painting at its overview.
+
+```sh
+node sdk/build.mjs /tmp/phasepaint-site
+cat > /tmp/phasepaint-site/list.json <<'EOF'
+[
+  {"key":"North Mole","src":"north-mole.pp"},
+  {"key":"The Passing Light","src":"light.pp"},
+  {"key":"Fjord","src":"fjord.pp"}
+]
+EOF
+node sdk/offline.mjs --collection /tmp/phasepaint-site/list.json collection.html
+```
+
+Add `"view":"window.pr"` to an entry for an authored camera, sample and
+clock holds. The builder checks every supplied pairing before writing the
+file. It accepts 1–128 entries and at most 64 MiB total of painting and
+camera data before base64 encoding. The two fixed Wasm modules and player
+scripts are embedded separately. This route covers the five CPU formats.
+
+Open the HTML file directly in an offline browser with Web Crypto. Choose
+a painting from **Collection**. Returning to a painting recalls the last
+submitted camera, time and holds. **Save positions** downloads a small
+JSON file. After a restart use **Resume positions** to load that file.
+The reader checks the ordered collection identity and validates the
+requests before replacing the current set. The HTML itself stays unchanged.
+
+Each member and camera has a separate digest. A damaged painting is
+disabled. The reader tries the next entry on startup and can resume the
+remaining saved positions. A damaged bundled camera opens its painting
+at the overview. These checks cover accidental data corruption. Open only
+trusted reader files because HTML includes executable code.
+
+`node sdk/check-offline-collection.mjs` uses fresh disconnected Chromium
+processes to compare all five formats against native output, round-trip
+positions and exercise wrong identities, duplicate records, damaged media
+and a damaged camera. The check requires the native example.
+
 ## Seeking in an embedded painting
 
 After `viewready`, a host can control a `portable` or `view-src` element
