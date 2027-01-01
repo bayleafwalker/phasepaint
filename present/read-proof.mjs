@@ -14,6 +14,14 @@ export function checkArticle(){
 }
 export const readings=[3,'Passing light','4.0 m rise','0','1',0];
 
+export function checkSteps(){
+  const input=document.querySelector('#step-fill input');
+  input.value=12250;
+  input.dispatchEvent(new Event('input'));
+  return Array.from(document.querySelectorAll('section input'),i=>+i.value);
+}
+export const stepReadings=[2750,7000,12250,17700,22100,29450];
+
 export function checkMail(){
   const $=q=>document.querySelector(q);
   const state=()=>[+$('.transport input').value,$('.cue h2').textContent,

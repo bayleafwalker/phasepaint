@@ -4,11 +4,14 @@ import {pathToFileURL} from 'node:url';
 import {resolve,sep} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {workshop} from './offline.mjs';
-import {standalone,website} from './export.mjs';
+import {standalone,website,illustrated} from './export.mjs';
 import {article} from './read.mjs';
 import {report,tick} from './tick.mjs';
 
-const out=process.argv[2]?pathToFileURL(resolve(process.argv[2])+sep):new URL('./out/',import.meta.url);
+const args=process.argv.slice(2);
+const refresh=args[0]==='--refresh-guide';
+if(refresh)args.shift();
+const out=args[0]?pathToFileURL(resolve(args[0])+sep):new URL('./out/',import.meta.url);
 await mkdir(out,{recursive:true});
 const rows=[];
 async function emit(name,contents){
@@ -24,6 +27,13 @@ for(const name of ['lock','mole','post','tick']){
   await emit(name+'.show.json',source);
   await emit(name+'.html',await standalone(data));
   await emit(name+'-figure.html',await standalone(data,{small:true}));
+  const guide=await illustrated(data);
+  if(name==='lock'){
+    const sample=new URL('guide.html',import.meta.url);
+    if(refresh)await writeFile(sample,guide);
+    else if(guide!==await readFile(sample,'utf8'))throw Error('Refresh with node present/pack.mjs --refresh-guide');
+  }
+  await emit(name+'-guide.html',guide);
   await emit(name+'.zip',await website(data));
 }
 const page=article();

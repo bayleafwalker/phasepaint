@@ -8,12 +8,16 @@ const marks=[
   [[.825,.224,255,243,174],[.460,.532,246,96,61]],   // sun, boat halfway up
   [[.410,.750,255,137,120],[.569,.845,84,227,206]],  // miss, success
 ];
-function plate(pdf,index){
+function raster(pdf,index){
   const image=execFileSync('pdftoppm',['-scale-to','1000','-f',String(index+1),'-singlefile','-'],
     {input:pdf,maxBuffer:4_000_000,timeout:15000});
   const [header,w,h]=image.toString('ascii',0,40).match(/^P6\n(\d+) (\d+)\n255\n/);
   const pixels=image.subarray(header.length);
   assert.equal(pixels.length,w*h*3);
+  return {pixels,w:+w,h:+h};
+}
+function plate(pdf,index){
+  const {pixels,w,h}=raster(pdf,index);
   const rows=[];
   for(let y=0;y<h;y++){
     let left=+w,right=0,n=0;
@@ -35,6 +39,40 @@ function plate(pdf,index){
       if(Math.max(Math.abs(pixels[i]-r),Math.abs(pixels[i+1]-g),Math.abs(pixels[i+2]-b))<12)hits++;
     }
     assert(hits>=10,'Missing landmark '+u+','+v+' on page '+(index+1));
+  }
+}
+
+// A guide can print at the reader's chosen positions. Check both plates
+// on each page even when every diagram was offscreen before printing.
+export function checkGuide(pdf,format,times){
+  const body=execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8',timeout:15000});
+  const pages=body.split('\f').filter(s=>s.trim()).map(s=>s.replace(/\s+/g,' '));
+  assert.equal(pages.length,Math.ceil(times.length/2),format);
+  assert.doesNotMatch(body,/Save a copy|Play step|Single instant|drag its timeline/);
+  for(const [index,page] of pages.entries()){
+    const steps=times.slice(index*2,index*2+2);
+    for(const [i,t] of steps.entries()){
+      assert(page.includes('Step '+(index*2+i+1)),format+' missing step '+(index*2+i+1));
+      assert(page.includes((t/1000).toFixed(3)+' s'),format+' missing time '+t);
+    }
+    const {w,h,pixels}=raster(pdf,index);
+    const bands=[];
+    let rows=0,ink=0;
+    for(let y=0;y<=h;y++){
+      let n=0,colour=0;
+      for(let x=0,i=y*w*3;x<w;x++,i+=3){
+        const low=Math.min(pixels[i],pixels[i+1],pixels[i+2]);
+        const high=Math.max(pixels[i],pixels[i+1],pixels[i+2]);
+        if(low<180)n++;
+        // The empty dark plate still has the correct dimensions. The
+        // example drawings all contain brighter coloured ink inside it.
+        if(high>100&&high-low>36)colour++;
+      }
+      if(n>w*.52){rows++;ink+=colour}
+      else if(rows){if(rows>h*.17&&ink>rows*w*.01)bands.push(rows);rows=ink=0}
+    }
+    assert.equal(bands.length,steps.length,format+' missing diagram on page '+(index+1));
+    for(const height of bands)assert(Math.abs(height/w-76/(format.endsWith('A4')?210:215.9))<.035,format+' cropped diagram');
   }
 }
 

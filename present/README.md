@@ -1,6 +1,6 @@
 # Phasepaint Present
 
-[Open the workshop](https://bayleafwalker.github.io/phasepaint/present/) · [Read the illustrated article](https://bayleafwalker.github.io/phasepaint/present/read.html) · [Read the format](FORMAT.md) · [Import a drawing](IMPORT.md) · [Video comparison](VIDEO.md) · [Display measurements](DISPLAY.md)
+[Open the workshop](https://bayleafwalker.github.io/phasepaint/present/) · [Read the illustrated article](https://bayleafwalker.github.io/phasepaint/present/read.html) · [Read the format](FORMAT.md) · [Import a drawing](IMPORT.md) · [Video comparison](VIDEO.md) · [Display measurements](DISPLAY.md) · [Assessment protocol](ASSESSMENT.md)
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.
 
@@ -63,6 +63,14 @@ Select the title to start a new presentation, switch examples or open a local fi
 
 Select the title and **Save offline workshop** to download one HTML file with the editor, boat, lighthouse, letter #357, speaker window, importers, format reference and export tools. It opens from disk. Bring the fourth show or your own work along as **Editable source**. Drop the JSON file onto the workshop to open it. Saving the workshop alone never includes a local document.
 
+## Let readers choose the illustrations
+
+Open [the lock guide at the fill valve](https://bayleafwalker.github.io/phasepaint/present/guide.html#step-fill). Drag the timeline under the boat until the water has risen two metres. Move to a different step and pick another frame. **Save a copy** puts those choices and all the motion into one HTML file. Reopen it offline and play any step again. **Print** uses the chosen pictures, including the ones outside the viewport.
+
+For your own show, choose **Export → Illustrated guide**. Each cue becomes one step. The initial pictures are halfway through each step. Select **Start paused at the current frame** to use your current picture, ambient phase and label visibility for that step. A cue lasting a single millisecond gets one still picture. The guide always omits speaker notes. The complete visible data history travels with the file.
+
+All the steps share one reader and one show. A step link jumps to the corresponding section. Only the visible drawings are mounted while reading. Playing one step pauses the previous one. Printing temporarily mounts the remaining drawings. The [guide controls](guide.mjs) load only when requested in the hosted workshop.
+
 ## Ship the whole player
 
 **Presentation** saves one offline HTML file with the controls and reader inside. **Animated figure** keeps the drawing, interactions, timeline and caption. Open either file directly from disk. **Current frame** exports the diagram alone as SVG. The HTML options let you pin the two clocks to the current view. Speaker notes only travel with the editable source or when explicitly included in the presentation. Review the visible content of a converted recording before publishing.
@@ -100,24 +108,26 @@ These byte counts use the [pack script](pack.mjs) and gzip level 9 on Node 24. A
 | Letter #357 figure | 35,147 | 11,115 |
 | Canal lock figure | 82,544 | 26,796 |
 | Canal lock presentation | 101,295 | 32,808 |
+| Canal lock guide, six illustrated steps | 84,453 | 27,537 |
 | Sorting office, editable JSON | 67,278 | 6,980 |
 | Sorting office figure | 86,509 | 14,934 |
 | Sorting office presentation | 105,260 | 21,053 |
 | Sorting office article with 780 selectable letters | 115,088 | 23,891 |
 | Complete illustrated article, three figures | 129,625 | 37,679 |
-| Offline workshop with editor and examples | 241,932 | 76,066 |
+| Offline workshop with editor and examples | 252,243 | 79,034 |
 
 The hosted workshop loads seven resources on first opening a show. The small figure uses six, and the article uses one. The [delivery check](delivery-check.mjs) opens a fresh browser context for each edition, verifies response bytes against source and reports actual encoded body sizes separately from local compression estimates. Server headers and TLS costs are outside the counts.
 
-On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwalker/phasepaint/tree/5c3b753211a94e832e186db7999bc27a6d06f5c3/present) from GitHub Pages. Each response used gzip. Below are measured HTTP body bytes on a cold load. The last two columns include the drawing.
+On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwalker/phasepaint/tree/c0cb261be68ef73ba23d55957abfef6562d21c65/present) from GitHub Pages. Each response used gzip. Below are measured HTTP body bytes on a cold load. The last two columns include the drawing.
 
 | Drawing | Drawing alone | Hosted figure | Hosted workshop |
 | --- | ---: | ---: | ---: |
-| Letter #357 | 3,992 | 12,028 | 24,592 |
-| North Mole | 4,735 | 12,771 | 25,335 |
-| Canal lock | 19,108 | 27,144 | 39,708 |
+| Letter #357 | 3,992 | 12,033 | 24,748 |
+| North Mole | 4,735 | 12,776 | 25,491 |
+| Canal lock | 19,108 | 27,149 | 39,864 |
+| Sorting office | 7,208 | 15,249 | 27,964 |
 
-The figure adds 8,036 bytes to each drawing. That includes 4,275 for the reader, 1,461 for hit testing, 1,431 for the figure controls and 869 for the HTML and loader. The separate workshop adds 20,600 bytes on first opening. Editing and export load on demand. The single illustrated article transferred 38,022 bytes with all three drawings, their controls, the text and print styles. These sizes depend on the server's compression settings.
+The figure adds 8,041 bytes to each drawing. That includes 4,275 for the reader, 1,461 for hit testing, 1,431 for the figure controls and 874 for the HTML and loader. The workshop adds 20,756 bytes on first opening. Editing and export load on demand. The illustrated article transferred 38,022 bytes with all three drawings, their controls, the text and print styles. The sorting office article transferred 24,149 bytes in one request. These sizes depend on the server's compression settings.
 
 ## How the painting travels
 
@@ -140,6 +150,8 @@ node --test --test-isolation=none present/*.test.mjs present/examples/*.test.mjs
 node present/pack.mjs
 ```
 
+After changing the guide controls or lock show, rebuild the hosted example with `node present/pack.mjs --refresh-guide`. The usual pack command checks that it matches a fresh workshop export.
+
 With repository development dependencies, Python 3 and the browsers installed, run the following against the loopback server. Chromium scripts also accept the deployed URL ending in `/present/` as the first argument. [Measure the encoded walkthrough](VIDEO.md) separately with FFmpeg.
 
 ```sh
@@ -149,6 +161,7 @@ node present/cadence-check.mjs
 node present/touch-check.mjs
 node present/read-check.mjs
 node present/tick-check.mjs
+node present/guide-check.mjs
 node present/delivery-check.mjs
 node present/mole-check.mjs
 node present/workshop-check.mjs
@@ -161,6 +174,8 @@ The touch check drives Chromium touch events and full screen in 96 views across 
 
 With Poppler on the path, `node present/handout-check.mjs` verifies A4 and US Letter output in Chromium. Give a new PDF path as an optional argument to save the A4 handout. Set `PP_PRINT=1` for the Firefox command above to exercise both paper sizes in Firefox. On Linux, Chromium 159 and Firefox 162 passed [the same checks](print-proof.mjs) for three pages, text, links to the correct diagram, plate proportions and six colour landmarks. Each browser restored all three screen poses after printing. Removing the last delivery dot still left readable text and valid links, but failed the raster check. Font choices and line wrapping can vary across systems.
 
+The [guide check](guide-check.mjs) also uses Poppler. It exercises two successive saves, custom frames, exclusion of speaker notes, step links, 28 browser layouts, the one-millisecond cue and the online and offline workshops. It looks for the expected time stamps, two pictures per page and coloured marks inside each plate. A blank background still has the right dimensions. Chromium covers the four bundled guides on both paper sizes. Firefox checks the six-step canal guide with the selected water level.
+
 With WebKitGTK MiniBrowser, WebKitWebDriver, a shared MIME database and Xvfb on Linux, run `GDK_BACKEND=x11 xvfb-run -a node present/webkit-check.mjs`. Set `WEBKIT_DRIVER` if needed. The Firefox and WebKit checks use only loopback and local files. To check a previous queue edition, run `node present/kit-check.mjs /path/to/Phasepaint-queue-kit.zip`.
 
 ### Package the assessment kit
@@ -172,4 +187,4 @@ python3 present/assessment.py Phasepaint-present.zip
 python3 present/assessment.py --verify Phasepaint-present.zip
 ```
 
-The 25 files include the editor, shared reader, four editable shows, four presentations, four figures, four website kits, both articles, the three-page handout, format, licence, guide and SHA-256 manifest. The verifier regenerates the browser files and checks them byte for byte. It checks every manifest entry, rejects unexpected files and reads the handout through Poppler. Print timestamps, browser builds, local fonts and compression libraries can change the bytes of a fresh archive. The guide records the source revision. To verify the origin of a particular copy, compare its ZIP digest with a separately supplied digest. Use [the previous verifier](https://github.com/bayleafwalker/phasepaint/tree/2a1dc515177e23ec71a7c18d6464081fffa67922/present) at its own revision for the original 20-file edition.
+The 29 files include the editor, shared reader, four editable shows, four presentations, four figures, four illustrated guides, four website kits, both articles, the three-page handout, format, licence, getting-started instructions and SHA-256 manifest. The verifier regenerates the browser files and checks them byte for byte. It checks every manifest entry, rejects unexpected files and reads the handout through Poppler. Print timestamps, browser builds, local fonts and compression libraries can change the bytes of a fresh archive. The instructions record the source revision. To verify the origin of a particular copy, compare its ZIP digest with a separately supplied digest. Use [the previous verifier](https://github.com/bayleafwalker/phasepaint/tree/2a1dc515177e23ec71a7c18d6464081fffa67922/present) at its own revision for the original 20-file edition.

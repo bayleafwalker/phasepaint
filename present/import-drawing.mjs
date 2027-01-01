@@ -16,7 +16,9 @@ function connector({id,path,stroke,angle,mark}, period, track) {
   const [x,y] = path.at(-1);
   const group = [
     {path:line(path),stroke,width:3},
-    {path:'M0 0L-14 -7L-14 7Z',x,y,turn:angle*180/Math.PI,fill:stroke}
+    // atan2 can differ in the last bit across Node and the browser. At
+    // this arrow length, 0.001 degree moves a corner by under 0.0003 px.
+    {path:'M0 0L-14 -7L-14 7Z',x,y,turn:round(angle*180/Math.PI),fill:stroke}
   ];
   if (mark) {
     if (!Number.isInteger(period)) throw Error('Use whole milliseconds on '+id);

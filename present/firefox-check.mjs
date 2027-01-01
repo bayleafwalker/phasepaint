@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checkArticle, readings, checkMail, mailReadings } from './read-proof.mjs';
-import { check } from './print-proof.mjs';
+import { checkArticle, readings, checkMail, mailReadings, checkSteps, stepReadings } from './read-proof.mjs';
+import { check, checkGuide } from './print-proof.mjs';
 import { standalone } from './export.mjs';
 
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8792/present/');
@@ -174,6 +174,28 @@ try {
     assert.deepEqual(JSON.parse(check.result.value),mailReadings);
     assert.deepEqual(requests.filter(u=>u!==url.href&&!u.startsWith('data:')),[]);
     console.log('Firefox',capabilities.browserVersion,url.protocol,'one-tick comparison passed');
+    const guide=new URL('guide.html',entry);
+    requests.length=0;
+    await send('browsingContext.navigate',{context,url:guide.href,wait:'complete'});
+    const steps=async()=>{
+      const reply=await send('script.evaluate',{target:{context},awaitPromise:false,
+        expression:'JSON.stringify(('+checkSteps+')())'});
+      assert.equal(reply.type,'success',reply.exceptionDetails?.text);
+      assert.deepEqual(JSON.parse(reply.result.value),stepReadings);
+    };
+    await steps();
+    if(guide.protocol==='file:'&&process.env.PP_PRINT==='1'){
+      for (const [format,width,height] of [['A4',21,29.7],['Letter',21.59,27.94]]){
+        const {data}=await send('browsingContext.print',{context,background:true,page:{width,height}});
+        checkGuide(Buffer.from(data,'base64'),'Firefox '+format,stepReadings);
+        const result=await send('script.evaluate',{target:{context},awaitPromise:false,
+          expression:'document.querySelector("#step-fill input").value'});
+        assert.equal(result.result.value,'12250');
+        console.log('Firefox guide',format,'six illustrated steps at chosen times');
+      }
+    }
+    assert.deepEqual(requests.filter(u=>u!==guide.href&&!u.startsWith('data:')),[]);
+    console.log('Firefox',capabilities.browserVersion,guide.protocol,'illustrated guide passed');
   }
   await send('session.end');
 } finally {

@@ -2,7 +2,7 @@
 // optional, author-side module never reads an open document or a local file.
 const desk='../experiments/materials/';
 const sources=[
-  'show.mjs','inspect.mjs','player.mjs','figure.mjs','archive.mjs','export.mjs',
+  'show.mjs','inspect.mjs','player.mjs','figure.mjs','archive.mjs','guide.mjs','export.mjs',
   'timeline.mjs','areas.mjs','studio.mjs',desk+'recording/trace.mjs',desk+'host/signals.mjs',
   desk+'host/capture.mjs',desk+'studio/reader.mjs',desk+'native-host/scene.mjs',
   'import-drawing.mjs','speaker.mjs','app.mjs'

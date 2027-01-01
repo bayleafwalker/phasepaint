@@ -60,6 +60,33 @@ ${style}
 <script type="module">${code}</script></body></html>`;
 }
 
+// A reading copy carries the same show once. Keep the chosen frames in a
+// separate inert element so a reader can resave them without touching code.
+export async function illustrated(data,pin){
+  const {guide}=await import('./guide.mjs');
+  const published=audience(data,false);
+  const frames=data.cues.map(({at},i)=>{
+    const end=data.cues[i+1]?data.cues[i+1].at-1:data.duration;
+    if(pin && Math.floor(pin.ms)>=at && Math.floor(pin.ms)<=end)
+      return [Math.floor(pin.ms),pin.air,pin.labels];
+    const ms=Math.round((at+end)/2);
+    return [ms,ms,true];
+  });
+  const code=`/* ${license} */
+${createShow}
+${guide}
+guide(document.querySelector('main'),JSON.parse(document.getElementById('show').textContent));`;
+  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(code));
+  const hash=btoa(String.fromCharCode(...new Uint8Array(digest)));
+  return base+`
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'sha256-${hash}'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,"><title>Phasepaint</title></head>
+<body><main>Enable JavaScript to read this illustrated guide.</main>
+<script type="application/json" id="show">${safe(published)}</script>
+<script type="application/json" id="poses">${safe(frames)}</script>
+<script type="module">${code}</script></body></html>`;
+}
+
 export async function website(data){
   const spec=audience(data,false);
   return archive({
@@ -112,7 +139,7 @@ export async function exportsPanel({content,panel,row,notify,reader,data,example
   const name=data.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'phasepaint';
   const summary=document.createElement('p');
   const body=JSON.stringify(data)+'\n';
-  summary.textContent='The reader travels with the artwork. Both HTML files open directly from disk, including offline.';
+  summary.textContent='The reader travels with the artwork. Each HTML file opens directly from disk, including offline.';
   content.append(summary);
   const flags=document.createElement('div');
   flags.innerHTML='<label><input type="checkbox">Start paused at the current frame</label><label><input type="checkbox">Include speaker notes in presentation HTML</label>';
@@ -126,6 +153,8 @@ export async function exportsPanel({content,panel,row,notify,reader,data,example
   let full,small,version=0;
   const talk=row('Presentation','Cue navigation, playback controls and full screen.',()=>save(name+'.html',full,'text/html'));
   const figureRow=row('Animated figure','Just the diagram, caption, play button and timeline.',()=>save(name+'-figure.html',small,'text/html'));
+  row('Illustrated guide','Pick a frame per step to save or print. The current frame option pins this step. No notes.',
+    async()=>save(name+'-guide.html',await illustrated(data,pin.checked?state:null),'text/html'),'HTML');
   content.append(flags,document.createElement('hr'));
   const refresh=async()=>{
     const k=++version;

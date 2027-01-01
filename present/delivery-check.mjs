@@ -11,7 +11,7 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||process.
 const result={base:base.href,browser:browser.version(),editions:[]};
 try{
   const views=['lock','post','mole','tick'].flatMap(id=>[[id,'workshop'],[id,'figure']]);
-  for(const [name,kind] of [...views,['read','article'],['tick','article']]){
+  for(const [name,kind] of [...views,['read','article'],['tick','article'],['guide','article']]){
     const fig=kind==='figure',article=kind==='article',url=new URL(article?name+'.html':fig?'figure.html':'./',base);
     if(!article)url.searchParams.set('show',name);
     const expected=fig?['figure.html','embed.mjs','figure.mjs']:['index.html','present.css','app.mjs','player.mjs'];

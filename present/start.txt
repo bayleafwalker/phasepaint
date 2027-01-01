@@ -34,14 +34,15 @@ Edit changes the cues, objects, colours and interactive areas. Save your
 work with Export > Editable source. Drag a saved .show.json back onto the
 workshop. The tab keeps unsaved edits only while it is open.
 
-Each example includes four files.
+Each example includes five files.
 
   .html          Complete presentation. Double-click to play.
   -figure.html   Interactive article figure. Double-click to play.
+  -guide.html    Choose a frame for each step, then save or print the guide.
   .show.json     Editable source with rehearsal notes.
   .zip           Static website. Extract and serve over HTTP or HTTPS.
 
-The four default audience editions omit notes. The original drawing and
+The default audience files omit notes. The original drawing and
 recording can also be opened together in the workshop. Replaying a recording
 includes its bound counts in your export. Use the saved reading to publish
 only the pinned values.
