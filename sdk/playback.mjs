@@ -11,7 +11,7 @@ export function playbackPool(options){
 export function playback(canvas,source,options){return open(canvas,source,options)}
 
 async function open(canvas,source,{request,take,timeUs,maxTakeBytes=8*1024*1024,thread='auto',limits,work,demand,exclusive=false,trace=0,
-  signal,onError=console.error}={},pool){
+  signal,onError=console.error,onShutdown}={},pool){
   if(!['auto','worker','main'].includes(thread)||!Number.isInteger(trace)||trace<0||trace>65536)
     throw RangeError('Invalid playback options')
   signal?.throwIfAborted()
@@ -51,6 +51,11 @@ async function open(canvas,source,{request,take,timeUs,maxTakeBytes=8*1024*1024,
     return released
   }
   function abort(){close(signal.reason)}
+  function shutdown(error){
+    if(closed)return
+    close(error)
+    if(ready)onShutdown?.(error)
+  }
   function fail(error){
     if(closed)return
     close(error)
@@ -114,7 +119,7 @@ async function open(canvas,source,{request,take,timeUs,maxTakeBytes=8*1024*1024,
   }
   try{
     if(thread!=='main'&&canvas.transferControlToOffscreen&&typeof Worker==='function'){
-      try{worker=pool?pool.reserve(limits,close,demand,exclusive,takeBytes):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
+      try{worker=pool?pool.reserve(limits,shutdown,demand,exclusive,takeBytes):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
       catch(e){if(thread==='worker')throw e}
     }
     const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,

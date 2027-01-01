@@ -7,11 +7,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export async function withFirefox(run, timeoutMs = 15000) {
+  return withFirefoxProfile(launch => launch(run, timeoutMs));
+}
+
+// Only this disposable profile survives between sequential browser runs.
+export async function withFirefoxProfile(work) {
   const tmp = mkdtempSync(join(tmpdir(), 'phasepaint-firefox-'));
+  try {
+    mkdirSync(join(tmp, 'profile'));
+    return await work((run, timeoutMs = 15000) => launchFirefox(tmp, run, timeoutMs));
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
+async function launchFirefox(tmp, run, timeoutMs) {
   const profile = join(tmp, 'profile');
   let firefox, socket;
   try {
-    mkdirSync(profile);
     writeFileSync(join(profile, 'user.js'), [
       'user_pref("network.proxy.type", 1);',
       'user_pref("network.proxy.http", "127.0.0.1");',
@@ -61,6 +74,5 @@ export async function withFirefox(run, timeoutMs = 15000) {
       firefox.kill();
       await done;
     }
-    rmSync(tmp, { recursive: true, force: true });
   }
 }

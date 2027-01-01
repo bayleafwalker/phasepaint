@@ -80,3 +80,68 @@ test('closing a shared port returns take bytes only once release is acknowledged
   await first.terminate()
   assert.equal(pool.stats().takeBytes,10)
 })
+
+test('silent lane times out and releases all reservations without disturbing other lanes',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const {pool,open,workers}=setup(t,{workers:2,responseTimeoutMs:50})
+  const first=open(3),other=open(5),third=open(7)
+  const errors=[]
+  await new Promise(resolve=>{
+    other.onmessage=resolve
+    workers[1].ports[0].postMessage({id:0})
+  })
+  first.onerror=third.onerror=e=>errors.push(e.message)
+  t.mock.timers.tick(50)
+  assert.equal(errors.length,2)
+  assert.ok(errors.every(e=>/timed out/.test(e)))
+  assert.equal(pool.stats().takeBytes,5)
+  assert.equal(pool.stats().views,1)
+  await other.terminate()
+})
+
+test('timer covers stalled release after close on a shared lane',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const {pool,open,workers}=setup(t,{workers:1,responseTimeoutMs:60})
+  const a=open(4),b=open(5)
+  await Promise.all([a,b].map((endpoint,i)=>new Promise(resolve=>{
+    endpoint.onmessage=resolve
+    workers[0].ports[i].postMessage({id:0})
+  })))
+  const released=a.terminate()
+  t.mock.timers.tick(60)
+  assert.equal(pool.stats().views,0)
+  await released
+})
+
+test('fresh requests cannot extend the oldest outstanding deadline',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  const {pool,open,workers}=setup(t,{workers:1,responseTimeoutMs:100})
+  const view=open(4)
+  const reply=id=>new Promise(resolve=>{
+    view.onmessage=resolve
+    workers[0].ports[0].postMessage({id})
+  })
+  await reply(0)
+  view.postMessage({id:1,op:'snapshot',value:true})
+  now=40
+  t.mock.timers.tick(40)
+  view.postMessage({id:2,op:'snapshot',value:true})
+  now=60
+  t.mock.timers.tick(20)
+  await reply(1)
+  assert.equal(pool.stats().readbackBytes,4*limits.maxPixels)
+  now=139
+  t.mock.timers.tick(79)
+  view.postMessage({id:3,op:'pause'})
+  assert.equal(pool.stats().views,1)
+  t.mock.timers.tick(1)
+  assert.equal(pool.stats().views,0)
+  assert.equal(pool.stats().readbackBytes,0)
+})
+
+test('timeout requires a bounded integral duration',()=>{
+  for(const responseTimeoutMs of [-1,0.5,NaN,Infinity,'10',2147483648])
+    assert.throws(()=>channels({responseTimeoutMs}),/timeout/)
+})

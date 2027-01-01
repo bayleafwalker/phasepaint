@@ -28,7 +28,7 @@ function decode(input){
   }
   return rows
 }
-function encode(rows){
+function encode(rows,elapsed=0n){
   const b=new Uint8Array(12+144*rows.size),v=view(b)
   v.setUint32(0,0x31304754,true)
   v.setUint32(4,rows.size,true)
@@ -38,7 +38,7 @@ function encode(rows){
     b.set(new TextEncoder().encode(key),i)
     b.set(painting,i+64)
     b.set(mark,i+96)
-    v.setBigUint64(i+100,timeUs,true)
+    v.setBigUint64(i+100,add(timeUs,elapsed),true)
     v.setUint32(i+140,crc(b.subarray(i+96,i+140)),true)
     i+=144
   }
@@ -82,9 +82,23 @@ async function bind(entries,{position,allowMissing=false,maxBytes=64*1024*1024,s
 
 export function advanceGalleryMark(input,elapsedUs){
   check((typeof elapsedUs==='bigint'||Number.isSafeInteger(elapsedUs))&&elapsedUs>=0&&elapsedUs<=max)
-  const rows=decode(input)
-  for(const row of rows.values())row.timeUs=add(row.timeUs,BigInt(elapsedUs))
-  return encode(rows)
+  return encode(decode(input),BigInt(elapsedUs))
+}
+
+// Copy and bind a complete archive before asynchronous validation or
+// storage. Neither canvases nor host-specific options enter the archive.
+export async function captureGallery(entries,{position,maxBytes,signal}={}){
+  const {rows,members}=await bind(entries,{position,maxBytes,signal})
+  return {position:encode(rows),entries:members.map(({key,source,take})=>({key,source,take}))}
+}
+export function sameGallery(left,right){
+  const a=decode(left),b=decode(right)
+  if(a.size!==b.size)return false
+  for(const [key,row] of a){
+    const other=b.get(key)
+    if(!other||!equal(row.painting,other.painting)||!equal(row.mark.subarray(12,44),other.mark.subarray(12,44)))return false
+  }
+  return true
 }
 
 export async function saveGalleryMark(entries,options={}){
@@ -100,16 +114,30 @@ export async function recordingGallery(entries,options={}){
   const {signal,pool,onError=console.error}=options
   const {rows,members,missing}=await bind(entries,options)
   const active=new Map(),canvases=new Set()
-  let started,closed,busy=false
+  let started,stopping,closed,busy=false,ready=false,frozen
+  // The host owns the time origin. Even a worker that never answers a
+  // pause cannot change the requested stop instant or strand a position.
+  function elapsedAt(stop){
+    return BigInt(Math.round(stop*1000))-BigInt(Math.round(started*1000))
+  }
+  function checkpoint(){
+    if(frozen)return frozen.slice()
+    return encode(rows,started===undefined?0n:elapsedAt(stopping??performance.now()))
+  }
   function close(){
     if(!closed){
+      frozen=checkpoint()
       signal?.removeEventListener('abort',close)
       closed=Promise.all([...active.values()].map(v=>v.close()))
+      active.clear()
+      canvases.clear()
     }
     return closed
   }
   function failed(error){
-    if(!closed){close();onError(error)}
+    if(closed)return
+    close()
+    if(ready)queueMicrotask(()=>onError(error,checkpoint()))
   }
   try{
     for(const {canvas} of members){
@@ -117,26 +145,27 @@ export async function recordingGallery(entries,options={}){
       canvases.add(canvas)
     }
     for(const {key,canvas,source,take,timeUs,options:settings} of members){
-      const params={...settings,take,timeUs,signal,onError:failed}
+      const params={...settings,take,timeUs,signal,onError:failed,onShutdown:failed}
       const player=await (pool?pool.open(canvas,source,params):playback(canvas,source,params))
       if(closed){await player.close();throw Error('Gallery closed during admission')}
       active.set(key,player)
     }
     signal?.throwIfAborted()
     signal?.addEventListener('abort',close,{once:true})
+    ready=true
   }catch(error){await close();throw error}
 
   async function exclusive(operation){
     if(closed||busy)throw Error(closed?'Gallery closed':'Gallery busy')
     busy=true
     try{return await operation()}
-    catch(error){await close();throw error}
+    catch(error){failed(error);await closed;throw error}
     finally{busy=false}
   }
   async function pause(){
     if(started===undefined)return
-    const stop=performance.now()
-    const elapsed=BigInt(Math.round(stop*1000))-BigInt(Math.round(started*1000))
+    const stop=stopping=performance.now()
+    const elapsed=elapsedAt(stop)
     await Promise.all([...active].map(async([key,player])=>{
       const {timeUs}=rows.get(key)
       if(timeUs===max)return
@@ -144,10 +173,17 @@ export async function recordingGallery(entries,options={}){
       if(state.timeUs!==add(timeUs,elapsed))throw Error('Gallery lost synchronisation')
     }))
     for(const row of rows.values())row.timeUs=add(row.timeUs,elapsed)
-    started=undefined
+    started=stopping=undefined
   }
   return Object.freeze({
     missing:Object.freeze(missing),
+    checkpoint,
+    async reopen(replacements,settings={}){
+      if(!closed)throw Error('Close the gallery before reopening')
+      await closed
+      return recordingGallery(replacements,{pool,onError,maxBytes:options.maxBytes,
+        allowMissing:options.allowMissing,...settings,position:checkpoint()})
+    },
     play:()=>exclusive(async()=>{
       if(started!==undefined)return
       started=performance.now()

@@ -8,12 +8,14 @@ function positive(value){
   if(!Number.isSafeInteger(value)||value<1)throw RangeError('Invalid playback pool budget')
   return value
 }
-export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
+export function channels({workers=2,maxViews=16,responseTimeoutMs=0,maxPixels=3440*1440,
   maxBytes=36*MiB,maxDecodedBytes=70*MiB,maxTakeBytes=takeCap,
   maxReadbackBytes=Math.min(4*maxPixels,Number.MAX_SAFE_INTEGER)}={}){
   if(!Number.isSafeInteger(maxReadbackBytes)||maxReadbackBytes<0||
     !Number.isSafeInteger(maxTakeBytes)||maxTakeBytes<0)
     throw RangeError('Invalid playback pool budget')
+  if(!Number.isInteger(responseTimeoutMs)||responseTimeoutMs<0||responseTimeoutMs>2147483647)
+    throw RangeError('Invalid playback worker timeout')
   let readbackBytes=0,retained=0
   positive(workers)
   positive(maxViews)
@@ -92,6 +94,29 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     }
     let resolve
     const promise=new Promise(done=>{resolve=done})
+    // No heartbeat while idle. Start a deadline only for an outstanding
+    // operation. A new command cannot postpone an older reply's deadline.
+    const outstanding=responseTimeoutMs?new Map():null
+    let timer
+    function arm(){
+      if(!outstanding.size)return
+      const end=outstanding.values().next().value
+      timer=setTimeout(()=>{
+        if(!lane.entries.has(entry))return
+        retire(lane,Error('Playback worker response timed out'))
+      },Math.max(1,Math.ceil(end-performance.now())))
+    }
+    function expect(id){
+      if(!outstanding)return
+      outstanding.set(id,performance.now()+responseTimeoutMs)
+      if(outstanding.size===1)arm()
+    }
+    function received(id){
+      if(!outstanding?.has(id))return
+      const first=outstanding.keys().next().value===id
+      outstanding.delete(id)
+      if(first){clearTimeout(timer);arm()}
+    }
     let closing=false
     const readbacks=new Set()
     // A queued resize may change the output before a snapshot runs.
@@ -103,6 +128,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
         const pixels=message.op==='snapshot'&&message.value
         if(pixels&&bytes>maxReadbackBytes-readbackBytes)throw RangeError('Playback pool readback limit')
         port1.postMessage(message,transfer)
+        expect(message.id)
         if(pixels){
           readbacks.add(message.id)
           readbackBytes+=bytes
@@ -115,7 +141,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
             lane.worker.terminate()
             lanes.delete(lane)
             entry.release()
-          }else port1.postMessage({op:'close'})
+          }else{port1.postMessage({op:'close'});expect('release')}
         }
         return promise
       }
@@ -128,6 +154,8 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
       if(!lane.entries.delete(entry))return
       readbackBytes-=readbacks.size*bytes
       readbacks.clear()
+      clearTimeout(timer)
+      outstanding?.clear()
       port1.close()
       views--
       account(-1)
@@ -139,6 +167,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     account(1)
     for(const key of keys)used[key]+=charge[key]
     port1.onmessage=event=>{
+      received(event.data.id)
       if(readbacks.delete(event.data.id))readbackBytes-=bytes
       if(event.data.released){
         entry.release()
@@ -146,7 +175,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
       }else if(!closing)endpoint.onmessage(event)
     }
     port1.onmessageerror=()=>retire(lane,Error('Invalid playback reply'))
-    try{lane.worker.postMessage({op:'connect',value:port2},[port2])}
+    try{lane.worker.postMessage({op:'connect',value:port2},[port2]);expect(0)}
     catch(error){
       entry.release()
       if(!lane.entries.size)retire(lane)

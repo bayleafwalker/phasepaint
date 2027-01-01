@@ -1,0 +1,18 @@
+:root{color-scheme:dark;background:#111920;color:#f8ecd5;font:16px/1.5 system-ui,sans-serif}
+main{width:min(94%,74rem);margin:5vh auto}
+header,.tools{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+header{justify-content:space-between}
+h1,h2{font:normal clamp(2.2rem,6vw,4rem)/1.2 Georgia,serif;margin:0}
+h2{font-size:1.55rem}
+button,input::file-selector-button{font:inherit;color:inherit;background:#253643;border:1px solid #536a7b;border-radius:.35rem;padding:.5rem .95rem;cursor:pointer}
+button:enabled:hover{border-color:#f5c46e}
+button:disabled{opacity:.5;cursor:default}
+#play{background:#ffcf80;color:#111920;min-width:6rem}
+#forget{border-color:transparent;background:none}
+p,figcaption{color:#c3d6da}
+#paintings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:1.4rem;margin:1.5rem 0}
+canvas{display:block;width:100%;height:auto;max-height:62vh;object-fit:contain;image-rendering:pixelated;background:#0e151d}
+figure{margin:0;min-width:0}
+figcaption{padding:.35rem 0;overflow-wrap:anywhere}
+section{padding:1.2rem;background:#1a2934;border-radius:.5rem}
+input{max-width:100%}

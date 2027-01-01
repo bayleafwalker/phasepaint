@@ -35,14 +35,25 @@ async function visit(keys,position,play,partial=false){
     const output=await page.evaluate(async({keys,position,play,partial})=>{
       const {recordingGallery}=await import('./recording-gallery.mjs')
       const {playbackPool}=await import('./playback.mjs')
-      const pool=playbackPool({workers:2,maxDecodedBytes:80*1048576})
+      const workers=[],failures=[]
+      window.Worker=class extends Worker{
+        constructor(...args){super(...args);workers.push(this)}
+      }
+      const budget={workers:2,maxDecodedBytes:80*1048576,responseTimeoutMs:5000}
+      const pool=playbackPool(budget)
       const read=async name=>new Uint8Array(await (await fetch(name)).arrayBuffer())
       const entries=await Promise.all(keys.map(async key=>({
         key,source:await read(key+'.pp'),take:await read(key+'.tk'),
         canvas:document.body.appendChild(document.createElement('canvas')),
         options:{limits:{maxPixels:2048,maxBytes:2*1048576,maxDecodedBytes:16*1048576}}
       })))
-      const options={position:Uint8Array.from(position),pool,allowMissing:partial}
+      const options={position:Uint8Array.from(position),pool,allowMissing:partial,
+        onError:(e,b)=>failures.push([e.message,b])}
+      const fresh=()=>entries.map(e=>({...e,canvas:document.createElement('canvas')}))
+      const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i])
+      const empty=p=>{
+        if(Object.values(p.stats()).some(Boolean))throw Error('Leaked reservations')
+      }
       try{
         const invalid=entries.map(e=>({...e}))
         invalid.at(-1).take=invalid.at(-1).take.slice()
@@ -50,11 +61,51 @@ async function visit(keys,position,play,partial=false){
         await recordingGallery(invalid,options).then(()=>{throw Error('accepted revision')},e=>{
           if(!e.message.includes('changed'))throw e
         })
-        const gallery=await recordingGallery(entries,options)
+        let gallery=await recordingGallery(entries,options)
         try{
           if(play){
             await gallery.play()
             await new Promise(done=>setTimeout(done,150))
+          }
+          if(play){
+            const before=gallery.checkpoint()
+            let stopped
+            if(!partial){
+              // A terminated Worker sends no error. Lose the response to
+              // a pause and check that timeout latency is never added.
+              workers[0].terminate()
+              const pending=gallery.save()
+              stopped=gallery.checkpoint()
+              await pending.then(()=>{throw Error('lost worker replied')},error=>{
+                if(!/timed out/.test(error.message))throw error
+              })
+            }else{
+              // The remaining rows include an absent recording.
+              pool.close()
+              stopped=gallery.checkpoint()
+            }
+            await gallery.close()
+            empty(pool)
+            if(failures.length!==1||!same(stopped,failures[0][1]))throw Error('Lost failure position')
+            failures[0][1].fill(0)
+            if(!same(gallery.checkpoint(),stopped))throw Error('Mutable checkpoint')
+            const short=playbackPool({...budget,maxViews:1})
+            try{
+              await gallery.reopen(fresh(),{pool:short}).then(()=>{throw Error('overcommitted')},e=>{
+                if(!/view limit/.test(e.message))throw e
+              })
+              empty(short)
+            }finally{short.close()}
+            if(!same(gallery.checkpoint(),stopped))throw Error('Failed admission changed time')
+            const replacement=partial?null:pool
+            const next=fresh()
+            if(!replacement)for(const e of next)e.options={...e.options,thread:'main'}
+            gallery=await gallery.reopen(next,{pool:replacement})
+            if(!same(await gallery.save(),stopped))throw Error('Recovery changed time')
+            const {restoreGalleryMark}=await import('./recording-gallery.mjs')
+            const time=async b=>(await restoreGalleryMark(entries,b,{allowMissing:partial})).times.get(keys[0])
+            if(await time(stopped)<await time(before))throw Error('Clock reversed')
+            if(failures.length!==1)throw Error('Duplicate failure')
           }
           const saved=await gallery.save()
           const views=[]

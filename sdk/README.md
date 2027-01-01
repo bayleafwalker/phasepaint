@@ -246,12 +246,189 @@ the absent recordings with elapsed time applied. Even in this mode
 a supplied revision mismatch fails before any canvas transfers. A later
 decoder or device failure can consume canvases, so retry with fresh ones.
 
+#### Recovering a display
+
+`gallery.checkpoint()` returns fresh TG01 bytes immediately, including
+during playback. It uses the host clock and never waits on workers.
+This is the requested logical position. A busy renderer may still be
+showing an earlier frame. Persist checkpoints outside the browser process
+if recovery must survive the loss of that process.
+
+When a worker fails or its pool shuts down, the gallery freezes once
+and calls `onError(error, position)` with a private copy. If a pause
+or save was underway the position uses its original stop time. In other
+cases it uses the host time at failure detection. Explicit close and
+abort also preserve a checkpoint and skip the failure callback.
+
+```js
+// After failure or an intentional close, supply the same assets and
+// new canvases. Use freshEntries() again for every admission attempt.
+const replacement = await gallery.reopen(freshEntries(), {pool: nextPool})
+await replacement.play()
+```
+
+Reopening waits for release of the original views and starts paused.
+The old object keeps the frozen position even if admission fails. Its
+default pool, asset budget, missing-member policy and error handler carry
+over. Pass a new signal if needed. To use the main thread, pass
+`{pool: null}` and set each entry's `options.thread` to `'main'`.
+The host chooses when to swap canvases into the page.
+
+Use `playbackPool({responseTimeoutMs: 5000})` to detect a worker that
+stops answering without reporting an error. The timeout covers startup,
+commands and shared-port release. It is disabled by default. Choose a
+value that accommodates the slowest expected decode and browser scheduling
+delay. An expired request retires its entire worker and releases all
+reservations on that worker. Other workers remain available. No timer
+runs for idle views. A silently stopped worker with no pending requests
+is detected when the next request goes unanswered. Host suspension can
+delay timers, so this setting provides no real-time guarantee.
+
 For storage-only work, `saveGalleryMark(entries)` binds asset bytes and
 times without decoding them. `restoreGalleryMark(entries, position)`
 returns a Map named `times` and an array named `missing`.
 `advanceGalleryMark(position, elapsedUs)` returns a new file.
 Run `node sdk/check-recording-gallery.mjs` after building the native
 reader to compare fresh Chromium processes with native and Python playback.
+
+#### Keeping recordings across a browser restart
+
+The optional browser module `gallery-store.mjs` stores a complete gallery
+and its TG01 position in IndexedDB on the current origin. The host chooses
+the slot, when to save, and when to remove it. The decoder performs no
+storage operations. Use a secure browser context with Web Crypto.
+
+```js
+import {installGallery, readGallery, galleryWriter} from './gallery-store.mjs'
+import {recordingGallery} from './recording-gallery.mjs'
+
+// Once, after the reader elects to keep this gallery
+await installGallery('wall', entries)
+
+// On a later visit to the same origin
+const saved = await readGallery('wall')
+if (!saved) throw Error('Gallery no longer on this device')
+const views = saved.entries.map(e => ({...e, canvas: makeCanvas(e.key)}))
+const gallery = await recordingGallery(views, {position: saved.position})
+const writer = galleryWriter('wall', saved.revision)
+await gallery.play()
+// At a host-selected checkpoint, without pausing playback
+await writer.save(gallery)
+```
+
+Installation snapshots the supplied painting and take bytes, validates
+each take with the portable session and admits its future cameras before
+writing. The default combined asset budget is 64 MiB. Pass `maxBytes`
+to install and read to change it. Installation also accepts `position`
+for a complete existing TG01, or initial `timeUs` values on the entries.
+Only keys and media bytes persist alongside position metadata. Provide
+fresh canvases, runtime, rendering limits and host settings on reopening.
+Decoding and hashing can require additional working memory.
+
+A slot key contains 1–128 ASCII letters, digits, dots, underscores or
+hyphens. Use `installGallery(key, entries, {revision})` to replace an
+existing slot. `removeGallery(key, revision)` deletes its media and
+positions together. `commitGallery(key, revision, gallery.checkpoint())`
+saves a position and returns the new revision. Each operation compares
+the expected revision inside its write transaction. A stale writer gets
+`PP_STALE_GALLERY`. Read again and decide which display should continue
+before writing. The store requests strict durability and acknowledges
+only after transaction completion. It keeps one previous position.
+If the latest position fails validation, `readGallery` can return the
+previous one with `recovered: true`. A successful save repairs the slot.
+Keep a separate copy of the original media.
+
+The writer serializes commits and retains only the newest waiting
+position. Superseded callers share the result of that waiting save.
+Unchanged positions preserve the revision. A failed write rejects both
+active and waiting callers. The writer keeps its last successful revision
+for retry. No periodic task is installed. Save during use and await the
+result before relying on a checkpoint. Page shutdown may interrupt a
+pending save. Storage denial, eviction and private browsing can limit
+availability. The store covers media only. A host that needs a completely
+offline cold start must also supply the page and shared player locally.
+
+Run `node sdk/check-gallery-store.mjs` with a built native reader,
+Playwright and Chromium. It interrupts a disposable browser profile
+during an uncommitted deletion. A new process receives only shared
+player files from the test origin and compares the stored views with
+native output. The suite also races writers, corrupts a position, aborts
+a save, injects a quota failure and retries. This tests browser-process
+loss on one system. It provides no evidence about physical power loss
+or a particular device's eviction policy.
+
+### Starting a gallery without a connection
+
+The static wall player keeps its own browser runtime as well as paintings
+and recordings. Build it into an empty, dedicated directory. Use a second
+directory for the North Mole example so only the player goes on the server.
+
+```sh
+node sdk/build-wall.mjs /tmp/phasepaint-wall
+node sdk/build.mjs /tmp/phasepaint-examples
+python3 -m http.server 8787 --bind 127.0.0.1 --directory /tmp/phasepaint-wall
+```
+
+1. Open `http://127.0.0.1:8787/` in a browser with service workers,
+   IndexedDB and Web Crypto. Choose **Keep player offline** and wait
+   for confirmation.
+2. Select both `north-mole.pp` and `north-mole.tk` from the examples
+   directory in one file selection. The wall accepts up to five pairs
+   totalling 64 MiB. Matching basenames become TG01 keys. The player
+   reads the files locally and starts paused.
+3. Play and pause, or use **Save position** while playing. Wait for
+   confirmation before closing. Stop the server, exit the browser,
+   restart it and open the same address with the same profile.
+4. Choose **Download backup** to save all pairs and the current position
+   in one [ZIP](media/TK01.md#gallery-backup-interchange). On another
+   installed wall with an empty gallery, select the ZIP in the file picker.
+   Playback opens paused. If only the media went missing, a matching ZIP
+   or the original pairs recover the position still saved on the device.
+   With both stores empty, the ZIP supplies the position.
+5. **Remove gallery** clears this directory's saved recordings, paintings
+   and positions after confirmation. The shared player remains installed.
+   Browser site data controls can remove both.
+
+For deployment use HTTPS, serve `index.html` at the directory URL,
+and serve JavaScript modules with a JavaScript MIME type. Keep service
+worker scope dedicated to the player. Use the directory URL including
+the trailing slash, without a query string. A new hostname, port, path
+or browser profile selects different storage. The host can also call
+`buildWall(directory, hostFiles)` with a trusted map of root-level
+filenames to bytes, including `index.html`. A custom page handles its
+own registration of `./wall-worker.js` and storage controls.
+
+The build lists every cached file and its SHA-256 integrity value.
+Installation adds one verified batch to a versioned cache. A new release
+waits for old clients to close before retiring their cache. A bad update
+leaves the previous release in service. The worker serves only the listed
+GETs and the directory navigation. It leaves range requests and unrelated
+paths alone. The availability check verifies cache membership. A missing
+file can be restored online if the same release is still served. Clearing
+or evicting the player cache can prevent an offline launch. Keep the
+original media independently of browser storage.
+
+Run `node sdk/check-wall.mjs --cross` with Playwright, Chromium, Firefox,
+Python 3 and the built native reader. Chromium rejected a corrupt install,
+repaired a missing file and retained a working release across a corrupt
+upgrade. Two cold starts ran with the server stopped. The check cleared
+the media store, then both stores, and exercised damaged and valid ZIPs.
+Python verified all eleven files. A fresh Firefox profile imported the
+Chromium download, played, saved and restarted with its origin stopped.
+All 35 Chromium and 15 Firefox displayed frames matched native RGBA
+across five CPU formats. Run without flags for Chromium or use
+`--firefox` for direct paired-file import in Firefox.
+
+Use `node sdk/check-wall.mjs --relay` to route the Chromium download
+through the [standalone Python reader](independent/README.md#open-a-browser-gallery-directly)
+before Firefox opens it. The reader advanced the archive by 123.456789
+seconds. Its output matched the JavaScript encoder byte for byte. Firefox
+opened that position and resumed again after server shutdown.
+
+The stock build measured 313,658 bytes across 26 files before HTTP
+compression, excluding paintings and recordings. Explicit storage clearing
+simulates loss. Device pressure, physical migration, mobile energy and
+operating system restarts still need measurement.
 
 ### Sharing workers across paintings
 
