@@ -35,21 +35,44 @@ out of the slide. On return the slide restores its crop.
 1. Set the ferry, wind and water on [slide three](https://kotona.app/phasepaint/#clocks).
    Open **Inside the talk → Make a copy**. Change the heading and caption.
    Keep the view and select **Add as next slide**.
-2. Open **Edit this slide** from the same menu. Change paintings or move
-   the slide. To adjust clocks, preview, move the controls and open the
-   editor again. Edits live in this tab until exported.
-3. **Offline HTML** makes one file to open directly. **Website ZIP** gives
+2. Open **Edit this slide** from the same menu. Change paintings, choose
+   a closer view or move the slide. To adjust clocks, preview, move the
+   controls and open the editor again.
+3. **Save project** keeps a small `.phasepaint.json` file. Choose **Open
+   project** under **Inside the talk** to keep editing. Until saved,
+   changes live only in this tab. Choose **Get offline editor** to take
+   the full workshop and paintings with you in one HTML file.
+4. **Offline HTML** makes one file to open directly. **Website ZIP** gives
    you a folder with relative links. Extract it, serve it at any path and
    send the link. Both contain the selected works, player, text, controls,
-   handout and licences. Both are reader editions. Retain the source or
-   original editing tab for further revisions.
-4. **Inside the talk → Handout → Print / PDF** prepares one landscape sheet
+   handout and licences. Keep the project for future edits.
+5. **Inside the talk → Handout → Print / PDF** prepares one landscape sheet
    per slide. Each picture uses its authored opening view. If the audience
    asks for a particular moment, save that view in a slide first.
 
 **Save offline** also works without editing. It starts at the current view.
 No drawing, recording or draft goes to a server. Select the public source
 links only when connected.
+
+### Change the recording without redrawing the rack
+
+On [slide four](https://kotona.app/phasepaint/#post) choose **Make a copy**.
+Expand **Queue recording**. Try **One attempt**, name the slide and
+choose **Add as next slide**. The first run allowed three attempts. The
+second empties the waiting rack at the cost of more dead letters. An empty
+rack alone cannot tell you whether the letters were delivered.
+
+The two downloadable examples match the [queue kit](../../experiments/materials/README.md#edit-the-slide-against-its-own-data).
+Use either of its `.queue.json` files directly. The reader validates the
+recording, takes the first eleven seconds of waiting counts and rejects
+any selected sample beyond the sixty available slots. It never silently
+clips a count. Each edited slide keeps only those 111 numbers. Titles
+and captions are yours to check against the new reading.
+
+The [editable project](project.mjs) references the built-in views and the
+SHA-256 of each painting it needs. It can select positions, holds and ink
+variants. It cannot change a path or supply programs. Keep the matching
+offline editor with the project to carry both to an unconnected computer.
 
 ## What is shared?
 

@@ -1,52 +1,52 @@
 {
   "browser": "159.0.8154.112",
   "origin": "loopback",
-  "entry": "c7a0a3361f4f8c995c4084658f8cc44092deec249326297f9777af4af874510d",
+  "entry": "1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547",
   "open": {
     "requests": 10,
-    "encoded": 44271,
-    "raw": 75799,
+    "encoded": 44831,
+    "raw": 77223,
     "files": [
       {
         "name": "index.html",
-        "body": 4232,
-        "raw": 12955,
+        "body": 4300,
+        "raw": 13100,
         "cached": false
       },
       {
-        "name": "assets/stage-626ab962850d2ae0.css",
-        "body": 3560,
-        "raw": 10923,
+        "name": "assets/stage-a4f0ae3a6bb753ef.css",
+        "body": 3685,
+        "raw": 11414,
         "cached": false
       },
       {
-        "name": "assets/part-W3THO3O7.js",
-        "body": 1004,
-        "raw": 1842,
+        "name": "assets/part-3NG5B7Z3.js",
+        "body": 1012,
+        "raw": 1852,
         "cached": false
       },
       {
-        "name": "assets/part-CM6CTF7M.js",
-        "body": 1244,
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1006,
+        "raw": 1715,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1245,
         "raw": 2648,
         "cached": false
       },
       {
-        "name": "assets/part-UZ52OFWR.js",
-        "body": 1000,
-        "raw": 1708,
+        "name": "assets/part-QWRCJNPJ.js",
+        "body": 2424,
+        "raw": 5096,
         "cached": false
       },
       {
-        "name": "assets/part-NTOTLMVP.js",
-        "body": 2245,
-        "raw": 4805,
-        "cached": false
-      },
-      {
-        "name": "assets/stage-VLJNXEXG.js",
-        "body": 2972,
-        "raw": 6176,
+        "name": "assets/stage-XPK3L3TC.js",
+        "body": 3145,
+        "raw": 6656,
         "cached": false
       },
       {
@@ -72,49 +72,49 @@
   },
   "link": {
     "requests": 10,
-    "encoded": 49637,
-    "raw": 81165,
+    "encoded": 50197,
+    "raw": 82589,
     "files": [
       {
         "name": "index.html",
-        "body": 4232,
-        "raw": 12955,
+        "body": 4300,
+        "raw": 13100,
         "cached": false
       },
       {
-        "name": "assets/stage-626ab962850d2ae0.css",
-        "body": 3560,
-        "raw": 10923,
+        "name": "assets/stage-a4f0ae3a6bb753ef.css",
+        "body": 3685,
+        "raw": 11414,
         "cached": false
       },
       {
-        "name": "assets/part-W3THO3O7.js",
-        "body": 1004,
-        "raw": 1842,
+        "name": "assets/part-3NG5B7Z3.js",
+        "body": 1012,
+        "raw": 1852,
         "cached": false
       },
       {
-        "name": "assets/part-CM6CTF7M.js",
-        "body": 1244,
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1245,
         "raw": 2648,
         "cached": false
       },
       {
-        "name": "assets/part-UZ52OFWR.js",
-        "body": 1000,
-        "raw": 1708,
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1006,
+        "raw": 1715,
         "cached": false
       },
       {
-        "name": "assets/part-NTOTLMVP.js",
-        "body": 2245,
-        "raw": 4805,
+        "name": "assets/part-QWRCJNPJ.js",
+        "body": 2424,
+        "raw": 5096,
         "cached": false
       },
       {
-        "name": "assets/stage-VLJNXEXG.js",
-        "body": 2972,
-        "raw": 6176,
+        "name": "assets/stage-XPK3L3TC.js",
+        "body": 3145,
+        "raw": 6656,
         "cached": false
       },
       {
@@ -124,15 +124,15 @@
         "cached": false
       },
       {
-        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
-        "body": 25477,
-        "raw": 25477,
-        "cached": false
-      },
-      {
         "name": "assets/station-92c7da1ff6666ed9.png",
         "body": 2661,
         "raw": 2661,
+        "cached": false
+      },
+      {
+        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+        "body": 25477,
+        "raw": 25477,
         "cached": false
       }
     ],
@@ -140,49 +140,49 @@
   },
   "complete": {
     "requests": 12,
-    "encoded": 84265,
-    "raw": 115793,
+    "encoded": 84825,
+    "raw": 117217,
     "files": [
       {
         "name": "index.html",
-        "body": 4232,
-        "raw": 12955,
+        "body": 4300,
+        "raw": 13100,
         "cached": false
       },
       {
-        "name": "assets/stage-626ab962850d2ae0.css",
-        "body": 3560,
-        "raw": 10923,
+        "name": "assets/stage-a4f0ae3a6bb753ef.css",
+        "body": 3685,
+        "raw": 11414,
         "cached": false
       },
       {
-        "name": "assets/part-W3THO3O7.js",
-        "body": 1004,
-        "raw": 1842,
+        "name": "assets/part-3NG5B7Z3.js",
+        "body": 1012,
+        "raw": 1852,
         "cached": false
       },
       {
-        "name": "assets/part-CM6CTF7M.js",
-        "body": 1244,
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1006,
+        "raw": 1715,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1245,
         "raw": 2648,
         "cached": false
       },
       {
-        "name": "assets/part-UZ52OFWR.js",
-        "body": 1000,
-        "raw": 1708,
+        "name": "assets/part-QWRCJNPJ.js",
+        "body": 2424,
+        "raw": 5096,
         "cached": false
       },
       {
-        "name": "assets/part-NTOTLMVP.js",
-        "body": 2245,
-        "raw": 4805,
-        "cached": false
-      },
-      {
-        "name": "assets/stage-VLJNXEXG.js",
-        "body": 2972,
-        "raw": 6176,
+        "name": "assets/stage-XPK3L3TC.js",
+        "body": 3145,
+        "raw": 6656,
         "cached": false
       },
       {
@@ -220,48 +220,48 @@
   },
   "wall": {
     "requests": 3,
-    "encoded": 6277,
-    "raw": 11976,
+    "encoded": 6275,
+    "raw": 11970,
     "files": [
       {
         "name": "painting/",
-        "body": 2974,
-        "raw": 8208,
+        "body": 2973,
+        "raw": 8202,
         "cached": false
       },
       {
-        "name": "assets/stage-626ab962850d2ae0.css",
-        "body": 3560,
-        "raw": 10923,
+        "name": "assets/stage-a4f0ae3a6bb753ef.css",
+        "body": 3685,
+        "raw": 11414,
         "cached": true
       },
       {
-        "name": "assets/part-W3THO3O7.js",
-        "body": 1004,
-        "raw": 1842,
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1006,
+        "raw": 1715,
         "cached": true
       },
       {
-        "name": "assets/part-CM6CTF7M.js",
-        "body": 1244,
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1245,
         "raw": 2648,
         "cached": true
       },
       {
-        "name": "assets/part-UZ52OFWR.js",
-        "body": 1000,
-        "raw": 1708,
+        "name": "assets/part-3NG5B7Z3.js",
+        "body": 1012,
+        "raw": 1852,
         "cached": true
       },
       {
-        "name": "assets/part-NTOTLMVP.js",
-        "body": 2245,
-        "raw": 4805,
+        "name": "assets/part-QWRCJNPJ.js",
+        "body": 2424,
+        "raw": 5096,
         "cached": true
       },
       {
-        "name": "assets/painting-MCHGYPJ2.js",
-        "body": 642,
+        "name": "assets/painting-7UGZWMGX.js",
+        "body": 641,
         "raw": 1107,
         "cached": false
       },
@@ -286,7 +286,10 @@
     ],
     "extra": []
   },
-  "offline": 138585,
-  "siteZip": 82372,
-  "networkRequestsOnLocalServer": 63
+  "offline": 139252,
+  "siteZip": 82586,
+  "project": 2395,
+  "editor": 212195,
+  "rackZip": 46042,
+  "networkRequestsOnLocalServer": 102
 }

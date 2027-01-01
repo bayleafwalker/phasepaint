@@ -8,9 +8,9 @@ then [out to a wall](https://kotona.app/phasepaint/painting/#station).
 The same player draws the same envelope positions from the same file.
 Leave the rack held during a question. The light keeps turning.
 
-The [source edition](https://github.com/bayleafwalker/phasepaint/tree/d35dcc557b0cdd18d90c9925ab42fc3b527a7300/present/stage)
+The [source edition](https://github.com/bayleafwalker/phasepaint/tree/e077ffdc238c5c982cfc8ab575257f6add61b0d9/present/stage)
 uses the LFB1 format and the shipping Blood Wasm. Its index SHA-256 is
-`c7a0a3361f4f8c995c4084658f8cc44092deec249326297f9777af4af874510d`.
+`1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547`.
 No opcode, slide primitive or parallel painting renderer was added.
 The shared [program API](../../experiments/living/lifeblood/program.mjs)
 now exposes the Blood phase calculation for separate samples. The
@@ -29,10 +29,10 @@ zero transfer adds zero to the totals. A cold link uses its own profile.
 
 | Path through the edition | Network requests | Body bytes | Decoded bytes |
 | --- | ---: | ---: | ---: |
-| First slide, cold | 10 | 44,271 | 75,799 |
-| Direct to the rack, cold | 10 | 49,637 | 81,165 |
-| All three works in one talk, cumulative | 12 | 84,265 | 115,793 |
-| Open the rack alone after the talk, additional | 3 | 6,277 | 11,976 |
+| First slide, cold | 10 | 44,831 | 77,223 |
+| Direct to the rack, cold | 10 | 50,197 | 82,589 |
+| All three works in one talk, cumulative | 12 | 84,825 | 117,217 |
+| Open the rack alone after the talk, additional | 3 | 6,275 | 11,970 |
 
 A cold talk includes the first painting, preview, Wasm, style, text and
 controls. The first visit made zero external requests. The editor,
@@ -48,12 +48,24 @@ entry script and a poster. Its program and engine came from cache.
 | Night Shift | 160 × 80 | 14,517 | 55,180 |
 
 These numbers measure files. They exclude the work buffers and per-work
-Wasm instances. The complete static publication is 24 files and 171,623
+Wasm instances. The complete static publication is 27 files and 224,989
 bytes on disk, including manifests, artwork, licences, posters, editor
-and export code. A saved HTML file at the rack took 138,585 bytes.
-An edited website ZIP took 82,372 bytes. Titles, view settings and the
+and export code. A saved HTML file at the rack took 139,252 bytes.
+An edited website ZIP took 82,586 bytes. Titles, view settings and the
 set of selected works change export sizes. A single file gives up shared
 cache entries for a disconnected cold start.
+
+## Can an edit leave the machine?
+
+An eight-slide project with both queue policies took 2,395 bytes. The
+offline editor containing the paintings and that edit took 212,195
+bytes. With networking disabled, Chromium reopened the project, changed
+the binding and generated both a standalone reader and a working site.
+The test extracted the ZIP, served it with a restrictive policy and
+checked the revised heading and envelope pixels. Reducing the project to
+just the two rack slides produced a 46,042-byte ZIP. Its six files are
+the painting, engine, HTML, JavaScript, stylesheet and licence. Neither
+the editor nor unused paintings went along.
 
 ## What could have gone wrong?
 
@@ -96,7 +108,7 @@ program chooses poses, compositing and events. New changes to a drawing
 belong in the painting source. A slide can change a crop or palette,
 add an explanation and group controls. The label layout, accessibility
 tree and print pagination belong to the browser. The editor handles
-reordering, captions and clock settings for available works. It does
+reordering, captions, queue readings and clock settings for available works. It does
 not import an office document, lay out arbitrary drawn shapes or round
 trip an exported reader as an editable project.
 
