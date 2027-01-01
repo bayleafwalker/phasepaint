@@ -291,6 +291,72 @@ returns a Map named `times` and an array named `missing`.
 Run `node sdk/check-recording-gallery.mjs` after building the native
 reader to compare fresh Chromium processes with native and Python playback.
 
+#### Keeping recordings across a browser restart
+
+The optional browser module `gallery-store.mjs` stores a complete gallery
+and its TG01 position in IndexedDB on the current origin. The host chooses
+the slot, when to save, and when to remove it. The decoder performs no
+storage operations. Use a secure browser context with Web Crypto.
+
+```js
+import {installGallery, readGallery, galleryWriter} from './gallery-store.mjs'
+import {recordingGallery} from './recording-gallery.mjs'
+
+// Once, after the reader elects to keep this gallery
+await installGallery('wall', entries)
+
+// On a later visit to the same origin
+const saved = await readGallery('wall')
+if (!saved) throw Error('Gallery no longer on this device')
+const views = saved.entries.map(e => ({...e, canvas: makeCanvas(e.key)}))
+const gallery = await recordingGallery(views, {position: saved.position})
+const writer = galleryWriter('wall', saved.revision)
+await gallery.play()
+// At a host-selected checkpoint, without pausing playback
+await writer.save(gallery)
+```
+
+Installation snapshots the supplied painting and take bytes, validates
+each take with the portable session and admits its future cameras before
+writing. The default combined asset budget is 64 MiB. Pass `maxBytes`
+to install and read to change it. Installation also accepts `position`
+for a complete existing TG01, or initial `timeUs` values on the entries.
+Only keys and media bytes persist alongside position metadata. Provide
+fresh canvases, runtime, rendering limits and host settings on reopening.
+Decoding and hashing can require additional working memory.
+
+A slot key contains 1–128 ASCII letters, digits, dots, underscores or
+hyphens. Use `installGallery(key, entries, {revision})` to replace an
+existing slot. `removeGallery(key, revision)` deletes its media and
+positions together. `commitGallery(key, revision, gallery.checkpoint())`
+saves a position and returns the new revision. Each operation compares
+the expected revision inside its write transaction. A stale writer gets
+`PP_STALE_GALLERY`. Read again and decide which display should continue
+before writing. The store requests strict durability and acknowledges
+only after transaction completion. It keeps one previous position.
+If the latest position fails validation, `readGallery` can return the
+previous one with `recovered: true`. A successful save repairs the slot.
+Keep a separate copy of the original media.
+
+The writer serializes commits and retains only the newest waiting
+position. Superseded callers share the result of that waiting save.
+Unchanged positions preserve the revision. A failed write rejects both
+active and waiting callers. The writer keeps its last successful revision
+for retry. No periodic task is installed. Save during use and await the
+result before relying on a checkpoint. Page shutdown may interrupt a
+pending save. Storage denial, eviction and private browsing can limit
+availability. The store covers media only. A host that needs a completely
+offline cold start must also supply the page and shared player locally.
+
+Run `node sdk/check-gallery-store.mjs` with a built native reader,
+Playwright and Chromium. It interrupts a disposable browser profile
+during an uncommitted deletion. A new process receives only shared
+player files from the test origin and compares the stored views with
+native output. The suite also races writers, corrupts a position, aborts
+a save, injects a quota failure and retries. This tests browser-process
+loss on one system. It provides no evidence about physical power loss
+or a particular device's eviction policy.
+
 ### Sharing workers across paintings
 
 Use `playbackPool` for several visible canvases. Each view retains its

@@ -85,6 +85,22 @@ export function advanceGalleryMark(input,elapsedUs){
   return encode(decode(input),BigInt(elapsedUs))
 }
 
+// Copy and bind a complete archive before asynchronous validation or
+// storage. Neither canvases nor host-specific options enter the archive.
+export async function captureGallery(entries,{position,maxBytes,signal}={}){
+  const {rows,members}=await bind(entries,{position,maxBytes,signal})
+  return {position:encode(rows),entries:members.map(({key,source,take})=>({key,source,take}))}
+}
+export function sameGallery(left,right){
+  const a=decode(left),b=decode(right)
+  if(a.size!==b.size)return false
+  for(const [key,row] of a){
+    const other=b.get(key)
+    if(!other||!equal(row.painting,other.painting)||!equal(row.mark.subarray(12,44),other.mark.subarray(12,44)))return false
+  }
+  return true
+}
+
 export async function saveGalleryMark(entries,options={}){
   return encode((await bind(entries,options)).rows)
 }

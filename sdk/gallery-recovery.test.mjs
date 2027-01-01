@@ -73,3 +73,23 @@ test('intentional cancellation preserves a paused position without a fault notif
   assert.deepEqual(gallery.checkpoint(),start)
   assert.deepEqual(errors,[])
 })
+
+test('stored gallery snapshots exclude host objects and identify all recording and painting bytes',async t=>{
+  const {captureGallery,sameGallery}=await import('./recording-gallery.mjs')
+  const {entries}=host(t)
+  entries[0].options={onError:()=>{}}
+  const expected=await saveGalleryMark(entries)
+  const pending=captureGallery(entries)
+  entries[1].source.fill(20)
+  const captured=await pending
+  assert.deepEqual(captured.position,expected)
+  assert.deepEqual(Object.keys(captured.entries[0]).sort(),['key','source','take'])
+  assert.equal(captured.entries[1].source[0],1)
+  assert.equal(sameGallery(expected,await saveGalleryMark(entries)),false)
+  assert.equal(sameGallery(expected,advanceGalleryMark(expected,1234567n)),true)
+  captured.entries[1].take[13]^=1
+  assert.equal(sameGallery(expected,await saveGalleryMark(captured.entries)),false)
+  assert.equal(sameGallery(expected,await saveGalleryMark(entries.slice(0,1))),false)
+  await assert.rejects(captureGallery(entries.slice(0,1),{position:expected}),/Missing/)
+  assert.throws(()=>sameGallery(expected,expected.slice(1)))
+})
