@@ -55,6 +55,11 @@ pp_result pp_create_indexed_view(const pp_scene *, uint32_t max_pixels, pp_rende
    up to 131072 cells. The caller still supplies the complete output. */
 pp_result pp_create_indexed_grid(const pp_scene *, uint32_t max_output_pixels,
                                  uint32_t max_grid_pixels, pp_renderer **);
+/* QFP only. Fit the original camera into both a packed RGBA byte budget
+   and 1..131072 compact grid cells. No allocation. On failure out is
+   unchanged. The request and out may alias. */
+pp_result pp_fit_indexed_grid(const pp_scene *, const pp_request *, uint64_t max_output_bytes,
+                              uint32_t max_grid_pixels, pp_request *out);
 /* Copies opaque source-sized RGBA rows. NULL restores the flat background.
    Invalid input leaves the previous ground intact. */
 pp_result pp_set_ground(pp_renderer *, const pp_target *);

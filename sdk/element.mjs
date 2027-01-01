@@ -316,6 +316,7 @@ export class PhasePaint extends HTMLElement {
   }
   preflightView(request,limits){return this.#ready().preflight(request,limits)}
   preflightPlayback(request,limits){return this.#ready().preflight(request,limits,true)}
+  fitPlayback(request,limits){return this.#ready().fit(request,limits)}
   inspectView(){return this.#ready().inspect()}
   trimScratch(maxExtraBytes){
     if(!Number.isSafeInteger(maxExtraBytes)||maxExtraBytes<0)throw RangeError('Invalid trim budget')
@@ -870,6 +871,13 @@ export class PhasePaint extends HTMLElement {
       session.preflight=(request,limits,playback)=>{
         if(!scene.preflight)throw Error('No portable work bounds for this renderer')
         return playback?scene.preflightPlayback(request,limits):scene.preflight(request,limits)
+      }
+      session.fit=(input,bounds)=>{
+        if(!scene.fitPlayback)throw Error('No portable work bounds for this renderer')
+        const request=input instanceof Uint8Array?scene.restore(input):input
+        const fit=scene.fitPlayback(request,bounds)
+        if(!lease||fit.work.outputBytes<=4*limits.maxPixels)return fit
+        return scene.fitPlayback(request,{...bounds,outputBytes:4*limits.maxPixels})
       }
       session.trim=headroom=>{
         // Rebuilding an index temporarily needs a second arena. A gallery

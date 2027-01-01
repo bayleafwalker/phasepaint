@@ -43,6 +43,17 @@ for(const [id,input] of [
       const fit=edition.fitPlayback(q,{outputBytes})
       write(name+'.fit-'+outputBytes,edition.save(fit.request))
     }
+    if(id.startsWith('qfp')){
+      for(const maxGridPixels of [7534,1]){
+        const limited=await openEdition(wire,{indexed,limits:{maxGridPixels}})
+        const fit=limited.fitPlayback(q,{outputBytes:30140})
+        write(name+'.grid-'+maxGridPixels,limited.save(fit.request))
+        const renderer=await limited.createRenderer()
+        write(name+'.pixels-'+maxGridPixels,renderer.draw(fit.request))
+        renderer.close()
+        limited.close()
+      }
+    }
     if(id==='pn'){
       const {writes,edges}=edition.preflightPlayback(q)
       for(const [key,cap] of [['writes',writes-1],['edges',edges-1]]){

@@ -393,6 +393,21 @@ static int valid(const pp_scene *s, const pp_request *q) {
     return 1;
 }
 
+pp_result pp_fit_indexed_grid(const pp_scene *s,const pp_request *q,uint64_t bytes,
+                              uint32_t cells,pp_request *out) {
+    if (!s || !q || !out || !cells) return PP_INVALID;
+    if (!s->indexed) return PP_UNSUPPORTED;
+    if (!pp_view_fits(q,PITCH,720) || q->phase_count) return PP_INVALID;
+    if (cells>131072) return PP_LIMIT;
+    uint32_t grid=life_fit_indexed(q->output_width,q->output_height,
+                                   q->world.width,q->world.height,bytes,cells);
+    if (!grid) return PP_LIMIT;
+    *out=*q;
+    out->output_width=grid>>16;
+    out->output_height=grid&65535;
+    return PP_OK;
+}
+
 pp_result pp_fit_playback(const pp_scene *s, const pp_request *q, uint64_t max_output_bytes,
                           const pp_panorama_work *limit, pp_request *out) {
     pp_scene_info info;

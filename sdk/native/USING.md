@@ -101,6 +101,22 @@ These costs apply across the source. Shrinking the output cannot lower
 them. All ceilings are optional, inclusive, unsigned decimal counts. Check for exit 2 and
 discard the output if no grid fits or the request is invalid.
 
+For QFP1 and QFP2 add `--grid-pixels N` to fit compact scratch and
+destination bytes together. N ranges from 1 to 131072. The scratch grid
+uses the smaller of crop and output sizes on each axis. A magnified
+96 × 48 crop therefore needs 4608 cells even at 3440 × 1440. Each cell
+uses 12 bytes in addition to the renderer header and shared scene.
+
+```sh
+bin/phasepaint-render harbour.pp --fit --from window.pr --grid-pixels 4608 --output-bytes 800000 > display.pr
+```
+
+C clients use `pp_fit_indexed_grid(scene, &input, 800000, 4608, &out)`
+from `phasepaint.h` before creating a compact renderer. The byte ceiling
+applies to the output. `pp_create_indexed_grid` takes the corresponding
+output limit in pixels. The fit accepts in-place operation and leaves
+the request unchanged on failure.
+
 Blood tries the requested dimensions, then 15/16, 14/16 and so on down
 to 1/16, then halves the scale until both sides are one pixel. Round
 each side to the nearest pixel with ties upward and a minimum of one.

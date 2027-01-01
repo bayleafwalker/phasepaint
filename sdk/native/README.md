@@ -647,6 +647,12 @@ to the same value. In either case `pp_render` and `pp_next_filtered`
 return `PP_LIMIT` before changing the destination or deadline if either
 bound fails. Scene-wide queries remain independent of renderer capacity.
 
+Use `pp_fit_indexed_grid` or [the command-line fitter](USING.md) to
+choose a camera's destination before allocating the renderer. Blood
+checks the same descending grids as the browser and keeps the sample
+and world rectangle unchanged. The package check compares 52 fitted
+PR01 records, including eight compact-grid cases with pixel comparisons.
+
 For a 137 × 55 crop filling 3440 × 1440, the private grid takes 90,420
 bytes plus a fixed header. The caller still provides 19,814,400 bytes
 for tightly packed output. The shared scene is separate. The Linux

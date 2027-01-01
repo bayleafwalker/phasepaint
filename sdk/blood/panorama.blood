@@ -197,6 +197,24 @@ pub fn life_fit_grid(w:u32,h:u32,index:u32) -> u32 {
     (x<<16)|y
 }
 
+// A magnified crop needs only one compact key pair per source centre.
+// Test both axes independently before accepting a destination lattice.
+@export("life_fit_indexed")
+pub fn life_fit_indexed(w:u32,h:u32,world_w:u32,world_h:u32,bytes:u64,cells:u32) -> u32 {
+    if world_w==0 || world_w>1720 || world_h==0 || world_h>720 ||
+       cells==0 || cells>131072 { return 0 }
+    for i in 0..24 {
+        let grid=life_fit_grid(w,h,i.to_u32())
+        if grid==0 { return 0 }
+        let x=grid>>16
+        let y=grid&65535
+        let cols=if x<world_w { x } else { world_w }
+        let rows=if y<world_h { y } else { world_h }
+        if cols*rows<=cells && (4*x*y).to_u64()<=bytes { return grid }
+    }
+    0
+}
+
 // Accumulate the union of old and new projected bounds in 8-column
 // cells. The caller includes the maximum sideways reach of the mirror.
 @export("pn_mark_columns")

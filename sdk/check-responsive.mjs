@@ -98,7 +98,12 @@ try{
       assert.equal(await page.evaluate(()=>frames.length),start+1)
     }
     const before=await check(small)
-    if(limit==='lease')assert.equal(await page.evaluate(()=>el.trimScratch(24*1024**2)),0)
+    if(limit==='lease'){
+      assert.equal(await page.evaluate(()=>el.trimScratch(24*1024**2)),0)
+      const admitted=await page.evaluate(()=>el.fitPlayback({...original,outputWidth:1720,outputHeight:720}))
+      assert.deepEqual([admitted.request.outputWidth,admitted.request.outputHeight],[323,135])
+      assert.ok(admitted.work.outputBytes<=4*335*140)
+    }
     if(repeats)await page.evaluate(()=>{window.openCost=cost;window.cost={}})
     await resize(width)
     const large=limit?Math.round(width*3/16):width

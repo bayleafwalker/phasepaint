@@ -346,7 +346,7 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     const pp_media_info *m = &edition->media;
     pp_phase holds[64] = {0};
     int fit = !strcmp(argv[2], "--fit");
-    uint64_t capacity = UINT64_MAX;
+    uint64_t capacity = UINT64_MAX, grid_pixels = 0;
     pp_panorama_work cost = {UINT64_MAX, UINT64_MAX};
     int spatial_limit = 0;
     pp_work limits = {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
@@ -382,6 +382,8 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
         const char *opt = argv[i++];
         if (fit && !strcmp(opt, "--output-bytes")) {
             if (i == argc || !decimal(argv[i++], UINT64_MAX, &capacity)) return 2;
+        } else if (fit && !strcmp(opt, "--grid-pixels")) {
+            if (i == argc || !decimal(argv[i++], 131072, &grid_pixels) || !grid_pixels) return 2;
         } else if (fit && (!strcmp(opt, "--writes") || !strcmp(opt, "--edges"))) {
             uint64_t *field = !strcmp(opt, "--writes") ? &cost.writes : &cost.edges;
             if (i == argc || !decimal(argv[i++], UINT64_MAX, field)) return 2;
@@ -422,7 +424,9 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
             actual.max_wake_edges > limits.max_wake_edges || actual.max_wake_spans > limits.max_wake_spans)
             return 2;
     }
-    if (fit && pp_fit_playback(scene, &q, capacity, spatial_limit ? &cost : NULL, &q)) return 2;
+    if (grid_pixels) {
+        if (spatial_limit || pp_fit_indexed_grid(scene,&q,capacity,grid_pixels,&q)) return 2;
+    } else if (fit && pp_fit_playback(scene, &q, capacity, spatial_limit ? &cost : NULL, &q)) return 2;
     uint8_t record[PP_REQUEST_BYTES];
     size_t length;
     if (pp_save_request(edition, &q, record, sizeof record, &length)) return 2;

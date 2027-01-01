@@ -21,6 +21,18 @@ int main(int argc, char **argv) {
     assert(!pp_describe(scene, &info));
     assert(info.width == 1720 && info.height == 720 && info.hz == (unsigned)atoi(argv[2]));
     assert(!info.clocks && !info.events);
+    pp_request fit={.sample=UINT64_MAX,.world={1600,650,96,48},.output_width=3440,.output_height=1440};
+    assert(pp_fit_indexed_grid(scene,&fit,3,1,&fit)==PP_LIMIT);
+    assert(pp_fit_indexed_grid(scene,&fit,UINT64_MAX,0,&fit)==PP_INVALID);
+    assert(pp_fit_indexed_grid(scene,&fit,UINT64_MAX,131073,&fit)==PP_LIMIT);
+    assert(fit.output_width==3440 && fit.output_height==1440);
+    assert(pp_fit_indexed_grid(scene,&fit,UINT64_MAX,96*48,&fit)==PP_OK);
+    assert(fit.output_width==3440 && fit.output_height==1440);
+    assert(pp_fit_indexed_grid(scene,&fit,UINT64_MAX,96*48-1,&fit)==PP_OK);
+    assert(fit.output_width==108 && fit.output_height==45);
+    assert(fit.world.x==1600 && fit.world.y==650 && fit.sample==UINT64_MAX);
+    assert(pp_fit_indexed_grid(scene,&fit,4,1,&fit)==PP_OK);
+    assert(fit.output_width==1 && fit.output_height==1);
     pp_work cost;
     assert(!pp_describe_work(scene, &cost) && cost.max_source_writes >= 1720 * 720);
     pp_close(scene);

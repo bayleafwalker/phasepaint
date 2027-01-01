@@ -64,6 +64,14 @@ if json.load(open("snapshot"))["work"] != json.load(open(sys.argv[1])):
         "$@" "$id.pp" --fit --from "$record" --output-bytes "$bytes" > fitted
         cmp "$base.fit-$bytes" fitted
     done
+    if [[ $id == qfp* ]]; then
+        for cells in 7534 1; do
+            "$@" "$id.pp" --fit --from "$record" --output-bytes 30140 --grid-pixels "$cells" > fitted
+            cmp "$base.grid-$cells" fitted
+            "$@" "$id.pp" --request fitted > pixels
+            cmp "$base.pixels-$cells" pixels
+        done
+    fi
     if [[ $id == pn ]]; then
         for key in writes edges; do
             "$@" pn.pp --fit --from "$record" "--$key" "$(<"$base.$key")" > fitted
@@ -123,6 +131,11 @@ python3 -c 'import json
 if json.load(open("snapshot"))["work"]["writes"] != 3440*1440: raise SystemExit("held work")'
 echo "Playback bounds matched SDK estimates and caught an offscreen crossing"
 
+for cells in 0 131073 -1; do reject "$@" qfp2.pp --fit --grid-pixels "$cells"; done
+reject "$@" qfp1.pp --fit --grid-pixels 1 --output-bytes 3
+reject "$@" qfp1.pp --fit --grid-pixels 1 --edges 1
+reject "$@" pn.pp --fit --grid-pixels 1
+reject "$@" lfb.pp --fit --grid-pixels 1
 reject "$@" pn.pp --fit --spans 100
 reject "$@" lfb.pp --fit --source-writes -1
 reject "$@" lfb.pp --fit --wake-spans 18446744073709551616
@@ -145,4 +158,4 @@ cmp expected fitted
 "$@" crossing.bin --fit "${camera[@]}" --output-bytes 4 > fitted
 "$@" crossing.bin --save --view 0 0 64 64 1 1 > expected
 cmp expected fitted
-echo "Native playback fitting matched 44 SDK records, future crossings and the minimum grid"
+echo "Native playback fitting matched 52 SDK records, future crossings and the minimum grid"

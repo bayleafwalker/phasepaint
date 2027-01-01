@@ -2139,6 +2139,39 @@ When either limit would be exceeded, `fitPlayback` can choose a smaller
 output while keeping the camera. The saved PR01 remains independent of
 the host's budgets. See [native playback](native/#magnified-indexed-playback).
 
+### Fit a transferred camera before committing
+
+After `viewready`, ask a portable element to fit a proposed request or
+a matching PR01 Uint8Array without changing playback. The element uses
+the scene's output and grid limits, any gallery reservation and the
+per-call work ceilings. Preview the resulting dimensions before calling
+`setView`. A direct `restoreView` continues to require the exact saved grid.
+
+```js
+const {request, work} = painting.fitPlayback(incomingRecord, {outputBytes: 800000})
+await painting.setView(request)
+const acceptedRecord = painting.saveView()
+```
+
+For QFP, set `playback-limits='{"maxGridPixels":4608}'` on the element.
+A native host uses [the same two budgets](native/#magnified-indexed-playback)
+with `--fit --grid-pixels 4608 --output-bytes 800000`. The output ceiling
+counts packed bytes. Grid cells count sampled source positions.
+
+Run `node sdk/check-grid-fit.mjs` after building the native reader.
+Chromium receives a native record at the last unsigned 64-bit sample,
+fits it offline, returns its own record for native rendering, seeks away
+and restores the independently fitted native result. Six cases compare
+PR01 bytes and RGBA hashes, including two mixed-axis crops, a one-pixel
+output and a layered camera with a held clock. The Linux package suite
+also checks QFP1 and QFP2 fitting under emulated ARM64.
+
+A hard grid ceiling can cause a large jump. With 4,608 cells a 96 × 48
+crop can fill 3440 × 1440. A 97 × 48 crop exceeds the cap until one axis
+falls below the crop size. The first passing proportional grid is 108 × 45.
+This preserves the entire crop but loses detail. Allow 4,656 cells to
+retain full magnification for both cameras.
+
 ### Retaining indexed output
 
 For repeated views, pass `patches: 'view'` and an explicit
