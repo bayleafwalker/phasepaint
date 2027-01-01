@@ -35,7 +35,7 @@ if [ "$out" != . ]; then
 fi
 ln -s libphasepaint.so.1 "$root/lib/libphasepaint.so"
 install -m 644 ../../LICENSE ../../BLOOD-LICENSE.txt "$root/share/licenses/phasepaint/"
-install -m 644 mole.c USING.md "$root/share/phasepaint/"
+install -m 644 mole.c collection.h collection-digest.h strings-json.h USING.md "$root/share/phasepaint/"
 version=$(cat VERSION)
 cat > "$root/lib/pkgconfig/phasepaint.pc" <<'PC'
 prefix=${pcfiledir}/../..

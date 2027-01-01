@@ -43,6 +43,7 @@ reader="$prefix/bin/phasepaint-render"
 lib="$prefix/lib/libphasepaint.so.1"
 readelf -d "$reader" > dynamic
 cp "$prefix/share/phasepaint/mole.c" .
+cp "$prefix"/share/phasepaint/*.h .
 if [[ ${PP_PORTABLE_LINUX:-0} == 1 ]]; then
     "$repo/sdk/native/check-linux.sh" "$prefix"
     if [[ -n ${PP_GUEST_KERNEL:-} ]]; then "$repo/sdk/native/check-guest.sh" "$reader"; fi

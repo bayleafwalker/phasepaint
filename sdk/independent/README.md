@@ -408,7 +408,9 @@ python3 -B sdk/independent/collection.py shelf positions.json --native sdk/nativ
 python3 -B sdk/independent/collection.py shelf positions.json --member 0 --replace edited.pr --save > return.json
 ```
 
-The Python launcher handles the directory in both modes. By default the
+The Python launcher handles the directory in both modes shown here.
+The [standalone reader](../native/USING.md#resume-a-collection) also
+accepts these files directly, including repeated switches over a pipe. By default the
 standalone Python decoder checks and renders each requested position.
 With a trusted executable supplied by the caller, native Blood checks
 every surviving view and renders the selected one. Standard output is

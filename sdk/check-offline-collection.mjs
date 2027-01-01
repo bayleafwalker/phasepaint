@@ -11,7 +11,7 @@ import {offline} from './offline.mjs'
 const root=mkdtempSync(join(tmpdir(),'pp-book-'))
 const path=name=>join(root,name)
 const names=['lfb','lfd','pn','qfp1','qfp2']
-const entries=names.map(key=>({key:key+' 🪶',src:key+'.pp',view:key+'-97.resume'}))
+const entries=names.map(key=>({key:key+' 🪶\n\0',src:key+'.pp',view:key+'-97.resume'}))
 const errors=[]
 async function fresh(file,visit){
   const browser=await chromium.launch({executablePath:process.env.CHROME})
@@ -75,6 +75,75 @@ try{
   }
   const edited=execFileSync('sdk/native/out/mole',[path('pn.pp'),'--save','--from',path('pn-97.resume'),'--sample','4097'])
   writeFileSync(path('edit.pr'),edited)
+  const clients=[['sdk/native/out/mole']]
+  if(process.env.PP_COLLECTION_LINUX)clients.push([process.env.PP_COLLECTION_LINUX])
+  if(process.env.PP_COLLECTION_ARM)clients.push(['qemu-aarch64',process.env.PP_COLLECTION_ARM])
+  for(const [cmd,...args] of clients){
+    const read=(file,...options)=>spawnSync(cmd,[...args,'--collection',path('data'),path(file),...options])
+    for(const [i,record] of saved.views){
+      writeFileSync(path('exact.pr'),Buffer.from(record,'base64'))
+      const expected=spawnSync('sdk/native/out/mole',[path(names[i]+'.pp'),'--play',path('exact.pr'),'3','97'])
+      const result=read('positions.json','--member',String(i),'--play','3','97')
+      assert.deepEqual(success(result),success(expected))
+      assert.deepEqual(result.stderr,expected.stderr)
+    }
+    const inputs=[],replies=[]
+    for(const [i,record] of saved.views){
+      const exact=Buffer.from(record,'base64')
+      writeFileSync(path('exact.pr'),exact)
+      const oracle=spawnSync('sdk/native/out/mole',[path(names[i]+'.pp'),'--play',path('exact.pr'),'2','97'])
+      const rgba=success(oracle)
+      for(let j=0;j<2;j++){
+        const q=Buffer.alloc(9)
+        q[0]=i
+        const sample=exact.readBigUInt64LE(12)+BigInt(j*97)
+        q.writeBigUInt64LE(sample,1)
+        const events=oracle.stderr.toString().trim().split('\n').filter(line=>line.startsWith(sample+'\t')).map(line=>line.split('\t')[1])
+        inputs.push(q)
+        replies.push(Buffer.from([137,55,...events].join(' ')+'\n'),rgba.subarray(j*rgba.length/2,(j+1)*rgba.length/2))
+      }
+    }
+    const bounded=cmd===process.env.PP_COLLECTION_LINUX
+    const rounds=bounded?20:1
+    const stream=(input,limit=137*55)=>spawnSync(bounded?'prlimit':cmd,[
+      ...(bounded?['--as='+96*1048576,'--',cmd]:[]),...args,'--collection',path('data'),path('positions.json'),'--stream',String(limit)
+    ],{input,maxBuffer:8<<20})
+    const frames=success(stream(Buffer.concat(Array(rounds).fill(inputs).flat())))
+    assert.ok(frames.equals(Buffer.concat(Array(rounds).fill(replies).flat())))
+    reject(stream(inputs[0],100),/collection/)
+    reject(stream(inputs[0].subarray(1)),/collection/)
+    reject(stream(Buffer.alloc(9,128)),/collection/)
+    console.log(rounds*10,'resident frames verified',bounded?'at 96 MiB':'')
+    const original=readFileSync(path('data/collection.json'),'utf8')
+    writeFileSync(path('data/collection.json'),original.replace('lfb','bad'))
+    reject(read('positions.json'),/collection/)
+    writeFileSync(path('data/collection.json'),original)
+    writeFileSync(path('data/0.pp'),Buffer.from('damaged'))
+    assert.deepEqual(success(read('positions.json')),success(read('positions.json','--member','1')))
+    reject(read('positions.json','--member','0'),/collection/)
+    writeFileSync(path('data/0.pp'),readFileSync(path('lfb.pp')))
+    reject(read('wrong.json'),/collection/)
+    reject(read('invalid.json'),/collection/)
+    const mixed=structuredClone(saved)
+    mixed.views[4][1]=mixed.views[0][1]
+    writeFileSync(path('mixed.json'),JSON.stringify(mixed))
+    reject(read('mixed.json'),/collection/)
+    console.log('Collection replay and corruption checks passed',cmd,...args)
+  }
+  if(process.env.PP_COLLECTION_LINUX){
+    const exe=process.env.PP_COLLECTION_LINUX
+    const limited=(mib,i)=>spawnSync('prlimit',['--as='+mib*1048576,'--',exe,'--collection',path('data'),path('positions.json'),'--member',String(i)])
+    const denied=limited(4,4)
+    assert.equal(denied.status,1)
+    assert.equal(denied.stdout.length,0)
+    for(let i=0;i<30;i++){
+      const index=i%5
+      writeFileSync(path('exact.pr'),Buffer.from(saved.views[index][1],'base64'))
+      const expected=success(spawnSync('sdk/native/out/mole',[path(names[index]+'.pp'),'--request',path('exact.pr')]))
+      assert.deepEqual(success(limited(96,index)),expected)
+    }
+    console.log('30 fresh Linux selections at 96 MiB and low-memory failure passed')
+  }
   for(const native of [false,true]){
     assert.deepEqual(success(run(native,'data/start.json')),execFileSync('sdk/native/out/mole',[path('lfb.pp'),'--request',path('lfb-97.resume')]))
     for(const [i,record] of saved.views){

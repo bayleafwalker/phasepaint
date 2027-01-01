@@ -1,3 +1,4 @@
+#define _POSIX_C_SOURCE 200809L
 #include "phasepaint.h"
 #ifndef PP_DECODED_ONLY
 #include "request.h"
@@ -7,7 +8,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <errno.h>
+#ifndef PP_DECODED_ONLY
+#include "collection.h"
+#endif
 #include <inttypes.h>
+
+static pp_result for_grid(pp_scene *s, const pp_request *req, pp_renderer **r) {
+    uint32_t w=req->output_width, h=req->output_height;
+    // A one-shot host knows its output size before allocating scratch.
+    pp_result result = PP_UNSUPPORTED;
+    uint32_t cols=req->world.width<w ? req->world.width : w;
+    uint32_t rows=req->world.height<h ? req->world.height : h;
+    if (cols && rows && cols*rows<=131072)
+        result = pp_create_indexed_grid(s,w*h,cols*rows,r);
+    if (result == PP_UNSUPPORTED) result = pp_create_layer_view(s, w*h, r);
+    if (result == PP_UNSUPPORTED) result = pp_create_renderer(s, r);
+    return result;
+}
 
 static int read_file(const char *path, int replay, uint8_t **data, size_t *length) {
     FILE *f = fopen(path,"rb");
@@ -30,6 +47,63 @@ static int read_file(const char *path, int replay, uint8_t **data, size_t *lengt
 }
 
 #ifndef PP_DECODED_ONLY
+
+// One index byte and a little-endian absolute sample per request.
+// Keep compressed media resident but only one open decoder at a time.
+static int stream_collection(shelf *book, uint32_t limit) {
+    pp_scene *scene=NULL;
+    pp_renderer *renderer=NULL;
+    pp_target dst={0};
+    pp_scene_info info={0};
+    pp_edition edition;
+    pp_phase storage[64];
+    pp_request q;
+    int previous=-1, status=0;
+    for (;;) {
+        uint8_t input[9];
+        size_t got=fread(input,1,sizeof input,stdin);
+        if (ferror(stdin)) { status=1; break; }
+        if (!got) break;
+        if (got!=sizeof input || input[0]>=book->count) { status=2; break; }
+        if (previous!=input[0]) {
+            if (renderer) pp_destroy_renderer(renderer);
+            if (scene) pp_close(scene);
+            renderer=NULL;
+            scene=NULL;
+            free(dst.rgba);
+            dst.rgba=NULL;
+            member *m=book->items+input[0];
+            if (!m->wire) { status=2; break; }
+            if (pp_open_edition(m->wire,m->bytes,m->bytes,NULL,NULL,&edition,&scene) ||
+                pp_describe(scene,&info)) { status=1; break; }
+            if (pp_restore_request(&edition,m->view,m->length,storage,&q) ||
+                (uint64_t)q.output_width*q.output_height>limit) { status=2; break; }
+            dst.capacity=4*q.output_width*q.output_height;
+            dst.stride=4*q.output_width;
+            dst.rgba=malloc(dst.capacity);
+            if (!dst.rgba || for_grid(scene,&q,&renderer)) { status=1; break; }
+            previous=input[0];
+        }
+        q.sample=0;
+        for (int i=8;i>0;--i) q.sample=q.sample*256+input[i];
+        uint64_t events=0;
+        pp_result rc=pp_render(renderer,&q,&dst,&events);
+        if (rc) { status=rc==PP_LIMIT || rc==PP_INVALID ? 2 : 1; break; }
+        if (printf("%u %u",q.output_width,q.output_height)<0) { status=1; break; }
+        for (uint32_t i=0;i<info.events;++i) {
+            char name[49];
+            if ((events>>i&1) && (pp_event_name(scene,i,name) || printf(" %s",name)<0)) {
+                status=1; break;
+            }
+        }
+        if (status || putchar('\n')==EOF || fwrite(dst.rgba,1,dst.capacity,stdout)!=dst.capacity ||
+            fflush(stdout)) { status=1; break; }
+    }
+    free(dst.rgba);
+    if (renderer) pp_destroy_renderer(renderer);
+    if (scene) pp_close(scene);
+    return status;
+}
 
 static int decimal(const char *arg, uint64_t cap, uint64_t *value) {
     char *end;
@@ -324,15 +398,37 @@ int main(int argc, char **argv) {
     int replay = 0, play = 0;
     uint64_t count = 1, step = 1;
 #ifndef PP_DECODED_ONLY
-    play = argc == 6 && !strcmp(argv[2], "--play");
-    if (play && (!decimal(argv[4], UINT64_MAX, &count) || !count ||
+    int collection=argc>=4 && !strcmp(argv[1],"--collection"), wanted=-1;
+    uint64_t shelf_limit=0;
+    uint8_t record[PP_REQUEST_BYTES];
+    size_t record_size=0;
+    if (collection) {
+        int pos=4;
+        if (argc>=6 && !strcmp(argv[pos],"--member")) {
+            uint64_t index;
+            if (!decimal(argv[pos+1],127,&index)) return 2;
+            wanted=(int)index;
+            pos+=2;
+        }
+        if (argc==6 && !strcmp(argv[4],"--stream")) {
+            if (!decimal(argv[5],3440*1440,&shelf_limit) || !shelf_limit) return 2;
+        } else if (argc!=pos) {
+            if (argc!=pos+3 || strcmp(argv[pos],"--play") ||
+                !decimal(argv[pos+1],UINT64_MAX,&count) || !count ||
+                !decimal(argv[pos+2],UINT64_MAX,&step) || !step) return 2;
+            play=1;
+        }
+        argc=4;
+    }
+    if (!collection) play = argc == 6 && !strcmp(argv[2], "--play");
+    if (!collection && play && (!decimal(argv[4], UINT64_MAX, &count) || !count ||
                  !decimal(argv[5], UINT64_MAX, &step) || !step)) return 2;
-    int edit = argc >= 3 && (!strcmp(argv[2], "--fit") || !strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback") || !strcmp(argv[2], "--save"));
-    int delta = argc == 4 && !strcmp(argv[2], "--stream-delta");
-    int stream = delta || (argc == 4 && !strcmp(argv[2], "--stream"));
+    int edit = !collection && argc >= 3 && (!strcmp(argv[2], "--fit") || !strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback") || !strcmp(argv[2], "--save"));
+    int delta = !collection && argc == 4 && !strcmp(argv[2], "--stream-delta");
+    int stream = delta || (!collection && argc == 4 && !strcmp(argv[2], "--stream"));
     uint64_t limit = 0;
     if (stream && (!decimal(argv[3], 3440*1440, &limit) || !limit)) return 2;
-    replay = stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
+    replay = collection || stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;
     if (pp_abi_version() != PP_ABI_VERSION) return 1;
@@ -348,7 +444,7 @@ int main(int argc, char **argv) {
     // timing and bindings are needed to restore the previous request.
     pp_edition previous, *base = NULL;
     uint32_t base_hz = 0;
-    if (argc >= 4 && !strcmp(argv[2],"--fit") && !strcmp(argv[3],"--from-base")) {
+    if (!collection && argc >= 4 && !strcmp(argv[2],"--fit") && !strcmp(argv[3],"--from-base")) {
         if (argc < 6) return 2;
         uint8_t *wire;
         size_t length;
@@ -367,9 +463,17 @@ int main(int argc, char **argv) {
         base = &previous;
     }
 #endif
-    uint8_t *bytes;
-    size_t n;
-    int status = read_file(argv[1], replay, &bytes, &n);
+    uint8_t *bytes=NULL;
+    size_t n=0;
+    int status;
+#ifndef PP_DECODED_ONLY
+    if (collection) {
+        status=open_collection(argv[2],argv[3],wanted,(uint32_t)shelf_limit,&bytes,&n,record,&record_size);
+        if (shelf_limit) return status;
+    }
+    else
+#endif
+        status=read_file(argv[1],replay,&bytes,&n);
     if (status) return status;
     pp_scene *s;
     pp_renderer *r;
@@ -407,7 +511,8 @@ int main(int argc, char **argv) {
     }
     pp_phase storage[64];
     if (replay) {
-        int status = read_view(argv[3], &edition, storage, &req);
+        int status = collection ? (pp_restore_request(&edition,record,record_size,storage,&req) ? 2 : 0)
+                                : read_view(argv[3], &edition, storage, &req);
         if (status) { pp_close(s); return status; }
         if (count - 1 > (UINT64_MAX - req.sample) / step) {
             fputs("Playback would exceed the last sample.\n", stderr);
@@ -435,14 +540,7 @@ int main(int argc, char **argv) {
         fputs("Supply x y width height output_width output_height with output up to 3440 x 1440.\n",stderr);
         return 2;
     }
-    // A one-shot host knows its output size before allocating scratch.
-    pp_result result = PP_UNSUPPORTED;
-    uint32_t cols=req.world.width<w ? req.world.width : w;
-    uint32_t rows=req.world.height<h ? req.world.height : h;
-    if (cols && rows && cols*rows<=131072)
-        result = pp_create_indexed_grid(s,w*h,cols*rows,&r);
-    if (result == PP_UNSUPPORTED) result = pp_create_layer_view(s, w*h, &r);
-    if (result == PP_UNSUPPORTED) result = pp_create_renderer(s, &r);
+    pp_result result=for_grid(s,&req,&r);
     if (result != PP_OK) {
         pp_close(s);
         return 1;

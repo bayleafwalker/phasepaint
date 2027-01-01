@@ -275,3 +275,45 @@ damage. Zero the state after replacing or modifying pixels or switching
 paintings. The state owns no resources. Read `state.rows_drawn` for the
 number of rows recomposed on the last successful request. Leave the other
 fields to the renderer. For arbitrary prior pixels use `pp_patch_view`.
+
+## Resume a collection
+
+Transfer the data directory from the SDK collection builder alongside
+a browser's saved positions or use the included start.json. Keep
+collection.json in the exact compact encoding written by the builder.
+The CLI checks its ordered identity and each visited painting's
+SHA-256 before accepting the saved PR01 records. Only numbered files
+inside the directory are opened as paintings. No browser, Python,
+network or writable temporary directory is required.
+
+```sh
+bin/phasepaint-render --collection shelf shelf/start.json > first.rgba
+bin/phasepaint-render --collection shelf positions.json > current.rgba
+bin/phasepaint-render --collection shelf positions.json --member 2 --play 60 1 > sequence.rgba
+bin/phasepaint-render --collection shelf positions.json --stream 131072 < switches.bin > frames.bin
+```
+
+Member numbers start at zero. A missing or damaged painting is skipped
+within the input limits. If the current one is unavailable, the first
+remaining saved view is used. A specific selection must exist. An invalid
+saved camera for intact media fails the whole import. Check exit status
+before consuming output. Ordinary and timed output follow the same rules
+as --request and --play above.
+
+For --stream, write one unsigned member byte and one little-endian u64
+absolute sample per request, without padding. Each reply follows the
+single-painting --stream framing above, including events. Read the reply
+before writing another request. The saved view supplies the camera, grid
+and holds. A request over the supplied pixel limit, a partial record or
+an unavailable member ends the session with status 2. Earlier complete
+replies remain usable.
+
+The resident reader retains the verified compressed inputs for visited
+members, up to 64 MiB total. It opens one decoder at a time and reuses
+it for consecutive requests to the same painting. Switching back pays
+the cost of reopening. Decoded media, output, directory and working
+memory are additional. A local x86-64 run matched 200 replies over five
+formats at 137 × 55 under a 96 MiB process address-space limit. The
+limit is specific to these files and grids. A 4 MiB one-shot selection
+failed without writing a partial frame. QEMU ARM64 matched ten resident
+replies without the memory cap. Physical ARM64 timing remains open.
