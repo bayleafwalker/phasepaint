@@ -481,3 +481,35 @@ must provide the correct directory and matching positions together.
 
 Run `node sdk/check-offline-collection.mjs` to exercise browser export,
 both decoders, corruption recovery and return to Chromium.
+
+## Open a browser gallery directly
+
+Copy this directory and a wall backup to a machine with Python 3.
+No extraction, browser profile or native build is needed for playback.
+The first command lists display keys, exact decimal microseconds and
+frame sizes. Substitute a listed key for `harbour`.
+
+```sh
+python3 -B gallery.py phasepaint-gallery.zip
+python3 -B gallery.py phasepaint-gallery.zip --render harbour > harbour.rgba
+python3 -B gallery.py phasepaint-gallery.zip --advance 123456789 > later.zip
+```
+
+Use a different output filename so shell redirection preserves the original.
+The second command sends tight RGBA8 to stdout and active event names to
+stderr. The third advances every recording by 123.456789 seconds with
+independent saturation at the unsigned 64-bit limit. Select the resulting
+ZIP on an empty wall to resume. The reader validates the complete
+[gallery](../media/TK01.md#gallery-backup-interchange), including
+unselected pairs, before writing output. It decodes one member at a time
+and keeps the compressed archive in memory. It targets the five CPU
+representations covered by the standalone readers.
+
+From the repository root with the native SDK reader built, run
+`node sdk/check-gallery-archive.mjs` for mixed TK01, TD01 and TC01
+recordings. The check compares pixels and event output with native
+playback before and after a time shift, checks the entire advanced file
+against the browser encoder and exercises a replaced recording inside
+an otherwise valid ZIP. The implementation uses this project's existing
+Python readers. It demonstrates a separate software path under local
+test. Independent adoption by an unrelated implementer remains open.

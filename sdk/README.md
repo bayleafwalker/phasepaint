@@ -419,6 +419,12 @@ All 35 Chromium and 15 Firefox displayed frames matched native RGBA
 across five CPU formats. Run without flags for Chromium or use
 `--firefox` for direct paired-file import in Firefox.
 
+Use `node sdk/check-wall.mjs --relay` to route the Chromium download
+through the [standalone Python reader](independent/README.md#open-a-browser-gallery-directly)
+before Firefox opens it. The reader advanced the archive by 123.456789
+seconds. Its output matched the JavaScript encoder byte for byte. Firefox
+opened that position and resumed again after server shutdown.
+
 The stock build measured 313,658 bytes across 26 files before HTTP
 compression, excluding paintings and recordings. Explicit storage clearing
 simulates loss. Device pressure, physical migration, mobile energy and

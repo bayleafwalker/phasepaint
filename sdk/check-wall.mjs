@@ -198,7 +198,8 @@ try{
       {us:100000,request:{...request,outputWidth:73,sample:288n}}]))
     scene.close()
   }
-  const cross=process.argv.includes('--cross')
+  const relay=process.argv.includes('--relay')
+  const cross=relay||process.argv.includes('--cross')
   async function serve(){
     server.listen(0,'127.0.0.1')
     await once(server,'listening')
@@ -211,12 +212,16 @@ try{
       expected=await chromiumWall(result)
       await context.close()
       context=null
+      if(relay){
+        const {auditArchive}=await import('./check-gallery-archive.mjs')
+        expected=await auditArchive(root,keys,123456789n)
+      }
       buildWall(path('app'))
       await serve()
     }
     bad=false
     const {firefoxWall}=await import('./check-wall-firefox.mjs')
-    await firefoxWall({url,expected,files:cross?[path('backup.zip')]:keys.flatMap(k=>[path(k+'.pp'),path(k+'.tk')]),check,
+    await firefoxWall({url,expected,files:cross?[path(relay?'advanced.zip':'backup.zip')]:keys.flatMap(k=>[path(k+'.pp'),path(k+'.tk')]),check,
       stop:()=>new Promise(resolve=>server.close(resolve))})
   }else await chromiumWall(result)
 }finally{
