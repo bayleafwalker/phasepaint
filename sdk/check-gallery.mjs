@@ -291,6 +291,41 @@ try{
   await page.waitForFunction(()=>log.some(e=>e.type==='framesubmit'))
   assert.ok(await page.evaluate(()=>{cards[4].pause();return cards[4].querySelector('canvas').toDataURL()===pixels}))
 
+  if(!process.argv.includes('--budget')){
+    // Hold both decoder slots, then queue two partial and three full views.
+    await page.evaluate(()=>{
+      log.length=0
+      window.hold=true
+      for(const el of cards.slice(0,7))el.style.transform='translateY(1200px)'
+    })
+    await page.waitForFunction(()=>log.filter(e=>e.state==='suspended').length===7)
+    for(const [i,visible] of [110,110,10,55,12,110,110].entries()){
+      await page.evaluate(([i,h])=>{
+        const el=cards[i]
+        el.style.transform=''
+        el.style.transform='translateY('+(h-el.getBoundingClientRect().bottom)+'px)'
+      },[i,visible])
+      await page.waitForFunction(i=>log.some(e=>e.index===i&&e.state==='queued'),i)
+    }
+    await page.waitForFunction(()=>waiters.length===2)
+    // The fifth card moves fully into view after joining the queue.
+    await page.evaluate(()=>new Promise(resolve=>{
+      const observer=new IntersectionObserver(entries=>{
+        if(entries.at(-1).intersectionRatio===1){
+          observer.disconnect()
+          requestAnimationFrame(()=>resolve())
+        }
+      },{threshold:1})
+      observer.observe(cards[4])
+      cards[4].style.transform=''
+    }))
+    await page.evaluate(()=>{window.hold=false;waiters.splice(0).forEach(done=>done())})
+    await page.waitForFunction(()=>log.filter(e=>e.state==='resident').length===7)
+    assert.deepEqual(await page.evaluate(()=>log.filter(e=>e.state==='restoring').map(e=>e.index)),
+      [0,1,4,5,2,3,6])
+    await page.evaluate(()=>{for(const el of cards)el.style.transform=''})
+  }
+
   await hide(0)
   await page.evaluate(()=>{window.hold=true;cards[0].style.transform=''})
   await page.waitForFunction(()=>waiters.length===1)

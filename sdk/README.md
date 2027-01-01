@@ -1225,6 +1225,25 @@ visible work saw shorter interruptions. These measurements cover
 browser submissions on one machine, with no physical scanout or
 power measurements. The 16.7 ms frame target remains open.
 
+When a decoder slot opens, the element considers up to three consecutive
+waiting restores. It prefers the largest observed fraction in view,
+with ties in arrival order. The observer updates at quarter intervals.
+A waiting view can be passed at most twice. Active jobs, initial opens,
+detail upgrades and memory admission keep their existing ordering.
+`node sdk/check-gallery.mjs` holds both slots, changes visibility while
+queued and checks the start order offline. This tests fairness. It
+doesn't measure a reduction in total restore time.
+
+Add `PP_STAGES=1` to the restore benchmark to time Wasm calls on the
+four returning views. In five local Chromium trials, the median of
+the slowest index call per trial was 0.8 ms for layered programs and
+4.4 ms for indexed paintings. The corresponding first draws took
+0.4 and 10.7 ms. Indexed unpacking averaged 11.3 ms per view across
+multiple chunk calls (median of trial averages). These instrumented
+times exclude canvas presentation and time spent waiting in the queue.
+The unpacking figure covers only `q_chunk`, which layered programs
+do not use.
+
 For comparison set `PP_SCHEDULE` to `yield`, `timer`, `background`
 or `frame` in the harness. A five-run series with `scheduler.yield()`
 still showed 43.6 and 106.0 ms median gaps. Waiting for an animation

@@ -21,7 +21,7 @@ async function run(kind){
     const page=await browser.newPage({viewport:{width:1200,height:800}})
     page.setDefaultTimeout(10000)
     const requests=[],errors=[]
-    page.on('pageerror',e=>errors.push(e.message))
+    page.on('pageerror',e=>{console.error(e);errors.push(e.message)})
     await page.route('https://restore.test/**',route=>{
       const name=new URL(route.request().url()).pathname.slice(1)
       requests.push(name)
@@ -66,6 +66,26 @@ async function run(kind){
       else if(mode==='frame')scheduler.postTask=()=>new Promise(resolve=>requestAnimationFrame(()=>setTimeout(resolve,0)))
       else throw Error('Unknown schedule')
     },process.env.PP_SCHEDULE)
+    if(process.env.PP_STAGES)await page.evaluate(()=>{
+      // Only new modules belong to the four returning views.
+      window.stages={}
+      document.addEventListener("restoreerror",e=>{throw e.detail},true)
+      const instantiate=WebAssembly.instantiate
+      WebAssembly.instantiate=async(...args)=>{
+        const {instance,module}=await instantiate(...args)
+        const exports={...instance.exports}
+        for(const [name,fn] of Object.entries(exports)){
+          if(typeof fn!=='function')continue
+          exports[name]=(...inputs)=>{
+            const before=performance.now()
+            const result=fn(...inputs)
+            ;(window.stages[name]??=[]).push(performance.now()-before)
+            return result
+          }
+        }
+        return {module,instance:{exports}}
+      }
+    })
     const initial=requests.length
     await page.context().setOffline(true)
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
@@ -87,7 +107,7 @@ async function run(kind){
         const data=c.getContext('2d').getImageData(0,0,c.width,c.height).data
         return {record,hash:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)))}
       }))
-      return {rows,peak,active,gap:Math.max(...gaps),first:ready[0]-start,last:last-start}
+      return {rows,peak,active,stages:window.stages,gap:Math.max(...gaps),first:ready[0]-start,last:last-start}
     })
     assert.deepEqual(errors,[])
     assert.equal(requests.length,initial)
@@ -98,6 +118,15 @@ async function run(kind){
       writeFileSync(file('view.pr'),Buffer.from(record))
       const pixels=execFileSync('sdk/native/out/mole',[file(kind+'.pp'),'--request',file('view.pr')],{maxBuffer:6*1024*1024})
       assert.deepEqual(hash,Array.from(createHash('sha256').update(pixels).digest()))
+    }
+    if(result.stages){
+      const samples=pattern=>Object.entries(result.stages).filter(([k])=>pattern.test(k)).flatMap(([,v])=>v)
+      for(const [key,re] of [['index',/_index$/],['draw',/_(draw|project|view|over)$/]]){
+        const values=samples(re)
+        assert.equal(values.length,4,JSON.stringify(Object.keys(result.stages)))
+        result[key]=Math.max(...values)
+      }
+      result.unpack=samples(/_chunk$/).reduce((a,b)=>a+b,0)/4
     }
     return result
   }finally{await browser.close()}
@@ -118,6 +147,7 @@ try{
   }
   for(const [kind,data] of Object.entries(rows)){
     const median=k=>data.map(r=>r[k]).sort((a,b)=>a-b)[repeats>>1].toFixed(1)
-    console.log(kind,{repeats,gapMs:median('gap'),firstResidentMs:median('first'),lastWriteMs:median('last')})
+    console.log(kind,{repeats,gapMs:median('gap'),firstResidentMs:median('first'),lastWriteMs:median('last'),
+      ...data[0].stages&&{maxIndexMs:median('index'),maxDrawMs:median('draw'),meanChunkTotalMs:median('unpack')}})
   }
 }finally{rmSync(root,{recursive:true,force:true})}

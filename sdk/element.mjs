@@ -8,21 +8,35 @@ function slots(){
   const waiting=new Set()
   let active=0,upgrading=false
   function pump(){
-    for(const job of waiting){
-      if(active===2)return
-      if(upgrading&&job.detail)continue
+    while(active<2){
+      // Look ahead two places within a run of restores. No request
+      // can be passed more than twice, even if visibility keeps changing.
+      let job
+      const candidates=[]
+      for(const next of waiting){
+        if(!next.visibility&&job)break
+        if(upgrading&&next.detail)continue
+        if(!job||next.visibility()>job.visibility())job=next
+        candidates.push(next)
+        if(!next.visibility||next.passed===2||candidates.length===3)break
+      }
+      if(!job)return
+      for(const earlier of candidates){
+        if(earlier===job)break
+        earlier.passed++
+      }
       waiting.delete(job)
       if(job.detail)upgrading=true
       active++
       job.start()
     }
   }
-  return (signal,detail=false)=>new Promise((resolve,reject)=>{
+  return (signal,detail=false,visibility)=>new Promise((resolve,reject)=>{
     signal.throwIfAborted()
     const cancel=()=>{
       if(waiting.delete(job))reject(signal.reason)
     }
-    const job={detail,start(){
+    const job={detail,visibility,passed:0,start(){
       signal.removeEventListener('abort',cancel)
       resolve(()=>{
         active--
@@ -36,10 +50,10 @@ function slots(){
   })
 }
 const decoderSlot=slots(),transferSlot=slots()
-function enqueue(signal,decode){
+function enqueue(signal,decode,visibility){
   // Let the caller publish resident/cancelled before starting the next restore.
   return new Promise((resolve,reject)=>{
-    decoderSlot(signal).then(release=>{
+    decoderSlot(signal,false,visibility).then(release=>{
       Promise.resolve().then(()=>{signal.throwIfAborted();return decode()})
         .then(resolve,reject).finally(release)
     },reject)
@@ -310,12 +324,16 @@ export class PhasePaint extends HTMLElement {
     return this.#ready().save()
   }
   #visible=false
+  #ratio=0
   #observer=new IntersectionObserver(entries=>{
-    this.#visible=entries.at(-1).isIntersecting
+    const entry=entries.at(-1)
+    this.#ratio=entry.intersectionRatio
+    if(this.#visible===entry.isIntersecting)return
+    this.#visible=entry.isIntersecting
     if(!this.#visible)this.#candidate?.abort()
     if(this.#visible&&!this.#session)this.#start()
     this.#session?.sync?.()
-  })
+  },{threshold:[0,.25,.5,.75,1]})
   #reenter=()=>{
     if(!document.hidden&&this.#visible&&!this.#session)this.#start()
   }
@@ -730,7 +748,7 @@ export class PhasePaint extends HTMLElement {
             const {signal}=controller
             return view.resume({signal,yieldValidation:()=>
               globalThis.scheduler?.postTask?.(()=>{},{signal})??new Promise(resolve=>setTimeout(resolve,0))})
-          })
+          },()=>this.#ratio)
           if(signal.aborted||renderer!==view)return
           if(surface){
             const [w,h,aspect]=surface
