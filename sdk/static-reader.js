@@ -55,6 +55,11 @@ async function start({reader,painting,view,upgrade}){
       document.body.replaceChildren(...page.body.childNodes)
       slot.delivery={
         file,
+        configure:upgrade?(runtime,index)=>{
+          runtime.privateRenderer=true
+          runtime.limits.maxPixels=upgrade.maxPixels
+          runtime.limits.maxLinearBytes=upgrade.linear[index]
+        }:null,
         mount:upgrade?activate=>mountDetail(slot.delivery,upgrade,asset,activate):null,
         view:view?Uint8Array.from(atob(view),c=>c.charCodeAt(0)):null,
         async exportView(record){

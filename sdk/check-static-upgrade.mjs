@@ -40,7 +40,17 @@ try{
   }
   const raw=inflateSync(readFileSync(path(entries[0].patch)))
   writeFileSync(path('large.lfr'),deflateSync(raw,{level:0}))
-  writeFileSync(list,JSON.stringify([...entries,{...entries[0],key:'large',patch:'large.lfr',view:null}]))
+  const capped={...entries[1],key:'capped',maxUpgradePixels:105*60}
+  writeFileSync(list,JSON.stringify([capped]))
+  const [probe]=await buildStatic(list,path('probe'))
+  const cap=probe.upgrade.linear.reduce((a,b)=>a+b)
+  for(const [change,reason] of [[{maxUpgradeLinearBytes:cap-1},/linear bytes/],
+    [{maxUpgradePixels:105*60-1},/pixel budget/],[{maxUpgradePixels:0},/pixel budget/],
+    [{maxUpgradeLinearBytes:1.5},/linear budget/]]){
+    writeFileSync(list,JSON.stringify([{...capped,...change}]))
+    await assert.rejects(buildStatic(list,site),reason)
+  }
+  writeFileSync(list,JSON.stringify([...entries,{...entries[0],key:'large',patch:'large.lfr',view:null},{...capped,maxUpgradeLinearBytes:cap}]))
   const [patched,direct,large]=await buildStatic(list,site)
   assert.deepEqual(large.upgrade,direct.upgrade)
   const {patch,decoder,full:detail}=patched.upgrade
@@ -69,6 +79,15 @@ try{
   browser=await chromium.launch({executablePath:process.env.CHROME})
   async function fresh(key){
     const page=await browser.newPage({offline:!key})
+    if(key==='capped')await page.addInitScript(()=>{
+      const instantiate=WebAssembly.instantiate
+      window.arenas=[]
+      WebAssembly.instantiate=async(...args)=>{
+        const result=await instantiate(...args)
+        arenas.push(result.instance.exports.memory)
+        return result
+      }
+    })
     page.on('pageerror',err=>errors.push(String(err)))
     page.setDefaultTimeout(7500)
     if(key){
@@ -115,6 +134,40 @@ try{
   }
   const done=page=>page.waitForFunction(()=>document.querySelector('#detailStatus')?.textContent==='Detail active')
   const retry=page=>page.waitForFunction(()=>document.querySelector('#detail')?.textContent==='Retry detail')
+  const limited=await fresh('capped')
+  await limited.click('#detail')
+  await done(limited)
+  const arenas=await limited.evaluate(bounds=>arenas.map((m,i)=>{
+    const remaining=(bounds[i]-m.buffer.byteLength)/65536
+    try{m.grow(remaining+1);return false}catch(error){return remaining>=0&&error instanceof RangeError}
+  }),probe.upgrade.linear)
+  assert.deepEqual(arenas,[true,true])
+  await verify(limited,full)
+  await limited.close()
+  // Pause the final candidate read after the network finishes. The base
+  // clock must still advance until the replacement passes validation.
+  const playing=await fresh('direct')
+  await playing.evaluate(size=>{
+    const read=Blob.prototype.arrayBuffer
+    Blob.prototype.arrayBuffer=async function(){
+      if(this.size===size){
+        Blob.prototype.arrayBuffer=read
+        await new Promise(resolve=>{window.finishRead=resolve})
+      }
+      return read.call(this)
+    }
+  },detail.size)
+  await playing.click('#play')
+  await playing.click('#detail')
+  await playing.waitForFunction(()=>!!window.finishRead)
+  const prior=await playing.inputValue('#sample')
+  await playing.waitForFunction(prior=>document.querySelector('#sample').value!==prior,prior)
+  await playing.evaluate(()=>window.finishRead())
+  await done(playing)
+  await playing.click('#play')
+  const later=await verify(playing,full)
+  assert.ok(later.readBigUInt64LE(12)>BigInt(prior))
+  await playing.close()
   const page=await fresh('direct')
   mode='drop'
   await page.click('#detail')

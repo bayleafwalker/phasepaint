@@ -484,7 +484,7 @@ async function measure(timed){
 async function load(input,file,saved,member=null,move=null){
   const transfer=input===$('transfer')
   const resume=(transfer||move)&&running
-  freeze()
+  if(!transfer)freeze()
   lock(true)
   try{
     if(input===$('view')){
@@ -505,6 +505,7 @@ async function load(input,file,saved,member=null,move=null){
           fit=plan(next,initial)
           if(resume&&fit?.smaller)throw Error('Reduce the output size before moving.')
         }else if(transfer){
+          freeze()
           if(!next.transferView)throw Error('Incompatible layered editions')
           let limits={}
           if($('sameBudget').checked){
@@ -546,6 +547,7 @@ async function load(input,file,saved,member=null,move=null){
     $('result').textContent=''
     return true
   }catch(e){
+    if(transfer)freeze()
     report(transfer&&e.code==='PP_WORK_LIMIT'?Error('The new edition exceeds the playback budget. Keeping the current edition.'):e)
   }finally{
     if(input)input.value=''

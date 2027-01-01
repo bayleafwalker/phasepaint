@@ -625,13 +625,13 @@ Measured file sizes in bytes with the native package fixtures at sample 288
 
 | Input | Media | PR01 | Fixed player | Complete HTML |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 2,236 | 160 | 70,958 | 74,158 |
-| LFD1 | 1,489 | 160 | 70,958 | 73,162 |
-| QFP1 | 4,950 | 48 | 69,863 | 76,527 |
-| QFP2 | 890,961 | 48 | 69,863 | 1,257,875 |
+| LFB1 | 2,236 | 160 | 71,002 | 74,202 |
+| LFD1 | 1,489 | 160 | 71,002 | 73,206 |
+| QFP1 | 4,950 | 48 | 69,907 | 76,571 |
+| QFP2 | 890,961 | 48 | 69,907 | 1,257,919 |
 
-The general reader has 295,793 fixed bytes in this build. The compact
-module and Wasm payloads occupy 63,856 and 62,760 bytes respectively
+The general reader has 295,850 fixed bytes in this build. The compact
+module and Wasm payloads occupy 63,900 and 62,804 bytes respectively
 for layered and indexed media after gzip and base64. The fixed player
 also includes the bootstrap, markup, styles and licences. Both complete
 players exceed 64 KB before adding a painting. Each binary contributes

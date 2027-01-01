@@ -94,18 +94,19 @@ A candidate arriving while the renderer is released waits for an explicit
 checks the candidate against the opening edition's declared work bounds.
 A declined candidate can be retried locally after changing that setting.
 
-The switch uses the camera, sample and holds at activation. The host
-pauses briefly while validating and drawing into a replacement canvas.
+The opening clock continues while the candidate is read and opened.
+The switch freezes the camera, sample and holds for the final transfer
+check and replacement draw. Synchronous validation can still delay a frame.
 Playing scenes resume from the transferred sample. **Save painting**,
 **Save view** and **Save offline HTML** follow the active edition. An
 offline export contains that single edition and has no upgrade dependency.
 Planning for memory must include both editions during the switch, plus
-temporary reconstruction buffers. Patch reconstruction runs on the page
-thread. Transfer size alone cannot predict interruptions to animation.
+temporary reconstruction buffers. See [large upgrades](#large-upgrades)
+for the worker policy and decoder budgets.
 
 Run `FIREFOX=firefox node sdk/check-static-upgrade.mjs` with the native
 reader built. Set `PP_ARM_READER` for additional QEMU checks. The local
-North Mole fixture opened with a 2,073-byte base and a 51,915-byte reader.
+North Mole fixture opened with a 2,073-byte base and a 51,947-byte reader.
 The test fetched the patch and decoder only after the viewer requested detail.
 
 | Upgrade comparison | Bytes |
@@ -114,7 +115,7 @@ The test fetched the patch and decoder only after the viewer requested detail.
 | Full file under gzip level 9 | 2,229 |
 | LFR1 patch | 523 |
 | Cold patch decoder | 1,219 |
-| Extra page metadata (8,175 vs 7,840) | 335 |
+| Extra page metadata (8,641 vs 8,306) | 335 |
 | Cold patch and extra metadata | 2,077 |
 
 The builder compares patch, cold decoder and extra metadata against the
@@ -132,6 +133,67 @@ Reopened offline exports matched native Linux and emulated ARM64 pixels
 for the tested views. The build also rejected a malformed patch and
 chose direct delivery for a valid but larger patch.
 
+### Large upgrades
+
+Three optional fields in a list entry control a layered upgrade.
+
+| Field | Effect |
+| --- | --- |
+| `worker` | With a patch, set true to request a temporary module worker or false to stay on the page thread. The default requests a worker for expanded programs of at least 1 MiB. |
+| `maxUpgradePixels` | Maximum output area for either edition, from 1 through 4,953,600 (default). The initial overview can fit down. Explicit saved requests must fit exactly. |
+| `maxUpgradeLinearBytes` | Reject the build if the sum of both decoder ceilings exceeds this many bytes. Read `upgrade.linear` in the CLI report for the individual ceilings. |
+
+The worker threshold is a heuristic from two sizes. The builder includes
+worker source and policy bytes in the patch cost comparison. Direct
+delivery wins if the patch no longer saves bytes. Only worker pages
+enable Blob workers. They send the opening Blob, verified SDK decoder
+and patch to a temporary worker and transfer back the reconstructed
+buffer. The page checks the full digest, opens the Blood program and
+draws the switch. If construction is blocked the page applies the patch.
+A running worker failure falls back to the full file. Cancellation stops
+the worker without activating its result.
+
+Each progressive page pins explicit maxima on both Wasm memories,
+including when the optional combined budget is omitted. The builder
+derives them from the two programs and the chosen output area. Tests
+reject a combined budget one byte short, accept the exact sum and force
+growth past each limit in Chromium. A delayed Blob read verifies that
+the base sample advances during the wait. The sum covers the active
+pair of decoder arenas. It excludes source files, temporary byte arrays,
+canvas buffers, browser overhead and allocations awaiting garbage
+collection. An exported offline copy uses the standalone reader's limits.
+
+Run `FIREFOX=firefox PP_REPEATS=9 node sdk/bench-static-upgrade.mjs`
+on Linux with the native reader built. The synthetic 640 × 360 scene
+requests 60 poses per second. Its opening file is 1,755,630 bytes,
+the expanded detail package 4,430,003 bytes and the patch 878,289 bytes.
+The benchmark rotates three configurations over fresh headless Chromium
+processes using cold loopback requests. Each cell reports the median of
+nine runs. The last row uses a 230,400-pixel output ceiling. All three
+present the same grid. Each run compares the final saved view with a
+fresh native render.
+
+| Reconstruction | Click to switch ms | Longest callback gap ms | Longest canvas write gap ms | Renderer peak KiB | Combined Wasm limit B |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Page | 82.7 | 28.2 | 28.2 | 236,256 | 51,904,512 |
+| Worker | 84.0 | 22.7 | 22.8 | 218,592 | 51,904,512 |
+| Worker with smaller ceiling | 84.8 | 23.5 | 23.5 | 219,640 | 13,500,416 |
+
+The switch timing ends at the first animation callback after activation.
+Canvas intervals measure calls to `putImageData`. The process peak comes
+from Linux VmHWM on the renderer identified by a Chromium trace. These
+measurements cannot establish physical presentation cadence or mobile
+energy. The smaller ceiling reduced permitted growth substantially.
+The process peak stayed close to the ordinary worker run because the
+decoder grows its retained history on demand. All three median gaps
+exceeded one 60 Hz frame. In an earlier five-run series before moving
+the freeze point, the worker's median write gap reached 29.3 ms against
+27.3 ms on the page. Timing varies across runs.
+
+Outside timing, the suite injects blocked construction, worker failure
+and cancellation. Firefox 162.0.2 also applied the large patch in a
+worker and matched native pixels without downloading the full edition.
+
 ## Measured transfers
 
 `FIREFOX=firefox node sdk/check-static.mjs` uses the native SDK reader,
@@ -143,13 +205,13 @@ compression was enabled. Each reader is fetched once per browser.
 
 | Page | HTML | Reader transferred | Painting transferred | Total bytes |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 4,671 | 51,915 | 2,236 | 58,822 |
-| LFD1 | 4,671 | 0 | 1,489 | 6,160 |
-| QFP1 | 4,520 | 51,073 | 4,950 | 60,543 |
-| QFP2 | 4,522 | 0 | 890,961 | 895,483 |
-| LFB1 again, default camera | 4,459 | 0 | 0 | 4,459 |
-| PI01 full panorama | 4,596 | 41,241 | 166,927 | 212,764 |
-| PS01 selected region | 4,595 | 0 | 25,823 | 30,418 |
+| LFB1 | 4,886 | 51,947 | 2,236 | 59,069 |
+| LFD1 | 4,886 | 0 | 1,489 | 6,375 |
+| QFP1 | 4,735 | 51,105 | 4,950 | 60,790 |
+| QFP2 | 4,737 | 0 | 890,961 | 895,698 |
+| LFB1 again, default camera | 4,674 | 0 | 0 | 4,674 |
+| PI01 full panorama | 4,811 | 41,252 | 166,927 | 212,990 |
+| PS01 selected region | 4,810 | 0 | 25,823 | 30,633 |
 
 The six saved views matched native RGBA in Chromium and Firefox 162.0.2.
 Chromium then disconnected, zoomed and stepped one sample on each page.

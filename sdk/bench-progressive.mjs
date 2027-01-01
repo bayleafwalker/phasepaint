@@ -1,3 +1,4 @@
+import {peakReader} from './peak-reader.mjs'
 import {pattern} from './layer-fixture.mjs'
 // Local static HTTP, real Chromium cache, observed renderer high-water mark.
 // No request interception. A short reply deliberately violates Content-Length.
@@ -23,23 +24,6 @@ const delay=Number(process.env.PP_DELAY??20)
 const rate=Number(process.env.PP_MBPS??10)
 assert.ok(Number.isInteger(repeats)&&repeats>0&&repeats<=21&&repeats%2)
 assert.ok(Number.isFinite(delay)&&delay>=0&&delay<=500&&rate>=1&&rate<=10000)
-
-async function peakReader(page,cdp){
-  const pids=new Set()
-  const collect=({value})=>{
-    for(const entry of value)if(entry.name==='pp-page')pids.add(entry.pid)
-  }
-  cdp.on('Tracing.dataCollected',collect)
-  await cdp.send('Tracing.start',{categories:'blink.user_timing'})
-  await page.evaluate(()=>performance.mark('pp-page'))
-  const done=once(cdp,'Tracing.tracingComplete')
-  await cdp.send('Tracing.end')
-  await done
-  cdp.off('Tracing.dataCollected',collect)
-  assert.equal(pids.size,1)
-  const [pid]=pids
-  return ()=>Number(readFileSync('/proc/'+pid+'/status','utf8').match(/^VmHWM:\s+(\d+) kB/m)[1])
-}
 
 // Instrument only the temporary served copies. Require unique anchors
 // so a change of SDK layout cannot silently invalidate stage timings.

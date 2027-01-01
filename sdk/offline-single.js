@@ -10,7 +10,9 @@ async function openSingle(){
   let file=delivery?.file??new Blob([unpack(payload)])
   $('recover').onclick=()=>download(file,'painting.pp')
   if(delivery){
+    delivery.configure?.(runtime,0)
     if(await load(null,file,delivery.view))delivery.mount?.(async next=>{
+      delivery.configure(runtime,1)
       if(!await load($('transfer'),next))return false
       file=next
       return true

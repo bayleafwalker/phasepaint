@@ -1,3 +1,11 @@
+async function reconstructEdition({base,code,delta,pin,expanded,media='pp/media/index'}){
+  const {openMedia,packMedia,decodeSection}=await import(media)
+  const source=new TextDecoder().decode(await decodeSection(code,65536))
+  const {applyRevision}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(source))
+  const {bytes,title,clocks}=await openMedia(await base.arrayBuffer())
+  const revised=await applyRevision(bytes,delta,pin,expanded)
+  return packMedia(revised,{title,clocks})
+}
 // Included only on pages that declare a second layered edition.
 function mountDetail(delivery,upgrade,fetchAsset,activate){
   const button=document.createElement('button')
@@ -21,12 +29,8 @@ function mountDetail(delivery,upgrade,fetchAsset,activate){
       try{
         const [code,delta]=await Promise.all([read(decoder),read(patch)])
         signal.throwIfAborted()
-        const {openMedia,packMedia,decodeSection}=await import('pp/media/index')
-        const source=new TextDecoder().decode(await decodeSection(code,65536))
-        const {applyRevision}=await import('data:text/javascript;charset=utf-8,'+encodeURIComponent(source))
-        const {bytes,title,clocks}=await openMedia(await delivery.file.arrayBuffer())
-        const revised=await applyRevision(bytes,delta,patch.name.slice(0,64),upgrade.expanded)
-        const result=await packMedia(revised,{title,clocks})
+        const data={base:delivery.file,code,delta,pin:patch.name.slice(0,64),expanded:upgrade.expanded}
+        const result=await (upgrade.worker?backgroundRevision(data,signal):reconstructEdition(data))
         signal.throwIfAborted()
         if(result.length!==full.size||btoa(String.fromCharCode(...new Uint8Array(
           await crypto.subtle.digest('SHA-256',result))))!==full.digest)throw Error('Incorrect revision')
