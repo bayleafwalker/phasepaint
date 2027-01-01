@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review a Phasepaint change"
+  short_description: "Find a motion fault and verify a bounded repair"
+  default_prompt: "Use $phasepaint-review to explain why this lamp follows the tide and preview a repair."

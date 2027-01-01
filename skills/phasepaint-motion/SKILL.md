@@ -185,3 +185,14 @@ phase rounding on smooth ramps and keep hard edges protected. For held
 poses supply exact named ratios to the scene lab, test each pose boundary
 independently, then check transitions at the actual delivery rate. Record
 signed speed error when exporting integer periods.
+
+## Test independent drivers
+
+On a Node 24 Phasepaint checkout with npm dependencies, inspect an existing Living project with phasepaint_inspect or use the CLI. For the station example named night, freeze snow and seek the train.
+
+```sh
+node studio/agent/cli.mjs inspect '{"project":"night","phases":{"weather":[1,8],"train":[4,8]},"pixel":[28,37]}'
+node studio/agent/cli.mjs review '{"project":"night","target":"headlamp"}'
+```
+
+Inspect the occluders and active events. A heatmap shows variation from phase zero. A diff compares revisions. Use the latter to test unintended movement after a repair. See studio/agent/README.md for the edit and review calls.

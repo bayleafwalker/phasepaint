@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phasepaint Studio</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; color:#12374a; background:#edf6f6; font:15px/1.45 system-ui,sans-serif; accent-color:#006b70 }
+  main { max-width:860px; margin:auto }
+  header,footer,.dial { display:flex; align-items:center; gap:10px; padding:10px 14px; flex-wrap:wrap }
+  header { background:#103344; color:#e9fbef }
+  strong { font:600 1.15rem Georgia,serif; overflow-wrap:anywhere; margin-right:auto }
+  button { font:inherit; font-weight:550; color:#103344; background:#ffd48b; border:0; padding:6px 14px; border-radius:4px; cursor:pointer }
+  button:disabled { opacity:.5 }
+  figure { margin:0; position:relative }
+  img { display:block; width:100%; image-rendering:pixelated }
+  img[tabindex] { cursor:crosshair }
+  :focus-visible { outline:3px solid #2285de; outline-offset:-3px }
+  #mark { position:absolute; border:2px solid white; box-shadow:0 0 0 2px #103344; border-radius:50%; width:18px; height:18px; transform:translate(-50%,-50%); pointer-events:none }
+  .dial { padding-bottom:0; font-variant-numeric:tabular-nums }
+  .dial label:first-child { width:6em; overflow-wrap:anywhere; font-weight:600 }
+  input[type=range] { min-width:50px; flex:1 }
+  footer { font-size:.9em; min-height:46px }
+  output { margin-right:auto; overflow-wrap:anywhere }
+  [hidden] { display:none }
+</style>
+<main>
+<header><strong id="title">Phasepaint Studio</strong><span id="revision"></span>
+<button id="compare" hidden>Compare</button><button id="play" hidden>Play</button></header>
+<figure><img id="frame" hidden alt="Rendered work"><span id="mark" hidden></span></figure>
+<section id="dials" aria-label="Independent clocks"></section>
+<footer><output id="report" aria-live="polite">Waiting for the preview…</output>
+<button id="share" hidden>Share selection</button></footer>
+</main>
+<script type="module">
+const el = id => document.getElementById(id)
+const frame = el('frame'), play = el('play'), share = el('share'), compare = el('compare')
+const report = el('report'), mark = el('mark'), dials = el('dials')
+const pending = new Map()
+let serial = 0, generation = 0, timer, original, current, selection
+const post = fields => parent.postMessage({jsonrpc:'2.0', ...fields}, '*')
+function request(method, params) {
+  const id = ++serial
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      pending.delete(id)
+      reject(Error('The host did not respond.'))
+    }, 30000)
+    pending.set(id, response => {
+      clearTimeout(timeout)
+      if (response.error) reject(Error(response.error.message))
+      else resolve(response.result)
+    })
+    post({id, method, params})
+  })
+}
+function stop() {
+  clearTimeout(timer)
+  play.textContent = 'Play'
+}
+function fail(error) {
+  stop()
+  report.textContent = error.message
+}
+function unpack(result) {
+  if (result.isError) throw Error(result.content[0].text)
+  return result.structuredContent
+}
+const call = (name, args) => request('tools/call', {name:'phasepaint_' + name, arguments:args})
+const handle = ({project, revision, proposal}) => proposal ? {project, proposal} : {project, revision}
+function showingOriginal() {
+  return current.revision === original.revision && current.proposal === original.proposal
+}
+function show(result) {
+  const info = unpack(result)
+  const image = result.content.find(block => block.type === 'image')
+  if (!image) throw Error('This result contains no preview.')
+  const {mode = 'frame', crop, target, proposal, phases = Object.fromEntries((info.clocks ?? []).map(name => [name,[0,8]]))} = result._meta?.preview ?? {}
+  current = {...info, phases, proposal: proposal ?? info.proposal}
+  const interactive = info.kind === 'painting' && mode === 'frame' && !crop && !target
+  el('title').textContent = info.project
+  el('revision').textContent = 'r' + info.revision + (current.proposal ? ' · proposal' : '')
+  frame.src = 'data:' + image.mimeType + ';base64,' + image.data
+  frame.alt = info.project + ' · ' + mode
+  frame.hidden = false
+  frame.removeAttribute('tabindex')
+  if (interactive) frame.tabIndex = 0
+  selection = null
+  mark.hidden = share.hidden = true
+  report.textContent = interactive ? 'Select a pixel or use the arrow keys to inspect it.' : frame.alt
+  play.hidden = !interactive || !info.clocks?.length
+  compare.hidden = !interactive || (!original.proposal && original.revision <= 1)
+  compare.textContent = showingOriginal() ? (original.proposal ? 'View base' : 'View previous') : 'Return'
+  const held = new Set([...dials.querySelectorAll(':checked')].map(box => box.value))
+  const focused = document.activeElement?.id
+  dials.replaceChildren()
+  if (!interactive) return
+  for (const [i, name] of info.clocks.entries()) {
+    const row = document.createElement('div')
+    row.className = 'dial'
+    row.innerHTML = '<label></label><input type="range" min="0" max="7"><span></span><label><input type="checkbox"> Hold</label>'
+    const [label, slider, value, hold] = row.children
+    const [num, den] = phases[name] ?? [0,8]
+    label.textContent = name
+    label.htmlFor = slider.id = 'clock-' + i
+    slider.value = Math.floor(num * 8 / den)
+    value.textContent = num + '/' + den
+    hold.firstChild.value = name
+    hold.firstChild.checked = held.has(name)
+    hold.firstChild.setAttribute('aria-label', 'Hold ' + name)
+    slider.onchange = () => {
+      stop()
+      render(handle(current), {...phases, [name]:[Number(slider.value),8]})
+    }
+    dials.append(row)
+    if (focused === slider.id) slider.focus()
+  }
+}
+async function render(target, phases) {
+  const ticket = ++generation
+  try {
+    const result = await call('render', {...target, mode:'frame', phases})
+    if (ticket !== generation) return
+    show(result)
+    if (play.textContent === 'Pause') timer = setTimeout(advance, 350)
+  } catch (error) { if (ticket === generation) fail(error) }
+}
+function advance() {
+  const phases = {...current.phases}
+  const moving = dials.querySelectorAll('input[type=checkbox]:not(:checked)')
+  if (!moving.length) { stop(); report.textContent = 'Release a clock to play.'; return }
+  for (const box of moving) {
+    const [n,d] = phases[box.value] ?? [0,8]
+    phases[box.value] = [(Math.floor(8*n/d)+1)%8,8]
+  }
+  render(handle(current), phases)
+}
+play.onclick = () => {
+  if (play.textContent === 'Pause') { ++generation; stop(); return }
+  play.textContent = 'Pause'
+  advance()
+}
+compare.onclick = () => {
+  stop()
+  const base = {project:original.project, revision:original.revision - (original.proposal ? 0 : 1)}
+  render(showingOriginal() ? base : handle(original), current.phases)
+}
+async function inspect(x,y) {
+  stop()
+  const ticket = ++generation
+  const pixel = [x,y], args = {...handle(current), phases:current.phases, pixel}
+  mark.style.left = (x+.5)/current.width*100 + '%'
+  mark.style.top = (y+.5)/current.height*100 + '%'
+  mark.hidden = false
+  share.hidden = true
+  selection = {pixel}
+  report.textContent = 'Inspecting…'
+  try {
+    const data = unpack(await call('inspect', args))
+    if (ticket !== generation) return
+    if (data.digest !== current.digest || data.candidateDigest !== current.candidateDigest) throw Error('The project changed. Render again.')
+    const owners = data.inspection.owners
+    selection = {...args, digest:data.digest, candidateDigest:data.candidateDigest, revision:data.revision, owners}
+    report.textContent = x + ', ' + y + ' · ' + (owners.map(owner => owner.id).join(' over ') || 'background')
+    share.hidden = false
+  } catch (error) { if (ticket === generation) fail(error) }
+}
+frame.onclick = event => {
+  if (frame.tabIndex < 0 || !frame.naturalWidth) return
+  inspect(Math.floor(event.offsetX/frame.width*current.width), Math.floor(event.offsetY/frame.height*current.height))
+}
+frame.onkeydown = event => {
+  const step = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key]
+  if (!step || !frame.naturalWidth) return
+  event.preventDefault()
+  const [x,y] = selection?.pixel ?? [0,0]
+  inspect(Math.max(0,Math.min(current.width-1,x+step[0])), Math.max(0,Math.min(current.height-1,y+step[1])))
+}
+share.onclick = async () => {
+  const ticket = generation
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 64
+    const [x,y] = selection.pixel
+    canvas.getContext('2d').drawImage(frame,32-x,32-y,current.width,current.height)
+    await request('ui/update-model-context', {structuredContent:selection, content:[
+      {type:'text',text:JSON.stringify(selection)},
+      {type:'image',mimeType:'image/png',data:canvas.toDataURL().split(',')[1]}
+    ]})
+    if (ticket === generation) report.textContent = 'Selection shared with the conversation.'
+  } catch (error) { if (ticket === generation) fail(error) }
+}
+window.addEventListener('message', ({source,data}) => {
+  if (source !== parent || data?.jsonrpc !== '2.0') return
+  if (data.method === 'ui/notifications/tool-result') {
+    stop()
+    ++generation
+    try {
+      original = {...unpack(data.params), proposal:data.params._meta?.preview?.proposal ?? data.params.structuredContent?.proposal}
+      dials.replaceChildren()
+      show(data.params)
+    } catch (error) {
+      frame.hidden = mark.hidden = compare.hidden = share.hidden = play.hidden = true
+      fail(error)
+    }
+  } else if (data.method === 'ui/resource-teardown' || data.method === 'ping') {
+    if (data.method === 'ui/resource-teardown') { ++generation; stop() }
+    post({id:data.id, result:{}})
+  } else if (!data.method && pending.has(data.id)) {
+    pending.get(data.id)(data)
+    pending.delete(data.id)
+  }
+})
+try {
+  await request('ui/initialize', {protocolVersion:'2026-01-26', appInfo:{name:'Phasepaint Studio',version:'1.0.0'}, appCapabilities:{}})
+  post({method:'ui/notifications/initialized', params:{}})
+} catch (error) { fail(error) }
+</script>
+</html>

@@ -16,6 +16,8 @@ when adjusting it. Preserve sharp spray while reducing persistent outlines.
 
 ## Where to work today
 
+Follow the [agent authoring track](studio/agent/TRACK.md) for shared editing, visual inspection, material discovery, generator inputs and evaluation. [Run the local Studio tools](studio/agent/README.md).
+
 The Phasepaint Studio tools below cover different parts of a painting and its delivery. Keep the editable sources alongside exports. A player file may contain only the decisions needed to draw the result.
 
 [Build the integrated workshop](studio/WORKSHOP.md) to follow a corrected joint, a recorded gesture, an independently controlled camera and an artist backup through delivery.
