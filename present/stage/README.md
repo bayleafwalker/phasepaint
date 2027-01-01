@@ -22,7 +22,9 @@ Two new works ask harder questions of the same player.
 [Which letter went first?](https://kotona.app/which-letter/) follows eight
 envelopes on two belts. The counters matched at every sample. The orange
 envelope still went from last to first. [See how the diagram works](counter/)
-or [download the editor, recording exercise and six-file website](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01/Which-letter.zip).
+or [download the editor, recording exercise and six-file website](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01.2/Which-letter.zip).
+Try turning scripting off. The first pickup and four captions still
+tell the story. [See the cost of the reading view](counter/#what-if-the-player-script-never-arrives).
 
 ## Give a talk
 

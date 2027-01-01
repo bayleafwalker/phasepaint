@@ -10,7 +10,8 @@ only the pixels it needs and lets it stop storing identical frames.
 
 The [two-belt comparison](counter/#would-a-movie-be-smaller) also measures
 a complete four-slide talk. The first fixed WebP took 26,052 bytes. A
-local browser transferred 33,067 body bytes for the interactive website.
+local browser transferred 35,878 body bytes for the interactive website,
+including its [reading view](counter/#what-if-the-player-script-never-arrives).
 The three WebPs covering both belts together and each belt held took
 56,600 bytes in total.
 

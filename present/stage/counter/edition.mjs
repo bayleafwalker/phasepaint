@@ -3,8 +3,10 @@
 import assert from 'node:assert/strict'
 import {mkdir,readFile,writeFile} from 'node:fs/promises'
 import {join,resolve} from 'node:path'
+import sharp from 'sharp'
 import {archive} from '../../archive.mjs'
 import {publish,hash} from '../build.mjs'
+import {library} from '../media.mjs'
 import {standalone,website} from '../publish.mjs'
 import {readProject,writeProject} from '../project.mjs'
 import {exercise} from '../../../experiments/materials/event/posix/study.mjs'
@@ -22,6 +24,8 @@ To change the slides, open Editor.html and select Inside the talk, then
 Make a copy. Change a caption, move a slider or save another view. In
 Open project, choose Which-letter.phasepaint.json to restore the original.
 The editor keeps all the artwork it needs inside the file.
+If the player script cannot run, a still shows the first two pickups
+and all four captions remain readable.
 
 To host the talk, extract Website.zip and serve the six files together.
 Use application/wasm for .wasm. Send the .gz bytes as a file without
@@ -59,6 +63,16 @@ export async function makeEdition(out){
     assert.equal(hash(data),a.sha)
     a.data=data.toString('base64')
   }
+  // The same frame as the project page. One lossless still travels in
+  // the HTML so the transcript also works when scripts are unavailable.
+  const player=await library(book).open('counter')
+  const view=score.slides.find(s=>s.id==='first').vector.map(([at],i)=>[at,book.works[0].tracks[i].denominator])
+  const pixels=player.drawPhases(view)
+  const raw={width:player.width,height:player.height,channels:4}
+  const webp=await sharp(pixels,{raw}).webp({lossless:true,effort:6}).toBuffer()
+  assert.ok((await sharp(webp).ensureAlpha().raw().toBuffer()).equals(Buffer.from(pixels)))
+  book.export.still={work:'counter',webp:webp.toString('base64'),
+    alt:'First pickup on each belt. The upper belt took white envelope 1. The lower belt took orange envelope 8.'}
   const project=writeProject(book)
   assert.equal(readProject(Buffer.from(project),book.slides,book.works).length,4)
   const set={
