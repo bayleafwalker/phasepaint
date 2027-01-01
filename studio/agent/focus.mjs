@@ -1,3 +1,13 @@
+// Centre a nearest-neighbour detail on a real source pixel. At an edge
+// move the window inward without ever changing the requested pixel.
+export function pixelCrop({width,height},[x,y],maxWidth=384,maxHeight=240) {
+  const w=Math.min(48,width),h=Math.min(30,height)
+  const centre=(n,size,edge)=>Math.max(0,Math.min(edge-size,n-Math.floor(size/2)))
+  const crop=[centre(x,w,width),centre(y,h,height),w,h]
+  const scale=Math.min(32,Math.floor(maxWidth/w),Math.floor(maxHeight/h))
+  return {crop,scale}
+}
+
 // Traverse incoming and outgoing dependencies separately. Following both
 // directions in one pass would pull in every other recipient of a light.
 function trace(roots,edges,direction) {

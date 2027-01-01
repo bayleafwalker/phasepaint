@@ -70,6 +70,40 @@ class _View:
     def inspect(self, **options):
         return self._read("inspect", **options)["inspection"]
 
+    def explain(self, pixel, *, at=None, target=None):
+        """Return the visible owner, hidden sources, connections and any light test."""
+        self._painting()
+        options = {} if target is None else {"target": target}
+        if at is not None:
+            options["phases"] = at
+        return self.inspect(pixel=pixel, detail="focus", **options)
+
+    def dependencies(self, target=None, *, clock=None):
+        """Follow inputs and effects separately, including diagram feedback loops."""
+        if (target is None) == (clock is None):
+            raise ValueError("Choose one target or clock")
+        if clock is not None:
+            self._painting()
+            return self.inspect(clock=clock, detail="focus")
+        return self.inspect(target=target, detail="focus")
+
+    def next_change(self, region=None, *, at=None, clock=None):
+        """Find the next visible change on each requested axis with other clocks fixed."""
+        self._painting()
+        options = {"region": region, "phases": at, "clock": clock}
+        return self.inspect(nextChange=True, **{k: v for k, v in options.items() if v is not None})["nextChange"]
+
+    def occlusions(self, target, *, over="full-cycle", budget=3):
+        """Count independent phase cells and return the selected contact sheet as PNG bytes."""
+        self._painting()
+        result = self._read("inspect", target=target, over=over, budget=budget, detail="focus")
+        sheet = base64.b64decode(result["image"]["data"], validate=True) if "image" in result else None
+        return {**result["inspection"]["coverage"], "image": sheet}
+
+    def _painting(self):
+        if self.base.kind != "painting":
+            raise ValueError("This observation requires a painting")
+
     def render(self, mode="frame", **options):
         image = self._read("render", mode=mode, **options)["image"]
         return base64.b64decode(image["data"], validate=True)
@@ -124,6 +158,17 @@ class Project(_View):
             options["checks"] = checks
         result = self._write("edit", intent=intent, operations=operations, protect=protect, mode=mode, **options)
         return Proposal(self, result["proposal"], result["candidateDigest"], result["evidence"])
+
+    def distinguish(self, candidates, *, target=None, observation_budget=4, checks=None, verify_playback=False):
+        """Compare this revision (0) with projects, proposals or editable sources (1–15)."""
+        self._painting()
+        alternatives = list(candidates)
+        if not 1 <= len(alternatives) <= 15:
+            raise ValueError("Supply 1–15 alternatives to this revision")
+        options = {"target": target, "checks": checks}
+        return self.review(candidates=[c.export() if isinstance(c, _View) else c for c in alternatives],
+                           budget=observation_budget, verifyPlayback=verify_playback,
+                           **{k: v for k, v in options.items() if v is not None})
 
     def queue_mask(self, brief, **mask):
         """Queue a bounded mask job against this revision. A worker must pull it."""

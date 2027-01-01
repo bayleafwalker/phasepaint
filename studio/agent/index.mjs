@@ -14,6 +14,7 @@ import {clockSteps,compareTurns} from './clocks.mjs'
 import {packBundle,unpackBundle,undoDestination} from './bundle.mjs'
 import {evidence} from './evidence.mjs'
 import {comparisonSheet} from './comparison-sheet.mjs'
+import {visibility} from './visibility.mjs'
 import {verifyPlayback} from './parity.mjs'
 import {maskJob} from './jobs/mask.mjs'
 export {schemas} from './schemas.mjs'
@@ -232,8 +233,16 @@ export async function run(tool,args={}) {
     case 'open': return result
     case 'inspect': {
       if(row.kind==='diagram'&&a.pixels) throw Error('Pixel stacks require a painting')
+      if(a.over && (row.kind!=='painting'||a.target===undefined)) throw Error('Full-cycle inspection requires a painting target')
+      if(a.budget!==undefined&&!a.over) throw Error('An inspection budget requires over full-cycle')
       const report=adapter.inspect(source,a)
-      return {...result,inspection:a.detail==='focus'?focus(report,a):report}
+      const inspection=a.detail==='focus'?focus(report,a):report
+      if(a.over) {
+        const {coverage,image}=await visibility(living(source),result,a)
+        inspection.coverage=coverage
+        if(image) result.image=image
+      }
+      return {...result,inspection}
     }
     case 'render': {
       if(row.kind==='diagram') {

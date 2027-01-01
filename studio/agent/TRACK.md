@@ -25,6 +25,8 @@ Review enumerates the Cartesian product of the union of each clock's authored bo
 
 ## Check an edit against its brief
 
+[Visibility inspection](visibility.md) counts the frontmost occluders and selects same-pixel comparisons over independent phases. [Tests](visibility.test.mjs) cover an equal-colour obstruction, two moving blockers on different clocks, a switched-off light and a foreground shadow that persists throughout the crossing.
+
 [Behaviour checks](checks.md) give the agent and the reviewer a common record of the expected result. The [offline demonstration](examples/kit.mjs) selects the intended lamp out of sixteen, verifies the train headlight before the crossing and exercises the controller's response to a stale measurement. [Negative cases](verification.test.mjs) include a wrong binding that passes playback, a missing target, a modified review record and a bundle carrying an invalid acceptance.
 
 ## Matched authoring study

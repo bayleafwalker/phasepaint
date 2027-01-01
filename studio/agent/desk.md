@@ -26,6 +26,8 @@ If an agent has staged a proposal with [behaviour checks](checks.md), the desk l
 
 ## Trace a reflection
 
+For any painted pixel, choose a layer from the stack and press **Find occlusions**. The [visibility sheet](visibility.md) shows selected covered and visible moments. Open a row to revisit its phases. **Share selection** preserves the traced material even when it is hidden behind another layer.
+
 ```sh
 node studio/agent/cli.mjs open '{"project":"winter","example":"platform"}'
 node studio/agent/http.mjs winter edit

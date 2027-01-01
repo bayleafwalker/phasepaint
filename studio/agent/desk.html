@@ -285,10 +285,11 @@ function preview(result) {
 }
 function receive({structuredContent:s,content}) {
   if (s.project !== project || pending) throw Error('Wrong project')
-  const id = s.component ?? s.owners[0]?.id
+  const id = s.component ?? s.tracedLayer ?? s.owners[0]?.id
   const where = s.pixel ? 'pixel '+s.pixel.join(', ') : [s.cue,s.snapshot,s.ms+' ms'].filter(Boolean).join(' · ')
   const clocks = s.phases ? ' · '+Object.entries(s.phases).map(([k,p]) => k+' '+p.join('/')).join(' · ') : ''
-  el('picked').textContent = (id ?? 'Background')+' · r'+s.revision+' · '+where+clocks
+  const behind = s.tracedLayer && s.owners[0]?.id !== id ? ' behind '+s.owners[0].id : ''
+  el('picked').textContent = (id ?? 'Background')+behind+' · r'+s.revision+' · '+where+clocks
   el('evidence').textContent = s.signals
     ? 'Margin '+s.signals.margin+' · monitor '+s.signals.measuredMargin+' · '+s.signals.action
     : s.lightTest

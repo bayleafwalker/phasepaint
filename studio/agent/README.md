@@ -117,6 +117,10 @@ MCP names add the prefix `phasepaint_`. Render returns an inline image. In an Ap
 
 Pass revision or proposal to inspect, render, review and export a specific version. Proposal responses retain the base digest and identify candidateDigest separately. A SHA-256 digest covers the serialized source, including key order. A stale base requires a new proposal. SQLite serializes writes in `$PHASEPAINT_HOME/studio.sqlite`, defaulting to `~/.phasepaint`. Projects are host-persistent. Use source to start a new project from one revision. Trusted stdio clients can read and modify every project in the directory. Use a separate directory per trust boundary. No HTTP listener or provider credentials are required.
 
+### Find what covers a layer
+
+Use [full-cycle inspection](visibility.md) for a painting target. Studio finds the strongest overlaps, looks for a moment when the same pixel becomes visible and returns the phases, exact owners and a sheet. In an interactive preview, select any painted pixel, choose a layer and use **Find occlusions** to step through the observations.
+
 ### Verify the brief
 
 Include [checks](checks.md) in `edit` for claims that must hold before acceptance. A failed check records the actual result alongside the expectation. Reject that proposal and try a fresh one. Another session can repeat the checks after transfer. Send temporary checks to `review` to test the current project or compare alternatives. The [example kit](examples/kit.mjs) uses two visible pixels to select one of sixteen candidate lamps, including a test with clocks deliberately out of step.

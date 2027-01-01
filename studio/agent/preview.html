@@ -32,9 +32,16 @@
   .dial { padding-bottom:0; font-variant-numeric:tabular-nums }
   .dial label:first-child { width:6em; overflow-wrap:anywhere; font-weight:600 }
   input[type=range] { min-width:40px; flex:1 }
-  .turn,#light { font:inherit; border:1px solid #709b9b; color:inherit; border-radius:4px; background:white; padding:4px 6px }
+  .turn,#light,#layer { font:inherit; border:1px solid #709b9b; color:inherit; border-radius:4px; background:white; padding:4px 6px }
   .turn { width:5em; text-align:center }
-  #light { max-width:100% }
+  #light,#layer { max-width:100% }
+  #trace { margin:12px 14px 0; font-size:.92em; overflow-wrap:anywhere }
+  #trace-row,#visits { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+  #trace-row label { min-width:0 }
+  #visibility { image-rendering:auto; max-width:720px; margin:8px auto }
+  #visits button { background:#fff; border:1px solid #709b9b }
+  #visits button:hover { background:#fdf0d8 }
+  #counts { margin:8px 0 }
   #cause { margin:12px 14px 0; border-top:1px solid #b2cfd0; padding-top:10px; font-size:.92em; overflow-wrap:anywhere }
   #cause label { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
   #reading,#links,#fallback { margin:5px 0 }
@@ -75,6 +82,17 @@
 <footer><output id="report" aria-live="polite">Waiting for the preview…</output>
 <button id="clear" hidden>Clear</button>
 <button id="share" hidden>Share selection</button></footer>
+<section id="trace" hidden aria-label="Layer visibility">
+  <div id="trace-row">
+    <label>Layer <select id="layer"></select></label>
+    <button id="trace-layer">Find occlusions</button>
+  </div>
+  <div id="study" hidden>
+    <p id="counts" aria-live="polite"></p>
+    <img id="visibility" alt="Each row shows the scene, the layer alone, and its visible and covered paint.">
+    <div id="visits"></div>
+  </div>
+</section>
 </main>
 <script type="module">
 /* Drawing desk */
@@ -87,6 +105,7 @@ const drawing = el('drawing'), cue = el('cue'), snapshot = el('snapshot'), time 
 const pending = new Map(), frames = new Map()
 const eighths = Array.from({length:8}, (_,i) => [i,8])
 const light = el('light'), cause = el('cause'), reading = el('reading')
+const trace = el('trace'), layer = el('layer'), study = el('study'), find = el('trace-layer')
 let animation, view, comparison, selectedId, observer, missingCue
 let serial = 0, generation = 0, timer, original, current, selection
 const post = fields => parent.postMessage({jsonrpc:'2.0', ...fields}, '*')
@@ -128,6 +147,7 @@ function verify(info, expected) {
 }
 function clearSelection() {
   selection = null
+  trace.hidden = true
   mark.hidden = share.hidden = cause.hidden = el('clear').hidden = true
   drawing.querySelector('.selected')?.classList.remove('selected')
   component.value = ''
@@ -137,7 +157,7 @@ function imageURL(result) {
   if (!block) throw Error('This result contains no preview.')
   return 'data:' + block.mimeType + ';base64,' + block.data
 }
-function show(result, options = result._meta?.preview ?? {}) {
+function show(result, options = result._meta?.preview ?? {}, visit) {
   const info = unpack(result)
   const {mode = 'frame', crop, target, phases = Object.fromEntries((info.clocks ?? []).map(name => [name,[0,8]]))} = options
   const interactive = mode === 'frame' && !crop && !target
@@ -146,7 +166,7 @@ function show(result, options = result._meta?.preview ?? {}) {
   simulation.hidden = !model
   snapshot.parentElement.hidden = model
   const painting = info.kind === 'painting' && interactive
-  const pixel = selection?.pixel
+  const pixel = visit?.pixel ?? selection?.pixel
   const targetLight = current?.revision === info.revision && current?.proposal === info.proposal ? selection?.target : null
   clearSelection()
   current = info
@@ -197,7 +217,7 @@ function show(result, options = result._meta?.preview ?? {}) {
     report.textContent = painting ? 'Select a pixel or use the arrow keys to inspect it.' : frame.alt
     if (painting) {
       syncClocks()
-      if (pixel && play.textContent !== 'Pause') inspectPixel(...pixel,targetLight)
+      if (pixel && play.textContent !== 'Pause') inspectPixel(...pixel,visit?.target ?? targetLight,visit)
     }
   }
 }
@@ -220,7 +240,7 @@ function remember(id, result) {
   while (frames.size > 24 || Array.from(frames.values()).reduce((n,f) => n+f.bytes,0) > 4_000_000)
     frames.delete(frames.keys().next().value)
 }
-async function render(target, state) {
+async function render(target, state, visit) {
   const ticket = ++generation
   const id = key(target,state)
   try {
@@ -240,7 +260,7 @@ async function render(target, state) {
       verify(unpack(result), target)
       remember(id,result)
     }
-    show(result,state)
+    show(result,state,visit)
     if (play.textContent === 'Pause') timer = setTimeout(advance, 150)
   } catch (error) { if (ticket === generation) fail(error) }
 }
@@ -404,7 +424,7 @@ function causalInfo({layers,owners,lightTest,target}) {
   const source = sources.find(o => o.id === lightTest?.source)
   cause.hidden = false
   light.replaceChildren(new Option('Follow visible layer',''),...sources.map(o => new Option(o.id,o.id)))
-  light.value = target?.id ?? ''
+  light.value = target ? lightTest?.source ?? '' : ''
   const links = []
   if (material?.source) links.push((material.projection === 'spill' ? 'Pool of light' : 'Reflection')+' · '+material.source+' → '+material.id+' on '+material.receiver,
     'attenuation '+material.attenuation)
@@ -429,7 +449,7 @@ function causalInfo({layers,owners,lightTest,target}) {
   }
   return {lightTest,emitter:source?.material}
 }
-function inspectPixel(x,y,target) {
+function inspectPixel(x,y,target,visit) {
   stop()
   clearSelection()
   const pixel = [x,y]
@@ -439,9 +459,53 @@ function inspectPixel(x,y,target) {
   selection = {pixel}
   inspect({pixel,...(target && {target})}, data => {
     const {owners} = data
+    if (visit && (owners[0]?.id !== visit.owner || !owners.some(o=>o.id===target)))
+      throw Error('The selected view disagrees with the painted layers.')
     report.textContent = x + ', ' + y + ' · ' + (owners.map(owner => owner.id).join(' over ') || 'background')
-    return {owners,...causalInfo(data)}
+    trace.hidden = !owners.length
+    layer.replaceChildren(...owners.map(o=>new Option(o.id,o.id)))
+    if (target && owners.some(o=>o.id===target)) layer.value = target
+    find.disabled = false
+    if (!visit) study.hidden = true
+    return {owners,...causalInfo(data),...(visit && {tracedLayer:target})}
   })
+}
+layer.onchange = () => { ++generation; study.hidden = true; find.disabled = false }
+find.onclick = async () => {
+  stop()
+  const ticket = ++generation, target = layer.value
+  const counts = el('counts'), image = el('visibility')
+  find.disabled = true
+  study.hidden = false
+  image.hidden = true
+  counts.textContent = 'Checking independent clock combinations…'
+  el('visits').replaceChildren()
+  try {
+    const result = await call('inspect',{...handle(current),target,detail:'focus',over:'full-cycle'})
+    if (ticket !== generation) return
+    const data = unpack(result)
+    verify(data,current)
+    const c = data.inspection.coverage
+    if (target !== c.target) throw Error('The layer changed during inspection.')
+    counts.textContent = target+' · '+c.frames+' phase cells · '+c.visibleFrames+' visible at least in part · '+
+      c.fullyCoveredFrames+' fully covered · '+c.emptyFrames+' empty'
+    if (c.views.length) {
+      image.src = imageURL(result)
+      image.hidden = false
+    }
+    for (const {row,owner,hidden,changedClocks,inspect:{pixel,phases}} of c.views) {
+      const button = document.createElement('button')
+      button.textContent = 'View '+row+' · '+(hidden?'Behind '+owner:
+        changedClocks?'Revealed · '+changedClocks.join(', '):'Visible')
+      button.onclick = () => {
+        stop()
+        render(current,{phases},{pixel,target,owner})
+      }
+      el('visits').append(button)
+    }
+  } catch (error) {
+    if (ticket === generation) counts.textContent = error.message
+  } finally { if (ticket === generation) find.disabled = false }
 }
 light.onchange = () => inspectPixel(...selection.pixel,light.value)
 el('clear').onclick = () => {

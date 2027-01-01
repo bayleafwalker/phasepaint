@@ -31,4 +31,6 @@ Compare `changedBindings` as well as `changedFrames`. In a proposed revision, ch
 
 In a checked review, use `checkViews[i].inspect` to investigate expectation `i` and `checkViews[i].render` to recover the full frame. When present, `checkImage` gives the zero-based index of the failed pixel shown in the crop.
 
+For disappearing paint, inspect with a layer `target`, `over:"full-cycle"` and `budget:2`. Follow `inspection.coverage.views[i].inspect` to the actual pixel. Check the owners, light response and `changedClocks` before assigning a cause. An empty footprint, covered paint and an extinguished light need different repairs. See `studio/agent/visibility.md`.
+
 Only ask for experimental repair advice when intended driver, gesture and tone are known. Check each region against that intent. Never apply the suggested field automatically. In the synthetic test a foreground post made a correct movement look like a jump.

@@ -3,6 +3,7 @@ import sharp from 'sharp'
 import {starter} from '../../experiments/applications/tasks/briefs.mjs'
 import {gridPlan,gridRenderer,checkTurns} from './grid-renderer.mjs'
 import {clockSteps,compareTurns} from './clocks.mjs'
+import {pixelCrop} from './focus.mjs'
 import {articulatedSources} from '../../experiments/living/articulated.mjs'
 import {ownerStacks} from '../../experiments/living/direction.mjs'
 import {activeEvents, adjacentPose, poseCount} from '../../experiments/living/drivers.mjs'
@@ -191,14 +192,14 @@ function jointAxes(scenes,witness) {
   return axes
 }
 
-function grid(scenes,witness,coverageTarget) {
+function grid(scenes,witness,coverageTarget,extra=0) {
   const axes=jointAxes(scenes,witness)
   let frames=witness ? [witness] : [{}]
   if (!witness) for(const [id,turns] of axes) {
     limit(frames.length*turns.length,MAX_CELLS,'Joint phase cells (boundary product)')
     frames=frames.flatMap(p=>turns.map(value=>({...p,[id]:value})))
   }
-  return {cells:frames,readers:batchReaders(scenes,frames.length,coverageTarget)}
+  return {cells:frames,readers:batchReaders(scenes,frames.length+extra,coverageTarget)}
 }
 
 function batchPlans(scenes,frames,coverageTarget) {
@@ -322,22 +323,108 @@ function ownershipMap(scene,phases) {
   return pixels
 }
 
-function occlusions(scene,phases,target,frame,stats,ids) {
-  let hidden=false
+function coverageCounts() {
+  return {visiblePixels:0,hiddenPixels:0,occludedFrames:0,firstOcclusion:null,occluders:Object.create(null)}
+}
+
+function occlusions(scene,phases,target,frame,stats,ids,tracker) {
+  let visible=0,hidden=0,first
+  const covered=tracker&&new Map()
   for (let i=0;i<ids.length;i++) {
     if (!frame[i*4+3]) continue
     const front=scene.layers[ids[i]-1].id
-    if (front===target) stats.visiblePixels++
+    if (front===target) {
+      first??=i
+      if(tracker?.seen) tracker.seen[i] ||= tracker.cell
+      visible++
+    }
     else {
-      hidden=true
-      stats.hiddenPixels++
+      hidden++
       stats.occluders[front]=(stats.occluders[front] ?? 0)+1
+      if(covered) {
+        if(!covered.has(front)) covered.set(front,{first:i,count:0})
+        covered.get(front).count++
+      }
     }
   }
+  stats.visiblePixels+=visible
+  stats.hiddenPixels+=hidden
   if (hidden) {
     stats.occludedFrames++
     stats.firstOcclusion ??= phases
   }
+  tracker?.observe(phases,visible,first,covered)
+}
+
+// Inspect the selected revision, even when it is a proposal. A change
+// comparison measures coverage in its baseline instead. Charge both the
+// exhaustive pass and the small set of repeated views before expanding ink.
+export function survey(scene,target,{budget=3,dormant=false}={},capture) {
+  limit(budget,4,'Visibility budget')
+  if(!dormant&&!scene.layers.some(l=>l.id===target)) throw Error('Unknown target '+target)
+  const {cells,readers:[reader]}=grid([scene],undefined,target,dormant?0:budget)
+  const report={target,frames:cells.length,dormant,visibleFrames:0,fullyCoveredFrames:0,
+    emptyFrames:0,...coverageCounts(),clearest:null,blockers:[]}
+  const blockers=new Map()
+  function sample(phases,index,pixels) {
+    return {phases,pixel:[index%scene.width,Math.floor(index/scene.width)],pixels}
+  }
+  function observe(phases,visible,first,covered) {
+    if(visible) {
+      report.visibleFrames++
+      if(visible>(report.clearest?.pixels??0)) report.clearest=sample(phases,first,visible)
+    } else if(covered.size) report.fullyCoveredFrames++
+    else report.emptyFrames++
+    for(const [id,hit] of covered) {
+      if(!blockers.has(id)) blockers.set(id,{id,frames:0,pixels:0,peak:null})
+      const b=blockers.get(id)
+      b.frames++
+      b.pixels+=hit.count
+      if(hit.count>(b.peak?.pixels??0)) b.peak=sample(phases,hit.first,hit.count)
+    }
+  }
+  // Store the first visible cell at each pixel. This costs two bytes per
+  // pixel only when at least two layers share the 16 MiB mask budget. Cell
+  // indices are 1..4096. No frames or complete stacks need to be retained.
+  const seen=!dormant&&cells.length>1&&scene.layers.length>1?new Uint16Array(scene.width*scene.height):null
+  if(dormant) report.emptyFrames=report.frames
+  else for(const [index,phases] of cells.entries())
+    occlusions(scene,phases,target,comparisonFrame(scene,phases,target),report,reader.owners(phases),
+      {observe,seen,cell:index+1})
+  // Totals identify persistent blockers. For the pictures prefer the
+  // strongest peak with a same-pixel reveal, changing as few axes as we
+  // can among these recorded pairs. Keep all other clocks explicit.
+  report.blockers=[...blockers.values()].sort((a,b)=>b.pixels-a.pixels)
+  for(const b of report.blockers) {
+    const {pixel}=b.peak
+    const index=seen?.[pixel[1]*scene.width+pixel[0]]
+    if(index) {
+      const phases=cells[index-1]
+      const changedClocks=scene.clocks.map(c=>c.id).filter(id=>compareTurns(b.peak.phases[id],phases[id])!==0)
+      b.reveal={phases,pixel,changedClocks}
+    }
+  }
+  const changes=b=>b.reveal?.changedClocks.length??Infinity
+  const ranked=report.blockers.slice().sort((a,b)=>changes(a)-changes(b)||b.peak.pixels-a.peak.pixels)
+  const moments=ranked.map(b=>({owner:b.id,...b.peak}))
+  const visible=ranked[0]?.reveal??report.clearest
+  if(visible) moments.splice(1,0,{owner:target,...visible})
+  // Several coloured strips of the same carriage can obscure adjacent
+  // pixels in one turn. That crop already shows all their overlaps.
+  const selected=[]
+  for(const moment of moments) {
+    const [x,y]=moment.pixel
+    if(selected.some(other=>{
+      if(other.phases!==moment.phases) return false
+      const {crop:[left,top,w,h]}=pixelCrop(scene,other.pixel)
+      return x>=left&&x<left+w&&y>=top&&y<top+h
+    })) continue
+    selected.push(moment)
+    if(selected.length===budget) break
+  }
+  const views=selected.map(moment=>capture(moment,comparisonFrame(scene,moment.phases,target),
+    reader.owners(moment.phases)))
+  return {report,views}
 }
 
 function recordChanges(before,after,width,diff,phases) {
@@ -398,9 +485,7 @@ export function review(scene,{candidates=[],target=null,budget=4,knownDormant=fa
     candidate:i+1,changedFrames:0,firstMismatch:null,witness:null,bounds:null,changedLayers:changes(scene,candidate),
     changedEvents:changes({layers:scene.events},{layers:candidate.events}),eventFrames:0,eventWitness:null
   }))
-  const coverage=target===null ? undefined : {
-    visiblePixels:0,hiddenPixels:0,occludedFrames:0,firstOcclusion:null,occluders:Object.create(null)
-  }
+  const coverage=target===null ? undefined : coverageCounts()
   const evidence=cells.map(phases => {
     const unique=[]
     const active=activeEvents(scene,phases)

@@ -22,6 +22,38 @@ class Client(unittest.TestCase):
         self.addCleanup(env.stop)
         self.studio = Studio()
 
+    def test_questions_about_a_hidden_lamp_and_an_unaccepted_alternative(self):
+        dock = self.studio.open("quay", example="harbour")
+        fix = dock.propose("Drive from watch", CLOCK)
+        report = fix.occlusions("lamp", budget=2)
+        self.assertTrue(report["image"].startswith(b"\x89PNG"))
+        self.assertEqual(report["blockers"][0]["id"], "post")
+        at = report["blockers"][0]["peak"]
+        moment = at["phases"]
+        pixel = fix.explain(at["pixel"], at=moment, target="lamp")
+        self.assertEqual(pixel["visible"], "post")
+        self.assertEqual(pixel["owners"][1]["id"], "lamp")
+        self.assertEqual(fix.dependencies("lamp")["upstream"], [{"kind": "clock", "id": "watch"}])
+        self.assertTrue(fix.dependencies(clock="watch")["downstream"])
+        change = fix.next_change([0, 0, 16, 12], at=moment)["clocks"]
+        self.assertIsNone(change["tide"]["change"])
+        self.assertTrue(change["watch"]["change"]["wrapped"])
+        result = dock.distinguish([fix, dock.export()], target="lamp", observation_budget=1,
+                                  checks=[{"kind": "driver", "target": "lamp", "clock": "watch"}],
+                                  verify_playback=True)
+        self.assertEqual(result["review"]["matchingCandidates"], [1])
+        self.assertEqual(len(result["review"]["observations"]), 1)
+        self.assertTrue(result["alternatives"][0]["ok"])
+        self.assertEqual(self.studio.open("quay").revision, 1)
+        with self.assertRaises(ValueError):
+            dock.distinguish([])
+        with self.assertRaises(ValueError):
+            dock.dependencies("lamp", clock="tide")
+        controller = self.studio.open("controller", example="timing")
+        self.assertTrue(controller.dependencies("monitor")["upstream"])
+        with self.assertRaises(ValueError):
+            controller.occlusions("monitor")
+
     def test_authored_checks_block_a_bad_decision_and_replay_in_another_workspace(self):
         project = self.studio.open("check", example="harbour")
         with self.assertRaisesRegex(StudioError, "Supply checks"):

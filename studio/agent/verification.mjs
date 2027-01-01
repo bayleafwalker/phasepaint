@@ -5,6 +5,7 @@ import {inspect as inspectDiagram} from './diagram.mjs'
 import {activeEvents} from '../../experiments/living/drivers.mjs'
 import {checkTurns} from './grid-renderer.mjs'
 import {checkWork,MAX_GRID_WORK} from './painting.mjs'
+import {pixelCrop} from './focus.mjs'
 
 const missing=()=>({ok:false,actual:{found:false}})
 const observation=(actual,ok)=>({actual,ok})
@@ -99,7 +100,6 @@ export function verify(kind,source,expectations,budget={work:0}) {
 // Keep project names and handles out of stored evidence. A transferred
 // proposal acquires fresh links to the receiving workspace on every read.
 export function checkViews({project,revision,proposal},source,{checks}) {
-  const {width,height}=source.scene??source
   const pin={project,revision,...(proposal&&{proposal})}
   return checks.map(({expect,actual})=>{
     const render={...pin}
@@ -113,11 +113,6 @@ export function checkViews({project,revision,proposal},source,{checks}) {
     if(!expect.pixel) return {inspect,render}
     inspect.pixel=expect.pixel
     inspect.detail='focus'
-    const [x,y]=expect.pixel
-    const w=Math.min(48,width),h=Math.min(30,height)
-    const centre=(n,size,edge)=>Math.max(0,Math.min(edge-size,n-Math.floor(size/2)))
-    const crop=[centre(x,w,width),centre(y,h,height),w,h]
-    const scale=Math.min(32,Math.floor(384/w),Math.floor(240/h))
-    return {inspect,render,crop:{...render,crop,scale}}
+    return {inspect,render,crop:{...render,...pixelCrop(source.scene??source,expect.pixel)}}
   })
 }

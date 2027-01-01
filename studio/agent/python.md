@@ -11,6 +11,10 @@ See the [material library recipe](library.md) to remember a painted layer,
 search by behaviour, capture a specific revision and reuse the result in
 another project through a structural proposal.
 
+## Ask about a work
+
+Use [the train crossing](visibility.md) for a complete example of `explain(pixel, at=phases)`, `dependencies(target)`, `occlusions(target)` and `next_change(region, clock=...)`. All four work on selected revisions and proposals. For a diagram, `dependencies("monitor")` follows a feedback path in both directions. Use `inspect` to supply a simulated state or presentation cue.
+
 ## Find the lamp's driver and stage a repair
 
 ```sh
@@ -32,6 +36,9 @@ fix = dock.propose(
     protect=["water", "post", [8, 0, 1, 12]],
 )
 assert fix.verify()["ok"]
+alternatives = dock.distinguish([fix], target="lamp", observation_budget=1,
+                                checks=[{"kind": "driver", "target": "lamp", "clock": "watch"}])
+assert alternatives["review"]["matchingCandidates"] == [1]
 assert fix.review()["review"]["comparisons"][0]["changedFrames"] == 48
 assert fix.inspect(pixel=[2, 4], phases=phases)["visible"] == "water"
 (studio.home / "difference.png").write_bytes(fix.render("diff", scale=16))

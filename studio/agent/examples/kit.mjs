@@ -54,6 +54,15 @@ async function train() {
     reason:'Only the three intended layers changed across all 48 independent combinations.'})
   await render('aava.png',{project,phases:{train:[5,12],weather:[1,4]},scale:4})
   await render('aava-after.webp',{project,mode:'loop',scale:4})
+  const {image:sheet,inspection:{coverage}}=await run('inspect',
+    {project,target:'window-reflection',detail:'focus',over:'full-cycle',budget:2})
+  const [under,clear]=coverage.views
+  assert.deepEqual(under.inspect.pixel,clear.inspect.pixel)
+  assert.deepEqual(clear.changedClocks,['train'])
+  assert.equal((await run('inspect',under.inspect)).inspection.lightTest.reason,'covered')
+  assert.equal((await run('inspect',clear.inspect)).inspection.lightTest.reason,'responds')
+  binary('aava-visibility.png',sheet)
+  json('aava-visibility',coverage)
   const archive=await save(project)
   assert.equal(archive.digest,saved.digest)
   return archive
