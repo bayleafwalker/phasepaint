@@ -13,14 +13,14 @@ const preview = {
   mimeType: 'text/html;profile=mcp-app'
 }
 const descriptions = {
-  discover: 'Find Phasepaint materials and executable examples.',
+  discover: 'Find Phasepaint materials and executable examples. A local library can retain materials by revision.',
   open: 'Create or resume an editable Phasepaint project.',
   inspect: 'Inspect dependencies and ownership at a phase vector. Supply all relevant coordinates in pixels (up to 32) to see every owner, including hidden paint.',
   edit: 'Stage a batch of edits against a specific source revision.',
   render: 'View a project or proposal. Use frame for interactive inspection.',
   review: 'Compare candidates at distinguishing phases. Optional directions enable experimental pose repair suggestions.',
-  history: 'Inspect history, accept a proposal or restore a revision.',
-  export: 'Retrieve a portable editable project.',
+  history: 'Inspect history, decide on a proposal, restore a revision or remember a named material locally.',
+  export: 'Retrieve source, a player, a replayable project bundle or an editable material by target layer.',
   generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
 }
 const tools = Object.entries(schemas).map(([key, inputSchema]) => ({

@@ -3,8 +3,10 @@
 // reach the player, with colour and motion derived afresh on each revision.
 import {isDeepStrictEqual as same} from 'node:util'
 import {renderValidated,prepare} from '../../experiments/living/render.mjs'
+import {ownerStacks} from '../../experiments/living/direction.mjs'
 import {decodeCoverage} from '../../experiments/living/masks.mjs'
 import * as painting from './painting.mjs'
+import {instantiate} from './library.mjs'
 
 const format='phasepaint.composition/1'
 const bound=source=>source?.format===format
@@ -160,6 +162,9 @@ function structure(doc,operation) {
   const {op,id}=operation
   const {scene,lights,reflections}=doc
   switch(op) {
+    case 'useMaterial':
+      for(const change of instantiate(operation)) structure(doc,change)
+      break
     case 'addLayer': {
       const index=operation.before===undefined?scene.layers.length:scene.layers.findIndex(l=>l.id===operation.before)
       requireThat(index>=0,'Unknown insertion point')
@@ -237,16 +242,27 @@ export function edit(source,operations,protect=[],{mode='restricted'}={}) {
 // reflection hidden behind an opaque foreground object.
 function lightTests(source,id,phases,samples) {
   const copy=structuredClone(source)
+  const responsive=new Set([id,...source.reflections.filter(r=>r.source===id).map(r=>r.id)])
+  // Only a zero intensity removes layers. Otherwise a binary footprint
+  // covers exactly the same pixels at full intensity as in the original.
+  let stacks=samples.map(({result})=>result.owners)
   function sample(intensity) {
     byId(copy.lights,id).intensity=intensity
     const scene=prepare(living(copy))
     painting.checkWork([scene],1)
+    if(intensity===1&&byId(source.lights,id).intensity===0)
+      stacks=ownerStacks(scene,phases,samples.map(({pixel})=>pixel))
     const pixels=renderValidated(scene,phases)
-    return samples.map(({pixel:[x,y]})=>'#'+Buffer.from(pixels.buffer,4*(scene.width*y+x),4).toString('hex'))
+    return samples.map(({pixel:[x,y]})=>'#'+Buffer.from(pixels.buffer,pixels.byteOffset+4*(scene.width*y+x),4).toString('hex'))
   }
   const off=sample(0),on=sample(1)
   samples.forEach(({result},i)=>{
-    result.lightTest={source:id,changed:off[i]!==on[i],off:off[i],on:on[i]}
+    const stack=stacks[i],index=stack.findIndex(item=>responsive.has(item.id))
+    const changed=off[i]!==on[i]
+    const reason=changed?'responds':index<0?'outside-footprint':index>0?'covered':'same-colour'
+    const contributor=stack[index]?.id??null
+    const coveredBy=index>0?stack.slice(0,index).map(item=>item.id):[]
+    result.lightTest={source:id,changed,off:off[i],on:on[i],reason,contributor,coveredBy}
   })
 }
 
@@ -293,7 +309,10 @@ export function inspect(source,options={}) {
       tests.get(id).push({result:sample,pixel:sample.pixel??options.pixel})
     }
   }
-  if(tests.size) painting.checkWork([doc.scene],tests.size*2)
+  if(tests.size) {
+    const dark=[...tests.keys()].filter(id=>byId(doc.lights,id).intensity===0)
+    painting.checkWork([doc.scene],tests.size*2+dark.length)
+  }
   for(const [id,samples] of tests) lightTests(source,id,report.phases,samples)
   return report
 }

@@ -21,6 +21,17 @@ const at={pixel:[14,34],target:'window-14',phases:{train:[0,8],weather:[5,8]}}
 const intensity=value=>({op:'set',id:'window-14',field:'intensity',value})
 const initial=project=>run('open',{project,kind:'painting',source:station({flakes:0})})
 
+test('a responsive footprint can quantize to the same colour as its background',async()=>{
+  const project='same'
+  const first=await initial(project)
+  const proposal=await stage(first,[light,{...reflection,attenuation:0.000001}],{mode:'structure'})
+  const {inspection}=await run('inspect',{project,...at,proposal:proposal.proposal})
+  assert.equal(inspection.lightTest.changed,false)
+  assert.equal(inspection.lightTest.reason,'same-colour')
+  assert.equal(inspection.lightTest.contributor,'reflection-14')
+  assert.deepEqual(inspection.lightTest.coveredBy,[])
+})
+
 test('diagnose residual paint, bind the original mask, turn off every contribution and recover',async()=>{
   const project='station'
   const first=await initial(project)
@@ -29,6 +40,8 @@ test('diagnose residual paint, bind the original mask, turn off every contributi
   const {inspection:before}=await run('inspect',{project,...at})
   assert.equal(before.visible,'reflection-14')
   assert.equal(before.lightTest.changed,false)
+  assert.equal(before.lightTest.reason,'outside-footprint')
+  assert.equal(before.lightTest.contributor,null)
   assert.deepEqual(before.owners[0].sources[0].local,[1,0])
   assert.equal(before.owners[0].material,undefined)
   const repair=await stage(dark,[reflection],{mode:'structure',protect:['roof','window-14','near-rail']})
@@ -37,6 +50,9 @@ test('diagnose residual paint, bind the original mask, turn off every contributi
   assert.equal(after.visible,'ground')
   assert.equal(after.lightTest.source,'window-14')
   assert.equal(after.lightTest.changed,true)
+  assert.equal(after.lightTest.reason,'responds')
+  assert.equal(after.lightTest.contributor,'reflection-14')
+  assert.deepEqual(after.lightTest.coveredBy,[])
   assert.equal(after.lightTest.off,'#788eaeff')
   assert.notEqual(after.lightTest.off,after.lightTest.on)
   assert.deepEqual(after.target.affects,['reflection-14'])
@@ -96,6 +112,9 @@ test('reuse the same binding on a moving harbour lamp, then protect the foregrou
   const {inspection}=await run('inspect',{...selected,phases,pixel:[8,8],target:'lamp'})
   assert.equal(inspection.visible,'post')
   assert.equal(inspection.lightTest.changed,false)
+  assert.equal(inspection.lightTest.reason,'covered')
+  assert.deepEqual(inspection.lightTest.coveredBy,['post'])
+  assert.equal(inspection.lightTest.contributor,'glint')
   assert.equal(inspection.owners[1].material.source,'lamp')
   assert.deepEqual(inspection.owners[1].sources[0].pixel,[2,8])
   const {source:living}=await run('export',{...selected,format:'living'})

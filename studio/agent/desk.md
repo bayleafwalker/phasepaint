@@ -43,6 +43,8 @@ The version menu retains accepted, rejected and stale proposals. Use **Refresh**
 
 The desk loads the same sandboxed preview as the MCP App from the project's local server. Its iframe can relay render and inspection requests for that project. Only the surrounding desk sends editing or history operations. Database storage is host-persistent. See the [SDK guide](README.md) for portable exports and recovery.
 
+The HTTP tools expose built-in examples in discovery. The [saved material library](library.md) spans projects and stays local. A session can export one of its own layers as a material. An author can place a supplied material through an ordinary structural proposal.
+
 ## Use a second MCP client
 
 The same process handles a stateless, JSON-response subset of [Streamable HTTP](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports) at `/mcp`. Each connection is limited to one project and access level. Run separate processes against the same directory to give different rights to an author and a reviewer. Set `PHASEPAINT_SESSION_TOKEN` to an independently generated private base64url value (32–128 characters) for a non-interactive launch. Pass the value as a bearer token in the client's Authorization header. An optional final argument sets a fixed port.

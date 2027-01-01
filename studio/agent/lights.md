@@ -23,6 +23,7 @@ await apply(off)
 const before=(await run('inspect',at)).inspection
 assert.equal(before.visible,'reflection-14')
 assert.equal(before.lightTest.changed,false)
+assert.equal(before.lightTest.reason,'outside-footprint')
 console.log(before.owners[0].sources,before.lightTest)
 const repair=await run('edit',{...base(),intent:'Bind the glint to the waiting room',
   mode:'structure',protect:['roof','near-rail','window-14'],
@@ -31,6 +32,7 @@ const repair=await run('edit',{...base(),intent:'Bind the glint to the waiting r
 const after=(await run('inspect',{...at,proposal:repair.proposal})).inspection
 assert.equal(after.visible,'ground')
 assert.equal(after.lightTest.changed,true)
+assert.equal(after.lightTest.contributor,'reflection-14')
 const proof=await run('review',{project,proposal:repair.proposal,verifyPlayback:true})
 assert.ok(proof.playback.ok&&proof.beforePlayback.ok)
 console.log(proof.impact,proof.review.comparisons)
@@ -39,9 +41,20 @@ console.log(await run('open',{project}))
 JS
 ```
 
-`lightTest` renders the pixel twice under the same phase vector, with the selected light at intensity zero and one. A false result can also mean the material is covered or both colours round to the same pixel. Check `owners`, ordered from front to back. Use `target` to test a covered light. Supply `pixels:[[x,y],…]` for up to 32 simultaneous measurements. Every point keeps its own source coordinates, visible layer and causal result.
+`lightTest` renders the pixel twice under the same phase vector, with the selected light at intensity zero and one. Use `target` to test a covered light. Supply `pixels:[[x,y],…]` for up to 32 simultaneous measurements. Every point keeps its own source coordinates, visible layer and causal result.
+
+| `lightTest.reason` | What the full-power stack shows |
+| --- | --- |
+| `responds` | Switching the light changes RGBA. `contributor` names the top linked layer. |
+| `covered` | `coveredBy` lists the actual paint in front of the contributor, nearest the viewer first. |
+| `outside-footprint` | No active layer controlled by this light reaches this point. Check `owners` for independent paint and the target's attenuation for disabled effects. |
+| `same-colour` | A linked layer is on top but both interventions yield identical bytes. |
+
+These are local observations at the selected phases. An extinguished light can still have a contributor in the full-power test. Its footprint may be absent from the current `owners` stack.
 
 ## Author a material
+
+For an existing light or reflection, [export a material and rebind it](library.md) with `useMaterial`. The transferred shape can be placed on a different surface.
 
 Use these operations in an `edit` batch with `mode:"structure"`. Define an additional layer with `addLayer` and a valid Living layer. The optional `before` field names a layer that should appear in front of it. Remove a layer by ID with `removeLayer`. The final source must validate.
 

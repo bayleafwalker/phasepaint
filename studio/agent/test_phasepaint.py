@@ -59,6 +59,28 @@ Studio().open("dock").proposal(sys.argv[1]).accept(actor="synthetic", reason="ch
         self.assertNotIn(b"phasepaint.composition/1", html)
         self.assertNotIn(night.digest.encode(), html)
 
+    def test_reuse_material_after_the_source_library_goes_away(self):
+        night = self.studio.open("station", example="platform")
+        entry = night.remember("reflection-14", "glint", "Wet snow in lamplight")
+        results = Studio().discover("wet snow", scope="saved", compatible_with=["indexed"])
+        self.assertEqual(results["materials"], [entry])
+        material = night.export("material", target="reflection-14")
+        self.assertEqual(material["sourceDigest"], night.digest)
+        current = night.propose("Keep the window dark", [
+            {"op": "set", "id": "window-14", "field": "intensity", "value": 0}
+        ]).accept(actor="synthetic")
+        self.assertEqual(Studio().capture(entry), material)
+        with self.assertRaisesRegex(StudioError, "digest"):
+            self.studio.capture({**entry, "sourceDigest": current.digest})
+        dock = self.studio.open("dock", example="harbour")
+        proposal = dock.propose("Mirror on the canal", [
+            {"op": "bindLight", "id": "lamp", "intensity": 1, "unlit": "#303749"},
+            {"op": "useMaterial", "material": material, "clock": "tide", "id": "glint",
+             "at": [1, 9], "source": "lamp", "receiver": "water", "occludedBy": ["post"], "before": "post"},
+        ], mode="structure")
+        self.assertEqual(current.forget("glint"), entry["key"])
+        self.assertEqual(proposal.inspect(target="glint")["target"]["material"]["source"], "lamp")
+
     def test_transfer_separate_workspace_keeps_pending_work(self):
         desk = self.studio.open("board", example="blank")
         change = desk.propose("Title the first cue", [

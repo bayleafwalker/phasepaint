@@ -44,12 +44,17 @@ test('the waiting room controls the snow reflection until the carriage covers it
   assert.equal(first.lightTest.changed,true)
   const blocked=read(8)
   assert.equal(blocked.lightTest.changed,false)
+  assert.equal(blocked.lightTest.reason,'covered')
+  assert.ok(blocked.lightTest.coveredBy.includes('carriage'))
   assert.ok(blocked.owners.some(o=>o.id==='carriage'))
   const dark=edit(doc,[off('waiting-room')])
   const removed=inspect(dark,{phases:phases(0),pixel:[74,55],target:'window-reflection'})
   assert.equal(removed.visible,'platform')
   assert.equal(removed.target.active,false)
   assert.equal(removed.lightTest.off,first.lightTest.off)
+  assert.deepEqual(removed.lightTest,first.lightTest)
+  const hidden=inspect(dark,{phases:phases(8),pixel:[74,55],target:'waiting-room'})
+  assert.deepEqual(hidden.lightTest,blocked.lightTest)
 })
 
 test('snow is independent and the largest preset survives review, JSON and native export',()=>{

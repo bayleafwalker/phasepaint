@@ -37,6 +37,8 @@ export function transaction(write,fn) {
       ${createProposals};
       CREATE TABLE IF NOT EXISTS mask_jobs (
         project TEXT, job TEXT, record TEXT, PRIMARY KEY(project,job));
+      CREATE TABLE IF NOT EXISTS materials (
+        project TEXT, name TEXT, entry TEXT, PRIMARY KEY(project,name));
     `)
     db.exec(write?'BEGIN IMMEDIATE':'BEGIN')
     if(write) scopeProposals(db)
@@ -78,6 +80,16 @@ export function transaction(write,fn) {
       saveMaskJob(project,id,record) {
         db.prepare(`INSERT INTO mask_jobs (project,job,record) VALUES (?,?,?)
           ON CONFLICT(project,job) DO UPDATE SET record=excluded.record`).run(project,id,JSON.stringify(record))
+      },
+      saveMaterial(project,name,entry) {
+        return db.prepare('INSERT INTO materials VALUES (?,?,?) ON CONFLICT(project,name) DO NOTHING')
+          .run(project,name,JSON.stringify(entry)).changes===1
+      },
+      forgetMaterial(project,name) {
+        return db.prepare('DELETE FROM materials WHERE project=? AND name=?').run(project,name).changes===1
+      },
+      materials() {
+        return db.prepare('SELECT entry FROM materials ORDER BY project,name').all().map(row=>JSON.parse(row.entry))
       },
       history(project,corpus=false) {
         const rows=table=>db.prepare('SELECT '+(corpus?'*':table==='versions'?'revision,digest,note':'proposal,revision,digest,details,decision')+

@@ -32,10 +32,21 @@ class Studio:
             raise StudioError(f"{tool}: {result.stderr.strip()}")
         return json.loads(result.stdout)
 
-    def discover(self, query="", *, compatible_with=(), editable=True, preview=None):
+    def discover(self, query="", *, compatible_with=(), editable=True, preview=None, scope="examples"):
         options = {} if preview is None else {"preview": preview}
         return self._call("discover", query=query, compatibleWith=compatible_with,
-                          editable=editable, **options)
+                          editable=editable, scope=scope, **options)
+
+    def capture(self, entry):
+        """Read a saved material or opened example at its advertised revision."""
+        if entry.get("kind") != "painting" or "capture" not in entry:
+            raise StudioError("Expected a painting material from discover")
+        request = entry["capture"]
+        result = self._call("export", project=request["project"], revision=request["revision"],
+                            target=entry["id"], format="material")
+        if result["digest"] != entry["sourceDigest"]:
+            raise StudioError("Material source digest changed")
+        return result["material"]
 
     def open(self, project, **options):
         """Resume by name or create from example, kind and source, or bundle."""
@@ -73,11 +84,13 @@ class _View:
 
     def export(self, format="source", **options):
         """Return editable JSON data or portable bytes for this selection."""
-        if format not in ("source", "portable", "living", "player"):
+        if format not in ("source", "portable", "living", "player", "material"):
             raise ValueError("Use Project.corpus() or Project.bundle() for whole projects")
         result = self._read("export", format=format, **options)
         if format in ("portable", "player"):
             return base64.b64decode(result["data"], validate=True)
+        if format == "material":
+            return result["material"]
         return result["source"]
 
 
@@ -106,6 +119,15 @@ class Project(_View):
     def queue_mask(self, brief, **mask):
         """Queue a bounded mask job against this revision. A worker must pull it."""
         return self._write("generate", recipe="mask", action="queue", brief=brief, mask=mask)
+
+    def remember(self, target, name, description):
+        """Save a material in the local library at this exact accepted revision."""
+        return self._write("history", action="remember", target=target,
+                           name=name, description=description)["saved"]
+
+    def forget(self, name):
+        """Remove a library entry. Neither revision history nor copied materials change."""
+        return self._write("history", action="forget", name=name)["forgotten"]
 
     def mask_job(self, job, action="status"):
         """Check, cancel or retry a mask job. Results still require review."""

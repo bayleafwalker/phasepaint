@@ -1,5 +1,7 @@
 import {edit} from './composition.mjs'
 import {nightTrain} from './night-train.mjs'
+import {describe} from './library.mjs'
+import {example as harbour} from './painting.mjs'
 
 // The generator returns ordinary Living source. No generator is needed at playback.
 export function station({light='#ffd18b', flakes=12}={}) {
@@ -75,37 +77,40 @@ export function generators() {
 }
 
 const entries=[
-  ['harbour','lamp','Warm moving harbour lamp behind a post. Repair the tide binding.', ['watch','tide'],['clock','path','color']],
-  ['station','flake-0','Falling snow with independent weather and passing train', ['weather'],['path','color']],
-  ['station','headlamp','Train light passing behind foreground trees', ['train'],['clock','path','color']],
-  ['station','reflection-14','Static warm window light reflected on wet snow', [],['rect','color']],
-  ['platform','reflection-14','Window reflection linked to light on wet ground with weather distortion',
-    ['window-14','ground','carriage','weather'],['attenuation','distortion','rect']],
-  ['platform','beam','Passing train illuminates the platform before the engine arrives',
-    ['headlamp','ground','train','pine-west','pine-east'],['attenuation','distortion','rect']],
-  ['night-train','window-reflection','Window light reflected on snow under a passing train at Aava',
-    ['waiting-room','platform','carriage','spruce'],['attenuation','distortion','rect','coverage']],
-  ['night-train','headlamp','Approaching railcar headlamp with two pools of light',
-    ['train'],['intensity','unlit','color','clock','path','rect','coverage']],
-  ['night-train','snowfall','Falling snow in front of an independent railcar',
-    ['weather'],['clock','path','rect','coverage','color']],
+  ['harbour','lamp','Warm moving harbour lamp behind a post. Repair the tide binding with watch.'],
+  ['station','flake-0','Falling snow with independent weather and passing train'],
+  ['station','headlamp','Train light passing behind foreground trees'],
+  ['station','reflection-14','Static warm window light reflected on wet snow'],
+  ['platform','reflection-14','Window reflection linked to light on wet ground with weather distortion'],
+  ['platform','beam','Passing train illuminates the platform before the engine arrives'],
+  ['night-train','window-reflection','Window light reflected on snow under a passing train at Aava'],
+  ['night-train','headlamp','Approaching railcar headlamp with two pools of light'],
+  ['night-train','snowfall','Falling snow in front of an independent railcar'],
   ['timing','monitor','Processor timing margin and voltage feedback, with a frozen measurement and recovery',
     ['clock','path'],['text','freeze','heldMargin']],
   ['mail','worker','Sorting office queue and directed delivery connections', ['take','deliver','hold','send-review'],['text','tone']]
 ]
-export function discover({query='',compatibleWith=[],editable=true}={}) {
+let examples
+function catalogue() {
+  const scenes=new Map()
+  return entries.map(([example,id,description,dependencies,fields])=>{
+    const project='study-'+example+'-'+id
+    const view={project,revision:1}
+    const card={key:example+'/'+id,example,description,open:{project,example}}
+    if(fields) {
+      const capabilities=[example==='timing'?'timing-model':'drawing','interactive']
+      return {...card,id,kind:'diagram',dependencies,fields,capabilities,editable:true,
+        cost:{rgbaBytesPerFrame:960*540*4},preview:{...view,mode:'frame'},inspect:{...view,target:id}}
+    }
+    if(!scenes.has(example)) scenes.set(example,(example==='harbour'?harbour:recipes[example])())
+    return {...card,...describe(scenes.get(example),id,view)}
+  })
+}
+export function discover({query='',compatibleWith=[],editable=true,scope='examples'}={},saved=[]) {
   if(typeof query!=='string'||!Array.isArray(compatibleWith)) throw Error('Expected query string and compatibility list')
   const words=query.toLowerCase().split(/\s+/)
-  return entries.map(([example,id,description,dependencies,fields])=>{
-    const kind=['mail','timing'].includes(example)?'diagram':'painting'
-    const capabilities=example==='timing'?['timing-model','interactive']:
-      kind==='diagram'?['drawing','interactive']:['living-v2','independent-clock']
-    if(['platform','night-train'].includes(example)) capabilities.push('linked-light')
-    const pixels={platform:96*54,station:96*54,'night-train':160*90,harbour:16*12,mail:960*540,timing:960*540}[example]
-    const project='study-'+example+'-'+id
-    return {key:example+'/'+id,example,id,kind,description,dependencies,fields,capabilities,editable:true,
-      cost:{rgbaBytesPerFrame:pixels*4},open:{project,example},
-      preview:{project,mode:'frame'},inspect:{project,target:id}}
-  }).filter(m=>editable===true && compatibleWith.every(c=>m.capabilities.includes(c)) &&
-    words.every(w=>[m.description,m.id,m.example,...m.dependencies,...m.fields].join(' ').toLowerCase().includes(w)))
+  const builtIn=scope==='saved'?[]:structuredClone(examples??=catalogue())
+  const catalog=scope==='examples'?builtIn:scope==='saved'?saved:[...saved,...builtIn]
+  return catalog.filter(m=>editable===true && compatibleWith.every(c=>m.capabilities.includes(c)) &&
+    words.every(w=>[m.description,m.key,...m.dependencies,...m.fields].join(' ').toLowerCase().includes(w)))
 }

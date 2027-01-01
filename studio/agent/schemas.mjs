@@ -13,6 +13,8 @@ const direction=schema({id:string,driver:string,motion:choice('smooth','pulse'),
   ['id','driver','motion','tone'])
 const operation={oneOf:[
   ...drawingOperations,
+  schema({op:choice('useMaterial'),material:object,id:string,at:list(integer),before:string,clock:string,
+    source:string,receiver:string,occludedBy:list(string)},['op','material','id','at']),
   schema({op:choice('addLayer'),layer:object,before:string},['op','layer']),
   schema({op:choice('removeLayer','unbind'),id:string},['op','id']),
   schema({op:choice('bindLight'),id:string,intensity:{type:'number'},unlit:string},
@@ -23,7 +25,8 @@ const operation={oneOf:[
   schema({id:string,set:object},['id','set'])
 ]}
 export const schemas={
-  discover:schema({preview:choice('frame','loop'),query:string,compatibleWith:list(string),editable:{type:'boolean'}},[]),
+  discover:schema({preview:choice('frame','loop'),query:string,compatibleWith:list(string),editable:{type:'boolean'},
+    scope:choice('examples','saved','all')},[]),
   open:schema({project,bundle:object,example:choice('harbour','station','mail','blank','platform','night-train','timing'),kind:choice('painting','diagram'),source:object}),
   generate:schema({...base,recipe:choice('station','platform','night-train','mask'),brief:string,light:string,flakes:integer,
     action:choice('queue','pull','status','cancel','retry','finish'),job:string,mask:maskSchema,result:resultSchema},['project','recipe']),
@@ -34,9 +37,10 @@ export const schemas={
     moments:list(view.phases),delay:integer}),
   review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,
     verifyPlayback:{type:'boolean'},directions:list(direction)}),
-  history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch'),
+  history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch','remember','forget'),
+    name:project,target:string,description:string,
     to:integer,destination:project,actor:choice('artist','agent','synthetic'),reason:string}),
-  export:schema({...select,...view,format:choice('source','portable','corpus','bundle','living','player')})
+  export:schema({...select,...view,target:string,format:choice('source','portable','corpus','bundle','living','player','material')})
 }
 
 // Validate the same small JSON Schema subset for CLI, SDK and MCP.

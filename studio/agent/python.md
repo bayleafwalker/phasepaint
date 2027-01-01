@@ -7,6 +7,10 @@ stdin to a fresh CLI process. An existing `PHASEPAINT_HOME` or
 `Studio(home=...)` keeps revisions available across sessions. This
 exercise uses a fresh temporary directory.
 
+See the [material library recipe](library.md) to remember a painted layer,
+search by behaviour, capture a specific revision and reuse the result in
+another project through a structural proposal.
+
 ## Find the lamp's driver and stage a repair
 
 ```sh

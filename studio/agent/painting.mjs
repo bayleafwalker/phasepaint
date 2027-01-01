@@ -1,6 +1,7 @@
 import {isDeepStrictEqual} from 'node:util'
 import sharp from 'sharp'
 import {starter} from '../../experiments/applications/tasks/briefs.mjs'
+import {gridPlan,gridRenderer} from './grid-renderer.mjs'
 import {clockSteps,compareTurns} from './clocks.mjs'
 import {articulatedSources} from '../../experiments/living/articulated.mjs'
 import {ownerStacks} from '../../experiments/living/direction.mjs'
@@ -26,18 +27,22 @@ function limit(n, max, name) {
   return n
 }
 
-export function checkWork(scenes, frames) {
+export function checkWork(scenes,frames) {
+  checkBatch(scenes,frames)
+}
+
+function checkBatch(scenes,frames,plans) {
   let work=0
-  for (const scene of scenes) {
+  for (const [i,scene] of scenes.entries()) {
     const area=scene.width*scene.height
-    work+=area*Math.max(1,scene.layers.length)
+    work+=plans?.[i].work ?? area*Math.max(1,scene.layers.length)*frames
     // Articulated parts may overlap. One layer can decode many canvases of
     // coverage at every phase, including poses held across other clocks.
     for (const layer of scene.layers) if (layer.kind==='articulated') {
-      work+=layer.parts.reduce((n,{rect}) => n+rect[2]*rect[3],0)
+      work+=frames*layer.parts.reduce((n,{rect}) => n+rect[2]*rect[3],0)
     }
   }
-  limit(work*frames,64_000_000,'Layer pixel work')
+  limit(work,64_000_000,'Layer pixel work')
 }
 
 function rectangle(scene, rect) {
@@ -152,7 +157,7 @@ export function inspect(scene, {phases, pixel, pixels, nextChange=false, region,
 
 // Union the axes before forming their product. Unioning whole frames misses
 // combinations when the same layer changes drivers between revisions.
-function grid(scenes,witness) {
+function grid(scenes,witness,coverageTarget) {
   const base = validate(scenes[0])
   const axes = new Map(base.clocks.map(c => [c.id,[]]))
   for (const scene of scenes) {
@@ -162,21 +167,33 @@ function grid(scenes,witness) {
       throw Error('Comparisons need matching dimensions and clock names')
     if(!witness) for(const [id,steps] of Object.entries(clockSteps(scene))) axes.get(id).push(...steps)
   }
-  if(witness) {
-    checkWork(scenes,1)
-    scenes.forEach(prepare)
-    return [witness]
-  }
-  let frames=[{}]
-  for(const [id,axis] of axes) {
+  let frames=witness ? [witness] : [{}]
+  if (!witness) for(const [id,axis] of axes) {
     axis.sort(compareTurns)
     const turns=axis.filter((p,i)=>!i||compareTurns(p,axis[i-1])!==0)
     limit(frames.length*turns.length,4096,'Joint phase cells (boundary product)')
     frames=frames.flatMap(p=>turns.map(value=>({...p,[id]:value})))
   }
-  checkWork(scenes,frames.length)
-  scenes.forEach(prepare)
-  return frames
+  const plans=scenes.map(scene=>gridPlan(scene,frames.length))
+  // A coverage report needs both the isolated target and the owner map.
+  // Charge the extra baseline draw, including all of its articulated parts.
+  const target=base.layers.find(l=>l.id===coverageTarget)
+  if (target) {
+    const parts=target.parts?.reduce((n,p)=>n+p.rect[2]*p.rect[3],0) ?? 0
+    plans[0].work+=frames.length*(base.width*base.height+parts)
+  }
+  checkBatch(scenes,frames.length,plans)
+  const readers=scenes.map((scene,i)=>{
+    prepare(scene)
+    const plan=plans[i]
+    if (plan.runs.length===scene.layers.length)
+      return {composite:p=>draw(scene,p),owners:p=>ownership(scene,p)}
+    // Retain the single-frame mask ceiling even on the cached path.
+    if (scene.width*scene.height*scene.layers.length>16_000_000)
+      throw RangeError('render exceeds the 16 MiB coverage-mask budget')
+    return gridRenderer(scene,plan,frames.length)
+  })
+  return {cells:frames,readers}
 }
 
 export function edit(scene, operations, protect=[]) {
@@ -209,10 +226,10 @@ export function verifyRegions(before,after,regions=[]) {
   if (!Array.isArray(regions) || regions.length>64) throw Error('Expected up to 64 protected regions')
   if (!regions.length) return
   for (const rect of regions) rectangle(before,rect)
-  const cells=grid([before,after])
+  const {cells,readers}=grid([before,after])
   limit(cells.length*regions.reduce((sum,[,,w,h]) => sum+w*h,0),64_000_000,'Protected pixels')
   for (const p of cells) {
-    const a=Buffer.from(draw(before,p).buffer), b=Buffer.from(draw(after,p).buffer)
+    const a=Buffer.from(readers[0].composite(p).buffer), b=Buffer.from(readers[1].composite(p).buffer)
     for (const [x,y,w,h] of regions) for (let j=y;j<y+h;j++) {
       const i=4*(j*before.width+x)
       if (!a.subarray(i,i+w*4).equals(b.subarray(i,i+w*4)))
@@ -244,8 +261,7 @@ function ownershipMap(scene,phases) {
   return pixels
 }
 
-function occlusions(scene,phases,target,frame,stats) {
-  const ids=ownership(scene,phases)
+function occlusions(scene,phases,target,frame,stats,ids) {
   let hidden=false
   for (let i=0;i<ids.length;i++) {
     if (!frame[i*4+3]) continue
@@ -315,7 +331,7 @@ export function review(scene,{candidates=[],target=null,budget=4,knownDormant=fa
   limit(budget,16,'Observation budget')
   if (!Array.isArray(candidates) || candidates.length>15) throw Error('Expected up to 15 alternatives')
   const scenes=[scene,...candidates]
-  const cells=grid(scenes)
+  const {cells,readers}=grid(scenes,undefined,target)
   if(target!==null&&!knownDormant&&!scenes.some(s=>s.layers.some(l=>l.id===target))) throw Error('Unknown layer '+target)
   const comparisons=candidates.map((candidate,i) => ({
     candidate:i+1,changedFrames:0,firstMismatch:null,witness:null,bounds:null,changedLayers:changes(scene,candidate),
@@ -335,8 +351,8 @@ export function review(scene,{candidates=[],target=null,budget=4,knownDormant=fa
           comparisons[i-1].eventWitness??={phases,before:active,after:events}
         }
       }
-      const frame=Buffer.from(comparisonFrame(s,phases,target).buffer)
-      if (coverage && !i) occlusions(scene,phases,target,frame,coverage)
+      const frame=Buffer.from((target===null ? readers[i].composite(phases) : comparisonFrame(s,phases,target)).buffer)
+      if (coverage && !i) occlusions(scene,phases,target,frame,coverage,readers[i].owners(phases))
       const match=unique.findIndex(other => other.equals(frame))
       if (i && match!==0) recordChanges(unique[0],frame,scene.width,comparisons[i-1],phases)
       return match<0 ? unique.push(frame)-1 : match
@@ -367,14 +383,18 @@ export function review(scene,{candidates=[],target=null,budget=4,knownDormant=fa
 // Orange intensity counts cells whose RGBA differs from the reference.
 // For motion the reference is the zero phase, for edits it is the old frame.
 function difference(scene,before,phases,target,knownDormant) {
-  const inputs=grid(before ? [scene,before] : [scene],phases)
+  const scenes=before ? [scene,before] : [scene]
+  const {cells:inputs,readers}=grid(scenes,phases)
+  const read=(i,p)=>new Uint32Array((target===null ? readers[i].composite(p) : comparisonFrame(scenes[i],p,target)).buffer)
   if(target!==null&&!knownDormant&&!scene.layers.some(l=>l.id===target)&&!before?.layers.some(l=>l.id===target))
     throw Error('Unknown layer '+target)
   const hits=new Uint16Array(scene.width*scene.height)
-  const origin=before ? null : new Uint32Array(comparisonFrame(scene,zero(scene),target).buffer)
+  // The enumerated grid starts at zero on every clock.
+  let origin=!before && phases ? read(0,zero(scene)) : null
   for (const p of inputs) {
-    const a=origin ?? new Uint32Array(comparisonFrame(before,p,target).buffer)
-    const b=new Uint32Array(comparisonFrame(scene,p,target).buffer)
+    const b=read(0,p)
+    if (!before) origin ??= b
+    const a=origin ?? read(1,p)
     for (let i=0;i<hits.length;i++) if (a[i]!==b[i]) hits[i]++
   }
   const pixels=Buffer.alloc(hits.length*4)

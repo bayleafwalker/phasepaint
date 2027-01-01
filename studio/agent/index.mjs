@@ -5,6 +5,7 @@ import {living} from './composition.mjs'
 import * as diagram from './diagram.mjs'
 import {timing} from './timing.mjs'
 import {discover,generators,recipes} from './materials.mjs'
+import {capture,remember} from './library.mjs'
 import {transaction,digest} from './store.mjs'
 import {check} from './schemas.mjs'
 import {clockSteps} from './clocks.mjs'
@@ -121,6 +122,7 @@ function history(db,row,a) {
   const {action='list',actor='agent',reason}=a
   if(action==='list') return {...handle(row),...db.history(project)}
   requireBase(row,a)
+  if(action==='remember'||action==='forget') return {...handle(row),...remember(db,row,a)}
   const note={action,actor,reason}
   if(action==='accept'||action==='reject') {
     if(!a.proposal) throw Error('Expected proposal')
@@ -153,16 +155,23 @@ export async function run(tool,args={}) {
   check(tool,args)
   const a=structuredClone(args)
   if(tool==='discover') {
-    const materials=discover(a)
+    const saved=['saved','all'].includes(a.scope)?transaction(false,db=>db.materials()):[]
+    const materials=discover(a,saved)
     const first=materials[0]
     let image
     if(first && a.preview) {
       if(first.kind==='diagram'&&a.preview==='loop') throw Error('Diagram supports frame only')
-      const scale=first.example==='harbour'?12:3
-      const source=examples[first.example]()
-      image=first.kind==='painting'?await painting.render(living(source),{mode:a.preview,scale}):await diagram.render(source)
+      if(first.example) {
+        const scale=first.example==='harbour'?12:3
+        const source=examples[first.example]()
+        image=first.kind==='painting'?await painting.render(living(source),{mode:a.preview,scale}):await diagram.render(source)
+      } else {
+        const preview=await run('render',{...first.preview,mode:a.preview})
+        if(preview.digest!==first.sourceDigest) throw Error('Saved material source digest changed')
+        image=preview.image
+      }
     }
-    return {materials,image,generators:generators(),targets:['source','portable','corpus','bundle','living','player']}
+    return {materials,image,generators:generators(),targets:['source','portable','corpus','bundle','living','player','material']}
   }
   if(tool==='open'&&a.bundle) {
     if(a.source||a.kind||a.example) throw Error('Choose a bundle or a new source')
@@ -242,6 +251,11 @@ export async function run(tool,args={}) {
       return {...result,review}
     }
     case 'export': {
+      if(a.format==='material') {
+        if(row.kind!=='painting') throw Error('Material export requires a painting')
+        return {...result,material:capture(source,a.target)}
+      }
+      if(a.target!==undefined) throw Error('A target requires a material export')
       if(a.format==='player') {
         const html=row.kind==='diagram'?diagram.portable(source,a):
           await (await import('./player.mjs')).player(living(source))
