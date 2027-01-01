@@ -36,14 +36,14 @@ function control(work,item){
   row.append(toggle,value)
   block.append(row,range)
   if(item.cue!=null)block.append(button(item.cueLabel,()=>stage.set(tracks,item.cue,false),'jump'))
-  updates.push(({state,events},paused)=>{
+  updates.push(({state,events,phases},paused)=>{
     const [at,running]=state[tracks[0]]
     playing=running&&!paused
     let verb=playing?'Hold':at===track.max&&track.finite?'Replay':'Run'
     let label=verb+' '+name.toLowerCase()
     if(!playing&&item.startLabel&&at===item.cue)label=item.startLabel
     if(!playing&&track.values&&at===0)label='Play recording'
-    if(!playing&&track.values&&at===item.cue)label='Watch it drain'
+    if(!playing&&track.values&&at===item.cue)label=phases[tracks[0]][0]?'Watch it drain':'Run queue'
     if(track.marks&&tracks.length===1)label=(playing?'Hold ':'Play ')+name.replace('Recovery at ','')
     if(toggle.textContent!==label){
       toggle.textContent=label
@@ -51,7 +51,7 @@ function control(work,item){
       toggle.title=playing?'Pause '+name:'Play '+name
     }
     let text=cycle(at,track.rate)
-    if(track.values)text+=' · '+track.values[at]+' '+track.unit
+    if(track.values)text+=' · '+phases[tracks[0]][0]+' '+track.unit
     if(track.marks){
       text=track.marks.findLast(([pose])=>pose<=at)?.[1]??''
       if(tracks.length===1&&events.includes(track.event))text=track.result
@@ -67,14 +67,15 @@ function paintingLink(){
   return 'painting/#'+currentView.work+'/'+stage.position()+'/'+currentView.id
 }
 
-async function save(){
-  if(!HOSTED||!book.export||!currentView)return
+async function save(studio=false){
+  if(!AUTHORING||!book.export||!currentView)return
   try{
     const snapshot=structuredClone(book),id=currentView.id,position=stage.position()
+    const templates=studio?JSON.parse($('book').textContent).slides:undefined
     notify('Preparing the paintings and player…')
     const {download}=await import('./publish.mjs')
-    await download(snapshot,id,position)
-    notify('Saved the talk with its player.')
+    await download(snapshot,id,position,false,templates)
+    notify(studio?'Saved the editor with the paintings.':'Saved the talk with its player.')
   }catch{notify('Could not load all the files. Try saving again.')}
 }
 
@@ -95,7 +96,7 @@ function setup(work,slide){
   }
   for(const item of slide.controls)$('actions').append(control(work,item))
   if(slide.finish){
-    if(HOSTED&&book.export)$('actions').append(button('Save offline',save,'primary'))
+    if(AUTHORING&&book.export)$('actions').append(button('Save offline',()=>save(),'primary'))
     $('actions').append(button('Inside the talk',inside,'jump'))
   }
   if($('painting')){
@@ -145,7 +146,7 @@ function route(){
   const i=book.slides.findIndex(s=>s.id===id)
   const initial=book.initial
   if(i>=0)show(i,saved)
-  else if(initial&&!id)show(book.slides.findIndex(s=>s.id===initial.id),initial.saved)
+  else if(initial&&!id&&book.slides.some(s=>s.id===initial.id))show(book.slides.findIndex(s=>s.id===initial.id),initial.saved)
   else show(0)
 }
 function navigate(i){
@@ -172,8 +173,8 @@ function inside(){
   const entries=[{title:'Lifeblood · WebAssembly',program:book.engine},...book.works]
   for(const item of entries){
     const asset=item.program
-    const name=asset.path?link(item.title,asset.path):node('span',item.title)
-    if(asset.path)name.download=asset.path.split('/').pop()
+    const name=asset.path&&!asset.data?link(item.title,asset.path):node('span',item.title)
+    if(name.href)name.download=asset.path.split('/').pop()
     const label=node('dt')
     label.append(name)
     files.append(label,node('dd',format(asset.size)))
@@ -186,15 +187,19 @@ function inside(){
       await handout(book,stage)
     }catch{notify('Could not load all the paintings for the handout.')}
   },'switch'))
-  if(HOSTED&&book.export){
+  if(AUTHORING&&book.export){
     actions.append(button('Save offline',()=>{$('panel').close();save()},'primary'))
-    actions.append(button(book.changed?'Edit this slide':'Make a copy',async()=>{
+    const edit=async open=>{
       try{
         const view={index,position:stage.position(),show}
+        const current=$('panelBody').firstChild
         const {compose}=await import('./compose.mjs')
-        compose(book,view)
+        if($('panel').open&&current===$('panelBody').firstChild)compose(book,view,open)
       }catch{$('panel').close();notify('Could not open the slide editor.')}
-    },'switch'))
+    }
+    actions.append(button(book.changed?'Edit this slide':'Make a copy',()=>edit(false),'switch'),
+      button('Open project',()=>edit(true),'switch'))
+    if(book.export.workshop)actions.append(button('Get offline editor',()=>{$('panel').close();save(true)},'jump'))
   }
   const sources=node('p')
   sources.append(link('Source and measurements','https://github.com/bayleafwalker/phasepaint/tree/main/present/stage/'),
@@ -206,7 +211,8 @@ function inside(){
   modal('Inside the talk',
     node('p','Phasepaint stores the shapes, colours and poses. Lifeblood is the small player written in Blood. Each slide tells it which clocks to run and where to look.'),
     files,node('p','These are file sizes for the engine and compressed paintings. The slide text, controls and browser code add to the download.'),
-    node('p',book.export?'The first visit loads one painting. Save offline includes all the works and the player in one HTML file. Make a copy to edit slides or publish a website.':
+    node('p',book.export?book.engine.data?'You can edit, print and publish from this file while disconnected. Save a project to keep your changes.':
+      'Save offline keeps the talk and player in one HTML file. Make a copy to edit here, or take the editor with you.':
       book.engine.data?'The paintings and player travel inside this file.':'The paintings and player sit alongside this page.'),
     actions,sources)
 }

@@ -22,7 +22,7 @@ export function projector(book,canvas,render,root=document.baseURI){
     if(!active||lost)return
     const {work,player,session,view}=active
     const at=now()
-    const frame=session.frame(at)
+    const frame=session.frame(at,view.waiting)
     paint(canvas,player,frame.pixels,view.crop)
     render(work,frame,view,paused)
     if(!sleeping()&&Number.isFinite(frame.delay)){

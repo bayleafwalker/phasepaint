@@ -48,13 +48,13 @@ export function playback(work,player){
   }
   // Held poses allow a sleeping host. Schedule at the earliest possible new
   // pose. Never derive the actual pixel choice, phase or event from this hint.
-  function frame(now){
+  function frame(now,waiting){
     const state=clocks.map(c=>c.read(now))
     const phases=player.phasesAt(state.map(([time])=>time))
     let delay=Infinity
     tracks.forEach(({denominator,values,rate},i)=>{
       const [at,playing,tick]=state[i]
-      if(denominator)phases[i]=[values?values[at]:at,denominator]
+      if(denominator)phases[i]=[values?(waiting??values)[at]:at,denominator]
       if(!playing)return
       const [n,d]=phases[i],step=player.schedule[i][1]
       let ticks=1

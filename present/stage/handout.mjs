@@ -30,7 +30,7 @@ export async function handout(book,stage){
     const article=node('article')
     if(slide.title.length>45||slide.body.length>200)article.className='dense'
     const canvas=node('canvas')
-    paint(canvas,player,session.frame(0).pixels,slide.crop)
+    paint(canvas,player,session.frame(0,slide.waiting).pixels,slide.crop)
     canvas.setAttribute('role','img')
     canvas.setAttribute('aria-label',work.alt)
     const top=node('div',null,'group')

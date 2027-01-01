@@ -10,6 +10,10 @@ import {works} from './talk.mjs'
 import {decodeView,encodeView,playback,watch} from './time.mjs'
 import {library,readAsset} from './media.mjs'
 import {page} from './shell.mjs'
+import {clipRecording,readProject,writeProject} from './project.mjs'
+import {recordings} from './post/bind.mjs'
+import {makeCapture} from '../../experiments/materials/host/capture.mjs'
+import {record} from '../../experiments/materials/recording/trace.mjs'
 
 const read=path=>readFile(new URL(path,import.meta.url))
 const wasm=await read('../../experiments/living/lifeblood/life.wasm')
@@ -127,4 +131,53 @@ test('a host may sleep only across genuinely identical native poses',()=>{
     }
     assert.ok(draws>100&&draws<800,draws+' draws')
   }
+})
+
+test('one project can keep two readings of the same painting without altering either program',()=>{
+  const {once,retries}=recordings(),station=book.works[1],rack=station.tracks[0]
+  const original=clipRecording(retries,rack),empty=clipRecording(once,rack)
+  assert.deepEqual(original,rack.values)
+  assert.deepEqual([...new Set(empty)],[0])
+  const slide=book.slides[3]
+  const next={...slide,id:'view-1',view:'post',title:'One attempt',waiting:empty,
+    vector:[[100,false],[17,true],[5,false]]}
+  const working={...book,slides:[slide,next]}
+  const bytes=new TextEncoder().encode(writeProject(working))
+  assert.ok(bytes.length<1800)
+  assert.ok(!writeProject(working).includes('assets/'))
+  const restored=readProject(bytes,book.slides,book.works)
+  assert.deepEqual(restored[1],next)
+  assert.equal(writeProject({...working,slides:restored}),writeProject(working))
+  const session=playback(station,players[1])
+  session.apply(0,next)
+  const first=session.frame(0).pixels.slice()
+  const second=session.frame(0,restored[1].waiting).pixels.slice()
+  assert.notDeepEqual(first,second)
+  assert.deepEqual(second,players[1].drawPhases([[0,61],[17,576],[5,288]]))
+  assert.deepEqual(first,session.frame(0).pixels)
+  for(const [length,n] of [[110,0],[111,61]]){
+    const bytes=makeCapture('Test',0,record(length,8,100,()=>[n,n,0,0,0,0,0,0]))
+    assert.throws(()=>clipRecording(bytes,rack),/eleven seconds|sixty slots/)
+  }
+})
+
+test('a project may change content but cannot replace programs, select files or overrun clocks',()=>{
+  const original=JSON.parse(writeProject(book))
+  const decode=project=>readProject(new TextEncoder().encode(JSON.stringify(project)),book.slides,book.works)
+  for(const invalid of [{id:'post'},{id:'../test'},{view:'https://example.org'},{program:'script.js'},
+    {title:[]},{body:'a'.repeat(421)},{ink:2},{vector:[[0,1]]},{vector:[[1152,false]]},
+    {controls:[{tracks:[1]}]},{waiting:[1]}]){
+    const data=structuredClone(original)
+    Object.assign(data.slides[0],invalid)
+    assert.throws(()=>decode(data),/Invalid/)
+  }
+  for(const waiting of [Array(111).fill(61),Array(110).fill(1),[null],{},'raw']){
+    const data=structuredClone(original)
+    data.slides[3].waiting=waiting
+    assert.throws(()=>decode(data),/Invalid/)
+  }
+  assert.throws(()=>decode({...original,art:{}}),/edition/)
+  assert.throws(()=>decode({...original,format:'phasepaint.slides/9'}),/Invalid/)
+  assert.throws(()=>decode({...original,slides:[]}),/Invalid/)
+  assert.throws(()=>readProject(new Uint8Array(256*1024+1),book.slides,book.works),/Invalid/)
 })

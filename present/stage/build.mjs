@@ -11,6 +11,7 @@ import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 import * as talk from './talk.mjs'
 import {page} from './shell.mjs'
 import {playback} from './time.mjs'
+import {recordings} from './post/bind.mjs'
 
 const source=fileURLToPath(new URL('.',import.meta.url))
 const read=path=>readFile(new URL(path,import.meta.url))
@@ -96,9 +97,15 @@ export async function publish(to,score=talk){
   }
   const book={title:score.title,description:score.description,engine,works,slides:score.slides,poster}
   checkSlides(book)
+  const examples={}
+  if(works.some(w=>w.id==='station')){
+    for(const [name,bytes] of Object.entries(recordings()))
+      examples[name]=await asset(name,'queue.json',bytes)
+  }
   const common={absWorkingDir:source,bundle:true,write:false,format:'esm',target:'es2022',
     minify:true,legalComments:'none',charset:'utf8'}
-  const web=await build({...common,define:{HOSTED:'true'},entryPoints:['stage.mjs','painting.mjs','figure.mjs'],
+  const author={...common,define:{AUTHORING:'true',RECORDINGS:JSON.stringify(examples)}}
+  const web=await build({...author,entryPoints:['stage.mjs','painting.mjs','figure.mjs'],
     outdir:assets,entryNames:'[name]-[hash]',chunkNames:'part-[hash]',splitting:true,metafile:true})
   for(const file of web.outputFiles){
     const path=relative(out,file.path)
@@ -106,10 +113,12 @@ export async function publish(to,score=talk){
     if(entryPoint)entry[basename(entryPoint,'.mjs')]=path
     await emit(path,file.contents)
   }
-  const offline=await build({...common,define:{HOSTED:'false'},entryPoints:['stage.mjs']})
+  const offline=await build({...common,define:{AUTHORING:'false'},entryPoints:['stage.mjs']})
+  const editing=await build({...author,entryPoints:['stage.mjs']})
   const style=await asset('stage','css',(await transform(String(await read('stage.css')),{loader:'css',minify:true})).code)
   const license=await emit('license.txt',String(await read('../../LICENSE'))+'\n'+String(await read('../../BLOOD-LICENSE.txt')))
   const script=await asset('portable','txt',offline.outputFiles[0].contents)
+  const workshop=await asset('workshop','txt',editing.outputFiles[0].contents)
   function imports(src){
     const list=web.metafile.outputs[relative(source,join(out,src))].imports
     return list.filter(item=>item.kind==='import-statement').map(item=>relative(out,resolve(source,item.path)))
@@ -118,11 +127,11 @@ export async function publish(to,score=talk){
     stylesheet:'<link rel="stylesheet" href="'+base+style.path+'">'+
       imports(src).map(file=>'<link rel="modulepreload" href="'+base+file+'">').join(''),
     script:'<script type="module" src="'+base+src+'"></script>'})
-  await emit('index.html',page({...book,export:{style,license,script}},player(entry.stage)))
+  await emit('index.html',page({...book,export:{style,license,script,workshop}},player(entry.stage)))
   await mkdir(join(out,'painting'))
   await emit('painting/index.html',page({...book,slides:book.slides.map(({work,id,title})=>({
     id,work,title,body:''
-  }))},{wall:true,...player(entry.painting,'../')}))
+  }))},{wall:true,...player(entry.painting,'../')}).replace(/^[ \t]+$/gm,''))
   const report={version:1,engine,works,poster,entry,files}
   await writeFile(join(out,'edition.json'),JSON.stringify(report,null,2)+'\n')
   return report

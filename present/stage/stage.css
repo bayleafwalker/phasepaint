@@ -139,6 +139,13 @@ dd {text-align:right;font-variant-numeric:tabular-nums}
   padding:1em 1.3em;background:var(--paper);color:var(--deep);border-radius:.55em;z-index:5
 }
 label {display:block;margin-bottom:.9em}
+details {margin:.3em 0 1.15em;border-block:1px solid var(--rail);padding:.8em 0}
+summary {color:var(--ice);cursor:pointer}
+dialog label:has(input[type=file]) {margin-top:1.15em}
+input[type=file] {display:block;margin:.5em 0 0;width:100%;font-size:.87em}
+input::file-selector-button {color:var(--paper);background:var(--night);min-height:40px;padding:.5em .8em;border:1px solid var(--rail);border-radius:var(--round);cursor:pointer}
+dialog p:empty {display:none}
+dialog p[role=status] {color:var(--brass)}
 input:not([type]),textarea,select {width:100%;color:var(--paper);margin-top:.3em;border:1px solid #697796;background:var(--night);padding:.5em;border-radius:.3em}
 textarea {resize:vertical}
 .capture {display:flex;align-items:center;gap:.7em}

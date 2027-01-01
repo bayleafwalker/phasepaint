@@ -4,22 +4,35 @@ import {archive} from '../archive.mjs'
 
 // A download is an ordinary HTML file. The online version can cache each
 // painting separately. An offline reader opens exactly the same Wasm and LFB1.
-async function embed(asset,root){
+async function embed(asset,root,keepPath=false){
   const bytes=await readAsset(asset,root)
   let binary=''
   for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192))
   const result={...asset,data:btoa(binary)}
-  delete result.path
+  if(!keepPath)delete result.path
   return result
 }
-export async function standalone(book,initial,root){
+export async function standalone(book,initial,root,templates){
   const text=async asset=>new TextDecoder().decode(await readAsset(asset,root))
   const selected=new Set(book.slides.map(s=>s.work))
+  const studio=!!templates
+  const pack=asset=>embed(asset,root,studio)
   const [css,script,license,engine,works]=await Promise.all([
-    text(book.export.style),text(book.export.script),text(book.export.license),embed(book.engine,root),
-    Promise.all(book.works.filter(w=>selected.has(w.id)).map(async w=>({...w,poster:undefined,program:await embed(w.program,root)})))
+    text(book.export.style),text(studio?book.export.workshop:book.export.script),text(book.export.license),pack(book.engine),
+    Promise.all(book.works.filter(w=>studio||selected.has(w.id)).map(async w=>({...w,poster:undefined,program:await pack(w.program)})))
   ])
   const copy={title:book.title,description:book.description,slides:book.slides,works,engine,initial}
+  if(studio){
+    // Take all templates so that a deleted view can be added back later.
+    // Only the editor needs its export code and the two sample recordings.
+    const [style,license,script,examples]=await Promise.all([
+      pack(book.export.style),pack(book.export.license),pack(book.export.script),
+      Promise.all(Object.entries(RECORDINGS).map(async([name,asset])=>[name,await pack(asset)]))
+    ])
+    copy.templates=templates
+    copy.changed=book.changed
+    copy.export={style,license,script,examples:Object.fromEntries(examples)}
+  }
   if(/<\/script/i.test(script)||/<\/style/i.test(css))throw Error('Invalid offline resources')
   return page(copy,{offline:true,stylesheet:'<style>'+css+'</style>',
     script:'<script type="module">'+script+'</script>\n<!--\n'+license+'\n-->'})
@@ -31,7 +44,9 @@ export async function website(book,root){
   const files={}
   async function copy(asset,name=asset.path.split('/').pop()){
     files[name]=await readAsset(asset,root)
-    return {...asset,path:name}
+    const descriptor={...asset,path:name}
+    delete descriptor.data
+    return descriptor
   }
   const selected=new Set(book.slides.map(s=>s.work))
   const [engine,works]=await Promise.all([
@@ -45,13 +60,17 @@ export async function website(book,root){
   return archive(Object.fromEntries(Object.keys(files).sort().map(name=>[name,files[name]])))
 }
 
-export async function download(book,id,saved,folder=false){
+export async function download(book,id,saved,folder=false,templates){
   const blob=folder?await website(book,document.baseURI):new Blob([
-    await standalone(book,id?{id,saved}:undefined,document.baseURI)
+    await standalone(book,id?{id,saved}:undefined,document.baseURI,templates)
   ],{type:'text/html;charset=utf-8'})
+  saveFile(blob,folder?'Phasepaint-site.zip':templates?'Phasepaint-editor.html':'Phasepaint.html')
+}
+
+export function saveFile(blob,name){
   const anchor=document.createElement('a')
   anchor.href=URL.createObjectURL(blob)
-  anchor.download=folder?'Phasepaint-site.zip':'Phasepaint.html'
+  anchor.download=name
   anchor.click()
   setTimeout(()=>URL.revokeObjectURL(anchor.href),30000)
 }
