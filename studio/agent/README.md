@@ -1,6 +1,6 @@
 # Studio for agents
 
-[Review desk](desk.md) · [Material library](library.md) · [Python SDK](python.md) · [Track and evaluation](TRACK.md) · [Living scene contract](../../experiments/living/) · [Drawing desk](../../experiments/materials/studio/) · [Missing paint](backing.md)
+[Review desk](desk.md) · [Behaviour checks](checks.md) · [Material library](library.md) · [Python SDK](python.md) · [Track and evaluation](TRACK.md) · [Living scene contract](../../experiments/living/) · [Drawing desk](../../experiments/materials/studio/) · [Missing paint](backing.md)
 
 Use Node 24, run `npm ci` in the repository root and install Chromium with `npx playwright install chromium` or set `CHROME` to an installed executable. Chromium is used for diagram previews and browser tests. Run `npm run test:agent`. The [Python backing adapter](backing.md) has its own optional dependencies.
 
@@ -14,9 +14,18 @@ Run the [demonstration](examples/kit.mjs) from the repository root with a fresh 
 
 ```sh
 node studio/agent/examples/kit.mjs ./studio-examples
+node studio/agent/examples/check.mjs ./studio-examples
 ```
 
-Open any of the three HTML files directly. Each comes with an editable `.bundle.json` file. The script reopens all three in a fresh SQLite workspace and checks the source digests.
+Open `studio-examples/index.html` in a browser and choose **Animate covers** or open any player. The gallery links to the original and revised lighting, selected differences, machine-readable checks and editable projects. All files work offline. The first command reopens the three saved `.bundle.json` files in a fresh SQLite workspace and checks the source digests. The second runs the [recipient checks](examples/check.mjs) in offline Chromium and resumes the projects through the CLI. You can repeat it on an unpacked copy.
+
+To keep editing the river in a private local desk, run the following in a terminal and use the printed link. Substitute `aava` or `timing` in both commands for another work. Import once per project name. Use the same home in later sessions and run only the server command.
+
+```sh
+export PHASEPAINT_HOME="$PWD/studio-examples/projects"
+node studio/agent/cli.mjs open - < ./studio-examples/reach.bundle.json
+node studio/agent/http.mjs reach edit
+```
 
 | Player | Try it |
 | --- | --- |
@@ -48,8 +57,11 @@ console.log((await run('inspect',{project,phases,pixel:[2,4]})).inspection.owner
 const {proposal}=await run('edit',{project,revision,digest,
   intent:'Bind the lamp to watch and keep the post still',
   operations:[{op:'set',id:'lamp',field:'clock',value:'watch'}],
+  checks:[{kind:'driver',target:'lamp',clock:'watch'},
+    {kind:'owner',pixel:[8,4],phases,visible:'post',includes:['lamp']}],
   protect:['water','post',[8,0,1,12]]})
 const {review,image,playback}=await run('review',{project,proposal,verifyPlayback:true})
+if(!review.verification.ok) throw Error('The lamp missed its brief')
 if(!playback.ok) throw Error('Playback disagrees with source')
 writeFileSync(process.env.PHASEPAINT_HOME+'/review.png',Buffer.from(image.data,'base64'))
 console.log(review)
@@ -104,6 +116,10 @@ MCP names add the prefix `phasepaint_`. Render returns an inline image. In an Ap
 | generate | The station, platform and night-train recipes use light and flakes. They preserve the brief as provenance. No language model interprets prose. The mask recipe queues a bounded [local worker job](jobs/). |
 
 Pass revision or proposal to inspect, render, review and export a specific version. Proposal responses retain the base digest and identify candidateDigest separately. A SHA-256 digest covers the serialized source, including key order. A stale base requires a new proposal. SQLite serializes writes in `$PHASEPAINT_HOME/studio.sqlite`, defaulting to `~/.phasepaint`. Projects are host-persistent. Use source to start a new project from one revision. Trusted stdio clients can read and modify every project in the directory. Use a separate directory per trust boundary. No HTTP listener or provider credentials are required.
+
+### Verify the brief
+
+Include [checks](checks.md) in `edit` for claims that must hold before acceptance. A failed check records the actual result alongside the expectation. Reject that proposal and try a fresh one. Another session can repeat the checks after transfer. Send temporary checks to `review` to test the current project or compare alternatives. The [example kit](examples/kit.mjs) uses two visible pixels to select one of sixteen candidate lamps, including a test with clocks deliberately out of step.
 
 ### Focus on one change
 

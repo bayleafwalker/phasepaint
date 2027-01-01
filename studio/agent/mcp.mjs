@@ -17,9 +17,9 @@ const descriptions = {
   discover: 'Find Phasepaint materials and executable examples. A local library can retain materials by revision.',
   open: 'Create or resume an editable Phasepaint project.',
   inspect: 'Inspect dependencies and ownership. Use detail focus with a target, clock or pixel selection for its causes and effects. Supply up to 32 positions in pixels for hidden paint.',
-  edit: 'Stage a batch of edits against a specific source revision.',
+  edit: 'Stage changes against a source revision and digest. Optional checks specify expected drivers, owners, lights, events, signals or objects. Failed proposals remain reviewable.',
   render: 'View a project or proposal. Use frame for interactive inspection.',
-  review: 'Compare candidates at distinguishing phases. Set estimate to count cells and rendering work without drawing. Optional directions enable experimental pose repair suggestions.',
+  review: 'Compare candidates at distinguishing phases. Repeat proposal checks or supply additional expectations. Set estimate to count cells without drawing. Optional directions enable experimental pose repair suggestions.',
   history: 'Inspect history, decide on a proposal, restore a revision or remember a named material locally.',
   export: 'Retrieve source, a player, a replayable project bundle or an editable material by target layer.',
   generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
@@ -49,6 +49,18 @@ function textFallback(data,args) {
     if(concise.length<=16384) return concise
   }
   const { project, revision, digest, candidateDigest, proposal, kind, mimeType } = data
+  const verification=data.review?.verification??data.evidence?.verification
+  if(verification) {
+    const failed=verification.checks.filter(c=>!c.ok)
+    const summary={project,revision,digest,candidateDigest,proposal,kind,
+      passed:verification.checks.length-failed.length,failed:failed.length,
+      matchingCandidates:data.review?.matchingCandidates,
+      message:'Full observations are in structuredContent.'}
+    const index=verification.checks.indexOf(failed[0])
+    const first=JSON.stringify({...summary,firstFailure:failed[0],view:data.checkViews?.[index],
+      checkImage:data.checkImage})
+    return first.length<=16384?first:JSON.stringify(summary)
+  }
   return JSON.stringify({ project, revision, digest, candidateDigest, proposal, kind, mimeType,
     message: 'Full result available in structuredContent.', fields: Object.keys(data) })
 }

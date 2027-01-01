@@ -22,6 +22,26 @@ class Client(unittest.TestCase):
         self.addCleanup(env.stop)
         self.studio = Studio()
 
+    def test_authored_checks_block_a_bad_decision_and_replay_in_another_workspace(self):
+        project = self.studio.open("check", example="harbour")
+        with self.assertRaisesRegex(StudioError, "Supply checks"):
+            project.verify()
+        checks = [{"kind": "driver", "target": "lamp", "clock": "watch"}]
+        self.assertFalse(project.verify(checks)["ok"])
+        change = {"op": "set", "id": "lamp", "field": "color", "value": "#bbeeff"}
+        wrong = project.propose("Change only the colour", [change], checks=checks)
+        self.assertEqual(wrong.verify()["checks"][0]["actual"], {"clock": "tide"})
+        with self.assertRaisesRegex(StudioError, "checks failed"):
+            wrong.accept(actor="synthetic")
+        wrong.reject(actor="synthetic")
+        repair = project.propose("Follow watch", CLOCK, checks=checks)
+        self.assertTrue(repair.verify()["ok"])
+        kept = repair.accept(actor="synthetic")
+        other = Studio(home=self.studio.home / "reopen")
+        copied = other.open("restored", bundle=kept.bundle())
+        self.assertTrue(copied.verify()["ok"])
+        self.assertEqual(copied.digest, kept.digest)
+
     def test_repair_across_python_sessions(self):
         dock = self.studio.open("dock", example="harbour")
         phases = {"tide": [0, 8], "watch": [6, 8]}

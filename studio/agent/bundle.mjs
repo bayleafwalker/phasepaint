@@ -35,6 +35,7 @@ function replayBudget() {
       // a second comparison. Use the same grid costs as the actual reader.
       const passes=details.protect?.some(Array.isArray)?2:1
       work+=passes*(gridWork(living(before),frames)+gridWork(living(source),frames))
+      work+=details.evidence.verification?.layerPixels??0
       requireThat(work<=512_000_000,'replay work')
     }
   }
@@ -141,7 +142,7 @@ export function unpackBundle(bundle,project,adapters,prepareChange) {
       requireThat(typeof p.proposal==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(p.proposal)
         && !pending.has(p.proposal),'proposal ID')
       requireThat(p.digest===row.digest,'proposal base')
-      fields(p.details,'intent cue mode operations protect candidateDigest provider')
+      fields(p.details,'intent cue mode operations protect candidateDigest provider checks')
       const {candidateDigest,provider,...edit}=p.details
       const args={project,revision,digest:p.digest,...edit}
       check('edit',args)
@@ -155,6 +156,7 @@ export function unpackBundle(bundle,project,adapters,prepareChange) {
         fields(p.decision,'action actor reason')
         decision(p.decision,['accept','reject'])
         if(p.decision.action==='accept') {
+          requireThat(!edit.checks||candidate.details.evidence.verification.ok,'accepted proposal fails checks')
           requireThat(!approved.has(revision),'duplicate acceptance')
           approved.set(revision,result)
         }

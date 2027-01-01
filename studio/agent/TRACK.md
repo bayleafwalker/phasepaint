@@ -23,6 +23,10 @@ For a paired example pipe JSON containing source, phases, clock and value into `
 
 Review enumerates the Cartesian product of the union of each clock's authored boundaries. It greedily chooses the next frame that separates the most remaining candidate pairs. Groups left together are unresolved under the selected observations. This measures rendered equality, including true coverage. It cannot establish intent, distinguish equal-colour owners by pixels alone or prove a globally minimal observation set. Over 4,096 cells or 64 million estimated layer-pixel evaluations the review refuses the comparison. A timed clip alone misses wrong dependencies.
 
+## Check an edit against its brief
+
+[Behaviour checks](checks.md) give the agent and the reviewer a common record of the expected result. The [offline demonstration](examples/kit.mjs) selects the intended lamp out of sixteen, verifies the train headlight before the crossing and exercises the controller's response to a stale measurement. [Negative cases](verification.test.mjs) include a wrong binding that passes playback, a missing target, a modified review record and a bundle carrying an invalid acceptance.
+
 ## Matched authoring study
 
 The [matched harness](benchmark.md), [first workstation pilot](study/pilot-worker-fast.md) and [diagnostic follow-up](diagnosis/) build on the [harbour pilot](../../experiments/applications/tasks/) with unfamiliar scenes, repairs, diagrams and multi-session recovery. Freeze independent acceptance criteria, attempt and time budgets, model settings and held-out task IDs before starting. Randomise the order in fresh sessions. Include a distinct task ID for each repeat. Keep evaluation and blind reader judgments outside author context.

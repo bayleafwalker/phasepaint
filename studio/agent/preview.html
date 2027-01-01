@@ -515,7 +515,8 @@ function open(result) {
   frames.clear()
   dials.replaceChildren()
   drawing.replaceChildren()
-  selectedId = null
+  const focus = result._meta?.focus
+  selectedId = focus?.target ?? null
   clearSelection()
   original = unpack(result)
   const before = result._meta?.preview?.before ?? original.revision - (original.proposal ? 0 : 1)
@@ -523,6 +524,12 @@ function open(result) {
     ? {project:original.project, kind:original.kind, revision:before, ...(before === original.revision && {digest:original.digest})}
     : null
   show(result)
+  if (original.kind === 'painting' && focus?.pixel) {
+    const [x,y] = focus.pixel
+    if (Number.isInteger(x) && x >= 0 && x < original.width &&
+        Number.isInteger(y) && y >= 0 && y < original.height)
+      inspectPixel(x,y,focus.target)
+  }
   remember(key(original,view), result)
 }
 window.addEventListener('message', ({source,data}) => {

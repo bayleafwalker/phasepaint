@@ -78,6 +78,13 @@ class _View:
         """Return the report plus any distinguishing frame and phases."""
         return self._read("review", **options)
 
+    def verify(self, checks=None):
+        """Repeat stored expectations, optionally supplementing them for this review."""
+        report = self.review(**({} if checks is None else {"checks": checks}))["review"]
+        if "verification" not in report:
+            raise StudioError("Supply checks or select a proposal or revision carrying them")
+        return report["verification"]
+
     def compare(self, before, **options):
         """Compare this selection with a numbered revision in the same project."""
         return self.review(before=before, **options)["review"]
@@ -111,8 +118,10 @@ class Project(_View):
         return self.studio._call(tool, project=self.project, revision=self.revision,
                                  digest=self.digest, **options)
 
-    def propose(self, intent, operations, *, protect=(), cue=None, mode="restricted"):
+    def propose(self, intent, operations, *, protect=(), cue=None, mode="restricted", checks=None):
         options = {} if cue is None else {"cue": cue}
+        if checks is not None:
+            options["checks"] = checks
         result = self._write("edit", intent=intent, operations=operations, protect=protect, mode=mode, **options)
         return Proposal(self, result["proposal"], result["candidateDigest"], result["evidence"])
 

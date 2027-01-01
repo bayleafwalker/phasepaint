@@ -32,7 +32,7 @@ function limit(n, max, name) {
 }
 
 export function checkWork(scenes,frames) {
-  checkBatch(scenes,frames)
+  return checkBatch(scenes,frames)
 }
 
 // Raw callers visit full canvases. Only a reader executing the grid plan
@@ -59,6 +59,7 @@ function checkBatch(scenes,frames,plans) {
   if (!Number.isSafeInteger(work) || work<1 || work>MAX_GRID_WORK)
     throw RangeError('Layer pixel work estimate '+work+' for '+frames+' frames, limit '+MAX_GRID_WORK+
       '. Reduce the number of alternatives, canvas size or phase boundaries.')
+  return work
 }
 
 function rectangle(scene, rect) {
