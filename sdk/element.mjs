@@ -472,7 +472,12 @@ export class PhasePaint extends HTMLElement {
       const fit=portable&&(quality==='auto'||quality==='responsive')&&
         (profile==='layers'||profile==='indexed')
       const displayWidth=()=>Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio
-      let measured=displayWidth(),resizePending=false,observer
+      let measured=displayWidth(),resizePending=false,observer,retry,attempt=0
+      function resetRetry(){
+        clearTimeout(retry)
+        attempt=0
+      }
+      signal.addEventListener('abort',resetRetry,{once:true})
       const scale=profile==='spatial'||fit?Math.min(1,
         measured/vw,
         (fit||id==='panorama'?cap:3440)/vw,1440/vh):1
@@ -642,9 +647,34 @@ export class PhasePaint extends HTMLElement {
             if(q.outputWidth!==canvas.width||q.outputHeight!==canvas.height)
               resized={outputWidth:q.outputWidth,outputHeight:q.outputHeight}
           }
+          const measure=this.hasAttribute('stats')
+          const start=measure||grid?performance.now():0
+          const change=target?.view??resized
+          if(change&&renderer.reserveView){
+            try{
+              renderer.reserveView(change,!!retained)
+              resetRetry()
+            }catch(error){
+              if(error.code!=='PP_WORK_LIMIT')throw error
+              if(target?.view){
+                jump=undefined
+                target.reject(error)
+                sync()
+                return
+              }
+              // Preserve the last committed output. Ordinary seeks and
+              // free clocks can still advance on the existing grid.
+              resized=undefined
+              const delay=[250,1000,4000][attempt++]
+              if(delay)retry=setTimeout(()=>{
+                resizePending=true
+                if(visible())sync()
+              },delay)
+              this.dispatchEvent(new CustomEvent('resizeerror',{detail:error}))
+              if(signal.aborted||jump!==target)return
+            }
+          }
           if(resized||target||sample!==last&&(next===undefined||(next!==null&&sample>=next))){
-            const measure=this.hasAttribute('stats')
-            const start=measure||grid?performance.now():0
             const request=target?.view??requestAt(sample)
             if(target?.holds)request.phases=target.holds
             if(target?.view||resized){
@@ -932,6 +962,7 @@ export class PhasePaint extends HTMLElement {
           if(!observer||signal.aborted||!this.clientWidth)return
           const value=displayWidth()
           if(value===measured)return
+          resetRetry()
           measured=value
           resizePending=true
           if(visible())sync()

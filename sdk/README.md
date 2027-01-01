@@ -214,6 +214,41 @@ Use it on a private renderer (`suspend-after`) after leaving fullscreen.
 See [releasing indexed scratch](#releasing-indexed-scratch) for the
 temporary allocation and next-draw cost.
 
+#### Keeping the picture during memory pressure
+
+Before changing a portable canvas, the element reserves any growing
+indexed Wasm scratch or layered patch history. On a failed reservation
+an explicit `setView` or `restoreView` rejects with `PP_WORK_LIMIT`.
+The current view stays usable. An automatic resize instead emits
+`resizeerror` with the error in `event.detail` and keeps the existing grid.
+Retries follow after 250, 1,000 and 4,000 ms. A new measured width
+replaces this schedule. Hidden cards wait until visible and removing
+the element cancels retries. The CSS box can still scale the earlier
+picture while waiting.
+
+Hosts managing their own canvas may call
+`renderer.reserveView?.(request, patch)` before resizing it. Include the
+desired output dimensions. Pass true for projected patch playback.
+Discard borrowed memory first. A successful growth can detach old typed
+views. This checks grid bounds and reserves Wasm space only. Use the
+ordinary scene preflight for work limits. Canvas allocation, host arrays,
+graphics context loss and process termination remain separate failure
+modes. Initial opening requires enough memory for the first frame.
+
+`node sdk/check-pressure.mjs` denies Wasm growth in Chromium on two
+indexed cards and one layered card with a held clock. It compares
+the old canvases and saved requests through failure, checks recovered
+frames against native Blood, and exercises retry exhaustion, cancellation,
+parking and removal while disconnected. Before reservation all three
+cards failed fatally under this injected fault.
+
+One local run of 20 alternating group resizes after recovery produced
+60 submissions. Median and p95 submission times were 1.9 and 7.5 ms.
+From changing CSS to the last of the three submissions the corresponding
+times were 31.8 and 48.7 ms. The latter includes layout and scheduling.
+These are warm, paused canvases with reusable arenas. Physical display
+timestamps and real device memory pressure remain unmeasured.
+
 #### Indexed fullscreen submission
 
 The browser SDK supplies a speed-optimised Blood module as `pack.wasm`.

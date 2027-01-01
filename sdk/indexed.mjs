@@ -158,11 +158,18 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic,pause)
     let source=small?start+1024:start,frame=source+(small?8*limit:4*area)
     let rgba
     function reserve(grid){
+      if(!Number.isSafeInteger(grid)||grid<1||grid>area)throw RangeError('Invalid indexed grid')
       if(grid<=limit)return
       const nextSmall=grid<=131072
       const bytes=nextSmall?1024+12*grid:4*(area+grid)
       const pages=Math.ceil((start+bytes-e.memory.buffer.byteLength)/65536)
-      if(pages>0)e.memory.grow(pages)
+      if(pages>0){
+        try{e.memory.grow(pages)}
+        catch(error){
+          if(error instanceof RangeError)error.code='PP_WORK_LIMIT'
+          throw error
+        }
+      }
       stats.linearBytes=e.memory.buffer.byteLength
       // The old output overlaps newly added key pairs. Clear only those
       // pairs or a colour could be mistaken for a cached source address.
@@ -238,10 +245,14 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic,pause)
         },close(){gl.getExtension('WEBGL_lose_context')?.loseContext()}}
       }
     }
+    function reserveView(v,project){
+      const grid=Math.min(v.width,v.w)*Math.min(v.height,v.h)
+      reserve(project||grid<=131072?grid:area)
+    }
     function draw(t,v,project=false){
       const cols=Math.min(v.width,v.w),rows=Math.min(v.height,v.h)
       const direct=project||cols*rows<=131072
-      if(growable)reserve(direct?cols*rows:area)
+      if(growable)reserveView(v,project)
       // Another view's allocation can detach the old linear memory buffer.
       if(rgba?.buffer!==e.memory.buffer)
         rgba=new Uint8ClampedArray(e.memory.buffer,frame,4*limit)
@@ -282,7 +293,7 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic,pause)
       camera=next
       return history
     }
-    return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,trim:growable?trim:undefined,another:compact?create:null,
+    return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,reserveView:growable?reserveView:undefined,trim:growable?trim:undefined,another:compact?create:null,
       get scratchBytes(){return growable?stats.linearBytes-start:0},
       close(){
         if(compact&&start!==undefined)free.push(start)

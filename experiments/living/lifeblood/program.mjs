@@ -182,7 +182,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   function reserveHistory(count){
     const extra=prior+count*4-stats.linearBytes
     if(extra<=0)return
-    e.memory.grow(Math.ceil(extra/65536))
+    grow(Math.ceil(extra/65536))
     // memory.grow detaches every old typed view, including the clock
     // inputs and event mask. Pixel results already live in host arrays.
     bind()
@@ -324,6 +324,13 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     shared:!ground&&!patches&&!privateRenderer,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),
+    reserveView:viewPatches?(v,patch)=>{
+      if(patch){
+        const count=v.w*v.h
+        if(!Number.isSafeInteger(count)||count<1||count>history)throw RangeError('Invalid history size')
+        reserveHistory(count)
+      }
+    }:undefined,
     trim:viewPatches?trim:undefined,
     get scratchBytes(){return stats.linearBytes-baseline},
     // Owned by this view until its next draw. Callers must not edit either array.

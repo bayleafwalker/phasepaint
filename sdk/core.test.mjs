@@ -1435,3 +1435,42 @@ test('speed and size Blood builds agree across indexed canvas ownership and scra
     else globalThis.ImageData=previous
   }
 })
+
+test('reserving a grid enforces limits and leaves indexed and layered playback retryable',async t=>{
+  const indexed=readFileSync(new URL('../web/runtime-fast.wasm',import.meta.url))
+  const {pattern}=await import('./layer-fixture.mjs')
+  for(const [name,wire] of [['indexed',file('packs/north-mole.qfp.gz')],['layers',pattern(1)]]){
+    const scene=await open(wire,{life,indexed,privateRenderer:true,indexedScratch:'adaptive',
+      limits:{maxPixels:640*360},patches:'auto'})
+    const r=await scene.createRenderer()
+    const small={sample:9n,outputWidth:96,outputHeight:48}
+    const large={sample:617n,outputWidth:640,outputHeight:360}
+    const initial=r.updateView(small).rgba.slice()
+    const before=r.memory.linearBytes
+    const wake=r.nextChange(small)
+    for(const bad of [{...large,outputWidth:641},{...large,viewport:{x:-1}},{...large,outputHeight:0}])
+      assert.throws(()=>r.reserveView(bad,true),/viewport or output/)
+    assert.equal(r.memory.linearBytes,before)
+    const fault=t.mock.method(WebAssembly.Memory.prototype,'grow',()=>{throw RangeError('at capacity')})
+    try{assert.throws(()=>r.reserveView(large,true),{code:'PP_WORK_LIMIT'})}
+    finally{fault.mock.restore()}
+    assert.equal(r.memory.linearBytes,before)
+    assert.equal(r.nextChange(small),wake)
+    assert.deepEqual(r.updateView(small).rgba,initial)
+    r.reserveView(large,true)
+    const peak=r.memory.linearBytes
+    assert.ok(peak>before&&peak<=r.memory.maxLinearBytes,name)
+    assert.deepEqual(r.updateView(small).rgba,initial)
+    const expanded=r.updateView(large).rgba.slice()
+    assert.equal(r.memory.linearBytes,peak)
+    assert.deepEqual(r.draw(large),expanded)
+    r.suspend()
+    assert.throws(()=>r.reserveView(large,true),/suspended/)
+    await r.resume()
+    r.reserveView(large,true)
+    assert.deepEqual(r.updateView(large).rgba,expanded)
+    r.close()
+    assert.throws(()=>r.reserveView(large,true),/closed/)
+    scene.close()
+  }
+})

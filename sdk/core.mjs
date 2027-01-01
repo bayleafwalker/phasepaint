@@ -377,6 +377,13 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
         resume:privateCPU?resume:undefined,
         get memory(){live();return p.memory},
         get reclaimableBytes(){live();return p.scratchBytes??0},
+        // Grow the Wasm tail while the previous canvas is still intact.
+        // Hosts must discard borrowed views before reserving another grid.
+        reserveView:p.reserveView?function(request,patch=false){
+          live()
+          const view=checkedView(info,request,null,maxPixels)
+          p.reserveView(view,patch)
+        }:undefined,
         trimScratch:p.trim?trimScratch:undefined,
         trimIndexed:cpuIndexed&&p.trim?trimScratch:undefined,
         updateGround(rect,value){
