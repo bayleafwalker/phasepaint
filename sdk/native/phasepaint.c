@@ -18,7 +18,7 @@ struct pp_scene {
     uint64_t *indexed;
     uint32_t indexed_hz;
     uint64_t span_limit;
-    size_t words;
+    size_t words, capacity;
     uint64_t index[INDEX];
     bounds extents[64];
     pp_work work;
@@ -123,9 +123,12 @@ static pp_result stream_blocks(pp_read_exact read, void *ctx, pp_scene **scene, 
     (*scene)->words = used;
     if (capacity > used) {
         pp_scene *trim = realloc(*scene, sizeof **scene + 4 * used);
-        if (trim)
+        if (trim) {
             *scene = trim;
+            capacity = used;
+        }
     }
+    (*scene)->capacity=capacity;
     return PP_OK;
 }
 
@@ -153,7 +156,7 @@ pp_result pp_internal_indexed(pp_read_exact read, void *ctx, int packed, size_t 
         rc = buf ? stream_blocks(read, ctx, &s, capacity, limit, buf) : PP_NOMEM;
         free(buf);
     } else {
-        s->words = capacity;
+        s->words = s->capacity = capacity;
         memcpy(s->data, "QFP1", 4);
         rc = read(ctx, s->data + 1, decoded - 4);
     }
@@ -178,7 +181,7 @@ static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *l
     if(limits && words*4>limits->max_bytes)return PP_LIMIT;
     pp_scene *s=calloc(1,sizeof *s+words*4);
     if(!s)return PP_NOMEM;
-    s->words=words;
+    s->words=s->capacity=words;
     if(!packed)memcpy(s->data,bytes,n);
     else if(q_unpack(bytes,n,s->data,words)!=words){free(s);return PP_INVALID;}
     return finish_indexed(s,budget,out);
@@ -212,7 +215,7 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
     if (!s) return PP_NOMEM;
     s->world=NULL;
     s->indexed=NULL;
-    s->words = n / 4;
+    s->words = s->capacity = n / 4;
     memcpy(s->data, bytes, n);
     if (!program_index(s->data, s->words, s->index, INDEX)) {
         free(s);
@@ -898,4 +901,174 @@ pp_result pp_control(const pp_scene *s, const pp_request *q, pp_control_state *o
     }
     *out=state;
     return PP_OK;
+}
+
+// A registered scene remains charged when its last renderer is released.
+// This lets hosts suspend presentation without paying to decode it again.
+typedef struct registration {
+    const pp_scene *scene;
+    struct registration *next;
+} registration;
+
+struct pp_gallery {
+    pp_gallery_usage usage;
+    registration *scenes;
+    pp_gallery_view *views;
+};
+
+struct pp_gallery_view {
+    pp_gallery *owner;
+    pp_gallery_view *next;
+    pp_renderer *renderer;
+    uint64_t charge;
+    uint32_t width, height;
+    uint8_t rgba[];
+};
+
+static uint64_t registration_bytes(const pp_scene *s) {
+    return sizeof(registration)+sizeof(*s)+4*s->capacity+(s->indexed?8*q_layout():0);
+}
+
+static void charge(pp_gallery *g,uint64_t bytes) {
+    g->usage.resident+=bytes;
+    if(g->usage.peak<g->usage.resident)g->usage.peak=g->usage.resident;
+}
+
+pp_result pp_gallery_create(uint64_t bytes,pp_gallery **out) {
+    if(!out)return PP_INVALID;
+    *out=NULL;
+    if(bytes<sizeof(pp_gallery))return PP_LIMIT;
+    pp_gallery *g=calloc(1,sizeof *g);
+    if(!g)return PP_NOMEM;
+    g->usage.limit=bytes;
+    charge(g,sizeof *g);
+    *out=g;
+    return PP_OK;
+}
+
+pp_result pp_gallery_measure(const pp_gallery *g,pp_gallery_usage *out) {
+    if(!g || !out)return PP_INVALID;
+    *out=g->usage;
+    return PP_OK;
+}
+
+static int attached(const pp_gallery *g,const pp_scene *s) {
+    for(registration *p=g->scenes;p;p=p->next)if(p->scene==s)return 1;
+    return 0;
+}
+
+pp_result pp_gallery_attach(pp_gallery *g,const pp_scene *s) {
+    if(!g || !s || attached(g,s))return PP_INVALID;
+    if(s->world)return PP_UNSUPPORTED;
+    uint64_t bytes=registration_bytes(s);
+    if(bytes>g->usage.limit-g->usage.resident)return PP_LIMIT;
+    registration *p=malloc(sizeof *p);
+    if(!p)return PP_NOMEM;
+    *p=(registration){s,g->scenes};
+    g->scenes=p;
+    charge(g,bytes);
+    return PP_OK;
+}
+
+pp_result pp_gallery_detach(pp_gallery *g,const pp_scene *s) {
+    if(!g || !s)return PP_INVALID;
+    for(pp_gallery_view *v=g->views;v;v=v->next)
+        if(v->renderer->scene==s)return PP_INVALID;
+    registration **link=&g->scenes;
+    while(*link && (*link)->scene!=s)link=&(*link)->next;
+    if(!*link)return PP_INVALID;
+    registration *p=*link;
+    *link=p->next;
+    g->usage.resident-=registration_bytes(s);
+    free(p);
+    return PP_OK;
+}
+
+pp_result pp_gallery_preflight(const pp_gallery *g,const pp_scene *s,const pp_request *q,
+                                uint32_t passes,int fit,pp_gallery_plan *out) {
+    if(!g || !s || !q || !out || !passes || passes>64 || (fit!=0 && fit!=1) ||
+       !attached(g,s))return PP_INVALID;
+    if(s->indexed){
+        if(!pp_view_fits(q,PITCH,720) || q->phase_count)return PP_INVALID;
+        if(s->work.max_spans && s->span_limit/s->work.max_spans<passes)
+            passes=s->span_limit/s->work.max_spans;
+        if(!passes)return PP_LIMIT;
+    }else{
+        if(!valid(s,q))return PP_INVALID;
+        passes=0;
+    }
+    uint64_t available=g->usage.limit-g->usage.resident;
+    size_t fixed=sizeof(pp_gallery_view)+sizeof(pp_renderer);
+    if(available<fixed)return PP_LIMIT;
+    uint32_t plan[2];
+    uint32_t grid=life_gallery_plan(q->output_width,q->output_height,q->world.width,
+        q->world.height,s->data[1]*s->data[2],passes,available-fixed,fit,plan,2);
+    if(!grid)return PP_LIMIT;
+    pp_gallery_plan p={.width=grid>>16,.height=grid&65535,.passes=plan[1],.work=s->work};
+    p.work.max_spans*=p.passes;
+    p.output_bytes=4*p.width*p.height;
+    p.scratch_bytes=plan[0]*(s->indexed?12:4);
+    p.additional_bytes=fixed+p.scratch_bytes+p.output_bytes;
+    if(p.additional_bytes>available)return PP_INTERNAL;
+    p.resident_after=g->usage.resident+p.additional_bytes;
+    *out=p;
+    return PP_OK;
+}
+
+pp_result pp_gallery_acquire(pp_gallery *g,const pp_scene *s,const pp_request *q,
+                             uint32_t passes,int fit,pp_gallery_plan *plan,pp_gallery_view **out) {
+    if(!out || !plan)return PP_INVALID;
+    *out=NULL;
+    pp_gallery_plan p;
+    pp_result rc=pp_gallery_preflight(g,s,q,passes,fit,&p);
+    if(rc)return rc;
+    size_t bytes=sizeof(pp_gallery_view)+p.output_bytes;
+    pp_gallery_view *v=malloc(bytes);
+    if(!v)return PP_NOMEM;
+    charge(g,bytes);
+    uint32_t area=p.width*p.height;
+    rc=s->indexed?pp_create_indexed_strips(s,area,p.scratch_bytes/12,p.passes,&v->renderer)
+                 :pp_create_layer_view(s,area,&v->renderer);
+    if(rc){
+        g->usage.resident-=bytes;
+        free(v);
+        return rc;
+    }
+    charge(g,p.additional_bytes-bytes);
+    v->charge=p.additional_bytes;
+    v->width=p.width;
+    v->height=p.height;
+    v->owner=g;
+    v->next=g->views;
+    g->views=v;
+    *out=v;
+    *plan=p;
+    return PP_OK;
+}
+
+pp_result pp_gallery_draw(pp_gallery_view *v,const pp_request *q,const uint8_t **rgba,uint64_t *events) {
+    if(!v || !q || !rgba)return PP_INVALID;
+    if(q->output_width!=v->width || q->output_height!=v->height)return PP_LIMIT;
+    pp_target dst={v->rgba,4*v->width*v->height,4*v->width};
+    pp_result rc=pp_render(v->renderer,q,&dst,events);
+    if(!rc)*rgba=v->rgba;
+    return rc;
+}
+
+void pp_gallery_release(pp_gallery_view *v) {
+    if(!v)return;
+    pp_gallery *g=v->owner;
+    pp_gallery_view **link=&g->views;
+    while(*link!=v)link=&(*link)->next;
+    *link=v->next;
+    g->usage.resident-=v->charge;
+    pp_destroy_renderer(v->renderer);
+    free(v);
+}
+
+void pp_gallery_destroy(pp_gallery *g) {
+    if(!g)return;
+    while(g->views)pp_gallery_release(g->views);
+    while(g->scenes)pp_gallery_detach(g,g->scenes->scene);
+    free(g);
 }

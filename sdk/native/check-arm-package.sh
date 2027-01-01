@@ -62,6 +62,21 @@ ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
     "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
     "$z/libz.so.1" "$c/crtn.o"
 bash "$src/check-strips.sh"
+# Verify a mixed gallery against both installed SDKs with no host heap hooks.
+cp "$src/check-gallery.c" .
+gzip -dc "$src/../../blood-native/packs/demo.qfp.gz" > gallery.qfp
+"${CLANG:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -Ix86/include/phasepaint \
+    check-gallery.c x86/lib/libphasepaint.a -lm -pthread -o gallery-x86
+"$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
+    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c check-gallery.c -o gallery.o
+ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
+    -rpath "$arm/lib:$c:$z" -o gallery-arm "$c/Scrt1.o" "$c/crti.o" gallery.o \
+    "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
+    "$z/libz.so.1" "$c/crtn.o"
+./gallery-x86 gallery.qfp sample.lfd > gallery.expected
+qemu-aarch64 ./gallery-arm gallery.qfp sample.lfd > gallery.actual
+cmp gallery.expected gallery.actual
+cat gallery.actual
 # Exercise a persistent renderer so the previous grid can supply warm keys.
 cp "$src/bench-pan.c" .
 "$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \

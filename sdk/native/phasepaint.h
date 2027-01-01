@@ -37,6 +37,40 @@ pp_result pp_open(const uint8_t *, size_t, const pp_limits *, pp_scene **);
 typedef struct {
     uint64_t max_spans, max_source_writes, max_wake_edges, max_wake_spans;
 } pp_work;
+/* Serialized native gallery. Includes registered decoded scenes once, all
+   SDK object allocations, compact scratch and tightly packed RGBA output.
+   Excludes opening, host copies, allocator overhead and stack. */
+typedef struct pp_gallery pp_gallery;
+typedef struct pp_gallery_view pp_gallery_view;
+typedef struct {
+    uint64_t limit, resident, peak;
+} pp_gallery_usage;
+typedef struct {
+    uint32_t width, height, passes;
+    uint64_t scratch_bytes, output_bytes, additional_bytes, resident_after;
+    pp_work work;
+} pp_gallery_plan;
+pp_result pp_gallery_create(uint64_t bytes, pp_gallery **out);
+pp_result pp_gallery_measure(const pp_gallery *, pp_gallery_usage *out);
+/* Borrow a decoded indexed or layered scene until detach or gallery destruction.
+   Duplicate attachments are invalid. Detach after releasing all its views. */
+pp_result pp_gallery_attach(pp_gallery *, const pp_scene *);
+pp_result pp_gallery_detach(pp_gallery *, const pp_scene *);
+/* For both functions max_passes is 1..64 (layered always uses one).
+   fit=0 requires exact dimensions, fit=1 allows the PR01 scaling sequence.
+   Acquire repeats preflight against current usage. No input pointers retained
+   except the registered scene. Set the request output size to the plan's
+   width and height before drawing. */
+pp_result pp_gallery_preflight(const pp_gallery *, const pp_scene *, const pp_request *,
+    uint32_t max_passes, int fit, pp_gallery_plan *);
+pp_result pp_gallery_acquire(pp_gallery *, const pp_scene *, const pp_request *,
+    uint32_t max_passes, int fit, pp_gallery_plan *, pp_gallery_view **out);
+/* Returned pixels belong to the view until its next draw or release.
+   The output size stays fixed. Camera, sample and holds can change. */
+pp_result pp_gallery_draw(pp_gallery_view *, const pp_request *, const uint8_t **rgba, uint64_t *events);
+void pp_gallery_release(pp_gallery_view *);
+void pp_gallery_destroy(pp_gallery *);
+
 pp_result pp_describe_work(const pp_scene *, pp_work *);
 pp_result pp_open_bounded(const uint8_t *, size_t, const pp_limits *, const pp_work *, pp_scene **);
 pp_result pp_describe(const pp_scene *, pp_scene_info *);

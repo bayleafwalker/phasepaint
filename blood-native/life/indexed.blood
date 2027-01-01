@@ -30,13 +30,6 @@ priv fn columns(left: u64, right: u64) -> u64 {
     (bit << ((right+31)/32)) - (bit << (left/32))
 }
 
-priv fn merge_damage(mut table: [u64], mask: [u64], tick: u64) {
-    for row in 0..BANDS {
-        let i = DAMAGE + tick*BANDS + row
-        table[i] = table[i] | mask[row]
-    }
-}
-
 // The pack is a bounded array of little-endian words. Validate every table,
 // including commands for frames we may never visit, before drawing any pixel.
 // The first 128 slots point to sprites. The rest index the tick command lists.
@@ -45,12 +38,33 @@ priv fn index_pack(data: [u32], n: u64, mut table: [u64]) -> bool {
 }
 
 priv fn index_pack_damage(data:[u32], n:u64, mut table:[u64], mark_lift:bool) -> bool {
+    // Validation borrows ROWS..DAMAGE for seen bits, then shift bounds.
+    // Only after every input is valid do these slots hold sprite rows.
+    if !validate_pack(data,n,mut table,mark_lift) { return false }
+    for i in 0..data[5].to_u64() {
+        let at=table[i]
+        let w=data[at].to_u64()
+        let h=data[at+1].to_u64()
+        // Cache tight half-open row bounds once. A glint can have dozens
+        // of empty scanlines between the strokes that touch water.
+        for row in 0..h {
+            let begin = at + 2 + row*w
+            let l: u64 = 0
+            let r = w
+            while l < r && data[begin+l] >> 24 == 0 { l += 1 }
+            while r > l && data[begin+r-1] >> 24 == 0 { r -= 1 }
+            table[ROWS+i*HEIGHT+row] = (l << 16) | r
+        }
+    }
+    true
+}
+
+priv fn validate_pack(data:[u32], n:u64, mut table:[u64], mark_lift:bool) -> bool {
     if n < 6 + SIZE || n > data.len() || table.len() < Q_TABLE { return false }
     if data[0] != 0x31504651 || data[1] != 1720 || data[2] != 720 || data[3] != 384 { return false }
     if data[4] > 64 || data[5] > 128 { return false }
     for i in DAMAGE..Q_TABLE { table[i] = 0 }
-    let mask = Vec.filled<u64>(BANDS, 0)
-    let seen = Vec.filled<u64>(SIZE/64, 0)
+    for i in ROWS..(ROWS+SIZE/64) { table[i]=0 }
     let at = 6 + SIZE
     for track in 0..data[4].to_u64() {
         if at + 3 > n { return false }
@@ -62,7 +76,7 @@ priv fn index_pack_damage(data:[u32], n:u64, mut table:[u64], mark_lift:bool) ->
         at += 3
         let steps = at + count * 2 + words * banks
         if steps + PERIOD > n { return false }
-        for row in 0..BANDS { mask[row] = 0 }
+        let mask=MASKS+track*BANDS
         for i in 0..count {
             if data[at+i].to_u64() >= SIZE || data[at+count+i].to_u64() >= words { return false }
             if i > 0 && data[at+i-1] >= data[at+i] { return false }
@@ -70,17 +84,16 @@ priv fn index_pack_damage(data:[u32], n:u64, mut table:[u64], mark_lift:bool) ->
             let one: u64 = 1
             let bit = one << (pixel % 64)
             // Only later painters need to restore a held colour after an earlier write.
-            if (seen[pixel/64] & bit) != 0 { table[OVERLAP] = table[OVERLAP] | (one << track) }
-            seen[pixel/64] = seen[pixel/64] | bit
+            if (table[ROWS+pixel/64] & bit) != 0 { table[OVERLAP] = table[OVERLAP] | (one << track) }
+            table[ROWS+pixel/64] = table[ROWS+pixel/64] | bit
             let row = pixel / (WIDTH*24)
             let x = pixel % WIDTH
-            mask[row] = mask[row] | columns(x, x+1)
+            table[mask+row] = table[mask+row] | columns(x, x+1)
         }
         for i in 0..PERIOD {
             if data[steps+i].to_u64() >= banks * 16 { return false }
         }
         table[CLOCKS+track] = PERIOD
-        for row in 0..BANDS { table[MASKS+track*BANDS+row] = mask[row] }
         at = steps + PERIOD
     }
     for i in 0..data[5].to_u64() {
@@ -90,16 +103,6 @@ priv fn index_pack_damage(data:[u32], n:u64, mut table:[u64], mark_lift:bool) ->
         if w == 0 || w > WIDTH || h == 0 || h > HEIGHT { return false }
         table[i] = at
         if at + 2 + w*h > n { return false }
-        // Cache tight half-open row bounds once. A glint can have dozens
-        // of empty scanlines between the strokes that touch water.
-        for row in 0..h {
-            let begin = at + 2 + row*w
-            let l: u64 = 0
-            let r = w
-            while l < r && data[begin+l] >> 24 == 0 { l += 1 }
-            while r > l && data[begin+r-1] >> 24 == 0 { r -= 1 }
-            table[ROWS+i*HEIGHT+row] = (l << 16) | r
-        }
         at += 2 + w*h
     }
     for tick in 0..PERIOD {
@@ -182,20 +185,26 @@ priv fn index_pack_damage(data:[u32], n:u64, mut table:[u64], mark_lift:bool) ->
     let curves = at + 3
     at = curves + PERIOD*groups
     if groups == 0 || groups > 4096 || runs > SIZE || at + 3*runs != n { return false }
-    for row in 0..BANDS { mask[row] = 0 }
-    let lefts = Vec.filled<i64>(groups, 0)
-    let rights = Vec.filled<i64>(groups, 0)
-    let lows = Vec.filled<i64>(groups, 0)
-    let highs = Vec.filled<i64>(groups, 0)
+    let mask=ROWS+4*groups
+    for row in 0..BANDS { table[mask+row]=0 }
     for g in 0..groups {
+        let left=0i64
+        let right=0i64
+        let low=0i64
+        let high=0i64
         for t in 0..PERIOD {
             let shift = signed(data[curves + g*PERIOD + t])
             let dx = ((shift % 1720 + 2580) % 1720) - 860
-            lefts[g] = std.num.min(lefts[g], dx)
-            rights[g] = std.num.max(rights[g], dx)
-            lows[g] = std.num.min(lows[g], shift)
-            highs[g] = std.num.max(highs[g], shift)
+            left=std.num.min(left,dx)
+            right=std.num.max(right,dx)
+            low=std.num.min(low,shift)
+            high=std.num.max(high,shift)
         }
+        let pos=ROWS+4*g
+        table[pos]=(0-left).to_u64()
+        table[pos+1]=right.to_u64()
+        table[pos+2]=(0-low).to_u64()
+        table[pos+3]=high.to_u64()
     }
     let total: i64 = 0
     for _ in 0..runs {
@@ -203,16 +212,23 @@ priv fn index_pack_damage(data:[u32], n:u64, mut table:[u64], mark_lift:bool) ->
         let count = data[at+1].to_i64()
         let g = data[at+2].to_u64()
         total += count
-        if total > SIZE.to_i64() || count == 0 || g >= groups || start + lows[g] < 0 ||
-           start + count + highs[g] > SIZE.to_i64() { return false }
+        if total > SIZE.to_i64() || count == 0 || g >= groups || start < table[ROWS+4*g+2].to_i64() ||
+           start + count + table[ROWS+4*g+3].to_i64() > SIZE.to_i64() { return false }
         let x = start % 1720
-        if x+lefts[g] < 0 || x+count+rights[g] > 1720 { return false }
+        if x < table[ROWS+4*g].to_i64() || x+count+table[ROWS+4*g+1].to_i64() > 1720 { return false }
         let row = start.to_u64() / (WIDTH*24)
-        mask[row] = mask[row] | columns(x.to_u64(), (x+count).to_u64())
+        table[mask+row] = table[mask+row] | columns(x.to_u64(), (x+count).to_u64())
         at += 3
     }
     // A stationary destination may still read from a cycling source.
-    if mark_lift { for tick in 0..PERIOD { merge_damage(mut table, mask, tick) } }
+    if mark_lift {
+        for tick in 0..PERIOD {
+            for row in 0..BANDS {
+                let i=DAMAGE+tick*BANDS+row
+                table[i]=table[i]|table[mask+row]
+            }
+        }
+    }
     true
 }
 

@@ -874,6 +874,41 @@ keys directly, avoiding a redundant 4,953,600-byte plate copy. Full draws
 still restore the original plate. The copy removal alone gave no clear
 first-frame speedup against the preceding build.
 
+## Native gallery memory
+
+The [gallery API](USING.md#share-a-native-playback-budget) shares decoded
+scenes across independently seekable views. In the Linux test the QFP2
+demo uses a 501 × 213 destination. North Mole uses 137 × 55, with one
+clock held. Both LFB1 and LFD1 inputs were checked. With 15 layered views
+already present, a 24-pass indexed view used nine sampled rows at once.
+
+| Registered resources | Requested heap bytes |
+|---|---:|
+| Gallery, two scene registrations, scenes and shared index | 10,161,464 |
+| Each layered view including output | 49,724 |
+| Indexed view including output at 24 passes | 482,112 |
+| Total for 15 layered and one indexed view | 11,389,436 |
+| Total for eight of each, all single-pass | 24,227,736 |
+
+The x86-64 and emulated ARM64 packages agreed for these fixtures. The
+x86-64 static library test in `sdk/native/check.sh` also wraps malloc,
+calloc, realloc and free. It compares live requested bytes to the
+gallery report, refuses a QFP2 shrink, forces each acquisition allocation
+to fail and checks release. The wrapper observed no allocation while
+drawing the tested views. Whole-process RSS and energy remain unmeasured.
+
+One byte below the nine-row budget for a single indexed view, keeping
+501 × 213 takes 27 passes of at most eight rows. With a 24-pass ceiling
+and fitting enabled, the next accepted size is 470 × 200. The test
+enumerates all allowed pass counts for 4,096 generated budgets and
+cameras to cross-check Blood's exact-size choice.
+
+The indexed validator now borrows the future sprite-row cache while
+opening a scene. The 19,350 words of track overlap bits and at most
+16,414 words of displacement bounds and masks use the same 92,160-word
+area at separate stages. After successful validation Blood fills the
+sprite bounds. The index size and the file format stay unchanged.
+
 ## Resident pipe transfers
 
 The [delta stream](USING.md#keep-the-last-frame-in-the-host) reuses the

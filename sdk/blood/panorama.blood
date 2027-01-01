@@ -225,6 +225,43 @@ pub fn life_fit_indexed(w:u32,h:u32,world_w:u32,world_h:u32,bytes:u64,cells:u32,
     0
 }
 
+// Plan a packed RGBA destination and the scratch required by its renderer.
+// Host supplies the remaining bytes after charging fixed C object sizes.
+// Prefer the largest fitting grid, then the fewest passes, then the
+// smallest number of whole lines that achieves that pass count.
+@export("life_gallery_plan")
+pub fn life_gallery_plan(w:u32,h:u32,crop_w:u32,crop_h:u32,area:u32,passes:u32,
+                         available:u64,fit:u32,mut result:[u32]) -> u32 {
+    if area==0 || area>1238400 || crop_w==0 || crop_w>1720 || crop_h==0 ||
+       crop_h>720 || passes>64 || fit>1 || result.len()!=2 { return 0 }
+    let count=if fit==0 { 1u64 } else { 24u64 }
+    for i in 0..count {
+        let grid=life_fit_grid(w,h,i.to_u32())
+        if grid==0 { return 0 }
+        let x=grid>>16
+        let y=grid&65535
+        let bytes=(4*x*y).to_u64()
+        if bytes>available { continue }
+        let spare=available-bytes
+        if passes==0 {
+            let cells=std.num.min(area,x*y)
+            if (4*cells).to_u64()>spare { continue }
+            result[0]=cells
+            result[1]=1
+        } else {
+            let cols=std.num.min(crop_w,x)
+            let rows=std.num.min(crop_h,y)
+            let cap=std.num.min(spare/12,131072u64).to_u32()
+            let n=life_indexed_passes(x,y,crop_w,crop_h,cap)
+            if n==0 || n>passes { continue }
+            result[0]=cols*((rows+n-1)/n)
+            result[1]=n
+        }
+        return grid
+    }
+    0
+}
+
 // Accumulate the union of old and new projected bounds in 8-column
 // cells. The caller includes the maximum sideways reach of the mirror.
 @export("pn_mark_columns")

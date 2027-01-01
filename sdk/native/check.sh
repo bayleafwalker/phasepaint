@@ -40,6 +40,12 @@ gzip -dc ../../blood-native/packs/demo.qfp.gz > "$work/demo.qfp"
 gzip -dc ../../experiments/living/lifeblood/packs/north-mole.qfp.gz > "$work/mole.qfp"
 out/check-indexed "$work/demo.qfp" 12
 out/check-indexed "$work/mole.qfp" 144
+if [ "$(uname -s)" = Linux ]; then
+  "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -DTRACE_HEAP check-gallery.c out/libphasepaint.a \
+    -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm -pthread -o out/check-gallery
+  out/check-gallery "$work/demo.qfp" out/north-mole.lfb
+  out/check-gallery "$work/demo.qfp" out/north-mole.lfd
+fi
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror bench-pan.c out/libphasepaint.a -lm -pthread -o "$work/pan"
 "$work/pan" < "$work/demo.qfp"
 "$work/pan" < "$work/mole.qfp"

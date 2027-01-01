@@ -82,6 +82,63 @@ than denominator. `--release` returns a clock to the sample schedule.
 Saving validates the record. A draw can still exceed a renderer's work
 budget. Keep output separate from the input file to avoid truncation.
 
+## Share a native playback budget
+
+Use one `pp_gallery` for several simultaneous QFP1, QFP2, LFB1 or LFD1
+views. Open scenes first with the usual input and work limits. Attach each
+once. The gallery borrows each scene until detach or gallery destruction.
+Serialize its operations. Holding a scene in two galleries charges it in
+each. A host should close its scene only after all borrowers have finished.
+
+```c
+#include <phasepaint.h>
+
+pp_result show(pp_gallery *g, const pp_scene *scene, pp_request q,
+               void (*present)(const uint8_t *, uint32_t, uint32_t)) {
+    pp_gallery_plan plan;
+    pp_gallery_view *view;
+    pp_result rc = pp_gallery_acquire(g, scene, &q, 24, 1, &plan, &view);
+    if (rc != PP_OK) return rc;
+    q.output_width = plan.width;
+    q.output_height = plan.height;
+    const uint8_t *pixels;
+    uint64_t events;
+    rc = pp_gallery_draw(view, &q, &pixels, &events);
+    if (rc == PP_OK) present(pixels, plan.width, plan.height);
+    pp_gallery_release(view);
+    return rc;
+}
+```
+
+Create the gallery with `pp_gallery_create(byte_limit, &g)`, then call
+`pp_gallery_attach(g, scene)` for each already open scene. Check every
+return code. In a running host keep the view across draws. It owns the
+packed RGBA8 output until release. A subsequent draw overwrites that
+buffer. Change sample, holds and camera within the selected scratch
+capacity. A different destination size requires a new view. Release all
+views of a scene before calling `pp_gallery_detach(g, scene)`. Calling
+`pp_gallery_destroy(g)` releases all remaining views and registrations.
+
+Call `pp_gallery_preflight(g, scene, &q, 24, 1, &plan)` to inspect the
+same decision without allocating. The fourth argument allows 1 through
+64 passes. The fifth accepts 0 for exact output or 1 to try smaller
+PR01 grids. Blood prefers the largest fitting grid, then the fewest
+passes within the scene's work limit. Layered views use one pass.
+Acquisition replans against the available space. The plan includes
+work counts, scratch and output bytes, the full incremental charge
+including object headers and the resulting resident byte count.
+A failed acquisition leaves every existing view usable.
+
+`pp_gallery_measure(g, &usage)` returns the byte limit, resident bytes
+and their high-water mark. Charges include the gallery, scene and
+registration objects, decoded storage capacity, shared indexes, renderer
+objects, scratch and packed destinations. Released views return their
+entire charge. A registered scene stays charged until detach. Opening
+and decompression, the host's source files, stack, allocator overhead,
+graphics surfaces and external copies are outside this count. Use a
+separate process limit if those costs matter. Panoramas and editable
+grounds use separate playback paths.
+
 ## Fit a saved view to a device
 
 ```sh
