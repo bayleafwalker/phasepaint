@@ -1,16 +1,51 @@
-// TD01 stores the initial holds in PR01 and only their values thereafter.
-// Admission checks every row, even those skipped by a direct seek.
-@export("td_valid")
-pub fn td_valid(b:[u8]) -> u32 {
+// TC01 columns carry the index of the key, followed by two unaligned u32s.
+priv fn tc_index(b:[u8], pos:u64) -> u64 {
+    b[pos].to_u64() | (b[pos+1].to_u64()<<8)
+}
+
+// The selected ratio is packed into one word. A zero denominator means
+// the clock still uses the template. The caller passes a validated take.
+@export("tc_hold")
+pub fn tc_hold(b:[u8], key:u32, slot:u32) -> u64 {
+    if b.len()<20 { return 0 }
+    let count=qword(b,4)
+    let size=qword(b,12)
+    if count==0 || count>65536 || size<104 || size>3632 { return 0 }
+    let k=slot.to_u64()
+    let clocks=(size-48)/56
+    let table=16+size+8*(count-1)
+    let data=table+4*clocks
+    if k>=clocks || data+4>b.len() { return 0 }
+    let first:u64=0
+    if k>0 { first=qword(b,table+4*(k-1)) }
+    let lo=first
+    let hi=qword(b,table+4*k)
+    if hi<=lo || hi-lo>=count || data+10*hi+4>b.len() { return 0 }
+    while lo<hi {
+        let mid=(lo+hi)/2
+        if tc_index(b,data+10*mid)<=key.to_u64() { lo=mid+1 } else { hi=mid }
+    }
+    if lo==first { return 0 }
+    let pos=data+10*(lo-1)+2
+    qword(b,pos) | (qword(b,pos+4)<<32)
+}
+
+// TD01 interleaves timestamps and ratios. TC01 has a timestamp vector,
+// cumulative change counts and a sorted column per held clock.
+@export("tk_template_valid")
+pub fn tk_template_valid(b:[u8]) -> u32 {
     if b.len()<20 { return 0 }
     let count=qword(b,4)
     let size=qword(b,12)
     if count==0 || count>65536 || size<104 || size>3632 || (size-48)%56!=0 { return 0 }
-    let stride=8+8*((size-48)/56)
-    if b.len()!=20+size+(count-1)*stride { return 0 }
+    let clocks=(size-48)/56
+    let stride:u64=8
+    if b[1]==68 { stride=8+8*clocks }
+    let table=16+size+(count-1)*stride
+    if table+4>b.len() { return 0 }
     let prior:u64=0
     let pos=16+size
-    while pos<b.len()-4 {
+    while pos<table {
         let us=qword(b,pos) | (qword(b,pos+4)<<32)
         if us<=prior { return 0 }
         prior=us
@@ -21,10 +56,31 @@ pub fn td_valid(b:[u8]) -> u32 {
             pos=pos+8
         }
     }
+    if b[1]==68 {
+        if table+4!=b.len() { return 0 }
+        return 1
+    }
+    let data=table+4*clocks
+    if b[1]!=67 || data+4>b.len() { return 0 }
+    let changes:u64=0
+    while pos<data {
+        let end=qword(b,pos)
+        if end<changes || end-changes>=count || data+10*end+4>b.len() { return 0 }
+        let previous:u64=0
+        while changes<end {
+            let at=data+10*changes
+            let key=tc_index(b,at)
+            if key<=previous || key>=count || qword(b,at+2)>=qword(b,at+6) { return 0 }
+            previous=key
+            changes=changes+1
+        }
+        pos=pos+4
+    }
+    if data+10*changes+4!=b.len() { return 0 }
     1
 }
 
-// Both formats have key zero at time zero. Search only keys 1..count-1.
+// All formats have key zero at time zero. Search only keys 1..count-1.
 @export("tk_find")
 pub fn tk_find(b:[u8], count:u32, us:u64) -> u32 {
     let lo:u64=0
@@ -32,11 +88,12 @@ pub fn tk_find(b:[u8], count:u32, us:u64) -> u32 {
     if hi==0 || hi>65536 || b.len()<16 { return 0 }
     let first:u64=28
     let stride:u64=16
-    if b[1]==68 {
+    if b[1]==68 || b[1]==67 {
         let size=qword(b,12)
         if size<104 || size>3632 { return 0 }
         first=16+size
-        stride=8+8*((size-48)/56)
+        stride=8
+        if b[1]==68 { stride=8+8*((size-48)/56) }
     }
     if b.len()<first+(hi-1)*stride { return 0 }
     while lo+1<hi {

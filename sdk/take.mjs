@@ -66,11 +66,46 @@ export function openTake(scene,input){
   const count=word(4),hz=word(8),end=bytes.length-4
   limits(count,hz)
   check(hz===scene.info.hz&&word(end)===crc(bytes.subarray(0,end)))
-  if(word(0)===0x31304454){
+  if(word(0)===0x31304454||word(0)===0x31304354){
     const len=word(12),start=16+len
     check(len>=104&&len<=3632&&start<=end)
     const template=scene.restore(bytes.subarray(16,start))
     const names=scene.info.clocks.filter(id=>Object.hasOwn(template.phases,id))
+    if(word(0)===0x31304354){
+      const index=start+8*(count-1),data=index+4*names.length
+      check(names.length>0&&data<=end)
+      const at=i=>i?wide(start+8*(i-1)):0n
+      const limit=k=>k<0?0:word(index+4*k)
+      const key=j=>v.getUint16(data+10*j,true)
+      check(data+10*limit(names.length-1)===end)
+      for(let i=1;i<count;i++)check(at(i)>at(i-1))
+      for(let k=0;k<names.length;k++){
+        const a=limit(k-1),b=limit(k)
+        check(a<=b&&b-a<count&&data+10*b<=end)
+        let prev=0
+        for(let j=a;j<b;j++){
+          const i=key(j),p=data+10*j
+          check(i>prev&&i<count&&word(p+2)<word(p+6))
+          prev=i
+        }
+      }
+      function column(i){
+        const phases=Object.create(null)
+        for(const [k,id] of names.entries()){
+          const first=limit(k-1)
+          let lo=first,hi=limit(k)
+          while(lo<hi){
+            const m=(lo+hi)>>1
+            if(key(m)<=i)lo=m+1
+            else hi=m
+          }
+          const p=data+10*(lo-1)
+          phases[id]=lo===first?template.phases[id].slice():[word(p+2),word(p+6)]
+        }
+        return {...template,viewport:{...template.viewport},phases}
+      }
+      return reader(scene,count,hz,at,()=>0,column,()=>template.sample)
+    }
     const stride=8+8*names.length
     check(names.length>0&&start+(count-1)*stride===end)
     const pos=i=>start+(i-1)*stride
@@ -142,7 +177,7 @@ function reader(scene,count,hz,at,origin,request,base){
 // Accept the author's decoded performanceSource without shipping tracker
 // code in the player. Only the mapped clocks acquire new holds.
 export function compilePerformance(scene,source,bindings,request={},format='TK01'){
-  check(format==='TK01'||format==='TD01')
+  check(typeof format==='function'||['TK01','TD01','TC01','auto'].includes(format))
   const {frames,channels}=source
   check(Array.isArray(frames)&&frames.length>0&&frames.length<=65536&&Array.isArray(channels))
   check(bindings&&[Object.prototype,null].includes(Object.getPrototypeOf(bindings)))
@@ -152,12 +187,13 @@ export function compilePerformance(scene,source,bindings,request={},format='TK01
     !Object.hasOwn(view.phases,clock)&&typeof id==='string'&&channels.includes(id)))
   const keys=[]
   let previous=-1,prior
-  const dense=format==='TD01'
+  const compact=format!=='TK01'
   const names=scene.info.clocks.filter(id=>Object.hasOwn(view.phases,id)||Object.hasOwn(bindings,id))
-  const stride=8+8*names.length
   const hz=scene.info.hz
   limits(frames.length,hz)
-  let bytes,v,end,count=0
+  const times=compact?new BigUint64Array(frames.length):null
+  const columns=names.map(()=>({used:0,v:new DataView(new ArrayBuffer(0))}))
+  let template,changes=0,count=0
   for(const [i,frame] of frames.entries()){
     const {ms}=frame
     check(Number.isSafeInteger(ms)&&ms>=0&&ms>=previous)
@@ -174,42 +210,92 @@ export function compilePerformance(scene,source,bindings,request={},format='TK01
     }
     if(!changed)continue
     const us=BigInt(ms-frames[0].ms)*1000n
-    prior=phases
-    if(dense){
-      if(!count){
-        const template=scene.save({...view,sample,phases})
-        end=16+template.length
-        bytes=new Uint8Array(Math.min(cap,end+(frames.length-1)*stride+4))
-        v=new DataView(bytes.buffer)
-        bytes.set([84,68,48,49])
-        v.setUint32(8,hz,true)
-        v.setUint32(12,template.length,true)
-        bytes.set(template,16)
-      }else{
-        check(end+stride+4<=cap)
-        v.setBigUint64(end,time(us),true)
-        end+=8
-        for(const id of names){
-          const [n,d]=phases[id]
-          for(const x of [n,d])check((Number.isSafeInteger(x)||typeof x==='bigint')&&x>=0&&x<=0xffffffff)
-          check(n<d)
-          v.setUint32(end,Number(n),true)
-          v.setUint32(end+4,Number(d),true)
-          end+=8
+    if(compact){
+      times[count]=time(us)
+      if(!count)template=scene.save({...view,sample,phases})
+      else for(const [k,id] of names.entries()){
+        const [n,d]=phases[id]
+        if(n===prior[id][0]&&d===prior[id][1])continue
+        for(const x of [n,d])check((Number.isSafeInteger(x)||typeof x==='bigint')&&x>=0&&x<=0xffffffff)
+        check(n<d)
+        changes++
+        // Stop once no permitted layout can fit, before retaining another row.
+        const base=20+template.length+count*8
+        check((format!=='TC01'&&base+8*count*names.length<=cap)||
+          (format!=='TD01'&&base+4*names.length+10*changes<=cap))
+        const col=columns[k],p=col.used
+        if(p===col.v.byteLength){
+          const next=new Uint8Array(Math.max(80,p*2))
+          next.set(new Uint8Array(col.v.buffer))
+          col.v=new DataView(next.buffer)
         }
+        col.v.setUint16(p,count,true)
+        col.v.setUint32(p+2,Number(n),true)
+        col.v.setUint32(p+6,Number(d),true)
+        col.used+=10
       }
       count++
+      prior=phases
       continue
     }
+    prior=phases
     const entry={...view,phases}
     if(!keys.length)entry.sample=sample
     check(row(keys.length+1)+(keys.length+1)*(48+56*Object.keys(phases).length)+4<=cap)
     keys.push({us,request:entry})
   }
-  if(dense){
-    v.setUint32(4,count,true)
-    v.setUint32(end,crc(bytes.subarray(0,end)),true)
-    return bytes.length===end+4?bytes:bytes.slice(0,end+4)
+  if(!compact)return compileTake(scene,keys)
+  const start=16+template.length,index=start+8*(count-1)
+  const sparse=index+4*names.length+10*changes
+  const dense=index+8*(count-1)*names.length
+  // The host may price actual transfer bytes. Never sample a live signal twice.
+  if(typeof format==='function'){
+    let best,score=Infinity
+    for(const useColumns of [false,true]){
+      if((useColumns?sparse:dense)+4>cap)continue
+      const wire=encode(useColumns)
+      const cost=format(wire.slice())
+      check(Number.isSafeInteger(cost)&&cost>=0)
+      if(cost<score||(cost===score&&wire.length<best.length)){
+        best=wire
+        score=cost
+      }
+    }
+    check(best)
+    return best
   }
-  return compileTake(scene,keys)
+  return encode(format==='TC01'||(format==='auto'&&sparse<dense))
+
+  function encode(useColumns){
+    const end=useColumns?sparse:dense
+    check(end+4<=cap)
+    const bytes=new Uint8Array(end+4),v=new DataView(bytes.buffer)
+    bytes.set([84,useColumns?67:68,48,49])
+    v.setUint32(4,count,true)
+    v.setUint32(8,hz,true)
+    v.setUint32(12,template.length,true)
+    bytes.set(template,16)
+    const stride=useColumns?8:8+8*names.length
+    for(let i=1;i<count;i++)v.setBigUint64(start+(i-1)*stride,times[i],true)
+    let written=0
+    for(const [k,col] of columns.entries()){
+      if(useColumns){
+        bytes.set(new Uint8Array(col.v.buffer,0,col.used),index+4*names.length+written)
+        written+=col.used
+        v.setUint32(index+4*k,written/10,true)
+      }else{
+        // The first value lives in the canonical PR01 hold.
+        let pair=v.getBigUint64(16+44+56*k+48,true),j=0
+        for(let i=1;i<count;i++){
+          if(j<col.used&&col.v.getUint16(j,true)===i){
+            pair=col.v.getBigUint64(j+2,true)
+            j+=10
+          }
+          v.setBigUint64(start+(i-1)*stride+8+8*k,pair,true)
+        }
+      }
+    }
+    v.setUint32(end,crc(bytes.subarray(0,end)),true)
+    return bytes
+  }
 }

@@ -149,3 +149,27 @@ outside the dependency set. Instrument the reader separately to check
 actual reads. Three water views show the same reflection at sample zero,
 with a boat hold and at the maximum unsigned 64-bit sample with a tide
 hold. A far corner and the full overview exercise both spatial extremes.
+
+## Timed playback
+
+TIMED.md specifies TK01 camera cuts, TD01 dense performances and TC01
+sparse clock columns. Each take binds to the matching painting via PR01.
+The 121 valid cases include direct jumps and backward seeks. The 139
+negative cases include bad timestamps, origins, column indices, ratios
+and checksums. Read timed.json in order. All times and deadlines are
+decimal strings to preserve unsigned 64-bit values.
+
+```sh
+python3 check-timed.py ./my-timed-reader
+python3 check-timed.py ./phasepaint-render '{painting}' --take '{take}' '{us}'
+```
+
+The driver fills the three placeholders or appends three arguments to the command, the absolute painting
+path, the absolute take path and microseconds from the start. Report the
+same pixels and events as for ordinary views. Reject a malformed take
+with exit 2 and empty stdout even if the damaged key lies in the future.
+For an SDK with a separate seek API, compare against the supplied PR01
+request. The deadlines array gives absolute microseconds for event-aware
+and visual-only scheduling in that order. Zero means no reachable wake.
+The subprocess driver checks pixels, event names and rejection behaviour.
+It leaves request and deadline checks to consumers of the API.

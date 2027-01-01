@@ -116,3 +116,61 @@ test('dense two-track capture can exceed the old expanded byte limit',()=>{
   assert.equal(take.at(max).sample,max)
   assert.equal(take.at(0).sample,max-1n)
 })
+
+import {requestCodec} from './media/record.mjs'
+import {crc} from './media/index.mjs'
+
+test('sparse 64-clock take fits when row storage exceeds 8 MiB',()=>{
+  const clocks=Array.from({length:64},(_,i)=>'clock-'+i)
+  const info={clocks,hz:144,width:32,height:32}
+  const fixture={info,...requestCodec({...info,id:1,size:2},crc)}
+  const phases=Object.fromEntries(clocks.slice(0,-1).map(id=>[id,[1,7]]))
+  const source={channels:['signal'],frames:Array.from({length:65536},(_,ms)=>({
+    ms,value:()=>[ms,65536]}))}
+  const compile=format=>compilePerformance(fixture,source,{'clock-63':'signal'},{phases},format)
+  assert.throws(()=>compile('TD01'))
+  const wire=compile('auto')
+  assert.equal(wire.length,20+3632+65535*18+64*4)
+  assert.equal(String.fromCharCode(...wire.subarray(0,4)),'TC01')
+  const take=openTake(fixture,wire)
+  wire.fill(0)
+  for(const ms of [65535,0,1,34567,65534,2]){
+    const q=take.at(ms*1000)
+    assert.deepEqual(q.phases['clock-63'],[ms,65536])
+    assert.deepEqual(q.phases['clock-62'],[1,7])
+    assert.equal(q.sample,BigInt(ms*144)/1000n)
+    q.phases['clock-62'][0]=6
+    q.viewport.x=8
+    assert.equal(take.at(ms*1000).viewport.x,0)
+  }
+})
+
+test('layout selection evaluates signals once, isolates scores and preserves key boundaries',()=>{
+  const frames=Array.from({length:120},(_,ms)=>({ms,value:id=>{
+    calls++
+    return id==='signal'?[ms,121]:[Math.floor(ms/10),12]
+  }}))
+  let calls=0
+  const compile=format=>compilePerformance(scene,{channels:['signal','slow'],frames},
+    {swell:'slow',turn:'signal'},{sample:33},format)
+  const wire=compile(bytes=>{
+    const sparse=bytes[1]===67
+    bytes.fill(0)
+    return sparse?3:2
+  })
+  assert.equal(calls,240)
+  assert.deepEqual(wire,compile('TD01'))
+  const sparse=compile('TC01')
+  assert.deepEqual(compile('auto'),sparse)
+  assert.deepEqual(compile(()=>0),sparse)
+  for(const score of [NaN,-1,1.1,Infinity,'0'])assert.throws(()=>compile(()=>score))
+  const a=openTake(scene,wire),b=openTake(scene,sparse)
+  const r={nextChange:q=>q.sample+1n}
+  for(let i=119;i>=0;i--){
+    assert.deepEqual(a.key(i),b.key(i))
+    for(const us of [i*1000,i?i*1000-1:max]){
+      assert.deepEqual(a.recordAt(us),b.recordAt(us))
+      assert.equal(a.nextChange(r,us),b.nextChange(r,us))
+    }
+  }
+})

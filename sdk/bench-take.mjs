@@ -31,3 +31,27 @@ try{
     }
   }
 }finally{scene.close()}
+
+// Exercise every named clock on the panoramic fixture, with one fast
+// channel and ten alternating holds, then with full motion.
+const {painting}=await import('./panorama/painting.mjs')
+const panorama=await openEdition(await packMedia(gzipSync(painting())))
+try{
+  const channels=panorama.info.clocks
+  const bindings=Object.fromEntries(channels.map(id=>[id,id]))
+  for(const shape of ['sparse','busy']){
+    const frames=Array.from({length:3600},(_,i)=>({ms:Math.round(i*1000/60),
+      value(id){
+        const k=channels.indexOf(id)
+        return [shape==='busy'||!k?i:Math.floor(i/(60*k)),65536]
+      }}))
+    const request={outputWidth:137,outputHeight:55}
+    const cost=wire=>brotliCompressSync(wire,{params:{[constants.BROTLI_PARAM_QUALITY]:6}}).length
+    for(const format of ['TD01','TC01','auto',cost]){
+      const wire=compilePerformance(panorama,{channels,frames},bindings,request,format)
+      const gzip=gzipSync(wire,{level:9})
+      const br=brotliCompressSync(wire,{params:{[constants.BROTLI_PARAM_QUALITY]:6}})
+      console.log(shape,format===cost?'brotli':format,new TextDecoder().decode(wire.subarray(0,4)),wire.length,gzip.length,br.length)
+    }
+  }
+}finally{panorama.close()}

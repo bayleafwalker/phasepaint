@@ -12,7 +12,8 @@ typedef struct {
 /* Keep edition unchanged after a successful open. CRC detects mistakes only. */
 pp_result pp_open_edition(const uint8_t *, size_t, size_t max_wire, const pp_limits *,
                           const pp_work *, pp_edition *, pp_scene **);
-/* TK01 camera edits or TD01 dense signal holds. Keep the edition, validated take and bytes alive and immutable.
+/* TK01 camera edits, TD01 dense or TC01 sparse signal holds.
+   Keep the edition, validated take and bytes alive and immutable.
    Pass hz from pp_describe on the corresponding scene. Returned requests
    borrow caller phase storage. Neither operation allocates a surface. */
 #define PP_TAKE_BYTES (8u << 20)

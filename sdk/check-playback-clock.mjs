@@ -103,7 +103,10 @@ async function gallery(){
           const source={channels:['drive'],frames:[0,7,10].map(ms=>({ms,value:()=>[ms,11]}))}
           const track=openTake(scene,compilePerformance(scene,source,{[id]:'drive'},frame,'TD01'))
           await views[i].set(track.recordAt(10000))
-          const at=await views[i].set(track.recordAt(9999))
+          const sparse=openTake(scene,compilePerformance(scene,source,{[id]:'drive'},frame,'TC01'))
+          const seek=sparse.recordAt(9999)
+          if(track.recordAt(9999).some((b,j)=>b!==seek[j]))throw Error('Packed clock mismatch')
+          const at=await views[i].set(seek)
           const snap=await views[i].snapshot({pixels:true})
           if(scene.restore(snap.record).phases[id][0]!==7)throw Error('Incorrect dense seek')
           dense.push([name,[[...snap.record],btoa(String.fromCharCode(...snap.pixels)),snap.events],at.timing])

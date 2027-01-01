@@ -185,18 +185,24 @@ def build(output, browser):
                         "import {fixtures} from './sdk/portable-check.mjs';fixtures(process.argv[1])",
                         source], check=True)
         corpus(root, source)
+        subprocess.run(['node', 'sdk/check-take.mjs', '--export', root], check=True)
         cameras(root)
         compact(root)
         print('cameras', check(root, ['sdk/native/out/mole', '{painting}', '--request', '{request}'],
                                compare='cameras'))
         subprocess.run(['node', 'sdk/corpus/regions.mjs', root], check=True)
-        for file in ('README.md', 'check.py', 'check-regions.py', 'check-grid.py', 'LICENSE'):
+        for file in ('README.md', 'check.py', 'check-regions.py', 'check-grid.py', 'check-timed.py', 'LICENSE'):
             path = Path(file) if file == 'LICENSE' else Path('sdk/corpus')/file
             (root/file).write_bytes(path.read_bytes())
         subprocess.run([sys.executable, "-B", root/"check-grid.py", "sdk/native/out/mole"], check=True)
         for reader in (['sdk/native/out/mole'], [sys.executable, '-B', 'sdk/independent/regions.py']):
             subprocess.run([sys.executable, '-B', root/'check-regions.py', *reader], check=True)
+        timed = 'sdk/media/TK01.md'
         docs = {
+            'TIMED': (spec(timed, '## TK01 wire layout', 'The native API in request.h') +
+                      '\n## TD01 wire layout\n\n' +
+                      spec(timed, 'All fields are little endian. TD01', 'The synthetic 60 Hz') +
+                      '\n' + spec(timed, '### TC01 wire layout', '## TK01 wire layout')),
             'PI01': spec('sdk/panorama/README.md', '### PI01 directory and pages', '### Serve regions'),
             'PLAYBACK': spec('sdk/media/PLAYBACK.md'),
             'PP01': spec('sdk/media/README.md', '## PP01 binary layout', 'Run `node sdk/media'),

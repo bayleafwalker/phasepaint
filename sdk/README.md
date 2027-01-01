@@ -177,6 +177,14 @@ in flight.
 
 ### Recording an editable take
 
+For [resident playback](media/TK01.md#resident-native-playback), keep
+`phasepaint-render scene.pp --take-stream route.tk MAX_PIXELS` open.
+Send eight-byte times and schedule the next request from each reply.
+
+[TC01](media/TK01.md#sparse-performances-and-layout-choice) stores changes
+per held clock. Pass `'auto'` to minimize raw size or a synchronous scoring
+function to select by compressed transfer size.
+
 [TD01](media/TK01.md#dense-performances) shares one camera and clock list
 across a dense recording. Select it with the fifth argument to
 `compilePerformance`. Existing callers keep TK01.

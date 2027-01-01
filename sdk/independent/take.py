@@ -1,4 +1,4 @@
-"""TK01 timed views and TD01 dense phase holds. Uses only the standalone reader."""
+"""TK01 timed views, TD01 dense holds and TC01 sparse clock columns."""
 import argparse
 from array import array
 from bisect import bisect_right
@@ -13,6 +13,7 @@ HEADER = Struct('<4sII')
 ROW = Struct('<QII')
 TIME = Struct('<Q')
 PAIR = Struct('<II')
+CHANGE = Struct('<HII')
 LENGTH = Struct('<I')
 CRC = Struct('<I')
 LIMIT = 8 << 20
@@ -23,15 +24,16 @@ class Take:
         require(isinstance(wire, bytes) and 80 <= len(wire) <= LIMIT, 'invalid take length')
         tag, count, rate = HEADER.unpack_from(wire)
         program = edition.program
-        require(tag in (b'TK01', b'TD01') and rate == (program.rate if isinstance(program, Program) else program.hz)
+        require(tag in (b'TK01', b'TD01', b'TC01') and rate == (program.rate if isinstance(program, Program) else program.hz)
                 and 0 < rate <= 1000000, 'wrong take or rate')
         require(0 < count <= 65536, 'invalid key count')
         require(zlib.crc32(memoryview(wire)[:-4]) == CRC.unpack(wire[-4:])[0], 'damaged take')
         self.edition = edition
         self.rate = rate
         self.template = None
-        if tag == b'TD01':
-            self._dense(wire, count)
+        self.columns = None
+        if tag in (b'TD01', b'TC01'):
+            self._fixed(wire, count, tag == b'TC01')
             return
         require(16 + 64 * count <= len(wire), 'invalid key count')
         pos = HEADER.size + count * ROW.size
@@ -51,22 +53,54 @@ class Take:
             self.times.append(us)
             self.keys.append((start, base, q))
 
-    def _dense(self, wire, count):
+    def _fixed(self, wire, count, sparse):
         length, = LENGTH.unpack_from(wire, HEADER.size)
         start = HEADER.size + LENGTH.size
         require(length <= request.MAX_REQUEST and start + length <= len(wire)-4, 'invalid template length')
         self.template = self.edition.restore(wire[start:start+length])
-        require(1 <= len(self.template.holds) <= 64, 'invalid dense clock count')
-        self.stride = TIME.size + len(self.template.holds)*PAIR.size
+        clocks = len(self.template.holds)
+        require(1 <= clocks <= 64, 'invalid held clock count')
+        self.stride = TIME.size if sparse else TIME.size + clocks*PAIR.size
         self.rows = memoryview(wire)[start+length:-4]
-        require(len(self.rows) == (count-1)*self.stride, 'invalid dense table length')
+        end = (count-1)*self.stride
+        if sparse:
+            data = end + clocks*LENGTH.size
+            require(len(self.rows) >= data, 'truncated clock directory')
+            self.columns = []
+            pos = data
+            for total, in LENGTH.iter_unpack(self.rows[end:data]):
+                stop = data + total*CHANGE.size
+                require(pos <= stop <= len(self.rows), 'invalid clock directory')
+                column = self.rows[pos:stop]
+                previous = 0
+                for key, n, d in CHANGE.iter_unpack(column):
+                    require(previous < key < count and n < d, 'invalid clock change')
+                    previous = key
+                self.columns.append(column)
+                pos = stop
+            require(pos == len(self.rows), 'trailing clock changes')
+        else:
+            require(len(self.rows) == end, 'invalid dense table length')
         self.times = array('Q', [0])
-        for offset in range(0, len(self.rows), self.stride):
+        for offset in range(0, end, self.stride):
             us, = TIME.unpack_from(self.rows, offset)
-            require(us > self.times[-1], 'invalid dense timestamp')
+            require(us > self.times[-1], 'invalid key timestamp')
             self.times.append(us)
-            for n, d in PAIR.iter_unpack(self.rows[offset+TIME.size:offset+self.stride]):
-                require(n < d, 'invalid dense phase')
+            if not sparse:
+                for n, d in PAIR.iter_unpack(self.rows[offset+TIME.size:offset+self.stride]):
+                    require(n < d, 'invalid dense phase')
+
+    @staticmethod
+    def _hold(column, index, initial):
+        # Find the first change after this key directly in the packed column.
+        lo, hi = 0, len(column)//CHANGE.size
+        while lo < hi:
+            mid = (lo+hi)//2
+            if CHANGE.unpack_from(column, mid*CHANGE.size)[0] <= index:
+                lo = mid+1
+            else:
+                hi = mid
+        return CHANGE.unpack_from(column, (lo-1)*CHANGE.size)[1:] if lo else initial
 
     def sample(self, base, delta):
         return min(2**64-1, base + delta*self.rate//1000000)
@@ -77,7 +111,10 @@ class Take:
         if self.template is not None:
             q = self.template
             holds = dict(q.holds)
-            if index:
+            if index and self.columns is not None:
+                holds = {name: self._hold(column, index, initial)
+                         for (name, initial), column in zip(q.holds, self.columns)}
+            elif index:
                 pos = (index-1)*self.stride + TIME.size
                 pairs = PAIR.iter_unpack(self.rows[pos:index*self.stride])
                 holds = dict(zip(holds, pairs))

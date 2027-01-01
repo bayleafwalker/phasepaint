@@ -76,7 +76,8 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-request.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-request
   node check-request.mjs "$work"
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-take.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-take
-  (cd ../.. && node sdk/check-take.mjs && node --test sdk/take.test.mjs)
+  (cd ../.. && node sdk/check-take.mjs --stream && node --test sdk/take.test.mjs)
+  python3 -B ../corpus/test-take-stream.py
   python3 -B -m unittest discover -s ../independent
   node check-independent.mjs "$work"
   node check-indexed.mjs "$work"
