@@ -493,8 +493,8 @@ async function load(input,file,saved,member=null,move=null){
       describe(plan(scene,request))
       show(request)
     }else{
-      if(file.size>36*1024*1024)throw Error('Oversized painting')
-      const next=await openEdition(await file.arrayBuffer(),runtime)
+      if((file.size??file.byteLength)>36*1024*1024)throw Error('Oversized painting')
+      const next=await openEdition(file instanceof Uint8Array?file:await file.arrayBuffer(),runtime)
       // Context types cannot be switched on a live canvas. Draw once
       // before replacing the old edition, so a failed load keeps it usable.
       const target=canvas.cloneNode(false)

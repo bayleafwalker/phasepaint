@@ -34,7 +34,8 @@ function mountDetail(delivery,upgrade,fetchAsset,activate){
         signal.throwIfAborted()
         if(result.length!==full.size||btoa(String.fromCharCode(...new Uint8Array(
           await crypto.subtle.digest('SHA-256',result))))!==full.digest)throw Error('Incorrect revision')
-        return new Blob([result])
+        // Keep verified bytes for retries and offline export without a Blob round trip.
+        return result
       }catch(error){
         signal.throwIfAborted()
         status.textContent='Patch unavailable. Loading full edition…'

@@ -1,5 +1,7 @@
 // Use the same large fixture as bench-static-upgrade. Failure injections
 // run outside the timed processes. Verify actual saved requests natively.
+import {readFileSync} from 'node:fs'
+import {offline} from './offline.mjs'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
@@ -52,6 +54,13 @@ export async function checkWorker({url,upgrade,requests,path}){
         await page.click('#save')
         await (await download).saveAs(path('zero.pr'))
         assert.deepEqual(await page.evaluate(snapshot),expected())
+        // Cross many export chunks on both the verified patch and full fallback.
+        await page.context().setOffline(true)
+        const saved=page.waitForEvent('download')
+        await page.click('#saveOffline')
+        const html=readFileSync(await (await saved).path())
+        const reference=await offline(readFileSync(path('edition/detail.pp')),readFileSync(path('zero.pr')),{compact:true})
+        assert.ok(html.equals(Buffer.from(reference)),'Offline detail export differs from the native-view file')
       }
       assert.equal(await page.evaluate(()=>window.stopped),mode==='blocked'?0:1)
       await page.close()

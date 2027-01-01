@@ -235,6 +235,14 @@ try{
   await suspended.close()
   for(mode of ['ok','corrupt']){
     const p=await fresh('patch')
+    await p.evaluate(size=>{
+      const read=Blob.prototype.arrayBuffer
+      window.detailReads=0
+      Blob.prototype.arrayBuffer=function(){
+        if(this.size===size)window.detailReads++
+        return read.call(this)
+      }
+    },detail.size)
     await p.click('#play')
     await p.click('#detail')
     await done(p)
@@ -242,6 +250,7 @@ try{
     await p.click('#play')
     assert.ok(requests.includes(patch.name)&&requests.includes(decoder.name))
     assert.equal(requests.includes(detail.name),mode==='corrupt')
+    assert.equal(await p.evaluate(()=>window.detailReads),mode==='corrupt'?1:0)
     await verify(p,full)
     await p.close()
   }

@@ -106,7 +106,7 @@ for the worker policy and decoder budgets.
 
 Run `FIREFOX=firefox node sdk/check-static-upgrade.mjs` with the native
 reader built. Set `PP_ARM_READER` for additional QEMU checks. The local
-North Mole fixture opened with a 2,073-byte base and a 51,947-byte reader.
+North Mole fixture opened with a 2,073-byte base and a 51,961-byte reader.
 The test fetched the patch and decoder only after the viewer requested detail.
 
 | Upgrade comparison | Bytes |
@@ -115,7 +115,7 @@ The test fetched the patch and decoder only after the viewer requested detail.
 | Full file under gzip level 9 | 2,229 |
 | LFR1 patch | 523 |
 | Cold patch decoder | 1,219 |
-| Extra page metadata (8,641 vs 8,306) | 335 |
+| Extra page metadata (8,813 vs 8,478) | 335 |
 | Cold patch and extra metadata | 2,077 |
 
 The builder compares patch, cold decoder and extra metadata against the
@@ -163,7 +163,7 @@ pair of decoder arenas. It excludes source files, temporary byte arrays,
 canvas buffers, browser overhead and allocations awaiting garbage
 collection. An exported offline copy uses the standalone reader's limits.
 
-Run `FIREFOX=firefox PP_REPEATS=9 node sdk/bench-static-upgrade.mjs`
+To reproduce the earlier measurements at 7dbdde7, run `FIREFOX=firefox PP_REPEATS=9 node sdk/bench-static-upgrade.mjs`
 on Linux with the native reader built. The synthetic 640 × 360 scene
 requests 60 poses per second. Its opening file is 1,755,630 bytes,
 the expanded detail package 4,430,003 bytes and the patch 878,289 bytes.
@@ -194,6 +194,41 @@ Outside timing, the suite injects blocked construction, worker failure
 and cancellation. Firefox 162.0.2 also applied the large patch in a
 worker and matched native pixels without downloading the full edition.
 
+### Opening a reconstructed edition
+
+The reader now passes the verified patch output directly to the media
+loader. It retains those bytes for retries, downloads and chunked offline
+export. The loader still takes a private snapshot and validates PP01
+sections. Direct downloads and fallback editions still use a Blob.
+The large fixture checks disconnected export against the complete CLI
+HTML on both paths, including the final partial chunk.
+
+Run `PP_STAGES=1 PP_REPEATS=5 node sdk/bench-static-upgrade.mjs` to
+instrument the reader in a fresh Chromium context. The harness inserts
+marks after reader verification and checks their order. These are elapsed
+intervals including scheduling and any intervening work. The initial
+patch reconstruction and full SHA-256 check precede this breakdown.
+
+| Worker median ms, five runs per version | Before | Direct bytes |
+| --- | ---: | ---: |
+| Open to snapshot start | 7.9 | 0.0 |
+| Snapshot | 1.4 | 1.1 |
+| Package checks and preparation to Wasm instantiation | 7.4 | 7.2 |
+| Instantiate and prepare destination | 1.0 | 0.6 |
+| Copy program | 1.4 | 1.4 |
+| Blood index | 1.7 | 1.7 |
+| Summary to core inspection | 3.0 | 2.7 |
+| First draw | 2.5 | 2.4 |
+| Canvas replacement and controls | 0.9 | 0.8 |
+
+A separate five-run series without marks measured median click to
+switch at 73.7 ms on the page, 74.4 ms with the worker and 74.9 ms
+with the bounded worker. Median longest canvas write gaps were 31.1,
+21.1 and 21.6 ms. Worker renderer peak reached 218,956 KiB (median).
+Removing one full package read did not establish a lower process peak
+or a guaranteed 60 Hz handoff. The next significant interval to isolate
+is package validation and preparation.
+
 ## Measured transfers
 
 `FIREFOX=firefox node sdk/check-static.mjs` uses the native SDK reader,
@@ -205,13 +240,13 @@ compression was enabled. Each reader is fetched once per browser.
 
 | Page | HTML | Reader transferred | Painting transferred | Total bytes |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 4,886 | 51,947 | 2,236 | 59,069 |
-| LFD1 | 4,886 | 0 | 1,489 | 6,375 |
-| QFP1 | 4,735 | 51,105 | 4,950 | 60,790 |
-| QFP2 | 4,737 | 0 | 890,961 | 895,698 |
-| LFB1 again, default camera | 4,674 | 0 | 0 | 4,674 |
-| PI01 full panorama | 4,811 | 41,252 | 166,927 | 212,990 |
-| PS01 selected region | 4,810 | 0 | 25,823 | 30,633 |
+| LFB1 | 4,981 | 51,961 | 2,236 | 59,178 |
+| LFD1 | 4,981 | 0 | 1,489 | 6,470 |
+| QFP1 | 4,830 | 51,123 | 4,950 | 60,903 |
+| QFP2 | 4,832 | 0 | 890,961 | 895,793 |
+| LFB1 again, default camera | 4,769 | 0 | 0 | 4,769 |
+| PI01 full panorama | 4,906 | 41,275 | 166,927 | 213,108 |
+| PS01 selected region | 4,905 | 0 | 25,823 | 30,728 |
 
 The six saved views matched native RGBA in Chromium and Firefox 162.0.2.
 Chromium then disconnected, zoomed and stepped one sample on each page.

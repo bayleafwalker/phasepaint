@@ -66,9 +66,10 @@ async function start({reader,painting,view,upgrade}){
           const file=this.file
           // Multiples of three keep padding confined to the final slice.
           const parts=[shell[0]],step=192*1024
-          for(let offset=0;offset<file.size;offset+=step){
-            const slice=await file.slice(offset,offset+step).arrayBuffer()
-            parts.push(new Blob([encoded(new Uint8Array(slice))]))
+          for(let offset=0;offset<(file.size??file.byteLength);offset+=step){
+            const slice=file instanceof Uint8Array?file.subarray(offset,offset+step):
+              new Uint8Array(await file.slice(offset,offset+step).arrayBuffer())
+            parts.push(new Blob([encoded(slice)]))
           }
           return new Blob([...parts,shell[1],encoded(record),shell[2]],{type:'text/html;charset=utf-8'})
         }

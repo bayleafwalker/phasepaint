@@ -1,3 +1,4 @@
+import {instrument,stages,stageTimes} from './upgrade-stages.mjs'
 import {checkWorker} from './check-static-worker.mjs'
 // Alternate cold, otherwise identical reader builds on loopback. One new
 // Chromium process per sample so its prior high-water mark is independent.
@@ -32,6 +33,7 @@ async function run({key,upgrade}){
   const browser=await chromium.launch({executablePath:process.env.CHROME})
   try{
     const page=await browser.newPage()
+    if(process.env.PP_STAGES==='1')await page.addInitScript(instrument,stages)
     const cdp=await browser.newBrowserCDPSession()
     await page.goto('http://127.0.0.1:'+server.address().port+'/'+key+'.html')
     await page.waitForSelector('#detail:enabled')
@@ -55,6 +57,7 @@ async function run({key,upgrade}){
       }
       get('play').click()
       for(let i=0;i<12;i++)await frame()
+      performance.clearMarks()
       previous=start=performance.now()
       const before=updates
       get('detail').click()
@@ -70,7 +73,8 @@ async function run({key,upgrade}){
       const canvas=document.querySelector('canvas')
       const pixels=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
       const hash=await crypto.subtle.digest('SHA-256',pixels)
-      return {elapsed:previous-start,callbackGap,drawGap,updates:updates-before,hash:Array.from(new Uint8Array(hash))}
+      const marks=performance.getEntriesByType('mark').filter(e=>e.name.startsWith('pp-')).map(e=>[e.name,e.startTime])
+      return {marks,elapsed:previous-start,callbackGap,drawGap,updates:updates-before,hash:Array.from(new Uint8Array(hash))}
     })
     const final=peak()
     assert.ok(row.updates>0&&row.drawGap>0)
@@ -81,6 +85,8 @@ async function run({key,upgrade}){
     const view=await (await download).path()
     const rgba=execFileSync('sdk/native/out/mole',[path('edition/detail.pp'),'--request',view])
     assert.deepEqual(row.hash,Array.from(createHash('sha256').update(rgba).digest()))
+    if(process.env.PP_STAGES==='1')Object.assign(row,stageTimes(row.marks))
+    delete row.marks
     delete row.hash
     return {...row,openingKiB:opening,peakKiB:final,growthKiB:final-opening}
   }finally{await browser.close()}

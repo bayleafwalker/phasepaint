@@ -1216,13 +1216,13 @@ views. Use the general offline player to switch to an unrelated painting.
 The browser needs gzip streams and import maps. The exported reader
 requires no Wasm. The full planner retains the other playback profiles.
 
-| Same three-shot export | General player | Panorama player |
+| Same three-shot export | General player (7dbdde7) | Panorama player |
 | --- | ---: | ---: |
-| Fixed HTML and runtime | 334,628 B | 56,994 B |
+| Fixed HTML and runtime | 334,628 B | 57,022 B |
 | Archive | 25,855 B | 25,855 B |
 | Saved view | 104 B | 104 B |
 | Base64 overhead for media | 8,657 B | 8,657 B |
-| Complete HTML | 369,244 B | 91,610 B |
+| Complete HTML | 369,244 B | 91,638 B |
 
 Run `FIREFOX=firefox node sdk/check-coverage-desk.mjs` to include stock
 Firefox via WebDriver BiDi. The test checks a 64 KiB fixed player budget.
