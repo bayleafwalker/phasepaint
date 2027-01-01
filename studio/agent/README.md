@@ -102,7 +102,7 @@ Run `node studio/agent/cli.mjs --help` for JSON schemas. Pass a tool name and JS
 {"mcpServers":{"phasepaint":{"command":"node","args":["/projects/dev/phasepaint/studio/agent/mcp.mjs"]}}}
 ```
 
-MCP names add the prefix `phasepaint_`. Render returns an inline image. In an Apps host the interactive frame offers scrubbing at exact pose and event boundaries, hold, play, comparison and pixel selection. Share selection sends the owners, exact source coordinates, phases, revision, digest and thumbnail to the conversation. The play button steps through remote calls at inspection speed. Use the WebP for timed review. Interactive diagrams use the Drawing desk reader with cue, signal snapshot, component and time controls. Crops and analysis maps display as images. Browser tests use both a mock host and the [local desk](desk.md).
+MCP names add the prefix `phasepaint_`. Render returns an inline image. In an Apps host the interactive frame offers scrubbing at exact pose and event boundaries, hold, step, play, comparison and pixel selection. **Play** requests one pinned Living source on demand and uses the [same timing as the Player](player.md#timing-and-limits) in the browser. **Step** advances each free clock by one boundary. **Share selection** sends the owners, exact source coordinates, phases, revision, digest and a thumbnail of the paused frame to the conversation. Interactive diagrams use the Drawing desk reader with cue, signal snapshot, component and time controls. Crops and analysis maps display as images. Browser tests use both a mock host and the [local desk](desk.md).
 
 | Operation | Inputs and evidence |
 | --- | --- |

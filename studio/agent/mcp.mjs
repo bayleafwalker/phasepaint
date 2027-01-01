@@ -5,6 +5,7 @@ import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { run, schemas } from './index.mjs'
 import {focus} from './focus.mjs'
+import {browserCode} from './browser-code.mjs'
 import { timingRuntime } from './timing.mjs'
 import { drawScene, validateDrawing } from '../../experiments/materials/studio/reader.mjs'
 import { queueSnapshot } from '../../experiments/materials/studio/present.mjs'
@@ -33,10 +34,13 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 
 // The HTML contains only trusted reader functions. Authored content crosses
 // the sandbox boundary as data, never as part of this script.
+let previewReader
 async function previewResource() {
-  const html = await readFile(new URL('preview.html', import.meta.url), 'utf8')
+  const [html,reader]=await Promise.all([readFile(new URL('preview.html', import.meta.url), 'utf8'),
+    previewReader??=browserCode('preview-motion.mjs','livingPreview')])
   return html.replace('/* Drawing desk */', () => [validateDrawing, drawScene, queueSnapshot].join('\n'))
     .replace('/* Timing model */', () => String(timingRuntime))
+    .replace('/* Living preview */', () => reader)
 }
 
 function textFallback(data,args) {

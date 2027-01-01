@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import sharp from 'sharp'
 import { reply, dispatch } from './mcp.mjs'
+import { performanceAt } from './performance.mjs'
+import { prepare,renderValidated } from '../../experiments/living/render.mjs'
 
 function server(t) {
   const home = mkdtempSync(join(tmpdir(), 'phasepaint-mcp-'))
@@ -100,10 +102,133 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
   await turn.press('Enter')
   await view.locator('input[aria-valuetext="5/13"]').waitFor()
   await view.getByLabel('Hold tide').check()
-  await view.locator('#play').click()
+  await view.locator('#step').click()
   await page.waitForFunction(() => window.advanced)
   assert.deepEqual(await page.evaluate(() => window.advanced), {watch:[1,3], tide:[5,13]})
+})
+
+test('play the directed train visit locally, hold an exact turn and share pixels from the displayed sample',async t=>{
+  const {rpc,call}=server(t)
+  const {uri}=(await rpc('resources/list')).result.resources[0]
+  const html=(await rpc('resources/read',{uri})).result.contents[0].text
+  const project='visit'
+  const {revision,digest}=(await call('open',{project,example:'night-train'})).structuredContent
+  const {proposal}=(await call('edit',{project,revision,digest,intent:'Lower the room light',
+    operations:[{op:'set',id:'waiting-room',field:'intensity',value:0.4}]})).structuredContent
+  const result=await call('render',{project,proposal})
+  assert.equal(result.structuredContent.timedPreview,true)
+  assert.ok(!JSON.stringify(result._meta).includes('layers'))
+  const scene=prepare((await call('export',{project,proposal,format:'living'})).structuredContent.source)
+  const {page,view}=await host(t,rpc,html,result)
+  await view.locator('#play').waitFor()
+  assert.deepEqual(await page.evaluate(()=>window.exports),[])
+  const app=page.frames()[1]
+  // Drive the browser's real controller with known rAF timestamps so a busy
+  // machine can neither stretch the visit nor manufacture a passing check.
+  await app.evaluate(()=>{
+    let id=0
+    const callbacks=new Map()
+    window.requestAnimationFrame=callback=>{callbacks.set(++id,callback); return id}
+    window.cancelAnimationFrame=key=>callbacks.delete(key)
+    window.paintAt=stamp=>{
+      const current=[...callbacks.values()]
+      callbacks.clear()
+      for(const draw of current) draw(stamp)
+    }
+    document.getElementById('play').click()
+  })
+  await app.waitForFunction(()=>!document.getElementById('motion').hidden,null,{polling:25,timeout:15000})
+  const at=async (stamp,phases)=>{
+    const sample=await app.evaluate(ms=>{
+      window.paintAt(ms)
+      const canvas=document.getElementById('motion')
+      return {image:canvas.toDataURL(),turns:Object.fromEntries([...document.querySelectorAll('.dial')].map(row=>
+        [row.firstElementChild.textContent,row.querySelector('.turn').value.split('/').map(Number)]))}
+    },stamp)
+    for (const [id,[n,d]] of Object.entries(phases)) {
+      const [x,y]=sample.turns[id]
+      assert.equal(x*d,n*y,id+' at '+stamp)
+    }
+    const raw=await sharp(Buffer.from(sample.image.split(',')[1],'base64')).ensureAlpha().raw().toBuffer()
+    assert.deepEqual(raw,Buffer.from(renderValidated(scene,phases)))
+    return {raw,turns:sample.turns}
+  }
+  const first=await at(100,performanceAt(scene,0))
+  await at(4850,performanceAt(scene,4750))
+  await at(5100,performanceAt(scene,5000))
+  await app.evaluate(()=>document.querySelector('[aria-label="Hold train"]').click())
+  const frozen={...performanceAt(scene,5750),train:[5,12]}
+  const last=await at(5850,frozen)
+  assert.deepEqual(last.turns.train,[5,12])
+  const point=last.raw.findIndex((byte,i)=>first.raw[i]!==byte)>>2
+  assert.ok(point>=0)
+  const pixel=[point%scene.width,Math.floor(point/scene.width)]
+  await app.evaluate(([x,y,w,h])=>{
+    const frame=document.getElementById('frame')
+    const rect=frame.getBoundingClientRect()
+    frame.dispatchEvent(new MouseEvent('click',{clientX:rect.left+(x+.5)/w*rect.width,clientY:rect.top+(y+.5)/h*rect.height}))
+  },[...pixel,scene.width,scene.height])
+  await app.waitForFunction(()=>!document.getElementById('share').hidden,null,{polling:25,timeout:15000})
+  await app.evaluate(()=>document.getElementById('share').click())
+  await page.waitForFunction(()=>window.shared)
+  const {structuredContent:selection,content}=await page.evaluate(()=>window.shared)
+  assert.deepEqual(selection.pixel,pixel)
+  assert.deepEqual(selection.phases,last.turns)
+  assert.equal(selection.candidateDigest,result.structuredContent.candidateDigest)
+  const thumb=await sharp(Buffer.from(content[1].data,'base64')).ensureAlpha().raw().toBuffer()
+  assert.equal(thumb.readUInt32BE((32*64+32)*4),last.raw.readUInt32BE(point*4))
+  assert.equal(await app.evaluate(()=>document.getElementById('play').textContent),'Play')
+  assert.deepEqual(await page.evaluate(()=>window.exports),[{project,proposal,format:'living'}])
+  assert.equal(await page.evaluate(()=>window.renders),0)
+})
+
+test('a mismatched playback export cannot replace the displayed revision',async t=>{
+  const {rpc,call}=server(t)
+  const {uri}=(await rpc('resources/list')).result.resources[0]
+  const html=(await rpc('resources/read',{uri})).result.contents[0].text
+  const project='mismatch'
+  await call('open',{project,example:'harbour'})
+  const result=await call('render',{project})
+  const forged=async(method,params)=>{
+    const response=await rpc(method,params)
+    if(params.name==='phasepaint_export') response.result.structuredContent.digest='0'.repeat(64)
+    return response
+  }
+  const {view}=await host(t,forged,html,result)
   await view.locator('#play').click()
+  await view.getByText(/different revision/).waitFor({timeout:15000})
+  assert.ok(await view.locator('#motion').isHidden())
+  assert.equal(await view.locator('#play').innerText(),'Play')
+})
+
+test('pausing while a source is in flight discards its reply and keeps the original sample',async t=>{
+  const {rpc,call}=server(t)
+  const {uri}=(await rpc('resources/list')).result.resources[0]
+  const html=(await rpc('resources/read',{uri})).result.contents[0].text
+  const project='cancel'
+  await call('open',{project,example:'harbour'})
+  const result=await call('render',{project,phases:{tide:[5,13],watch:[1,3]}})
+  const gate=Promise.withResolvers()
+  const {page,view}=await host(t,async(method,params)=>{
+    const response=await rpc(method,params)
+    if(params.name==='phasepaint_export') await gate.promise
+    return response
+  },html,result)
+  await view.locator('#play').waitFor()
+  const app=page.frames()[1]
+  await app.evaluate(()=>window.addEventListener('message',({data})=>{
+    if(data.result?.structuredContent?.source?.version===2) window.delivered=true
+  }))
+  try {
+    await view.locator('#play').click()
+    await page.waitForFunction(()=>window.exports.length===1)
+    await view.locator('#play').click()
+  } finally { gate.resolve() }
+  await app.waitForFunction(()=>window.delivered)
+  assert.equal(await view.locator('#report').innerText(),'Paused.')
+  assert.ok(await view.locator('#motion').isHidden())
+  assert.equal(await view.getByLabel('Exact turn for tide').inputValue(),'5/13')
+  assert.equal(await view.getByLabel('Exact turn for watch').inputValue(),'1/3')
 })
 
 async function host(t,rpc,html,result) {

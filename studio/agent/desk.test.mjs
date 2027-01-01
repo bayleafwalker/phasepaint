@@ -105,6 +105,36 @@ async function selectProposal(page,id) {
   await page.locator('#layout:not([inert]) iframe').waitFor()
 }
 
+test('playback in a read-only desk shares the held time and uses a single pinned source',async t=>{
+  const {page,preview,calls}=await open(t,'harbour','read')
+  const tide=preview.getByLabel('Exact turn for tide')
+  await tide.fill('5/13')
+  await tide.press('Enter')
+  await preview.locator('input[aria-valuetext="5/13"]').waitFor()
+  await preview.getByLabel('Hold tide').check()
+  const count=()=>calls.filter(name=>name==='phasepaint_render').length
+  const prior=count()
+  await preview.locator('#play').click()
+  const canvas=preview.locator('#motion')
+  await canvas.waitFor()
+  assert.equal(await preview.locator('#frame').evaluate(node=>getComputedStyle(node).opacity),'0')
+  await preview.locator('input[type="range"]#clock-1:not([aria-valuetext^="0/"])').waitFor()
+  await preview.locator('#play').click()
+  assert.equal(await tide.inputValue(),'5/13')
+  await preview.locator('#play').click()
+  await preview.locator('#frame').press('ArrowRight')
+  await preview.locator('#share').click()
+  await page.locator('#selection').waitFor()
+  assert.equal(await preview.locator('#play').innerText(),'Play')
+  assert.equal(await tide.inputValue(),'5/13')
+  assert.equal(calls.filter(n=>n==='phasepaint_export').length,1)
+  assert.equal(count(),prior)
+  await preview.locator('#step').click()
+  await canvas.waitFor({state:'hidden'})
+  assert.equal(await tide.inputValue(),'5/13')
+  assert.equal(await preview.locator('#frame').evaluate(node=>getComputedStyle(node).opacity),'1')
+})
+
 test('painting checks block acceptance, permit rejection and stay visible on past proposals',async t=>{
   const {project,revision,digest,page}=await open(t,'harbour')
   const edit={project,revision,digest,operations:[{op:'set',id:'lamp',field:'clock',value:'watch'}]}

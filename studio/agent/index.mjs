@@ -16,6 +16,7 @@ import {packBundle,unpackBundle,undoDestination} from './bundle.mjs'
 import {evidence} from './evidence.mjs'
 import {comparisonSheet} from './comparison-sheet.mjs'
 import {visibility} from './visibility.mjs'
+import {canPlayInPreview} from './performance.mjs'
 import {verifyPlayback} from './parity.mjs'
 import {maskJob} from './jobs/mask.mjs'
 export {schemas} from './schemas.mjs'
@@ -265,7 +266,8 @@ export async function run(tool,args={}) {
       const scene=living(source)
       const knownDormant=a.target!==undefined&&hasTarget(source,a.target)&&!hasTarget(scene,a.target)
       const image=await painting.render(scene,{...a,before:before&&living(before),knownDormant})
-      return {...result,clocks:scene.clocks.map(c=>c.id),clockSteps:clockSteps(scene),
+      const timedPreview=(!a.mode||a.mode==='frame')&&!a.crop&&!a.target&&scene.clocks.length>0&&canPlayInPreview(scene)
+      return {...result,timedPreview,clocks:scene.clocks.map(c=>c.id),clockSteps:clockSteps(scene),
         width:scene.width,height:scene.height,image}
     }
     case 'review': {

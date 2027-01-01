@@ -271,7 +271,12 @@ function preview(result) {
         const comparison = params.name === 'phasepaint_export' && info.kind === 'diagram' &&
           args.format === 'source' && before > 0 && args.revision === before &&
           Object.keys(args).every(k => ['project','format','revision'].includes(k))
-        if (args.project !== project || (!comparison && !['phasepaint_render','phasepaint_inspect'].includes(params.name)))
+        const playback = params.name === 'phasepaint_export' && info.kind === 'painting' && args.format === 'living' &&
+          (args.proposal ? args.proposal === info.proposal && args.revision === undefined :
+            args.revision === info.revision || (before > 0 && args.revision === before)) &&
+          Object.keys(args).every(k => ['project','format','revision','proposal'].includes(k))
+        if (args.project !== project ||
+            (!comparison && !playback && !['phasepaint_render','phasepaint_inspect'].includes(params.name)))
           throw Error('Unsupported preview request')
         send({id,result:await rpc(method,params)})
       }

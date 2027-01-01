@@ -23,3 +23,11 @@ export function previewTiming(scene) {
   if(scene.id==='last-reach') return {frames:24,delay:125}
   return {frames:8,delay:125}
 }
+
+// Keep the interactive iframe lightweight. Inspecting one still does not
+// transfer the scene. The browser requests it only when Play is pressed.
+export function canPlayInPreview(scene) {
+  const area=scene.width*scene.height
+  return scene.version===2&&area<=262144&&area*scene.layers.length<=4_194_304&&
+    new TextEncoder().encode(JSON.stringify(scene)).byteLength<=524288
+}
