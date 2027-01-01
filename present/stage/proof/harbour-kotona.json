@@ -1,0 +1,57 @@
+{
+  "url": "https://kotona.app/phasepaint/",
+  "hashes": {
+    "manifest": "f4f7bdf0cd3b9ddfcedcfd44afe189846db1569151477675cb760c97fd9378a9",
+    "index": "10542c8e9020ec7a643ff1a5afd3360f12117fd9d0fe29ef6beacf34c29f083b",
+    "wasm": "b5edf1ea6727109d742f1483c7891cdecf383373302d6b1e1e2f62bad01da98b"
+  },
+  "matches": [
+    "assets/life-b5edf1ea6727109d.wasm",
+    "assets/ferry-157a0e918a826a13.qfp.gz",
+    "assets/ferry-75002c5596aad446.png",
+    "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+    "assets/station-92c7da1ff6666ed9.png",
+    "assets/sorter-f2066ad2590965fd.qfp.gz",
+    "assets/sorter-9f0279d188cbeaa6.png",
+    "assets/retries-e05e675da17b703b.queue.json",
+    "assets/once-e1663d865d4135e7.queue.json",
+    "assets/stage-J2G54LYW.js",
+    "assets/painting-N4W5C3MF.js",
+    "assets/part-S7WDOGL3.js",
+    "assets/figure-M6HEAFWE.js",
+    "assets/part-BXHU5SK3.js",
+    "assets/part-GOLIRDIX.js",
+    "assets/part-OXPKFXX6.js",
+    "assets/part-7S4BMQUB.js",
+    "assets/part-YJO3P3JT.js",
+    "assets/part-YH73CN5H.js",
+    "assets/part-BD5NEN2S.js",
+    "assets/stage-b6bc1ef963822e8d.css",
+    "license.txt",
+    "assets/portable-319e568206eb7c3b.txt",
+    "assets/workshop-1ba3e6284a154ee1.txt",
+    "edition.json"
+  ],
+  "insertions": [
+    {
+      "file": "index.html",
+      "received": 13748,
+      "sha256": "889538aa9f756ea84d9dffe34f7a03c8fef81f6c9f40955c2514fc6296b36368",
+      "extra": {
+        "offset": 417,
+        "bytes": 458,
+        "sha256": "746ac78efb51bd67ca2f319ddac8fec795dc2bd6221f783c4d4395c63828d56e"
+      }
+    },
+    {
+      "file": "painting/index.html",
+      "received": 8786,
+      "sha256": "61e59038e09e0fd2d0c27a6aa0a7602a0c5a6650ff30da6e3b907768c10c42e1",
+      "extra": {
+        "offset": 347,
+        "bytes": 458,
+        "sha256": "746ac78efb51bd67ca2f319ddac8fec795dc2bd6221f783c4d4395c63828d56e"
+      }
+    }
+  ]
+}

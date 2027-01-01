@@ -8,6 +8,73 @@ then [out to a wall](https://kotona.app/phasepaint/painting/#station).
 The same player draws the same envelope positions from the same file.
 Leave the rack held during a question. The light keeps turning.
 
+## The harbour in four languages
+
+The [source](https://github.com/bayleafwalker/phasepaint/tree/91b59151e034393b46784fa2d73382149e7c5a4f/present/stage)
+and [publication](https://github.com/bayleafwalker/kotona.app/commit/35b385e88907cff0748bb84b5dde9fdf8a58e401)
+keep the engine and three compiled pictures from the frame inspector
+edition. A reader who opened the talk paid 54 additional body bytes
+in these two runs. That difference includes the host's compression.
+
+| Route in Chromium 159 | [Local body bytes](proof/harbour-loopback.json) | [Hosted transfers](proof/harbour-hosted.json) | Hosted body bytes |
+| --- | ---: | ---: | ---: |
+| First slide, fresh profile | 45,549 | 11 | 46,869 |
+| Direct to the rack, fresh profile | 50,915 | 11 | 52,235 |
+| Visit all three works, cumulative | 85,543 | 13 | 86,863 |
+| Open the standalone rack afterwards, additional | 6,325 | 4 | 6,853 |
+| Follow the article at 49 letters to the slide | — | 6 | 15,087 |
+| Continue from that slide to the standalone painting | — | 3 | 4,192 |
+
+Hosted totals include 151 bytes from the host's speculation request on
+each navigation and exclude transport headers. The 11,970-byte Wasm
+module took 5,365 bytes on the first visit. The article, slide and
+standalone view shared a cached engine and painting. The selected
+49-letter frame matched on each surface and after returning to the article.
+
+The full static directory holds 230,459 bytes in 27 files, including
+the editor and posters. [Over HTTPS](proof/harbour-kotona.json), 25
+responses matched the public build exactly. The two HTML files each
+had the [same 458-byte insertion](#what-did-the-host-change).
+
+### Can another reader print the comparison?
+
+Extract the [292,257-byte kit](https://github.com/bayleafwalker/phasepaint/releases/tag/present-harbour-2027-01-01)
+and open `Harbour.phasepaint.json` in `Editor.html`. This 1,553-byte
+project refers to two paintings already in the editor. Its four
+captions use the reader’s own fonts. Two builds and the public download
+agreed byte for byte. The original reader is 141,261 bytes, the editor
+216,192 bytes and the eight-file website 117,588 bytes before ZIP
+compression. It contains the same engine as the talk.
+
+The [rehearsal](cross/) found that the original reader flattened the
+Finnish and English line breaks and read the Arabic paragraph from the
+left. Preserving breaks exposed another problem. At 201 characters,
+the English caption switched to a compact layout. The adjacent Arabic
+sheet used a larger picture. Both PDFs preserved every pixel, yet the
+racks no longer lined up. The publisher now chooses a shared scale for
+repeated views.
+
+| Linux browser | Reported widths in CSS pixels | Printed or displayed handout |
+| --- | --- | --- |
+| [Chromium 159](proof/harbour-field.json) | 320, 960, 1,440 | A4 and Letter PDFs |
+| [Firefox 162](proof/harbour-firefox.json) | 320, 960, 1,440 | A4 and Letter PDFs |
+| [WebKitGTK 2.54.3](proof/harbour-webkit.json) | 480, 960, 1,440 | On screen |
+| [WebKitGTK inside an iframe](proof/harbour-embed.json) | 320, 960, 1,440 | On screen |
+
+Both print engines embedded fonts and rendered 16 pictures in total.
+All channels matched [independent renders of the editable scenes](cross/field-views.mjs).
+Both racks printed at 45 pixels per inch on both paper sizes.
+Chromium listed Noto Sans CJK KR Thin in its PDF. Firefox listed
+Regular and Bold. Text extraction, wrapping and direction passed in
+their respective checks. The readers still need native-language and
+other operating system reviews. The last slide needs a short vertical
+scroll on the narrow screens. The test reached **Next** and checked that
+the following slide opened at the top.
+
+The [seven-slide rehearsal](proof/harbour-browsers.json) also checked
+84 layouts. The [sustained playback check](device/RESULTS.md) records
+failed attempts separately from complete runs.
+
 ## The frame inspector edition
 
 The [1 January source](https://github.com/bayleafwalker/phasepaint/tree/c966c3f519019bae1ee80baccdfb0337c915d2ea/present/stage)
@@ -54,7 +121,7 @@ held rack, advanced to 49 and reopened edits. These tests cover Linux
 browser engines and the fonts installed there. They leave system font
 fallback on other operating systems and a second artist's revision open.
 
-The [downloadable exercise](README.md#package-the-talk-for-offline-use)
+The [original exercise](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01)
 starts on the original first slide. Two independent builds produced the
 same 290,542 bytes. The kit includes a 140,853-byte single-file reader,
 a 215,409-byte editor, two small editable projects and an 82,907-byte

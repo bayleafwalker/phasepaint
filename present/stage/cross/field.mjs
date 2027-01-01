@@ -3,13 +3,18 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
-import {mkdir,readFile,writeFile} from 'node:fs/promises'
+import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
 import {join,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
 import sharp from 'sharp'
 
-const [editor,out]=process.argv.slice(2)
+import {firefox,webkit} from './drivers.mjs'
+import {embeddedFonts,measureText,pictures,visit} from './field-views.mjs'
+
+const [editor,out,engine='chromium']=process.argv.slice(2)
+assert.ok(['chromium','firefox','webkit','webkit-embed'].includes(engine),'Use chromium, firefox, webkit or webkit-embed')
 assert.ok(editor&&out,'Supply Editor.html and a new directory for the evidence')
 const path=fileURLToPath(new URL('Harbour.phasepaint.json',import.meta.url))
 const project=await readFile(path)
@@ -19,123 +24,164 @@ const report={project:digest(project),editor:digest(await readFile(editor)),plat
   screens:[],print:[],pages:[]}
 const normalized=text=>text.normalize('NFKC').replace(/[\s\p{Bidi_Control}]/gu,'')
 await mkdir(out)
-const browser=await chromium.launch({executablePath:process.env.CHROME||process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
-try{
-  report.browser=browser.version()
-  const ctx=await browser.newContext({offline:true,reducedMotion:'reduce'})
-  const page=await ctx.newPage()
-  const network=[],errors=[]
-  page.on('request',req=>{if(/^https?:/.test(req.url()))network.push(req.url())})
-  page.on('pageerror',err=>errors.push(err.message))
-  await page.goto(pathToFileURL(resolve(editor)).href)
-  await page.waitForSelector('main canvas')
-  await page.locator('#inside').click()
-  await page.getByRole('button',{name:'Open project'}).click()
-  await page.getByLabel('Open a saved project').setInputFiles({
-    name:'Harbour.phasepaint.json',mimeType:'application/json',buffer:project
-  })
-  await page.getByRole('button',{name:'Open '+slides.length+' slides'}).click()
-  const client=await ctx.newCDPSession(page)
-  await client.send('DOM.enable')
-  await client.send('CSS.enable')
+const address=pathToFileURL(resolve(editor)).href
+const reference=pictures()
+
+async function play({evaluate,size,capture,print,fonts,printStyles,opened=false}){
+  const step=(action,data)=>evaluate('('+visit+')('+JSON.stringify(action)+','+JSON.stringify(data)+')')
   async function measure(selector,expected){
-    const target=page.locator(selector)
-    assert.equal(await target.textContent(),expected)
-    const result=await target.evaluate(async el=>{
-      await document.fonts.ready
-      const range=document.createRange()
-      range.selectNodeContents(el)
-      const boxes=Array.from(range.getClientRects()).filter(rect=>rect.width>0)
-      const style=getComputedStyle(el)
-      const lineHeight=parseFloat(style.lineHeight)
-      const {height}=el.getBoundingClientRect()
-      function top(index){
-        range.setStart(el.firstChild,index)
-        range.setEnd(el.firstChild,index+1)
-        return range.getBoundingClientRect().top
-      }
-      const breaks=Array.from(el.textContent.matchAll(/\n/g),m=>
-        top(m.index+1)-top(m.index-1)>lineHeight/2)
-      // Some fonts overhang a short line box. Measure actual clipping, not
-      // scrollHeight alone on a heading with visible overflow.
-      const column=el.closest('.story, article').getBoundingClientRect()
-      return {lines:Math.round(height/lineHeight),
-        clipped:boxes.some(b=>b.left<column.left-1||b.right>column.right+1)||
-          (style.overflowY!=='visible'&&el.scrollHeight>el.clientHeight+1),
-        direction:style.direction,breaks}
-    })
-    const {root}=await client.send('DOM.getDocument')
-    const {nodeId}=await client.send('DOM.querySelector',{nodeId:root.nodeId,selector})
-    const {fonts}=await client.send('CSS.getPlatformFontsForNode',{nodeId})
-    assert.ok(fonts.length>0&&fonts.every(f=>f.glyphCount>0&&!f.isCustomFont),selector+' missing system font')
-    result.fonts=fonts.map(f=>[f.familyName,f.glyphCount])
+    const {text,...result}=await evaluate('('+measureText+')(document.querySelector('+JSON.stringify(selector)+'))')
+    assert.equal(text,expected)
+    if(fonts)result.fonts=await fonts(selector)
     return result
   }
-  for(const [width,height] of [[320,690],[960,580],[1440,900]]){
-    await page.setViewportSize({width,height})
+  if(!opened)await step('open',project.toString())
+  // GTK's browser window includes its own toolbar with a minimum width.
+  // The actual CSS width, which can differ slightly, goes into the report.
+  const narrow=engine==='webkit'?480:320
+  for(const [w,h] of [[narrow,690],[960,580],[1440,900]]){
+    await size(w,h)
     for(const [i,slide] of slides.entries()){
-      await page.waitForFunction(title=>document.querySelector('#heading').textContent===title,slide.title)
-      await page.waitForSelector('main[aria-busy=false]')
+      const {width,overflow,label}=await step('read',slide.title)
+      assert.ok(Math.abs(width-w)<(engine==='webkit'?10:1),'Unexpected viewport '+width+' for '+w)
+      if(i===0)assert.equal(await step('overflow'),true,'An over-wide paragraph must fail the layout check')
       const heading=await measure('#heading',slide.title)
       const caption=await measure('#body',slide.body)
-      const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth)
-      if(i>=2)assert.match(await page.locator('.reading').textContent(),i===2?/57 waiting/:/49 waiting/)
-      const evidence={width,id:slide.id,heading,caption,overflow}
-      report.screens.push(evidence)
-      await page.screenshot({path:join(out,slide.id+'-'+width+'.png'),fullPage:true})
-      await page.locator('#next').click()
+      if(i>=2)assert.match(label,i===2?/57 waiting/:/49 waiting/)
+      await writeFile(join(out,slide.id+'-'+width+'.png'),await capture())
+      const scroll=await step('next')
+      report.screens.push({width,id:slide.id,heading,caption,overflow,scroll})
     }
   }
-  await page.waitForSelector('#count:has-text("1 / 4")')
-  await page.locator('#inside').click()
-  await page.getByRole('button',{name:'Handout'}).click()
-  await page.waitForSelector('#handout article:nth-of-type(4)')
-  const painted=await page.locator('#handout canvas').evaluateAll(nodes=>nodes.map(c=>c.toDataURL().split(',')[1]))
+  const painted=await step('handout')
   assert.equal(painted.length,slides.length)
-  await page.emulateMedia({media:'print'})
+  const rgb=src=>sharp(src).removeAlpha().raw().toBuffer()
+  if(printStyles)await printStyles()
+  else report.handout=[]
   for(const [i,slide] of slides.entries()){
     const root='#handout article:nth-of-type('+(i+1)+') '
-    report.print.push({id:slide.id,heading:await measure(root+'h2',slide.title),caption:await measure(root+'p',slide.body)})
+    const heading=await measure(root+'h2',slide.title)
+    const caption=await measure(root+'p',slide.body)
+    const source=await rgb(Buffer.from(painted[i],'base64'))
+    assert.ok(source.equals(reference[i]),slide.id+' differs from the editable artwork')
+    if(printStyles)report.print.push({id:slide.id,heading,caption})
+    else report.handout.push({id:slide.id,heading,caption,art:digest(source)})
   }
-  const rgb=src=>sharp(src).removeAlpha().raw().toBuffer()
-  for(const format of ['A4','Letter']){
+  if(print)for(const format of ['A4','Letter']){
     const pdf=join(out,format+'.pdf'),prefix=join(out,format+'-art')
-    await page.pdf({path:pdf,format,landscape:true,printBackground:format==='A4'})
+    await writeFile(pdf,await print(format))
     const text=execFileSync('pdftotext',['-layout',pdf,'-'],{encoding:'utf8'})
     await writeFile(join(out,format+'.txt'),text)
     const pages=text.split('\f').filter(p=>p.trim())
     assert.equal(pages.length,slides.length,'One sheet per slide')
-    const pictures=execFileSync('pdfimages',['-list',pdf],{encoding:'utf8'}).split('\n')
+    const images=execFileSync('pdfimages',['-list',pdf],{encoding:'utf8'}).split('\n')
       .map(row=>row.trim().split(/\s+/)).filter(row=>row[2]==='image')
-    assert.deepEqual(pictures.map(row=>Number(row[0])),[1,2,3,4])
-    const resolution=pictures.map(row=>row.slice(12,14).map(Number))
+    assert.deepEqual(images.map(row=>Number(row[0])),[1,2,3,4])
+    const resolution=images.map(row=>row.slice(12,14).map(Number))
     assert.ok(resolution.every(pair=>pair.length===2&&pair.every(ppi=>ppi>0)))
     assert.deepEqual(resolution[2],resolution[3],format+' printed the two racks at different scales')
     execFileSync('pdfimages',['-png',pdf,prefix])
     const fonts=execFileSync('pdffonts',[pdf],{encoding:'utf8'})
     await writeFile(join(out,format+'-fonts.txt'),fonts)
+    report.fonts??={}
+    report.fonts[format]=embeddedFonts(fonts)
     for(const [i,slide] of slides.entries()){
       for(const field of ['title','body'])
         assert.ok(normalized(pages[i]).includes(normalized(slide[field])),format+' missing '+slide.id+' '+field)
-      const source=await rgb(Buffer.from(painted[i],'base64'))
-      const print=await rgb(prefix+'-'+String(i).padStart(3,'0')+'.png')
-      assert.ok(source.equals(print),format+' changed printed painting '+slide.id)
-      report.pages.push({format,id:slide.id,art:digest(print),ppi:resolution[i]})
+      const image=await rgb(prefix+'-'+String(i).padStart(3,'0')+'.png')
+      assert.ok(reference[i].equals(image),format+' changed printed painting '+slide.id)
+      report.pages.push({format,id:slide.id,art:digest(image),ppi:resolution[i]})
     }
   }
-  assert.deepEqual(network,[])
-  assert.deepEqual(errors,[])
-  await writeFile(join(out,'field.json'),JSON.stringify(report,null,2)+'\n')
-  const issues=[]
-  for(const view of [...report.screens,...report.print]){
-    const {id,width='print',heading,caption}=view
-    const label=id+' '+width
-    console.log(label,heading.lines,caption.lines,heading.direction,heading.fonts.map(f=>f[0]).join('/'))
-    if(heading.clipped||caption.clipped||view.overflow)issues.push(label+' overflow')
-    if(!caption.breaks.every(Boolean))issues.push(label+' collapsed line break')
-    for(const text of [heading,caption])
-      if(text.direction!==(id==='rasail'?'rtl':'ltr'))issues.push(label+' direction '+text.direction)
+  assert.deepEqual(await step('resources'),[])
+}
+
+async function chromiumRun(){
+  const browser=await chromium.launch({executablePath:process.env.CHROME||process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH})
+  try{
+    report.browser=browser.version()
+    const ctx=await browser.newContext({offline:true,reducedMotion:'reduce'})
+    const page=await ctx.newPage()
+    const network=[],errors=[]
+    page.on('request',req=>{if(/^https?:/.test(req.url()))network.push(req.url())})
+    page.on('pageerror',err=>errors.push(err.message))
+    await page.goto(address)
+    await page.waitForSelector('main canvas')
+    await page.locator('#inside').click()
+    await page.getByRole('button',{name:'Open project'}).click()
+    await page.getByLabel('Open a saved project').setInputFiles({
+      name:'Harbour.phasepaint.json',mimeType:'application/json',buffer:project
+    })
+    await page.getByRole('button',{name:'Open '+slides.length+' slides'}).click()
+    const client=await ctx.newCDPSession(page)
+    await client.send('DOM.enable')
+    await client.send('CSS.enable')
+    await play({
+      opened:true,
+      evaluate:expr=>page.evaluate(expr),
+      size:(width,height)=>page.setViewportSize({width,height}),
+      capture:()=>page.screenshot({fullPage:true}),
+      printStyles:()=>page.emulateMedia({media:'print'}),
+      print:format=>page.pdf({format,landscape:true,printBackground:format==='A4'}),
+      async fonts(selector){
+        const {root}=await client.send('DOM.getDocument')
+        const {nodeId}=await client.send('DOM.querySelector',{nodeId:root.nodeId,selector})
+        const {fonts}=await client.send('CSS.getPlatformFontsForNode',{nodeId})
+        assert.ok(fonts.length>0&&fonts.every(f=>f.glyphCount>0&&!f.isCustomFont),selector+' missing system font')
+        return fonts.map(f=>[f.familyName,f.glyphCount])
+      }
+    })
+    assert.deepEqual(network,[])
+    assert.deepEqual(errors,[])
+  }finally{await browser.close()}
+}
+
+async function embed(browser,dir){
+  // Give an unmodified local copy a real 320px layout viewport even
+  // when the GTK window cannot shrink that far.
+  await writeFile(join(dir,'Editor.html'),await readFile(editor))
+  const host=join(dir,'host.html')
+  await writeFile(host,'<!doctype html><meta charset="utf-8"><style>body{margin:0}iframe{display:block;border:0}</style>'+
+    '<iframe title="Phasepaint Present" src="Editor.html" width="320" height="690"></iframe>')
+  await browser.size(520,730)
+  await browser.go(pathToFileURL(host).href)
+  await browser.frame(0)
+  report.embedded=true
+  return async (width,height)=>{
+    await browser.frame(null)
+    await browser.size(Math.max(width+40,520),height+40)
+    await browser.evaluate('Object.assign(document.querySelector("iframe"),'+JSON.stringify({width,height})+').width')
+    await browser.frame(0)
   }
-  assert.deepEqual(issues,[])
-  console.log(report.pages.length,'verified images and captions in A4 and Letter PDFs')
-}finally{await browser.close()}
+}
+
+if(engine==='chromium')await chromiumRun()
+else{
+  const profile=await mkdtemp(join(tmpdir(),'phasepaint-type-'))
+  try{
+    const launch=engine==='firefox'?firefox:webkit
+    await launch(profile,async browser=>{
+      report.browser=browser.name
+      if(engine==='webkit-embed')browser.size=await embed({...browser},profile)
+      else await browser.go(address)
+      const print=browser.print&&((format)=>format==='A4'
+        ?browser.print({width:21,height:29.7},true)
+        :browser.print({width:21.59,height:27.94},false))
+      await play({...browser,print})
+    })
+  }finally{await rm(profile,{recursive:true,force:true})}
+}
+await writeFile(join(out,'field.json'),JSON.stringify(report,null,2)+'\n')
+const issues=[]
+for(const view of [...report.screens,...report.print,...(report.handout??[])]){
+  const {id,width=report.handout?'handout':'print',heading,caption}=view
+  const label=id+' '+width
+  console.log(label,heading.lines,caption.lines,heading.direction,heading.fonts?.map(f=>f[0]).join('/')??'')
+  if(heading.clipped||caption.clipped||view.overflow)issues.push(label+' overflow')
+  if(!caption.breaks.every(Boolean))issues.push(label+' collapsed line break')
+  for(const text of [heading,caption])
+    if(text.direction!==(id==='rasail'?'rtl':'ltr'))issues.push(label+' direction '+text.direction)
+}
+assert.deepEqual(issues,[])
+if(report.pages.length)console.log(report.pages.length,'verified images and captions in A4 and Letter PDFs')
+else console.log('Checked the handout on screen. This driver does not print PDFs.')

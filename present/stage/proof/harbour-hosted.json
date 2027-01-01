@@ -1,0 +1,484 @@
+{
+  "browser": "159.0.8154.112",
+  "origin": "published",
+  "entry": "10542c8e9020ec7a643ff1a5afd3360f12117fd9d0fe29ef6beacf34c29f083b",
+  "open": {
+    "requests": 10,
+    "encoded": 46718,
+    "raw": 79582,
+    "files": [
+      {
+        "name": "index.html",
+        "body": 4706,
+        "raw": 13748,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-b6bc1ef963822e8d.css",
+        "body": 4079,
+        "raw": 11839,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1301,
+        "raw": 2648,
+        "cached": false
+      },
+      {
+        "name": "assets/part-S7WDOGL3.js",
+        "body": 1033,
+        "raw": 1852,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1043,
+        "raw": 1715,
+        "cached": false
+      },
+      {
+        "name": "assets/part-BD5NEN2S.js",
+        "body": 2602,
+        "raw": 5301,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-J2G54LYW.js",
+        "body": 3817,
+        "raw": 7737,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5365,
+        "raw": 11970,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-75002c5596aad446.png",
+        "body": 2099,
+        "raw": 2099,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-157a0e918a826a13.qfp.gz",
+        "body": 20673,
+        "raw": 20673,
+        "cached": false
+      }
+    ],
+    "extra": [
+      {
+        "origin": "https://kotona.app",
+        "path": "/cdn-cgi/speculation",
+        "body": 151,
+        "raw": 151,
+        "cached": false
+      }
+    ]
+  },
+  "link": {
+    "requests": 10,
+    "encoded": 52084,
+    "raw": 84948,
+    "files": [
+      {
+        "name": "index.html",
+        "body": 4706,
+        "raw": 13748,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-b6bc1ef963822e8d.css",
+        "body": 4079,
+        "raw": 11839,
+        "cached": false
+      },
+      {
+        "name": "assets/part-S7WDOGL3.js",
+        "body": 1033,
+        "raw": 1852,
+        "cached": false
+      },
+      {
+        "name": "assets/part-BD5NEN2S.js",
+        "body": 2602,
+        "raw": 5301,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1301,
+        "raw": 2648,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1043,
+        "raw": 1715,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-J2G54LYW.js",
+        "body": 3817,
+        "raw": 7737,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5365,
+        "raw": 11970,
+        "cached": false
+      },
+      {
+        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+        "body": 25477,
+        "raw": 25477,
+        "cached": false
+      },
+      {
+        "name": "assets/station-92c7da1ff6666ed9.png",
+        "body": 2661,
+        "raw": 2661,
+        "cached": false
+      }
+    ],
+    "extra": [
+      {
+        "origin": "https://kotona.app",
+        "path": "/cdn-cgi/speculation",
+        "body": 151,
+        "raw": 151,
+        "cached": false
+      }
+    ]
+  },
+  "complete": {
+    "requests": 12,
+    "encoded": 86712,
+    "raw": 119576,
+    "files": [
+      {
+        "name": "index.html",
+        "body": 4706,
+        "raw": 13748,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-b6bc1ef963822e8d.css",
+        "body": 4079,
+        "raw": 11839,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1301,
+        "raw": 2648,
+        "cached": false
+      },
+      {
+        "name": "assets/part-S7WDOGL3.js",
+        "body": 1033,
+        "raw": 1852,
+        "cached": false
+      },
+      {
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1043,
+        "raw": 1715,
+        "cached": false
+      },
+      {
+        "name": "assets/part-BD5NEN2S.js",
+        "body": 2602,
+        "raw": 5301,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-J2G54LYW.js",
+        "body": 3817,
+        "raw": 7737,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5365,
+        "raw": 11970,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-75002c5596aad446.png",
+        "body": 2099,
+        "raw": 2099,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-157a0e918a826a13.qfp.gz",
+        "body": 20673,
+        "raw": 20673,
+        "cached": false
+      },
+      {
+        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+        "body": 25477,
+        "raw": 25477,
+        "cached": false
+      },
+      {
+        "name": "assets/sorter-f2066ad2590965fd.qfp.gz",
+        "body": 14517,
+        "raw": 14517,
+        "cached": false
+      }
+    ],
+    "extra": [
+      {
+        "origin": "https://kotona.app",
+        "path": "/cdn-cgi/speculation",
+        "body": 151,
+        "raw": 151,
+        "cached": false
+      }
+    ]
+  },
+  "wall": {
+    "requests": 3,
+    "encoded": 6702,
+    "raw": 12561,
+    "files": [
+      {
+        "name": "painting/",
+        "body": 3362,
+        "raw": 8786,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-b6bc1ef963822e8d.css",
+        "body": 4079,
+        "raw": 11839,
+        "cached": true
+      },
+      {
+        "name": "assets/part-S7WDOGL3.js",
+        "body": 1033,
+        "raw": 1852,
+        "cached": true
+      },
+      {
+        "name": "assets/part-YJO3P3JT.js",
+        "body": 1301,
+        "raw": 2648,
+        "cached": true
+      },
+      {
+        "name": "assets/part-YH73CN5H.js",
+        "body": 1043,
+        "raw": 1715,
+        "cached": true
+      },
+      {
+        "name": "assets/part-BD5NEN2S.js",
+        "body": 2602,
+        "raw": 5301,
+        "cached": true
+      },
+      {
+        "name": "assets/painting-N4W5C3MF.js",
+        "body": 679,
+        "raw": 1114,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5365,
+        "raw": 11970,
+        "cached": true
+      },
+      {
+        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+        "body": 25477,
+        "raw": 25477,
+        "cached": true
+      },
+      {
+        "name": "assets/station-92c7da1ff6666ed9.png",
+        "body": 2661,
+        "raw": 2661,
+        "cached": false
+      }
+    ],
+    "extra": [
+      {
+        "origin": "https://kotona.app",
+        "path": "/cdn-cgi/speculation",
+        "body": 151,
+        "raw": 151,
+        "cached": false
+      }
+    ]
+  },
+  "offline": 141307,
+  "siteZip": 83367,
+  "project": 2384,
+  "editor": 216954,
+  "rackZip": 46831,
+  "fromArticle": {
+    "view": "#post/p0.101h.0.0",
+    "initial": "3e83e0c04f9042db13b3974b09ef67416b96943c48e6a001bc5a8f49485412c0",
+    "selected": "9b2ad3dd255fcd196ba29ed853f2484d40a4c06eb38c9084f4da72b3e7fe01f9",
+    "slide": {
+      "requests": 5,
+      "encoded": 14936,
+      "raw": 37824,
+      "files": [
+        {
+          "name": "index.html",
+          "body": 4706,
+          "raw": 13748,
+          "cached": false
+        },
+        {
+          "name": "assets/part-YH73CN5H.js",
+          "body": 1043,
+          "raw": 1715,
+          "cached": true
+        },
+        {
+          "name": "assets/stage-b6bc1ef963822e8d.css",
+          "body": 4079,
+          "raw": 11839,
+          "cached": false
+        },
+        {
+          "name": "assets/part-S7WDOGL3.js",
+          "body": 1033,
+          "raw": 1852,
+          "cached": false
+        },
+        {
+          "name": "assets/part-YJO3P3JT.js",
+          "body": 1301,
+          "raw": 2648,
+          "cached": false
+        },
+        {
+          "name": "assets/part-BD5NEN2S.js",
+          "body": 2602,
+          "raw": 5301,
+          "cached": true
+        },
+        {
+          "name": "assets/stage-J2G54LYW.js",
+          "body": 3817,
+          "raw": 7737,
+          "cached": false
+        },
+        {
+          "name": "assets/station-92c7da1ff6666ed9.png",
+          "body": 2661,
+          "raw": 2661,
+          "cached": true
+        },
+        {
+          "name": "assets/life-b5edf1ea6727109d.wasm",
+          "body": 5365,
+          "raw": 11970,
+          "cached": true
+        },
+        {
+          "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+          "body": 25477,
+          "raw": 25477,
+          "cached": true
+        }
+      ],
+      "extra": [
+        {
+          "origin": "https://kotona.app",
+          "path": "/cdn-cgi/speculation",
+          "body": 151,
+          "raw": 151,
+          "cached": false
+        }
+      ]
+    },
+    "painting": {
+      "requests": 2,
+      "encoded": 4041,
+      "raw": 9900,
+      "files": [
+        {
+          "name": "painting/",
+          "body": 3362,
+          "raw": 8786,
+          "cached": false
+        },
+        {
+          "name": "assets/stage-b6bc1ef963822e8d.css",
+          "body": 4079,
+          "raw": 11839,
+          "cached": true
+        },
+        {
+          "name": "assets/part-S7WDOGL3.js",
+          "body": 1033,
+          "raw": 1852,
+          "cached": true
+        },
+        {
+          "name": "assets/part-YJO3P3JT.js",
+          "body": 1301,
+          "raw": 2648,
+          "cached": true
+        },
+        {
+          "name": "assets/part-YH73CN5H.js",
+          "body": 1043,
+          "raw": 1715,
+          "cached": true
+        },
+        {
+          "name": "assets/part-BD5NEN2S.js",
+          "body": 2602,
+          "raw": 5301,
+          "cached": true
+        },
+        {
+          "name": "assets/painting-N4W5C3MF.js",
+          "body": 679,
+          "raw": 1114,
+          "cached": false
+        },
+        {
+          "name": "assets/station-92c7da1ff6666ed9.png",
+          "body": 2661,
+          "raw": 2661,
+          "cached": true
+        },
+        {
+          "name": "assets/life-b5edf1ea6727109d.wasm",
+          "body": 5365,
+          "raw": 11970,
+          "cached": true
+        },
+        {
+          "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+          "body": 25477,
+          "raw": 25477,
+          "cached": true
+        }
+      ],
+      "extra": [
+        {
+          "origin": "https://kotona.app",
+          "path": "/cdn-cgi/speculation",
+          "body": 151,
+          "raw": 151,
+          "cached": false
+        }
+      ]
+    }
+  },
+  "networkRequestsOnLocalServer": 53
+}

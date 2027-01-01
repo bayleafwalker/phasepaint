@@ -1,0 +1,399 @@
+{
+  "project": "6ac227d4831d102430ac8d13bc4743cfecd24473e20eda2a99c47e421a41d8f3",
+  "editor": "917250bceabc5b6ed89e9d530d0e3bf792b1c5ade834555cb4e95b28854bc597",
+  "platform": "linux",
+  "screens": [
+    {
+      "width": 320,
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 4,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "akari",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "rasail",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "departures",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 7,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "overflow": false,
+      "scroll": 56.599998474121094
+    },
+    {
+      "width": 960,
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "akari",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "rasail",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "departures",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 6,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "akari",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "rasail",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "departures",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 6,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    }
+  ],
+  "print": [],
+  "pages": [
+    {
+      "format": "A4",
+      "id": "laituri",
+      "art": "f3fbbee4d01f2e4c7c76c55cf232327eed9adb00152e1a281310946e34a805f1",
+      "ppi": [
+        20,
+        20
+      ]
+    },
+    {
+      "format": "A4",
+      "id": "akari",
+      "art": "cdbc2128c12b23f7ba7b9029404860cff062d9e828399f7ad08ab8859bb09117",
+      "ppi": [
+        11,
+        11
+      ]
+    },
+    {
+      "format": "A4",
+      "id": "rasail",
+      "art": "cf650073c5458f4b679186fb8b13bcacfeaeb0aee42d18e9759e5b7465044261",
+      "ppi": [
+        45,
+        45
+      ]
+    },
+    {
+      "format": "A4",
+      "id": "departures",
+      "art": "7fdeb069c35ae1ffdb40e1f613a0b12affa3dfda3c649d077a0cf151f88fa230",
+      "ppi": [
+        45,
+        45
+      ]
+    },
+    {
+      "format": "Letter",
+      "id": "laituri",
+      "art": "f3fbbee4d01f2e4c7c76c55cf232327eed9adb00152e1a281310946e34a805f1",
+      "ppi": [
+        20,
+        20
+      ]
+    },
+    {
+      "format": "Letter",
+      "id": "akari",
+      "art": "cdbc2128c12b23f7ba7b9029404860cff062d9e828399f7ad08ab8859bb09117",
+      "ppi": [
+        11,
+        11
+      ]
+    },
+    {
+      "format": "Letter",
+      "id": "rasail",
+      "art": "cf650073c5458f4b679186fb8b13bcacfeaeb0aee42d18e9759e5b7465044261",
+      "ppi": [
+        45,
+        45
+      ]
+    },
+    {
+      "format": "Letter",
+      "id": "departures",
+      "art": "7fdeb069c35ae1ffdb40e1f613a0b12affa3dfda3c649d077a0cf151f88fa230",
+      "ppi": [
+        45,
+        45
+      ]
+    }
+  ],
+  "browser": "Firefox 162.0.2",
+  "handout": [
+    {
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "art": "f3fbbee4d01f2e4c7c76c55cf232327eed9adb00152e1a281310946e34a805f1"
+    },
+    {
+      "id": "akari",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "art": "cdbc2128c12b23f7ba7b9029404860cff062d9e828399f7ad08ab8859bb09117"
+    },
+    {
+      "id": "rasail",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": []
+      },
+      "art": "cf650073c5458f4b679186fb8b13bcacfeaeb0aee42d18e9759e5b7465044261"
+    },
+    {
+      "id": "departures",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": []
+      },
+      "caption": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ]
+      },
+      "art": "7fdeb069c35ae1ffdb40e1f613a0b12affa3dfda3c649d077a0cf151f88fa230"
+    }
+  ],
+  "fonts": {
+    "A4": [
+      "LiberationSans-Bold",
+      "LiberationSans",
+      "NotoSansCJKkr-Bold",
+      "NotoSansCJKkr-Regular",
+      "DejaVuSans-Bold",
+      "DejaVuSans"
+    ],
+    "Letter": [
+      "LiberationSans-Bold",
+      "LiberationSans",
+      "NotoSansCJKkr-Bold",
+      "NotoSansCJKkr-Regular",
+      "DejaVuSans-Bold",
+      "DejaVuSans"
+    ]
+  }
+}

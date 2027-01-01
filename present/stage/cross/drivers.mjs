@@ -7,6 +7,10 @@ import {createServer} from 'node:net'
 import {join} from 'node:path'
 import {setTimeout as delay} from 'node:timers/promises'
 
+// Starting a browser and loading its driver can take longer than any
+// one command on a busy machine. No presentation is open at this stage.
+const startupMs=60_000
+
 async function stop(child){
   if(child.pid && child.exitCode===null && !child.signalCode){
     const done=once(child,'exit')
@@ -30,7 +34,7 @@ export async function firefox(profile,run){
   let socket,id=0
   try{
     const endpoint=await new Promise((resolve,reject)=>{
-      const timer=setTimeout(()=>reject(Error('Firefox BiDi unavailable')),15000)
+      const timer=setTimeout(()=>reject(Error('Firefox BiDi unavailable')),startupMs)
       child.once('error',e=>{clearTimeout(timer);reject(e)})
       child.stderr.on('data',chunk=>{
         const m=/WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)/.exec(String(chunk))
@@ -56,6 +60,10 @@ export async function firefox(profile,run){
       name:'Firefox '+capabilities.browserVersion,
       go:url=>send('browsingContext.navigate',{context,url,wait:'complete'}),
       size:(width,height)=>send('browsingContext.setViewport',{context,viewport:{width,height}}),
+      async capture(){
+        const {data}=await send('browsingContext.captureScreenshot',{context,origin:'document'})
+        return Buffer.from(data,'base64')
+      },
       async print(page,background=true){
         const {data}=await send('browsingContext.print',{context,page,background})
         return Buffer.from(data,'base64')
@@ -93,9 +101,14 @@ export async function webkit(profile,run){
   }
   const call=(path,data)=>request('/session/'+id+'/'+path,data)
   try{
-    for(let i=0;i<=50;i++){
+    const deadline=performance.now()+startupMs
+    for(;;){
       if(failed)throw failed
-      try{await request('/status',null,'GET');break}catch(e){if(i===50)throw e;await delay(60)}
+      if(driver.exitCode!==null||driver.signalCode)throw Error('WebKit driver exited before startup')
+      try{await request('/status',null,'GET');break}catch(e){
+        if(performance.now()>=deadline)throw Error('WebKit driver unavailable',{cause:e})
+        await delay(120)
+      }
     }
     const {sessionId,capabilities}=await request('/session',{capabilities:{alwaysMatch:{browserName:'MiniBrowser'}}})
     id=sessionId
@@ -108,6 +121,10 @@ export async function webkit(profile,run){
     await run({
       name:'WebKitGTK '+capabilities.browserVersion,
       go:url=>call('url',{url}),evaluate,
+      frame:id=>call('frame',{id}),
+      async capture(){
+        return Buffer.from(await request('/session/'+id+'/screenshot',null,'GET'),'base64')
+      },
       async size(width,height){
         const outer=await call('window/rect',{width,height})
         await delay(80)
