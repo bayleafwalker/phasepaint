@@ -41,6 +41,10 @@ gzip -dc ../../experiments/living/lifeblood/packs/north-mole.qfp.gz > "$work/mol
 out/check-indexed "$work/demo.qfp" 12
 out/check-indexed "$work/mole.qfp" 144
 if [ "$(uname -s)" = Linux ]; then
+  # Keep the private Blood helper out of the shipped symbol table.
+  objcopy --globalize-symbol=pn_mix out/libphasepaint.a "$work/test.a"
+  "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-mix.c "$work/test.a" -lm -pthread -o "$work/check-mix"
+  "$work/check-mix"
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -DTRACE_HEAP check-gallery.c out/libphasepaint.a \
     -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free -lm -pthread -o out/check-gallery
   out/check-gallery "$work/demo.qfp" out/north-mole.lfb

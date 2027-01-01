@@ -2,6 +2,10 @@
 // Floor instead of truncation matters on leftward and upward segments.
 @export("pn_floor")
 pub fn pn_floor(a:i64,b:i64) -> i64 {
+    floor_ratio(a,b)
+}
+
+priv fn floor_ratio(a:i64,b:i64) -> i64 {
     if b<=0 { return 0 }
     if a<0 { return -1-((-1-a)/b) }
     a/b
@@ -27,10 +31,13 @@ pub fn pn_mix(a:u32,b:u32,t:u32) -> u32 {
     if t==0 { return a }
     if t>=255 { return b }
     let s=255u32-t
-    let r=((a>>16)*s+(b>>16)*t+127)/255
+    // Red and blue travel in separate 16-bit lanes. For each
+    // weighted sum x <= 65025, round(x/255) = (u + (u>>8))>>8
+    // with u=x+128. Neither lane can carry into its neighbour.
+    let rb=(a&0xff00ff)*s+(b&0xff00ff)*t+0x800080
+    let pair=((rb+((rb>>8)&0xff00ff))>>8)&0xff00ff
     let g=(((a>>8)&255)*s+((b>>8)&255)*t+127)/255
-    let blue=((a&255)*s+(b&255)*t+127)/255
-    (r<<16)|(g<<8)|blue
+    pair|(g<<8)
 }
 
 // The destination can be a padded or unaligned host row. Touch only the
@@ -154,8 +161,7 @@ pub fn pn_damage_bands(mut flags:[u8],y:u64,height:u64,line:u64,pitch:u64,
 
 // Even-odd fill. Upward and downward crossings use the same half-open
 // rule. Keep the sorted list in the caller's fixed 64-entry scratch row.
-@export("pn_crossings")
-pub fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
+priv fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
     if z.len()<6 || z.len()>128 || z.len()%2!=0 || edges.len()<z.len()/2 { return 0 }
     let n:u64=0
     let k=z.len()-2
@@ -166,7 +172,7 @@ pub fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
         if (ay<=y)!=(by<=y) {
             let tx=z[k].to_i64()
             let num=(z[i].to_i64()-tx)*(y-ay)
-            let x=if by>ay { tx-pn_floor(-num,by-ay) } else { tx-pn_floor(num,ay-by) }
+            let x=if by>ay { tx-floor_ratio(-num,by-ay) } else { tx-floor_ratio(num,ay-by) }
             let at=n
             while at>0 && edges[at-1].to_i64()>x {
                 edges[at]=edges[at-1]
@@ -178,6 +184,38 @@ pub fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
         k=i
     }
     n.to_u32()
+}
+
+// Keep edge intersection, centre sampling, strip clipping and paint
+// in one call. The host supplies two edges for rectangles and ellipses
+// or a complete polygon and a 64-edge scratch row.
+@export("pn_scan")
+pub fn pn_scan(mut row:[u8],vertices:[i32],mut edges:[i32],clips:[u32],
+               x:i64,y:i64,width:i64,ink:u32,alpha:u32,flat:u32,
+               second:u32,opacity:u32) -> u32 {
+    let cols=(row.len()/4).to_i64()
+    if cols<1 || cols>3440 || width<1 || edges.len()<2 || clips.len()>4 { return flat }
+    let count=if vertices.len()==0 { 2u64 }
+              else { pn_crossings(vertices,y,mut edges).to_u64() }
+    let uniform=flat
+    for i in 0..(count/2) {
+        let a=pn_column(edges[2*i].to_i64()-x,width,cols).to_u64()
+        let b=pn_column(edges[2*i+1].to_i64()-x,width,cols).to_u64()
+        if a<b {
+            if clips.len()==0 {
+                uniform=pn_paint(mut row,a,b,ink,alpha,uniform,second,opacity)
+            } else {
+                for j in 0..(clips.len()/2) {
+                    let lo=clips[2*j].to_u64()
+                    let hi=clips[2*j+1].to_u64()
+                    if lo<a { lo=a }
+                    if hi>b { hi=b }
+                    if lo<hi { uniform=pn_paint(mut row,lo,hi,ink,alpha,uniform,second,opacity) }
+                }
+            }
+        }
+    }
+    uniform
 }
 
 // Same descending output grids as fitPlayback in the browser. At most

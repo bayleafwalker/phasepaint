@@ -607,35 +607,21 @@ static void row(const pp_panorama *p, view *v, const pp_target *out, const shape
     int y = v->rows[j] - dy, x = v->origins[j] - dx;
     color = row_color(a,y,color);
     if (second) upper = row_color(second,y,upper);
-    int edges[64] = {s->l, s->r}, n = 2;
+    int edges[64];
+    edges[0]=s->l;
+    edges[1]=s->r;
     if (s->type == 1) {
         double f = (double)(2 * y - s->t - s->b + 1) / (s->b - s->t);
         double d = (s->r - s->l) * sqrt(1 - f * f);
         edges[0] = round_up((s->l + s->r - d - 1) / 2);
         edges[1] = round_up((s->l + s->r + d - 1) / 2);
-    } else if (s->type == 2) {
-        n = pn_crossings(s->vertices, s->n, y, edges, 64);
     }
     int screen = mirror ? v->h - 1 - j : j;
     uint8_t *dst = out->rgba + (screen - v->top) * out->stride;
-    for (int k = 0; k + 1 < n; k += 2) {
-        int lo = pn_column(edges[k] - x, v->vw, v->w),
-            hi = pn_column(edges[k + 1] - x, v->vw, v->w);
-        if (!v->strips) {
-            if (lo < hi)
-                v->flat[screen] = pn_paint(dst,v->w*4,lo,hi,color,a->alpha,v->flat[screen],
-                                          upper,second ? second->alpha : 0);
-            continue;
-        }
-        for (int i=0; i<v->strips; i++) {
-            int l = (int)v->clip[2*i], r = (int)v->clip[2*i+1];
-            if (l < lo) l = lo;
-            if (r > hi) r = hi;
-            if (l < r)
-                v->flat[screen] = pn_paint(dst, v->w * 4, l, r, color, a->alpha, v->flat[screen],
-                                          upper, second ? second->alpha : 0);
-        }
-    }
+    const int *vertices=s->type==2?s->vertices:&s->l;
+    v->flat[screen]=pn_scan(dst,v->w*4,vertices,s->type==2?s->n:0,edges,64,
+                            v->clip,2*v->strips,x,y,v->vw,color,a->alpha,
+                            v->flat[screen],upper,second?second->alpha:0);
 }
 static void translation(const pp_panorama *p, const group *g, int step, int *x, int *y) {
     const int *a = g->path;

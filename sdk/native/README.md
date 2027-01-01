@@ -1205,6 +1205,57 @@ the sample-zero check. It reported 4,027,840 writes against 4,141,360
 in the reference. The installed package checks also compare the
 scattered and banded controls on x86-64 and emulated ARM64.
 
+### Blood scanline rendering
+
+The private native `pn_scan` entry point takes one destination row,
+the projected world origin, up to two clip strips and the active inks.
+Blood computes polygon crossings, samples columns at pixel centres,
+clips and paints in one call. C supplies the two endpoints for rectangles
+and ellipses, plus the same fixed 64-edge scratch array as before.
+The work estimator, event clock, wire representation, Wasm build and
+public ABI are unchanged. GNU size reported 404,977 text bytes for the
+local x86-64 shared library, up 1,224 from `2e69282`.
+
+On 3,500 consecutive 512 × 280 water updates at `2e69282`, a local
+Linux CPU sampling run attributed 123 of 375 in-library samples to
+paint, 58 to polygon intersections and 30 to column mapping. This
+motivated keeping the operations together. Sampling is approximate.
+
+The blend computes red and blue in parallel, separated by 16 bits.
+Each weighted sum is at most 65,025. Adding 128 and then its high byte
+gives at most 65,407, so the low lane cannot carry into the high lane.
+Shifting each result right by eight gives the same rounding as adding
+127 and dividing by 255. Green still uses that division directly.
+On Linux, `check.sh` exposes the private symbol in a temporary archive
+and [compares](check-mix.c) the compiled routine with scalar arithmetic
+for all 16,777,216 source, destination and opacity triples in each
+channel. Setting `PP_BAD_MIX=1` injected a one-bit error and failed
+the comparison. The [ordered alpha tests](#consecutive-translucent-rectangles)
+cover two consecutive blends through the public player.
+
+For playback, use the [crop benchmark](#skipping-off-camera-geometry)
+with the earlier shared library from `2e69282` and `whole.pn`. Run
+`--both`, `--both boat` and `--both tide`, then repeat with
+`PP_BENCH_CROP` unset for the full panorama. Each pair below gives
+median thread CPU milliseconds for 40 retained updates in both library
+orders on Linux x86-64, pinned to CPU 3.
+
+| Output and clocks | Earlier | Blood scanline |
+|---|---:|---:|
+| 512 × 280 water, all | 1.097 / 1.351 | 0.914 / 1.140 |
+| 512 × 280 water, boat | 0.882 / 1.379 | 0.723 / 1.167 |
+| 512 × 280 water, tide | 1.125 / 1.093 | 0.935 / 0.911 |
+| 3440 × 1440, all | 30.24 / 30.84 | 24.02 / 24.48 |
+| 3440 × 1440, boat | 13.86 / 14.74 | 11.44 / 12.50 |
+| 3440 × 1440, tide | 17.49 / 16.54 | 14.62 / 13.05 |
+
+Both orders matched RGBA and damage cells at every sample. The crop
+also matched wake deadlines. These measure the combined changes.
+The packed blend alone had mixed results on small crops. Concurrent
+builds affected timing. Median wall time for the new all-clock ultrawide
+draw was 89.54 / 98.78 ms. These runs cannot establish sustained
+presentation cadence or device energy consumption.
+
 ### What the destination costs
 
 After `sdk/native/build.sh`, run `sdk/native/bench-gallery.sh` on Linux.
