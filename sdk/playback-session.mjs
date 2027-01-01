@@ -1,0 +1,146 @@
+// One portable CPU renderer, owned by whichever thread holds the canvas.
+// No frame messages cross the worker boundary. PR01 is the handoff format.
+import {load} from './host.mjs'
+import {wakeDelay} from './probe.mjs'
+
+const last=(1n<<64n)-1n
+export async function session({source,request,limits,work,trace},fail,signal){
+  const scene=await load(source,{portable:true,patches:limits?.maxPixels?'auto':false,privateRenderer:true,limits,signal})
+  const {format,hz,width,height,clocks}=scene.info
+  function validate(r){
+    const q=scene.restore(r instanceof Uint8Array?r:scene.save(r))
+    scene.preflightPlayback(q,work)
+    return q
+  }
+  let q
+  try{
+    if(!scene.preflightPlayback||format==='SP01')throw RangeError('CPU edition required')
+    q=validate(request)
+  }catch(e){scene.close();throw e}
+  let canvas,renderer,deadline=null,origin,start,handle,frame=false
+  let playing=false,hidden=false,lost=false,closed=false,draws=0
+  const samples=[],times=[]
+  const running=()=>playing&&!hidden&&!lost&&!closed
+  function sample(){
+    if(!running())return q.sample
+    const t=origin+BigInt(Math.floor((performance.now()-start)*hz/1000))
+    return t>last?last:t
+  }
+  function cancel(){
+    if(handle!==undefined){
+      if(frame)cancelAnimationFrame(handle)
+      else clearTimeout(handle)
+      handle=undefined
+    }
+  }
+  function paint(){
+    if(canvas.width!==q.outputWidth)canvas.width=q.outputWidth
+    if(canvas.height!==q.outputHeight)canvas.height=q.outputHeight
+    if(renderer.updatePanorama)renderer.updatePanorama(q)
+    else if(renderer.updateView)renderer.updateView(q)
+    else renderer.draw(q)
+    deadline=renderer.nextChange(q)
+    draws++
+    if(trace&&samples.length<trace){
+      samples.push(q.sample)
+      times.push(performance.timeOrigin+performance.now())
+    }
+  }
+  function schedule(early=false,hold=0){
+    if(!running()||deadline===null)return
+    const remaining=Number(deadline-origin)*1000/hz-(performance.now()-start)
+    const delay=wakeDelay(remaining,early,hold)
+    frame=!delay&&typeof requestAnimationFrame==='function'
+    handle=frame?requestAnimationFrame(()=>tick(false)):setTimeout(()=>tick(delay>25),delay||1)
+  }
+  function tick(long){
+    handle=undefined
+    if(!running())return
+    try{
+      const t=sample(),due=deadline
+      if(t<due){schedule(long);return}
+      q={...q,sample:t}
+      paint()
+      if(t===last)playing=false
+      schedule(false,deadline!==null&&deadline>t+1n?Number(deadline-due)*1000/hz:0)
+    }catch(error){fail(error)}
+  }
+  function freeze(){
+    cancel()
+    const t=sample()
+    q={...q,sample:t}
+    if(deadline!==null&&t>=deadline)paint()
+    if(t===last)playing=false
+  }
+  function resume(){
+    if(!running())return
+    origin=q.sample
+    start=performance.now()
+    schedule()
+  }
+  function lose(event){
+    event.preventDefault()
+    if(closed||lost)return
+    const t=sample()
+    cancel()
+    q={...q,sample:t}
+    lost=true
+  }
+  function restore(){
+    if(!lost||closed)return
+    try{
+      if(renderer.updateView||renderer.updatePanorama)renderer.invalidate()
+      paint()
+      lost=false
+      resume()
+    }catch(error){fail(error)}
+  }
+  return {
+    info:{format,hz,width,height,clocks},
+    async attach(target,invisible){
+      canvas=target
+      hidden=invisible
+      canvas.width=q.outputWidth
+      canvas.height=q.outputHeight
+      renderer=await scene.createRenderer({canvas})
+      canvas.addEventListener('contextlost',lose)
+      canvas.addEventListener('contextrestored',restore)
+      paint()
+    },
+    command(op,value){
+      if(closed)throw Error('Playback closed')
+      if(op==='set'){
+        const next=validate(value)
+        cancel()
+        q=next
+        if(q.sample===last)playing=false
+        if(!lost){paint();resume()}
+      }else if(op==='play'){
+        if(!playing&&q.sample!==last){playing=true;resume()}
+      }else if(op==='pause'){
+        if(running())freeze()
+        playing=false
+      }else if(op==='hidden'){
+        if(value!==hidden){
+          if(running())freeze()
+          hidden=value
+          resume()
+        }
+      }else if(op!=='snapshot')throw Error('Unknown playback command')
+      if(op==='snapshot'&&lost)throw Error('Canvas unavailable')
+      const pixels=op==='snapshot'&&value?
+        canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data:undefined
+      return {record:scene.save(q),events:renderer.events(q),draws,playing,hidden,lost,
+        running:running(),deadline,pixels,samples:op==='snapshot'&&trace?samples.slice():undefined,
+        times:op==='snapshot'&&trace?times.slice():undefined}
+    },
+    close(){
+      closed=true
+      cancel()
+      canvas?.removeEventListener('contextlost',lose)
+      canvas?.removeEventListener('contextrestored',restore)
+      renderer?.close()
+      scene.close()
+    }
+  }
+}

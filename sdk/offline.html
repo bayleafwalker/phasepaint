@@ -318,10 +318,15 @@ function tick(longTimer=false){
     const t=currentSample()
     if(t>=max){show({...q,sample:max});pause();return}
     const early=longTimer===true&&deadline!==null&&t<deadline
-    if(deadline!==null&&t>=deadline)show({...q,sample:t})
+    let holdMs=0
+    if(deadline!==null&&t>=deadline){
+      const previousDue=deadline
+      show({...q,sample:t})
+      if(deadline!==null&&deadline>t+1n)holdMs=Number(deadline-previousDue)*1000/hz
+    }
     // Even when every pose is held, retain the logical playback position.
     const ms=Number((deadline??max)-origin)*1000/hz-(performance.now()-start)
-    const delay=wakeDelay(ms,early)
+    const delay=wakeDelay(ms,early,holdMs)
     if(delay)timer=setTimeout(tick,delay,delay>25)
     else raf=requestAnimationFrame(tick)
   }catch(e){report(e)}

@@ -27,6 +27,103 @@ pages](STATIC.md). Each profile has one cacheable runtime. Visitors can
 save their current view as an offline HTML file. The same publisher
 supports [optional layered upgrades](STATIC.md#progressive-layered-editions).
 
+## Dedicated browser playback
+
+Use the built SDK's `playback.mjs` when a page also runs expensive tasks.
+A dedicated module worker owns the transferred canvas, decoder, clock,
+wake deadlines and retained pixels. The page sends controls and receives
+replies. Normal draws require no messages or pixel copies to the page.
+
+```html
+<canvas id="mole" aria-label="North Mole"></canvas>
+<button id="toggle">Play</button>
+<script type="module">
+  import {playback} from '/paint/playback.mjs'
+  const view = await playback(document.querySelector('#mole'), '/paint/north-mole.pp')
+  const button = document.querySelector('#toggle')
+  button.onclick = async () => {
+    const state = await (button.textContent === 'Play' ? view.play() : view.pause())
+    button.textContent = state.playing ? 'Pause' : 'Play'
+  }
+</script>
+```
+
+The example starts paused. Use a fresh canvas with no prior context.
+`thread` defaults to `auto`. Unsupported transfer, blocked construction or
+worker module startup failure selects the same playback code on the main
+thread. Choose `worker` to require transfer or `main` to avoid it. Check
+`view.thread` for the actual host. Admission errors propagate to the
+caller. After transfer, replacing a failed or closed reader requires a
+fresh canvas. Use `onError` for asynchronous runtime failures and
+`view.close()` or the supplied abort signal when removing the view.
+
+The source is a URL relative to the document or a Uint8Array. The SDK
+accepts LFB1, LFD1, QFP1, QFP2 and PN01 through the portable CPU path.
+Set `limits.maxPixels` explicitly to request retained updates for layered
+and indexed paintings. The optional `work` object applies the same
+playback limits as `preflightPlayback`. Validation precedes canvas transfer
+and each change of request. A rejected request leaves playback intact.
+The module loads runtime dependencies from the SDK's own directory.
+
+```js
+await view.set({sample: 288n, outputWidth: 384, outputHeight: 192,
+                phases: {swell: [1, 2]}})
+const {record, events} = await view.pause()
+await view.set(record)
+const {pixels} = await view.snapshot({pixels: true})
+```
+
+`set` replaces the whole request or restores PR01. It preserves playing
+intent except at the last sample. Pause records elapsed time even inside
+a held pose. A snapshot identifies the current drawn or frozen state
+and optionally reads back RGBA. Avoid requesting pixels in a frame loop.
+Visibility changes freeze elapsed playback while the document is hidden.
+Context restoration invalidates retained damage and repaints the selected
+view. Hosts handle scrolling visibility and removal. At most 32 worker
+commands can be outstanding. Optional `trace` records the first N draws
+(up to 65,536). Snapshot fields `samples` and `times` pair sample numbers
+with submission completion in milliseconds relative to the Unix epoch
+using each context's performance time origin.
+
+Run `node sdk/check-playback.mjs` with the native reader built. This checks
+the installed browser modules against fresh native processes across five
+formats, including phase holds, cropped views, rejected changes, and
+maximum sample requests. The harness injects document visibility and
+worker context events and checks the restored pixels. The context test
+clears the worker canvas. It does not force a physical GPU reset.
+
+### Paired worker timing
+
+Add `--bench` and repeat with `--bench --reverse` to change startup
+order. Two canvases share a Chromium page, with one reader per thread.
+Each starts North Mole at sample 287 and submits a 137 × 55 view for
+30 seconds. The reference replay counts 361 distinct runs of identical
+pixels over 4,320 samples. The test compares submission sample numbers
+to those runs and checks the paused pixels and events natively.
+
+The loaded pass attempts 72 main-thread blocks starting at 79 ms,
+recurring every 413 ms and ending 110 ms after each target start.
+A late callback shortens or skips the block. The test records the actual
+intervals. A worker submission counts as inside only if its timestamp
+is over 1 ms from both ends of a block. Neither the interval nor the
+submission timestamp establishes physical display timing.
+
+| Startup order | Actual blocks | Main / worker poses missed | Main / worker submissions inside blocks |
+| --- | ---: | ---: | ---: |
+| Main first, no injection | 0 | 275 / 201 | 0 / 0 |
+| Main first, loaded | 29 | 230 / 162 | 0 / 39 |
+| Worker first, no injection | 0 | 13 / 2 | 0 / 0 |
+| Worker first, loaded | 12 | 305 / 293 | 0 / 21 |
+
+Both loaded pairs started within 0.5 ms of the page's start command.
+The first no-injection pair took 100 ms to acknowledge startup. The
+workstation was heavily shared, with large differences even between
+unmodified trials. Sequential trials were also inconclusive. The
+worker submitted during page stalls, but it can still miss most poses
+when the host is saturated. Use the paired run on a dedicated device
+before choosing a default. Compare actual displayed frames and energy
+separately. The existing element keeps its own scheduler.
+
 ## Progressive layered playback
 
 Use the static builder's two North Mole editions or supply your own LFB1
@@ -1877,6 +1974,91 @@ had a submission. One was delayed by one sample. The 31 native witnesses
 matched, and the Python scan agreed on all 3,958 held slots. This run
 did not exercise the retry, so it provides no estimate of real-world
 speedup.
+
+### Recovering a held pose after a late callback
+
+The offline player and the timed probe schedule from the original sample
+clock. Suppose a pose starts every 80 ms. A timer due at 80 ms returns
+at 143 ms, leaving 17 ms before the next change. Waiting for the next
+animation callback can be too early, and waiting for another can skip
+the start of the next pose.
+
+After drawing, the reader checks the distance between the last requested
+deadline and the new one. If it exceeds 25 ms and at least two sample
+steps remain from the selected sample, the reader can schedule the
+remaining wait of more than 1 ms through 25 ms with one rounded-up timer.
+It checks elapsed time again on wake. The 1 ms early retry remains
+reserved for long timers. Continuous one-step playback stays on its
+existing path. Pausing, editing or hiding the reader cancels a pending
+recovery. The reader never queues draws for elapsed samples.
+
+The stall case in `node sdk/bench-wakes.mjs` adds 65 ms to every fifth
+long timer. All other inputs match the callback model above, with a
+4 ms minimum short timer. The control replaces only the recovery wait
+with an animation callback. Across eight 30-second offsets per rate,
+neither policy missed a complete pose.
+
+| Simulated refresh | Delayed poses, frame → timer | Stale display slots, frame → timer | Callbacks, frame → timer |
+| --- | ---: | ---: | ---: |
+| 30 Hz | 900 → 487 | 1,380 → 920 | 3,188 → 2,893 |
+| 60 Hz | 720 → 484 | 2,580 → 2,184 | 3,368 → 2,896 |
+| 90 Hz | 660 → 483 | 3,360 → 3,004 | 3,668 → 2,900 |
+| 120 Hz | 600 → 482 | 4,320 → 3,874 | 3,908 → 2,905 |
+| 144 Hz | 480 → 480 | 5,160 → 4,788 | 4,088 → 2,909 |
+| 240 Hz | 480 → 480 | 8,460 → 8,117 | 4,868 → 2,922 |
+
+For the browser comparison, build the native reader and run
+`node sdk/bench-recovery.mjs`, then repeat with `--reverse`. Each command
+runs four 30-second offline Chromium measurements, two without injected
+load and two with 65 ms of synchronous main-thread work before every
+fifth long timer callback. The frame control substitutes a real animation
+callback for each requested recovery timer. The total callback count
+includes both kinds. The injected workload is deliberately artificial.
+The native reader checks witnesses and the Python decoder independently
+scans all 4,320 samples per run.
+
+Local Chromium results below show the frame control first in each
+pair of numbers. The reverse run executed the timer policy first.
+All eight runs passed 31 native witness checks each and agreed with
+the Python pose scans.
+
+| Order | Injected stall | Stalls | Callbacks | Poses missed | Poses delayed | Stale samples |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Forward | None | 0 / 0 | 361 / 361 | 0 / 0 | 4 / 8 | 17 / 29 |
+| Forward | 65 ms | 59 / 60 | 397 / 363 | 30 / 0 | 89 / 62 | 834 / 546 |
+| Reverse | None | 0 / 0 | 368 / 361 | 4 / 0 | 60 / 5 | 285 / 7 |
+| Reverse | 65 ms | 50 / 49 | 401 / 310 | 41 / 61 | 192 / 148 | 1,511 / 1,543 |
+
+The browser runs disagree about missed poses under load. In the
+reverse stalled pair, 1,505 / 1,543 slots expired after submission,
+and 6 / 0 by submission end. Each policy influenced the number of
+long timers, and the host was shared. Neither the load nor the
+injected work was identical. Fewer callbacks in this benchmark do
+not establish improved presentation or energy use. The control and recovery runs therefore need a shared workload.
+
+### Replaying the same blocked intervals
+
+The `fixed` rows in `node sdk/bench-wakes.mjs` use a common clock for
+both policies. Callbacks are unavailable during 72 windows starting
+at 79 ms and recurring every 413 ms, irrespective of how many callbacks
+the reader requests. When a wake lands inside a window it waits until
+the window ends. This models callback availability, with a constant
+0.2 ms submission cost. It does not simulate preemption during a draw.
+
+Totals below cover 48 runs per policy and window duration, eight display
+offsets at each of the six refresh rates. Frame control precedes timer
+recovery. Only the ideal display model supplies the stale slot counts.
+
+| Window | Complete poses missed | Delayed poses | Stale display slots | Callbacks |
+| --- | ---: | ---: | ---: | ---: |
+| 35 ms | 0 / 0 | 1,312 / 1,312 | 4,545 / 4,545 | 17,366 / 17,366 |
+| 65 ms | 0 / 0 | 2,544 / 2,464 | 11,980 / 11,776 | 17,959 / 17,366 |
+| 110 ms | 1,200 / 1,200 | 3,520 / 3,280 | 29,409 / 28,809 | 17,580 / 16,267 |
+
+At 65 and 110 ms the recovery reduced callback counts and stale
+display slots at every tested refresh rate. It recovered no complete
+poses lost to the blocked intervals. A host that needs to draw while
+its main thread is blocked needs a separate execution context.
 
 ### Count skipped poses in a timed report
 

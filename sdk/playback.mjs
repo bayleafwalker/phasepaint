@@ -1,0 +1,98 @@
+// The caller owns a fresh HTML canvas. Transfer it only after admission.
+import {session} from './playback-session.mjs'
+
+export async function playback(canvas,source,{request={},thread='auto',limits,work,trace=0,
+  signal,onError=console.error}={}){
+  if(!['auto','worker','main'].includes(thread)||!Number.isInteger(trace)||trace<0||trace>65536)
+    throw RangeError('Invalid playback options')
+  signal?.throwIfAborted()
+  if(source instanceof Uint8Array&&source.byteLength>Math.min(limits?.maxBytes??Infinity,36*1024*1024))
+    throw RangeError('Oversized asset')
+  const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
+    request,limits,work,trace}
+  let worker,local,info,closed=false,ready=false,serial=0
+  const pending=new Map()
+  function close(reason=Error('Playback closed')){
+    if(closed)return
+    closed=true
+    signal?.removeEventListener('abort',abort)
+    document.removeEventListener('visibilitychange',visibility)
+    worker?.terminate()
+    local?.close()
+    for(const job of pending.values())job.reject(reason)
+    pending.clear()
+  }
+  function abort(){close(signal.reason)}
+  function fail(error){
+    if(closed)return
+    close(error)
+    if(ready)onError(error)
+  }
+  function call(op,value){
+    return new Promise((resolve,reject)=>{
+      if(closed)throw Error('Playback closed')
+      if(local){resolve(local.command(op,value));return}
+      if(pending.size>=32)throw Error('Playback queue full')
+      const id=++serial
+      const transfers=op==='attach'?[value]:op==='open'&&value.source instanceof Uint8Array?[value.source.buffer]:[]
+      worker.postMessage({id,op,value,hidden:document.hidden},transfers)
+      pending.set(id,{resolve,reject})
+    })
+  }
+  function visibility(){call('hidden',document.hidden).catch(fail)}
+  try{
+    if(thread!=='main'&&canvas.transferControlToOffscreen&&typeof Worker==='function'){
+      try{worker=new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
+      catch(e){if(thread==='worker')throw e}
+    }
+    if(worker){
+      signal?.addEventListener('abort',abort,{once:true})
+      // A browser may accept the constructor and later refuse the
+      // module. Wait for startup before handing it media or a canvas.
+      const startup=new Promise((resolve,reject)=>pending.set(0,{resolve,reject}))
+      function unavailable(error){
+        const job=pending.get(0)
+        if(!job)return fail(error)
+        pending.delete(0)
+        job.reject(error)
+      }
+      worker.onerror=e=>{
+        e.preventDefault()
+        unavailable(Error(e.message||'Playback worker unavailable'))
+      }
+      worker.onmessageerror=()=>unavailable(Error('Invalid playback reply'))
+      worker.onmessage=({data})=>{
+        if(data.fatal)return fail(Error(data.fatal))
+        const job=pending.get(data.id)
+        if(!job)return
+        pending.delete(data.id)
+        if(data.error)job.reject(Object.assign(Error(data.error),{code:data.code}))
+        else job.resolve(data.result)
+      }
+      try{await startup}
+      catch(error){
+        if(closed||thread==='worker')throw error
+        worker.terminate()
+        worker=null
+      }
+    }
+    if(worker){
+      info=await call('open',input)
+      await call('attach',canvas.transferControlToOffscreen())
+    }else{
+      if(thread==='worker')throw Error('Worker canvas unavailable')
+      local=await session(input,fail,signal)
+      signal?.throwIfAborted()
+      info=local.info
+      await local.attach(canvas,document.hidden)
+      signal?.throwIfAborted()
+      signal?.addEventListener('abort',abort,{once:true})
+    }
+    document.addEventListener('visibilitychange',visibility)
+    await call('hidden',document.hidden)
+    ready=true
+    return Object.freeze({info,thread:worker?'worker':'main',play:()=>call('play'),
+      pause:()=>call('pause'),set:next=>call('set',next),
+      snapshot:({pixels=false}={})=>call('snapshot',pixels),close:()=>close()})
+  }catch(error){close();throw error}
+}
