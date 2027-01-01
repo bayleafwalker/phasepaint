@@ -159,6 +159,20 @@ pub fn pn_damage_bands(mut flags:[u8],y:u64,height:u64,line:u64,pitch:u64,
     1
 }
 
+priv fn pn_insert(z:[i32],k:u64,i:u64,y:i64,n:u64,mut edges:[i32]) {
+    let ay=z[k+1].to_i64()
+    let by=z[i+1].to_i64()
+    let tx=z[k].to_i64()
+    let num=(z[i].to_i64()-tx)*(y-ay)
+    let x=if by>ay { tx-floor_ratio(-num,by-ay) } else { tx-floor_ratio(num,ay-by) }
+    let at=n
+    while at>0 && edges[at-1].to_i64()>x {
+        edges[at]=edges[at-1]
+        at=at-1
+    }
+    edges[at]=x.to_i32()
+}
+
 // Even-odd fill. Upward and downward crossings use the same half-open
 // rule. Keep the sorted list in the caller's fixed 64-entry scratch row.
 priv fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
@@ -170,15 +184,7 @@ priv fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
         let ay=z[k+1].to_i64()
         let by=z[i+1].to_i64()
         if (ay<=y)!=(by<=y) {
-            let tx=z[k].to_i64()
-            let num=(z[i].to_i64()-tx)*(y-ay)
-            let x=if by>ay { tx-floor_ratio(-num,by-ay) } else { tx-floor_ratio(num,ay-by) }
-            let at=n
-            while at>0 && edges[at-1].to_i64()>x {
-                edges[at]=edges[at-1]
-                at=at-1
-            }
-            edges[at]=x.to_i32()
+            pn_insert(z,k,i,y,n,mut edges)
             n+=1
         }
         k=i
@@ -187,15 +193,15 @@ priv fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
 }
 
 // Keep edge intersection, centre sampling, strip clipping and paint
-// in one call. The host supplies two edges for rectangles and ellipses
-// or a complete polygon and a 64-edge scratch row.
+// in one call. Accept a single-row polygon with scratch storage, or
+// sorted pairs from a rectangle, ellipse or multi-row polygon.
 @export("pn_scan")
 pub fn pn_scan(mut row:[u8],vertices:[i32],mut edges:[i32],clips:[u32],
                x:i64,y:i64,width:i64,ink:u32,alpha:u32,flat:u32,
                second:u32,opacity:u32) -> u32 {
     let cols=(row.len()/4).to_i64()
     if cols<1 || cols>3440 || width<1 || edges.len()<2 || clips.len()>4 { return flat }
-    let count=if vertices.len()==0 { 2u64 }
+    let count=if vertices.len()==0 { edges.len() }
               else { pn_crossings(vertices,y,mut edges).to_u64() }
     let uniform=flat
     for i in 0..(count/2) {
@@ -216,6 +222,65 @@ pub fn pn_scan(mut row:[u8],vertices:[i32],mut edges:[i32],clips:[u32],
         }
     }
     uniform
+}
+
+// Rows are monotone in local source y even in a reflection. A vertex
+// changes edge membership at its own y. Crossing order can change
+// between vertices, so sort fresh intersections on each distinct row.
+@export("pn_polygon")
+pub fn pn_polygon(mut pixels:[u8],z:[i32],mut active:[u8],mut edges:[i32],
+                  rows:[i32],origins:[i32],cover:[u16],mut flat:[u32],clips:[u32],
+                  stride:u64,bytes:u64,order:u32,mirror:u32,dx:i64,dy:i64,
+                  width:i64,ink:u32,alpha:u32,other:u32,y0:i64,y1:i64) {
+    let h=rows.len()
+    if h==0 || h>1440 || origins.len()!=h || cover.len()!=h || flat.len()!=h ||
+       bytes==0 || bytes>13760 || stride<bytes || pixels.len()<bytes ||
+       h-1>(pixels.len()-bytes)/stride || z.len()<6 || z.len()>128 ||
+       z.len()%2!=0 || active.len()<z.len()/2 || edges.len()<z.len()/2 { return }
+    let next=rows[0].to_i64()-dy
+    let previous=next-1
+    let count=0u64
+    for j in 0..h {
+        let screen=if mirror==0 { j } else { h-1-j }
+        if order>=cover[screen].to_u32() {
+            let y=rows[j].to_i64()-dy
+            if y>=next {
+                next=rows[h-1].to_i64()-dy+1
+                count=0
+                let k=z.len()-2
+                for v in 0..(z.len()/2) {
+                    let i=v*2
+                    let by=z[i+1].to_i64()
+                    if by>y && by<next { next=by }
+                    if (z[k+1].to_i64()<=y)!=(by<=y) {
+                        active[count]=i.to_u8()
+                        count+=1
+                    }
+                    k=i
+                }
+            }
+            if y!=previous {
+                if count*2==z.len() {
+                    count=pn_crossings(z,y,mut edges).to_u64()
+                } else {
+                    for n in 0..count {
+                        let i=active[n].to_u64()
+                        let k=if i==0 { z.len()-2 } else { i-2 }
+                        pn_insert(z,k,i,y,n,mut edges)
+                    }
+                }
+                previous=y
+            }
+            let color=ink
+            if y0<y1 {
+                let t=if y<=y0 { 0i64 } else if y>=y1 { 255i64 } else { 255*(y-y0)/(y1-y0) }
+                color=pn_mix(ink,other,t.to_u32())
+            }
+            let offset=screen*stride
+            flat[screen]=pn_scan(mut pixels[offset..offset+bytes],z[0..0],mut edges[0..count],clips,
+                                 origins[j].to_i64()-dx,y,width,color,alpha,flat[screen],0,0)
+        }
+    }
 }
 
 // Same descending output grids as fitPlayback in the browser. At most

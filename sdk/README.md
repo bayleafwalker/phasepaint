@@ -835,16 +835,25 @@ node sdk/portable-check.mjs sdk/native/out/check.html
 ```
 
 Open the resulting file directly in a browser. It includes the ordinary
-offline reader, five PP01 editions and the output of 20 fresh native
+offline reader, five PP01 editions and the output of 24 fresh native
 processes. No checkout, server or report upload is needed on the receiving
 device. The check starts with the maximum sample, seeks backwards, exercises
 held clocks and compares the saved request bytes, active events and every
-canvas byte at 137 × 55. The reader stays available after the check.
+canvas byte. Most views use 137 × 55. The panorama also crosses the
+waterline at 193 × 81, magnifies an isolated reflection at 199 × 131,
+visits the last world pixel at 1 × 1 and returns to the first camera.
+The reader stays available after the check.
 
 The builder also cross-checks every native frame and event list with the
 standalone Python decoder before embedding it. Headless Chromium and
-Firefox 162.0.2 passed all 20 views across QFP1,
-QFP2, PN01, LFD1 and LFB1 on Linux. The Chromium suite also flips one
+Firefox 162.0.2 on Linux passed 24 views across QFP1, QFP2, PN01, LFD1
+and LFB1. Both rejected a deliberately incorrect reflection width.
+Building the same page with the packaged Linux ARM64 reader under
+QEMU produced byte-identical HTML to the x86-64 build. To repeat it,
+pass an executable wrapper as the second argument to
+`portableCheck(root, reader)`. The wrapper runs
+`exec qemu-aarch64 /path/to/bin/phasepaint-render "$@"` after a shell
+shebang. Use the same checkout and fixture inputs for both builds. The Chromium suite also flips one
 readback byte and requires the page to report failure. This tests the
 portable CPU profiles on two browser engines. Both use the same Blood
 implementation. Physical display timing, external reproduction and GPU

@@ -626,7 +626,7 @@ static void row(const pp_panorama *p, view *v, const pp_target *out, const shape
     int screen = mirror ? v->h - 1 - j : j;
     uint8_t *dst = out->rgba + (screen - v->top) * out->stride;
     const int *vertices=s->type==2?s->vertices:&s->l;
-    v->flat[screen]=pn_scan(dst,v->w*4,vertices,s->type==2?s->n:0,edges,64,
+    v->flat[screen]=pn_scan(dst,v->w*4,vertices,s->type==2?s->n:0,edges,s->type==2?64:2,
                             v->clip,2*v->strips,x,y,v->vw,color,a->alpha,
                             v->flat[screen],upper,second?second->alpha:0);
 }
@@ -808,6 +808,19 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                     }
                 }
                 int color = phase_color(p,v,a);
+                if (s->type == 2 && end-first>1) {
+                    int edges[64];
+                    uint8_t active[64];
+                    int top=mirror?v->h-end:first, height=end-first;
+                    uint8_t *base=out->rgba+(top-v->top)*out->stride;
+                    size_t length=(height-1)*out->stride+v->w*4;
+                    pn_polygon(base,length,s->vertices,s->n,active,64,edges,64,
+                               v->rows+first,height,v->origins+first,height,
+                               v->cover+top,height,v->flat+top,height,v->clip,2*v->strips,
+                               out->stride,v->w*4,order,mirror,dx,dy,v->vw,
+                               color,a->alpha,a->b,a->y0,a->c<0?a->y1:a->y0);
+                    continue;
+                }
                 int upper = second ? phase_color(p,v,second) : 0;
                 for (int j = first; j < end; j++)
                     if (order >= v->cover[mirror ? v->h-1-j : j])

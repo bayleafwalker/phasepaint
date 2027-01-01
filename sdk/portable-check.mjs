@@ -4,6 +4,7 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {execFileSync,spawnSync} from 'node:child_process'
+import {openEdition} from './request.mjs'
 import {offline} from './offline.mjs'
 import assert from 'node:assert/strict'
 
@@ -23,18 +24,37 @@ export async function portableCheck(root,reader='sdk/native/out/mole'){
   for(const name of ['qfp1','qfp2','pn','lfd','lfb']){
     const path=ext=>join(root,name+ext)
     const views=[]
-    for(const suffix of ['-18446744073709551615.pr','-288.pr','-97.resume','-1.resume']){
+    const requests=['-18446744073709551615.pr','-288.pr','-97.resume','-1.resume']
+      .map(suffix=>[suffix,137,55])
+    if(name==='pn'){
+      // Cross the waterline, zoom into the reflection alone, then
+      // revisit the original camera after a one-pixel destination.
+      const scene=await openEdition(readFileSync(path('.pp')))
+      try{
+        for(const [suffix,x,y,width,height,outputWidth,outputHeight] of [
+          ['-shore.pr',23921,17517,10239,4319,193,81],
+          ['-reflection.pr',26941,18619,127,83,199,131],
+          ['-single.pr',68799,28799,1,1,1,1]
+        ]){
+          writeFileSync(path(suffix),scene.save({sample:2n**64n-1n,
+            viewport:{x,y,width,height},outputWidth,outputHeight,phases:{boat:[1,3]}}))
+          requests.push([suffix,outputWidth,outputHeight])
+        }
+        requests.push(requests[0])
+      }finally{scene.close()}
+    }
+    for(const [suffix,width,height] of requests){
       const record=path(suffix)
       const {status,stdout,stderr,error}=spawnSync(reader,[path('.pp'),'--request',record])
       if(error)throw error
       assert.equal(status,0,stderr.toString())
-      assert.equal(stdout.length,137*55*4,'Native frame length')
+      assert.equal(stdout.length,width*height*4,'Native frame length')
       const reference=spawnSync('python3',['-B','sdk/independent/request.py',path('.pp'),record,'--with-events'])
       if(reference.error)throw reference.error
       assert.equal(reference.status,0,reference.stderr.toString())
       assert.ok(reference.stdout.equals(stdout),'Python pixel mismatch '+name+suffix)
       assert.ok(reference.stderr.equals(stderr),'Python event mismatch '+name+suffix)
-      views.push({request:readFileSync(record,'base64'),pixels:stdout.toString('base64'),events:stderr.toString()})
+      views.push({width,height,request:readFileSync(record,'base64'),pixels:stdout.toString('base64'),events:stderr.toString()})
     }
     files.push({name,painting:readFileSync(path('.pp'),'base64'),views})
   }
@@ -65,6 +85,7 @@ async function runChecks(encoded){
         if($('error').textContent)throw Error($('error').textContent)
         if(!same(scene.save(q),record))throw Error('Saved view changed')
         if(renderer.events(q).map(e=>e+'\n').join('')!==view.events)throw Error('Events differ')
+        if(canvas.width!==view.width||canvas.height!==view.height)throw Error('Canvas dimensions differ')
         const actual=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
         if(!same(actual,unpack(view.pixels)))throw Error('Pixels differ')
         status.textContent='Checked '+(++count)+' views · '+current

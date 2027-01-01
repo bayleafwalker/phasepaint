@@ -152,6 +152,19 @@ try{
   const dense=structuredClone(base)
   dense[6][0][3]=[[0,2,...Array.from({length:64},(_,i)=>[(i*17)%24,i%2?7:0]).flat()]]
   await check(encoded(dense),[[0,0,0,24,16,24,16],[47,0,0,24,16,17,29]])
+  // Crossing order changes between vertex heights. Left and right
+  // edges also start and stop together at a horizontal shelf. Repeated
+  // source rows, reflected offsets and occluded stripes share no paint.
+  const bow=structuredClone(base)
+  bow[5].push([0x63172f,0x529cfa,-4,12,177,-1,0],[0x2d594a,0,0,0,255,-1,0])
+  bow[6]=[[0,0,[0,0,3,-2,-1,1],[
+    [1,2,0,0,22,7,0,7,22,0],
+    [0,2,0,-1,19,-1,19,3,7,3,7,6,0,6],
+    [1,2,2,0,2,7,18,3,2,7,2,0]]],
+    [-1,0,[0,0],[[2,0,-16,2,40,3]]]]
+  bow[8]=[[-1,0,[0,0],[[2,0,0,12,24,13]]]]
+  await check(encoded(bow),[3,16,257,1440].flatMap(h=>
+    [0,1,25,48,last,0].map(t=>[t,0,0,24,16,37,h])))
   // Nested tints on flat rows, interrupted by a moving opaque bar.
   // Lower rows also read through the displaced reflection pass.
   const nested=structuredClone(base)

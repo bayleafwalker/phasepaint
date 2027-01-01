@@ -41,12 +41,16 @@ try{
   }
   await assert.rejects(portableCheck(root,'true'),/Native frame length/)
   const kit=await portableCheck(root)
-  for(const fail of [true,false]){
-    const html=fail?kit.replace('if(!same(actual,','actual[0]^=1; if(!same(actual,'):kit
+  for(const [html,expected] of [
+    [kit.replace('if(!same(actual,','actual[0]^=1; if(!same(actual,'),/Failed .*Pixels differ/],
+    [kit.replace('if(canvas.width!==view.width','if(view.width===199)view.width=131; if(canvas.width!==view.width'),
+      /Failed .*pn view 6 .*Canvas dimensions differ/],
+    [kit,/Passed .*24 saved/]
+  ]){
     writeFileSync(path('kit.html'),html)
     await page.goto(pathToFileURL(path('kit.html')).href)
     await page.waitForSelector('#qualification[data-result]',{timeout:30000})
-    assert.match(await page.textContent('#qualification'),fail?/Failed .*Pixels differ/:/Passed .*20 saved/)
+    assert.match(await page.textContent('#qualification'),expected)
     assert.deepEqual(errors,[])
   }
   await page.goto(pathToFileURL(path('reader.html')).href)

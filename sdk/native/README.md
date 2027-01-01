@@ -1205,6 +1205,47 @@ the sample-zero check. It reported 4,027,840 writes against 4,141,360
 in the reference. The installed package checks also compare the
 scattered and banded controls on x86-64 and emulated ARM64.
 
+### Reusing polygon crossings
+
+Native PN01 and its regional views batch the visible rows of a polygon
+in Blood. Source rows advance in ascending order even for reflections.
+The active edge list changes when a vertex is reached or skipped. Each
+distinct source row still needs sorted intersections because edges can
+cross between vertices. Repeated source rows reuse their intersections.
+Clipping, row origin, gradient, opaque coverage and paint stay local to
+each destination row. The additional scratch array holds 64 byte-sized
+edge indices for the duration of one call. No renderer or scene owns it.
+
+A single-row polygon takes the original scan path. Where every edge
+crosses, the renderer walks the vertices directly. These two cases
+limit the benefit of filtering. The existing per-row edge charge still
+applies for admission and scheduling. There is no file or ABI change.
+
+Local Linux x86-64 medians for Hestvik, all clocks advancing, against
+`8d76726`. Each pair alternated call order, discarded five updates and
+compared 40 timed updates with `bench-panorama --both`. The two overview
+runs swapped library positions. These are thread CPU times under load.
+They exclude display and do not predict frame delivery or energy.
+
+| Output | Earlier | Batched |
+| --- | ---: | ---: |
+| Water 137 × 55 | 200 µs | 169 µs |
+| Water 512 × 280 | 1,165 µs | 902 µs |
+| Overview 1280 × 535 | 10.12 / 10.41 ms | 8.10 / 8.23 ms |
+| Overview 3440 × 1440 | 30.63 / 33.24 ms | 25.84 / 26.83 ms |
+
+Run `node check-water.mjs out` in this directory to generate two stress
+inputs. Use `PP_BENCH_CROP=1` with `out/comb.pn` or `out/chips.pn` and
+the same two libraries. The 64-edge comb at 512 × 280 went from
+649 / 651 to 776 / 717 µs. The 4,096 triangles went from 652 / 741
+to 714 / 776 µs. Both regressed. Keep those cases alongside the
+panorama when changing the crossing loop.
+
+The conformance fixture covers a self-intersection, horizontal shelves,
+degenerate edges, opaque bands and reflected gradients at four output
+heights. Delaying edge membership until strictly after the vertex
+failed at sample zero, byte 488.
+
 ### Blood scanline rendering
 
 The private native `pn_scan` entry point takes one destination row,

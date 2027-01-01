@@ -56,3 +56,14 @@ for(let i=1;i<20000;i++){
   field[6][0][3][i]=[0,0,x,y,x+1,y+1]
 }
 write('bands.pn','PN01'+JSON.stringify(field))
+
+// Same camera as the retained water benchmark. Force a new colour
+// every sample so a still geometry test cannot sleep through the draw.
+const crossingField=shapes=>'PN01'+JSON.stringify(['Crossings',68800,28800,24,
+  [['ink',193]],[[0x102030,0xfedcba,0,0,189,0,0]],[[-1,0,[0,0],shapes]],null,[]])
+write('comb.pn',crossingField([[0,2,...Array.from({length:64},(_,i)=>
+  [23920+157*((i*17)%64),18360+5600*(i%2)]).flat()]]))
+write('chips.pn',crossingField(Array.from({length:4096},(_,i)=>{
+  const x=23920+160*(i%64),y=18360+80*(i>>6)
+  return [0,2,x,y,x+80,y+20,x+120,y]
+})))
