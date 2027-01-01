@@ -77,6 +77,30 @@ ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
 qemu-aarch64 ./gallery-arm gallery.qfp sample.lfd > gallery.actual
 cmp gallery.expected gallery.actual
 cat gallery.actual
+cp "$src/check-load.c" .
+# The relocatable library leaves zlib discovery to the consuming host.
+read -ra host_z <<< "${ZLIB_LIBS:--lz}"
+if [[ -z ${ZLIB_LIBS:-} ]]; then
+    for pc in /nix/store/*-zlib-*-dev/share/pkgconfig/zlib.pc; do
+        [[ -f $pc ]] || continue
+        lib=$(sed -n 's/^sharedlibdir=//p' "$pc")
+        [[ -f $lib/libz.so ]] || continue
+        host_z=("-L$lib" "-Wl,-rpath,$lib" -lz)
+        break
+    done
+fi
+"${CLANG:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -Ix86/include/phasepaint \
+    check-load.c x86/lib/libphasepaint.a -lm -pthread "${host_z[@]}" -o load-x86
+"$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
+    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c check-load.c -o load.o
+ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
+    -rpath "$arm/lib:$c:$z" -o load-arm "$c/Scrt1.o" "$c/crti.o" load.o \
+    "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
+    "$z/libz.so.1" "$c/crtn.o"
+./load-x86 sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp > load.expected
+qemu-aarch64 ./load-arm sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp > load.actual
+cmp load.expected load.actual
+cat load.actual
 # Exercise a persistent renderer so the previous grid can supply warm keys.
 cp "$src/bench-pan.c" .
 "$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \

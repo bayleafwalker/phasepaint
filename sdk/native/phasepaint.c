@@ -40,11 +40,24 @@ struct pp_renderer {
 
 uint32_t pp_abi_version(void) { return PP_ABI_VERSION; }
 
+void *pp_internal_alloc(pp_open_heap *heap,size_t bytes) {
+    if(heap && bytes>heap->usage.limit-heap->usage.resident){
+        heap->limited=1;
+        return NULL;
+    }
+    void *p=calloc(1,bytes);
+    if(p && heap){
+        heap->usage.resident+=bytes;
+        if(heap->usage.peak<heap->usage.resident)heap->usage.peak=heap->usage.resident;
+    }
+    return p;
+}
+
 // Keep the large QFP index out of small layered scenes. The immutable
 // template is copied once per view because the compositor tracks damage.
-static pp_result finish_indexed(pp_scene *s, const pp_work *budget, pp_scene **out) {
+static pp_result finish_indexed(pp_open_heap *heap, pp_scene *s, const pp_work *budget, pp_scene **out) {
     size_t words = s->words;
-    s->indexed = calloc(q_layout(), sizeof(uint64_t));
+    s->indexed = pp_internal_alloc(heap, q_layout()*sizeof(uint64_t));
     if (!s->indexed) {
         free(s);
         return PP_NOMEM;
@@ -71,7 +84,7 @@ static pp_result finish_indexed(pp_scene *s, const pp_work *budget, pp_scene **o
 // QFP2 block payloads may begin at odd byte offsets. Keep palette prefixes
 // across chunks and pass the delta carry only within the same block.
 static pp_result stream_blocks(pp_read_exact read, void *ctx, pp_scene **scene, size_t capacity,
-                               size_t limit, uint8_t *buf) {
+                               size_t limit, uint8_t *buf, size_t *exact) {
     uint32_t count;
     pp_result rc = read(ctx, &count, 4);
     if (rc)
@@ -89,7 +102,8 @@ static pp_result stream_blocks(pp_read_exact read, void *ctx, pp_scene **scene, 
             return PP_INVALID;
         if (used + n > limit)
             return PP_LIMIT;
-        if (used + n > capacity) {
+        if (scene && used + n > capacity) {
+            if (exact) return PP_INVALID;
             capacity += capacity / 2;
             if (capacity > limit)
                 capacity = limit;
@@ -111,7 +125,7 @@ static pp_result stream_blocks(pp_read_exact read, void *ctx, pp_scene **scene, 
             size_t bytes = kind == 6 ? 8 : step * stride;
             if ((rc = read(ctx, buf + prefix, bytes)))
                 return rc;
-            if (!q_chunk(buf, prefix + bytes, (*scene)->data, capacity, used + j, kind, step,
+            if (scene && !q_chunk(buf, prefix + bytes, (*scene)->data, capacity, used + j, kind, step,
                          kind == 5 && j))
                 return PP_INVALID;
             j += step;
@@ -120,6 +134,10 @@ static pp_result stream_blocks(pp_read_exact read, void *ctx, pp_scene **scene, 
     }
     if (used < MAX_PIXELS + 6)
         return PP_INVALID;
+    if (exact) {
+        if (!scene) *exact = used;
+        return !scene || used == capacity ? PP_OK : PP_INVALID;
+    }
     (*scene)->words = used;
     if (capacity > used) {
         pp_scene *trim = realloc(*scene, sizeof **scene + 4 * used);
@@ -153,7 +171,7 @@ pp_result pp_internal_indexed(pp_read_exact read, void *ctx, int packed, size_t 
     pp_result rc;
     if (packed) {
         uint8_t *buf = malloc(65536);
-        rc = buf ? stream_blocks(read, ctx, &s, capacity, limit, buf) : PP_NOMEM;
+        rc = buf ? stream_blocks(read, ctx, &s, capacity, limit, buf, NULL) : PP_NOMEM;
         free(buf);
     } else {
         s->words = s->capacity = capacity;
@@ -166,10 +184,10 @@ pp_result pp_internal_indexed(pp_read_exact read, void *ctx, int packed, size_t 
         free(s);
         return rc;
     }
-    return finish_indexed(s, budget, out);
+    return finish_indexed(NULL, s, budget, out);
 }
 
-static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *limits,
+static pp_result open_indexed(pp_open_heap *heap,const uint8_t *bytes, size_t n, const pp_limits *limits,
                               const pp_work *budget, pp_scene **out) {
     int packed=bytes[3]=='2';
     if(n>(packed?35*1024*1024:MAX_BYTES) ||
@@ -179,44 +197,15 @@ static pp_result open_indexed(const uint8_t *bytes, size_t n, const pp_limits *l
     size_t words=packed?q_unpack(bytes,n,&dummy,0):n/4;
     if(words<6+MAX_PIXELS || words>MAX_BYTES/4)return PP_INVALID;
     if(limits && words*4>limits->max_bytes)return PP_LIMIT;
-    pp_scene *s=calloc(1,sizeof *s+words*4);
+    pp_scene *s=pp_internal_alloc(heap,sizeof *s+words*4);
     if(!s)return PP_NOMEM;
     s->words=s->capacity=words;
     if(!packed)memcpy(s->data,bytes,n);
     else if(q_unpack(bytes,n,s->data,words)!=words){free(s);return PP_INVALID;}
-    return finish_indexed(s,budget,out);
+    return finish_indexed(heap,s,budget,out);
 }
 
-pp_result pp_open(const uint8_t *bytes, size_t n, const pp_limits *limits, pp_scene **out) {
-    return pp_open_bounded(bytes,n,limits,NULL,out);
-}
-
-pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
-                          const pp_work *budget,pp_scene **out) {
-    if (!out) return PP_INVALID;
-    *out = NULL;
-    if (!bytes || n < 4) return PP_INVALID;
-    if (!memcmp(bytes,"QFP1",4)||!memcmp(bytes,"QFP2",4))
-        return open_indexed(bytes,n,limits,budget,out);
-    if (!memcmp(bytes,"PN01",4)||!memcmp(bytes,"PV01",4)) {
-        if (budget) return PP_UNSUPPORTED;
-        if (limits && (n>limits->max_bytes || !limits->max_pixels)) return PP_LIMIT;
-        pp_scene *scene=calloc(1,sizeof *scene);
-        if (!scene) return PP_NOMEM;
-        pp_result result=pp_panorama_open_limited(bytes,n,limits,&scene->world);
-        if (result!=PP_OK) {free(scene);return result;}
-        *out=scene;
-        return PP_OK;
-    }
-    if (n < 32 || n % 4) return PP_INVALID;
-    if (n > MAX_BYTES || (limits && n > limits->max_bytes)) return PP_LIMIT;
-    if (memcmp(bytes, "LFB1", 4) && memcmp(bytes, "LFD1", 4)) return PP_UNSUPPORTED;
-    pp_scene *s = malloc(sizeof *s + n);
-    if (!s) return PP_NOMEM;
-    s->world=NULL;
-    s->indexed=NULL;
-    s->words = s->capacity = n / 4;
-    memcpy(s->data, bytes, n);
+static pp_result finish_layers(pp_scene *s,const pp_limits *limits,const pp_work *budget,pp_scene **out) {
     if (!program_index(s->data, s->words, s->index, INDEX)) {
         free(s);
         return PP_INVALID;
@@ -256,6 +245,83 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
     s->work=cost;
     *out = s;
     return PP_OK;
+}
+
+// With a reader, data contains just the magic. A NULL destination with
+// length four rewinds to the first block count. NULL,0 closes the inflater.
+pp_result pp_internal_load(pp_open_heap *heap,const uint8_t *data,size_t n,
+                           pp_read_exact read,void *ctx,const pp_limits *limits,
+                           const pp_work *budget,pp_scene **out) {
+    int packed=!memcmp(data,"QFP2",4);
+    int indexed=packed || !memcmp(data,"QFP1",4);
+    if(!indexed && memcmp(data,"LFB1",4) && memcmp(data,"LFD1",4))return PP_UNSUPPORTED;
+    if(indexed && !read)return open_indexed(heap,data,n,limits,budget,out);
+    size_t limit=MAX_BYTES/4;
+    if(limits && limits->max_bytes/4<limit)limit=limits->max_bytes/4;
+    if(indexed && limits && limits->max_pixels<MAX_PIXELS)return PP_LIMIT;
+    size_t words=n/4;
+    uint8_t *buf=NULL;
+    pp_result rc=PP_OK;
+    if(packed){
+        buf=pp_internal_alloc(heap,65536);
+        if(!buf)return PP_NOMEM;
+        rc=stream_blocks(read,ctx,NULL,0,limit,buf,&words);
+        if(!rc)rc=read(ctx,NULL,4);
+    }else if(words>limit)return PP_LIMIT;
+    else if(n%4 || words<(indexed?MAX_PIXELS+6:8))return PP_INVALID;
+    pp_scene *s=NULL;
+    if(!rc){
+        s=pp_internal_alloc(heap,sizeof *s+4*words);
+        if(!s)rc=PP_NOMEM;
+    }
+    if(!rc){
+        s->words=s->capacity=words;
+        if(packed)rc=stream_blocks(read,ctx,&s,words,limit,buf,&words);
+        else if(read){
+            memcpy(s->data,data,4);
+            rc=read(ctx,s->data+1,n-4);
+        }else memcpy(s->data,data,n);
+    }
+    if(buf){
+        free(buf);
+        heap->usage.resident-=65536;
+    }
+    if(!rc && read)rc=read(ctx,NULL,0);
+    if(rc){free(s);return rc;}
+    return indexed?finish_indexed(heap,s,budget,out):finish_layers(s,limits,budget,out);
+}
+
+pp_result pp_open(const uint8_t *bytes, size_t n, const pp_limits *limits, pp_scene **out) {
+    return pp_open_bounded(bytes,n,limits,NULL,out);
+}
+
+pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
+                          const pp_work *budget,pp_scene **out) {
+    if (!out) return PP_INVALID;
+    *out = NULL;
+    if (!bytes || n < 4) return PP_INVALID;
+    if (!memcmp(bytes,"QFP1",4)||!memcmp(bytes,"QFP2",4))
+        return open_indexed(NULL,bytes,n,limits,budget,out);
+    if (!memcmp(bytes,"PN01",4)||!memcmp(bytes,"PV01",4)) {
+        if (budget) return PP_UNSUPPORTED;
+        if (limits && (n>limits->max_bytes || !limits->max_pixels)) return PP_LIMIT;
+        pp_scene *scene=calloc(1,sizeof *scene);
+        if (!scene) return PP_NOMEM;
+        pp_result result=pp_panorama_open_limited(bytes,n,limits,&scene->world);
+        if (result!=PP_OK) {free(scene);return result;}
+        *out=scene;
+        return PP_OK;
+    }
+    if (n < 32 || n % 4) return PP_INVALID;
+    if (n > MAX_BYTES || (limits && n > limits->max_bytes)) return PP_LIMIT;
+    if (memcmp(bytes, "LFB1", 4) && memcmp(bytes, "LFD1", 4)) return PP_UNSUPPORTED;
+    pp_scene *s = malloc(sizeof *s + n);
+    if (!s) return PP_NOMEM;
+    s->world=NULL;
+    s->indexed=NULL;
+    s->words = s->capacity = n / 4;
+    memcpy(s->data, bytes, n);
+    return finish_layers(s,limits,budget,out);
 }
 
 pp_result pp_describe_work(const pp_scene *s,pp_work *out){
@@ -924,6 +990,22 @@ struct pp_gallery_view {
     uint32_t width, height;
     uint8_t rgba[];
 };
+
+int pp_internal_exclusive(const pp_gallery *g,const pp_scene *scene,const pp_gallery_view *view) {
+    if(!g)return 0;
+    if(!scene)return !view;
+    int found=0;
+    for(const pp_gallery_view *v=g->views;v;v=v->next){
+        if(v->renderer->scene!=scene)continue;
+        if(v!=view)return 0;
+        found=1;
+    }
+    return found;
+}
+
+void pp_internal_observe(pp_gallery *g,const pp_open_heap *heap) {
+    if(heap->usage.peak>g->usage.peak)g->usage.peak=heap->usage.peak;
+}
 
 static uint64_t registration_bytes(const pp_scene *s) {
     return sizeof(registration)+sizeof(*s)+4*s->capacity+(s->indexed?8*q_layout():0);

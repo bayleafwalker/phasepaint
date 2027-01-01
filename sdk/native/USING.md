@@ -133,11 +133,45 @@ A failed acquisition leaves every existing view usable.
 and their high-water mark. Charges include the gallery, scene and
 registration objects, decoded storage capacity, shared indexes, renderer
 objects, scratch and packed destinations. Released views return their
-entire charge. A registered scene stays charged until detach. Opening
-and decompression, the host's source files, stack, allocator overhead,
+entire charge. A registered scene stays charged until detach. Opening before
+attachment with the ordinary reader, the host's source files, stack, allocator overhead,
 graphics surfaces and external copies are outside this count. Use a
 separate process limit if those costs matter. Panoramas and editable
 grounds use separate playback paths.
+
+## Switch paintings under one memory limit
+
+Include `request.h` and keep a zero-initialized `pp_gallery_slot` per
+display. Pass the same slot to each replacement, including the first.
+
+```c
+pp_result select_view(pp_gallery *g, pp_gallery_slot *slot,
+                      const uint8_t *file, size_t n, pp_request q) {
+    return pp_gallery_replace(g, slot, file, n, 16 * 1024 * 1024,
+                              NULL, NULL, &q, 24, 1);
+}
+```
+
+On success display `slot->rgba` at `slot->plan.width` by
+`slot->plan.height`. Use these dimensions for further draws with
+`slot->view`. The plan includes the old view at admission. Read
+`pp_gallery_measure` for current usage. The events field records the
+opening frame only. On failure keep displaying the previous pixels.
+The caller supplies the new sample, camera and phase bindings. Translate
+named holds before switching between different clock layouts.
+
+Call `pp_gallery_clear(g, slot)` before destroying the gallery. Keep
+the slot exclusive and serialize operations. Its handles and pixels
+belong to it. A successful replacement releases the old ones.
+
+For shared views use `pp_gallery_open_edition` directly, then acquire
+views as usual. Release them, detach the scene and close it yourself.
+Both entry points count opening allocations including zlib and temporary
+block storage against the gallery limit. Keep the input immutable until
+return. Compressed QFP2 takes two passes to allocate its exact expanded
+size. The limit covers requested heap bytes, excluding caller storage,
+stack, allocator overhead and presentation. It applies to indexed and
+layered media, including PP01 wrappers.
 
 ## Fit a saved view to a device
 

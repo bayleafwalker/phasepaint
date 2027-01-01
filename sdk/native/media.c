@@ -60,40 +60,93 @@ static pp_result read_exact(void *ctx, void *dest, size_t len) {
     return in->ended && !z->avail_in && z->total_out == in->size ? PP_OK : PP_INVALID;
 }
 
-static pp_result compressed(const uint8_t *b, size_t n, pp_media_info *m, const pp_limits *limits,
+// Account for zlib's private state and sliding window as they are requested.
+// Keep the original alignment when prefixing the allocation with its size.
+typedef union { max_align_t alignment; size_t bytes; } allocation;
+static voidpf reserve_inflate(voidpf opaque,uInt items,uInt size) {
+    if(!size || items>(SIZE_MAX-sizeof(allocation))/size)return NULL;
+    size_t bytes=sizeof(allocation)+(size_t)items*size;
+    allocation *p=pp_internal_alloc(opaque,bytes);
+    if(!p)return NULL;
+    p->bytes=bytes;
+    return p+1;
+}
+static void release_inflate(voidpf opaque,voidpf address) {
+    if(!address)return;
+    pp_open_heap *heap=opaque;
+    allocation *p=(allocation *)address-1;
+    heap->usage.resident-=p->bytes;
+    free(p);
+}
+typedef struct {
+    inflater in;
+    const uint8_t *input;
+    size_t length;
+} gallery_reader;
+
+static pp_result read_gallery(void *ctx,void *dst,size_t bytes) {
+    gallery_reader *reader=ctx;
+    inflater *in=&reader->in;
+    if(dst)return read_exact(in,dst,bytes);
+    pp_result rc=read_exact(in,NULL,0);
+    if(rc)return rc;
+    if(!bytes){
+        inflateEnd(&in->z);
+        return PP_OK;
+    }
+    if(inflateReset(&in->z)!=Z_OK)return PP_INTERNAL;
+    in->ended=0;
+    in->z.next_in=(Bytef *)reader->input;
+    in->z.avail_in=reader->length;
+    uint8_t magic[4];
+    rc=read_exact(in,magic,4);
+    if(rc)return rc;
+    return memcmp(magic,"QFP2",4)?PP_INVALID:PP_OK;
+}
+
+static pp_result compressed(pp_open_heap *heap,const uint8_t *b, size_t n, pp_media_info *m, const pp_limits *limits,
                             const pp_work *work, pp_scene **out) {
-    inflater in = {.z = {.next_in = (Bytef *)b, .avail_in = n}, .size = m->decoded_bytes};
-    int init = inflateInit2(&in.z, 16 + MAX_WBITS);
+    gallery_reader reader={.input=b,.length=n,.in={.z={.next_in=(Bytef *)b,.avail_in=n},
+                                                   .size=m->decoded_bytes}};
+    inflater *in=&reader.in;
+    if(heap){
+        in->z.zalloc=reserve_inflate;
+        in->z.zfree=release_inflate;
+        in->z.opaque=heap;
+    }
+    int init = inflateInit2(&in->z, 16 + MAX_WBITS);
     if (init != Z_OK)
         return init == Z_MEM_ERROR ? PP_NOMEM : PP_INVALID;
-    pp_result rc = read_exact(&in, m->format, 4);
-    if (!rc && (!memcmp(m->format, "QFP1", 4) || !memcmp(m->format, "QFP2", 4))) {
+    pp_result rc = read_exact(in, m->format, 4);
+    if (!rc && heap) {
+        rc=pp_internal_load(heap,(const uint8_t *)m->format,in->size,read_gallery,&reader,limits,work,out);
+    } else if (!rc && (!memcmp(m->format, "QFP1", 4) || !memcmp(m->format, "QFP2", 4))) {
         size_t hint = 0;
         const uint8_t tag[] = {12, 0, 'Q', 'P', 8, 0, 'Q', 'F', 'P', '2'};
         if (n >= 32 && b[3] == 4 && !memcmp(b + 10, tag, sizeof tag))
             hint = word(b + 20);
-        rc = pp_internal_indexed(read_exact, &in, m->format[3] == '2', in.size, hint, limits, work,
+        rc = pp_internal_indexed(read_exact, in, m->format[3] == '2', in->size, hint, limits, work,
                                  out);
     } else if (!rc) {
-        uint8_t *buf = malloc(in.size);
+        uint8_t *buf = malloc(in->size);
         if (!buf)
             rc = PP_NOMEM;
         else {
             memcpy(buf, m->format, 4);
-            if (in.size > 4)
-                rc = read_exact(&in, buf + 4, in.size - 4);
+            if (in->size > 4)
+                rc = read_exact(in, buf + 4, in->size - 4);
             if (!rc)
-                rc = read_exact(&in, NULL, 0);
+                rc = read_exact(in, NULL, 0);
             if (!rc)
-                rc = pp_open_bounded(buf, in.size, limits, work, out);
+                rc = pp_open_bounded(buf, in->size, limits, work, out);
             free(buf);
         }
     }
-    inflateEnd(&in.z);
+    if(in->z.state)inflateEnd(&in->z);
     return rc;
 }
 
-pp_result pp_open_media(const uint8_t *b, size_t n, size_t max_wire, const pp_limits *limits,
+static pp_result open_media(pp_open_heap *heap,const uint8_t *b, size_t n, size_t max_wire, const pp_limits *limits,
                         const pp_work *work, pp_media_info *info, pp_scene **out) {
     if (!out)
         return PP_INVALID;
@@ -121,10 +174,11 @@ pp_result pp_open_media(const uint8_t *b, size_t n, size_t max_wire, const pp_li
     m.decoded_bytes = size;
     pp_result rc;
     if (m.compressed)
-        rc = compressed(b, n, &m, limits, work, out);
+        rc = compressed(heap,b, n, &m, limits, work, out);
     else {
         memcpy(m.format, b, 4);
-        rc = pp_open_bounded(b, size, limits, work, out);
+        rc = heap ? pp_internal_load(heap,b,size,NULL,NULL,limits,work,out)
+                  : pp_open_bounded(b,size,limits,work,out);
     }
     if (rc)
         return rc;
@@ -138,14 +192,19 @@ pp_result pp_open_media(const uint8_t *b, size_t n, size_t max_wire, const pp_li
     return PP_OK;
 }
 
-pp_result pp_open_edition(const uint8_t *b, size_t n, size_t max_wire, const pp_limits *limits,
+pp_result pp_open_media(const uint8_t *b, size_t n, size_t max_wire, const pp_limits *limits,
+                        const pp_work *work, pp_media_info *info, pp_scene **out) {
+    return open_media(NULL,b,n,max_wire,limits,work,info,out);
+}
+
+static pp_result open_edition(pp_open_heap *heap,const uint8_t *b, size_t n, size_t max_wire, const pp_limits *limits,
                           const pp_work *work, pp_edition *edition, pp_scene **out) {
     if (!out)
         return PP_INVALID;
     *out = NULL;
     if (!edition)
         return PP_INVALID;
-    pp_result rc = pp_open_media(b, n, max_wire, limits, work, &edition->media, out);
+    pp_result rc = open_media(heap,b, n, max_wire, limits, work, &edition->media, out);
     if (rc)
         return rc;
     pp_scene_info info;
@@ -153,6 +212,64 @@ pp_result pp_open_edition(const uint8_t *b, size_t n, size_t max_wire, const pp_
     edition->width = info.width;
     edition->height = info.height;
     edition->crc = crc32(0, b, n);
+    return PP_OK;
+}
+
+pp_result pp_open_edition(const uint8_t *b,size_t n,size_t max_wire,const pp_limits *limits,
+                          const pp_work *work,pp_edition *edition,pp_scene **out) {
+    return open_edition(NULL,b,n,max_wire,limits,work,edition,out);
+}
+
+pp_result pp_gallery_open_edition(pp_gallery *g,const uint8_t *b,size_t n,size_t max_wire,
+                                  const pp_limits *limits,const pp_work *work,
+                                  pp_edition *edition,pp_scene **out) {
+    if(!out)return PP_INVALID;
+    *out=NULL;
+    pp_open_heap heap={0};
+    if(!edition || pp_gallery_measure(g,&heap.usage))return PP_INVALID;
+    pp_edition candidate;
+    pp_scene *scene=NULL;
+    pp_result rc=open_edition(&heap,b,n,max_wire,limits,work,&candidate,&scene);
+    pp_internal_observe(g,&heap);
+    if(rc)return heap.limited?PP_LIMIT:rc;
+    rc=pp_gallery_attach(g,scene);
+    if(rc){pp_close(scene);return rc;}
+    *edition=candidate;
+    *out=scene;
+    return PP_OK;
+}
+
+static void discard(pp_gallery *g,pp_gallery_slot *slot) {
+    if(!slot->scene)return;
+    pp_gallery_release(slot->view);
+    pp_gallery_detach(g,slot->scene);
+    pp_close(slot->scene);
+}
+
+pp_result pp_gallery_clear(pp_gallery *g,pp_gallery_slot *slot) {
+    if(!slot || !pp_internal_exclusive(g,slot->scene,slot->view))return PP_INVALID;
+    discard(g,slot);
+    *slot=(pp_gallery_slot){0};
+    return PP_OK;
+}
+
+pp_result pp_gallery_replace(pp_gallery *g,pp_gallery_slot *slot,const uint8_t *b,size_t n,
+    size_t max_wire,const pp_limits *limits,const pp_work *work,const pp_request *q,
+    uint32_t passes,int fit) {
+    if(!slot || !q || !pp_internal_exclusive(g,slot->scene,slot->view))return PP_INVALID;
+    pp_gallery_slot next={0};
+    pp_result rc=pp_gallery_open_edition(g,b,n,max_wire,limits,work,&next.edition,&next.scene);
+    if(rc)return rc;
+    rc=pp_gallery_acquire(g,next.scene,q,passes,fit,&next.plan,&next.view);
+    if(!rc){
+        pp_request first=*q;
+        first.output_width=next.plan.width;
+        first.output_height=next.plan.height;
+        rc=pp_gallery_draw(next.view,&first,&next.rgba,&next.events);
+    }
+    if(rc){discard(g,&next);return rc;}
+    discard(g,slot);
+    *slot=next;
     return PP_OK;
 }
 

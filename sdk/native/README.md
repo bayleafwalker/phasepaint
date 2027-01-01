@@ -909,6 +909,44 @@ opening a scene. The 19,350 words of track overlap bits and at most
 area at separate stages. After successful validation Blood fills the
 sprite bounds. The index size and the file format stay unchanged.
 
+## Switching within the gallery limit
+
+The [native replacement API](USING.md#switch-paintings-under-one-memory-limit)
+keeps the previous scene and view alive until the candidate produces
+pixels and event membership. The host can keep drawing after an invalid
+camera, damaged stream, work refusal or allocation failure. A successful
+swap invalidates the previous pixel pointer. For a live host the call is
+synchronous. Measure opening latency separately from the memory limit.
+
+With North Mole LFD1 retained, the following Linux x86-64 runs requested
+a 96 × 48 crop at sample 288 and a 137 × 55 output for both scenes.
+Each replacement passed at its measured peak and kept the old scene
+playable one byte below that peak.
+
+| Incoming file | Peak requested heap bytes |
+|---|---:|
+| North Mole LFB1 gzip | 115,288 |
+| North Mole QFP1 gzip | 6,154,176 |
+| Demo QFP2 gzip | 10,297,776 |
+| Long-form QFP2 in PP01 | 15,629,400 |
+
+Run `sdk/native/check.sh` on Linux. The static test wraps heap calls,
+checks the opening peak separately from first draw, injects allocation
+failures in sequence and corrupts gzip trailers. It compares pixels and
+events against an ordinary renderer. The gallery accounts for inflater
+state, window, alignment headers and the 64 KiB packed block buffer.
+Scanning compressed QFP2 before filling the final allocation avoids
+growth or shrink operations. This costs a second inflation pass. The
+ordinary unbudgeted reader retains single-pass decoding.
+
+The Linux address-space test also limits process headroom to 1 MiB
+after opening each QFP2 fixture. The second open failed with `PP_NOMEM`.
+The original view sought to sample 2⁶⁴ − 1 and matched a replacement
+draw after restoring the process limit. The installed x86-64 and QEMU
+ARM64 clients agreed on first-frame checksums, event masks, peak byte
+counts and rollback for all four PP01 fixtures. Physical ARM64 timing
+and memory use remain open.
+
 ## Resident pipe transfers
 
 The [delta stream](USING.md#keep-the-last-frame-in-the-host) reuses the

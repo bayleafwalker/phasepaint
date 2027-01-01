@@ -46,6 +46,15 @@ if [ "$(uname -s)" = Linux ]; then
   out/check-gallery "$work/demo.qfp" out/north-mole.lfb
   out/check-gallery "$work/demo.qfp" out/north-mole.lfd
 fi
+if [ "$(uname -s)" = Linux ] && [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
+  private_libs=$(sed -n 's/^Libs.private: //p' out/phasepaint.pc)
+  "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -DTRACE_HEAP check-load.c out/libphasepaint.a \
+    -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free $private_libs -o out/check-load
+  out/check-load out/north-mole.lfd ../../blood-native/packs/demo.qfp.gz \
+    ../../experiments/living/lifeblood/programs/north-mole.qfp.gz \
+    ../../experiments/living/lifeblood/packs/north-mole.qfp.gz out/north-mole.lfb \
+    "$work/demo.qfp" "$work/mole.qfp" out/north-mole.lfd
+fi
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror bench-pan.c out/libphasepaint.a -lm -pthread -o "$work/pan"
 "$work/pan" < "$work/demo.qfp"
 "$work/pan" < "$work/mole.qfp"
@@ -66,5 +75,7 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
     "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-pressure.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-pressure
     out/check-pressure ../../blood-native/packs/demo.qfp.gz
     out/check-pressure ../../experiments/longform/demo.qfp.gz
+    out/check-pressure ../../blood-native/packs/demo.qfp.gz --replace
+    out/check-pressure ../../experiments/longform/demo.qfp.gz --replace
   fi
 fi

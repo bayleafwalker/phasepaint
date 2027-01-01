@@ -1,5 +1,5 @@
 // Linux host qualification. Exercise real allocator failures in this process only.
-#include "media.h"
+#include "request.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,7 +20,7 @@ static void headroom(rlim_t bytes, struct rlimit original) {
 
 int main(int argc, char **argv) {
     enum { MiB = 1024 * 1024, N = 137 * 55 };
-    assert(argc == 2);
+    assert(argc == 2 || argc == 3);
     FILE *f = fopen(argv[1], "rb");
     assert(f && !fseek(f, 0, SEEK_END));
     size_t n = ftell(f);
@@ -33,6 +33,34 @@ int main(int argc, char **argv) {
     assert(screen.rgba);
     struct rlimit original;
     assert(!getrlimit(RLIMIT_AS, &original));
+    if(argc==3){
+        assert(!strcmp(argv[2],"--replace"));
+        pp_gallery *g;
+        pp_gallery_slot slot={0};
+        pp_request q={617,{0,0,1720,720},137,55,NULL,0};
+        assert(!pp_gallery_create(UINT64_MAX,&g));
+        assert(!pp_gallery_replace(g,&slot,wire,n,n,NULL,NULL,&q,1,0));
+        memcpy(screen.rgba,slot.rgba,4*N);
+        pp_gallery_usage before,after;
+        assert(!pp_gallery_measure(g,&before));
+        headroom(MiB,original);
+        q.sample=UINT64_MAX;
+        assert(pp_gallery_replace(g,&slot,wire,n,n,NULL,NULL,&q,1,0)==PP_NOMEM);
+        assert(!pp_gallery_measure(g,&after) && before.resident==after.resident);
+        assert(!memcmp(screen.rgba,slot.rgba,4*N));
+        const uint8_t *rgba;
+        assert(!pp_gallery_draw(slot.view,&q,&rgba,NULL));
+        assert(!setrlimit(RLIMIT_AS,&original));
+        memcpy(screen.rgba,rgba,4*N);
+        assert(!pp_gallery_replace(g,&slot,wire,n,n,NULL,NULL,&q,1,0));
+        assert(!memcmp(screen.rgba,slot.rgba,4*N));
+        assert(!pp_gallery_clear(g,&slot));
+        pp_gallery_destroy(g);
+        free(screen.rgba);
+        free(wire);
+        puts("Gallery survived address-space exhaustion and retried at the last sample");
+        return 0;
+    }
     pp_scene *scene = NULL;
     pp_media_info info = {.clocks = 123};
     headroom(MiB, original);

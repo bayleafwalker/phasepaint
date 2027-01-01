@@ -12,4 +12,18 @@ __attribute__((visibility("hidden"))) pp_result pp_internal_indexed(pp_read_exac
                                                                     int packed, size_t decoded,
                                                                     size_t hint, const pp_limits *,
                                                                     const pp_work *, pp_scene **);
+
+// Transaction-local copy of the gallery account. Discard its resident
+// count on return. Only successfully attached scenes become permanent.
+typedef struct {
+    pp_gallery_usage usage;
+    int limited;
+} pp_open_heap;
+__attribute__((visibility("hidden"))) void *pp_internal_alloc(pp_open_heap *, size_t);
+__attribute__((visibility("hidden"))) void pp_internal_observe(pp_gallery *, const pp_open_heap *);
+__attribute__((visibility("hidden"))) pp_result pp_internal_load(
+    pp_open_heap *, const uint8_t *, size_t, pp_read_exact, void *,
+    const pp_limits *, const pp_work *, pp_scene **);
+__attribute__((visibility("hidden"))) int pp_internal_exclusive(
+    const pp_gallery *,const pp_scene *,const pp_gallery_view *);
 #endif
