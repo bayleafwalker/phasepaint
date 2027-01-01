@@ -246,6 +246,44 @@ the absent recordings with elapsed time applied. Even in this mode
 a supplied revision mismatch fails before any canvas transfers. A later
 decoder or device failure can consume canvases, so retry with fresh ones.
 
+#### Recovering a display
+
+`gallery.checkpoint()` returns fresh TG01 bytes immediately, including
+during playback. It uses the host clock and never waits on workers.
+This is the requested logical position. A busy renderer may still be
+showing an earlier frame. Persist checkpoints outside the browser process
+if recovery must survive the loss of that process.
+
+When a worker fails or its pool shuts down, the gallery freezes once
+and calls `onError(error, position)` with a private copy. If a pause
+or save was underway the position uses its original stop time. In other
+cases it uses the host time at failure detection. Explicit close and
+abort also preserve a checkpoint and skip the failure callback.
+
+```js
+// After failure or an intentional close, supply the same assets and
+// new canvases. Use freshEntries() again for every admission attempt.
+const replacement = await gallery.reopen(freshEntries(), {pool: nextPool})
+await replacement.play()
+```
+
+Reopening waits for release of the original views and starts paused.
+The old object keeps the frozen position even if admission fails. Its
+default pool, asset budget, missing-member policy and error handler carry
+over. Pass a new signal if needed. To use the main thread, pass
+`{pool: null}` and set each entry's `options.thread` to `'main'`.
+The host chooses when to swap canvases into the page.
+
+Use `playbackPool({responseTimeoutMs: 5000})` to detect a worker that
+stops answering without reporting an error. The timeout covers startup,
+commands and shared-port release. It is disabled by default. Choose a
+value that accommodates the slowest expected decode and browser scheduling
+delay. An expired request retires its entire worker and releases all
+reservations on that worker. Other workers remain available. No timer
+runs for idle views. A silently stopped worker with no pending requests
+is detected when the next request goes unanswered. Host suspension can
+delay timers, so this setting provides no real-time guarantee.
+
 For storage-only work, `saveGalleryMark(entries)` binds asset bytes and
 times without decoding them. `restoreGalleryMark(entries, position)`
 returns a Map named `times` and an array named `missing`.
