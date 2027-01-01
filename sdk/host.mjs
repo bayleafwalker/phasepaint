@@ -4,11 +4,22 @@ import {openMedia,packMedia} from './media/index.mjs'
 export async function get(url,signal,max=36*1024*1024){
   return readResponse(await fetch(url,{signal}),max)
 }
+// Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
+async function* chunksOf(stream){
+  const reader=stream.getReader()
+  try{
+    for(;;){
+      const {done,value}=await reader.read()
+      if(done)return
+      yield value
+    }
+  }finally{await reader.cancel()}
+}
 async function readResponse(res,max){
   if(!res.ok)throw Error('Asset request failed '+res.status)
   const parts=[]
   let total=0
-  for await(const part of res.body){
+  for await(const part of chunksOf(res.body)){
     total+=part.length
     if(total>max)throw RangeError('Oversized asset')
     parts.push(part)

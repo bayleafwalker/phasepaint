@@ -6,12 +6,23 @@ const play=$('#play'),range=$('#seek'),status=$('p'),canvas=$('canvas'),full=$('
 const ctx=canvas.getContext('2d',{alpha:false})
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 const lifetime=new AbortController()
+// Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
+async function* chunksOf(stream){
+  const reader=stream.getReader()
+  try{
+    for(;;){
+      const {done,value}=await reader.read()
+      if(done)return
+      yield value
+    }
+  }finally{await reader.cancel()}
+}
 async function load(path,limit){
   const response=await fetch(path,{signal:lifetime.signal})
   if(!response.ok)throw Error('Missing '+path)
   let length=0
   const parts=[]
-  for await(const part of response.body){
+  for await(const part of chunksOf(response.body)){
     length+=part.length
     if(length>limit)throw Error('Oversized '+path)
     parts.push(part)

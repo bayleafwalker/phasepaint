@@ -1,12 +1,23 @@
 // Browser transport, a thin Wasm host, and optional indexed scanout.
 const WIDTH=1720,HEIGHT=720,N=WIDTH*HEIGHT,MAX=35*1024*1024
 function requirePack(ok){if(!ok)throw Error('Invalid or unsupported painting')}
+// Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
+async function* chunksOf(stream){
+  const reader=stream.getReader()
+  try{
+    for(;;){
+      const {done,value}=await reader.read()
+      if(done)return
+      yield value
+    }
+  }finally{await reader.cancel()}
+}
 async function inflatePack(blob){
   requirePack(blob.size<=MAX)
   const stream=blob.stream().pipeThrough(new DecompressionStream('gzip'))
   const chunks=[]
   let bytes=0
-  for await(const part of stream){
+  for await(const part of chunksOf(stream)){
     bytes+=part.length
     requirePack(bytes<=MAX)
     chunks.push(part)

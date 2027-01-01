@@ -140,14 +140,25 @@ function control(meta,index,p){
  pin.onchange=stop
  return [row,channel]
 }
+// Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
+async function* chunksOf(stream){
+ const reader=stream.getReader()
+ try{
+  for(;;){
+   const {done,value}=await reader.read()
+   if(done)return
+   yield value
+  }
+ }finally{await reader.cancel()}
+}
 async function load(file){
  const request=++sequence
  stop()
  if(file&&file.size>34000000)throw Error('Pack is too large')
- const bytes=file?await file.bytes():unpack(assets.bytes[0])
+ const bytes=file?new Uint8Array(await file.arrayBuffer()):unpack(assets.bytes[0])
  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
  const chunks=[];let size=0
- for await(const part of stream){
+ for await(const part of chunksOf(stream)){
    size+=part.length
    if(size>33554432)throw Error('Expanded painting exceeds 32 MiB')
    chunks.push(part)

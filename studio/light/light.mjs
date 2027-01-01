@@ -1,6 +1,17 @@
 import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 
 const limit = 32 * 1024 ** 2
+// Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
+async function* chunksOf(stream) {
+  const reader = stream.getReader()
+  try {
+    for (;;) {
+      const {done,value} = await reader.read()
+      if (done) return
+      yield value
+    }
+  } finally { await reader.cancel() }
+}
 export async function unpack(blob) {
   if (blob.size > limit + 65536) throw Error('Pack exceeds input budget')
   const magic = new Uint8Array(await blob.slice(0, 2).arrayBuffer())
@@ -8,7 +19,7 @@ export async function unpack(blob) {
   if (magic[0] === 31 && magic[1] === 139) stream = stream.pipeThrough(new DecompressionStream('gzip'))
   const chunks = []
   let size = 0
-  for await (const chunk of stream) {
+  for await (const chunk of chunksOf(stream)) {
     size += chunk.length
     if (size > limit) throw Error('Decoded pack exceeds 32 MiB')
     chunks.push(chunk)

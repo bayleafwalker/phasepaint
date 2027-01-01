@@ -23,12 +23,23 @@ async function checked(data, asset) {
   return data
 }
 
+// Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
+async function* chunksOf(stream) {
+  const reader = stream.getReader()
+  try {
+    for (;;) {
+      const {done,value} = await reader.read()
+      if (done) return
+      yield value
+    }
+  } finally { await reader.cancel() }
+}
 async function inflate(bytes, asset) {
   if (asset.bytes < 32 || asset.bytes > 32*1024*1024) throw Error('Invalid decoded budget')
   const result = new Uint8Array(asset.bytes)
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
   let used = 0
-  for await (const chunk of stream) {
+  for await (const chunk of chunksOf(stream)) {
     if (used + chunk.length > result.length) throw Error('Decoded budget exceeded')
     result.set(chunk,used)
     used += chunk.length

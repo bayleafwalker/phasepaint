@@ -152,7 +152,18 @@ Firefox missed one interval in the first second and another in the
 for Finnish, Arabic and Japanese and three for English, with no overflow
 of the label boxes. The long run took 612.572 seconds.
 
-Chromium and Firefox ran headless. Chromium had reduced motion enabled.
+Two phones ran the same build for one pass later that day.
+
+| Phone and browser | Drawing in CSS pixels | Updates | Cues | Positions | p95 gap | Longest gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Galaxy S25 Ultra, Samsung Internet 31 | 379 × 189 | 2,038 | 6 / 6 | 816 / 816 | 17.3 | 34.3 |
+| Xperia XZ, Chrome 113 | 331 × 166 | 1,854 | 6 / 6 | 812 / 816 | 26 | 203.4 |
+
+The Xperia missed four consecutive positions in one stall during the first
+second. The player draws at most 60 times a second, so neither run tests a
+120 Hz display. No label overflowed on either phone.
+
+On the workstation, Chromium and Firefox ran headless. Chromium had reduced motion enabled.
 WebKitGTK MiniBrowser ran under Xvfb at a pixel ratio of 1.041. The other
 runs used 1. The window sizes, background work and virtual displays differ,
 so these measurements cannot rank the browsers. For physical surface

@@ -89,3 +89,29 @@ first writes after a 3.2 s tab switch took 47 ms each. A separate
 reduced-motion run also passed with zero return requests. These short
 checks exercise browser lifecycle behaviour. Physical phone power,
 OS process suspension and display presentation still need device tests.
+
+## Two phones
+
+On 1 January 2027 both phones completed the 1.2 second route over USB.
+Each pair gives rain, then fire. Both transferred 5.27 MB in 36 requests
+and requested no assets on the return. Neither wrote while hidden.
+
+| | Galaxy S25 Ultra, Samsung Internet 31 | Xperia XZ, Chrome 113 |
+| --- | ---: | ---: |
+| First write, cold | 273 / 234 ms | 988 / 965 ms |
+| First write, return | 51 / 57 ms | 63 / 88 ms |
+| Writes per second, cold | 29.9 / 29.7 | 29.8 / 27.9 |
+| Writes per second, return | 30.0 / 30.0 | 30.0 / 29.4 |
+| Skipped positions, all visits | 0 | 5 |
+| Longest gap | 54 ms | 67 ms |
+| First write after switching apps | 42 / 59 ms | 56 / 72 ms |
+
+The Xperia first failed before drawing. Chrome 113 cannot iterate a
+`ReadableStream` directly, so the worker stopped while loading. Its row
+uses a reader corrected to call `getReader()`.
+[A regression check](../../assurance/streams.test.mjs) removes stream
+iteration and covers the SDK, light desk and web player loaders. These short runs
+say nothing about heat, battery life or network delivery.
+
+Opening the URL with `adb shell am start` can send a cross-site request,
+which the server refuses with HTTP 403. Enter it in the address bar.

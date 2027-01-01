@@ -233,8 +233,23 @@ now starts with a cleared error indicator. Direct cropped CLI output
 is checked against the same pixels as saved requests.
 
 These checks exercise guest instruction execution and the Linux ABI.
-Physical ARM hardware, Android libc, GPU presentation, speed and battery
-life remain unmeasured by this suite.
+Android libc, GPU presentation, sustained speed and battery life remain
+unmeasured by this suite.
+
+### On physical ARM64
+
+On 1 January 2027 the static ARM64 reader matched all ten saved requests
+byte for byte, pixels and events, on two Android phones. It ran from
+`/data/local/tmp` over ADB with no Android build. The mean of 40 launches
+at sample 288 covers process start, opening the scene and one 30,140-byte
+frame. It is not a playback rate. Ranges span three batches.
+
+| Phone | LFB1 | LFD1 | PN01 | QFP1 | QFP2 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Galaxy S25 Ultra, Snapdragon 8 Elite, Android 17 | 6–8 ms | 7–9 ms | 7–9 ms | 11 ms | 55–59 ms |
+| Xperia XZ, Snapdragon 820, Android 8 | 3 ms | 3 ms | 14 ms | 18 ms | 102–103 ms |
+
+Process start dominates the small scenes, so they do not rank the phones.
 
 ## Playback under memory pressure
 
