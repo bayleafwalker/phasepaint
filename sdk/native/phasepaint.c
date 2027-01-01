@@ -1256,3 +1256,7 @@ uint32_t pp_internal_gallery_find(const uint8_t *b, size_t n, const uint8_t *key
 uint32_t pp_internal_archive(const uint8_t *b, size_t n, uint32_t offsets[257]) {
     return tg_archive(b,n,offsets,257);
 }
+
+uint32_t pp_internal_gallery_row(const uint8_t *b, size_t n, const uint8_t *key, size_t len) {
+    return tg_row(b,n,key,len);
+}

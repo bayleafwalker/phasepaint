@@ -217,3 +217,25 @@ pub fn tg_archive(b:[u8], mut offsets:[u32]) -> u32 {
     if pos!=directory || central!=end { return 0 }
     directory.to_u32()
 }
+
+// A gallery index has already passed tg_find and all checksum checks.
+// Search its sorted fixed-width records without rescanning other rows.
+@export("tg_row")
+pub fn tg_row(b:[u8], key:[u8]) -> u32 {
+    if b.len()<156 || key.len()==0 || key.len()>64 { return 0 }
+    let hi=qword(b,4)
+    if hi>128 || b.len()!=12+144*hi { return 0 }
+    let lo:u64=0
+    while lo<hi {
+        let mid=(lo+hi)/2
+        let pos=8+mid*144
+        let i:u64=0
+        while i<key.len() && b[pos+i]==key[i] { i=i+1 }
+        if i==key.len() {
+            if i==64 || b[pos+i]==0 { return pos.to_u32() }
+            hi=mid
+        } else if b[pos+i]<key[i] { lo=mid+1 }
+        else { hi=mid }
+    }
+    0
+}

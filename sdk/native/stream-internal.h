@@ -2,6 +2,7 @@
 #define PP_STREAM_INTERNAL_H
 #include "panorama.h"
 __attribute__((visibility("hidden"))) uint32_t pp_internal_archive(const uint8_t *, size_t, uint32_t offsets[257]);
+__attribute__((visibility("hidden"))) uint32_t pp_internal_gallery_row(const uint8_t *, size_t, const uint8_t *, size_t);
 __attribute__((visibility("hidden"))) uint32_t pp_internal_gallery_find(const uint8_t *, size_t, const uint8_t *, size_t);
 __attribute__((visibility("hidden"))) uint32_t pp_internal_template_valid(const uint8_t *, size_t);
 __attribute__((visibility("hidden"))) uint64_t pp_internal_column_hold(const uint8_t *, size_t, uint32_t, uint32_t);

@@ -8,6 +8,7 @@ import {fixtures} from './portable-check.mjs'
 import {openEdition} from './request.mjs'
 import {compileTake,compilePerformance} from './take.mjs'
 import {galleryBackup,readGalleryBackup} from './gallery-backup.mjs'
+import {crc} from './media/index.mjs'
 import {advanceGalleryMark} from './recording-gallery.mjs'
 
 const max=(1n<<64n)-1n
@@ -62,6 +63,33 @@ with zipfile.ZipFile(base/'backup.zip') as src, zipfile.ZipFile(base/'invalid.zi
 `,root]))
   reject('invalid.zip','--render',keys[0])
   assert.match(invoke('invalid.zip').stderr.toString(),/recording changed/)
+  // Same painting, distinct positions, prefix keys and a nonadjacent copy.
+  // Refresh both ZIP CRCs after changing the copy, leaving TG01 untouched.
+  const repeated=[{...entries[0],key:'a-',timeUs:7n},{...entries[1],key:'A',timeUs:8n},
+    {...entries[0],key:'a',timeUs:9n}]
+  const valid=Buffer.from(await (await galleryBackup(repeated)).arrayBuffer())
+  writeFileSync(path('repeated.zip'),valid)
+  assert.equal(ok(nativeBackup('repeated.zip')).toString(),'a-\t7\nA\t8\na\t9\n')
+  for(const suffix of ['pp','tk']){
+    const changed=Buffer.from(valid)
+    const name='002-a.'+suffix
+    const local=changed.indexOf(name)-30,central=changed.lastIndexOf(name)-46
+    assert.ok(local>=0&&central>local)
+    const start=local+30+name.length
+    const bytes=changed.subarray(start,start+changed.readUInt32LE(local+18))
+    bytes[bytes.length-1]^=1
+    const checksum=crc(bytes)
+    changed.writeUInt32LE(checksum,local+14)
+    changed.writeUInt32LE(checksum,central+16)
+    writeFileSync(path('invalid.zip'),changed)
+    reject('invalid.zip','--render','a-')
+    await assert.rejects(readGalleryBackup(new Blob([changed])),/member changed/)
+  }
+  // An intact but wrong take with its own matching TG01 digest must also fail.
+  const wrong=repeated.map(row=>({...row}))
+  wrong[2].take=entries[1].take
+  writeFileSync(path('invalid.zip'),new Uint8Array(await (await galleryBackup(wrong)).arrayBuffer()))
+  reject('invalid.zip','--render','a-')
   // Compare all retained payloads, active events and deadlines, even after
   // a backward seek or a saturating addition. Only the time origin differs.
   function packets(args,times,origin){

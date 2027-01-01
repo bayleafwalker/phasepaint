@@ -1828,3 +1828,44 @@ resource limits, malformed records and unchanged destinations on failure.
 It uses five and 128 members. Run `sdk/native/check-arm64.sh --backup` to
 target these checks under emulation. These are functional results only.
 They do not measure physical ARM timing or power.
+
+### Gallery opening cost
+
+Run `sdk/native/bench-backup.sh` after building the Linux SDK. Supply a
+second native build directory relative to `sdk/native` to compare against
+it. Each row runs in a fresh process. The timer measures five calls to
+`pp_backup_open` on an archive already in memory. It excludes file reads,
+process startup and the first frame. The harness verifies keys, positions,
+release of heap storage and constant allocation counts and peak requested
+heap as more recordings reuse the same set of paintings.
+
+Local Linux x86-64 medians against 8926cd7, using the same archive for
+each pair. CPU times are per process. Other workstation activity made
+elapsed time variable. These numbers describe validation and indexing.
+
+| Fixture | Members | ZIP bytes | CPU ms before | CPU ms after | Allocation calls before → after | Peak extra heap bytes after |
+|---|---:|---:|---:|---:|---:|---:|
+| North Mole | 1 | 2,776 | 0.024 | 0.024 | 2 → 2 | 14,144 |
+| North Mole | 128 | 339,148 | 5.616 | 0.267 | 256 → 2 | 14,144 |
+| Different North Mole titles | 128 | 340,574 | 5.965 | 3.041 | 256 → 256 | 14,144 |
+| Five formats | 5 | 1,032,828 | 28.046 | 25.716 | 74 → 74 | 15,485,132 |
+| Five formats | 128 | 25,954,085 | 619.671 | 31.322 | 1,919 → 74 | 15,485,132 |
+| Long-form QFP2 | 1 | 891,501 | 21.091 | 22.764 | 3 → 3 | 15,485,132 |
+| Long-form QFP2 | 64 | 57,047,964 | 1,264.685 | 32.384 | 192 → 3 | 15,485,132 |
+
+The title control changes metadata on the same underlying painting, so
+each edition has distinct bytes. The mixed fixture cycles through PN01,
+LFD1, LFB1, QFP2 and QFP1. Every recording has its own sample origin.
+Blood validates the sorted TG01 once and finds each row by binary search.
+The adapter verifies exact painting bytes before sharing a decoder and
+checks each recording against that edition. It releases each scene before
+opening the next. The single dense edition was slower in this run.
+
+Peak extra heap was unchanged in these comparisons. It counts requested
+SDK heap bytes using linker wrappers and excludes the ZIP, stack,
+allocator overhead and allocations inside shared libraries. The 64-member
+dense run still reached 73,676 KiB process high-water RSS from Linux
+`/proc/self/status`. The archive contains 64 copies of the painting.
+Measuring a transport that stores each painting once is the next step
+for that case. These synthetic repetitions do not predict the savings
+for a gallery of unrelated artwork.

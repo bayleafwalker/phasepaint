@@ -520,6 +520,8 @@ static pp_result backup_index(const uint8_t *b, size_t n, const pp_limits *limit
     size_t members=word(position+4);
     if (members>capacity) return PP_LIMIT;
     pp_backup_member items[128];
+    const uint8_t *rows[128];
+    unsigned char seen[128]={0};
     for (unsigned i=0;i<members;i++) {
         const uint8_t *header=b+offsets[1+2*i];
         size_t len=word(header+26);
@@ -527,24 +529,41 @@ static pp_result backup_index(const uint8_t *b, size_t n, const pp_limits *limit
         pp_backup_member *item=&items[i];
         *item=(pp_backup_member){0};
         memcpy(item->key,header+34,len-7);
-        for (unsigned k=0;k<i;k++) if (!strcmp(items[k].key,item->key)) return PP_INVALID;
+        uint32_t row=pp_internal_gallery_row(position,length,header+34,len-7);
+        if (!row || seen[(row-8)/144]) return PP_INVALID;
+        seen[(row-8)/144]=1;
+        rows[i]=position+row;
         char name[80];
         snprintf(name,sizeof name,"%03u-%s.pp",i,item->key);
         if (!backup_part(header,name,&item->painting,&item->painting_size)) return PP_INVALID;
         snprintf(name,sizeof name,"%03u-%s.tk",i,item->key);
         if (!backup_part(b+offsets[2+2*i],name,&item->recording,&item->recording_size)) return PP_INVALID;
-        uint8_t mark[PP_TAKE_MARK_BYTES];
-        if (pp_gallery_mark_find(position,length,item->key,item->painting,item->painting_size,mark))
-            return PP_INVALID;
+    }
+    // A painting may have many different performances. Decode one group
+    // at a time, retaining display order in items. A claimed identity only
+    // selects candidates. Require exact bytes before sharing the decoder.
+    for (size_t i=0;i<members;i++) {
+        if (!rows[i]) continue;
+        const pp_backup_member *first=&items[i];
+        uint8_t digest[32];
+        file_digest(first->painting,first->painting_size,digest);
+        if (memcmp(rows[i]+64,digest,32)) return PP_INVALID;
         pp_scene *scene=NULL;
         pp_edition edition;
-        pp_take recording;
         pp_scene_info info;
-        pp_result rc=pp_open_edition(item->painting,item->painting_size,item->painting_size,limits,NULL,&edition,&scene);
+        pp_result rc=pp_open_edition(first->painting,first->painting_size,first->painting_size,limits,NULL,&edition,&scene);
         if (rc) return rc;
         rc=pp_describe(scene,&info);
-        if (!rc) rc=pp_open_take(&edition,info.hz,item->recording,item->recording_size,&recording);
-        if (!rc) rc=pp_restore_take_mark(&recording,mark,sizeof mark,&item->us);
+        for (size_t j=i;!rc && j<members;j++) {
+            pp_backup_member *item=&items[j];
+            if (j!=i && (!rows[j] || item->painting_size!=first->painting_size ||
+                memcmp(rows[j]+64,digest,32) ||
+                memcmp(item->painting,first->painting,item->painting_size))) continue;
+            pp_take recording;
+            rc=pp_open_take(&edition,info.hz,item->recording,item->recording_size,&recording);
+            if (!rc) rc=pp_restore_take_mark(&recording,rows[j]+96,PP_TAKE_MARK_BYTES,&item->us);
+            rows[j]=NULL;
+        }
         pp_close(scene);
         if (rc) return rc;
     }
