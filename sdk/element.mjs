@@ -906,7 +906,9 @@ export class PhasePaint extends HTMLElement {
                 if(signal.aborted)return
               }
             }
-            edition??=await load(detail,{signal,beforeDecode:ready,runtimes:this.#runtimes,cooperative:true,portable,privateRenderer,patches,limits,expected:patch?.fullPin})
+            edition??=await load(detail,{signal,beforeDecode:ready,runtimes:this.#runtimes,
+              cooperative:true,detailWorker:this.hasAttribute('detail-worker'),portable,privateRenderer,patches,limits,
+              onFallback:error=>this.dispatchEvent(new CustomEvent('workerfallback',{detail:error})),expected:patch?.fullPin})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')

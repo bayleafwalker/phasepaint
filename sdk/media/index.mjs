@@ -111,7 +111,15 @@ function layerReplay(bytes,size){
   return (dst,checkpoint)=>withGzip(bytes,size,consume=>consume(dst),checkpoint)
 }
 
-async function inflate(bytes,max,openStream,openLayer,yieldValidation){
+// Shared cursor for the trusted worker. The worker consumes every byte
+// before announcing success, including the final gzip trailer check.
+export function streamGzip(bytes,size,visit){
+  check(bytes instanceof Uint8Array&&bytes.length>=18&&bytes.length<=36*MiB&&
+    size>=4&&size<=35*MiB&&read(bytes,bytes.length-4)===size,'Invalid gzip size')
+  return withGzip(bytes,size,visit)
+}
+
+async function inflate(bytes,max,openStream,openLayer,yieldValidation,expandLayer){
   if(bytes[0]!==31||bytes[1]!==139){
     check(bytes.length<=max,'Decoded size exceeds limit')
     return {bytes}
@@ -119,6 +127,25 @@ async function inflate(bytes,max,openStream,openLayer,yieldValidation){
   check(bytes.length>=18,'Truncated gzip')
   const size=read(bytes,bytes.length-4)
   check(size>=4&&size<=max,'Invalid gzip decoded size')
+  if(expandLayer&&size>=MiB){
+    check(size<=32*MiB&&size%4===0,'Invalid layer length')
+    const fill=async dst=>{
+      if(!await expandLayer(bytes.slice(),dst))
+        await withGzip(bytes,size,consume=>consume(dst),undefined,yieldValidation)
+      check(['LFB1','LFD1'].includes(tag(dst)),'Expected layered detail')
+    }
+    if(!openLayer){
+      const out=new Uint8Array(size)
+      await fill(out)
+      return {bytes:out}
+    }
+    let descriptor
+    const result=await openLayer(size,async dst=>{
+      await fill(dst)
+      descriptor=describe(dst,max)
+    },layerReplay(bytes,size))
+    return {...result,descriptor}
+  }
   const attempt=hint=>withGzip(bytes,size,async consume=>{
     const prefix=new Uint8Array(4)
     await consume(prefix)
@@ -362,7 +389,7 @@ export async function openMedia(input,limits={}){
 
 // The request binding and renderer must see the same private snapshot.
 // Return the validated panorama as well so the host can reuse its geometry.
-export async function prepareMedia(input,limits,panoramaLimits,identity,openStream,openLayer,yieldValidation){
+export async function prepareMedia(input,limits,panoramaLimits,identity,openStream,openLayer,yieldValidation,expandLayer){
   const policy={...bounds,...limits}
   for(const [key,n] of Object.entries(policy))
     check(Object.hasOwn(bounds,key)&&Number.isSafeInteger(n)&&n>0&&n<=bounds[key],'Invalid media limit '+key)
@@ -373,7 +400,7 @@ export async function prepareMedia(input,limits,panoramaLimits,identity,openStre
     identity.id=packaged&&data.length>=4096?packageCRC(wire,data,read(wire,44)):crc(wire)
     identity.size=wire.length
   }
-  const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream,openLayer,yieldValidation)
+  const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream,openLayer,yieldValidation,expandLayer)
   const panoramic=bytes&&['PN01','PV01'].includes(tag(bytes))
   const panorama=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes,panoramaLimits):null
   const info=descriptor??panorama?.info??describe(bytes,policy.maxDecodedBytes)

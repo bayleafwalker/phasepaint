@@ -92,7 +92,9 @@ tries reconstruction on the main thread. Failure after startup takes
 the full-file fallback. Removing the element cancels the transfer and
 terminates the worker. Use `detail-worker` for larger editions where
 [draw gaps during reconstruction](PROGRESSIVE.md#worker-reconstruction)
-matter. Main-thread reconstruction remains the default.
+matter. Main-thread reconstruction remains the default. The same
+attribute enables [worker gzip expansion](#worker-gzip-expansion)
+for a compressed full detail edition, even without a patch.
 
 Run `node sdk/check-progressive.mjs` with the native SDK built. It checks
 a truncated patch, unavailable full edition, corrupt patch, renamed base,
@@ -625,13 +627,13 @@ Measured file sizes in bytes with the native package fixtures at sample 288
 
 | Input | Media | PR01 | Fixed player | Complete HTML |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 2,236 | 160 | 70,170 | 73,370 |
-| LFD1 | 1,489 | 160 | 70,170 | 72,374 |
-| QFP1 | 4,950 | 48 | 68,935 | 75,599 |
-| QFP2 | 890,961 | 48 | 68,935 | 1,256,947 |
+| LFB1 | 2,236 | 160 | 70,402 | 73,602 |
+| LFD1 | 1,489 | 160 | 70,402 | 72,606 |
+| QFP1 | 4,950 | 48 | 69,171 | 75,835 |
+| QFP2 | 890,961 | 48 | 69,171 | 1,257,183 |
 
-The general reader has 297,261 fixed bytes in this build. The compact
-module and Wasm payloads occupy 63,068 and 61,832 bytes respectively
+The general reader has 298,701 fixed bytes in this build. The compact
+module and Wasm payloads occupy 63,300 and 62,068 bytes respectively
 for layered and indexed media after gzip and base64. The fixed player
 also includes the bootstrap, markup, styles and licences. Both complete
 players exceed 64 KB before adding a painting. Each binary contributes
@@ -1246,6 +1248,55 @@ The probes omit downloads, final stream drain, presentation and other
 work. The copy probe measures only the streaming path. Read these
 intervals separately from the uninstrumented end-to-end timings.
 
+
+### Worker gzip expansion
+
+For a layered painting with a compressed detail edition, serve the
+SDK build including `inflate-worker.mjs` and use
+
+```html
+<phase-paint portable autoplay suspend-after="500" src="base.pp"
+  detail-src="full.pp" detail-worker></phase-paint>
+```
+
+With a decoded size of at least 1 MiB, a temporary module worker
+receives a copy of the gzip section after size and package checks.
+The private reader above copies each block straight into the Blood
+program arena. A single 256 KiB transfer buffer circulates between
+the worker and the page. The shared reader also keeps a decoded
+array during opening. Browser stream buffers, the compressed copy
+and Wasm allocations are additional. Blood indexes the program
+only after the decoded length and gzip trailer pass. Saved requests
+retain the compressed file identity. Private restore reads the
+original compressed bytes locally.
+
+A blocked worker or unavailable module triggers `workerfallback`
+and local expansion. Cancellation, malformed output, a corrupt stream
+or a crash after the first block ends the attempt. The original view
+remains available. The host terminates the worker in all cases.
+The default reader still runs on the page. The SDK's standalone
+HTML exports do not need this worker.
+
+The gallery benchmark above also records Linux renderer VmHWM before
+the clicks and after all views switch, before pixel readback. Growth
+is the difference between high-water marks within each run. These
+are process measurements and exclude memory in other processes.
+Five fresh Chromium runs per mode, medians across the four-view workload,
+gave the following results with memory tracing enabled.
+
+| Detail | Worst write gap ms | Last view ms | Peak KiB | Growth KiB |
+| --- | ---: | ---: | ---: | ---: |
+| Raw | 31.6 | 197.3 | 307,388 | 75,264 |
+| Gzip on page | 38.4 | 173.7 | 303,724 | 71,428 |
+| Gzip worker | 24.0 | 251.2 | 289,364 | 58,300 |
+
+The worker reduced the observed write gap and renderer peak at the
+cost of a slower final view. The gap still exceeds a 60 Hz frame.
+Run `FIREFOX=firefox node sdk/check-inflate-worker.mjs` to check
+both Chromium and Firefox against native playback, including rejection
+one byte below the expansion budget, worker cancellation during the
+first block, damaged gzip, premature completion, blocked startup,
+midstream failure, recovery and private restore.
 
 ### Sharing a gallery byte budget
 

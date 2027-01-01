@@ -71,6 +71,52 @@ async function rebuild(base,patch,limits,signal,onFallback){
   }
 }
 
+// A blocked worker can fall back to the original private snapshot.
+// Content errors and aborted operations must never start a second decode.
+function expander(signal,onFallback){
+  return async(bytes,dst)=>{
+    signal?.throwIfAborted()
+    let worker,cancel
+    try{worker=new Worker(new URL('./inflate-worker.mjs',import.meta.url),{type:'module'})}
+    catch(error){onFallback?.(error);signal?.throwIfAborted();return false}
+    try{
+      return await new Promise((resolve,reject)=>{
+        let offset=0
+        cancel=()=>reject(signal.reason)
+        signal?.addEventListener('abort',cancel,{once:true})
+        worker.onerror=e=>{
+          e.preventDefault()
+          const error=Error(e.message||'Gzip worker unavailable')
+          if(offset)return reject(error)
+          try{
+            onFallback?.(error)
+            signal?.throwIfAborted()
+            resolve(false)
+          }catch(reason){reject(reason)}
+        }
+        worker.onmessageerror=()=>reject(Error('Gzip transfer failed'))
+        worker.onmessage=({data})=>{
+          try{
+            signal?.throwIfAborted()
+            if(data?.error)throw Error(data.error)
+            if(data?.done===true&&offset===dst.length)return resolve(true)
+            const block=data?.block
+            if(!(block instanceof Uint8Array)||!block.length||block.length!==Math.min(262144,dst.length-offset))
+              throw Error('Invalid gzip block')
+            dst.set(block,offset)
+            offset+=block.length
+            worker.postMessage(block.buffer,[block.buffer])
+          }catch(error){reject(error)}
+        }
+        worker.postMessage({bytes,size:dst.length},[bytes.buffer])
+      })
+    }finally{
+      signal?.removeEventListener('abort',cancel)
+      worker.terminate()
+    }
+  }
+}
+
 function cooperate(signal){
   return async()=>{
     signal?.throwIfAborted()
@@ -79,7 +125,7 @@ function cooperate(signal){
   }
 }
 
-export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecode,cooperative=false,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
+export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecode,detailWorker=false,cooperative=false,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
     if(runtimes?.has(name))return runtimes.get(name)
@@ -102,7 +148,8 @@ export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecod
   }
   // Portable views use the same CPU projection as the offline reader.
   const decode=portable?(await import('./request.mjs')).openEdition:open
-  const options={patches,privateRenderer,yieldValidation:cooperative?cooperate(signal):undefined,indexedScratch:privateRenderer?'adaptive':'fixed',life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
+  const options={patches,privateRenderer,expandLayer:detailWorker?expander(signal,onFallback):undefined,
+    yieldValidation:cooperative?cooperate(signal):undefined,indexedScratch:privateRenderer?'adaptive':'fixed',life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
     indexedScanout:portable||limits?.maxGridPixels!==undefined?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
   signal?.throwIfAborted()
   reserveSource?.(data.byteLength)
@@ -152,7 +199,8 @@ export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecod
           active.throwIfAborted()
           if(beforeDecode)await beforeDecode()
           active.throwIfAborted()
-          const next=await decode(wire,{...options,yieldValidation:cooperate(active)})
+          const next=await decode(wire,{...options,yieldValidation:cooperate(active),
+            expandLayer:patch.worker?expander(active,onFallback):undefined})
           if(active.aborted){next.close();active.throwIfAborted()}
           return next
         }finally{busy=false}

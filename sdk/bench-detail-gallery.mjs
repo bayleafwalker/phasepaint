@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {gzipSync} from 'node:zlib'
 import {chromium} from 'playwright'
+import {peakReader} from './peak-reader.mjs'
 import {instrument,counters} from './gallery-stages.mjs'
 import {buildLayers} from './build.mjs'
 import {pattern} from './layer-fixture.mjs'
@@ -25,7 +26,8 @@ async function run(kind,stall){
   try{
     const page=await browser.newPage({viewport:{width:1000,height:700}})
     page.setDefaultTimeout(10000)
-    const errors=[],requested=[]
+    const errors=[],requested=[],workers=[]
+    page.on('worker',worker=>workers.push(worker.url()))
     page.on('pageerror',e=>errors.push(e.message))
     await page.route('https://gallery.test/**',async route=>{
       const name=new URL(route.request().url()).pathname.slice(1)
@@ -53,6 +55,8 @@ async function run(kind,stall){
     })
     await page.goto('https://gallery.test/'+kind+'.html')
     await page.waitForFunction(count=>writes.size===count&&[...writes.values()].every(row=>row.length>5),count)
+    const peak=await peakReader(page,await browser.newBrowserCDPSession())
+    const before=peak()
     if(profile)await page.evaluate(values=>{window.gallery=values},counters())
     await page.evaluate(hold=>{
       const nodes=Array.from(document.querySelectorAll('phase-paint'))
@@ -101,6 +105,8 @@ async function run(kind,stall){
       })
     }
     await page.waitForFunction(n=>stamps.filter(Boolean).length===n,hold?count-1:count)
+    const high=peak()
+    assert.equal(workers.length,kind==='worker'?count:0,'Unexpected gzip worker count')
     const rows=await page.evaluate(async()=>{
       const end=performance.now()
       const nodes=Array.from(document.querySelectorAll('phase-paint'))
@@ -132,12 +138,12 @@ async function run(kind,stall){
         else assert.ok(ms>0,'Missing timing '+key)
       }
     }
-    return {...timings,gap:Math.max(...rows.map(r=>r.gap)),all:await page.evaluate(()=>Math.max(...stamps)-start)}
+    return {...timings,peakKiB:high,growthKiB:high-before,gap:Math.max(...rows.map(r=>r.gap)),all:await page.evaluate(()=>Math.max(...stamps)-start)}
   }finally{unblock();await browser.close()}
 }
 try{
   buildLayers(root)
-  const data=pattern(2),kinds=['raw','gzip']
+  const data=pattern(2),kinds=profile?['raw','gzip']:['raw','gzip','worker']
   writeFileSync(file('base.pp'),await packMedia(pattern(1)))
   for(const kind of kinds){
     writeFileSync(file(kind+'.pp'),await packMedia(kind==='raw'?data:gzipSync(data)))
@@ -145,17 +151,17 @@ try{
       body{display:grid;grid-template-columns:repeat(2,450px)}canvas{display:block;width:440px}
       </style><script type=module src="./element.mjs"></script>`+
       Array.from({length:count},(_,i)=>`<phase-paint portable stats suspend-after="500" autoplay
-        src="base.pp" detail-src="${kind}.pp?${i}"></phase-paint>`).join(''))
+        src="base.pp" ${kind==='worker'?'detail-worker':''} detail-src="${kind}.pp?${i}"></phase-paint>`).join(''))
   }
-  const metrics={raw:[],gzip:[]}
+  const metrics=Object.fromEntries(kinds.map(kind=>[kind,[]]))
   for(let i=0;i<repeats;i++){
     for(const kind of kinds)metrics[kind].push(await run(kind))
-    kinds.reverse()
+    kinds.push(kinds.shift())
   }
   for(const [kind,rows] of Object.entries(metrics)){
     const median=k=>rows.map(r=>r[k]).sort((a,b)=>a-b)[repeats>>1].toFixed(1)
     const stages=profile?Object.fromEntries(Object.keys(counters()).map(k=>[k,median(k)])):{}
-    console.log(kind,{repeats,gapMs:median('gap'),allMs:median('all'),...stages})
+    console.log(kind,{repeats,gapMs:median('gap'),allMs:median('all'),peakKiB:median('peakKiB'),growthKiB:median('growthKiB'),...stages})
   }
   await run('raw','fetch')
   await run('gzip','decoder')

@@ -106,7 +106,7 @@ for the worker policy and decoder budgets.
 
 Run `FIREFOX=firefox node sdk/check-static-upgrade.mjs` with the native
 reader built. Set `PP_ARM_READER` for additional QEMU checks. The local
-North Mole fixture opened with a 2,073-byte base and a 51,308-byte reader.
+North Mole fixture opened with a 2,073-byte base and a 51,487-byte reader.
 The test fetched the patch and decoder only after the viewer requested detail.
 
 | Upgrade comparison | Bytes |
@@ -274,12 +274,12 @@ compression was enabled. Each reader is fetched once per browser.
 
 | Page | HTML | Reader transferred | Painting transferred | Total bytes |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 5,105 | 51,308 | 2,236 | 58,649 |
+| LFB1 | 5,105 | 51,487 | 2,236 | 58,828 |
 | LFD1 | 5,105 | 0 | 1,489 | 6,594 |
-| QFP1 | 4,954 | 50,368 | 4,950 | 60,272 |
+| QFP1 | 4,954 | 50,543 | 4,950 | 60,447 |
 | QFP2 | 4,956 | 0 | 890,961 | 895,917 |
 | LFB1 again, default camera | 4,893 | 0 | 0 | 4,893 |
-| PI01 full panorama | 5,030 | 40,481 | 166,927 | 212,438 |
+| PI01 full panorama | 5,030 | 40,665 | 166,927 | 212,622 |
 | PS01 selected region | 5,029 | 0 | 25,823 | 30,852 |
 
 The six saved views matched native RGBA in Chromium and Firefox 162.0.2.
