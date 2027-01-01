@@ -26,10 +26,29 @@ It clears four of the ten files outright and flags at most 1.6% of a painting's 
 the exact count. The bound itself never uses the joint period, so it could serve paintings too long to enumerate.
 `analyse` computes both and does not yet offer it alone.
 
+## Palette paintings
+
+[qfp.py](qfp.py) applies the same definition to QFP packs. Here joint periods are too long to enumerate, so it counts
+failing pixels for each clock over its own period and joins them with the [all-time solver](../longform/alltime.py).
+Clocks with at most six changes in any second are cleared without drawing.
+
+| Painting | Joint period in ticks | Most transitions | Failing pixels |
+| --- | ---: | ---: | ---: |
+| Long-form study | 37,003,478,054,400 | 0 | 0 |
+| [Frost over the cove](../state/frost/) | 37,003,478,054,400 | 0 | 0 |
+| Orchard | 384 | 3 | 0 |
+| North Mole as QFP | 2,880 | 2 | 0 |
+| Water, relit | 384 | 1 | 0 |
+| Clouds | 384 | 0 | 0 |
+
+North Mole gives the same count as its LFB1 edition through separate code. In the positive control, two short bursts on
+clocks of 385 and 389 ticks line up far outside the opening loop; native frames at the predicted tick show all 47 pixels.
+Packs with sprites, displacement or overlapping tracks are refused, which includes the opening demo.
+
 ## Limits
 
 - Default clocks only. A host that drives phases itself can flash a still painting.
-- LFB1 only. QFP palettes, displacement and chance events are not covered, nor is the long-form study.
+- Sprites, displacement and chance events in QFP packs are not covered.
 - No red-flash, pattern, adjacent-area or viewing-distance test, and no display response. **This is not a safety certificate.**
 - The exact count refuses joint periods above 4,000,000 samples.
 
@@ -38,5 +57,7 @@ not reveal it; frames from the shipped renderer did. `renderer.test.mjs` keeps t
 
 ```sh
 node --test experiments/flash/*.test.mjs
+PLAYER=/path/to/phasepaint python3 experiments/flash/test_qfp.py   # needs numpy, scipy, Pillow
+python3 experiments/flash/qfp.py experiments/longform/demo.qfp.gz
 node experiments/flash/report.mjs experiments/living/crossing/glasswater.qfp.gz
 ```
