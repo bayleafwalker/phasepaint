@@ -247,11 +247,42 @@ static pp_result finish_layers(pp_scene *s,const pp_limits *limits,const pp_work
     return PP_OK;
 }
 
+static pp_result open_world(pp_open_heap *heap,const uint8_t *data,size_t n,
+    pp_read_exact read,void *ctx,const pp_limits *limits,const pp_work *budget,pp_scene **out) {
+    if(budget)return PP_UNSUPPORTED;
+    size_t prefix=!memcmp(data,"PV01",4)?20:0;
+    if(n<prefix+6)return PP_INVALID;
+    if(n>3*1024*1024+prefix || (limits && (n>limits->max_bytes || !limits->max_pixels)))
+        return PP_LIMIT;
+    pp_result rc=PP_OK;
+    uint8_t *decoded=NULL;
+    if(read){
+        decoded=pp_internal_alloc(heap,n);
+        if(!decoded)return PP_NOMEM;
+        memcpy(decoded,data,4);
+        rc=read(ctx,decoded+4,n-4);
+        if(!rc)rc=read(ctx,NULL,0);
+        data=decoded;
+    }
+    pp_scene *scene=NULL;
+    if(!rc){
+        scene=pp_internal_alloc(heap,sizeof *scene);
+        if(!scene)rc=PP_NOMEM;
+        else rc=pp_internal_pan_open(heap,data,n,limits,&scene->world);
+    }
+    free(decoded);
+    if(rc){free(scene);return rc;}
+    *out=scene;
+    return PP_OK;
+}
+
 // With a reader, data contains just the magic. A NULL destination with
 // length four rewinds to the first block count. NULL,0 closes the inflater.
 pp_result pp_internal_load(pp_open_heap *heap,const uint8_t *data,size_t n,
                            pp_read_exact read,void *ctx,const pp_limits *limits,
                            const pp_work *budget,pp_scene **out) {
+    if(!memcmp(data,"PN01",4)||!memcmp(data,"PV01",4))
+        return open_world(heap,data,n,read,ctx,limits,budget,out);
     int packed=!memcmp(data,"QFP2",4);
     int indexed=packed || !memcmp(data,"QFP1",4);
     if(!indexed && memcmp(data,"LFB1",4) && memcmp(data,"LFD1",4))return PP_UNSUPPORTED;
@@ -302,16 +333,8 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
     if (!bytes || n < 4) return PP_INVALID;
     if (!memcmp(bytes,"QFP1",4)||!memcmp(bytes,"QFP2",4))
         return open_indexed(NULL,bytes,n,limits,budget,out);
-    if (!memcmp(bytes,"PN01",4)||!memcmp(bytes,"PV01",4)) {
-        if (budget) return PP_UNSUPPORTED;
-        if (limits && (n>limits->max_bytes || !limits->max_pixels)) return PP_LIMIT;
-        pp_scene *scene=calloc(1,sizeof *scene);
-        if (!scene) return PP_NOMEM;
-        pp_result result=pp_panorama_open_limited(bytes,n,limits,&scene->world);
-        if (result!=PP_OK) {free(scene);return result;}
-        *out=scene;
-        return PP_OK;
-    }
+    if (!memcmp(bytes,"PN01",4)||!memcmp(bytes,"PV01",4))
+        return open_world(NULL,bytes,n,NULL,NULL,limits,budget,out);
     if (n < 32 || n % 4) return PP_INVALID;
     if (n > MAX_BYTES || (limits && n > limits->max_bytes)) return PP_LIMIT;
     if (memcmp(bytes, "LFB1", 4) && memcmp(bytes, "LFD1", 4)) return PP_UNSUPPORTED;
@@ -1008,7 +1031,8 @@ void pp_internal_observe(pp_gallery *g,const pp_open_heap *heap) {
 }
 
 static uint64_t registration_bytes(const pp_scene *s) {
-    return sizeof(registration)+sizeof(*s)+4*s->capacity+(s->indexed?8*q_layout():0);
+    return sizeof(registration)+sizeof(*s)+4*s->capacity+(s->indexed?8*q_layout():0)
+           +(s->world?pp_internal_pan_bytes(s->world):0);
 }
 
 static void charge(pp_gallery *g,uint64_t bytes) {
@@ -1041,7 +1065,6 @@ static int attached(const pp_gallery *g,const pp_scene *s) {
 
 pp_result pp_gallery_attach(pp_gallery *g,const pp_scene *s) {
     if(!g || !s || attached(g,s))return PP_INVALID;
-    if(s->world)return PP_UNSUPPORTED;
     uint64_t bytes=registration_bytes(s);
     if(bytes>g->usage.limit-g->usage.resident)return PP_LIMIT;
     registration *p=malloc(sizeof *p);
@@ -1070,6 +1093,22 @@ pp_result pp_gallery_preflight(const pp_gallery *g,const pp_scene *s,const pp_re
                                 uint32_t passes,int fit,pp_gallery_plan *out) {
     if(!g || !s || !q || !out || !passes || passes>64 || (fit!=0 && fit!=1) ||
        !attached(g,s))return PP_INVALID;
+    uint64_t available=g->usage.limit-g->usage.resident;
+    size_t fixed=sizeof(pp_gallery_view)+sizeof(pp_renderer);
+    if(available<fixed)return PP_LIMIT;
+    if(s->world){
+        pp_request selected;
+        pp_result rc=pp_fit_playback(s,q,available-fixed,NULL,&selected);
+        if(rc)return rc;
+        if(!fit && (selected.output_width!=q->output_width ||
+                     selected.output_height!=q->output_height))return PP_LIMIT;
+        pp_gallery_plan p={.width=selected.output_width,.height=selected.output_height,.passes=1};
+        p.output_bytes=4*p.width*p.height;
+        p.additional_bytes=fixed+p.output_bytes;
+        p.resident_after=g->usage.resident+p.additional_bytes;
+        *out=p;
+        return PP_OK;
+    }
     if(s->indexed){
         if(!pp_view_fits(q,PITCH,720) || q->phase_count)return PP_INVALID;
         if(s->work.max_spans && s->span_limit/s->work.max_spans<passes)
@@ -1079,9 +1118,6 @@ pp_result pp_gallery_preflight(const pp_gallery *g,const pp_scene *s,const pp_re
         if(!valid(s,q))return PP_INVALID;
         passes=0;
     }
-    uint64_t available=g->usage.limit-g->usage.resident;
-    size_t fixed=sizeof(pp_gallery_view)+sizeof(pp_renderer);
-    if(available<fixed)return PP_LIMIT;
     uint32_t plan[2];
     uint32_t grid=life_gallery_plan(q->output_width,q->output_height,q->world.width,
         q->world.height,s->data[1]*s->data[2],passes,available-fixed,fit,plan,2);
@@ -1109,7 +1145,8 @@ pp_result pp_gallery_acquire(pp_gallery *g,const pp_scene *s,const pp_request *q
     if(!v)return PP_NOMEM;
     charge(g,bytes);
     uint32_t area=p.width*p.height;
-    rc=s->indexed?pp_create_indexed_strips(s,area,p.scratch_bytes/12,p.passes,&v->renderer)
+    rc=s->world?pp_create_renderer(s,&v->renderer)
+                 :s->indexed?pp_create_indexed_strips(s,area,p.scratch_bytes/12,p.passes,&v->renderer)
                  :pp_create_layer_view(s,area,&v->renderer);
     if(rc){
         g->usage.resident-=bytes;

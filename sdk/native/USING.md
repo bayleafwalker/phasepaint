@@ -84,7 +84,7 @@ budget. Keep output separate from the input file to avoid truncation.
 
 ## Share a native playback budget
 
-Use one `pp_gallery` for several simultaneous QFP1, QFP2, LFB1 or LFD1
+Use one `pp_gallery` for several simultaneous QFP1, QFP2, LFB1, LFD1, PN01 or PV01
 views. Open scenes first with the usual input and work limits. Attach each
 once. The gallery borrows each scene until detach or gallery destruction.
 Serialize its operations. Holding a scene in two galleries charges it in
@@ -136,8 +136,7 @@ objects, scratch and packed destinations. Released views return their
 entire charge. A registered scene stays charged until detach. Opening before
 attachment with the ordinary reader, the host's source files, stack, allocator overhead,
 graphics surfaces and external copies are outside this count. Use a
-separate process limit if those costs matter. Panoramas and editable
-grounds use separate playback paths.
+separate process limit if those costs matter. Use a separate renderer for editable grounds.
 
 ## Switch paintings under one memory limit
 
@@ -170,8 +169,26 @@ Both entry points count opening allocations including zlib and temporary
 block storage against the gallery limit. Keep the input immutable until
 return. Compressed QFP2 takes two passes to allocate its exact expanded
 size. The limit covers requested heap bytes, excluding caller storage,
-stack, allocator overhead and presentation. It applies to indexed and
-layered media, including PP01 wrappers.
+stack, allocator overhead and presentation. It applies to indexed,
+layered and panoramic media, including PP01 wrappers.
+
+### Panoramic galleries
+
+Supply a NULL span work budget for PN01 and PV01. The loader counts
+the parser arrays and, for gzip, the temporary expanded document. The
+view stores one packed output and uses no additional heap scratch.
+The pixel limit applies to the destination. A PV01 crop must lie wholly
+inside its declared coverage, including after a camera move. Fitting
+reduces the destination while preserving the camera.
+
+Preflight checks the panorama's write and edge limits for all samples
+with the supplied camera and holds. Its span work fields remain zero.
+To inspect the spatial counts call `pp_panorama_playback` from
+`panorama.h` with the selected dimensions. Repeat preflight before
+acquiring another camera. For an existing view, check a changed camera
+or hold set with `pp_panorama_playback` to certify future draws.
+Each draw checks its own cost before changing pixels. An invalid
+camera or an over-budget frame leaves the previous image intact.
 
 ## Fit a saved view to a device
 

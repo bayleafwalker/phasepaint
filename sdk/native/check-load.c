@@ -1,4 +1,5 @@
 #include "request.h"
+#include "panorama.h"
 #include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -9,6 +10,7 @@
 #endif
 
 typedef struct {
+    pp_request q;
     uint8_t *wire;
     size_t n;
     uint8_t pixels[137*55*4];
@@ -29,21 +31,23 @@ static void reference(fixture *f,const char *path) {
     pp_edition e;
     pp_target dst={f->pixels,sizeof f->pixels,137*4};
     assert(!pp_open_edition(f->wire,f->n,f->n,NULL,NULL,&e,&s));
+    f->q=request;
+    if(pp_scene_panorama(s))f->q.world=(pp_rect64){23920,18360,10240,5600};
     assert(!pp_create_renderer(s,&r));
-    assert(!pp_render(r,&request,&dst,&f->events));
+    assert(!pp_render(r,&f->q,&dst,&f->events));
     pp_destroy_renderer(r);
     pp_close(s);
 }
 
 static pp_result replace(pp_gallery *g,pp_gallery_slot *v,const fixture *f) {
-    return pp_gallery_replace(g,v,f->wire,f->n,f->n,NULL,NULL,&request,1,0);
+    return pp_gallery_replace(g,v,f->wire,f->n,f->n,NULL,NULL,&f->q,1,0);
 }
 
 static void verify(pp_gallery_slot *v,const fixture *f) {
     assert(v->events==f->events && !memcmp(v->rgba,f->pixels,sizeof f->pixels));
     const uint8_t *rgba;
     uint64_t events;
-    assert(!pp_gallery_draw(v->view,&request,&rgba,&events));
+    assert(!pp_gallery_draw(v->view,&f->q,&rgba,&events));
     assert(events==f->events && !memcmp(rgba,f->pixels,sizeof f->pixels));
 }
 
@@ -142,11 +146,78 @@ static void opening(const fixture *f) {
     }
 }
 
+static void water(const fixture *full,const fixture *cut) {
+    pp_gallery *g;
+    pp_gallery_slot a={0},b={0};
+    assert(!pp_gallery_create(UINT64_MAX,&g));
+    assert(!replace(g,&a,full) && !replace(g,&b,cut));
+    assert(!a.plan.scratch_bytes && !b.plan.scratch_bytes);
+    const uint64_t times[]={288,553,UINT64_MAX,0,1ULL<<57,288};
+    pp_phase holds[6]={{1,3},{0},{0},{0},{0},{1,2}};
+    pp_request q=cut->q;
+    pp_gallery_usage start,end;
+    assert(!pp_gallery_measure(g,&start));
+#ifdef TRACE_HEAP
+    size_t initial=calls;
+#endif
+    for(size_t i=0;i<sizeof times/sizeof *times;i++){
+        q.sample=times[i];
+        q.phases=holds;
+        q.phase_count=i%3==0?0:i%3==1?1:6;
+        const uint8_t *left,*right;
+        assert(!pp_gallery_draw(a.view,&q,&left,NULL));
+        assert(!pp_gallery_draw(b.view,&q,&right,NULL));
+        assert(!memcmp(left,right,sizeof cut->pixels));
+    }
+    const uint8_t *ignored=NULL;
+    q.world.x--;
+    assert(pp_gallery_draw(b.view,&q,&ignored,NULL)==PP_INVALID && !ignored);
+    assert(!memcmp(a.rgba,b.rgba,sizeof cut->pixels));
+    assert(!pp_gallery_measure(g,&end) && start.resident==end.resident);
+#ifdef TRACE_HEAP
+    assert(initial==calls);
+#endif
+    assert(!pp_gallery_clear(g,&a) && !pp_gallery_clear(g,&b));
+    pp_gallery_destroy(g);
+
+    // A destination ceiling must select a smaller grid without changing the camera.
+    pp_limits limits={4*1024*1024,2000};
+    assert(!pp_gallery_create(UINT64_MAX,&g));
+    assert(pp_gallery_replace(g,&b,cut->wire,cut->n,cut->n,&limits,NULL,&cut->q,1,0)==PP_LIMIT);
+    assert(!pp_gallery_replace(g,&b,cut->wire,cut->n,cut->n,&limits,NULL,&cut->q,1,1));
+    assert(b.plan.width*b.plan.height<=2000);
+    q=cut->q;
+    q.output_width=b.plan.width;
+    q.output_height=b.plan.height;
+    assert(!pp_gallery_replace(g,&a,full->wire,full->n,full->n,NULL,NULL,&q,1,0));
+    assert(!memcmp(a.rgba,b.rgba,b.plan.output_bytes));
+    printf("water and world matched six seeks and fitted %u x %u\n",q.output_width,q.output_height);
+    assert(!pp_gallery_clear(g,&a) && !pp_gallery_clear(g,&b));
+    pp_gallery_destroy(g);
+}
+
 int main(int argc,char **argv) {
     assert(argc>=3);
     fixture base,detail;
     reference(&base,argv[1]);
     for(int i=2;i<argc;i++){
+        if(!strcmp(argv[i],"--water")){
+            fixture full,cut,control;
+            assert(i+3<argc);
+            reference(&full,argv[i+1]);
+            reference(&cut,argv[i+2]);
+            reference(&control,argv[i+3]);
+            size_t changed=0;
+            for(size_t j=0;j<sizeof cut.pixels;j+=4)
+                changed+=memcmp(cut.pixels+j,control.pixels+j,4)!=0;
+            assert(changed>0);
+            printf("omitting off-camera sources changed %zu water pixels\n",changed);
+            free(control.wire);
+            water(&full,&cut);
+            free(full.wire);
+            free(cut.wire);
+            continue;
+        }
         reference(&detail,argv[i]);
         opening(&detail);
         uint64_t bytes=run(&base,&detail,UINT64_MAX,0);

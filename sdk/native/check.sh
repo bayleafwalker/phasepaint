@@ -50,7 +50,9 @@ if [ "$(uname -s)" = Linux ] && [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   private_libs=$(sed -n 's/^Libs.private: //p' out/phasepaint.pc)
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -DTRACE_HEAP check-load.c out/libphasepaint.a \
     -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free $private_libs -o out/check-load
-  out/check-load out/north-mole.lfd ../../blood-native/packs/demo.qfp.gz \
+  node check-water.mjs "$work"
+  out/check-load out/north-mole.lfd --water "$work/whole.pp" "$work/water.pp" "$work/stripped.pn" \
+    "$work/whole.pn" "$work/whole.gz" ../../blood-native/packs/demo.qfp.gz \
     ../../experiments/living/lifeblood/programs/north-mole.qfp.gz \
     ../../experiments/living/lifeblood/packs/north-mole.qfp.gz out/north-mole.lfb \
     "$work/demo.qfp" "$work/mole.qfp" out/north-mole.lfd

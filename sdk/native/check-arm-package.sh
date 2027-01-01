@@ -78,6 +78,7 @@ qemu-aarch64 ./gallery-arm gallery.qfp sample.lfd > gallery.actual
 cmp gallery.expected gallery.actual
 cat gallery.actual
 cp "$src/check-load.c" .
+node "$src/check-water.mjs" .
 # The relocatable library leaves zlib discovery to the consuming host.
 read -ra host_z <<< "${ZLIB_LIBS:--lz}"
 if [[ -z ${ZLIB_LIBS:-} ]]; then
@@ -97,8 +98,8 @@ ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
     -rpath "$arm/lib:$c:$z" -o load-arm "$c/Scrt1.o" "$c/crti.o" load.o \
     "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
     "$z/libz.so.1" "$c/crtn.o"
-./load-x86 sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp > load.expected
-qemu-aarch64 ./load-arm sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp > load.actual
+./load-x86 sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn > load.expected
+qemu-aarch64 ./load-arm sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn > load.actual
 cmp load.expected load.actual
 cat load.actual
 # Exercise a persistent renderer so the previous grid can supply warm keys.

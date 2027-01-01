@@ -39,7 +39,8 @@ typedef struct {
 } pp_work;
 /* Serialized native gallery. Includes registered decoded scenes once, all
    SDK object allocations, compact scratch and tightly packed RGBA output.
-   Excludes opening, host copies, allocator overhead and stack. */
+   Opening is counted through pp_gallery_open_edition and pp_gallery_replace.
+   Excludes host copies, allocator overhead and stack. */
 typedef struct pp_gallery pp_gallery;
 typedef struct pp_gallery_view pp_gallery_view;
 typedef struct {
@@ -52,15 +53,17 @@ typedef struct {
 } pp_gallery_plan;
 pp_result pp_gallery_create(uint64_t bytes, pp_gallery **out);
 pp_result pp_gallery_measure(const pp_gallery *, pp_gallery_usage *out);
-/* Borrow a decoded indexed or layered scene until detach or gallery destruction.
+/* Borrow a decoded indexed, layered or panoramic scene until detach or gallery destruction.
    Duplicate attachments are invalid. Detach after releasing all its views. */
 pp_result pp_gallery_attach(pp_gallery *, const pp_scene *);
 pp_result pp_gallery_detach(pp_gallery *, const pp_scene *);
-/* For both functions max_passes is 1..64 (layered always uses one).
+/* For both functions max_passes is 1..64 (layered and panoramic use one).
    fit=0 requires exact dimensions, fit=1 allows the PR01 scaling sequence.
    Acquire repeats preflight against current usage. No input pointers retained
    except the registered scene. Set the request output size to the plan's
-   width and height before drawing. */
+   width and height before drawing. For panoramas, checks all-sample work
+   for this camera and holds. The span work field stays zero. Query
+   pp_panorama_playback for spatial write and edge counts. */
 pp_result pp_gallery_preflight(const pp_gallery *, const pp_scene *, const pp_request *,
     uint32_t max_passes, int fit, pp_gallery_plan *);
 pp_result pp_gallery_acquire(pp_gallery *, const pp_scene *, const pp_request *,

@@ -1,0 +1,28 @@
+// Give both installed C clients the same complete world and covered water.
+import {writeFileSync} from 'node:fs'
+import {join} from 'node:path'
+import {gzipSync} from 'node:zlib'
+import {painting} from '../panorama/painting.mjs'
+import {openRegions,packRegions} from '../panorama/regions.mjs'
+import {packMedia} from '../media/index.mjs'
+
+const source=painting(),bytes=await packRegions(source)
+const reader=await openRegions({length:bytes.length,read:(start,n)=>bytes.subarray(start,start+n)})
+const viewport={x:23920,y:18360,width:10240,height:5600}
+const {media}=await reader.region({viewport,outputWidth:137,outputHeight:55},{},{portable:true})
+const write=(name,data)=>writeFileSync(join(process.argv[2],name),data)
+write('water.pp',media)
+write('whole.pp',await packMedia(gzipSync(source)))
+write('whole.pn',source)
+write('whole.gz',gzipSync(source))
+
+// Negative control. Remove only geometry that stays strictly above the
+// camera even at its largest vertical path offset. Its image in the water
+// should disappear although no directly visible object was removed.
+const stripped=JSON.parse(new TextDecoder().decode(source.subarray(4)))
+for(const group of stripped[6]){
+  const dy=Math.max(...group[2].filter((_,i)=>i%2))
+  group[3]=group[3].filter(item=>Math.max(...item.slice(3).filter((_,i)=>!(i%2)))+dy>=viewport.y)
+}
+stripped[6]=stripped[6].filter(group=>group[3].length)
+write('stripped.pn','PN01'+JSON.stringify(stripped))

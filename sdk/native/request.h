@@ -12,7 +12,8 @@ typedef struct {
 /* Keep edition unchanged after a successful open. CRC detects mistakes only. */
 pp_result pp_open_edition(const uint8_t *, size_t, size_t max_wire, const pp_limits *,
                           const pp_work *, pp_edition *, pp_scene **);
-/* Decode and register one QFP or layered edition under the gallery ceiling.
+/* Decode and register an indexed, layered or panoramic edition. Panoramas
+   require a NULL span work budget and use spatial work limits instead.
    The caller owns the returned scene. Detach it before pp_close. Failure
    leaves edition and existing registrations intact and clears *out. */
 pp_result pp_gallery_open_edition(pp_gallery *,const uint8_t *,size_t,size_t max_wire,

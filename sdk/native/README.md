@@ -947,6 +947,55 @@ ARM64 clients agreed on first-frame checksums, event masks, peak byte
 counts and rollback for all four PP01 fixtures. Physical ARM64 timing
 and memory use remain open.
 
+## Panoramic gallery playback
+
+The same [gallery slot](USING.md#panoramic-galleries) accepts PN01
+worlds and PV01 cuts. Admission uses Blood's playback grids and checks
+the camera over all samples under the supplied holds. The output is
+packed RGBA. No panorama scratch allocation is needed during a full
+draw. Registration counts each parsed scene once, including unused
+capacity in geometry, point, group and paint arrays.
+
+The Bells of Hestvik water test compares the world with a cut starting
+at (23920, 18360). It covers six draws including the maximum sample,
+held boat and tide, a fitted 69 × 28 output under a 2,000-pixel limit
+and rejection one column outside the cut. Removing shapes that stay
+strictly above the crop changed 2,382 of 7,535 pixels at sample 288.
+The gallery preserves those reflection sources. The static Linux check
+also injects allocation failures and tests exact and one-byte-short
+limits on raw, gzip and packaged inputs.
+
+### What the destination costs
+
+After `sdk/native/build.sh`, run `sdk/native/bench-gallery.sh` on Linux.
+Each case starts a fresh process with one preloaded file and a live
+view. Draw seeks in that view. Replace reopens the same bytes and
+renders the new sample before releasing the old view. Timings exclude
+file reads, display and the full-buffer checksum. The script compares
+the sequence checksums across representations and modes at each size.
+
+Two local x86-64 runs, each with five warmups and 40 timed actions,
+gave the following ranges of medians and process high-water marks.
+The small camera covers 10,240 × 5,600 world units and the ultrawide
+camera covers 10,148 × 4,248 from the same origin. Whole uses gzip in
+PP01, cut uses a regional PV01 package. Raw omits the whole world's
+container and compression.
+
+| Output | File | Draw ms | Replace ms | Replace peak requested bytes | Replace peak RSS KiB |
+|---|---|---:|---:|---:|---:|
+| 512 × 280 | Whole | 1.00–1.16 | 2.28–2.29 | 4,160,496 | 7,832–8,024 |
+| 512 × 280 | Cut | 0.99–1.05 | 1.07–1.15 | 2,038,952 | 4,592–4,780 |
+| 512 × 280 | Raw | 1.01–1.02 | 1.63–1.70 | 4,160,496 | 6,184–6,228 |
+| 3440 × 1440 | Whole | 11.19–12.80 | 13.43–13.89 | 42,642,416 | 63,896–64,236 |
+| 3440 × 1440 | Cut | 11.18–11.80 | 12.22–12.41 | 40,520,872 | 42,052–42,300 |
+| 3440 × 1440 | Raw | 11.54–11.71 | 12.61–13.14 | 42,642,416 | 44,460–44,552 |
+
+At ultrawide size, two packed destinations alone cost 39,628,800
+bytes. Keeping the current view and seeking avoids that second surface.
+The raw and gzip worlds had identical requested peaks but very different
+process peaks. This test does not isolate allocator retention or predict
+display cadence, power or memory on other systems.
+
 ## Resident pipe transfers
 
 The [delta stream](USING.md#keep-the-last-frame-in-the-host) reuses the

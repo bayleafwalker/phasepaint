@@ -33,6 +33,7 @@ struct pp_panorama {
     shape *shapes;
     int *points;
     int bytes;
+    size_t allocated;
     uint32_t max_output;
 };
 void pp_panorama_close(pp_panorama *p) {
@@ -253,6 +254,15 @@ int pp_panorama_contains(const pp_panorama *p, pp_rect64 v) {
 }
 pp_result pp_panorama_open_limited(const uint8_t *data, size_t n, const pp_limits *limits,
                                    pp_panorama **out) {
+    return pp_internal_pan_open(NULL,data,n,limits,out);
+}
+
+size_t pp_internal_pan_bytes(const pp_panorama *p) {
+    return p->allocated;
+}
+
+pp_result pp_internal_pan_open(pp_open_heap *heap,const uint8_t *data,size_t n,
+                               const pp_limits *limits,pp_panorama **out) {
     if (!out)
         return PP_INVALID;
     *out = NULL;
@@ -264,16 +274,20 @@ pp_result pp_panorama_open_limited(const uint8_t *data, size_t n, const pp_limit
         return PP_LIMIT;
     if (memcmp(data+prefix, "PN01", 4))
         return PP_UNSUPPORTED;
-    pp_panorama *p = calloc(1, sizeof *p);
+    pp_panorama *p = pp_internal_alloc(heap, sizeof *p);
     if (!p)
         return PP_NOMEM;
     p->bytes = n;
     p->max_output = limits ? limits->max_pixels : 3440 * 1440;
-    p->layers = calloc(min_i(n / 8, GROUPS), sizeof(group));
-    p->colors = calloc(min_i(n / 8, PAINTS), sizeof(pn_ink));
-    p->shapes = calloc(min_i(n / 8, SHAPES), sizeof(shape));
-    p->points = calloc(min_i(n / 2, POINTS + GROUPS * 128), sizeof(int));
-    if (!p->layers || !p->colors || !p->shapes || !p->points) {
+    size_t layers=min_i(n / 8, GROUPS)*sizeof(group);
+    size_t colors=min_i(n / 8, PAINTS)*sizeof(pn_ink);
+    size_t shapes=min_i(n / 8, SHAPES)*sizeof(shape);
+    size_t points=min_i(n / 2, POINTS + GROUPS * 128)*sizeof(int);
+    p->allocated=sizeof *p+layers+colors+shapes+points;
+    if (!(p->layers=pp_internal_alloc(heap,layers)) ||
+        !(p->colors=pp_internal_alloc(heap,colors)) ||
+        !(p->shapes=pp_internal_alloc(heap,shapes)) ||
+        !(p->points=pp_internal_alloc(heap,points))) {
         pp_panorama_close(p);
         return PP_NOMEM;
     }
