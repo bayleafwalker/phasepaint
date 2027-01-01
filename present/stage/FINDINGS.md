@@ -1,0 +1,114 @@
+# Can a Phasepaint painting give a talk?
+
+**Keep this path for illustrated talks, live diagrams and explanations
+with independent motion.** The strongest result is reversible. Take
+[the mail rack](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/#sorting-office)
+from the article into [a slide](https://kotona.app/phasepaint/#post) and
+then [out to a wall](https://kotona.app/phasepaint/painting/#station).
+The same player draws the same envelope positions from the same file.
+Leave the rack held during a question. The light keeps turning.
+
+The [source edition](https://github.com/bayleafwalker/phasepaint/tree/d35dcc557b0cdd18d90c9925ab42fc3b527a7300/present/stage)
+uses the LFB1 format and the shipping Blood Wasm. Its index SHA-256 is
+`c7a0a3361f4f8c995c4084658f8cc44092deec249326297f9777af4af874510d`.
+No opcode, slide primitive or parallel painting renderer was added.
+The shared [program API](../../experiments/living/lifeblood/program.mjs)
+now exposes the Blood phase calculation for separate samples. The
+[wallpaper and dashboard](../../experiments/applications/hosts/shared-player.mjs)
+use the same call. Ordinary host code keeps time and handles the user
+interface. The talk needs no queue simulator.
+
+## What did a visitor receive?
+
+In a fresh Chromium 159 profile on Linux, [the local server](check.mjs)
+compressed text and Wasm with gzip level 9 and served the PNGs and
+already compressed programs intact. [Request record](proof/loopback.json).
+These are response bodies the browser received, excluding HTTP headers,
+TLS, browser installation and the developer tools. A warm response with
+zero transfer adds zero to the totals. A cold link uses its own profile.
+
+| Path through the edition | Network requests | Body bytes | Decoded bytes |
+| --- | ---: | ---: | ---: |
+| First slide, cold | 10 | 44,271 | 75,799 |
+| Direct to the rack, cold | 10 | 49,637 | 81,165 |
+| All three works in one talk, cumulative | 12 | 84,265 | 115,793 |
+| Open the rack alone after the talk, additional | 3 | 6,277 | 11,976 |
+
+A cold talk includes the first painting, preview, Wasm, style, text and
+controls. The first visit made zero external requests. The editor,
+download writer and handout are on demand. The second and third works
+added only their packed bytes. The separate viewer needed its HTML,
+entry script and a poster. Its program and engine came from cache.
+
+| Media | Grid | File bytes | Bytes after unpacking |
+| --- | --- | ---: | ---: |
+| Lifeblood Wasm | — | 11,970 | 11,970 |
+| Last Ferry | 160 × 80 | 20,673 | 69,048 |
+| The Last Collection | 256 × 128 | 25,477 | 73,728 |
+| Night Shift | 160 × 80 | 14,517 | 55,180 |
+
+These numbers measure files. They exclude the work buffers and per-work
+Wasm instances. The complete static publication is 24 files and 171,623
+bytes on disk, including manifests, artwork, licences, posters, editor
+and export code. A saved HTML file at the rack took 138,585 bytes.
+An edited website ZIP took 82,372 bytes. Titles, view settings and the
+set of selected works change export sizes. A single file gives up shared
+cache entries for a disconnected cold start.
+
+## What could have gone wrong?
+
+* **A second engine arrives.** Early preload experiments produced two
+  Wasm requests on some browsers. Removing the preload left one on
+  Chromium, Firefox and WebKitGTK. The site also checks equality with
+  the engine in [River Hours](https://kotona.app/paintings/river-hours/).
+* **A frozen lamp looks like a correct hold.** [The rack tests](post/scene.test.mjs)
+  count actual marks for all 171 observations and check light and
+  reflection landmarks. Forcing a wrong count or a frozen beam fails.
+  The talk carries the first 111 observations, through the drain.
+* **A replay invents evidence.** The last sort starts at tick 19,640.
+  Both runs reach its completion at tick 19,820 and event 1,591. Recovery
+  one tick later changes the outcome. The [ledger check](letter/letter.test.mjs)
+  rejects rounded recovery and compares the two branches across all
+  1,024 pose pairs. Diagram distance and replay speed illustrate the
+  sequence. Only tick and ordinal express event timing.
+* **Leaving the page loses a change.** A delayed ZIP export used to put
+  its older edit back over a new preview. The editor now applies the
+  change first and exports a private copy. [The browser check](check.mjs)
+  holds the download open across a second edit and checks both versions.
+  It also interrupts the engine request, retries and compares the pixels.
+* **A PDF moves a label.** Chromium 159 and Firefox 162 each printed seven
+  pages on A4 and US Letter. All 28 extracted RGB images matched the
+  corresponding browser canvases. A full-size Japanese edit initially
+  pushed the credit onto an eighth sheet in Firefox. A smaller picture
+  on dense sheets kept the 80-character title, 420-character caption
+  and credit together on both paper sizes.
+* **A browser result stands in for a platform.** [Firefox and WebKitGTK](cross/)
+  ran under Xvfb on Linux with software rendering. They exercised seven
+  slides at six window sizes each, cold links, independent motion, mixed
+  scripts, saved edits and direct-file playback. Firefox reached 320 CSS
+  pixels. GTK's minimum was about 429. These tests leave Safari, mobile
+  browser file handling and other operating systems open.
+
+## Where the boundary lies
+
+A clock can hold, seek, loop or take a value from a recording. The native
+program chooses poses, compositing and events. New changes to a drawing
+belong in the painting source. A slide can change a crop or palette,
+add an explanation and group controls. The label layout, accessibility
+tree and print pagination belong to the browser. The editor handles
+reordering, captions and clock settings for available works. It does
+not import an office document, lay out arbitrary drawn shapes or round
+trip an exported reader as an editable project.
+
+A sampled queue value cannot answer a question about event ordering.
+A recording with only the final counts cannot support the sorting
+diagram. The [independent policy replay](../../experiments/materials/event/README.md#independent-policy-replay)
+is separate from diagram playback. Likewise byte counts cannot establish
+energy, smoothness or visible presentation. See the [display protocol](device/).
+
+The next decision is whether an artist can replace the source drawing,
+revise a binding and inspect a changed result without assistance.
+The scripted edit and undo cases establish mechanical behavior. A trial
+with another artist must include their own artwork and a second revision.
+A feature that demands a second renderer should first prove a reusable
+benefit to ordinary paintings.

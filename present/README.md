@@ -1,5 +1,11 @@
 # Phasepaint Present
 
+[Play The last crossing](https://kotona.app/phasepaint/) to see the same
+Blood programs on a slide, in an article and in a standalone painting.
+[The shared player experiment](stage/) includes a browser editor and
+exports to one offline file or a static website. The SVG workshop below
+is a separate study of drawing, presenting and rehearsal.
+
 [Open the workshop](https://bayleafwalker.github.io/phasepaint/present/) · [Read the illustrated article](https://bayleafwalker.github.io/phasepaint/present/read.html) · [Read the format](FORMAT.md) · [Import a drawing](IMPORT.md) · [Video comparison](VIDEO.md) · [Display measurements](DISPLAY.md) · [Assessment protocol](ASSESSMENT.md)
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.

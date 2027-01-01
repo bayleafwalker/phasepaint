@@ -12,6 +12,8 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [Lifeblood · exact Blood playback](experiments/living/lifeblood/) · [Try independent clocks](https://bayleafwalker.github.io/phasepaint/experiments/living/)
 
+[Give a talk with Last Ferry](https://kotona.app/phasepaint/) · [Keep one painting running](https://kotona.app/phasepaint/painting/) · [Source and hosting experiment](present/stage/)
+
 [The colour of a day](https://bayleafwalker.github.io/phasepaint/experiments/directions/orchard.html) · [Keyed palette study](experiments/directions/#the-colour-of-a-day)
 
 [Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md) · [Scene format and editor](experiments/living/)

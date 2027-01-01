@@ -1,0 +1,292 @@
+{
+  "browser": "159.0.8154.112",
+  "origin": "loopback",
+  "entry": "c7a0a3361f4f8c995c4084658f8cc44092deec249326297f9777af4af874510d",
+  "open": {
+    "requests": 10,
+    "encoded": 44271,
+    "raw": 75799,
+    "files": [
+      {
+        "name": "index.html",
+        "body": 4232,
+        "raw": 12955,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-626ab962850d2ae0.css",
+        "body": 3560,
+        "raw": 10923,
+        "cached": false
+      },
+      {
+        "name": "assets/part-W3THO3O7.js",
+        "body": 1004,
+        "raw": 1842,
+        "cached": false
+      },
+      {
+        "name": "assets/part-CM6CTF7M.js",
+        "body": 1244,
+        "raw": 2648,
+        "cached": false
+      },
+      {
+        "name": "assets/part-UZ52OFWR.js",
+        "body": 1000,
+        "raw": 1708,
+        "cached": false
+      },
+      {
+        "name": "assets/part-NTOTLMVP.js",
+        "body": 2245,
+        "raw": 4805,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-VLJNXEXG.js",
+        "body": 2972,
+        "raw": 6176,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5242,
+        "raw": 11970,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-157a0e918a826a13.qfp.gz",
+        "body": 20673,
+        "raw": 20673,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-75002c5596aad446.png",
+        "body": 2099,
+        "raw": 2099,
+        "cached": false
+      }
+    ],
+    "extra": []
+  },
+  "link": {
+    "requests": 10,
+    "encoded": 49637,
+    "raw": 81165,
+    "files": [
+      {
+        "name": "index.html",
+        "body": 4232,
+        "raw": 12955,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-626ab962850d2ae0.css",
+        "body": 3560,
+        "raw": 10923,
+        "cached": false
+      },
+      {
+        "name": "assets/part-W3THO3O7.js",
+        "body": 1004,
+        "raw": 1842,
+        "cached": false
+      },
+      {
+        "name": "assets/part-CM6CTF7M.js",
+        "body": 1244,
+        "raw": 2648,
+        "cached": false
+      },
+      {
+        "name": "assets/part-UZ52OFWR.js",
+        "body": 1000,
+        "raw": 1708,
+        "cached": false
+      },
+      {
+        "name": "assets/part-NTOTLMVP.js",
+        "body": 2245,
+        "raw": 4805,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-VLJNXEXG.js",
+        "body": 2972,
+        "raw": 6176,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5242,
+        "raw": 11970,
+        "cached": false
+      },
+      {
+        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+        "body": 25477,
+        "raw": 25477,
+        "cached": false
+      },
+      {
+        "name": "assets/station-92c7da1ff6666ed9.png",
+        "body": 2661,
+        "raw": 2661,
+        "cached": false
+      }
+    ],
+    "extra": []
+  },
+  "complete": {
+    "requests": 12,
+    "encoded": 84265,
+    "raw": 115793,
+    "files": [
+      {
+        "name": "index.html",
+        "body": 4232,
+        "raw": 12955,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-626ab962850d2ae0.css",
+        "body": 3560,
+        "raw": 10923,
+        "cached": false
+      },
+      {
+        "name": "assets/part-W3THO3O7.js",
+        "body": 1004,
+        "raw": 1842,
+        "cached": false
+      },
+      {
+        "name": "assets/part-CM6CTF7M.js",
+        "body": 1244,
+        "raw": 2648,
+        "cached": false
+      },
+      {
+        "name": "assets/part-UZ52OFWR.js",
+        "body": 1000,
+        "raw": 1708,
+        "cached": false
+      },
+      {
+        "name": "assets/part-NTOTLMVP.js",
+        "body": 2245,
+        "raw": 4805,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-VLJNXEXG.js",
+        "body": 2972,
+        "raw": 6176,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5242,
+        "raw": 11970,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-157a0e918a826a13.qfp.gz",
+        "body": 20673,
+        "raw": 20673,
+        "cached": false
+      },
+      {
+        "name": "assets/ferry-75002c5596aad446.png",
+        "body": 2099,
+        "raw": 2099,
+        "cached": false
+      },
+      {
+        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+        "body": 25477,
+        "raw": 25477,
+        "cached": false
+      },
+      {
+        "name": "assets/sorter-f2066ad2590965fd.qfp.gz",
+        "body": 14517,
+        "raw": 14517,
+        "cached": false
+      }
+    ],
+    "extra": []
+  },
+  "wall": {
+    "requests": 3,
+    "encoded": 6277,
+    "raw": 11976,
+    "files": [
+      {
+        "name": "painting/",
+        "body": 2974,
+        "raw": 8208,
+        "cached": false
+      },
+      {
+        "name": "assets/stage-626ab962850d2ae0.css",
+        "body": 3560,
+        "raw": 10923,
+        "cached": true
+      },
+      {
+        "name": "assets/part-W3THO3O7.js",
+        "body": 1004,
+        "raw": 1842,
+        "cached": true
+      },
+      {
+        "name": "assets/part-CM6CTF7M.js",
+        "body": 1244,
+        "raw": 2648,
+        "cached": true
+      },
+      {
+        "name": "assets/part-UZ52OFWR.js",
+        "body": 1000,
+        "raw": 1708,
+        "cached": true
+      },
+      {
+        "name": "assets/part-NTOTLMVP.js",
+        "body": 2245,
+        "raw": 4805,
+        "cached": true
+      },
+      {
+        "name": "assets/painting-MCHGYPJ2.js",
+        "body": 642,
+        "raw": 1107,
+        "cached": false
+      },
+      {
+        "name": "assets/life-b5edf1ea6727109d.wasm",
+        "body": 5242,
+        "raw": 11970,
+        "cached": true
+      },
+      {
+        "name": "assets/station-d9d1c6cd1b9c5742.qfp.gz",
+        "body": 25477,
+        "raw": 25477,
+        "cached": true
+      },
+      {
+        "name": "assets/station-92c7da1ff6666ed9.png",
+        "body": 2661,
+        "raw": 2661,
+        "cached": false
+      }
+    ],
+    "extra": []
+  },
+  "offline": 138585,
+  "siteZip": 82372,
+  "networkRequestsOnLocalServer": 63
+}

@@ -1,0 +1,144 @@
+# The last crossing
+
+[Play the seven slides](https://kotona.app/phasepaint/) · [Open a painting](https://kotona.app/phasepaint/painting/) · [Read the experiment](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/#sorting-office) · [Results and limits](FINDINGS.md)
+
+**Can an artist give a talk with the same painting they put on a wall?**
+Stop the ferry on the first slide. Advance to the cabin windows. The boat
+stays where you left it. Watch the water, switch the cabin lights off and
+look below the hull. The reflected light goes with them.
+
+[Last Ferry](../../experiments/living/ferry/) is an existing Phasepaint work.
+Two new works ask harder questions of the same player.
+
+* [The Last Collection](https://kotona.app/phasepaint/#post) gives the viewer
+  time to count 57 letters. The lighthouse keeps turning. Move one step on
+  the slider and eight slots empty. [How the rack works](post/).
+* [Night Shift](https://kotona.app/phasepaint/#split) follows one envelope
+  through two recorded histories. Choose **Compare outcomes**, then move on
+  and run the two chutes separately. [Where the ticks come from](letter/).
+
+## Give a talk
+
+Use the arrows, Page Up and Page Down, swipe across the picture or select
+a numbered step. Space pauses the whole view. Individual holds survive a
+global pause. Press F for fullscreen where the browser allows it. The
+slide list includes **Inside the talk** on small screens. With reduced
+motion on, press Play to start.
+
+**Copy link** saves the current integer position of each clock, its hold
+state, the palette and the slide. A running clock starts moving again on
+open. Pause first for an exact still. **Open painting** takes the artwork
+out of the slide. On return the slide restores its crop.
+
+## Make a version of your own
+
+1. Set the ferry, wind and water on [slide three](https://kotona.app/phasepaint/#clocks).
+   Open **Inside the talk → Make a copy**. Change the heading and caption.
+   Keep the view and select **Add as next slide**.
+2. Open **Edit this slide** from the same menu. Change paintings or move
+   the slide. To adjust clocks, preview, move the controls and open the
+   editor again. Edits live in this tab until exported.
+3. **Offline HTML** makes one file to open directly. **Website ZIP** gives
+   you a folder with relative links. Extract it, serve it at any path and
+   send the link. Both contain the selected works, player, text, controls,
+   handout and licences. Both are reader editions. Retain the source or
+   original editing tab for further revisions.
+4. **Inside the talk → Handout → Print / PDF** prepares one landscape sheet
+   per slide. Each picture uses its authored opening view. If the audience
+   asks for a particular moment, save that view in a slide first.
+
+**Save offline** also works without editing. It starts at the current view.
+No drawing, recording or draft goes to a server. Select the public source
+links only when connected.
+
+## What is shared?
+
+The [native Blood compiler](../../blood-native/life/) emits ordinary LFB1
+programs. A host can read these on their own. The [common reader](../../experiments/living/lifeblood/program.mjs)
+calls the same Blood phase, event and paint functions for each host. Each
+open work gets private memory. A document fetches the Wasm bytes once.
+
+| Part | Responsibility |
+| --- | --- |
+| [Artwork](talk.mjs) | Masks, ink, layer order, paths, clock periods and event membership live in the compiled painting. |
+| [Playback](time.mjs) | Measure elapsed time, apply holds, bind a recorded value to a phase and estimate when the next pose might change. |
+| [Projector](projector.mjs) | Keep the loaded works across slides, stop scheduling when hidden and select a crop of the returned RGBA buffer. |
+| [Slide host](stage.mjs) | Titles, text, controls, navigation, reading order and links. |
+| [Embedded figure](figure.mjs) | Run that same reader in a module worker. The article requests a frame only when visible or edited. |
+| [Publisher](build.mjs) | Check the cues, copy the programs and engine byte for byte, generate static preview images, split the optional tools and list every file. |
+
+A slide is a view of a work. For example, this cue holds only the first
+clock. The other clocks keep their previous state.
+
+```js
+{
+  id: 'questions', work: 'station', chapter: 'Recorded data',
+  title: 'How many are waiting?', body: 'Count the empty spaces.',
+  vector: [[100, false]],
+  controls: [{tracks: [0], cue: 100, cueLabel: 'Jump to 10 s'}]
+}
+```
+
+The sample number selects 57 from the verified recording. The input turn
+is 57/61. Each of the six shutters is part of the drawing. The host never
+places an envelope or decides which way a letter travels. The sorter uses
+the [event ledger](../../experiments/materials/event/) for exact times and
+ordinals. Its 32 poses spread out the decision for the audience.
+
+## Build and serve
+
+From the repository root with Node 24, use a fresh destination.
+
+```sh
+npm ci
+dir="$(mktemp -d)"
+npm run build:stage -- "$dir/site"
+python3 -m http.server 8024 --bind 127.0.0.1 --directory "$dir/site"
+```
+
+Open [the talk](http://127.0.0.1:8024/) or [the painting](http://127.0.0.1:8024/painting/).
+The publisher needs Node. Visitors need a modern browser with WebAssembly,
+Canvas 2D and gzip DecompressionStream. No player install, account, remote
+font, third-party script or application service is required. There is no
+service worker. Use the single-file export for disconnected playback.
+
+On a static host serve JavaScript modules as JavaScript and Wasm as
+`application/wasm`. Serve the `.qfp.gz` files as intact gzip files. An HTTP
+`Content-Encoding: gzip` on these already packed bytes would remove the
+program wrapper before the reader sees it. Only the files in `assets/`
+have versioned names and can take long immutable cache lifetimes. Keep
+the directory structure, both entry pages, licence and edition together.
+Serve the exported ZIP's plain filenames with revalidation.
+
+The hosted edition and website export accept the following policy.
+
+```text
+default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'
+```
+
+For a figure, send the [worker](figure.mjs) a book containing the engine
+descriptor and a one-element works list from `edition.json`, with `at: 0`.
+Send subsequent `{at}` times in visible milliseconds. Use `position` and
+`play` to scrub or run the first clock. Each reply includes the pixel
+buffer, current view and delay to the next possible pose. Keep one
+outstanding draw, coalesce scrubs and stop requesting frames off screen.
+See [Kotona's figure](https://github.com/bayleafwalker/kotona.app/blob/main/src/components/PhasepaintFigure.astro).
+
+## Reproduce the checks
+
+Use a local Playwright-compatible Chromium and Python 3. Set `PLAYER` to
+include native comparisons. The proof directory also requires Poppler's
+`pdfimages` and `pdftotext`.
+
+```sh
+export CHROME="$(command -v chromium)"
+export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
+npm run test:stage
+node present/stage/check.mjs --out "$dir/proof"
+node present/stage/check.mjs --url https://kotona.app/phasepaint/ --out "$dir/served"
+```
+
+The last command expects the same edition on the server. Compare
+`edition.json` first. The [other browser checks](cross/) and [physical
+display trial](device/) are separate so a headless run can never stand in
+for a reading from the compositor or power meter.
