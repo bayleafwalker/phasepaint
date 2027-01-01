@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url'
 import assert from 'node:assert/strict'
 import {fixtures} from './portable-check.mjs'
 import {openEdition} from './request.mjs'
-import {compileTake,compilePerformance} from './take.mjs'
+import {compileTake,compilePerformance,saveTakeMark,restoreTakeMark} from './take.mjs'
 import {offline} from './offline.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-offline-take-'))
@@ -41,6 +41,9 @@ try{
       const frames=[0,60,140].map((ms,i)=>({ms,value:()=>[i*2,5]}))
       wires.push(compilePerformance(scene,{channels:['turn'],frames},{[clocks[0]]:'turn'},base,format))
     }
+    // Changing only a future edit must invalidate a position, even
+    // when the current request and the recording length stay identical.
+    const other=compileTake(scene,[{us:0,request:base},{us:60000,request:cut},{us:140000,request:{...base,sample:10n}}])
     scene.close()
     for(const take of wires){
       const side=file('take.tk'),html=file('reader.html')
@@ -55,6 +58,7 @@ try{
       writeFileSync(html,source)
       const url=pathToFileURL(html).href
       await loaded(url)
+      const bookmarks=new Set([59999,60000])
       async function verify(us){
         const result=spawnSync(process.env.PLAYER??'sdk/native/out/mole',[path,'--take',side,String(us)])
         assert.equal(result.status,0,result.stderr.toString())
@@ -64,7 +68,7 @@ try{
         })
         assert.ok(Buffer.from(canvas).equals(result.stdout),name+' pixels at '+us)
         assert.equal(await page.innerText('#status'),[us+' µs',...result.stderr.toString().split('\n').filter(Boolean)].join(' · '))
-        if(us===59999||us===60000){
+        if(bookmarks.delete(us)){
           const copy=file('test-'+count+'.html')
           writeFileSync(copy,source)
           witnesses.push({url:pathToFileURL(copy).href+'#us='+us,pixels:result.stdout,status:await page.innerText('#status')})
@@ -72,11 +76,56 @@ try{
         count++
         return result.stdout
       }
-      await verify(60000)
+      const initial=await verify(60000)
+      const native=process.env.PLAYER??'sdk/native/out/mole'
+      const mark=file('position.tm')
+      const pending=page.waitForEvent('download')
+      await page.click('#savePosition')
+      await (await pending).saveAs(mark)
+      const savedMark=readFileSync(mark)
+      assert.equal(savedMark.length,48)
+      assert.equal(await restoreTakeMark(take,savedMark),60000n)
+      const resumed=spawnSync(native,[path,'--resume-take',side,mark])
+      assert.equal(resumed.status,0)
+      assert.ok(initial.equals(resumed.stdout))
+      const future=spawnSync(native,[path,'--resume-take',side,mark,'80000'])
+      assert.equal(future.status,0)
+      const created=spawnSync(native,[path,'--mark-take',side,'60000'])
+      assert.equal(created.status,0)
+      assert.ok(created.stdout.equals(savedMark))
+      const py=spawnSync('python3',['-B','sdk/independent/take.py',path,side,'60000','--mark'])
+      assert.equal(py.status,0,py.stderr.toString())
+      assert.ok(py.stdout.equals(savedMark))
+      const pyResume=spawnSync('python3',['-B','sdk/independent/take.py',path,side,'--resume',mark])
+      assert.equal(pyResume.status,0,pyResume.stderr.toString())
+      assert.ok(pyResume.stdout.equals(initial))
+      const before=spawnSync(native,[path,'--mark-take',side,'59999'])
+      assert.equal(before.status,0)
+      writeFileSync(mark,before.stdout)
+      await page.setInputFiles('#position',mark)
+      await page.waitForFunction(()=>document.querySelector('#time').value==='59999')
+      await verify(59999)
+      const damaged=Buffer.from(savedMark)
+      damaged[6]^=1
+      writeFileSync(mark,damaged)
+      await page.setInputFiles('#position',mark)
+      await page.waitForSelector('#error:not(:empty)')
+      await verify(59999)
+      assert.equal(spawnSync(native,[path,'--resume-take',side,mark]).status,2)
+      if(take===wires[0]){
+        assert.equal(other.length,take.length)
+        writeFileSync(mark,await saveTakeMark(other,59999))
+        await assert.rejects(restoreTakeMark(take,readFileSync(mark)),/different recording/)
+        assert.equal(spawnSync(native,[path,'--resume-take',side,mark]).status,2)
+      }
+      const finalMark=await saveTakeMark(take,max)
+      writeFileSync(mark,finalMark)
+      assert.equal(spawnSync(native,[path,'--resume-take',side,mark,'1']).status,2)
       for(const us of [max,59999,140000,60001]){
         await page.fill('#time',String(us))
         await page.press('#time','Enter')
-        await verify(us)
+        const output=await verify(us)
+        if(us===140000)assert.ok(future.stdout.equals(output))
       }
       await page.click('#mark')
       await page.waitForURL(url+'#us=60001')
@@ -133,7 +182,7 @@ try{
     }
     assert.deepEqual(requests.filter(url=>/^https?:/.test(url)),[])
     console.log(witnesses.length+' Firefox bookmarks matched native')
-  })
+  },60000)
 }finally{
   await browser?.close()
   rmSync(root,{recursive:true,force:true})

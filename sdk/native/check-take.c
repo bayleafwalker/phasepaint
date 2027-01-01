@@ -32,6 +32,19 @@ int main(int argc, char **argv) {
     assert(!pp_open_take(&edition,info.hz,wire,n,&take));
     for (int i=3;i<argc;i++) {
         uint64_t us=strtoull(argv[i],NULL,10), visual, all;
+        uint8_t mark[PP_TAKE_MARK_BYTES];
+        uint64_t position=~us;
+        assert(pp_save_take_mark(&take,us,mark,sizeof mark-1)==PP_INVALID);
+        assert(!pp_save_take_mark(&take,us,mark,sizeof mark));
+        assert(pp_restore_take_mark(&take,mark,sizeof mark-1,&position)==PP_INVALID);
+        for (size_t j=0;j<sizeof mark;j++) {
+            mark[j]^=1;
+            assert(pp_restore_take_mark(&take,mark,sizeof mark,&position)==PP_INVALID);
+            assert(position==~us);
+            mark[j]^=1;
+        }
+        assert(!pp_restore_take_mark(&take,mark,sizeof mark,&position));
+        assert(position==us);
         pp_request q;
         pp_phase storage[64];
         assert(!pp_take_at(&take,us,storage,&q));

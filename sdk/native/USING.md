@@ -23,6 +23,23 @@ The last command seeks four seconds into a TK01, TD01 or TC01 take. The final ar
 is an unsigned 64-bit time in microseconds. The reader checks the whole
 take against the painting, including all view records and time origins.
 A camera change preserves the painting clock unless it specifies a seek.
+Keep a recording position across shutdown with a 48-byte TM01 file.
+The last command advances through the next two seconds of recorded edits.
+
+```sh
+bin/phasepaint-render harbour.pp --mark-take route.tk 4000000 > position.tm
+bin/phasepaint-render harbour.pp --resume-take route.tk position.tm > route.rgba
+bin/phasepaint-render harbour.pp --resume-take route.tk position.tm 2000000 > later.rgba
+```
+
+The optional elapsed time is in microseconds. An invalid position,
+mismatched recording or sum exceeding the unsigned 64-bit range returns
+status 2 without a frame. Keep the original painting and recording.
+The offline browser reader can save and load the same position.
+For a validated pp_take, pp_save_take_mark and pp_restore_take_mark
+compute a digest over the entire recording once per save or restore.
+Use the recovered absolute time for subsequent draws and wake queries.
+
 Use pp_open_take, pp_take_at and pp_take_next in request.h for repeated
 seeks and wake queries without reopening the file.
 

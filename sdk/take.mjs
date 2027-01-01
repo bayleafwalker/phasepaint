@@ -299,3 +299,26 @@ export function compilePerformance(scene,source,bindings,request={},format='TK01
     return bytes
   }
 }
+
+// TM01 is a portable cursor. Validate the recording against its edition
+// with openTake or playback before using the returned position.
+async function identity(wire){
+  check(wire instanceof Uint8Array&&wire.length>=80&&wire.length<=cap)
+  return new Uint8Array(await crypto.subtle.digest('SHA-256',wire))
+}
+export async function saveTakeMark(wire,us){
+  const bytes=new Uint8Array(48),v=new DataView(bytes.buffer)
+  bytes.set([84,77,48,49])
+  v.setBigUint64(4,time(us),true)
+  bytes.set(await identity(wire),12)
+  v.setUint32(44,crc(bytes.subarray(0,44)),true)
+  return bytes
+}
+export async function restoreTakeMark(wire,input){
+  check(input instanceof Uint8Array&&input.length===48)
+  const bytes=new Uint8Array(input),v=new DataView(bytes.buffer)
+  check(v.getUint32(0,true)===0x31304d54&&v.getUint32(44,true)===crc(bytes.subarray(0,44)))
+  const digest=await identity(wire)
+  if(!digest.every((x,i)=>x===bytes[12+i]))throw RangeError('Position belongs to a different recording')
+  return v.getBigUint64(4,true)
+}

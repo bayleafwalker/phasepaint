@@ -1,5 +1,6 @@
 import {decodeSection} from 'pp/media/index'
 import {openEdition} from 'pp/request'
+import {saveTakeMark,restoreTakeMark} from 'pp/take'
 import {bindSession} from 'pp/playback-core'
 
 const $=id=>document.getElementById(id)
@@ -57,6 +58,22 @@ try{
   $('toggle').onclick=()=>show(player.command($('toggle').textContent==='Play'?'play':'pause'))
   $('seek').onsubmit=e=>{e.preventDefault();seek($('time').value)}
   $('mark').onclick=()=>{location.hash='us='+pause().timeUs}
+  $('savePosition').onclick=async()=>{
+    try{download(await saveTakeMark(take,pause().timeUs),'position.tm')}
+    catch(error){$('error').textContent=error.message}
+  }
+  $('position').onchange=async e=>{
+    const file=e.target.files[0]
+    if(!file)return
+    e.target.value=''
+    $('controls').disabled=true
+    try{
+      if(file.size!==48)throw RangeError('Expected a 48-byte position')
+      const us=await restoreTakeMark(take,new Uint8Array(await file.arrayBuffer()))
+      seek(String(us))
+    }catch(error){$('error').textContent=error.message}
+    finally{$('controls').disabled=$('exports').disabled}
+  }
   $('media').onclick=()=>download(painting,'painting.pp')
   $('wire').onclick=()=>download(take,'recording.tk')
   $('view').onclick=()=>download(pause().record,'view.pr')

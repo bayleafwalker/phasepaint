@@ -174,3 +174,28 @@ test('layout selection evaluates signals once, isolates scores and preserves key
     }
   }
 })
+
+test('TM01 preserves exact time and rejects a different future, malformed data and unsafe numbers',async()=>{
+  const {saveTakeMark,restoreTakeMark}=await import('./take.mjs')
+  const make=sample=>compileTake(scene,[{us:0,request:{}},{us:7000,request:{sample}}])
+  const wire=make(42n),other=make(43n)
+  assert.deepEqual(openTake(scene,wire).at(6999),openTake(scene,other).at(6999))
+  assert.notDeepEqual(openTake(scene,wire).at(7000),openTake(scene,other).at(7000))
+  for(const us of [0n,6999n,max]){
+    const mark=await saveTakeMark(wire,us)
+    assert.equal(mark.length,48)
+    assert.equal(await restoreTakeMark(wire,mark),us)
+    await assert.rejects(restoreTakeMark(other,mark),/different recording/)
+    await assert.rejects(restoreTakeMark(wire,mark.slice(1)))
+    await assert.rejects(restoreTakeMark(wire,new Uint8Array(49)))
+    for(let i=0;i<mark.length;i++){
+      const changed=mark.slice()
+      changed[i]^=1
+      await assert.rejects(restoreTakeMark(wire,changed))
+    }
+    const pending=restoreTakeMark(wire,mark)
+    mark.fill(0)
+    assert.equal(await pending,us)
+  }
+  for(const bad of [-1n,max+1n,1.5,2**53,'1',null])await assert.rejects(saveTakeMark(wire,bad))
+})

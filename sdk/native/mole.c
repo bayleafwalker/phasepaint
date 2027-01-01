@@ -627,8 +627,12 @@ int main(int argc, char **argv) {
     uint64_t limit = 0;
     if (stream && (!decimal(argv[timeline?4:3], 3440*1440, &limit) || !limit)) return 2;
     uint64_t us=0;
-    int timed=!collection && !regional && argc==5 && !strcmp(argv[2],"--take");
-    if (timed && !decimal(argv[4],UINT64_MAX,&us)) return 2;
+    int mark=!collection && !regional && argc==5 && !strcmp(argv[2],"--mark-take");
+    int resume_take=!collection && !regional && (argc==5 || argc==6) && !strcmp(argv[2],"--resume-take");
+    int timed=mark || resume_take || (!collection && !regional && argc==5 && !strcmp(argv[2],"--take"));
+    uint64_t elapsed=0;
+    if (timed && !resume_take && !decimal(argv[4],UINT64_MAX,&us)) return 2;
+    if (resume_take && argc==6 && !decimal(argv[5],UINT64_MAX,&elapsed)) return 2;
     replay = timed || collection || stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;
@@ -728,8 +732,25 @@ int main(int argc, char **argv) {
             size_t length=0;
             pp_take take;
             status=bounded_file(argv[3],1,&wire,&length,PP_TAKE_BYTES);
-            if (status==3 || (!status && (pp_open_take(&edition,info.hz,wire,length,&take) ||
-                                          pp_take_at(&take,us,storage,&req)))) status=2;
+            if (status==3 || (!status && pp_open_take(&edition,info.hz,wire,length,&take))) status=2;
+            if (!status && mark) {
+                uint8_t data[PP_TAKE_MARK_BYTES];
+                if (pp_save_take_mark(&take,us,data,sizeof data)) status=2;
+                else if (fwrite(data,1,sizeof data,stdout)!=sizeof data || fflush(stdout)) status=1;
+                free(wire);
+                pp_close(s);
+                return status;
+            }
+            if (!status && resume_take) {
+                uint8_t *data=NULL;
+                size_t size=0;
+                status=bounded_file(argv[4],1,&data,&size,PP_TAKE_MARK_BYTES);
+                if (status==3 || (!status && (pp_restore_take_mark(&take,data,size,&us) ||
+                                             elapsed>UINT64_MAX-us))) status=2;
+                free(data);
+                if (!status) us+=elapsed;
+            }
+            if (!status && pp_take_at(&take,us,storage,&req)) status=2;
             free(wire);
         } else status = collection ? (pp_restore_request(&edition,record,record_size,storage,&req) ? 2 : 0)
                                 : read_view(argv[3], &edition, storage, &req);

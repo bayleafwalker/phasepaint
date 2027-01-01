@@ -164,14 +164,29 @@ The reader starts paused. Seek in either direction, or pause and press
 the same time, with all subsequent edits intact. A bookmark points at
 the local file and needs updating if the file moves.
 
+Choose **Save position** for a [48-byte TM01 file](media/TK01.md#tm01-recording-position).
+Use **Open position** in the matching offline reader, even after moving
+the HTML file. The reader pauses at the saved time. A mismatched recording
+or damaged position leaves playback alone. The address bar bookmark is
+separate and only changes when explicitly requested.
+
 Under **Save for another player**, save both the painting and recording.
 The third button saves a PR01 snapshot for a player that only needs the
 current view. Compare the two native paths at the bookmarked time.
 
 ```sh
-sdk/native/out/mole painting.pp --take recording.tk 8000000 > timed.rgba
+sdk/native/out/mole painting.pp --resume-take recording.tk position.tm > timed.rgba
 sdk/native/out/mole painting.pp --request view.pr > paused.rgba
 cmp timed.rgba paused.rgba
+```
+
+For a custom host, import `saveTakeMark` and `restoreTakeMark` from
+`take.mjs`. They use Web Crypto. Keep the validated take bytes unchanged.
+
+```js
+const position = await saveTakeMark(take, (await view.pause()).timeUs)
+// In a fresh session with the same painting and recording
+await view.seekTime(await restoreTakeMark(take, position))
 ```
 
 The Node API is `offline(painting, null, {take, timeUs: 8000000n})`.

@@ -2,6 +2,7 @@
 #include "request.h"
 #include "stream-internal.h"
 #include "wire-internal.h"
+#include "collection-digest.h"
 
 static int bindings(pp_scene *scene, pp_media_info *m, const uint8_t *meta, size_t len) {
     pp_scene_info info;
@@ -381,6 +382,28 @@ pp_result pp_open_take(const pp_edition *e, uint32_t hz, const uint8_t *b, size_
         previous=anchor;
     }
     *out=t;
+    return PP_OK;
+}
+
+pp_result pp_save_take_mark(const pp_take *t, uint64_t us, uint8_t *dst, size_t capacity) {
+    if (!t || !t->bytes || t->size<80 || t->size>PP_TAKE_BYTES ||
+        !dst || capacity<PP_TAKE_MARK_BYTES) return PP_INVALID;
+    memcpy(dst,"TM01",4);
+    put(dst+4,(uint32_t)us);
+    put(dst+8,(uint32_t)(us>>32));
+    file_digest(t->bytes,t->size,dst+12);
+    put(dst+44,crc32(0,dst,44));
+    return PP_OK;
+}
+
+pp_result pp_restore_take_mark(const pp_take *t, const uint8_t *src, size_t length, uint64_t *us) {
+    if (!t || !t->bytes || t->size<80 || t->size>PP_TAKE_BYTES || !src || !us ||
+        length!=PP_TAKE_MARK_BYTES || memcmp(src,"TM01",4) ||
+        word(src+44)!=crc32(0,src,44)) return PP_INVALID;
+    uint8_t hash[32];
+    file_digest(t->bytes,t->size,hash);
+    if (memcmp(hash,src+12,32)) return PP_INVALID;
+    *us=word(src+4) | ((uint64_t)word(src+8)<<32);
     return PP_OK;
 }
 

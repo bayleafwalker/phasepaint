@@ -1,5 +1,6 @@
 """TK01 timed views, TD01 dense holds and TC01 sparse clock columns."""
 import argparse
+from hashlib import sha256
 from array import array
 from bisect import bisect_right
 from struct import Struct
@@ -28,6 +29,7 @@ class Take:
                 and 0 < rate <= 1000000, 'wrong take or rate')
         require(0 < count <= 65536, 'invalid key count')
         require(zlib.crc32(memoryview(wire)[:-4]) == CRC.unpack(wire[-4:])[0], 'damaged take')
+        self.digest = sha256(wire).digest()
         self.edition = edition
         self.rate = rate
         self.template = None
@@ -105,6 +107,17 @@ class Take:
     def sample(self, base, delta):
         return min(2**64-1, base + delta*self.rate//1000000)
 
+    def mark(self, us):
+        require(uint(us, 64), 'invalid time')
+        prefix = b'TM01' + TIME.pack(us) + self.digest
+        return prefix + CRC.pack(zlib.crc32(prefix))
+
+    def restore(self, mark):
+        require(len(mark) == 48, 'invalid position length')
+        us = TIME.unpack_from(mark, 4)[0]
+        require(mark == self.mark(us), 'invalid or mismatched position')
+        return us
+
     def record(self, us):
         require(uint(us, 64), 'invalid time')
         index = bisect_right(self.times, us)-1
@@ -128,12 +141,25 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('painting')
     parser.add_argument('take')
-    parser.add_argument('us', type=int)
+    parser.add_argument('us', type=int, nargs='?')
+    parser.add_argument('--resume')
+    parser.add_argument('--mark', action='store_true')
     args = parser.parse_args()
     with open(args.painting, 'rb') as f:
         scene = request.decode(f.read(request.WIRE+1))
     with open(args.take, 'rb') as f:
-        record = Take(scene, f.read(LIMIT+1)).record(args.us)
+        take = Take(scene, f.read(LIMIT+1))
+    if args.resume is not None:
+        if args.us is not None or args.mark:
+            parser.error('resume requires only a position file')
+        with open(args.resume, 'rb') as f:
+            args.us = take.restore(f.read(49))
+    if args.us is None:
+        parser.error('supply microseconds or --resume')
+    if args.mark:
+        sys.stdout.buffer.write(take.mark(args.us))
+        sys.exit(0)
+    record = take.record(args.us)
     rgba, events = scene.evaluate(record)
     sys.stdout.buffer.write(rgba)
     for name in events:
