@@ -2,6 +2,8 @@
 // entries carry data and can never supply an executable runtime.
 import {get} from './host.mjs'
 import {openEdition} from './request.mjs'
+import {requestCodec} from './media/record.mjs'
+import {crc} from './media/index.mjs'
 
 async function hash(bytes){
   const digest=await crypto.subtle.digest('SHA-256',bytes)
@@ -38,7 +40,9 @@ export async function prepare(entries,{signal,maxBytes,expectedId,limits}){
       if(scene.info.format==='PN01')await import('./panorama/quality.mjs')
       if(camera)scene.preflightPlayback(scene.restore(camera))
       signatures.push([key,await hash(data),camera?await hash(camera):null])
-      records.set(key,{data,camera})
+      const {coverage,width,height,clocks}=scene.info
+      const codec=coverage?requestCodec({id:crc(data),size:data.length,width,height,clocks,coverage},crc):null
+      records.set(key,{data,camera,coverage,codec})
     }finally{scene.close()}
   }
   const id=await hash(new TextEncoder().encode(JSON.stringify(['Phasepaint collection 1',signatures])))

@@ -25,7 +25,7 @@ export async function build(out){
   buildLayers(out)
   const put=(name,data)=>writeFileSync(join(out,name),data)
   mkdirSync(join(out,'panorama'),{recursive:true})
-  for(const name of ['index','parallel','worker','quality','regions'])put('panorama/'+name+'.mjs',read('panorama/'+name+'.mjs'))
+  for(const name of ['index','parallel','worker','quality','regions','coverage'])put('panorama/'+name+'.mjs',read('panorama/'+name+'.mjs'))
   const indexed=await packRegions(painting())
   put('fjord.pi',indexed)
   for(const [folder,groupPages] of [['fjord-pages',1],['fjord-groups',6]]){

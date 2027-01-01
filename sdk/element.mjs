@@ -155,11 +155,54 @@ export async function prepareCollection(entries,{signal,maxBytes=64*1024*1024,ex
   return book
 }
 
+// Region routing is opt-in. Ordinary mixed collections never infer that
+// two entries are the same world from their dimensions or titles.
+export async function prepareRegionCollection(reader,views,options={}){
+  options.signal?.throwIfAborted()
+  if(!Array.isArray(views)||!views.length||views.length>128)throw RangeError('Expected 1–128 views')
+  const snapshot=structuredClone(views)
+  const policy={...options,limits:{...options.limits}}
+  const {collectRegions}=await import('./panorama/regions.mjs')
+  const {covering,missingView}=await import('./panorama/coverage.mjs')
+  const entries=await collectRegions(reader,snapshot,policy)
+  const book=await prepareCollection(entries,policy)
+  const state=collections.get(book)
+  const cuts=Array.from(state.records,([key,{coverage,data}])=>{
+    if(!coverage)throw RangeError('Expected a covered panorama')
+    return Object.freeze({key,coverage,bytes:data.length})
+  })
+  state.covering=covering
+  state.missingView=missingView
+  const result=Object.freeze({...book,cuts:Object.freeze(cuts)})
+  collections.set(result,state)
+  book.close()
+  return result
+}
+
 export class PhasePaint extends HTMLElement {
   static observedAttributes=['src','view-src','suspend-after','portable','bounded-playback','playback-limits','detail-work','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
   #candidate
   #runtimes=new Map()
+  async selectCovered(book,request,{signal}={}){
+    const state=collections.get(book)
+    if(!state?.covering)throw Error('Expected an open region collection')
+    signal?.throwIfAborted()
+    const q=structuredClone(request)
+    const active=this.#session?.member
+    const current=active?.book===book?active.index:null
+    const [index]=state.covering(book.cuts,q?.viewport,current)
+    if(index===undefined)throw state.missingView()
+    const key=book.keys[index],entry=state.records.get(key)
+    const view=entry.codec.save(q)
+    if(index===current&&!signal&&this.getAttribute('updates')!=='auto'){
+      this.#candidate?.abort()
+      await this.restoreView(view)
+    }else{
+      await this.#select(entry.data,{view,signal,member:{book,index}},true)
+    }
+    return key
+  }
   async selectFrom(book,key,{signal}={}){
     const state=collections.get(book)
     if(!state)throw Error('Unknown or closed collection')
@@ -167,7 +210,7 @@ export class PhasePaint extends HTMLElement {
     if(!entry)throw RangeError('Unknown collection key')
     signal?.throwIfAborted()
     for(const [name,data] of state.runtimes)this.#runtimes.set(name,data)
-    return this.#select(entry.data,{view:entry.camera,signal},true)
+    return this.#select(entry.data,{view:entry.camera,signal,member:state.covering?{book,index:book.keys.indexOf(key)}:null},true)
   }
   async selectScene(src,options){
     this.#ready()
@@ -177,7 +220,7 @@ export class PhasePaint extends HTMLElement {
     if(typeof book?.region!=='function')throw TypeError('Expected a panorama region reader')
     return this.#select(null,{signal},true,{book,request:structuredClone(request)})
   }
-  async #select(src,{view=null,signal}={},prepared,regional){
+  async #select(src,{view=null,signal,member}={},prepared,regional){
     if(this.#session)this.#ready()
     signal?.throwIfAborted()
     if(document.hidden||!this.#visible)throw new DOMException('Painting hidden','AbortError')
@@ -194,6 +237,7 @@ export class PhasePaint extends HTMLElement {
     const record=view===null?null:snapshot(view,3632)
     this.#candidate?.abort()
     const session=this.#candidate=new AbortController()
+    session.member=member
     session.prepared=prepared
     session.regional=!!regional
     const cancel=()=>session.abort(signal?.reason)
@@ -368,7 +412,7 @@ export class PhasePaint extends HTMLElement {
       }})
       if(signal.aborted){scene.close();return}
       if(pool&&!scene.info.retainedSourceBytes)throw Error('Source budget requires a single CPU edition')
-      const {width,height,title,hz,profile,renderer:id}=scene.info
+      const {width,height,title,hz,profile,renderer:id,coverage}=scene.info
       let retained=patches&&(profile==='layers'||(portable&&profile==='indexed'&&patches==='auto'))
       let saved=record?scene.restore(record):null
       let origin=saved?.sample??0n
@@ -378,9 +422,16 @@ export class PhasePaint extends HTMLElement {
       }
       const cap=Number(this.getAttribute('render-width')??(workers?3440:1720))
       if(!Number.isInteger(cap)||cap<1||cap>3440)throw RangeError('Expected render-width from 1 to 3440')
-      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/width,(id==='panorama'?cap:3440)/width,1440/height):1
-      let outputWidth=saved?.outputWidth??Math.max(1,Math.round(width*scale))
-      let outputHeight=saved?.outputHeight??Math.max(1,Math.round(height*scale))
+      const {width:vw,height:vh}=coverage??scene.info
+      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/vw,(id==='panorama'?cap:3440)/vw,1440/vh):1
+      let outputWidth=saved?.outputWidth??Math.max(1,Math.round(vw*scale))
+      let outputHeight=saved?.outputHeight??Math.max(1,Math.round(vh*scale))
+      if(!saved&&coverage){
+        const request={viewport:coverage,outputWidth,outputHeight}
+        saved=policy===null?request:scene.fitPlayback(request).request
+        outputWidth=saved.outputWidth
+        outputHeight=saved.outputHeight
+      }
       canvas.ariaLabel=title||this.getAttribute('aria-label')||'Painting'
       if(id==='field')playing=false
       const admit=bounded?request=>scene.preflightPlayback(request):null

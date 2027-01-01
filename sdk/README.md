@@ -223,6 +223,10 @@ formats compare saved camera bytes and canvas pixels with native replay.
 
 ## Preparing a collection before disconnecting
 
+For multiple views of a single panorama, [prepare a regional collection](panorama/#navigate-an-offline-collection).
+The element can then find a covering member from world coordinates.
+Use the general collection below when selecting paintings by name.
+
 A host can prepare up to 128 paintings without displaying any. Use a
 secure context with Web Crypto, the full SDK build and a visible element
 with a layout size. The element can start empty.

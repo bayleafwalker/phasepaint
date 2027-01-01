@@ -1,7 +1,9 @@
 // Included only in a bundled reader. Each member is separately addressable.
 async function openShelf(){
   const menu=$('collection'),status=$('collectionStatus')
-  const {rows,id}=JSON.parse(new TextDecoder().decode(unpack($('manifest').textContent)))
+  const {decodeSection}=await import('pp/media/index')
+  const {covering,missingView}=await import('pp/panorama/coverage')
+  const {rows,id,cuts}=JSON.parse(new TextDecoder().decode(unpack($('manifest').textContent)))
   async function digest(data){
     const hash=await crypto.subtle.digest('SHA-256',data)
     return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')
@@ -14,20 +16,46 @@ async function openShelf(){
   function note(message=''){
     status.textContent=[message,...warnings].filter(Boolean).join(' · ')
   }
-  async function checked(name,hash){
-    const data=unpack($(name).textContent)
+  async function checked(name,hash,cut){
+    let data=unpack($(name).textContent)
+    if(cut){
+      if(cut.bytes>3*1024*1024+8260)throw Error('Oversized cut')
+      data=await decodeSection(data,cut.bytes)
+      if(data.length!==cut.bytes)throw Error('Incorrect regional size')
+    }
     if(await digest(data)!==hash)throw Error('Damaged member')
     return data
   }
   async function painting(index){
-    try{return await checked('media'+index,rows[index][1])}
+    try{return await checked('media'+index,rows[index][1],cuts?.[index])}
     catch{
       menu.options[index].disabled=true
       warnings.add(rows[index][0]+' is damaged and was skipped.')
       return null
     }
   }
+  async function moveTo(indices,request){
+    lock(true)
+    try{
+      for(const index of indices){
+        const data=await painting(index)
+        if(!data)continue
+        await load(null,new Blob([data]),null,index,request)
+        return
+      }
+      throw missingView()
+    }catch(error){$('error').textContent=error.message}
+    finally{lock(false);note()}
+  }
   library={
+    route(request){
+      if(!cuts||current===null)return false
+      const indices=covering(cuts,request.viewport,current)
+      if(!indices.length)throw missingView()
+      if(indices[0]===current)return false
+      void moveTo(indices,request)
+      return true
+    },
     leave(){
       if(current!==null)positions.set(current,scene.save(q))
     },

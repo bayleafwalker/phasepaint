@@ -3,6 +3,7 @@ import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {openEdition} from './request.mjs'
 import {posix,dirname,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
+import {gzipSync} from 'node:zlib'
 
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const life='../experiments/living/lifeblood/'
@@ -11,7 +12,8 @@ const cap=64*1024*1024
 function checkList(entries){
   if(!Array.isArray(entries)||!entries.length||entries.length>128)throw Error('Expected 1–128 entries')
 }
-async function shelf(entries,life,indexed,directory){
+async function shelf(entries,life,indexed,directory,regional){
+  const cuts=regional?[]:undefined
   checkList(entries)
   const rows=[],keys=new Set(),blocks=[],views=[]
   let total=0
@@ -26,17 +28,25 @@ async function shelf(entries,life,indexed,directory){
     const scene=await openEdition(data,{life,indexed})
     try{
       if(camera)scene.preflightPlayback(scene.restore(camera))
+      if(cuts){
+        if(!scene.info.coverage)throw Error('Missing regional coverage')
+        cuts.push({coverage:scene.info.coverage,bytes:data.length})
+      }
       if(directory){
-        const {width,height}=scene.info
+        const {width,height}=scene.info.coverage??scene.info
         const outputWidth=Math.min(width,1280,Math.max(1,Math.round(width*720/height)))
         const outputHeight=Math.min(height,720,Math.max(1,Math.round(height*1280/width)))
-        const view=camera??scene.save(scene.fitPlayback({sample:0n,outputWidth,outputHeight}).request)
+        const view=camera??scene.save(scene.fitPlayback({sample:0n,viewport:scene.info.coverage,outputWidth,outputHeight}).request)
         views.push([i,Buffer.from(view).toString('base64')])
       }
     }
     finally{scene.close()}
     rows.push([key,hash(data),camera?hash(camera):null])
-    blocks.push('<script type="application/octet-stream" id="media'+i+'">'+data.toString('base64')+'</script>')
+    // Compress outside the PP01 identity. Different gzip encoders can
+    // then share exact cameras, positions and the native collection ID.
+    const compressed=cuts?gzipSync(data,{level:9}):data
+    const stored=compressed.length<data.length?compressed:data
+    blocks.push('<script type="application/octet-stream" id="media'+i+'">'+stored.toString('base64')+'</script>')
     if(camera)blocks.push('<script type="application/octet-stream" id="camera'+i+'">'+camera.toString('base64')+'</script>')
   }
   const id=hash(JSON.stringify(['Phasepaint collection 1',rows]))
@@ -46,10 +56,11 @@ async function shelf(entries,life,indexed,directory){
       writeFileSync(resolve(directory,i+'.pp'),src)
       if(view)writeFileSync(resolve(directory,i+'.pr'),view)
     }
+    if(cuts)writeFileSync(resolve(directory,'regions.json'),JSON.stringify({version:1,id,cuts}))
     writeFileSync(resolve(directory,'start.json'),JSON.stringify({version:1,id,current:0,views}))
     writeFileSync(resolve(directory,'collection.json'),JSON.stringify({id,rows}))
   }
-  const manifest=Buffer.from(JSON.stringify({id,rows})).toString('base64')
+  const manifest=Buffer.from(JSON.stringify({id,rows,cuts})).toString('base64')
   return `<fieldset id="shelf" disabled>
 <label>Collection <select id="collection"></select></label>
 <button id="positions">Save positions</button>
@@ -57,7 +68,16 @@ async function shelf(entries,life,indexed,directory){
 </fieldset><output id="collectionStatus" role="status"></output>
 <script type="application/octet-stream" id="manifest">${manifest}</script>${blocks.join('\n')}`
 }
-export async function offline(painting,view,{spatial=false,collection,directory}={}){
+export async function offline(painting,view,{spatial=false,collection,directory,regions}={}){
+  if(regions){
+    if(collection||painting||spatial)throw Error('Use one region source')
+    const {openRegions,collectRegions}=await import('./panorama/regions.mjs')
+    const bytes=regions.source
+    if(!(bytes instanceof Uint8Array)||bytes.length>8*1024*1024)throw Error('Invalid PI01 file')
+    const data=new Uint8Array(bytes)
+    const book=await openRegions({length:data.length,read:(at,n)=>data.subarray(at,at+n)})
+    collection=await collectRegions(book,regions.views)
+  }
   const wasm=read(life+'life.wasm'),indexed=read('../web/runtime.wasm')
   if(view&&!painting)throw Error('A saved view requires its painting')
   if(painting){
@@ -71,7 +91,7 @@ export async function offline(painting,view,{spatial=false,collection,directory}
     finally{scene.close()}
   }
   const imports={}
-  for(const name of ['request','probe','media/index','media/record','core','indexed','program','panorama/index']){
+  for(const name of ['request','probe','media/index','media/record','core','indexed','program','panorama/index',...(collection?['panorama/coverage']:[])]){
     const source=read((name==='program'?life:'')+name+'.mjs').toString()
       .replace(/'(\.\.?\/[^']+?)\.mjs'/g,(_,path)=>"'pp/"+posix.join(posix.dirname(name),path)+"'")
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')
@@ -82,7 +102,7 @@ export async function offline(painting,view,{spatial=false,collection,directory}
   }
   if(collection&&(painting||spatial))throw Error('Use a standalone CPU collection')
   const embedded={
-    shelf:collection?await shelf(collection,wasm,indexed,directory):'',
+    shelf:collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
     library:collection?read('offline-collection.js').toString():'',
     cycle:spatial?read('../blood.wasm').toString('base64'):'',
     plate:spatial?read('../experiments/giga/plate.frag').toString('base64'):'',
@@ -95,7 +115,16 @@ export async function offline(painting,view,{spatial=false,collection,directory}
   }
   return read('offline.html').toString().replace(/@@(\w+)@@/g,(_,key)=>embedded[key])
 }
-if(import.meta.main&&process.argv[2]==='--collection'){
+if(import.meta.main&&process.argv[2]==='--regions'){
+  const [pi,list,out,directory,...extra]=process.argv.slice(3)
+  if(!out||extra.length)throw Error('Usage: node sdk/offline.mjs --regions source.pi views.json reader.html [new-directory]')
+  for(const [path,max] of [[pi,8*1024*1024],[list,1048576]]){
+    const stat=statSync(path)
+    if(!stat.isFile()||stat.size>max)throw Error('Invalid region input')
+  }
+  const regions={source:readFileSync(pi),views:JSON.parse(readFileSync(list,'utf8'))}
+  writeFileSync(out,await offline(null,null,{regions,directory}))
+}else if(import.meta.main&&process.argv[2]==='--collection'){
   const [list,out,directory,...extra]=process.argv.slice(3)
   if(!list||!out||extra.length)throw Error('Usage: node sdk/offline.mjs --collection list.json reader.html [new-directory]')
   if(statSync(list).size>1048576)throw Error('Oversized collection list')

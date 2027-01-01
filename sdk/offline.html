@@ -78,14 +78,15 @@ let scene,renderer,q,deadline,draws,raf,timer,start,origin,running=false
 const fields=['x','y','width','height','outputWidth','outputHeight']
 
 function overview(edition=scene){
-  const {width,height,format}=edition.info
+  const {format,coverage}=edition.info
+  const {width,height}=coverage??edition.info
   // Only choose a size when opening without a PR01 or explicitly fitting.
   // Never rewrite a saved camera on a smaller display.
   const available=Math.round(canvas.clientWidth*devicePixelRatio)
   const cap=(format==='QFP1'||format==='QFP2')&&available>0?Math.min(1280,available):1280
   const outputWidth=Math.min(width,cap,Math.max(1,Math.round(width*720/height)))
   const outputHeight=Math.min(height,720,Math.max(1,Math.round(height*cap/width)))
-  return {viewport:{x:0,y:0,width,height},outputWidth,outputHeight}
+  return {viewport:coverage??{x:0,y:0,width,height},outputWidth,outputHeight}
 }
 function syncCamera(){
   for(const key of fields)$(key).value=q.viewport[key]??q[key]
@@ -134,7 +135,7 @@ function describe(fit){
   lock(false)
 }
 function apply(next){
-  try{edit(next)}
+  try{if(!library?.route(next))edit(next)}
   catch(e){
     $('error').textContent=e.code==='PP_WORK_LIMIT'?'This view exceeds the drawing budget. Reduce the output size or hold a clock.':
       e.message.includes('incompatible')?'Keep the camera inside the world and the output between 1 × 1 and 3440 × 1440.':e.message
@@ -476,9 +477,9 @@ async function measure(timed){
     if(!lost)show(q)
   }
 }
-async function load(input,file,saved,member=null){
+async function load(input,file,saved,member=null,move=null){
   const transfer=input===$('transfer')
-  const resume=transfer&&running
+  const resume=(transfer||move)&&running
   freeze()
   lock(true)
   try{
@@ -495,7 +496,11 @@ async function load(input,file,saved,member=null){
       const target=canvas.cloneNode(false)
       let view,initial,fit
       try{
-        if(transfer){
+        if(move){
+          initial=next.restore(next.save({...move,sample:q.sample}))
+          fit=plan(next,initial)
+          if(resume&&fit?.smaller)throw Error('Reduce the output size before moving.')
+        }else if(transfer){
           if(!next.transferView)throw Error('Incompatible layered editions')
           let limits={}
           if($('sameBudget').checked){

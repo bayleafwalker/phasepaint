@@ -396,3 +396,25 @@ export async function openStaticRegions(request,options={}){
     return start<directory.length-4?directory.subarray(4+start,4+start+n):file(start+'.bin',n,signal)
   }},{concurrency:4,...options})
 }
+
+// Build every member from the same opened index. Do not retain the provider
+// in the result. A disconnected collection must never need the original.
+export async function collectRegions(book,views,{maxBytes=64*MiB,limits={},signal}={}){
+  check(typeof book?.region==='function'&&Array.isArray(views)&&integer(views.length,1,128),'Expected a region reader and 1–128 views')
+  check(integer(maxBytes,1,Number.MAX_SAFE_INTEGER),'Invalid collection budget')
+  const keys=new Set()
+  const pending=views.map(({key,request})=>{
+    check(typeof key==='string'&&key.isWellFormed()&&key.length&&key.length<=128&&!keys.has(key),'Invalid region key')
+    keys.add(key)
+    return {key,request:structuredClone(request)}
+  })
+  const result=[]
+  for(const {key,request} of pending){
+    signal?.throwIfAborted()
+    const {media:src,record:view}=await book.region(request,limits,{signal,portable:true})
+    maxBytes-=src.length+view.length
+    check(maxBytes>=0,'Region collection budget exceeded')
+    result.push({key,src,view})
+  }
+  return result
+}

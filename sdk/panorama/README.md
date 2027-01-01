@@ -969,3 +969,74 @@ The grouped layout spent 19,138 additional bytes to reduce waits on this
 camera. Other viewports, link speeds and caches can favour different group
 sizes. Set PP_DELAY_MS to change the delay. These timings exclude display
 scanout and do not describe a deployed CDN.
+
+### Navigate an offline collection
+
+Choose several cameras in **one** PI01 world. A reader can move among
+their covered rectangles without returning to the origin. A regular
+collection of unrelated paintings never switches automatically.
+
+```js
+import {prepareRegionCollection} from './element.mjs'
+import {openStaticRegions} from './panorama/regions.mjs'
+
+const source = await openStaticRegions(name => fetch('./fjord-groups/' + name))
+const views = [
+  {key:'town',request:{viewport:{x:44400,y:8880,width:20640,height:8640},outputWidth:256,outputHeight:140}},
+  {key:'water',request:{viewport:{x:23920,y:18360,width:10240,height:5600},outputWidth:256,outputHeight:140}}
+]
+const book = await prepareRegionCollection(source,views,{maxBytes:2000000})
+source.clear()
+const card = document.querySelector('phase-paint[portable]')
+const key = await card.selectCovered(book,{
+  viewport:{x:24120,y:18600,width:3100,height:1600},
+  sample:617n,phases:{boat:[1,2]},outputWidth:256,outputHeight:140
+})
+```
+
+Use a visible mounted element. To carry its time, output size and holds
+into the next view, spread `card.inspectView().request` and replace its
+viewport. The method returns the selected key. The current member wins
+when it covers the entire request. Otherwise the smallest complete PP01
+wins, with ties in author order. Inspect `book.cuts` for keys, coverage
+and sizes. A gap or a view straddling several cuts without one covering
+member rejects with `PP_NO_COVERAGE`. The current frame and play state
+survive. An ordinary `card.selectFrom(book,key)` returns to the authored
+starting view. Close with `book.close()` after the last selection.
+
+Preparation uses the usual collection budget, including cameras. It
+does not count the source reader's page cache or transient compilation
+memory. The reader can be discarded after preparation. Every cut and
+request is independently usable, so overlapping cuts may repeat geometry.
+
+#### Single HTML file and native directory
+
+Save the views array above as JSON with quoted keys. Use integer samples
+within the JSON safe integer range or omit them. Later PR01 requests can
+use the full unsigned 64-bit range.
+
+```sh
+node sdk/offline.mjs --regions fjord.pi views.json book.html shelf
+python3 -B sdk/independent/collection.py shelf shelf/start.json --region 24120 18600 3100 1600 --save > moved.json
+sdk/native/out/mole --collection shelf moved.json > detail.rgba
+```
+
+The optional directory contains ordinary member files, starting positions
+and a regions.json index. Supply a positions file saved by the HTML
+reader in place of start.json to continue from its active sample and
+clock holds. The Python tool also supports `--native sdk/native/out/mole`
+for drawing. The native executable alone plays the resolved positions.
+The host supplies the single-source directory. The index is a routing
+hint, and the reader checks the selected member's digest and coverage.
+
+The HTML reader searches when a camera move leaves the current cut.
+It stores each regional package compressed when smaller and verifies
+the expanded PP01 bytes before use. This leaves position files compatible
+with the directory. An overview shows the current cut. Moving to a gap
+keeps the active painting available.
+
+Run `node sdk/check-region-collection.mjs` after building the native SDK.
+The three test cuts occupied 243,257 bytes as PP01 and 85,536 bytes in
+the HTML before base64, excluding the reader and PR01 files. The fixture
+checks offline switching, preserving a held reflection, missing coverage,
+a damaged member, a misleading index and a browser-to-native round trip.
