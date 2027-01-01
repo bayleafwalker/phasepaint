@@ -1209,11 +1209,28 @@ counts UTF-8 player bytes plus each binary length rounded up to groups of
 three and expanded to four base64 characters per group. The browser checks
 the actual Blob length before download. This measures file size only.
 
-The coverage desk test exported 369,244 bytes including 334,628 bytes of
-player, 25,855 of archive, 104 of view and 8,657 of encoding overhead.
-A fresh offline Chromium context recovered the frame at sample 2⁶⁴ − 1
-with boat held at 1/2, then sought to zero and played. Its pixels matched
-the native build, packaged Linux x86-64, emulated Linux ARM64 and Python.
-A damaged opening record produced a visible warning and opened the first
-readable region. Physical ARM devices and other browser engines remain
-untested here.
+The standalone reader includes a gzip bundle of the fixed panorama
+modules and their entry point. The archive and saved view are separate
+data blocks. The reader accepts the reconstructed PN01 pages and saved
+views. Use the general offline player to switch to an unrelated painting.
+The browser needs gzip streams and import maps. The exported reader
+requires no Wasm. The full planner retains the other playback profiles.
+
+| Same three-shot export | General player | Panorama player |
+| --- | ---: | ---: |
+| Fixed HTML and runtime | 334,628 B | 56,710 B |
+| Archive | 25,855 B | 25,855 B |
+| Saved view | 104 B | 104 B |
+| Base64 overhead for media | 8,657 B | 8,657 B |
+| Complete HTML | 369,244 B | 91,326 B |
+
+Run `FIREFOX=firefox node sdk/check-coverage-desk.mjs` to include stock
+Firefox via WebDriver BiDi. The test checks a 64 KiB fixed player budget.
+Chromium with networking and Wasm disabled recovered both binary inputs
+byte for byte. Firefox 162.0.2 opened the same local file with no HTTP
+requests observed, followed by a loopback control that verified the
+observer. Both recovered sample 2⁶⁴ − 1 with boat held at 1/2, then sought
+to zero and played. Opening pixels matched the native build, packaged
+Linux x86-64, emulated Linux ARM64 and Python. Chromium also recovered
+from a damaged opening record with a visible warning and opened the
+first readable region. Physical ARM devices and mobile power remain open.

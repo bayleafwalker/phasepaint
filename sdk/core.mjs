@@ -1,5 +1,5 @@
 // Lifeblood host contract. No DOM, I/O, wall clock or implicit playback.
-import {prepareMedia} from './media/index.mjs'
+import {prepareMedia,checkGrid} from './media/index.mjs'
 import {openProgram,transfer} from './program.mjs'
 
 const MAX=(1n<<64n)-1n
@@ -8,10 +8,7 @@ function sample(value=0n){
   if(typeof value!=='bigint'||value<0n||value>MAX)throw RangeError('Expected u64 sample')
   return value
 }
-export function checkGrid(info,width,height,w,h){
-  if(info.maxGridPixels!==undefined&&Math.min(width,w)*Math.min(height,h)>info.maxGridPixels)
-    throw Object.assign(RangeError('View exceeds the indexed grid budget'),{code:'PP_WORK_LIMIT'})
-}
+export {checkGrid}
 function checkedView(info,r,canvas,limit){
   const {x=0,y=0,width=info.width,height=info.height}=r.viewport??{}
   const w=r.outputWidth??canvas?.width??width,h=r.outputHeight??canvas?.height??height

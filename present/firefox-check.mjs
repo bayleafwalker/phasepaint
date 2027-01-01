@@ -1,9 +1,7 @@
 // Node 24, stock Firefox with WebDriver BiDi. Serve the repository over loopback.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { withFirefox } from '../assurance/firefox.mjs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkArticle, readings, checkMail, mailReadings, checkSteps, stepReadings,
@@ -63,51 +61,7 @@ async function exercise(small) {
   return [start, next, paused, held === start[2], airHeld, $('[data-note]').getAttribute('display')];
 }
 
-const tmp = mkdtempSync(join(tmpdir(), 'phasepaint-firefox-'));
-const profile = join(tmp, 'profile');
-let firefox, socket;
-try {
-  mkdirSync(profile);
-  writeFileSync(join(profile, 'user.js'), [
-    'user_pref("network.proxy.type", 1);',
-    'user_pref("network.proxy.http", "127.0.0.1");',
-    'user_pref("network.proxy.http_port", 1);',
-    'user_pref("network.proxy.ssl", "127.0.0.1");',
-    'user_pref("network.proxy.ssl_port", 1);',
-    'user_pref("network.proxy.no_proxies_on", "localhost,127.0.0.1,::1");',
-  ].join('\n'));
-  firefox = spawn(process.env.FIREFOX || 'firefox', ['-headless', '-no-remote', '-profile', profile,
-    '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-  const endpoint = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(Error('Firefox BiDi unavailable')), 15000);
-    firefox.once('error', e => { clearTimeout(timer); reject(e); });
-    firefox.stderr.on('data', chunk => {
-      const match = String(chunk).match(/WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)/);
-      if (match) { clearTimeout(timer); resolve(match[1]); }
-    });
-  });
-  socket = new WebSocket(endpoint + '/session');
-  await once(socket, 'open');
-  let id = 0;
-  const requests = [];
-  socket.onmessage = event => {
-    const msg = JSON.parse(event.data);
-    if (msg.method === 'network.beforeRequestSent') requests.push(msg.params.request.url);
-  };
-  async function send(method, params = {}) {
-    socket.send(JSON.stringify({ id: ++id, method, params }));
-    const signal = AbortSignal.timeout(15000);
-    while (true) {
-      const [event] = await once(socket, 'message', { signal });
-      const reply = JSON.parse(event.data);
-      if (reply.id !== id) continue;
-      assert.equal(reply.type, 'success', reply.message);
-      return reply.result;
-    }
-  }
-  const { capabilities } = await send('session.new', { capabilities: {} });
-  const { contexts: [{ context }] } = await send('browsingContext.getTree');
-  await send('session.subscribe', { events: ['network.beforeRequestSent'], contexts: [context] });
+await withFirefox(async ({tmp, send, capabilities, requests, context}) => {
   for (const local of [false, true]) for (const small of [false, true]) {
     const at = small ? 10000 : 8500, air = 1350;
     const url = new URL(small ? 'figure.html?show=post' : './?show=lock', base);
@@ -213,13 +167,4 @@ try {
     assert.deepEqual(requests.filter(u=>u!==trial.href&&!u.startsWith('data:')),[]);
     console.log('Firefox',capabilities.browserVersion,trial.protocol,'device check passed');
   }
-  await send('session.end');
-} finally {
-  socket?.close();
-  if (firefox?.pid && firefox.exitCode === null) {
-    const done = once(firefox, 'exit');
-    firefox.kill();
-    await done;
-  }
-  rmSync(tmp, { recursive: true, force: true });
-}
+});

@@ -36,6 +36,10 @@ function crcStep(bytes,n){
   for(;i<bytes.length;i++)n=table[(n^bytes[i])&255]^(n>>>8)
   return n
 }
+export function checkGrid(info,width,height,w,h){
+  if(info.maxGridPixels!==undefined&&Math.min(width,w)*Math.min(height,h)>info.maxGridPixels)
+    throw Object.assign(RangeError('View exceeds the indexed grid budget'),{code:'PP_WORK_LIMIT'})
+}
 export function crc(bytes){
   return ~crcStep(bytes,-1)>>>0
 }

@@ -3,9 +3,12 @@
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {createServer} from 'node:http'
+import {once} from 'node:events'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {pathToFileURL} from 'node:url'
+import {withFirefox} from '../assurance/firefox.mjs'
 import {chromium} from 'playwright'
 import {openRegions,packRegions} from './panorama/regions.mjs'
 import {painting} from './panorama/painting.mjs'
@@ -17,6 +20,28 @@ const water={...west,width:10240}
 const slot={...west,x:29039,width:1}
 const bytes=await packRegions(painting())
 const book=await openRegions({length:bytes.length,read:(i,n)=>bytes.subarray(i,i+n)})
+async function firefoxFrame(){
+  const get=id=>document.getElementById(id)
+  const wait=async ready=>{
+    const limit=performance.now()+7000
+    while(!ready()){
+      if(get('error').textContent||performance.now()>limit)throw Error(get('error').textContent||'Playback timed out')
+      await new Promise(resolve=>setTimeout(resolve,30))
+    }
+  }
+  await wait(()=>!get('controls').disabled)
+  const canvas=document.querySelector('canvas')
+  const rgba=canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data
+  let data=''
+  for(let i=0;i<rgba.length;i+=8192)data+=String.fromCharCode(...rgba.subarray(i,i+8192))
+  const sample=get('sample').value
+  get('sample').value='0'
+  document.querySelector('form').requestSubmit()
+  get('play').click()
+  await wait(()=>get('sample').value!=='0')
+  get('play').click()
+  return JSON.stringify({sample,data:btoa(data)})
+}
 const errors=[]
 let browser
 try{
@@ -42,9 +67,9 @@ try{
     await page.waitForSelector('#controls:enabled')
     assert.equal(await page.textContent('#error'),'')
   }
-  async function save(button,file){
-    const waiting=page.waitForEvent('download')
-    await page.click(button)
+  async function save(button,file,host=page){
+    const waiting=host.waitForEvent('download')
+    await host.click(button)
     await (await waiting).saveAs(path(file))
     return readFileSync(path(file))
   }
@@ -95,6 +120,9 @@ try{
   const record=await save('#save','water.pr')
   const html=await save('#exportReader','selection.html')
   assert.equal(html.length,total)
+  const fixed=html.length-exported.toString('base64').length-record.toString('base64').length
+  assert.ok(fixed<=64*1024,'Standalone player exceeds 64 KiB')
+  assert.ok(!html.includes('wasm-unsafe-eval'))
   execFileSync(process.execPath,['sdk/offline.mjs',path('cli.html'),path('output.ps'),path('water.pr')])
   assert.ok(readFileSync(path('cli.html')).equals(html))
   assert.ok(!html.includes(bytes.toString('base64')))
@@ -104,13 +132,18 @@ try{
   }))
   const fresh=await browser.newPage({offline:true})
   fresh.setDefaultTimeout(7500)
+  await fresh.addInitScript(()=>{Object.defineProperty(globalThis,'WebAssembly',{value:undefined})})
   fresh.on('pageerror',e=>errors.push(String(e)))
   fresh.on('request',req=>{if(/^https?:/.test(req.url()))errors.push(req.url())})
   await fresh.goto(pathToFileURL(path('selection.html')).href)
   await fresh.waitForSelector('#controls:enabled')
   assert.equal(await fresh.locator('#planner,#readerTemplate').count(),0)
   assert.equal(await fresh.textContent('#error'),'')
-  assert.equal(await fresh.textContent('#archive'),exported.toString('base64'))
+  assert.ok(await fresh.isHidden('#painting'))
+  assert.ok((await save('#saveArchive','recovered.ps',fresh)).equals(exported))
+  assert.ok((await save('#save','recovered.pr',fresh)).equals(record))
+  const names=await fresh.evaluate(()=>Object.keys(JSON.parse(document.querySelector('script[type=importmap]').textContent).imports))
+  assert.ok(!names.includes('pp/indexed')&&!names.includes('pp/program'))
   assert.equal(await fresh.inputValue('#sample'),'18446744073709551615')
   assert.equal(await fresh.inputValue('[data-clock="boat"]'),'1/2')
   assert.equal(await fresh.inputValue('#width'),String(water.width))
@@ -131,6 +164,27 @@ try{
   assert.match(await fresh.textContent('#error'),/first readable region/)
   assert.equal(await fresh.inputValue('#width'),String(west.width))
   await fresh.close()
+  if(process.env.FIREFOX)await withFirefox(async({send,capabilities,requests,context})=>{
+    const url=pathToFileURL(path('selection.html')).href
+    await send('browsingContext.navigate',{context,url,wait:'complete'})
+    const result=await send('script.evaluate',{target:{context},awaitPromise:true,expression:'('+firefoxFrame+')()'})
+    assert.equal(result.type,'success',result.exceptionDetails?.text)
+    const frame=JSON.parse(result.result.value)
+    assert.equal(frame.sample,'18446744073709551615')
+    assert.ok(pixels.equals(Buffer.from(frame.data,'base64')))
+    assert.deepEqual(requests.filter(u=>u!==url&&!u.startsWith('data:')),[])
+    // Firefox may omit file: URLs from BiDi. Prove the HTTP observer
+    // sees a real request after checking the local document.
+    const server=createServer((_,response)=>response.end('control'))
+    server.listen(0,'127.0.0.1')
+    try{
+      await once(server,'listening')
+      const url='http://127.0.0.1:'+server.address().port+'/'
+      await send('browsingContext.navigate',{context,url,wait:'complete'})
+      assert.ok(requests.includes(url))
+    }finally{server.close()}
+    console.log('Firefox',capabilities.browserVersion,'file playback and pixel agreement passed')
+  })
   console.log('Offline HTML',total,'bytes',await page.textContent('#delivery'))
   const readers=[['sdk/native/out/mole'],['python3','-B','sdk/independent/regions.py']]
   if(process.env.PP_COLLECTION_LINUX)readers.push([process.env.PP_COLLECTION_LINUX])

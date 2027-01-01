@@ -107,10 +107,16 @@ export async function offline(painting,view,{spatial=false,collection,directory,
     }
     finally{scene.close()}
   }
-  const imports={}
-  for(const name of ['request','probe','media/index','media/record','core','indexed','program','panorama/index',...(collection||archive?['panorama/coverage']:[]),...(archive?['panorama/regions']:[])]){
-    const source=read((name==='program'?life:'')+name+'.mjs').toString()
+  function moduleSource(name){
+    return read((name==='program'?life:'')+name+'.mjs').toString()
       .replace(/'(\.\.?\/[^']+?)\.mjs'/g,(_,path)=>"'pp/"+posix.join(posix.dirname(name),path)+"'")
+  }
+  const imports={},sources={}
+  const common=['request','probe','media/index','media/record','panorama/index',
+    ...(collection||archive?['panorama/coverage']:[]),...(archive?['panorama/regions']:[])]
+  for(const name of [...common,'core','indexed','program']){
+    const source=moduleSource(name)
+    if(archive&&common.includes(name))sources['pp/'+name]=source
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')
   }
   if(spatial){
@@ -124,6 +130,7 @@ export async function offline(painting,view,{spatial=false,collection,directory,
 <script type="application/octet-stream" id="archive">${payload}</script>
 <script type="application/octet-stream" id="opening">${start}</script>`
   const embedded={
+    fileVisibility:'',
     shelf:archive?archiveShelf(archive.toString('base64'),''):collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
     plannerStyles:archive?read('offline-coverage.css').toString():'',
     planner:archive?read('offline-coverage.html').toString():'',
@@ -142,8 +149,16 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   if(archive){
     // Build the reader from fixed SDK sources. Never serialize the live
     // planner DOM, the original directory or any unselected pages.
-    const reader=render({...embedded,plannerStyles:'',planner:'',library:read('offline-archive.js').toString(),
+    sources['pp/core']=moduleSource('panorama/reader')
+    const page=render({...embedded,plannerStyles:'',planner:'',library:read('offline-archive.js').toString(),
+      fileVisibility:' hidden',life:'',indexed:'',modules:'',
       shelf:archiveShelf('@@selection@@','@@opening@@')})
+    const [markup,code]=page.split('<script type=importmap></script>\n<script type=module>')
+    if(!code?.endsWith('</script>\n</html>\n'))throw Error('Invalid offline reader entry')
+    const entry=code.slice(0,code.lastIndexOf('</script>'))
+    const runtime=gzipSync(JSON.stringify({sources,entry}),{level:9}).toString('base64')
+    const bootstrap=read('offline-bootstrap.js').toString().replace('@@runtime@@',runtime)
+    const reader=markup.replace("'wasm-unsafe-eval' ",'')+'<script>'+bootstrap+'</script>\n</html>\n'
     const parts=reader.split(/@@(?:selection|opening)@@/)
     if(parts.length!==3)throw Error('Invalid reader template')
     if(opening)return parts[0]+archive.toString('base64')+parts[1]+opening.toString('base64')+parts[2]
