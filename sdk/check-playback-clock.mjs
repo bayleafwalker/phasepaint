@@ -60,14 +60,33 @@ async function gallery(){
       const {record,pixels,events}=await view.snapshot({pixels:true})
       return [names[i],[[...record],btoa(String.fromCharCode(...pixels)),events],state.timing]
     }))
-    return JSON.stringify({shots,exact})
+    const previews=await Promise.all(views.map(async(view,i)=>{
+      const burst=Array.from({length:128},(_,j)=>view.preview({
+        sample:BigInt(j*17),outputWidth:64,outputHeight:32,
+        ...(i===0||i===2?{viewport:{x:j%25,y:j%9,width:72,height:40},
+          phases:{turn:[j%30,30],swell:[j%29,29]}}:{})
+      }))
+      // The trailing snapshot must see the final drag position even
+      // when the page has not awaited any of the edit responses.
+      const capture=view.snapshot({pixels:true})
+      const results=await Promise.all(burst)
+      const last=results.at(-1)
+      if(!results[0]||!last||results.slice(1,-1).some(r=>r!==null)||
+        last.draws!==results[0].draws+1)throw Error('Drag preview backlog')
+      const {record,pixels,events}=await capture
+      if(record.some((v,j)=>v!==last.record[j])||
+        new DataView(record.buffer,record.byteOffset).getBigUint64(12,true)!==2159n)
+        throw Error('Readback overtook preview')
+      return [names[i],[[...record],btoa(String.fromCharCode(...pixels)),events],last.timing]
+    }))
+    return JSON.stringify({shots,exact,previews})
   }finally{delete document.hidden;pool.close()}
 }
 
 export async function checkClock(page,path,compare){
   function verify(json){
     const result=JSON.parse(json)
-    for(const shots of [result.shots,result.exact]){
+    for(const shots of [result.shots,result.exact,result.previews]){
       assert.deepEqual(shots.map(([name])=>name),['lfb','pn','lfd','qfp1','qfp2'])
       for(const [name,shot,timing] of shots){
         compare(name,shot)

@@ -21,6 +21,7 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
   work=work===undefined?undefined:structuredClone(work)
   let worker,local,info,released,closed=false,ready=false,serial=0
   const pending=new Map()
+  let waiting,latest
   function close(reason=Error('Playback closed')){
     if(closed)return released
     closed=true
@@ -28,6 +29,8 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
     document.removeEventListener('visibilitychange',visibility)
     released=worker?.terminate()
     local?.close()
+    waiting?.reject(reason)
+    waiting=undefined
     for(const job of pending.values())job.reject(reason)
     pending.clear()
     return released
@@ -38,7 +41,35 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
     close(error)
     if(ready)queueMicrotask(()=>onError(error))
   }
+  // Only an unsent preview may be superseded. Explicit operations
+  // flush it into the same FIFO before sending their own command.
+  function flush(){
+    if(!waiting)return
+    const job=waiting
+    waiting=undefined
+    const sent=latest=send('set',job.request)
+    function done(){
+      if(sent!==latest)return
+      latest=undefined
+      flush()
+    }
+    sent.then(done,done)
+    sent.then(job.resolve,job.reject)
+  }
+  function preview(request){
+    return new Promise((resolve,reject)=>{
+      if(closed)throw Error('Playback closed')
+      const copy=structuredClone(request)
+      waiting?.resolve(null)
+      waiting={request:copy,resolve,reject}
+      if(!latest)flush()
+    })
+  }
   function call(op,value){
+    flush()
+    return send(op,value)
+  }
+  function send(op,value){
     return new Promise((resolve,reject)=>{
       if(closed)throw Error('Playback closed')
       if(local){resolve(local.command(op,value));return}
@@ -49,7 +80,7 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
         throw Error('Playback queue full')
       const id=++serial
       const transfers=op==='attach'?[value]:op==='open'&&value.source instanceof Uint8Array?[value.source.buffer]:[]
-      const timed=!!trace&&pause
+      const timed=!!trace&&(pause||op==='set')
       const sent=timed?performance.now():undefined
       worker.postMessage({id,op,value,hidden:document.hidden,timed},transfers)
       pending.set(id,{resolve,reject,sent,pause})
@@ -139,7 +170,7 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,e
         if(!Number.isFinite(at)||at<0||at>performance.now())throw RangeError('Invalid playback pause')
         return call('pauseAt',at)
       },
-      pause:()=>call('pause'),set:next=>call('set',next),
+      pause:()=>call('pause'),set:next=>call('set',next),preview,
       snapshot:({pixels=false}={})=>call('snapshot',pixels),close:()=>close()})
   }catch(error){await close();throw error}
 }

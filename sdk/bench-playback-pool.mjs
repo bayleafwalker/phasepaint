@@ -1,5 +1,6 @@
 // One fresh Linux Chromium process per configuration. Native comparisons
 // and per-sample pose replay run only after the measured window closes.
+import {editRun,editRequests,checkEdits} from './edit-run.mjs'
 import {chromium} from 'playwright'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
@@ -16,14 +17,15 @@ import {peakReader} from './peak-reader.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-mixed-')),file=name=>join(root,name)
 const seconds=Number(process.env.PP_SECONDS??5)
-const names=['pn','lfb','qfp2','lfd','qfp1','pn','lfb','qfp2','lfd','qfp1']
+const editing=!!process.env.PP_EDIT
+const names=editing?['lfb','pn','lfd','qfp2','qfp1']:['pn','lfb','qfp2','lfd','qfp1','pn','lfb','qfp2','lfd','qfp1']
 const balance=!!process.env.PP_BALANCE
-if(balance)[names[2],names[5]]=[names[5],names[2]]
+if(balance&&!editing)[names[2],names[5]]=[names[5],names[2]]
 const views=names.map((name,i)=>({name,request:{sample:287n+BigInt(i*97),
   outputWidth:256,outputHeight:140,...(name==='pn'&&i===0?
     {viewport:{x:23920,y:18360,width:10240,height:5600}}:{})}}))
 const modes=process.argv.slice(2).map(Number)
-if(!modes.length)modes.push(2,0,0,2)
+if(!modes.length)modes.push(...(editing?[1,2,2,1]:[2,0,0,2]))
 const origin='https://pool.test/'
 async function run(workers){
   const browser=await chromium.launch({executablePath:process.env.CHROME})
@@ -45,27 +47,27 @@ async function run(workers){
     await page.goto(origin)
     const peak=await peakReader(page,cdp)
     const base=peak()
-    const open=await page.evaluate(async({workers,views,seconds})=>{
+    const open=await page.evaluate(async({workers,views,seconds,editing})=>{
       const {playback,playbackPool}=await import('./playback.mjs')
       const pool=workers?playbackPool({workers,maxDecodedBytes:views.length*16*1048576}):null
       const start=performance.now(),ready=[]
       window.players=await Promise.all(views.map(async({name,request},i)=>{
         const canvas=document.body.appendChild(document.createElement('canvas'))
         const player=await (pool?.open??playback)(canvas,name+'.pp',{
-          thread:'worker',request,demand:views[i].demand,trace:seconds*144+64,
+          exclusive:editing&&workers===2&&i===0,thread:'worker',request,demand:views[i].demand,trace:seconds*144+64,
           limits:{maxPixels:request.outputWidth*request.outputHeight,maxBytes:1048576,maxDecodedBytes:16*1048576}
         })
         ready[i]=performance.now()-start
         return player
       }))
       return ready
-    },{workers,views,seconds})
+    },{workers,views,seconds,editing})
     assert.equal(page.workers().length,workers||views.length)
     const opened=peak(),loaded=requests
     const resident=await memory(cdp.send.bind(cdp))
     const cpu=async()=>new Map((await cdp.send('SystemInfo.getProcessInfo')).processInfo.map(p=>[p.id,p.cpuTime]))
     const before=await cpu()
-    const timing=await page.evaluate(async seconds=>{
+    const timing=editing?await page.evaluate(editRun,{seconds,requests:editRequests(seconds)}):await page.evaluate(async seconds=>{
       const start=performance.now()
       await Promise.all(players.map(v=>v.play()))
       const started=performance.now()
@@ -97,7 +99,7 @@ async function run(workers){
       pss:resident.pss,private:resident.private,cpuMs,...timing,shots}
   }finally{await browser.close()}
 }
-async function report({shots,open,pauseMs,commands,...run}){
+async function report({shots,open,pauseMs,commands,edits,...run}){
   const rows=[]
   for(const [i,{record,digest,events,draws,samples,drawUs,lane,startup}] of shots.entries()){
     const {name,request}=views[i]
@@ -111,6 +113,13 @@ async function report({shots,open,pauseMs,commands,...run}){
     const scene=await openEdition(readFileSync(file(name+'.pp')),{life:readFileSync(file('life.wasm')),
       indexed:readFileSync(file('pack.wasm'))})
     const renderer=await scene.createRenderer()
+    if(editing&&i===0){
+      assert.ok(shots.slice(1).every(s=>(s.lane!==lane)===(run.workers===2)))
+      rows.push({name,lane,startup,command:commands[i],...checkEdits(seconds,edits,scene,renderer,shots[i])})
+      renderer.close()
+      scene.close()
+      continue
+    }
     const count=seconds*scene.info.hz
     const offsets=samples.map(t=>Number(t-request.sample)).filter(n=>n<count)
     assert.equal(offsets[0],0)
@@ -133,6 +142,7 @@ async function report({shots,open,pauseMs,commands,...run}){
 try{
   assert.ok(Number.isInteger(seconds)&&seconds>=1&&seconds<=300)
   assert.ok(modes.every(n=>Number.isInteger(n)&&n>=0&&n<=views.length))
+  if(editing)assert.ok(!balance&&modes.every(n=>n===1||n===2))
   await build(root)
   fixtures(root)
   let calibration

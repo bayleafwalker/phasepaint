@@ -175,6 +175,60 @@ compares each view against native output and exercises a stalled
 download, rejected edits, view replacement and shutdown with work
 in flight.
 
+### Scrubbing a portable view
+
+Use `view.preview(request)` during a pointer drag and `view.set(request)`
+for a committed edit. Both take complete requests. This example uses
+a paused North Mole view and a slider from 0 to 99.
+
+```js
+const request = () => ({
+  sample: 310n, outputWidth: 256, outputHeight: 140,
+  phases: {turn: [slider.valueAsNumber, 100]}
+})
+slider.oninput = () => view.preview(request()).catch(console.error)
+slider.onchange = () => view.set(request()).catch(console.error)
+```
+
+A continuous burst submits one preview and keeps one waiting copy.
+New input replaces the waiting copy. A superseded call resolves to
+`null`. Submitted calls resolve to their normal playback state or
+reject on error. Only dispatched requests reach scene validation.
+A subsequent explicit command, including a pixel snapshot, sends the
+waiting preview ahead of itself in order. Shutdown rejects unfinished
+work. Use `set` for every edit that must be recorded. With tracing
+enabled, submitted worker edits include the same timing fields as
+pause. Their timers start at dispatch, excluding any wait in the page.
+
+The Chromium and Firefox worker checks send 128 previews in a single
+turn for each of five CPU formats. Each burst drew the first and last
+positions. All ten trailing snapshots matched native replay, including
+events. The test deliberately reads back before awaiting the edits.
+Pointer streams spanning multiple turns may show intermediate poses.
+
+Run `PP_EDIT=1 PP_SECONDS=2 node sdk/bench-playback-pool.mjs` to compare
+one shared worker with a second worker reserved for North Mole. Each
+fresh Linux Chromium instance submits 60 explicit camera changes, seeks
+and phase holds at a target 30 per second. The host waits for each reply
+and catches up if delayed. Four 256 × 140 siblings play during editing.
+All 240 edit records and event lists matched the SDK reference. The
+five final views in each run matched native pixels and events.
+
+| Workers | Median edit ms | p95 edit ms | p95 dispatch ms | Ready browser PSS MiB | Page peak MiB | Sibling poses missed / 98 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | 0.4 | 105.4 | 104.8 | 328.1 | 177.0 | 68 |
+| Exclusive | 0.4 | 46.5 | 46.1 | 463.8 | 193.2 | 11 |
+| Exclusive | 0.4 | 0.5 | 0.0 | 488.5 | 191.1 | 0 |
+| Shared | 0.4 | 22.4 | 22.1 | 490.3 | 198.2 | 5 |
+
+The 95th percentile of worker service was 0.4–0.5 ms. Delays before
+the handler ran dominated the slower runs. Page peak measures the
+renderer process through pause. PSS covers the browser processes once
+at readiness. Both memory ranges overlap, so the incremental cost of an
+exclusive worker remains uncertain. Varying workstation load also
+precludes a speed ranking. These are command timings. They exclude
+waiting to issue each edit and physical presentation.
+
 ### Ten paintings in a browser
 
 Run `node sdk/bench-playback-pool.mjs` with Linux Chromium and
