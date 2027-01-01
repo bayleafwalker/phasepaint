@@ -67,7 +67,18 @@ def merge(path, regions, lengths, routes, report, margins):
     )
 
 
-def fit(source, capture, paths, authored, regions, base, layers, held, follow=None):
+def fit(
+    source,
+    capture,
+    paths,
+    authored,
+    regions,
+    base,
+    layers,
+    held,
+    follow=None,
+    camera=None,
+):
     """Solve synchronous cut colours pose by pose with cyclic motion guards."""
     from falls_review import interfaces
 
@@ -84,7 +95,7 @@ def fit(source, capture, paths, authored, regions, base, layers, held, follow=No
                 by_clock.setdefault(int(owners[x]), []).append((x, y))
     return [
         _fit_clock(
-            source,
+            source if camera is None else camera,
             capture,
             paths[clock],
             clock,
@@ -101,7 +112,7 @@ def fit(source, capture, paths, authored, regions, base, layers, held, follow=No
 
 
 def _fit_clock(
-    source, capture, route, clock, edges, base, layer, held, fixed, regions, follow
+    camera, capture, route, clock, edges, base, layer, held, fixed, regions, follow
 ):
     from falls_edges import forest, grades
 
@@ -135,7 +146,7 @@ def _fit_clock(
     # Reuse the pairwise ink table across the entire boundary.
     palette, index = np.unique(options.reshape(-1, 3), axis=0, return_inverse=True)
     index = index.reshape(options.shape[:2])
-    ref = source.reshape(len(source), -1, 3)[:, cells]
+    ref = camera.reshape(len(camera), -1, 3)[:, cells]
     table, ids = grades(palette)
     inks = table[ids[: len(palette)]].astype(np.int32)
     distance = np.stack(
@@ -143,12 +154,12 @@ def _fit_clock(
     )
     risks = {}
     children = [x for x in order if parent[x] is not None]
-    step = max(1, 8192 // len(source))
+    step = max(1, 8192 // len(camera))
     for pos in range(0, len(children), step):
         batch = children[pos : pos + step]
         sides = [[ix[x], ix[parent[x]]] for x in batch]
         table, graded = grades(ref[:, sides].reshape(-1, 3))
-        graded = graded.reshape(len(source), len(batch), 2)
+        graded = graded.reshape(len(camera), len(batch), 2)
         for k, x in enumerate(batch):
             i, j = sides[k]
             d = table[graded[:, k, 0]].astype(np.int32) - table[graded[:, k, 1]]

@@ -1,5 +1,10 @@
 # Does excess contrast form a line?
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 A bright seam can travel while no single pair of pixels stays over its
 limit. The [tracker](outline.py) measures the sides of neighbouring
 pixels on the moving ownership boundaries. A side is active when

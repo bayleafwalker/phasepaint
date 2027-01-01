@@ -1,5 +1,10 @@
 # Keep the crest moving across both cuts
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 Use `--join-guard` after the [moving crest fit](falls_crest.md) for a
 waterfall with dark outlines along the currents. The compiler changes
 the timing of existing pixel colours on both the original painted seam

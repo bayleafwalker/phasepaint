@@ -22,7 +22,18 @@ def keeps_motion(old, new):
     )
 
 
-def repair(source, capture, routes, authored, regions, base, layers, held, mode):
+def repair(
+    source,
+    capture,
+    routes,
+    authored,
+    regions,
+    base,
+    layers,
+    held,
+    mode,
+    camera=None,
+):
     owner = regions.ravel()
     width = regions.shape[1]
     edges = set()
@@ -51,8 +62,9 @@ def repair(source, capture, routes, authored, regions, base, layers, held, mode)
         colors, labels = layers[owner[x]]
         palette[x] = np.vstack([base.reshape(-1, 3)[x], colors])
         keys[x] = labels.reshape(len(labels), -1)[:, x]
+    limit = source if camera is None else camera
     peak = {
-        (x, y): risk for x, y, risk in tables(source, list(aligned), palette, peak=True)
+        (x, y): risk for x, y, risk in tables(limit, list(aligned), palette, peak=True)
     }
 
     def exposure(a, b):

@@ -1,5 +1,10 @@
 # Keep a moving structure on one path
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 When a painted boundary cuts a continuous shape, let both sides
 sample the same captured passage. `--share-paths` assigns multiple
 painted regions to one physical Blood clock. `--fit-shared` fits the

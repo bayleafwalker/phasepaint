@@ -8,10 +8,10 @@ from falls_edges import grades
 from falls_review import interfaces
 
 
-def tables(source, edges, palettes, *, peak=False):
+def tables(camera, edges, palettes, *, peak=False):
     # Every candidate stays inside the pixel's existing support. A matrix
     # expresses the mean price of a pair of inks across all daylight grades.
-    ref = source.reshape(len(source), -1, 3)
+    ref = camera.reshape(len(camera), -1, 3)
     step = max(1, 8192 // len(ref))
     for pos in range(0, len(edges), step):
         batch = edges[pos : pos + step]
@@ -50,7 +50,9 @@ def preserve(before, after):
     )
 
 
-def guard(source, capture, routes, authored, regions, base, layers, held):
+def guard(
+    source, capture, routes, authored, regions, base, layers, held, camera=None
+):
     owners = regions.ravel()
     synchronous = []
     for _, _, p, q in interfaces(source, authored):
@@ -70,7 +72,8 @@ def guard(source, capture, routes, authored, regions, base, layers, held):
         keys[x], indices[x] = np.unique(views[x], return_inverse=True)
         palettes[x] = np.vstack([base.reshape(-1, 3)[x], colors])[keys[x]]
     graph = defaultdict(list)
-    for x, y, price in tables(source, edges, palettes):
+    limit = source if camera is None else camera
+    for x, y, price in tables(limit, edges, palettes):
         graph[x].append((y, price))
         graph[y].append((x, price.T))
     clip = capture.reshape(len(capture), -1, 3)

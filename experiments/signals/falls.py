@@ -6,9 +6,9 @@ import hashlib
 import json
 import math
 import os
-import runpy
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -371,6 +371,7 @@ def trial(
     follow=None,
     join_guard=False,
     join_treatment=None,
+    seam_limit="played",
 ):
     mean = frames.mean(0)
     fixed = palette(mean, static)
@@ -397,19 +398,30 @@ def trial(
             route[:size] = target[:size]
         labels = paint(route, base, mask, colors, penalty)
         layers.append((colors, labels))
+    # The strongest contrast the camera shows across a cut is the limit there.
+    # It must come from every frame the painting can show. One passage alone
+    # rejects the recording itself as soon as another passage plays.
+    if seam_limit == "first":
+        camera = frames[: min(lengths)]
+    else:
+        camera = (
+            frames if routes is None else capture[np.unique(np.concatenate(routes))]
+        )
     correction = None
     if balance_edges:
-        correction = limit_edges(frames[: min(lengths)], regions, base, layers, margins)
+        correction = limit_edges(
+            frames[: min(lengths)], regions, base, layers, margins, camera
+        )
     local = None
     if individual_edges:
         check(correction is not None, "individual edges require aggregate correction")
         from falls_edges import balance_individual
 
-        checked = crossings(frames[: min(lengths)], regions, base, layers)
+        checked = crossings(frames[: min(lengths)], regions, base, layers, camera)
         for edit, actual in zip(correction, checked, strict=True):
             check(edit["final"] == actual["allPeak"], "aggregate correction mismatch")
         local = balance_individual(
-            frames[: min(lengths)], regions, base, layers, held, edge_dwell
+            frames[: min(lengths)], regions, base, layers, held, edge_dwell, camera
         )
     if shared_cuts is not None:
         from falls_share import fit
@@ -424,6 +436,7 @@ def trial(
             layers,
             held,
             follow,
+            camera,
         )
     if join_guard:
         from falls_join import guard as guard_joins
@@ -442,6 +455,7 @@ def trial(
             base,
             layers,
             protected,
+            camera,
         )
         if join_treatment:
             from falls_bank import repair
@@ -456,6 +470,7 @@ def trial(
                 layers,
                 protected,
                 join_treatment,
+                camera,
             )
     for i, (colors, labels) in enumerate(layers):
         size = lengths[i]
@@ -509,7 +524,7 @@ def trial(
         versusIndexed=measure(quantized, out),
         versusIndexed256=measure(indexed256, out),
         staticPixels=int((owners == -1).sum()),
-        interfaces=crossings(frames[:n], regions, base, layers),
+        interfaces=crossings(frames[:n], regions, base, layers, camera),
         recurrence=recurrence(motions, hz),
     )
     if shared_cuts is not None:
@@ -614,7 +629,9 @@ def compile_shot(
     crest_paths=False,
     join_guard=False,
     join_treatment=None,
+    seam_limit="played",
 ):
+    check(seam_limit in ("played", "first"), "unknown seam limit")
     check(
         join_treatment is None
         or (join_guard and join_treatment in ("retime", "relight", "feather")),
@@ -649,15 +666,12 @@ def compile_shot(
         "shared paths need multiple regions and --braid-samples",
     )
     check(not (maps and anchors), "choose anchors or finished maps")
-    check(transport in ("lfb1", "lfd1", "small"), "unsupported transport")
+    check(transport in ("lfb1", "lfd1", "small", "trim"), "unsupported transport")
     if transport != "lfb1":
-        codec = (
-            Path(__file__).resolve().parents[2]
-            / "blood-native"
-            / "transport"
-            / "lfd.py"
-        )
-        compact = runpy.run_path(str(codec))["convert"]
+        root = Path(__file__).resolve().parents[2]
+        sys.path.insert(0, str(root / "blood-native/transport"))
+        from lfd import convert
+        from trim import pack
     check(
         1 <= streams <= 5 and 8 <= frames <= 380 and 1 <= search <= 1024,
         "invalid stream count, poses or search length",
@@ -732,6 +746,7 @@ def compile_shot(
         "guard": not raw_cuts,
         "transport": transport,
         "balanceEdges": balance_edges,
+        "seamLimit": seam_limit,
         "trials": {},
         "sha256": hashlib.sha256(samples.tobytes()).hexdigest(),
     }
@@ -810,10 +825,14 @@ def compile_shot(
             follow=follow,
             join_guard=join_guard,
             join_treatment=join_treatment,
+            seam_limit=seam_limit,
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
-            blob = compact(blob, "small" if transport == "small" else "pack")
+            if transport == "trim":
+                blob = pack(blob)
+            else:
+                blob = convert(blob, "small" if transport == "small" else "pack")
             stats["encoding"] = gzip.decompress(blob)[:4].decode()
             stats["bytes"] = len(blob)
         stats["nativeChecks"] = verify(player, blob, base, layers)
@@ -854,6 +873,12 @@ if __name__ == "__main__":
     )
     parser.add_argument(
         "--start", type=int, default=0, help="decode start in milliseconds"
+    )
+    parser.add_argument(
+        "--seam-limit",
+        choices=("played", "first"),
+        default="played",
+        help="camera frames that set the contrast allowed at a cut: all that can play, or the first passage as in earlier editions",
     )
     parser.add_argument(
         "--join-treatment",
@@ -926,7 +951,7 @@ if __name__ == "__main__":
         help="weight persistent boundary excess under a two-minute River hours day at 12 Hz",
     )
     parser.add_argument(
-        "--transport", choices=["lfb1", "lfd1", "small"], default="lfb1"
+        "--transport", choices=["lfb1", "lfd1", "small", "trim"], default="lfb1"
     )
     parser.add_argument(
         "--margins",

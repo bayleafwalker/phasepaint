@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "assurance/river"))
-from daylight import digest, read, validate_ownership
+from daylight import digest, validate_ownership
 from outline import groups, lattice
 from path_profile import physical
 
@@ -18,20 +18,20 @@ from check_anchors import isolate
 from falls_dwell_check import camera, native
 
 
-def review(source, folders, output, player, reference):
+def review(source, folders, output, player, reference, limit="played"):
     if len(folders) < 2:
         raise ValueError("supply at least two editions")
     reports = [json.loads((f / "report.json").read_text()) for f in folders]
     other = [(json.loads((f / "report.json").read_text()), f) for f in reference]
-    limits, borders, regions = camera(
+    limits, borders, regions, clip = camera(
         source,
         folders[0],
         reports[0],
         [*zip(reports[1:], folders[1:], strict=True), *other],
+        limit,
     )
     p, q = (np.concatenate([row[k] for row in borders]) for k in (2, 3))
     links, _ = lattice(p, q, 320)
-    clip = read(source, 320, reports[0]["braidSamples"], 12, 0)
     local = []
     motion = {}
     held = np.asarray(Image.open(folders[0] / "hold.png")) > 0
@@ -207,4 +207,5 @@ if __name__ == "__main__":
     parser.add_argument("folders", nargs="+", type=Path)
     parser.add_argument("--reference", type=Path, action="append", default=[])
     parser.add_argument("--player", default=os.getenv("PLAYER", "phasepaint"))
+    parser.add_argument("--limit", choices=("played", "first"), default="played")
     review(**vars(parser.parse_args()))

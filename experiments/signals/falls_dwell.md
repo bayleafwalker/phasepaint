@@ -1,5 +1,10 @@
 # Shorten persistent seams in River hours
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 A join can pass the whole-boundary contrast check and still leave a
 bright dot on screen for two minutes. Add `--edge-dwell` to the
 [individual repair](falls_edges.md) for a 12 Hz River hours painting.

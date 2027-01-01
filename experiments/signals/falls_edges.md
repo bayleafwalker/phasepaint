@@ -1,5 +1,10 @@
 # Reduce isolated peaks along a moving join
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 The [aggregate daylight check](../../assurance/river/) sums contrast
 across a whole join. One pixel pair can still become brighter against
 its neighbour than it ever did in the recorded shot. The optional

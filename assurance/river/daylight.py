@@ -147,6 +147,26 @@ def ownership(folder, info, clip):
     return clip[at : at + min(primary)], regions
 
 
+def camera_samples(info, clip, limit="played"):
+    """Clip samples that set the contrast allowed at a cut.
+
+    The limit is the strongest contrast the recording shows there, so it needs
+    every sample the painting can show. "first" is the limit published before
+    LIMIT.md: the first passage alone, which rejects the recording itself.
+    """
+    at, primary = info["startSample"], info["primary"]
+    if limit == "first":
+        return np.arange(at, at + min(primary))
+    require(limit == "played", "unknown limit")
+    keep = np.zeros(len(clip), bool)
+    whole = [{"spans": [[at, at + max(primary)]]}]
+    for passage in info.get("passages", whole):
+        for a, b in passage["spans"]:
+            require(0 <= a < b <= len(clip), "invalid passage")
+            keep[a:b] = True
+    return np.flatnonzero(keep)
+
+
 def individual(left, right, a, b, module, playback=None, *, shared=False):
     """Peak contrast of each edge at each light for independently held poses."""
     if playback is not None:
@@ -269,7 +289,8 @@ def main(args):
 
     raw = native("--crop-stream", "demo", str(max(periods)))
     actual = np.frombuffer(raw, np.uint8).reshape(max(periods), 180 * 320, 4)[:, :, :3]
-    camera = ref.reshape(len(ref), -1, 3)
+    samples = camera_samples(info, clip, args.limit)
+    camera = clip[samples].reshape(len(samples), -1, 3)
     require(not args.dwell or args.individual, "dwell requires --individual")
     timeline = schedule(periods, args.module) if args.dwell else None
     results = []
@@ -285,7 +306,11 @@ def main(args):
             *([timeline[:, [0, i + 1, j + 1]]] if timeline is not None else []),
             shared=i == j,
         )
-        row.update(streams=[int(first) + 1, int(second) + 1], edges=len(p))
+        row.update(
+            streams=[int(first) + 1, int(second) + 1],
+            edges=len(p),
+            limit={"frames": args.limit, "samples": len(samples)},
+        )
         if "sharedPaths" in info or "contactPaths" in info:
             row["clocks"] = [i + 1, j + 1]
         # Reconstruct the worst unaligned pair in one real player frame.
@@ -307,6 +332,7 @@ def main(args):
                     [int(k % 320), int(k // 320)] for k in (p[index], q[index])
                 ]
                 run["slotAndPoses"] = timeline[run["start"], [0, i + 1, j + 1]].tolist()
+            row["worst"]["camera"] = int(samples[row["worst"]["camera"]])
             e = row["worst"]["edge"]
             row["worst"]["pixels"] = [
                 [int(k % 320), int(k // 320)] for k in (p[e], q[e])
@@ -343,6 +369,7 @@ if __name__ == "__main__":
     parser.add_argument("--individual", action="store_true")
     parser.add_argument("--dwell", action="store_true")
     parser.add_argument("--strict", action="store_true")
+    parser.add_argument("--limit", choices=("played", "first"), default="played")
     parser.add_argument(
         "--module", type=Path, default=ROOT / "studio/current/current.wasm"
     )
