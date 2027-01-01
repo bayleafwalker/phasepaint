@@ -1187,15 +1187,20 @@ A limit on concurrent work still allows ten fully resident views.
 
 ### Concurrent detail upgrades
 
-A request for detail occupies at most one of the two shared decoder
-slots from fetch through first presentation. A waiting upgrade does
-not fetch any bytes or start a worker. Removing it cancels its place.
-An upgrade that has gone offscreen before it reaches the front can be
-retried when visible. An opening or restore may pass a waiting upgrade
-while another upgrade is active. The current view plays while it waits.
-One stalled upgrade delays other detail requests, including on unrelated
-paintings in this module. The second slot remains available for initial
-loads and restores. These are concurrency limits, not memory ceilings.
+Two detail requests per element module may be in flight, including
+patch reconstruction, pending decoder admission and presentation.
+Further requests wait before fetching or starting a worker. A ready
+edition takes one of the two shared decoder slots. Only one detail
+decode runs at once, leaving room for openings and restores. The
+decoder slot covers validation through first presentation. A failed
+patch releases it before fetching the fallback. Removing a waiting
+element cancels its place. An offscreen upgrade can be retried when
+visible. These limits count jobs. They do not cap aggregate bytes.
+
+A single stalled fetch leaves capacity for later upgrades. Two stalled
+fetches can still block all later detail requests. Two sets of source
+buffers or patch workers can also coexist, increasing potential peak
+memory compared with fully serial upgrades.
 
 `PP_REPEATS=5 node sdk/bench-detail-gallery.mjs` runs four visible
 640 × 360 paintings together in a fresh headless Chromium process for
@@ -1210,15 +1215,36 @@ before the click through observation of completion. They measure
 | Previously unrestricted | 3 | 34.3 | 207.9 | 84.1 | 209.8 |
 | Two upgrades, cooperative decode | 5 | 26.3 | 230.9 | 42.3 | 213.9 |
 | One upgrade, cooperative decode | 5 | 26.0 | 284.1 | 37.0 | 266.8 |
+| Two transfers, one upgrade decoder | 5 | 23.8 | 214.1 | 41.2 | 193.1 |
 
-The one-upgrade policy trades later completion for a free opening
-slot and smaller observed gaps. Reducing the gzip checkpoint spacing
+Overlapping transfers reduced the time to the last view in these
+runs. The median worst gzip gap increased by 4.2 ms. Reducing the gzip checkpoint spacing
 from 1 MiB to 256 KiB with two upgrades gave 42.6 ms and 211.5 ms.
 The reader keeps the 1 MiB interval. None of these configurations
 sustained a 16.7 ms worst gap. Each final view is replayed with native
-Blood and compared by RGBA digest. A separate forced stall verifies
-that an unrelated opening completes before release and that removing
-a queued view prevents its detail download.
+Blood and compared by RGBA digest. Separate forced stalls hold the first
+download until the three later views finish, and hold the first Wasm
+startup while a new base opens. The harness removes a waiting element
+both before download and after transfer while awaiting the decoder.
+
+Set `PP_STAGES=1` to instrument only the temporary browser modules.
+The following medians sum each interval across four upgrades per run
+over five runs. These are elapsed times. Stream reads include waiting
+on the browser and scheduling. They cannot isolate inflation CPU time.
+
+| Interval across four upgrades | Raw ms | Gzip ms |
+| --- | ---: | ---: |
+| PP01 sections including yields | 25.8 | 15.7 |
+| Await gzip chunks | — | 56.9 |
+| Gzip output checksum | — | 23.8 |
+| Copy gzip output | — | 6.3 |
+| Wasm instantiation | 3.2 | 2.2 |
+| Blood program index | 2.8 | 2.8 |
+| Layer summary | 6.2 | 6.3 |
+
+The probes omit downloads, final stream drain, presentation and other
+work. The copy probe measures only the streaming path. Read these
+intervals separately from the uninstrumented end-to-end timings.
 
 
 ### Sharing a gallery byte budget

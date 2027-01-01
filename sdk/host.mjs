@@ -79,7 +79,7 @@ function cooperate(signal){
   }
 }
 
-export async function load(url,{signal,limits,reserveSource,runtimes,cooperative=false,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
+export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecode,cooperative=false,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
     if(runtimes?.has(name))return runtimes.get(name)
@@ -106,6 +106,7 @@ export async function load(url,{signal,limits,reserveSource,runtimes,cooperative
     indexedScanout:portable||limits?.maxGridPixels!==undefined?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
   signal?.throwIfAborted()
   reserveSource?.(data.byteLength)
+  if(beforeDecode)await beforeDecode()
   const scene=await decode(data,options)
   if(!patch&&scene.info.format!=='PN01')data=null
   if(patch&&scene.info.profile==='layers'){
@@ -142,12 +143,14 @@ export async function load(url,{signal,limits,reserveSource,runtimes,cooperative
         base=null
         scene.close()
       },
-      async upgrade(detail){
+      async upgrade(detail,beforeDecode){
         active.throwIfAborted()
         if(busy)throw Error('Upgrade already in flight')
         busy=true
         try{
           const wire=await upgradeBytes(detail)
+          active.throwIfAborted()
+          if(beforeDecode)await beforeDecode()
           active.throwIfAborted()
           const next=await decode(wire,{...options,yieldValidation:cooperate(active)})
           if(active.aborted){next.close();active.throwIfAborted()}

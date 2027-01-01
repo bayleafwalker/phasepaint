@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {gzipSync} from 'node:zlib'
 import {chromium} from 'playwright'
+import {instrument,counters} from './gallery-stages.mjs'
 import {buildLayers} from './build.mjs'
 import {pattern} from './layer-fixture.mjs'
 import {packMedia} from './media/index.mjs'
@@ -15,17 +16,30 @@ import {packMedia} from './media/index.mjs'
 const root=mkdtempSync(join(tmpdir(),'pp-gallery-')),file=name=>join(root,name)
 const repeats=Number(process.env.PP_REPEATS??5)
 assert.ok(Number.isInteger(repeats)&&repeats>0&&repeats<=21&&repeats%2)
-const count=4
-async function run(kind,hold=false){
+const count=4,profile=process.env.PP_STAGES==='1'
+async function run(kind,stall){
+  const hold=stall==='decoder'||stall==='cancelReady'
+  let unblock
+  const gate=new Promise(resolve=>{unblock=resolve})
   const browser=await chromium.launch({executablePath:process.env.CHROME})
   try{
     const page=await browser.newPage({viewport:{width:1000,height:700}})
     page.setDefaultTimeout(10000)
     const errors=[],requested=[]
     page.on('pageerror',e=>errors.push(e.message))
-    await page.route('https://gallery.test/**',route=>{
+    await page.route('https://gallery.test/**',async route=>{
       const name=new URL(route.request().url()).pathname.slice(1)
       if(name===kind+'.pp')requested.push(route.request().url())
+      if(stall==='cancelReady'&&route.request().url().endsWith('.pp?1'))await gate
+      if(stall==='fetch'&&route.request().url().endsWith('.pp?0'))await gate
+      if(hold&&name==='element.mjs'){
+        const source=readFileSync(file(name),'utf8'),anchor='release=await decoderSlot(signal,true)'
+        assert.equal(source.split(anchor).length,2)
+        return route.fulfill({contentType:'text/javascript',
+          body:source.replace(anchor,"performance.mark('waiting');"+anchor)})
+      }
+      if(profile&&name.endsWith('.mjs'))return route.fulfill({contentType:'text/javascript',
+        body:instrument(name,readFileSync(file(name),'utf8'))})
       return route.fulfill({path:file(name)})
     })
     await page.addInitScript(()=>{
@@ -39,6 +53,7 @@ async function run(kind,hold=false){
     })
     await page.goto('https://gallery.test/'+kind+'.html')
     await page.waitForFunction(count=>writes.size===count&&[...writes.values()].every(row=>row.length>5),count)
+    if(profile)await page.evaluate(values=>{window.gallery=values},counters())
     await page.evaluate(hold=>{
       const nodes=Array.from(document.querySelectorAll('phase-paint'))
       window.stamps=nodes.map(()=>0)
@@ -58,13 +73,24 @@ async function run(kind,hold=false){
         el.querySelectorAll('button')[1].click()
       })
     },hold)
+    if(stall==='fetch'){
+      await page.waitForFunction(()=>stamps.slice(1).every(Boolean))
+      assert.equal(await page.evaluate(()=>stamps[0]),0)
+      unblock()
+    }
     if(hold){
       await page.waitForFunction(()=>upgrades>=1)
-      await page.evaluate(()=>new Promise(resolve=>setTimeout(resolve,100)))
+      unblock()
+      await page.waitForFunction(()=>performance.getEntriesByName('waiting').length===2)
       assert.equal(await page.evaluate(()=>upgrades),1,'Concurrent detail upgrades')
-      assert.equal(requested.length,1)
-      // A stalled upgrade cannot occupy the lane needed by a new base.
-      await page.evaluate(async()=>{
+      assert.equal(requested.length,2)
+      if(stall==='cancelReady'){
+        // Discard a completed download while the decoder is still occupied.
+        const third=page.waitForRequest(req=>req.url().endsWith('gzip.pp?2'))
+        await page.evaluate(()=>document.querySelectorAll('phase-paint')[1].remove())
+        await third
+        await page.evaluate(()=>release())
+      }else await page.evaluate(async()=>{
         const extra=document.querySelector('phase-paint').cloneNode(false)
         extra.removeAttribute('detail-src')
         const ready=new Promise(resolve=>extra.addEventListener('viewready',resolve,{once:true}))
@@ -90,16 +116,24 @@ async function run(kind,hold=false){
       }))
     })
     assert.deepEqual(errors,[])
-    assert.equal(requested.length,rows.length)
-    if(hold)assert.deepEqual(requested.map(url=>url.split('?')[1]),['0','1','3'])
+    assert.equal(requested.length,rows.length+Number(stall==='cancelReady'))
+    if(stall==='decoder')assert.deepEqual(requested.map(url=>url.split('?')[1]).sort(),['0','1','3'])
+    if(stall==='cancelReady')assert.equal(await page.evaluate(()=>upgrades),3)
     for(const row of rows){
       writeFileSync(file('view.pr'),Buffer.from(row.record))
       const rgba=execFileSync('sdk/native/out/mole',[file(kind+'.pp'),'--request',file('view.pr')])
       assert.deepEqual(row.hash,Array.from(createHash('sha256').update(rgba).digest()))
       assert.ok(Number.isFinite(row.gap)&&row.gap>0)
     }
-    return {gap:Math.max(...rows.map(r=>r.gap)),all:await page.evaluate(()=>Math.max(...stamps)-start)}
-  }finally{await browser.close()}
+    const timings=profile?await page.evaluate(()=>window.gallery):{}
+    if(profile){
+      for(const [key,ms] of Object.entries(timings)){
+        if(kind==='raw'&&['read','checksum','copy'].includes(key))assert.equal(ms,0)
+        else assert.ok(ms>0,'Missing timing '+key)
+      }
+    }
+    return {...timings,gap:Math.max(...rows.map(r=>r.gap)),all:await page.evaluate(()=>Math.max(...stamps)-start)}
+  }finally{unblock();await browser.close()}
 }
 try{
   buildLayers(root)
@@ -120,8 +154,11 @@ try{
   }
   for(const [kind,rows] of Object.entries(metrics)){
     const median=k=>rows.map(r=>r[k]).sort((a,b)=>a-b)[repeats>>1].toFixed(1)
-    console.log(kind,{repeats,gapMs:median('gap'),allMs:median('all')})
+    const stages=profile?Object.fromEntries(Object.keys(counters()).map(k=>[k,median(k)])):{}
+    console.log(kind,{repeats,gapMs:median('gap'),allMs:median('all'),...stages})
   }
-  await run('gzip',true)
+  await run('raw','fetch')
+  await run('gzip','decoder')
+  await run('gzip','cancelReady')
   console.log('Concurrent upgrade limit, queued cancellation and native views passed')
 }finally{rmSync(root,{recursive:true,force:true})}

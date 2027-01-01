@@ -4,38 +4,45 @@ const max=(1n<<64n)-1n
 
 // A cancelled decoder occupies its slot until it has actually unwound.
 // A queued cancellation never instantiates the module.
-const decoders=new Set()
-let activeDecoders=0,upgrading=false
-function pump(){
-  while(activeDecoders<2&&decoders.size){
-    // Leave one lane available for initial loads and restores even
-    // while a detail download is stalled.
-    let job
-    for(const run of decoders){
-      if(!upgrading||!run.detail){job=run;break}
+function slots(){
+  const waiting=new Set()
+  let active=0,upgrading=false
+  function pump(){
+    for(const job of waiting){
+      if(active===2)return
+      if(upgrading&&job.detail)continue
+      waiting.delete(job)
+      if(job.detail)upgrading=true
+      active++
+      job.start()
     }
-    if(!job)return
-    if(job.detail)upgrading=true
-    decoders.delete(job)
-    activeDecoders++
-    job()
   }
-}
-function enqueue(signal,decode,detail=false){
-  return new Promise((resolve,reject)=>{
-    const cancel=()=>{
-      if(decoders.delete(run))reject(signal.reason)
-    }
-    function run(){
-      signal.removeEventListener('abort',cancel)
-      Promise.resolve().then(()=>{signal.throwIfAborted();return decode()})
-        .then(resolve,reject).finally(()=>{activeDecoders--;if(detail)upgrading=false;pump()})
-    }
+  return (signal,detail=false)=>new Promise((resolve,reject)=>{
     signal.throwIfAborted()
+    const cancel=()=>{
+      if(waiting.delete(job))reject(signal.reason)
+    }
+    const job={detail,start(){
+      signal.removeEventListener('abort',cancel)
+      resolve(()=>{
+        active--
+        if(detail)upgrading=false
+        pump()
+      })
+    }}
     signal.addEventListener('abort',cancel,{once:true})
-    run.detail=detail
-    decoders.add(run)
+    waiting.add(job)
     pump()
+  })
+}
+const decoderSlot=slots(),transferSlot=slots()
+function enqueue(signal,decode){
+  // Let the caller publish resident/cancelled before starting the next restore.
+  return new Promise((resolve,reject)=>{
+    decoderSlot(signal).then(release=>{
+      Promise.resolve().then(()=>{signal.throwIfAborted();return decode()})
+        .then(resolve,reject).finally(release)
+    },reject)
   })
 }
 
@@ -870,10 +877,15 @@ export class PhasePaint extends HTMLElement {
         const more=document.createElement('button')
         more.textContent='Load detail'
         this.append(more)
-        // Wait before starting a fetch or worker. Keep the slot until the
-        // new frame is visible or the failed candidate has been released.
+        // At most two transfers including completed packages awaiting
+        // their turn. Only ready candidates take the detail decoder.
         const upgrade=async()=>{
-          let edition,candidate
+          let edition,candidate,release
+          const ready=async()=>{
+            release=await decoderSlot(signal,true)
+            signal.throwIfAborted()
+            if(document.hidden||!this.#visible)throw Error('Painting hidden before decoding')
+          }
           try{
             if(document.hidden||!this.#visible)throw Error('Painting hidden before upgrade')
             // Hints only decline a download. The decoder enforces the real costs.
@@ -884,15 +896,17 @@ export class PhasePaint extends HTMLElement {
               }
             }
             if(scene.upgrade){
-              try{edition=await scene.upgrade(detail)}
+              try{edition=await scene.upgrade(detail,ready)}
               catch(error){
+                release?.()
+                release=null
                 if(signal.aborted)return
-                if(error.code==='PP_WORK_LIMIT')throw error
+                if(document.hidden||!this.#visible||error.code==='PP_WORK_LIMIT')throw error
                 this.dispatchEvent(new CustomEvent('patchfallback',{detail:error}))
                 if(signal.aborted)return
               }
             }
-            edition??=await load(detail,{signal,cooperative:true,portable,privateRenderer,patches,limits,expected:patch?.fullPin})
+            edition??=await load(detail,{signal,beforeDecode:ready,runtimes:this.#runtimes,cooperative:true,portable,privateRenderer,patches,limits,expected:patch?.fullPin})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')
@@ -924,13 +938,22 @@ export class PhasePaint extends HTMLElement {
               more.textContent='Retry detail'
               this.dispatchEvent(new CustomEvent('detailerror',{detail:error}))
             }
-          }finally{candidate?.close();edition?.close()}
+          }finally{
+            try{candidate?.close();edition?.close()}
+            finally{release?.()}
+          }
         }
         more.onclick=async()=>{
           if(more.disabled)return
           more.disabled=true
-          try{await enqueue(signal,upgrade,true)}
+          let done
+          try{
+            done=await transferSlot(signal)
+            signal.throwIfAborted()
+            await upgrade()
+          }
           catch(error){if(!signal.aborted)fail(error)}
+          finally{done?.()}
         }
       }
       sync()
