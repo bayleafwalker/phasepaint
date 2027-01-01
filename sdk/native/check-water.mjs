@@ -48,3 +48,11 @@ write('dense.pn','PN01'+JSON.stringify(field))
 // overlaps the camera even though its individual shapes miss it.
 for(let i=2;i<20000;i+=2)field[6][0][3][i]=[0,0,60000,27000,60001,27001]
 write('scattered.pn','PN01'+JSON.stringify(field))
+
+// Wider than tall, yet the empty strip between the bands is horizontal.
+// Picking a split from centre spread alone leaves both boxes over the crop.
+for(let i=1;i<20000;i++){
+  const x=(i%3)*30000,y=(i&1)*27000
+  field[6][0][3][i]=[0,0,x,y,x+1,y+1]
+}
+write('bands.pn','PN01'+JSON.stringify(field))

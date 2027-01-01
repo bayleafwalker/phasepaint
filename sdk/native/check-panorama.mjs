@@ -278,6 +278,17 @@ try{
     [0,48,96,47,95,last].map(t=>[t,0,y,12,8,121,81]).concat([
       [0,0,y,12,8,121,81,[[1,2]]],[48,0,y,12,8,121,81,[[0,1]]]
     ])))
+  // The only visible source alternates between halves. Check vertical
+  // and horizontal splits, a shape reaching across the split, and
+  // coincident centres. A single visible rectangle must keep tint awake.
+  for(const other of [[-90,0,-80,1],[80,0,90,1],[0,-90,1,-80],[0,80,1,90],
+                       [2,1,4,4],[-100,1,3,4]]){
+    const paired=structuredClone(base)
+    paired[6]=[[-1,0,[0,0],Array.from({length:64},(_,i)=>
+      [0,0,...(i===63?[2,1,4,4]:other)])]]
+    await check(encoded(paired),[0,8].flatMap(y=>
+      [0,17,last].map(t=>[t,0,y,8,8,23,21])))
+  }
   // Both point limits simultaneously, including the final coordinates
   // on the last page. One extra shape then exceeds the vertex budget.
   const max=structuredClone(base)

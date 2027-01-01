@@ -96,8 +96,8 @@ ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
     -rpath "$arm/lib:$c:$z" -o load-arm "$c/Scrt1.o" "$c/crti.o" load.o \
     "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
     "$z/libz.so.1" "$c/crtn.o"
-./load-x86 sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn water.gz water-stream.gz sparse.pn dense.pn > load.expected
-qemu-aarch64 ./load-arm sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn water.gz water-stream.gz sparse.pn dense.pn > load.actual
+./load-x86 sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn water.gz water-stream.gz sparse.pn dense.pn scattered.pn bands.pn > load.expected
+qemu-aarch64 ./load-arm sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn water.gz water-stream.gz sparse.pn dense.pn scattered.pn bands.pn > load.actual
 diff -u load.expected load.actual
 cat load.actual
 # Exercise a persistent renderer so the previous grid can supply warm keys.

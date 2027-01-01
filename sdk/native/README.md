@@ -1003,7 +1003,7 @@ An optional absolute path to an earlier `libphasepaint.a` compares
 the same input and host zlib across revisions. The benchmark opens
 one gallery edition at a time, renders a water crop at 46 sample
 positions and checks the sequence checksum across encodings and builds.
-The sparse, dense and scattered controls share a second expected image. The reported
+The synthetic fields share a second expected image. The reported
 median and p95 cover opening alone after five warmups. Transient bytes
 are the gallery peak minus the resident charge after admission. Wire
 data, allocator overhead, the verification draw and host memory are
@@ -1089,8 +1089,9 @@ and the 3 MiB document ceiling.
 
 ### Skipping off-camera geometry
 
-Each complete run of 32 consecutive shapes adds a 16-byte local
-bounding box. A traversal can skip the run only within one translation
+At `93f180f` each complete run of 32 consecutive shapes added a
+16-byte local bounding box. The [paired bounds](#paired-bounds) below
+keep the same space per complete pair of runs. A traversal can skip the run only within one translation
 group. Drawing tests the projected rows and horizontal reach, including
 the water pass. An update checks both the old and new positions before
 skipping and clears stale row intervals. Playback admission uses the
@@ -1098,7 +1099,7 @@ whole motion envelope of each free group. Wake planning preserves the
 existing conservative path envelope and stops as soon as a moving
 reflection requires the next sample. At the final sample it returns zero.
 
-The additional pointer and boxes bring Hestvik to 438,128 retained bytes
+At that revision the pointer and boxes brought Hestvik to 438,128 retained bytes
 for either the whole or padded file, and 73,952 for the regional cut.
 The 20,000-rectangle field costs 663,672 bytes and one rectangle costs
 6,760. There is no wire change or per-frame index allocation.
@@ -1111,7 +1112,7 @@ before rebuilding. Compare both load orders with the same compiler.
 node check-water.mjs out
 clang -std=c11 -O2 -Wall -Wextra -Werror bench-panorama.c -ldl -o out/bench-panorama
 export PP_BENCH_CROP=1
-for source in sparse dense scattered whole; do
+for source in sparse dense scattered bands whole; do
     out/bench-panorama "out/$source.pn" out/before.so out/libphasepaint.so --both
     out/bench-panorama "out/$source.pn" out/libphasepaint.so out/before.so --both
 done
@@ -1144,6 +1145,66 @@ the view. All three synthetic crops match checksum `5d56eaa5`, yet
 scattered updates cost more with the index in both library orders.
 These timings exclude display work and power.
 
+### Paired bounds
+
+The native reader now groups 64 consecutive shapes. It tries a split
+at the midpoint of the horizontal range of shape centres and another
+along the vertical axis. Each candidate encloses the **whole** shape
+on the side containing its centre. Compare the sums of both box areas
+in 64-bit arithmetic and keep the smaller pair, preferring horizontal
+centre coordinates on ties. The split never changes drawing order.
+A complete run inside a single translation group can be skipped only
+when both boxes miss. Partial groups still visit individual shapes.
+
+Splitting along the widest axis alone reduced CPU on the scattered
+control. It left the banded control at 44.22 µs per retained update.
+That field has three columns and two widely separated horizontal
+bands. The longest dimension is horizontal, but splitting vertically
+is what exposes the empty water crop. The area rule handles both.
+
+The [same benchmark](#skipping-off-camera-geometry) compared
+`93f180f` → paired bounds on Linux x86-64. Times are median thread
+CPU in µs. The camera, holds and output dimensions stayed fixed.
+
+| Scene | Output | Wake | Retained update |
+|---|---|---:|---:|
+| Dense | 137 × 55 | 1.19 → 0.97 | 2.45 → 2.50 |
+| Scattered | 137 × 55 | 34.87 → 1.13 | 39.16 → 2.64 |
+| Two bands | 137 × 55 | 34.45 → 1.31 | 44.91 → 2.88 |
+| Hestvik | 137 × 55 | 23.17 → 23.80 | 207.60 → 211.26 |
+| Hestvik | 512 × 280 | 48.76 → 49.56 | 1,084.91 → 1,076.99 |
+
+Reversing load order gave 39.28 → 2.73 and 43.32 → 2.75 µs for
+the two small scattered and banded updates. All compared output bytes,
+damage cells and wake deltas agreed. Hestvik still redrew all rows.
+These results depend on spatial separation within consecutive shapes.
+A cluster spanning the camera can prevent skipping the entire run.
+
+The paired boxes consume 32 bytes per complete run. The whole and
+padded files now retain 438,112 bytes, the regional cut 73,952 bytes
+and each 20,000-shape control 663,656 bytes. The last unmatched
+32-shape block no longer needs a box. The loader still charges the
+full index before admitting the scene.
+
+With `PP_BENCH_CROP=1` the benchmark also alternates 40 timed opens
+after six warmups per library. This times `pp_panorama_open` on raw
+bytes, excluding decompression, I/O and close. After the builds finished,
+two runs pinned to CPU 3 with opposite library orders gave the following
+median thread CPU times in µs. The extra partition work is paid at open.
+
+| Input | Earlier → paired | Reversed order, earlier → paired |
+|---|---:|---:|
+| Scattered | 708.25 → 766.80 | 708.76 → 760.23 |
+| Two bands | 699.35 → 763.82 | 694.36 → 754.37 |
+| Hestvik | 448.40 → 479.53 | 453.81 → 481.12 |
+
+The conformance cases include individual visible shapes in either box,
+a shape spanning the split, coincident centres and reflected views.
+A local mutation that skipped on either miss instead of both failed
+the sample-zero check. It reported 4,027,840 writes against 4,141,360
+in the reference. The installed package checks also compare the
+scattered and banded controls on x86-64 and emulated ARM64.
+
 ### What the destination costs
 
 After `sdk/native/build.sh`, run `sdk/native/bench-gallery.sh` on Linux.
@@ -1174,7 +1235,7 @@ after the first output write needs separate staging.
 At 3440 × 1440 the world-to-cut test first fails to open a second slot
 under a 24 MiB gallery limit. A move one column outside coverage leaves
 every previous byte intact. Reusing the slot at full size then succeeds
-with a peak of 20,328,704 requested bytes, including 4,512 bytes for
+with a peak of 20,328,688 requested bytes, including 4,496 bytes for
 the two spatial indexes. Before paged storage the peak was 21,767,204.
 
 ### Switch measurements with a shared destination

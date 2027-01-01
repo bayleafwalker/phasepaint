@@ -37,10 +37,11 @@ typedef struct point_page {
 } point_page;
 // Aligned runs retain paint order. Bounds are local to the shapes,
 // before any group translations or water projection.
-enum { RUN = 32 };
+enum { RUN = 64 };
 typedef struct { int l,t,r,b; } bounds;
+typedef struct { bounds half[2]; } run_bounds;
 struct pp_panorama {
-    bounds *runs;
+    run_bounds *runs;
     pp_rect64 coverage;
     int w, h, hz, clocks, period[32], inks, groups, items, split, line, tide, amp, pitch;
     char names[32][49], title[481];
@@ -257,6 +258,32 @@ static int groups(reader *r, builder *build, int *total) {
     take(r, ']');
     return !r->bad;
 }
+// Compare two partitions using total box area. World coordinates
+// span at most eight million units per axis, so both products fit i64.
+static int64_t partition(const shape *s,int vertical,int split,run_bounds *run) {
+    bounds *half=run->half;
+    int seen[2]={0};
+    for(int j=0;j<RUN;j++){
+        int side=(vertical?s[j].t+s[j].b:s[j].l+s[j].r)>split;
+        bounds *box=half+side;
+        if(!seen[side]){
+            *box=(bounds){s[j].l,s[j].t,s[j].r,s[j].b};
+            seen[side]=1;
+        }else{
+            box->l=min_i(box->l,s[j].l);
+            box->r=max_i(box->r,s[j].r);
+            box->t=min_i(box->t,s[j].t);
+            box->b=max_i(box->b,s[j].b);
+        }
+    }
+    // The minimum always belongs to side zero. Duplicate that box
+    // when all centres coincide along this axis.
+    if(!seen[1])half[1]=half[0];
+    int64_t area=0;
+    for(int k=0;k<2;k++)
+        area+=(int64_t)(half[k].r-half[k].l)*(half[k].b-half[k].t);
+    return area;
+}
 static int index_runs(builder *build) {
     pp_panorama *p=build->world;
     int count=p->items/RUN;
@@ -265,15 +292,21 @@ static int index_runs(builder *build) {
     if(!p->runs)return 0;
     for(int i=0;i<count;i++){
         const shape *s=shape_at(p,i*RUN);
-        bounds box={s->l,s->t,s->r,s->b};
-        // RUN divides the page size. Every complete run is contiguous.
+        // Bisect each range of doubled centres. Keep each
+        // shape whole, including strokes that cross the split. No
+        // reordering or extra paint indices are needed.
+        int left=s->l+s->r,right=left,top=s->t+s->b,bottom=top;
         for(int j=1;j<RUN;j++){
-            box.l=min_i(box.l,s[j].l);
-            box.r=max_i(box.r,s[j].r);
-            box.t=min_i(box.t,s[j].t);
-            box.b=max_i(box.b,s[j].b);
+            int x=s[j].l+s[j].r,y=s[j].t+s[j].b;
+            left=min_i(left,x);
+            right=max_i(right,x);
+            top=min_i(top,y);
+            bottom=max_i(bottom,y);
         }
-        p->runs[i]=box;
+        run_bounds alternate;
+        int64_t area=partition(s,0,left+(right-left)/2,&p->runs[i]);
+        if(top!=bottom && partition(s,1,top+(bottom-top)/2,&alternate)<area)
+            p->runs[i]=alternate;
     }
     return 1;
 }
@@ -645,10 +678,15 @@ static void remember(pp_panorama_state *state, const pp_request *q,
 }
 // Only skip whole runs inside this group. A patch must also erase the
 // old position. A playback bound must cover every future translation.
-static int outside(const bounds *box,const view *v,int reach,
+static int misses(const bounds *box,const view *v,int reach,
                    int x0,int x1,int y0,int y1) {
     return !v->count || box->r+x1<=v->x-reach || box->l+x0>=v->x+v->vw+reach ||
            box->b+y1<=v->rows[0] || box->t+y0>v->rows[v->count-1];
+}
+static int outside(const run_bounds *run,const view *v,int reach,
+                   int x0,int x1,int y0,int y1) {
+    return misses(&run->half[0],v,reach,x0,x1,y0,y1) &&
+           misses(&run->half[1],v,reach,x0,x1,y0,y1);
 }
 // Optional row intervals are private to a single patch. One word per
 // shape, plus one per reflected shape. Zero denotes an empty interval.

@@ -12,6 +12,7 @@
 typedef struct {
     void *lib;
     pp_panorama *scene;
+    __typeof__(pp_panorama_open) *open;
     __typeof__(pp_panorama_render) *render;
     __typeof__(pp_panorama_close) *close;
     pp_target output;
@@ -60,7 +61,7 @@ int main(int argc, char **argv) {
     for (int j = 0; j < 2; j++) {
         void *lib = t[j].lib = dlopen(argv[j+2], RTLD_NOW | RTLD_LOCAL);
         if (!lib) {fprintf(stderr, "%s\n", dlerror()); return 1;}
-        __typeof__(pp_panorama_open) *open = dlsym(lib, "pp_panorama_open");
+        t[j].open = dlsym(lib, "pp_panorama_open");
         __typeof__(pp_panorama_describe) *describe = dlsym(lib, "pp_panorama_describe");
         if (crop) {
             t[j].next = dlsym(lib, "pp_panorama_next");
@@ -68,8 +69,8 @@ int main(int argc, char **argv) {
         }
         t[j].render = dlsym(lib, "pp_panorama_render");
         t[j].close = dlsym(lib, "pp_panorama_close");
-        assert(open && describe && t[j].render && t[j].close);
-        assert(!open(bytes, n, &t[j].scene) && !describe(t[j].scene, &info));
+        assert(t[j].open && describe && t[j].render && t[j].close);
+        assert(!t[j].open(bytes, n, &t[j].scene) && !describe(t[j].scene, &info));
         t[j].output.rgba = malloc(3440 * 1440 * 4);
         assert(t[j].output.rgba);
         if (patches) {
@@ -85,6 +86,28 @@ int main(int argc, char **argv) {
             t[j].cells = malloc(430 * 180 * 4);
             assert(load && create && t[j].update && t[j].destroy && t[j].release && t[j].cells);
             assert(!load(bytes,n,NULL,&t[j].media) && !create(t[j].media,&t[j].renderer));
+        }
+    }
+    // Same decoded bytes, alternating first library on each pair.
+    // Time only opening, excluding close, I/O and decompression.
+    if (crop) {
+        double admission[2][40];
+        for (int i=0;i<46;i++) {
+            for (int k=0;k<2;k++) {
+                int j=(i+k)%2;
+                pp_panorama *world=NULL;
+                double start=now(CLOCK_THREAD_CPUTIME_ID);
+                pp_result rc=t[j].open(bytes,n,&world);
+                double elapsed=now(CLOCK_THREAD_CPUTIME_ID)-start;
+                assert(rc==PP_OK && world);
+                if(i>=6) admission[j][i-6]=elapsed;
+                t[j].close(world);
+            }
+        }
+        for(int j=0;j<2;j++){
+            qsort(admission[j],40,sizeof(double),compare);
+            printf("build %d open CPU median %.2f us p95 %.2f us\n",j,
+                   (admission[j][19]+admission[j][20])*500,admission[j][37]*1000);
         }
     }
     free(bytes);
