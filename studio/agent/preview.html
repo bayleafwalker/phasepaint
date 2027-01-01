@@ -412,7 +412,14 @@ function causalInfo({layers,owners,lightTest,target}) {
   el('links').textContent = links.join(' · ')
   reading.textContent = 'Choose a light to test this pixel at the same phases.'
   if (lightTest) {
-    reading.textContent = lightTest.changed ? 'This light changes the pixel.' : 'No pixel change with this light.'
+    const explanation = {
+      responds: 'This light changes the pixel through '+lightTest.contributor+'.',
+      covered: 'No pixel change. '+lightTest.contributor+' is behind '+lightTest.coveredBy?.join(' and ')+'.',
+      'outside-footprint': 'No pixel change. This light does not reach this point.',
+      'same-colour': 'No pixel change. Both settings produce the same colour.'
+    }
+    reading.textContent = explanation[lightTest.reason] ||
+      (lightTest.changed ? 'This light changes the pixel.' : 'No pixel change with this light.')
     for (const state of ['off','on']) {
       const sample = document.createElement('span')
       sample.style.borderColor = lightTest[state]

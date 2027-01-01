@@ -3,7 +3,7 @@ import {renderValidated} from '../../experiments/living/render.mjs'
 import {activeEvents, poseCount} from '../../experiments/living/drivers.mjs'
 import {phaseIndex} from '../../experiments/living/phases.mjs'
 import {lifeProfile} from '../../experiments/living/lifeblood.mjs'
-import {compilePainting} from '../../experiments/living/lifeblood/painting.mjs'
+import {compilePainting,paintingBakeWork,MAX_BAKE_PIXELS} from '../../experiments/living/lifeblood/painting.mjs'
 import {openTimeline} from '../../experiments/living/lifeblood/program.mjs'
 
 async function wasmBytes() {
@@ -53,8 +53,10 @@ function validateInputs(scene, vectors) {
         throw RangeError('Expected canonical u32 phase for ' + id)
     }
   }
-  const work = scene.layers.reduce((n, layer) => n + (poseCount(layer) ?? 1), 0)
-  if (work * scene.width * scene.height > 4_000_000) throw RangeError('Painting exceeds Wasm bake budget')
+  if (paintingBakeWork(scene) > MAX_BAKE_PIXELS) throw RangeError('Painting exceeds Wasm bake budget')
+  const work = scene.width * scene.height * scene.layers.length
+  if (work > 16_000_000 || work * vectors.length > 64_000_000)
+    throw RangeError('Witnesses exceed reference renderer budget')
 }
 
 const same = (a,b) => a.length === b.length && a.every((v,i) => v === b[i])

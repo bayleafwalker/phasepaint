@@ -117,7 +117,7 @@ test('every indexed example really converts at every authored combination of its
       assert.ok(palette.colors.length<=256)
     }
   }
-  assert.equal(checked.size,4)
+  assert.deepEqual(checked,new Set(['harbour','station','platform','night-train','last-reach']))
   const search=await run('discover',{query:'warm window light reflected on wet snow',
     compatibleWith:['indexed','independent-clock'],editable:true,preview:'frame'})
   assert.equal(search.materials[0].id,'reflection-14')

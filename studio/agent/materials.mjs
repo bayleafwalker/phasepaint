@@ -2,6 +2,7 @@ import {edit} from './composition.mjs'
 import {nightTrain} from './night-train.mjs'
 import {describe} from './library.mjs'
 import {example as harbour} from './painting.mjs'
+import {lastReach} from './last-reach.mjs'
 
 // The generator returns ordinary Living source. No generator is needed at playback.
 export function station({light='#ffd18b', flakes=12}={}) {
@@ -63,6 +64,7 @@ export function platform(options) {
 }
 
 export const recipes={station,platform,'night-train':nightTrain}
+export const paintings={...recipes,harbour,'last-reach':lastReach}
 
 export function generators() {
   return Object.keys(recipes).map(recipe=>({
@@ -86,6 +88,8 @@ const entries=[
   ['night-train','window-reflection','Window light reflected on snow under a passing train at Aava'],
   ['night-train','headlamp','Approaching railcar headlamp with two pools of light'],
   ['night-train','snowfall','Falling snow in front of an independent railcar'],
+  ['last-reach','waterline','A warm beacon reflection on stepped water with current distortion'],
+  ['last-reach','skiff','A small drifting boat below a lighthouse and a pair of waterfalls'],
   ['timing','monitor','Processor timing margin and voltage feedback, with a frozen measurement and recovery',
     ['clock','path'],['text','freeze','heldMargin']],
   ['mail','worker','Sorting office queue and directed delivery connections', ['take','deliver','hold','send-review'],['text','tone']]
@@ -102,7 +106,7 @@ function catalogue() {
       return {...card,id,kind:'diagram',dependencies,fields,capabilities,editable:true,
         cost:{rgbaBytesPerFrame:960*540*4},preview:{...view,mode:'frame'},inspect:{...view,target:id}}
     }
-    if(!scenes.has(example)) scenes.set(example,(example==='harbour'?harbour:recipes[example])())
+    if(!scenes.has(example)) scenes.set(example,paintings[example]())
     return {...card,...describe(scenes.get(example),id,view)}
   })
 }

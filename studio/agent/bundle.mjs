@@ -2,6 +2,8 @@ import {isDeepStrictEqual as same} from 'node:util'
 import {digest} from './store.mjs'
 import {check} from './schemas.mjs'
 import {validateProvider} from './jobs/mask.mjs'
+import {living} from './composition.mjs'
+import {gridWork} from './painting.mjs'
 
 const format='phasepaint.studio/1'
 const maxBytes=64*1024*1024
@@ -24,12 +26,15 @@ function checkSize(body) {
 
 function replayBudget() {
   let size=0,work=0
-  return (source,frames=0)=>{
+  return (source,details,before)=>{
     size+=bytes(source)
     requireThat(size<=maxBytes,'expanded source size')
+    const frames=details?.evidence.frames
     if(frames) {
-      const scene=source.scene??source
-      work+=scene.width*scene.height*scene.layers.length*frames
+      // Replaying compares both versions. A rectangular protection runs
+      // a second comparison. Use the same grid costs as the actual reader.
+      const passes=details.protect?.some(Array.isArray)?2:1
+      work+=passes*(gridWork(living(before),frames)+gridWork(living(source),frames))
       requireThat(work<=512_000_000,'replay work')
     }
   }
@@ -49,7 +54,7 @@ export function packBundle(row,{versions,proposals}) {
   checkSize(body)
   const charge=replayBudget()
   for(const entry of versions) charge(entry.source)
-  for(const p of proposals) charge(p.source,p.details.evidence.frames)
+  for(const p of proposals) charge(p.source,p.details,versions[p.revision-1].source)
   return {...body,checksum:digest(body)}
 }
 
@@ -143,7 +148,7 @@ export function unpackBundle(bundle,project,adapters,prepareChange) {
       const candidate=prepareChange(row,args)
       if(provider!==undefined) candidate.details.provider=validateProvider(provider,edit.operations,p.digest,row.source)
       requireThat(candidate.details.candidateDigest===candidateDigest,'candidate digest')
-      charge(candidate.source,candidate.details.evidence.frames)
+      charge(candidate.source,candidate.details,row.source)
       const result={...p,...candidate}
       pending.set(p.proposal,result)
       if(p.decision!==null) {

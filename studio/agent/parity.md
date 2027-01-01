@@ -46,8 +46,11 @@ clock.
 - Supply 1–16 phase objects. Every clock, even an unused one, requires an
   unsigned 32-bit integer pair with `0 <= numerator < denominator`. Event
   endpoints must also fit u32. Use a nonempty Living v2 painting up to
-  1720 × 720. The compiler allows four million canvas pixels summed over
-  all layer poses and up to 500,000 spans. Invalid or over-budget inputs
+  1720 × 720. The compiler allows four million pixels summed over
+  all layer poses and up to 500,000 spans. Masked poses and static masks
+  use the area of each crop. Other layers use the whole canvas. Scalar
+  comparisons allow 16 million full-canvas layer pixels per observation
+  and 64 million for all observations. Invalid or over-budget inputs
   throw. A rendering disagreement returns `ok: false`.
 - The check covers the selected turns. It makes no claim about other phases,
   frame pacing, or the separately exported LF01 diagnostic pack.
@@ -61,7 +64,7 @@ node --test studio/agent/parity.test.mjs
 Set `CHROME` to an installed Chromium executable or use Playwright's browser.
 The browser test serves the local modules in memory. Set `PLAYER` to the
 [native Phasepaint executable](../../blood-native/life/) to include an
-independent Blood compilation of the station and all 48 train and weather combinations at [Aava](night-train.md). Chromium additionally checks 16 Aava vectors across approach and passage. This test compares the native
+independent Blood compilation of the station, all 48 train and weather combinations at [Aava](night-train.md) and 96 boat and current combinations in [The Last Reach](rehearsal/). Chromium checks 16 additional vectors per detailed painting and the [offline player test](player.test.mjs) visits every Last Reach cell. This test compares the native
 player's actual pixels and event IDs with the scalar renderer. It reads pose
 indices from the native compiler's LFB1 bytes through the Wasm timeline.
 The deliberately damaged witness test checks that a changed alpha channel,

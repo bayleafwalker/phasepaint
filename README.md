@@ -10,7 +10,7 @@ Phasepaint is an interactive visual medium and a family of tools for making and 
 | --- | --- |
 | Paint pixels, palettes and masks | [Rillpaint](https://github.com/bayleafwalker/rillpaint) is an independent editor. Keep the editable `.rill` project and export a QFP painting or a map PNG. |
 | Direct a scene and record a performance | [Phasepaint Studio](studio/WORKSHOP.md) brings together the scene editor, maps, lighting and motion tools. |
-| Create or review a work with an agent | [Studio for agents](studio/agent/) shares editing, pixel inspection and review between the browser, CLI, SDK and MCP. Try the [night train](studio/agent/night-train.md) or [voltage controller](studio/agent/timing.md). |
+| Create or review a work with an agent | [Studio for agents](studio/agent/) shares editing, pixel inspection and review between the browser, CLI, SDK and MCP. See how [three sessions](studio/agent/rehearsal/) repaired a [night train](studio/agent/night-train.md) and [voltage controller](studio/agent/timing.md), then authored a river painting. |
 | Give a talk or explain a mechanism | [Phasepaint Present](present/stage/) lets you frame a painting, change a recording and export a talk. |
 | Watch a painting | Open a [QFP file](web/) or [the standalone gallery](https://kotona.app/phasepaint/painting/) in Phasepaint Player. The native player runs on Wayland. |
 | Embed a scene | The [Phasepaint SDK examples](EMBED.md) use the [program reader](experiments/living/lifeblood/#drive-a-compiled-painting), [figure worker](present/stage/figure.mjs) and [native streams](blood-native/life/#stream-performances). |

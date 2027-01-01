@@ -167,6 +167,7 @@ test('inspect a linked reflection, test an unrelated light and edit the emitter'
   assert.match(await preview.locator('#reading').textContent(),/changes the pixel/)
   await preview.locator('#light').selectOption('window-22')
   await preview.getByText(/No pixel change/).waitFor()
+  assert.match(await preview.locator('#reading').textContent(),/does not reach this point/)
   await preview.locator('#light').selectOption('window-14')
   await preview.getByText(/changes the pixel/).waitFor()
   await preview.locator('#share').click()

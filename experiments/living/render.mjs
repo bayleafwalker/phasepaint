@@ -8,7 +8,7 @@ import { composite } from './composite.mjs';
 import { articulatedMask } from './articulated.mjs';
 import { decodeCoverage, maskCoverage, placeCoverage } from './masks.mjs';
 
-const MAX_MASK_BYTES = 16_000_000;
+export const MAX_MASK_BYTES = 16_000_000;
 
 // The procedural recipe runs during preparation. Sampling only indexes
 // finite coverage tables. Cache cropped frames so still areas cost nothing.

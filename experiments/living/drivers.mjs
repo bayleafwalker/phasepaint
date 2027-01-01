@@ -7,6 +7,8 @@ const defaults=new Map([
   ['last-ferry/crossing',[[8,1],[0,1]]],
   ['last-ferry/current',[[5,3],[0,1]]],
   ['last-ferry/wind',[[3,1],[0,1]]],
+  ['last-reach/current',[[3,2],[0,1]]],
+  ['last-reach/boat',[[3,1],[0,1]]],
   ['reed-light/sway',[[97,12],[0,1]]],
   ['reed-light/glow',[[163,12],[11,163]]],
   ['north-mole/turn',[[5,1],[0,1]]],

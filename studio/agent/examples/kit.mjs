@@ -6,6 +6,7 @@ import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {run} from '../index.mjs'
 import {edit,example} from '../painting.mjs'
+import {archive} from '../rehearsal/replay.mjs'
 
 const destination=process.argv[2]
 if(!destination) throw Error('Supply a new output directory')
@@ -69,9 +70,22 @@ async function choose() {
   json('lamps',result)
 }
 
+async function reach() {
+  const project='reach'
+  // This is the original artist's editable transfer, including its decision.
+  await run('open',{project,bundle:archive('last-reach')})
+  const {image,...report}=await run('review',{project,before:1,verifyPlayback:true})
+  assert.equal(report.review.frames,96)
+  assert.ok(report.playback.ok&&report.beforePlayback.ok)
+  binary('reach-review.png',image)
+  json('reach-review',report)
+  await render('reach.webp',{project,mode:'loop',scale:3})
+  return save(project)
+}
+
 try {
   process.env.PHASEPAINT_HOME=join(folder,'studio')
-  const archives=[await train(),await diagram()]
+  const archives=[await train(),await diagram(),await reach()]
   await choose()
   process.env.PHASEPAINT_HOME=join(folder,'reopened')
   for(const {project,digest,bundle} of archives) {

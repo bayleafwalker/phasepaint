@@ -162,6 +162,9 @@ function structure(doc,operation) {
   const {op,id}=operation
   const {scene,lights,reflections}=doc
   switch(op) {
+    case 'set':
+      setProperty(doc,operation)
+      break
     case 'useMaterial':
       for(const change of instantiate(operation)) structure(doc,change)
       break
@@ -197,21 +200,17 @@ function structure(doc,operation) {
   }
 }
 
-function setProperties(doc,operations) {
-  const ordinary=[]
-  for(const change of operations) {
-    requireThat(change.op==='set','Use mode structure to author material bindings or layers')
-    const {id,field,value}=change
-    const light=byId(doc.lights,id)
-    const reflection=byId(doc.reflections,id)
-    if(light&&['intensity','unlit'].includes(field)) light[field]=value
-    else if(reflection&&['attenuation','distortion'].includes(field)) reflection[field]=value
-    else {
-      requireThat(!reflection||field!=='color','Reflection colour follows its light')
-      ordinary.push(change)
-    }
+function setProperty(doc,change) {
+  requireThat(change.op==='set','Use mode structure to author material bindings or layers')
+  const {id,field,value}=change
+  const light=byId(doc.lights,id)
+  const reflection=byId(doc.reflections,id)
+  if(light&&['intensity','unlit'].includes(field)) light[field]=value
+  else if(reflection&&['attenuation','distortion'].includes(field)) reflection[field]=structuredClone(value)
+  else {
+    requireThat(!reflection||field!=='color','Reflection colour follows its light')
+    painting.setField(doc.scene,change)
   }
-  if(ordinary.length) doc.scene=painting.edit(doc.scene,ordinary)
 }
 
 export function edit(source,operations,protect=[],{mode='restricted'}={}) {
@@ -221,7 +220,7 @@ export function edit(source,operations,protect=[],{mode='restricted'}={}) {
   if(mode==='structure') for(const change of operations) structure(doc,change)
   else {
     requireThat(mode==='restricted','Unexpected painting edit mode')
-    setProperties(doc,operations)
+    for(const change of operations) setProperty(doc,change)
   }
   const result=doc.lights.length||doc.reflections.length?doc:doc.scene
   const after=living(result)

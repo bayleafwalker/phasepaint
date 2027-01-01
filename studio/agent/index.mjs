@@ -4,8 +4,9 @@ import * as composition from './composition.mjs'
 import {living} from './composition.mjs'
 import * as diagram from './diagram.mjs'
 import {timing} from './timing.mjs'
-import {discover,generators,recipes} from './materials.mjs'
+import {discover,generators,recipes,paintings} from './materials.mjs'
 import {capture,remember} from './library.mjs'
+import {focus} from './focus.mjs'
 import {transaction,digest} from './store.mjs'
 import {check} from './schemas.mjs'
 import {clockSteps} from './clocks.mjs'
@@ -17,7 +18,7 @@ import {maskJob} from './jobs/mask.mjs'
 export {schemas} from './schemas.mjs'
 
 const adapters={painting:composition,diagram}
-const examples={harbour:painting.example,mail:diagram.example,blank:diagram.blank,timing,...recipes}
+const examples={mail:diagram.example,blank:diagram.blank,timing,...paintings}
 const handle=({project,kind,revision,digest})=>({project,kind,revision,digest})
 
 function create(db,a,generate) {
@@ -196,9 +197,11 @@ export async function run(tool,args={}) {
   const adapter=adapters[row.kind]
   switch(tool) {
     case 'open': return result
-    case 'inspect':
+    case 'inspect': {
       if(row.kind==='diagram'&&a.pixels) throw Error('Pixel stacks require a painting')
-      return {...result,inspection:adapter.inspect(source,a)}
+      const report=adapter.inspect(source,a)
+      return {...result,inspection:a.detail==='focus'?focus(report,a):report}
+    }
     case 'render': {
       if(row.kind==='diagram') {
         if((a.mode&&a.mode!=='frame')||a.crop||a.scale||a.moments||a.delay!==undefined) throw Error('Diagram supports frame only')
@@ -214,6 +217,7 @@ export async function run(tool,args={}) {
       if(before&&a.candidates) throw Error('Choose a comparison or a candidate set')
       if(row.kind==='diagram'&&a.candidates) throw Error('Compare diagram proposals or revisions')
       if(row.kind==='diagram') {
+        if(a.estimate) throw Error('Grid estimates require a painting')
         if(a.verifyPlayback) throw Error('Playback parity requires a painting')
         if(a.directions) throw Error('Repair directions require a painting')
         return {...result,review:before?compare(row.kind,before,source,a):diagram.inspect(source,a)}
@@ -221,6 +225,11 @@ export async function run(tool,args={}) {
       if(a.candidates?.length>15) throw Error('Expected up to 15 alternatives')
       const inputs=before?[before,source]:[source,...(a.candidates??[])]
       const candidates=inputs.map(living)
+      if(a.estimate) {
+        if(a.directions||a.verifyPlayback) throw Error('An estimate skips playback and advice')
+        if(a.target!==undefined&&!inputs.some(input=>hasTarget(input,a.target))) throw Error('Unknown layer '+a.target)
+        return {...result,estimate:painting.estimate(candidates,a.target)}
+      }
       const scene=candidates[before?1:0],previous=before&&candidates[0]
       const review=reviewPaintings(inputs,a,candidates)
       if(a.directions) {

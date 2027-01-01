@@ -1,0 +1,104 @@
+{
+  "scope": "First use in an isolated Studio store. Only public guides, public SDK, exported artwork and player controls.",
+  "durability": "session-local",
+  "versions": {
+    "snowfall": [
+      "c0114e1a0cf32936e4a7910e99f0695158477b51a5b5d105949aadf2b69cb961",
+      "2c7f69761390e0a88271f550680bb5e36c5bbe80d5cbd5e79fa991f86a1bc69b"
+    ],
+    "signal": [
+      "32785e99c47ac69df53e86624f5ea9d54393a67d55229e2adeba6844a4593a16",
+      "080a7b540a2be7f5727341d1a73aa4e6144168a96883dfc422e75c5548efd75d"
+    ],
+    "beacon": [
+      "542e33d3a65ed5e2f206090f5dfdc571414583eec26bab439f4bc58eaff17215",
+      "74c034fb363908b693f88bbc3af9774b0b4d38909dd63a016850ffbaaf7dffdb"
+    ]
+  },
+  "station": {
+    "pairs": 48,
+    "lightComparisons": 192,
+    "lightsChanged": 9165,
+    "occlusions": 12,
+    "distinctTrainPerWeather": [
+      7,
+      7,
+      7,
+      7
+    ],
+    "distinctWeatherPerTrain": 4
+  },
+  "diagram": {
+    "cases": 378,
+    "delayValues": 7,
+    "monitorModes": [
+      "live",
+      "frozen +1",
+      "frozen -2"
+    ],
+    "cues": 3,
+    "timesMs": [
+      0,
+      620,
+      1420,
+      2999,
+      3000,
+      3777
+    ],
+    "reviewedImages": [
+      "early.png",
+      "live.png",
+      "stale.png",
+      "later.png"
+    ]
+  },
+  "beacon": {
+    "dimensions": [
+      224,
+      126
+    ],
+    "layers": 63,
+    "clocks": {
+      "current": 12,
+      "boat": 8
+    },
+    "pairedSDKFrames": 96,
+    "distinctOnFrames": 96,
+    "inspectedSamples": 480,
+    "staticHeronMaskPixels": 195,
+    "totalLampChanges": 70448,
+    "perFrameLampChanges": [
+      728,
+      741
+    ],
+    "lampChangesOutsideMasks": 0,
+    "currentHeldBoatAdvanced": true,
+    "boatHeldCurrentAdvanced": true,
+    "offlineBrowserFrames": 96,
+    "frameMismatches": 0,
+    "animatedWebP": {
+      "size": [
+        672,
+        378
+      ],
+      "frames": 24,
+      "stepMs": 125,
+      "nativeSampleMismatches": 0
+    },
+    "stationMaterial": "beam",
+    "reboundAs": "waterline",
+    "recovery": "Fresh Python store → staging an off proposal → JS acceptance, branch → independent Python reopening"
+  },
+  "browser": {
+    "remoteRequests": 0,
+    "pageErrors": 0,
+    "offline": true,
+    "engine": "Chromium",
+    "wasm": true
+  },
+  "limitations": [
+    "Playback checks use the exported Chromium player and exact turn controls. The native diagnostic pack was outside this rehearsal.",
+    "Synthetic untrusted keydown events did not commit seeks. Actual Playwright fill and Enter worked in all 96 combinations.",
+    "The WebP is a selected 3-second performance. The viewer permits independent seeks."
+  ]
+}

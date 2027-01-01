@@ -19,5 +19,7 @@ export function performanceAt(scene,elapsedMs) {
 }
 
 export function previewTiming(scene) {
-  return aava(scene)?{frames:32,delay:250}:{frames:8,delay:125}
+  if(aava(scene)) return {frames:32,delay:250}
+  if(scene.id==='last-reach') return {frames:24,delay:125}
+  return {frames:8,delay:125}
 }

@@ -1,0 +1,582 @@
+{
+  "format": "phasepaint.studio/1",
+  "project": "beacon12",
+  "kind": "painting",
+  "versions": [
+    {
+      "revision": 1,
+      "digest": "7d1454474592e16fafe0645c74a7256ae89f4d0e2325aab38ece7c62f2271b86",
+      "note": {}
+    },
+    {
+      "revision": 2,
+      "digest": "542e33d3a65ed5e2f206090f5dfdc571414583eec26bab439f4bc58eaff17215",
+      "note": {
+        "action": "accept",
+        "actor": "agent",
+        "reason": "The heron stays sharp at the bank, the hull clears both drops and the water carries the beacon.",
+        "proposal": "dc5dc654-45b2-4b85-a293-fded8fceb2a8"
+      }
+    }
+  ],
+  "proposals": [
+    {
+      "proposal": "dc5dc654-45b2-4b85-a293-fded8fceb2a8",
+      "revision": 1,
+      "digest": "7d1454474592e16fafe0645c74a7256ae89f4d0e2325aab38ece7c62f2271b86",
+      "details": {
+        "intent": "Cast the amber beacon across the two weirs. Let the ripples break the spill while the boat drifts.",
+        "operations": [
+          {
+            "op": "bindLight",
+            "id": "lantern",
+            "intensity": 1,
+            "unlit": "#352c40"
+          },
+          {
+            "op": "bindReflection",
+            "id": "haze",
+            "source": "lantern",
+            "receiver": "air",
+            "attenuation": 0.075,
+            "projection": "spill"
+          },
+          {
+            "op": "bindReflection",
+            "id": "corona",
+            "source": "lantern",
+            "receiver": "air",
+            "attenuation": 0.2,
+            "projection": "spill"
+          },
+          {
+            "op": "bindReflection",
+            "id": "flare",
+            "source": "lantern",
+            "receiver": "air",
+            "attenuation": 0.49,
+            "projection": "spill"
+          },
+          {
+            "op": "bindReflection",
+            "id": "halo",
+            "source": "lantern",
+            "receiver": "sky",
+            "attenuation": 0.31,
+            "projection": "spill",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ]
+          },
+          {
+            "op": "bindReflection",
+            "id": "lens",
+            "source": "lantern",
+            "receiver": "sky",
+            "attenuation": 0.62,
+            "projection": "spill",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ]
+          },
+          {
+            "op": "bindReflection",
+            "id": "far-glow",
+            "source": "lantern",
+            "receiver": "river",
+            "attenuation": 0.43,
+            "projection": "mirror",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ],
+            "distortion": {
+              "clock": "current",
+              "path": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          },
+          {
+            "op": "bindReflection",
+            "id": "far-gold",
+            "source": "lantern",
+            "receiver": "river",
+            "attenuation": 0.91,
+            "projection": "mirror",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ],
+            "distortion": {
+              "clock": "current",
+              "path": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -2,
+                  0
+                ],
+                [
+                  -3,
+                  0
+                ],
+                [
+                  -4,
+                  0
+                ],
+                [
+                  -4,
+                  0
+                ],
+                [
+                  -4,
+                  0
+                ],
+                [
+                  -3,
+                  0
+                ],
+                [
+                  -2,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          },
+          {
+            "op": "bindReflection",
+            "id": "fall-gold",
+            "source": "lantern",
+            "receiver": "river",
+            "attenuation": 0.69,
+            "projection": "mirror",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ],
+            "distortion": {
+              "clock": "current",
+              "path": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ]
+              ]
+            }
+          },
+          {
+            "op": "bindReflection",
+            "id": "pool-gold",
+            "source": "lantern",
+            "receiver": "river",
+            "attenuation": 0.51,
+            "projection": "mirror",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ],
+            "distortion": {
+              "clock": "current",
+              "path": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -2,
+                  0
+                ],
+                [
+                  -2,
+                  0
+                ],
+                [
+                  -2,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  2,
+                  0
+                ],
+                [
+                  2,
+                  0
+                ],
+                [
+                  2,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ]
+              ]
+            }
+          },
+          {
+            "op": "bindReflection",
+            "id": "pool-glints",
+            "source": "lantern",
+            "receiver": "river",
+            "attenuation": 0.89,
+            "projection": "mirror",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ],
+            "distortion": {
+              "clock": "current",
+              "path": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  2,
+                  0
+                ],
+                [
+                  3,
+                  0
+                ],
+                [
+                  4,
+                  0
+                ],
+                [
+                  4,
+                  0
+                ],
+                [
+                  4,
+                  0
+                ],
+                [
+                  3,
+                  0
+                ],
+                [
+                  2,
+                  0
+                ],
+                [
+                  1,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          },
+          {
+            "op": "useMaterial",
+            "material": {
+              "format": "phasepaint.material/1",
+              "sourceDigest": "c0114e1a0cf32936e4a7910e99f0695158477b51a5b5d105949aadf2b69cb961",
+              "layer": {
+                "id": "beam",
+                "kind": "mask",
+                "rect": [
+                  0,
+                  60,
+                  30,
+                  5
+                ],
+                "color": "#ffedb9",
+                "coverage": "//////////////////8A/wD/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP///wD/////AP////8A/////wD/////"
+              },
+              "control": {
+                "projection": "spill",
+                "attenuation": 0.86,
+                "path": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    27,
+                    0
+                  ],
+                  [
+                    27,
+                    0
+                  ],
+                  [
+                    27,
+                    0
+                  ],
+                  [
+                    27,
+                    0
+                  ],
+                  [
+                    27,
+                    0
+                  ],
+                  [
+                    20,
+                    0
+                  ],
+                  [
+                    0,
+                    0
+                  ]
+                ]
+              },
+              "checksum": "706c14b1ac7467ec5b6cc0e9433784b7046ca039fe389180a9df67da18b9e78b"
+            },
+            "at": [
+              142,
+              102
+            ],
+            "clock": "current",
+            "before": "skiff",
+            "id": "waterline",
+            "source": "lantern",
+            "receiver": "river",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ]
+          },
+          {
+            "op": "unbind",
+            "id": "waterline"
+          },
+          {
+            "op": "bindReflection",
+            "id": "waterline",
+            "source": "lantern",
+            "receiver": "river",
+            "occludedBy": [
+              "shore",
+              "heron"
+            ],
+            "attenuation": 0.86,
+            "projection": "spill",
+            "distortion": {
+              "clock": "current",
+              "path": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  -2,
+                  0
+                ],
+                [
+                  -3,
+                  0
+                ],
+                [
+                  -4,
+                  0
+                ],
+                [
+                  -4,
+                  0
+                ],
+                [
+                  -4,
+                  0
+                ],
+                [
+                  -3,
+                  0
+                ],
+                [
+                  -2,
+                  0
+                ],
+                [
+                  -1,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          }
+        ],
+        "protect": [
+          "heron",
+          "skiff",
+          "shore"
+        ],
+        "mode": "structure",
+        "candidateDigest": "542e33d3a65ed5e2f206090f5dfdc571414583eec26bab439f4bc58eaff17215"
+      },
+      "decision": {
+        "action": "accept",
+        "actor": "agent",
+        "reason": "The heron stays sharp at the bank, the hull clears both drops and the water carries the beacon."
+      }
+    }
+  ],
+  "checksum": "8973e6d15e3de16cb34b21b20277187e913df953134049ffa7ae15208a6c3212"
+}

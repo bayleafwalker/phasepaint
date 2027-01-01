@@ -66,7 +66,7 @@ Pass `useMaterial` in a `structure` edit with the exported `material`, a fresh `
 
 * A plate or mask keeps its paint and shape. A bound emitter also keeps its unlit colour and intensity.
 * A pose or ripple requires an existing destination `clock`.
-* A reflection requires a bound `source`, a static `receiver` and an explicit `occludedBy` list, possibly empty. Supply a `clock` for distortion. [Lighting checks](lights.md) validate every pose against the receiving surface and layer order. A lantern can be bound in the same edit.
+* A reflection requires a bound `source`, a static `receiver` and an explicit `occludedBy` list, possibly empty. Supply a `clock` for distortion. [Lighting checks](lights.md) validate every pose against the receiving surface and layer order. A lantern can be bound in the same edit. A following `set` operation can adjust the copied layer or its binding. The [river recipe](last-reach.mjs) uses this to replace train motion with a short eddy.
 
 The checksum detects accidental transfer damage. It cannot authenticate the origin. Studio validates the receiving composition before saving a proposal. A copied material becomes ordinary editable layers and relationships. The receiving bundle includes the operation and paint. The donor project, its history and the local library stay behind.
 

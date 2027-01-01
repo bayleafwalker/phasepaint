@@ -5,7 +5,9 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
+import {createHash} from 'node:crypto'
 import {render} from '../../experiments/living/render.mjs'
+import {lastReach} from './last-reach.mjs'
 import {living} from './composition.mjs'
 import {nightTrain} from './night-train.mjs'
 import {station} from './materials.mjs'
@@ -49,7 +51,8 @@ test('standalone painting plays offline, exposes owners and independently select
     assert.equal(await page.locator('#error').textContent(),'')
     assert.match(await page.locator('#engine').textContent(),/WebAssembly/)
     assert.equal(await page.locator('#toggle').innerText(),'Play')
-    assert.deepEqual(await pixels(page), Array.from(render(scene,{train:[0,1],weather:[0,1]})))
+    const zero=Object.fromEntries(scene.clocks.map(c=>[c.id,[0,1]]))
+    assert.deepEqual(await pixels(page), Array.from(render(scene,zero)))
   }
 
   const train = living(nightTrain())
@@ -91,6 +94,28 @@ test('standalone painting plays offline, exposes owners and independently select
   await turn(page,'weather','1/4294967297')
   assert.match(await page.locator('#engine').textContent(),/JavaScript/)
   assert.deepEqual(await pixels(page),Array.from(render(halt,{train:[5,8],weather:[1,4294967297]})))
+
+  // Use real viewer controls. Steering in reverse order also exercises
+  // independently held turns at the wrap from the first to last pose.
+  const river=living(lastReach())
+  await load(river)
+  const seen=new Set()
+  for(let i=11;i>=0;i--) {
+    await turn(page,'current',i+'/12')
+    for(let j=7;j>=0;j--) {
+      await turn(page,'boat',j+'/8')
+      const expected=render(river,{current:[i,12],boat:[j,8]})
+      const sha=await canvas.evaluate(async el=>{
+        const rgba=el.getContext('2d').getImageData(0,0,el.width,el.height).data
+        const bytes=await crypto.subtle.digest('SHA-256',rgba)
+        return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+      })
+      assert.equal(sha,createHash('sha256').update(expected).digest('hex'),'River cell '+i+','+j)
+      seen.add(sha)
+    }
+  }
+  assert.equal(seen.size,96)
+  assert.match(await page.locator('#engine').textContent(),/WebAssembly/)
   // A damaged copy should explain the failure instead of starting animation.
   const source = await player(halt)
   await writeFile(url,source.replace('"version":2','"version":7'))
@@ -98,6 +123,6 @@ test('standalone painting plays offline, exposes owners and independently select
   await page.locator('#error').waitFor()
   assert.match(await page.locator('#error').innerText(),/Cannot open.*version/)
   assert.equal(await page.locator('main').isVisible(),false)
-  assert.deepEqual(requests,[url.href,url.href,url.href])
+  assert.deepEqual(requests,[url.href,url.href,url.href,url.href])
   assert.deepEqual(errors,[])
 })

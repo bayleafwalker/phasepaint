@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { run, schemas } from './index.mjs'
+import {focus} from './focus.mjs'
 import { timingRuntime } from './timing.mjs'
 import { drawScene, validateDrawing } from '../../experiments/materials/studio/reader.mjs'
 import { queueSnapshot } from '../../experiments/materials/studio/present.mjs'
@@ -15,10 +16,10 @@ const preview = {
 const descriptions = {
   discover: 'Find Phasepaint materials and executable examples. A local library can retain materials by revision.',
   open: 'Create or resume an editable Phasepaint project.',
-  inspect: 'Inspect dependencies and ownership at a phase vector. Supply all relevant coordinates in pixels (up to 32) to see every owner, including hidden paint.',
+  inspect: 'Inspect dependencies and ownership. Use detail focus with a target, clock or pixel selection for its causes and effects. Supply up to 32 positions in pixels for hidden paint.',
   edit: 'Stage a batch of edits against a specific source revision.',
   render: 'View a project or proposal. Use frame for interactive inspection.',
-  review: 'Compare candidates at distinguishing phases. Optional directions enable experimental pose repair suggestions.',
+  review: 'Compare candidates at distinguishing phases. Set estimate to count cells and rendering work without drawing. Optional directions enable experimental pose repair suggestions.',
   history: 'Inspect history, decide on a proposal, restore a revision or remember a named material locally.',
   export: 'Retrieve source, a player, a replayable project bundle or an editable material by target layer.',
   generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
@@ -38,9 +39,15 @@ async function previewResource() {
     .replace('/* Timing model */', () => String(timingRuntime))
 }
 
-function textFallback(data) {
+function textFallback(data,args) {
   const text = JSON.stringify(data)
   if (text.length <= 16384) return text
+  if(data.kind==='painting'&&data.inspection&&!data.inspection.roots&&
+      (args.target||args.pixel||args.pixels||data.inspection.clocks?.some(c=>c.id===args.clock))) {
+    const inspection=focus(data.inspection,args)
+    const concise=JSON.stringify({...data,inspection,message:'Focused view. Full result in structuredContent.'})
+    if(concise.length<=16384) return concise
+  }
   const { project, revision, digest, candidateDigest, proposal, kind, mimeType } = data
   return JSON.stringify({ project, revision, digest, candidateDigest, proposal, kind, mimeType,
     message: 'Full result available in structuredContent.', fields: Object.keys(data) })
@@ -73,7 +80,7 @@ export async function dispatch({ method, params = {} }, execute = run) {
         const { image, ...structuredContent } = await execute(name.slice('phasepaint_'.length), args)
         if (image?.legend) structuredContent.legend = image.legend
         if (image?.moments) structuredContent.playback = {moments:image.moments,delay:image.delay}
-        const content = [{ type: 'text', text: textFallback(structuredContent) }]
+        const content = [{ type: 'text', text: textFallback(structuredContent,args) }]
         if (image) content.push({ type: 'image', data: image.data, mimeType: image.mimeType })
         const result = { content, structuredContent }
         if (name === 'phasepaint_render') {

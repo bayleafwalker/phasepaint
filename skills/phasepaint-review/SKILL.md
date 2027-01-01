@@ -18,11 +18,13 @@ For a bounded repair use edit with the opened revision and digest. Protect layer
 
 When the brief marks several pixels, inspect all of them at the requested phases **before editing**. Read each owner stack through foreground occluders. Two identical-looking marks can be separate materials. If the bindings are already correct, leave them alone.
 
+On a dense scene, request `detail:"focus"` with the selected layer, clock or pixel coordinates. Inspect upstream inputs and downstream effects separately. Run `review` with `estimate:true` before comparing many candidates. A joint cell count may be large even when an ordinary loop is short.
+
 ```sh
 node studio/agent/cli.mjs open '{"project":"crossing","example":"night-train"}'
 node studio/agent/cli.mjs inspect '{"project":"crossing","pixels":[[36,60],[74,55]],"phases":{"train":[5,12],"weather":[0,4]}}'
 ```
 
-Compare `changedBindings` as well as `changedFrames`. In a proposed revision, check `impact` for both ownership stacks and run `suggestions[].tool` with its `args`. Request `verifyPlayback` for Wasm witnesses and check the returned `ok` fields. For live reflections, `lightTest` renders the selected light off and on with all other phases held. Coverage can hide the difference. See `studio/agent/lights.md`.
+Compare `changedBindings` as well as `changedFrames`. In a proposed revision, check `impact` for both ownership stacks and run `suggestions[].tool` with its `args`. Request `verifyPlayback` for Wasm witnesses and check the returned `ok` fields. For live reflections, `lightTest` renders the selected light off and on with all other phases held. Check its `reason`, `contributor` and `coveredBy` fields before concluding that a light is disconnected. See `studio/agent/lights.md`.
 
 Only ask for experimental repair advice when intended driver, gesture and tone are known. Check each region against that intent. Never apply the suggested field automatically. In the synthetic test a foreground post made a correct movement look like a jump.
