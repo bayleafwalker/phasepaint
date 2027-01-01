@@ -120,7 +120,7 @@ function intersects(page,v,mirror){
   return hit(2*line-y-h,2*line-Math.max(line,y),Math.ceil(amplitude*1.5))
 }
 
-export async function openRegions({length,read},{maxReadBytes=maximum,maxDecodedBytes=maximum,maxCacheBytes=MiB}={}){
+export async function openRegions({length,read,separate=false},{maxReadBytes=maximum,maxDecodedBytes=maximum,maxCacheBytes=MiB}={}){
   check(typeof read==='function'&&integer(length,headerSize,maximum)&&integer(maxReadBytes,headerSize,maximum)&&
     integer(maxDecodedBytes,1,maximum)&&integer(maxCacheBytes,0,maximum))
   async function fetchAt(start,n){
@@ -156,7 +156,7 @@ export async function openRegions({length,read},{maxReadBytes=maximum,maxDecoded
     for(const p of selected){
       if(cache.has(p)){hits.set(p,cache.get(p));continue}
       const tail=ranges.at(-1)
-      if(tail&&tail.start+tail.n===p.start&&tail.n+p.n<=512*1024){
+      if(!separate&&tail&&tail.start+tail.n===p.start&&tail.n+p.n<=512*1024){
         tail.n+=p.n
         tail.pages.push(p)
       }else ranges.push({start:p.start,n:p.n,pages:[p]})
@@ -251,4 +251,54 @@ export function rangeSource(length,request){
       return data
     }finally{await body.cancel().catch(()=>{})}
   }}
+}
+
+// Static hosts can serve the identical directory and pages as whole files.
+// Names are generated locally from checked byte offsets, never supplied URLs.
+export async function splitRegions(input){
+  check(input instanceof Uint8Array&&integer(input.length,16,maximum))
+  const bytes=new Uint8Array(input),files=new Map()
+  const n=view(bytes).getUint32(4,true)
+  check(decode(bytes.subarray(0,4))==='PI01'&&n>0&&n+16<=bytes.length)
+  const size=view(bytes).getUint32(8,true)
+  check(integer(size,n,3*MiB))
+  const index=await unpack(bytes.subarray(16,16+n),size,view(bytes).getUint32(12,true))
+  check(list(index,3))
+  for(const p of validate(...index,16+n,bytes.length))
+    files.set(p.start+'.bin',bytes.subarray(p.start,p.start+p.n))
+  const directory=new Uint8Array(20+n)
+  view(directory).setUint32(0,bytes.length,true)
+  directory.set(bytes.subarray(0,n+16),4)
+  files.set('index.bin',directory)
+  return files
+}
+
+export async function openStaticRegions(request,options={}){
+  async function file(name,limit){
+    const response=await request(name)
+    const reader=response.body?.getReader()
+    check(reader,'Missing static section')
+    try{
+      check(response.status===200,'Invalid static response')
+      const chunks=[]
+      let size=0
+      for(;;){
+        const {done,value}=await reader.read()
+        if(done)break
+        check(value instanceof Uint8Array&&(size+=value.length)<=limit,'Oversized static section')
+        if(value.length)chunks.push(value)
+      }
+      const bytes=new Uint8Array(size)
+      let at=0
+      for(const chunk of chunks){bytes.set(chunk,at);at+=chunk.length}
+      return bytes
+    }finally{await reader.cancel().catch(()=>{})}
+  }
+  const cap=options.maxReadBytes??maximum
+  check(integer(cap,16,maximum))
+  const directory=await file('index.bin',4+Math.min(cap,16+3*MiB))
+  check(directory.length>=20&&directory.length===20+view(directory).getUint32(8,true),'Invalid static directory')
+  return openRegions({length:view(directory).getUint32(0,true),separate:true,read(start,n){
+    return start<directory.length-4?directory.subarray(4+start,4+start+n):file(start+'.bin',n)
+  }},options)
 }

@@ -428,3 +428,43 @@ to each painting against fresh playback at the same sample.
 The larger mixed pair peaked at 31,924 KiB with two decoders, compared
 with 30,876–31,352 KiB with one. Keeping the indexed decoder accounted
 for most of the time saved. The panorama still needed to draw the view.
+
+## Read a panorama region
+
+The full Linux media library and standalone player read an indexed PI01
+file directly. Supply the world rectangle in integer x, y, width, height
+order. The default result is the selected PN01 program, including
+off-camera sources needed by reflections through the whole motion path.
+
+```sh
+bin/phasepaint-render --region fjord.pi 23920 18360 10240 5600 > water.pn
+bin/phasepaint-render water.pn --save --view 23920 18360 10240 5600 256 140 --hold boat 1 2 > water.pr
+bin/phasepaint-render --region fjord.pi 23920 18360 10240 5600 --max-read 30000 --request water.pr > water.rgba
+```
+
+With `--request`, output is packed RGBA. The saved record must match
+the selected program and exact world rectangle. The same record can
+come from a browser using this PI01 edition. Keep the rectangle with
+the extracted program. PN01 retains the original coordinate system
+and does not mark the area outside the selection as incomplete.
+
+The optional `--max-read` is an inclusive cap on input bytes across the
+header, directory and selected pages. The default is 8 MiB. The reader
+checks the entire selection before requesting the first payload page.
+It can skip a damaged page outside the selected area. A corrupt selected
+page or insufficient read allowance exits 3 before output.
+
+C hosts can use `pp_read_region` from media.h with a synchronous callback
+that copies exactly the requested bytes into the provided destination.
+Return PP_OK on success or an error to stop. Use an immutable source
+throughout the call. Provide a disjoint output buffer of up to 3 MiB.
+On failure discard that buffer. Written length is zero. On success
+use the indicated length with pp_open_edition. The input allowance
+counts callback bytes, excluding storage-system read-ahead, scratch
+and decoded memory. The reader validates the directory and fetched
+pages. It relies on the producer to index every shape correctly.
+
+The sample view took 25 callback reads totalling 25,791 bytes and
+returned 50,257 bytes of PN01 on a local build. The callback check
+interrupted each read independently, tested input and output limits
+one byte short, and verified a subsequent successful extraction.

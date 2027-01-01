@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {openEdition} from '../request.mjs'
 import {painting} from './painting.mjs'
-import {openRegions,packRegions,rangeSource} from './regions.mjs'
+import {openRegions,openStaticRegions,packRegions,rangeSource,splitRegions} from './regions.mjs'
 
 const source=painting(),bytes=await packRegions(source)
 const water={viewport:{x:23920,y:18360,width:10240,height:5600},outputWidth:256,outputHeight:140}
@@ -122,4 +122,27 @@ test('a source can reach reflected water only after both motion and ripple displ
     draw.close();cut.close()
   }
   r.close();full.close()
+})
+
+test('whole-file delivery rejects missing and oversized files and retries the same region',async()=>{
+  const files=await splitRegions(bytes)
+  const serve=name=>new Response(files.get(name))
+  await assert.rejects(openStaticRegions(()=>new Response(new Uint8Array(19))),/directory/)
+  await assert.rejects(openStaticRegions(serve,{maxReadBytes:100}),/Oversized/)
+  let failure=404
+  const book=await openStaticRegions(name=>{
+    if(name==='index.bin'||!failure)return serve(name)
+    if(failure===404)return new Response('missing',{status:404})
+    return new Response(new Uint8Array(files.get(name).length+1))
+  })
+  await assert.rejects(book.region(water),/response/)
+  failure=1
+  await assert.rejects(book.region(water),/Oversized/)
+  failure=0
+  const expected=await (await openRegions(local(bytes))).region(water)
+  const actual=await book.region(water)
+  assert.deepEqual(actual.media,expected.media)
+  assert.deepEqual(actual.record,expected.record)
+  assert.equal(actual.stats.transferred,expected.stats.transferred)
+  assert.equal((await book.region(water)).stats.reads,0)
 })

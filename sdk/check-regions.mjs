@@ -3,12 +3,14 @@
 import assert from 'node:assert/strict'
 import {createServer} from 'node:http'
 import {once} from 'node:events'
-import {execFileSync} from 'node:child_process'
+import {execFileSync,spawnSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {chromium} from 'playwright'
 import {build} from './build.mjs'
+import {crc} from './media/index.mjs'
+import {openRegions} from './panorama/regions.mjs'
 import {painting} from './panorama/painting.mjs'
 import {openEdition} from './request.mjs'
 
@@ -19,9 +21,16 @@ let browser,server
 try{
   await build(root)
   const data=readFileSync(path('fjord.pi'))
+  const whole=[]
   server=createServer((req,res)=>{
     const name=req.url.slice(1)
     if(!name)return res.end('<!doctype html><title>Offline range check</title>')
+    if(/^fjord-pages\/(?:index|[0-9]+)\.bin$/.test(name)){
+      assert.equal(req.headers.range,undefined)
+      const part=readFileSync(path(name))
+      whole.push(part.length)
+      return res.writeHead(200,{'Cache-Control':'no-store'}).end(part)
+    }
     if(name==='fjord.pi'){
       const match=/^bytes=(\d+)-(\d+)$/.exec(req.headers.range??'')
       if(!match||+match[1]>+match[2]||+match[2]>=data.length)return res.writeHead(416).end()
@@ -50,10 +59,22 @@ try{
   assert.equal(traffic.length,stats.reads+2)
   assert.equal(traffic.reduce((s,[x,y])=>s+y-x+1,0),stats.initial+stats.transferred)
   assert.ok(stats.initial+stats.transferred<data.length/3)
+  const direct=await page.evaluate(async q=>{
+    const {openStaticRegions}=await import('./panorama/regions.mjs')
+    window.staticBook=await openStaticRegions(name=>fetch('./fjord-pages/'+name))
+    const {media,record,stats}=await staticBook.region(q)
+    if(!media.every((v,i)=>v===region.media[i])||media.length!==region.media.length||
+       !record.every((v,i)=>v===region.record[i])||record.length!==region.record.length)throw Error('Whole-file mismatch')
+    return stats
+  },q)
+  assert.equal(whole.length,stats.pages+1)
+  assert.equal(whole.reduce((s,n)=>s+n,0),stats.initial+stats.transferred+4)
+  assert.equal(direct.reads,stats.pages)
   await page.context().setOffline(true)
   server.close()
   const snapshots=await page.evaluate(async q=>{
     const {openEdition}=await import('./request.mjs')
+    if((await staticBook.region(q)).stats.reads)throw Error('Missing local static pages')
     const cut=await book.region(q)
     if(cut.stats.reads)throw Error('Missing local pages')
     book.clear()
@@ -69,6 +90,68 @@ try{
   const media=Uint8Array.from(snapshots.media),cut=await openEdition(media)
   writeFileSync(path('water.pn'),media)
   const files=[path('water.pn'),path('water.pr')]
+  const clients=[['sdk/native/out/mole']]
+  if(process.env.PP_COLLECTION_LINUX)clients.push([process.env.PP_COLLECTION_LINUX])
+  if(process.env.PP_COLLECTION_ARM)clients.push(['qemu-aarch64',process.env.PP_COLLECTION_ARM])
+  const coords=['23920','18360','10240','5600']
+  const total=stats.initial+stats.transferred
+  const pi=path('fjord.pi')
+  const corrupt=Buffer.from(data)
+  const gap=traffic.findIndex(([start],i)=>i&&start!==traffic[i-1][1]+1)
+  assert.ok(gap>=2)
+  corrupt[traffic[gap-1][1]+1]^=1
+  writeFileSync(path('outside.pi'),corrupt)
+  corrupt[traffic[2][0]]^=1
+  writeFileSync(path('inside.pi'),corrupt)
+  for(const [cmd,...args] of clients){
+    const read=(file,...extra)=>spawnSync(cmd,[...args,'--region',file,...coords,...extra])
+    for(const file of [pi,path('outside.pi')]){
+      const result=read(file,'--max-read',String(total))
+      assert.equal(result.status,0)
+      assert.ok(result.stdout.equals(media))
+    }
+    for(const fail of [read(path('inside.pi')),read(pi,'--max-read',String(total-1))]){
+      assert.equal(fail.status,3)
+      assert.equal(fail.stdout.length,0)
+    }
+    assert.ok(execFileSync(cmd,[...args,'--region',pi,'0','0','68800','28800']).equals(painting()))
+  }
+  // Rebuild valid checksums after malformed directory or page edits.
+  // This reaches the schema checks instead of stopping at the first CRC.
+  const tiny=['tiny',32,20,12,[['wave',7]],[[255,255,0,0,255,-1,0]],[],[10,0,2,1],[]]
+  function raw(change){
+    const group=[6,0,1,[0,0,4,0]],rows=[[0,0,[0,0,1,1,3,3]]],box=[6,1,1,7,3]
+    change(group,rows,box)
+    const page=Buffer.from(JSON.stringify(rows))
+    const directory=Buffer.from(JSON.stringify([tiny,[group],[[...box,page.length,page.length,crc(page)]]]))
+    const head=Buffer.alloc(16)
+    head.write('PI01')
+    head.writeUInt32LE(directory.length,4)
+    head.writeUInt32LE(directory.length,8)
+    head.writeUInt32LE(crc(directory),12)
+    return Buffer.concat([head,directory,page])
+  }
+  const tinyFile=path('tiny.pi'),tinyArgs=['--region',tinyFile,'0','0','32','20']
+  const load=async bytes=>{
+    const reader=await openRegions({length:bytes.length,read:(i,n)=>bytes.subarray(i,i+n)})
+    return (await reader.region({viewport:{x:0,y:0,width:32,height:20}})).media
+  }
+  const good=raw(()=>{})
+  writeFileSync(tinyFile,good)
+  assert.ok(execFileSync(clients[0][0],tinyArgs).equals(await load(good)))
+  for(const mutate of [
+    g=>g[1]=5,g=>g[3].pop(),g=>g[3]=Array(130).fill(0),
+    (_,rows)=>rows.push(rows[0]),(_,rows)=>rows[0][0]=1,(_,rows)=>rows[0][2][0]=9,
+    (_,rows)=>rows[0][2][1]=3,(_,rows)=>rows[0][1]=20000,(_,rows,box)=>box[3]++,
+    (_,rows,box)=>box[0]=8,(_,rows,box)=>box[1]=-8000001
+  ]){
+    const invalid=raw(mutate)
+    writeFileSync(tinyFile,invalid)
+    await assert.rejects(load(invalid))
+    const failure=spawnSync(clients[0][0],tinyArgs)
+    assert.equal(failure.status,3)
+    assert.equal(failure.stdout.length,0)
+  }
   for(const {record,rgba} of snapshots.frames){
     const view=Uint8Array.from(record)
     const expected=Buffer.from(oracle.draw(cut.restore(view)))
@@ -78,10 +161,15 @@ try{
     const readers=[['sdk/native/out/mole',...native],['python3','-B','sdk/independent/request.py',...files]]
     if(process.env.PP_COLLECTION_LINUX)readers.push([process.env.PP_COLLECTION_LINUX,...native])
     if(process.env.PP_COLLECTION_ARM)readers.push(['qemu-aarch64',process.env.PP_COLLECTION_ARM,...native])
+    for(const [cmd,...args] of clients){
+      const pixels=execFileSync(cmd,[...args,'--region',pi,...coords,'--request',files[1]])
+      assert.ok(expected.equals(pixels),cmd)
+    }
     for(const [cmd,...args] of readers)assert.ok(expected.equals(execFileSync(cmd,args)),cmd)
   }
   assert.notDeepEqual(snapshots.frames[0].rgba,snapshots.frames[1].rgba)
   cut.close();oracle.close();full.close()
+  console.log(whole.length,'whole-file reads and',clients.length,'native readers')
   console.log('Offline reflection, clock holds and maximum sample matched',stats,'PI01',data.length,'PP01',readFileSync(path('fjord.pp')).length)
 }finally{
   server?.close()

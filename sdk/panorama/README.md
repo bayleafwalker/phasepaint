@@ -743,8 +743,8 @@ coordinates and can contain partial geometry outside the selected area.
 An ordinary PN01 renderer cannot identify missing pages. Ask the book for
 another region before panning beyond this rectangle. A new cut can have
 a different media identity. The native CLI consumes the pair directly
-with `phasepaint-render water.pn --request water.pr`. The current range
-reader runs in JavaScript. Other readers receive the assembled cut.
+with `phasepaint-render water.pn --request water.pr`. The [standalone Linux reader](../native/USING.md#read-a-panorama-region)
+also reads PI01 directly. Python consumes the assembled pair.
 
 ### Regional reads and limits
 
@@ -800,3 +800,33 @@ values. The directory is the triple `[base,groups,pages]`.
 The reader checks the bounds of fetched pages. The issuer is responsible
 for the completeness of the index. CRCs detect accidental damage and
 cannot prove an unfetched page was indexed correctly.
+
+### Serve regions as static files
+
+When an origin serves whole files, copy the built `fjord-pages/` directory
+alongside the SDK modules. Use an immutable or versioned folder so every
+file in a visit comes from the same build. The host chooses the location.
+
+```js
+import {openStaticRegions} from './panorama/regions.mjs'
+
+const book = await openStaticRegions(name => fetch('./fjord-pages/' + name))
+const cut = await book.region({
+  viewport: {x: 23920, y: 18360, width: 10240, height: 5600},
+  outputWidth: 256, outputHeight: 140
+})
+```
+
+The same `media`, `record` and cache rules apply. To build a different
+directory, `await splitRegions(piBytes)` returns a Map of filenames to
+bytes. The first four bytes of index.bin are the original PI01 length
+as a little-endian u32. The original header and stored directory follow.
+Each page file is named with the decimal offset of its first byte in the
+original file followed by .bin. Serve these bytes as opaque binary data.
+The reader checks the actual response length and section checksum.
+
+Local Chromium requested 24 whole files (25,795 body bytes) for the
+water view, compared with 11 partial requests (25,791 bytes). A repeat
+visit with the same reader needed zero requests in either mode.
+This measures response bodies on a loopback server. A full overview
+or a high-latency connection may favour the single PP01 download.

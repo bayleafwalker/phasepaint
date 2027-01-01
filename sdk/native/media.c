@@ -200,3 +200,4 @@ pp_result pp_restore_request(const pp_edition *e, const uint8_t *b, size_t n, pp
                              pp_request *out) {
     return restore_record(e, b, n, storage, out);
 }
+#include "region-internal.h"

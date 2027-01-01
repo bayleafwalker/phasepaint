@@ -47,6 +47,8 @@ gzip -dc ../../experiments/longform/demo.qfp.gz | "$work/pan"
 if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-media.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-media
   node check-media.mjs "$work"
+  "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-region.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-region
+  node --input-type=module -e 'import {packRegions} from "../panorama/regions.mjs"; import {painting} from "../panorama/painting.mjs"; process.stdout.write(await packRegions(painting()))' | out/check-region
   "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-request.c -Lout -lphasepaint -Wl,-rpath,'$ORIGIN' -o out/check-request
   node check-request.mjs "$work"
   python3 -B -m unittest discover -s ../independent

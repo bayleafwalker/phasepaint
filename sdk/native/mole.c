@@ -177,6 +177,28 @@ static int decimal(const char *arg, uint64_t cap, uint64_t *value) {
     return !errno && *arg >= '0' && *arg <= '9' && !*end && *value <= cap;
 }
 
+static pp_result region_read(void *ctx,size_t offset,uint8_t *dst,size_t n) {
+    FILE *f=ctx;
+    if (fseek(f,(long)offset,SEEK_SET) || fread(dst,1,n,f)!=n) return PP_INTERNAL;
+    return PP_OK;
+}
+
+static int region_file(const char *path,pp_rect64 rect,size_t max_read,uint8_t **out,size_t *size) {
+    FILE *f=fopen(path,"rb");
+    if (!f) return 1;
+    long length=fseek(f,0,SEEK_END)?-1:ftell(f);
+    uint8_t *data=malloc(3u<<20);
+    pp_result rc=length<0 || !data ? PP_INTERNAL :
+        pp_read_region(region_read,f,(size_t)length,max_read,rect,data,3u<<20,size);
+    fclose(f);
+    if (rc) {
+        free(data);
+        return rc==PP_NOMEM || rc==PP_INTERNAL ? 1 : 3;
+    }
+    *out=data;
+    return 0;
+}
+
 static int read_view(const char *path, const pp_edition *edition, pp_phase storage[64], pp_request *req) {
     uint8_t record[PP_REQUEST_BYTES + 1];
     FILE *input = fopen(path, "rb");
@@ -486,7 +508,33 @@ int main(int argc, char **argv) {
     int replay = 0, play = 0;
     uint64_t count = 1, step = 1;
 #ifndef PP_DECODED_ONLY
-    int collection=argc>=4 && !strcmp(argv[1],"--collection"), wanted=-1;
+    int regional=argc>=2 && !strcmp(argv[1],"--region");
+    pp_rect64 rect={0};
+    uint64_t max_read=8u<<20;
+    const char *region_path=NULL;
+    if (regional) {
+        if (argc<7 || !decimal(argv[3],4000000,&rect.x) || !decimal(argv[4],4000000,&rect.y) ||
+            !decimal(argv[5],4000000,&rect.width) || !decimal(argv[6],4000000,&rect.height)) return 2;
+        region_path=argv[2];
+        int pos=7;
+        if (argc>=9 && !strcmp(argv[pos],"--max-read")) {
+            if (!decimal(argv[pos+1],8u<<20,&max_read)) return 2;
+            pos+=2;
+        }
+        if (argc==pos) {
+            uint8_t *data;
+            size_t size;
+            int rc=region_file(region_path,rect,max_read,&data,&size);
+            if (rc) return rc;
+            rc=fwrite(data,1,size,stdout)!=size || fflush(stdout);
+            free(data);
+            return rc;
+        }
+        if (argc!=pos+2 || strcmp(argv[pos],"--request")) return 2;
+        argv+=pos-2;
+        argc=4;
+    }
+    int collection=!regional && argc>=4 && !strcmp(argv[1],"--collection"), wanted=-1;
     uint64_t shelf_limit=0;
     int edit_count=0, keep_pair=0;
     char **shelf_edit=NULL;
@@ -566,7 +614,8 @@ int main(int argc, char **argv) {
     size_t n=0;
     int status;
 #ifndef PP_DECODED_ONLY
-    if (collection) {
+    if (regional) status=region_file(region_path,rect,max_read,&bytes,&n);
+    else if (collection) {
         status=open_collection(argv[2],argv[3],wanted,(uint32_t)shelf_limit,edit_count,shelf_edit,keep_pair,&bytes,&n,record,&record_size);
         if (shelf_limit || shelf_edit) return status;
     }
@@ -613,6 +662,11 @@ int main(int argc, char **argv) {
         int status = collection ? (pp_restore_request(&edition,record,record_size,storage,&req) ? 2 : 0)
                                 : read_view(argv[3], &edition, storage, &req);
         if (status) { pp_close(s); return status; }
+        if (regional && (req.world.x!=rect.x || req.world.y!=rect.y ||
+                         req.world.width!=rect.width || req.world.height!=rect.height)) {
+            pp_close(s);
+            return 2;
+        }
         if (count - 1 > (UINT64_MAX - req.sample) / step) {
             fputs("Playback would exceed the last sample.\n", stderr);
             pp_close(s);
