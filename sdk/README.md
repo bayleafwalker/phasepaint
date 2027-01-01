@@ -1020,6 +1020,53 @@ Three Chromium runs left group PSS 73–79 MB above baseline offscreen,
 overlapping the 77–78 MB without surface release. These tiny canvases
 total just 301,400 bytes in RGBA. No process memory saving is established.
 
+### Limiting simultaneous input bytes
+
+```html
+<section data-phase-opening="12000000" data-phase-budget="64000000">
+  <phase-paint src="harbour.pp" suspend-after="500"
+    playback-limits='{"maxBytes":2000000,"maxDecodedBytes":10000000}'></phase-paint>
+</section>
+```
+
+For each initial load with `suspend-after`, the nearest opening group
+reserves the sum of the two per-element ceilings before acquiring a
+decoder slot or fetching the camera. The example admits one such input
+at a time. Set the group limit before loading. Unspecified ceilings are
+36 MiB for the scene response and 35 MiB for decoded media. The host checks
+response bytes during reading. The media reader checks decompression and
+indexed expansion against the decoded ceiling. A reservation that cannot
+fit alone reports `PP_WORK_LIMIT`. Aborting a queued card removes its claim.
+An active claim lasts until the initial load finishes or unwinds.
+
+This accounts for input sizes only. Copies, decoder workspace, optional
+upgrades, posters, program retention and restoration are outside this sum.
+Use the separate resident budget for output buffers and active Wasm arenas.
+Run `node sdk/check-opening.mjs` to exercise exact admission, three one-byte
+shortfalls and cancellation while the first decoder is held.
+
+### Ultrawide gallery memory
+
+Run `node sdk/bench-wide-gallery.mjs` on Linux with the native example
+built. Use `--reverse` to swap policy order. Four separate 3440 × 1440
+backing canvases show QFP1, QFP2, LFB1 and LFD1 at sample 617, scaled
+to 430 × 180 CSS pixels each. Each policy starts a fresh headless Chromium.
+Both release private Wasm arenas. The second also releases canvas surfaces
+under a 300 MB resident budget. The browser goes offline before scrolling
+away. The restored RGBA hashes must match native output for all four views.
+
+| Four local pairs | Visible to suspended PSS reduction | Scroll to last submission |
+| --- | ---: | ---: |
+| Keep surfaces | 80–100 MB | 113–116 ms |
+| Drop surfaces | 336–376 MB | 123–133 ms |
+
+One pair ran in reverse order. These are aggregate Chromium process
+measurements after forced collection. They include compositor and browser
+allocations. The four raw RGBA surfaces total 79.26 MB. The excess cannot
+be assigned to a specific browser subsystem from PSS. Submission timing
+excludes physical display latency. Neither measurement establishes mobile
+energy costs.
+
 ### Measuring real-time playback offline
 
 Choose 30, 120 or 300 seconds and press **Measure playback** to run

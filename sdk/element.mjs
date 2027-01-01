@@ -33,10 +33,11 @@ function enqueue(signal,decode){
 
 // Charge private CPU arenas and two output planes. A waiting scene has
 // already been validated and can release its decoder slot immediately.
-const galleries=new WeakMap()
-function budgetFor(root){
+const residents=new WeakMap(),openings=new WeakMap()
+function budgetFor(root,galleries=residents){
+  const opening=galleries===openings
   if(galleries.has(root))return galleries.get(root)
-  const limit=Number(root.dataset.phaseBudget)
+  const limit=Number(opening?root.dataset.phaseOpening:root.dataset.phaseBudget)
   if(!Number.isSafeInteger(limit)||limit<1)throw RangeError('Invalid gallery byte limit')
   let used=0
   const queue=new Set()
@@ -51,7 +52,7 @@ function budgetFor(root){
   }
   const budget=bytes=>{
     if(!Number.isSafeInteger(bytes)||bytes<1||bytes>limit)
-      throw Object.assign(RangeError('View requires '+bytes+' gallery bytes'),{code:'PP_WORK_LIMIT'})
+      throw Object.assign(RangeError('View requires '+bytes+(opening?' opening bytes':' gallery bytes')),{code:'PP_WORK_LIMIT'})
     let held=!queue.size&&bytes<=limit-used
     if(held)used+=bytes
     return {
@@ -139,31 +140,6 @@ export class PhasePaint extends HTMLElement {
       poster.alt=this.getAttribute('aria-label')||'Painting'
       this.replaceChildren(poster)
     }else this.replaceChildren()
-    const open=()=>this.#open(src,session,poster,canvas)
-    if(!this.hasAttribute('suspend-after'))return open()
-    // Acquire the same slot as a resume before fetching even the camera.
-    // Once sync is installed, visibility follows the resident grace period.
-    const leave=session.sync=()=>{
-      if(this.#visible&&!document.hidden)return
-      session.abort()
-      this.#session=null
-      if(document.hidden)document.addEventListener('visibilitychange',this.#reenter)
-    }
-    document.removeEventListener('visibilitychange',this.#reenter)
-    document.addEventListener('visibilitychange',leave,{signal})
-    leave()
-    try{await enqueue(signal,open)}
-    catch(error){if(!signal.aborted)throw error}
-    finally{document.removeEventListener('visibilitychange',leave)}
-  }
-  async #open(src,session,poster,canvas){
-    const {signal}=session
-    const motion=matchMedia('(prefers-reduced-motion: reduce)')
-    const button=document.createElement('button')
-    let lease,scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false
-    let playing=this.hasAttribute('autoplay')&&!motion.matches
-    function cancel(){clearTimeout(timer);cancelAnimationFrame(frame)}
-    signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release()},{once:true})
     const fail=error=>{
       if(signal.aborted)return
       session.abort()
@@ -174,13 +150,52 @@ export class PhasePaint extends HTMLElement {
     }
     try{
       const policy=this.getAttribute('playback-limits')
-      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxPixels','maxGridPixels','maxEdges'])
+      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxBytes','maxDecodedBytes','maxPixels','maxGridPixels','maxEdges'])
       const bounded=policy!==null||this.hasAttribute('bounded-playback')
       const delay=this.getAttribute('suspend-after')
       if(delay!==null&&(!/^\d+$/.test(delay)||Number(delay)>2147483647))
         throw RangeError('Expected suspend-after in milliseconds')
       const privateRenderer=delay!==null
       const portable=privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
+      const open=()=>this.#open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable})
+      const wire=limits.maxBytes??36*1048576,decoded=limits.maxDecodedBytes??35*1048576
+      if(wire<1||wire>36*1048576||decoded<1||decoded>35*1048576)
+        throw RangeError('Invalid media byte limits')
+      if(!privateRenderer)return await open()
+      // Acquire the same slot as a resume before fetching even the camera.
+      // Once sync is installed, visibility follows the resident grace period.
+      const leave=session.sync=()=>{
+        if(this.#visible&&!document.hidden)return
+        session.abort()
+        this.#session=null
+        if(document.hidden)document.addEventListener('visibilitychange',this.#reenter)
+      }
+      document.removeEventListener('visibilitychange',this.#reenter)
+      document.addEventListener('visibilitychange',leave,{signal})
+      leave()
+      let opening
+      try{
+        const group=this.closest('[data-phase-opening]')
+        if(group){
+          opening=budgetFor(group,openings)(wire+decoded)
+          if(!opening.held)await opening.acquire(signal)
+        }
+        await enqueue(signal,open)
+      }finally{
+        opening?.release()
+        document.removeEventListener('visibilitychange',leave)
+      }
+    }catch(error){fail(error)}
+  }
+  async #open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable}){
+    const {signal}=session
+    const motion=matchMedia('(prefers-reduced-motion: reduce)')
+    const button=document.createElement('button')
+    let lease,scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false
+    let playing=this.hasAttribute('autoplay')&&!motion.matches
+    function cancel(){clearTimeout(timer);cancelAnimationFrame(frame)}
+    signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release()},{once:true})
+    try{
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
       const updates=this.getAttribute('updates')??'full'
       if(!['auto','full'].includes(updates))throw RangeError('Expected auto or full updates')
