@@ -1,4 +1,12 @@
-# The Passing Light · offline studio
+# Phasepaint Studio
+
+Compose a [scene](../experiments/living/), direct its clocks and record
+a performance. The [workshop](WORKSHOP.md) brings together the current
+tools for light, materials, motion and cameras. For pixel painting and
+palettes there is also [Rillpaint](https://github.com/bayleafwalker/rillpaint),
+an independent editor.
+
+## The Passing Light · offline study
 
 Extract editable masks and inspect **compiled Blood frames** alongside the [full native review](../assurance/Review.md). This is a demo-specific experiment. Nothing here is loaded by the player. Run from the repository root with Python 3.12. The commands leave outputs under the ignored `studio/out/` directory.
 

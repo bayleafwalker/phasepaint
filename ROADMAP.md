@@ -1,6 +1,12 @@
-# Phasepaint and Lifeblood · feature roadmap
+# Phasepaint · feature roadmap
 
-[The year ahead](NEXT.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
+[The year ahead](NEXT.md) · [Architecture and vocabulary](ARCHITECTURE.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
+
+Phasepaint is the medium. Phasepaint Studio and Phasepaint Present
+direct scenes for different audiences. A viewer can use Phasepaint Player
+and a developer can embed a work through the Phasepaint SDK. Phaseblood
+executes compiled scenes. Its temporal core, Lifeblood, chooses poses and
+active events. These responsibilities guide work across the features below.
 
 These twelve features describe what we want people to be able to do. The examples give us something concrete to build and use. The best implementation may combine features, follow a different route or grow beyond the examples. The [delivery sequence](NEXT.md#delivery-sequence) can move with the work.
 

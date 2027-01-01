@@ -1,10 +1,16 @@
-# Lifeblood
+# Lifeblood · the temporal core of Phaseblood
+
+Lifeblood resolves rational turns, chooses each layer's pose and evaluates
+active events. Phaseblood loads the compiled scene and uses those choices to
+draw and update it. The current native and Wasm implementations share code
+and storage. This directory also contains the existing loader and compositor
+bindings. [How the responsibilities fit together](../../../ARCHITECTURE.md).
 
 [Phase input design and next release](../../../NEXT.md#q1--let-the-host-supply-the-phases)
 
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Reed Light](packs/reed-light.qfp.gz) · [North Mole](packs/north-mole.qfp.gz)
 
-Lifeblood is the exact phase runtime in Phasepaint. A turn lasts a rational
+In a Phasepaint scene a turn lasts a rational
 number of seconds. The artist decides how many poses to hold during that turn.
 The player can seek to any supported sample without stepping through earlier
 frames. Change the sample rate in the lab, scrub a second input independently,

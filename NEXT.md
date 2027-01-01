@@ -1,4 +1,4 @@
-# Phasepaint and Lifeblood · the year ahead
+# Phasepaint · the year ahead
 
 Direction as of 29 December 2026 · [Feature roadmap](ROADMAP.md) · [Engineering direction](DIRECTION.md)
 
@@ -16,9 +16,9 @@ Keep going while the work looks productive and serves the artistic or engineerin
 
 ## Who owns what
 
-**Phasepaint** gives artists control over materials, motion, lighting, composition and delivery. Keep expensive generation and model inference in the offline tools. Let an artist inspect and revise the result in Rillpaint or familiar image tools.
+**Phasepaint** is the interactive visual medium. [Phasepaint Studio](studio/) directs a scene. [Phasepaint Present](present/stage/) arranges views and explanations. [Phasepaint Player](web/) plays the work, and the [Phasepaint SDK](EMBED.md) lets another host use it. Keep expensive generation and model inference in the offline tools. Let artists inspect and revise their work in [Rillpaint](https://github.com/bayleafwalker/rillpaint) or other independent editors.
 
-**Lifeblood** evaluates the painting in a small shared Blood runtime. Keep exact phase arithmetic, pose choice, ink lookup, composition and event membership consistent across native and WebAssembly builds. Hosts handle clocks, device signals, local history and display output.
+**Phaseblood** executes compiled scenes. It validates resources, invokes **Lifeblood** for exact phase arithmetic, pose choice and active events, then draws and updates the result. The current native and WebAssembly implementations share Blood code. Hosts handle input sources, local history and presentation. [Architecture and vocabulary](ARCHITECTURE.md) records the current boundaries and the work still open.
 
 ## Delivery sequence
 

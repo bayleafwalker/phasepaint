@@ -1,6 +1,10 @@
-# The Blood scene compiler
+# Phaseblood · scene compilation and execution
 
-[Lifeblood roadmap and implementation queue](../../NEXT.md#implementation-queue)
+The compiler emits portable programs. In [program.blood](program.blood)
+the temporal core, Lifeblood, selects poses and events. Phaseblood also
+validates inputs and composes the pixels. [Architecture and vocabulary](../../ARCHITECTURE.md).
+
+[Phasepaint roadmap and implementation queue](../../NEXT.md#implementation-queue)
 
 [Try the applications](../../experiments/applications/) · [Open the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/)
 

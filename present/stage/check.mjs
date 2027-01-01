@@ -21,6 +21,10 @@ await mkdir(path,{recursive:true})
 const tmp=await mkdtemp(join(path,'stage-'))
 const dir=values.folder?resolve(values.folder):join(tmp,'site')
 const edition=values.folder?JSON.parse(await readFile(join(dir,'edition.json'))):await publish(dir)
+const guide=await readFile(new URL('../../EMBED.md',import.meta.url),'utf8')
+const snippets=[...guide.matchAll(/^```(js|html)\n([\s\S]*?)^```$/gm)]
+assert.deepEqual(snippets.map(s=>s[1]),['html','js','js'],'website and application examples')
+const examples=new Map([['office.html',snippets[0][2]],['office.js',snippets[1][2]]])
 const requests=[]
 const csp="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 const types={'.html':'text/html; charset=utf-8','.css':'text/css','.js':'text/javascript','.wasm':'application/wasm','.png':'image/png','.gz':'application/gzip','.json':'application/json','.txt':'text/plain'}
@@ -31,7 +35,7 @@ const server=createServer(async(req,res)=>{
   try{
     const zip=file.startsWith('zip/')
     const encoding=/\.(?:html|css|js|json|txt|wasm)$/.test(file)?'gzip':null
-    const raw=await readFile(join(zip?tmp:dir,file))
+    const raw=examples.has(file)?Buffer.from(examples.get(file)):await readFile(join(zip?tmp:dir,file))
     const bytes=encoding?gzipSync(raw,{level:9}):raw
     requests.push({file,bytes:bytes.length})
     res.writeHead(200,{'Content-Type':types[extname(file)]??'application/octet-stream',
@@ -136,6 +140,39 @@ async function articleToWall(rack){
     assert.equal(await same(49,'return to slide'),selected)
     return {view,initial,selected,slide,painting}
   }finally{await ctx.close()}
+}
+async function guideExamples(rack){
+  const cwd=new URL('../../',import.meta.url)
+  const line=execFileSync(process.execPath,['--input-type=module'],{
+    cwd,input:snippets[2][2],encoding:'utf8'}).trim()
+  assert.equal(line,"[ 'ack' ] 160 80 51200")
+  const client=await browser.newContext({reducedMotion:'reduce'})
+  try{
+    const page=await surface(client,{width:360,height:720})
+    const paths=[]
+    page.on('request',req=>paths.push(req.url().slice(local.length)))
+    await page.goto(local+'office.html')
+    await page.waitForSelector('canvas:visible')
+    const snapshot=n=>Buffer.from(rack.drawPhases([[n,61],[0,1],[0,1]]))
+    assert.ok((await pixels(page)).equals(snapshot(57)))
+    assert.equal(await page.locator('#count').textContent(),'10.0 s · 57 waiting')
+    assert.equal(paths.filter(path=>path.endsWith('.wasm')).length,1)
+    assert.equal(paths.filter(path=>path.endsWith('.gz')).length,1)
+    assert.ok(!paths.includes(edition.entry.stage))
+    await page.locator('#step').click()
+    await page.waitForSelector('#count:has-text("49 waiting")')
+    const selected=await pixels(page)
+    assert.ok(selected.equals(snapshot(49)))
+    assert.ok(!selected.equals(snapshot(57)))
+    await page.locator('#visit').click()
+    await ready(page,'station')
+    assert.ok((await pixels(page)).equals(selected))
+    await page.route('**/*.wasm',r=>r.abort())
+    await page.goto(local+'office.html')
+    await page.waitForSelector('#count:has-text("Use the link")')
+    assert.equal(await page.locator('#visit').getAttribute('href'),'./#post')
+    assert.equal(await page.locator('canvas:visible').count(),0)
+  }finally{await client.close()}
 }
 async function verify(){
   const baseline=await readFile(new URL('../../experiments/living/lifeblood/life.wasm',import.meta.url))
@@ -481,6 +518,7 @@ async function verify(){
   assert.ok((await pixels(republished)).equals(empty),'wrong rack in published revision')
   assert.equal(await republished.locator('h1').textContent(),'Edited offline')
   await republished.close()
+  await guideExamples(expected[1])
   if(root==='https://kotona.app/phasepaint/'){
     report.fromArticle=await articleToWall(expected[1])
     for(const view of [report.open,report.link,report.complete,report.wall,

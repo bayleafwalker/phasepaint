@@ -1,6 +1,26 @@
 # Phasepaint
 
-A small landscape player for the browser and Wayland. Paint one indexed PNG, pick the pixels that should move, and give them a colour cycle. The same scene function runs on both hosts.
+*Pictures you can keep directing after they're drawn.*
+
+Phasepaint is an interactive visual medium. Stop a ferry while the water
+keeps moving. Follow one letter through two different histories. Put the
+same picture on a wall, in an article or in a presentation. The player
+can travel with the work, so a reader can open a link and take control.
+
+[Experience Phasepaint](https://kotona.app/projects/phasepaint/) · [Play the seven-slide talk](https://kotona.app/phasepaint/) · [Explore a living diagram](https://kotona.app/phasepaint/#split)
+
+## Find your way in
+
+| I want to… | Start here |
+| --- | --- |
+| Paint a landscape | [Rillpaint](https://github.com/bayleafwalker/rillpaint), an independent editor for pixels, palettes and masks |
+| Compose a scene and record a performance | [Phasepaint Studio](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Workshop](studio/WORKSHOP.md) |
+| Explain something with a living diagram | [Phasepaint Present](present/stage/) · [Revise a recording and publish an edition](present/stage/#change-the-recording-without-redrawing-the-rack) |
+| Watch a living painting | [Phasepaint Player](https://kotona.app/phasepaint/painting/) · [Open a QFP file](https://bayleafwalker.github.io/phasepaint/web/) |
+| Put a work in my own site, application or game | [Phasepaint SDK examples](EMBED.md) |
+| Understand how the scene runs | [Phaseblood and its temporal core, Lifeblood](ARCHITECTURE.md) · [Research findings](present/stage/FINDINGS.md) |
+
+## The first painting
 
 [Build the workshop](studio/WORKSHOP.md) for a four-painting gallery, a live camera and native replay checks. Run `node studio/serve.mjs` with Node 24 to [direct Last Ferry locally](http://127.0.0.1:8765/). [Record a performance](experiments/living/) or [build an offline gallery](experiments/applications/collection/).
 
@@ -10,9 +30,7 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [Compile a scene in Blood](blood-native/life/) · [Seven application pilots](experiments/applications/) · [Wall-clock player](https://bayleafwalker.github.io/phasepaint/experiments/applications/hosts/)
 
-[Lifeblood · exact Blood playback](experiments/living/lifeblood/) · [Try independent clocks](https://bayleafwalker.github.io/phasepaint/experiments/living/)
-
-[Give a talk with Last Ferry](https://kotona.app/phasepaint/) · [Keep one painting running](https://kotona.app/phasepaint/painting/) · [Source and hosting experiment](present/stage/)
+[Lifeblood · exact phase evaluation](experiments/living/lifeblood/) · [Try independent clocks](https://bayleafwalker.github.io/phasepaint/experiments/living/)
 
 [The colour of a day](https://bayleafwalker.github.io/phasepaint/experiments/directions/orchard.html) · [Keyed palette study](experiments/directions/#the-colour-of-a-day)
 

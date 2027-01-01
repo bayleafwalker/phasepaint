@@ -1,4 +1,4 @@
-# The last crossing
+# The last crossing · Phasepaint Present
 
 [Play the seven slides](https://kotona.app/phasepaint/) · [Open a painting](https://kotona.app/phasepaint/painting/) · [Read the experiment](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/#sorting-office) · [Results and limits](FINDINGS.md)
 
@@ -76,10 +76,13 @@ offline editor with the project to carry both to an unconnected computer.
 
 ## What is shared?
 
-The [native Blood compiler](../../blood-native/life/) emits ordinary LFB1
-programs. A host can read these on their own. The [common reader](../../experiments/living/lifeblood/program.mjs)
-calls the same Blood phase, event and paint functions for each host. Each
-open work gets private memory. A document fetches the Wasm bytes once.
+The [native compiler](../../blood-native/life/) emits ordinary LFB1
+programs. Phasepaint Present and Phasepaint Player call the same
+[Phaseblood engine](../../ARCHITECTURE.md) through the
+[common reader](../../experiments/living/lifeblood/program.mjs).
+Lifeblood selects poses and events. Phaseblood also composes the pixels.
+Each open work gets private memory. A document fetches the Wasm bytes once.
+[Embed a living diagram](../../EMBED.md) without the presentation controls.
 
 | Part | Responsibility |
 | --- | --- |

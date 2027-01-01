@@ -1,6 +1,12 @@
-# A portable painting and its playback contract
+# Phasepaint · a portable scene and its playback contract
 
-[Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md)
+[Architecture](ARCHITECTURE.md) · [Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md)
+
+Phaseblood is the execution engine. Keep Lifeblood's exact evaluation of
+poses and events usable by every host, including one that only needs the
+event result. Validate resource limits before use. A new render path must
+show which scenes it supports and agree with the reference at the same
+inputs. Keep a working scene when a replacement fails.
 
 **Aim for the best version of the feature we can deliver now.** Start from the experience an artist or viewer wants. Follow it through real use, fix friction and carry useful research into the working tools. Let the experience evolve as the work reveals better options. Keep progress visible in the painting and the product.
 

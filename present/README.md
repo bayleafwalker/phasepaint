@@ -1,7 +1,7 @@
 # Phasepaint Present
 
 [Play The last crossing](https://kotona.app/phasepaint/) to see the same
-Blood programs on a slide, in an article and in a standalone painting.
+Phasepaint scenes on a slide, in an article and in a standalone painting.
 [The shared player experiment](stage/) includes a browser editor and
 exports to one offline file or a static website. The SVG workshop below
 is a separate study of drawing, presenting and rehearsal.
