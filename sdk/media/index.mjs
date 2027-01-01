@@ -108,7 +108,7 @@ function wordHint(bytes,max){
 
 // Capture only the immutable wire, never the first decoder or its cursor.
 function layerReplay(bytes,size){
-  return (dst,checkpoint)=>withGzip(bytes,size,consume=>consume(dst),checkpoint)
+  return (dst,checkpoint,pause)=>withGzip(bytes,size,consume=>consume(dst),checkpoint,pause)
 }
 
 // Shared cursor for the trusted worker. The worker consumes every byte
@@ -151,7 +151,7 @@ async function inflate(bytes,max,openStream,openLayer,yieldValidation,expandLaye
     await consume(prefix)
     const format=tag(prefix)
     if(openStream&&(format==='QFP1'||format==='QFP2')){
-      const replay=(visit,checkpoint)=>withGzip(bytes,size,visit,checkpoint)
+      const replay=(visit,checkpoint,pause)=>withGzip(bytes,size,visit,checkpoint,pause)
       return openStream({format,prefix,size,max,consume,replay,hint})
     }
     if(openLayer&&(format==='LFB1'||format==='LFD1')){

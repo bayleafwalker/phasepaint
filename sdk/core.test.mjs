@@ -1352,3 +1352,38 @@ test('large layered decode yields across gzip, indexing and admission without ch
     }
   }
 })
+
+test('private restore can cancel at cooperative boundaries and retry without changing requests',async()=>{
+  const {pattern}=await import('./layer-fixture.mjs')
+  const {gzipSync}=await import('node:zlib')
+  const {openEdition}=await import('./request.mjs')
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const raw=pattern(2)
+  const {gunzipSync}=await import('node:zlib')
+  const light=readFileSync(new URL('../experiments/longform/demo.qfp.gz',import.meta.url))
+  for(const src of [raw,gzipSync(raw),light,gunzipSync(light)]){
+    const scene=await openEdition(src,{life,indexed,privateRenderer:true})
+    const view=await scene.createRenderer()
+    const q={sample:(1n<<64n)-1n,outputWidth:127,outputHeight:69}
+    const record=scene.save(q),pixels=view.draw(q).slice()
+    view.suspend()
+    let count=0
+    await view.resume({yieldValidation:async()=>{count++}})
+    assert.ok(count>=2,'Expected scheduling around indexing')
+    assert.deepEqual(view.draw(scene.restore(record)),pixels)
+    for(const stop of [1,count]){
+      view.suspend()
+      const controller=new AbortController()
+      let calls=0
+      await assert.rejects(view.resume({signal:controller.signal,yieldValidation:async()=>{
+        if(++calls===stop)controller.abort()
+      }}),{name:'AbortError'})
+      assert.equal(calls,stop)
+      assert.ok(view.suspended)
+      await view.resume()
+      assert.deepEqual(view.draw(scene.restore(record)),pixels)
+    }
+    view.close()
+    scene.close()
+  }
+})

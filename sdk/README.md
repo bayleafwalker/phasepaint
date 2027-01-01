@@ -627,13 +627,13 @@ Measured file sizes in bytes with the native package fixtures at sample 288
 
 | Input | Media | PR01 | Fixed player | Complete HTML |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 2,236 | 160 | 70,402 | 73,602 |
-| LFD1 | 1,489 | 160 | 70,402 | 72,606 |
-| QFP1 | 4,950 | 48 | 69,171 | 75,835 |
-| QFP2 | 890,961 | 48 | 69,171 | 1,257,183 |
+| LFB1 | 2,236 | 160 | 70,534 | 73,734 |
+| LFD1 | 1,489 | 160 | 70,534 | 72,738 |
+| QFP1 | 4,950 | 48 | 69,339 | 76,003 |
+| QFP2 | 890,961 | 48 | 69,339 | 1,257,351 |
 
-The general reader has 298,701 fixed bytes in this build. The compact
-module and Wasm payloads occupy 63,300 and 62,068 bytes respectively
+The general reader has 299,367 fixed bytes in this build. The compact
+module and Wasm payloads occupy 63,432 and 62,236 bytes respectively
 for layered and indexed media after gzip and base64. The fixed player
 also includes the bootstrap, markup, styles and licences. Both complete
 players exceed 64 KB before adding a painting. Each binary contributes
@@ -644,8 +644,8 @@ more efficiently when a shared runtime is already present.
 Run `node sdk/check-compact.mjs` with the native reader built. Set
 `FIREFOX=firefox` for the additional stock Firefox check and
 `PP_ARM_READER` to an ARM64 phasepaint-render executable for QEMU.
-Chromium and Firefox 162.0.2 matched all four native opening frames and
-event lists. Chromium restored released renderers, sought to the last
+Chromium and Firefox 162.0.2 matched all four native frames and event
+lists on opening and after restoration. Chromium sought to the last
 u64 sample, changed the camera and recovered both binary inputs. Native
 Linux x86-64 and emulated ARM64 reproduced the changed camera pixels.
 Physical ARM64 and mobile power tests remain open.
@@ -1186,6 +1186,50 @@ Each run sampled startup 21–29 times. Sampling can miss transient peaks
 and adds overhead. Browser caches, retained scenes and canvases are all
 included. PSS does not identify which allocations account for the remainder.
 A limit on concurrent work still allows ten fully resident views.
+
+### Restoring views beside live playback
+
+The element and standalone HTML hosts now schedule fresh browser tasks
+during private CPU restoration. The low-level API accepts
+`renderer.resume({signal, yieldValidation})`. The optional function
+receives no data. It can return a promise and is independent of the
+callback used when opening the edition. With no callback, the decoder
+keeps its existing scheduling. Cancellation is checked before and after
+a pause. A rejected pause leaves the renderer suspended and retryable.
+
+The compressed cursor offers a pause between chunks after roughly
+each MiB of decoded data. Indexed views also pause around the Blood
+index call. Layered programs from 1 MiB pause after loading and after
+indexing. Hosts use `scheduler.postTask` where available and a timer
+otherwise. These opportunities let another painting draw. A single
+Blood operation still runs to completion.
+
+`PP_REPEATS=5 node sdk/bench-restore-gallery.mjs` opens four paused
+views and a fifth animated canvas in each fresh headless Chromium
+process. It parks the four, disconnects, reveals them together and
+checks that the two-slot queue restores all four without a new request.
+Every saved PR01 remains byte-identical and every restored canvas
+matches a fresh native render. The gap is the longest time between
+live canvas writes spanning the reveal through the first live write
+after all four redraw. Times below are medians in milliseconds.
+
+| Four restored views | Scheduling | Live gap | First resident | Last restored write |
+| --- | --- | ---: | ---: | ---: |
+| Layered | Before, 2873998 | 43.3 | 21.2 | 86.1 |
+| Layered | Fresh tasks | 21.8 | 46.2 | 101.3 |
+| Indexed | Before, 2873998 | 116.8 | 50.0 | 236.4 |
+| Indexed | Fresh tasks | 30.7 | 99.5 | 255.8 |
+
+Restoration took longer, especially to the first resident view. The
+visible work saw shorter interruptions. These measurements cover
+browser submissions on one machine, with no physical scanout or
+power measurements. The 16.7 ms frame target remains open.
+
+For comparison set `PP_SCHEDULE` to `yield`, `timer`, `background`
+or `frame` in the harness. A five-run series with `scheduler.yield()`
+still showed 43.6 and 106.0 ms median gaps. Waiting for an animation
+frame at every pause gave 16.8 and 31.0 ms gaps over three runs, but
+delayed the last restored writes to 218.1 and 473.7 ms.
 
 ### Concurrent detail upgrades
 

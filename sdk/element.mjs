@@ -727,7 +727,9 @@ export class PhasePaint extends HTMLElement {
           if(opening&&!opening.held)await opening.acquire(controller.signal)
           await enqueue(controller.signal,()=>{
             notify('restoring')
-            return view.resume({signal:controller.signal})
+            const {signal}=controller
+            return view.resume({signal,yieldValidation:()=>
+              globalThis.scheduler?.postTask?.(()=>{},{signal})??new Promise(resolve=>setTimeout(resolve,0))})
           })
           if(signal.aborted||renderer!==view)return
           if(surface){

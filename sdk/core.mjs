@@ -235,8 +235,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
     if(mode==='view'&&limits.maxPixels===undefined)throw RangeError('Projected patches require an explicit maxPixels')
     const options={patches:mode,maxPixels,privateRenderer}
     const first=await openProgram(module,size,ground,{...options,summarize:true,readInto,yieldValidation})
-    const reopen=(_,check,snapshot)=>openProgram(module,size,snapshot?.data??ground,{
-      ...options,groundRevision:snapshot?.revision??0,readInto:dst=>replay(dst,check)})
+    const reopen=(_,check,snapshot,pause)=>openProgram(module,size,snapshot?.data??ground,{
+      ...options,yieldValidation:pause,groundRevision:snapshot?.revision??0,readInto:dst=>replay(dst,check,pause)})
     return {first,reopen}
   }:null
   let {media,panorama,first,reopen,wireBytes}=await prepareMedia(input,policy,
@@ -267,9 +267,9 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   const wasm=!first&&(layers||cpuIndexed)?await decoder(runtime):null
   // Share the first renderer's immutable layer bounds across all views.
   if(layers&&!first)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels,privateRenderer,yieldValidation})
-  let create=reopen??(layers?(_,check,snapshot)=>openProgram(wasm,bytes,snapshot?.data??ground,
-    {patches,maxPixels,privateRenderer,groundRevision:snapshot?.revision??0}):cpuIndexed?
-    async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic):null)
+  let create=reopen??(layers?(_,check,snapshot,pause)=>openProgram(wasm,bytes,snapshot?.data??ground,
+    {patches,maxPixels,privateRenderer,yieldValidation:pause,groundRevision:snapshot?.revision??0}):cpuIndexed?
+    async(_,check,snapshot,pause)=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic,pause):null)
   if(!first)first=create?await create():null
   if(maxLinearBytes!==undefined&&first.memory.maxLinearBytes>maxLinearBytes)
     throw Object.assign(RangeError('Decoder scratch exceeds linear budget'),{code:'PP_WORK_LIMIT'})
@@ -325,7 +325,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
         release()
         return bytes
       }
-      async function resume({signal}={}){
+      async function resume({signal,yieldValidation}={}){
         if(restoring)throw Error('Restore already in progress')
         if(!parked)throw Error(p?'Renderer already active':'Renderer closed')
         function checkpoint(){
@@ -336,7 +336,12 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
         restoring=true
         try{
           checkpoint()
-          next=await parked.create(canvas,checkpoint,parked.snapshot)
+          const pause=yieldValidation&&async function(){
+            checkpoint()
+            await yieldValidation()
+            checkpoint()
+          }
+          next=await parked.create(canvas,checkpoint,parked.snapshot,pause)
           checkpoint()
           p=next
           parked=next=null

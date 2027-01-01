@@ -69,11 +69,11 @@ export async function openIndexedStream(wasm,{format,prefix,size,max,consume,rep
   const words=packed?packed.length:size/4
   if(!Number.isInteger(words)||words<6+1720*720||words>8388608)
     throw RangeError('Invalid indexed length')
-  const build=reader=>makeView(wasm,maxPixels,words,packed,null,reader,dynamic)
-  const reopen=(_,checkpoint)=>replay(async reader=>{
+  const build=(reader,pause)=>makeView(wasm,maxPixels,words,packed,null,reader,dynamic,pause)
+  const reopen=(_,checkpoint,snapshot,pause)=>replay(async reader=>{
     if(packed&&!packed.blocks)await reader(null,4)
-    return build(reader)
-  },checkpoint)
+    return build(reader,pause)
+  },checkpoint,pause)
   function ready(first){
     const descriptor={format,profile:'indexed',width:1720,height:720,hz:first.hz,
       clockCount:0,tracks:first.tracks,renderer:null}
@@ -96,12 +96,12 @@ function memoryInfo(compact,surfaceBytes,stats,programBytes,inflatePasses){
     get maxLinearBytes(){return stats.maxLinearBytes},get slots(){return stats.slots}})
 }
 
-export async function openIndexed(wasm,bytes,maxPixels=3440*1440,dynamic=false){
+export async function openIndexed(wasm,bytes,maxPixels=3440*1440,dynamic=false,pause){
   const packed=bytes[3]===50?indexedBlocks(bytes):null
-  return makeView(wasm,maxPixels,packed?packed.length:bytes.length/4,packed,bytes,null,dynamic)
+  return makeView(wasm,maxPixels,packed?packed.length:bytes.length/4,packed,bytes,null,dynamic,pause)
 }
 
-async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic){
+async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic,pause){
   const {module,instance}=await WebAssembly.instantiate(wasm)
   let e=instance.exports
   e.__wasm_call_ctors()
@@ -122,8 +122,10 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic){
     if(consume)await consume(dst)
     else dst.set(bytes)
   }
+  if(pause)await pause()
   const hz=e.q_index(data,words,table,count,bounds,4)
   if(!hz)throw RangeError('Invalid QFP1 program')
+  if(pause)await pause()
   const [maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans]=Array.from(new BigUint64Array(e.memory.buffer,bounds,4),Number)
   if(maxSourceWrites>66000000)throw RangeError('Exceeds indexed draw budget')
   const tracks=new DataView(e.memory.buffer).getUint32(data+16,true)

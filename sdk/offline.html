@@ -411,7 +411,9 @@ $('release').onclick=async()=>{
   lock(true)
   const began=performance.now()
   try{
-    await renderer.resume({signal:controller.signal})
+    const {signal}=controller
+    await renderer.resume({signal,yieldValidation:()=>
+      globalThis.scheduler?.postTask?.(()=>{},{signal})??new Promise(resolve=>setTimeout(resolve,0))})
     show(q)
     const submitted=performance.now()
     const view=renderer,current=draws

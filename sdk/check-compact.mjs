@@ -127,9 +127,18 @@ try{
       const result=await send('script.evaluate',{target:{context},awaitPromise:true,expression:'('+witness+')()'})
       assert.equal(result.type,'success',result.exceptionDetails?.text)
       match(name,'288.pr',result.result.value)
+      const restored=await send('script.evaluate',{target:{context},awaitPromise:true,expression:`(async()=>{
+        const button=document.getElementById('release')
+        button.click()
+        if(button.textContent!=='Restore renderer')throw Error('Release failed')
+        button.click()
+        return (${witness})()
+      })()`})
+      assert.equal(restored.type,'success',restored.exceptionDetails?.text)
+      match(name,'288.pr',restored.result.value)
     }
     assert.deepEqual(requests.filter(u=>/^https?:/.test(u)),[])
-    console.log('Firefox',capabilities.browserVersion,'matched all native opening frames')
+    console.log('Firefox',capabilities.browserVersion,'matched all native opening and restored frames')
   })
   console.log('Compact Blood file playback passed')
 }finally{
