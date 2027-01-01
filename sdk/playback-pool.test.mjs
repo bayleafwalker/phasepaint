@@ -147,3 +147,59 @@ test('zero readback budget leaves state snapshots available',t=>{
   view.postMessage({id:2,op:'snapshot',value:false})
   assert.equal(pool.stats().readbackBytes,0)
 })
+
+test('estimated draw time and cadence separate expensive views of equal area',async t=>{
+  const {pool,workers}=setup(t,{workers:2})
+  const admit=(drawUs,drawHz)=>pool.reserve(small,undefined,{drawUs,drawHz})
+  const heavy=admit(2000,60)
+  admit(2000,1)
+  admit(1800,60)
+  assert.deepEqual(workers.map(w=>w.ports.length),[1,2])
+  const light=admit(20,1)
+  assert.deepEqual(workers.map(w=>w.ports.length),[1,3])
+  const done=light.terminate()
+  workers[1].ports[2].postMessage({released:true})
+  await done
+  admit(500,60)
+  admit(25,1)
+  assert.deepEqual(workers.map(w=>w.ports.length),[2,4])
+  const removal=heavy.terminate()
+  workers[0].ports[0].postMessage({released:true})
+  await removal
+  admit(300,30)
+  assert.deepEqual(workers.map(w=>w.ports.length),[3,4])
+})
+
+test('bad scheduling estimates fail before admission and never override pixel budgets',t=>{
+  const {pool,workers}=setup(t,{maxPixels:512})
+  for(const demand of [{},null,{drawUs:NaN,drawHz:1},{drawUs:1,drawHz:Infinity},
+    {drawUs:0,drawHz:1},{drawUs:1,drawHz:-1},{drawUs:1e30,drawHz:1}]){
+    assert.throws(()=>pool.reserve(small,undefined,demand),/demand/)
+  }
+  assert.equal(workers.length,0)
+  const demand={drawUs:0.1,drawHz:0.001}
+  pool.reserve(small,undefined,demand)
+  assert.throws(()=>pool.reserve(small,undefined,demand),/maxPixels/)
+})
+
+test('replay the ten-view Chromium costs on both placements',t=>{
+  const {pool}=setup(t,{workers:2})
+  const us=[1483,440,5616,108,76800,934,75,537,128,1000]
+  const runs=[72,36,72,37,1,36,37,36,37,1]
+  const pixels=us.map(()=>pool.reserve(small).lane)
+  pool.close()
+  const other=channels({workers:2})
+  const weighted=us.map((drawUs,i)=>other.reserve(small,undefined,
+    {drawUs,drawHz:runs[i]/3}).lane)
+  other.close()
+  function busiest(lanes,costs){
+    const totals=[0,0]
+    lanes.forEach((lane,i)=>{totals[lane-1]+=costs[i]*runs[i]})
+    return Math.max(...totals)
+  }
+  assert.equal(busiest(pixels,us),595439)
+  assert.equal(busiest(weighted,us),420192)
+  const later=[5164,115,18244,92,1600,2350,91,5046,1403,400]
+  assert.equal(busiest(pixels,later),1742254)
+  assert.equal(busiest(weighted,later),1317708)
+})

@@ -97,7 +97,7 @@ clears the worker canvas. It does not force a physical GPU reset.
 Use `playbackPool` for several visible canvases. Each view retains its
 own scene, decoder memory, clock and command queue. The pool assigns a
 new view to a fresh worker until the worker limit is reached, then to
-the worker with the smallest total pixel reservation. A busy view can
+the worker with the smallest total pixel reservation by default. A busy view can
 delay others on that worker. The existing element and dedicated playback
 API keep their own scheduling policies.
 
@@ -193,6 +193,48 @@ only the first five seconds of each view's sample timeline for missed
 poses. Replay counts runs of pixels and events skipped in the submission
 trace. Display presentation, portable device power and a reliable speed
 ranking remain open.
+
+### Placement by expected drawing time
+
+A host can supply `demand: {drawUs: 1500, drawHz: 24}` in the last
+argument of `pool.open`. Use a representative draw duration in
+microseconds and expected draws per second, including any held poses
+in the rate estimate. Both must be positive finite numbers. The pool
+sums the products rounded up to whole microseconds per second and
+chooses the least loaded worker. Unknown views use the current
+gallery's estimated work per reserved pixel. Ties use pixel count,
+then view count. Open demanding views early. A view keeps its original
+estimate and worker until release. Estimates affect placement alone.
+Every memory and playback work check still runs.
+
+For diagnostics, `view.lane` identifies the worker within its pool.
+Set `trace` to a positive sample capacity to receive `drawUs` alongside
+`samples` in snapshots. Durations include resizing, drawing and the
+next-change query. They end before physical presentation.
+`startup.dispatchMs` measures open-message transit and scheduling after
+worker startup, `sourceMs` covers acquiring input and loading the reader,
+and `decodeMs` includes runtime acquisition and opening the edition.
+These elapsed intervals can include time spent waiting on unrelated work.
+
+Run `PP_BALANCE=1 PP_SECONDS=3 node sdk/bench-playback-pool.mjs 2 2`
+to place both panoramas on one worker by pixel count, then feed the
+first run's measured means and replayed pose rates into a fresh pool.
+The mean excludes the cold draw when later submissions exist.
+
+| Placement | Panorama workers | Missed poses / 365 | Slowest pause reply |
+| --- | --- | ---: | ---: |
+| Pixels | 1 and 1 | 2 | 4.3 ms |
+| Timing hints | 1 and 2 | 19 | 2.9 ms |
+
+All 20 paused frames and event lists matched native playback.
+The overview draw averaged 5.62 ms then 18.24 ms on this busy host.
+These two runs do not establish a playback improvement. The fixed
+replay in `playback-pool.test.mjs` applies each set of draw costs to
+both placements. Summing mean time times requested pose count on the
+busiest worker gives 595 vs 420 ms with the first costs and 1742 vs
+1318 ms with the second. This estimates work distribution only.
+The model omits queueing, simultaneous deadlines and interference
+between workers.
 
 ### Paired worker timing
 

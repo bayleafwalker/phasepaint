@@ -10,7 +10,7 @@ export function playbackPool(options){
 
 export function playback(canvas,source,options){return open(canvas,source,options)}
 
-async function open(canvas,source,{request={},thread='auto',limits,work,trace=0,
+async function open(canvas,source,{request={},thread='auto',limits,work,demand,trace=0,
   signal,onError=console.error}={},pool){
   if(!['auto','worker','main'].includes(thread)||!Number.isInteger(trace)||trace<0||trace>65536)
     throw RangeError('Invalid playback options')
@@ -52,7 +52,7 @@ async function open(canvas,source,{request={},thread='auto',limits,work,trace=0,
   function visibility(){call('hidden',document.hidden).catch(fail)}
   try{
     if(thread!=='main'&&canvas.transferControlToOffscreen&&typeof Worker==='function'){
-      try{worker=pool?pool.reserve(limits,close):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
+      try{worker=pool?pool.reserve(limits,close,demand):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
       catch(e){if(thread==='worker')throw e}
     }
     const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
@@ -89,6 +89,7 @@ async function open(canvas,source,{request={},thread='auto',limits,work,trace=0,
       }
     }
     if(worker){
+      if(trace)input.sent=performance.timeOrigin+performance.now()
       info=await call('open',input)
       await call('attach',canvas.transferControlToOffscreen())
     }else{
@@ -103,7 +104,7 @@ async function open(canvas,source,{request={},thread='auto',limits,work,trace=0,
     document.addEventListener('visibilitychange',visibility)
     await call('hidden',document.hidden)
     ready=true
-    return Object.freeze({info,thread:worker?'worker':'main',play:()=>call('play'),
+    return Object.freeze({info,lane:pool?worker.lane:undefined,thread:worker?'worker':'main',play:()=>call('play'),
       pause:()=>call('pause'),set:next=>call('set',next),
       snapshot:({pixels=false}={})=>call('snapshot',pixels),close:()=>close()})
   }catch(error){await close();throw error}

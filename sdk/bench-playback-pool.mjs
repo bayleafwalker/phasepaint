@@ -17,6 +17,8 @@ import {peakReader} from './peak-reader.mjs'
 const root=mkdtempSync(join(tmpdir(),'pp-mixed-')),file=name=>join(root,name)
 const seconds=Number(process.env.PP_SECONDS??5)
 const names=['pn','lfb','qfp2','lfd','qfp1','pn','lfb','qfp2','lfd','qfp1']
+const balance=!!process.env.PP_BALANCE
+if(balance)[names[2],names[5]]=[names[5],names[2]]
 const views=names.map((name,i)=>({name,request:{sample:287n+BigInt(i*97),
   outputWidth:256,outputHeight:140,...(name==='pn'&&i===0?
     {viewport:{x:23920,y:18360,width:10240,height:5600}}:{})}}))
@@ -50,7 +52,7 @@ async function run(workers){
       window.players=await Promise.all(views.map(async({name,request},i)=>{
         const canvas=document.body.appendChild(document.createElement('canvas'))
         const player=await (pool?.open??playback)(canvas,name+'.pp',{
-          thread:'worker',request,trace:seconds*144+64,
+          thread:'worker',request,demand:views[i].demand,trace:seconds*144+64,
           limits:{maxPixels:request.outputWidth*request.outputHeight,maxBytes:1048576,maxDecodedBytes:16*1048576}
         })
         ready[i]=performance.now()-start
@@ -68,8 +70,12 @@ async function run(workers){
       await Promise.all(players.map(v=>v.play()))
       const started=performance.now()
       await new Promise(resolve=>setTimeout(resolve,seconds*1000))
-      await Promise.all(players.map(v=>v.pause()))
-      return {playMs:started-start,elapsedMs:performance.now()-start}
+      const stopping=performance.now()
+      const pauseMs=await Promise.all(players.map(async v=>{
+        await v.pause()
+        return performance.now()-stopping
+      }))
+      return {pauseMs,playMs:started-start,elapsedMs:performance.now()-start}
     },seconds)
     const after=await cpu()
     const cpuMs=1000*[...before].reduce((n,[id,t])=>n+((after.get(id)??t)-t),0)
@@ -79,9 +85,9 @@ async function run(workers){
     const shots=await page.evaluate(async()=>{
       const results=[]
       for(const player of players){
-        const {record,pixels,events,draws,samples}=await player.snapshot({pixels:true})
+        const {record,pixels,events,draws,samples,drawUs,startup}=await player.snapshot({pixels:true})
         const digest=await crypto.subtle.digest('SHA-256',pixels)
-        results.push({record:[...record],digest:[...new Uint8Array(digest)],events,draws,samples})
+        results.push({startup,lane:player.lane,drawUs,record:[...record],digest:[...new Uint8Array(digest)],events,draws,samples})
         await player.close()
       }
       return results
@@ -90,9 +96,9 @@ async function run(workers){
       pss:resident.pss,private:resident.private,cpuMs,...timing,shots}
   }finally{await browser.close()}
 }
-async function report({shots,open,...run}){
+async function report({shots,open,pauseMs,...run}){
   const rows=[]
-  for(const [i,{record,digest,events,draws,samples}] of shots.entries()){
+  for(const [i,{record,digest,events,draws,samples,drawUs,lane,startup}] of shots.entries()){
     const {name,request}=views[i]
     writeFileSync(file('view.pr'),Buffer.from(record))
     const native=spawnSync('sdk/native/out/mole',[file(name+'.pp'),'--request',file('view.pr')])
@@ -109,16 +115,28 @@ async function report({shots,open,...run}){
     assert.equal(offsets[0],0)
     assert.ok(offsets.every((n,i)=>i===0||n>offsets[i-1]))
     const poses=scanPoses(renderer,request,{samples:count,rows:offsets.map(offset=>({offset,next:offset+1}))})
-    rows.push({name,readyMs:Math.round(open[i]),draws:offsets.length,...poses})
+    assert.equal(drawUs.length,draws)
+    assert.ok(drawUs.every(t=>Number.isFinite(t)&&t>=0))
+    // Exclude the cold draw unless no later pose was submitted.
+    const costs=drawUs.slice(offsets.length>1?1:0,offsets.length)
+    const meanUs=Math.max(1,Math.round(costs.reduce((x,y)=>x+y,0)/costs.length))
+    rows.push({name,lane,startup,meanUs,pauseMs:pauseMs[i],demand:views[i].demand,readyMs:Math.round(open[i]),draws:offsets.length,...poses})
     renderer.close()
     scene.close()
   }
   console.log(JSON.stringify({...run,seconds,openMs:Math.round(Math.max(...open)),rows}))
+  return rows
 }
 try{
   assert.ok(Number.isInteger(seconds)&&seconds>=1&&seconds<=300)
   assert.ok(modes.every(n=>Number.isInteger(n)&&n>=0&&n<=views.length))
   await build(root)
   fixtures(root)
-  for(const workers of modes)await report(await run(workers))
+  let calibration
+  for(const workers of modes){
+    if(balance&&calibration)for(const [i,row] of calibration.entries())
+      views[i].demand={drawUs:row.meanUs,drawHz:row.runs/seconds}
+    const rows=await report(await run(workers))
+    calibration??=rows
+  }
 }finally{rmSync(root,{recursive:true,force:true})}

@@ -4,8 +4,16 @@ import {load} from './host.mjs'
 import {wakeDelay} from './probe.mjs'
 
 const last=(1n<<64n)-1n
-export async function session({source,request,limits,work,trace},fail,signal,runtimeLoader){
-  const scene=await load(source,{portable:true,patches:limits?.maxPixels?'auto':false,privateRenderer:true,limits,signal,runtimeLoader})
+export async function session({source,request,limits,work,trace,sent},fail,signal,runtimeLoader){
+  const received=trace?performance.now():0
+  let decoding
+  const scene=await load(source,{portable:true,
+    reserveSource:trace?()=>{decoding=performance.now()}:undefined,
+    patches:limits?.maxPixels?'auto':false,privateRenderer:true,limits,signal,runtimeLoader})
+  const startup=trace?{
+    dispatchMs:sent===undefined?0:Math.max(0,performance.timeOrigin+received-sent),
+    sourceMs:decoding-received,decodeMs:performance.now()-decoding
+  }:undefined
   const {format,hz,width,height,clocks}=scene.info
   function validate(r){
     const q=scene.restore(r instanceof Uint8Array?r:scene.save(r))
@@ -19,7 +27,7 @@ export async function session({source,request,limits,work,trace},fail,signal,run
   }catch(e){scene.close();throw e}
   let canvas,renderer,deadline=null,origin,start,handle,frame=false
   let playing=false,hidden=false,lost=false,closed=false,draws=0
-  const samples=[],times=[]
+  const samples=[],times=[],drawUs=[]
   const running=()=>playing&&!hidden&&!lost&&!closed
   function sample(){
     if(!running())return q.sample
@@ -34,6 +42,7 @@ export async function session({source,request,limits,work,trace},fail,signal,run
     }
   }
   function paint(){
+    const begin=trace?performance.now():0
     if(canvas.width!==q.outputWidth)canvas.width=q.outputWidth
     if(canvas.height!==q.outputHeight)canvas.height=q.outputHeight
     if(renderer.updatePanorama)renderer.updatePanorama(q)
@@ -43,7 +52,9 @@ export async function session({source,request,limits,work,trace},fail,signal,run
     draws++
     if(trace&&samples.length<trace){
       samples.push(q.sample)
-      times.push(performance.timeOrigin+performance.now())
+      const end=performance.now()
+      times.push(performance.timeOrigin+end)
+      drawUs.push((end-begin)*1000)
     }
   }
   function schedule(early=false,hold=0){
@@ -130,8 +141,9 @@ export async function session({source,request,limits,work,trace},fail,signal,run
       if(op==='snapshot'&&lost)throw Error('Canvas unavailable')
       const pixels=op==='snapshot'&&value?
         canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data:undefined
-      return {record:scene.save(q),events:renderer.events(q),draws,playing,hidden,lost,
+      return {startup,record:scene.save(q),events:renderer.events(q),draws,playing,hidden,lost,
         running:running(),deadline,pixels,samples:op==='snapshot'&&trace?samples.slice():undefined,
+        drawUs:op==='snapshot'&&trace?drawUs.slice():undefined,
         times:op==='snapshot'&&trace?times.slice():undefined}
     },
     close(){

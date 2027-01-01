@@ -18,7 +18,15 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
   const used={maxPixels:0,maxBytes:0,maxDecodedBytes:0}
   for(const key of keys)positive(budget[key])
   const lanes=new Set()
-  let views=0,closed=false
+  let serial=0,views=0,closed=false,knownPixels=0,knownCost=0
+  function select(){
+    if(lanes.size<workers)return start()
+    // Estimate unknown work from the current gallery's cost per pixel.
+    const perPixel=knownPixels?knownCost/knownPixels:1
+    const load=lane=>lane.cost+lane.unknown*perPixel
+    return [...lanes].sort((a,b)=>load(a)-load(b)||a.pixels-b.pixels||
+      a.entries.size-b.entries.size)[0]
+  }
   function retire(lane,error){
     if(!lanes.delete(lane))return
     lane.worker.terminate()
@@ -28,7 +36,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
   }
   function start(){
     const worker=new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})
-    const lane={worker,entries:new Set(),pixels:0}
+    const lane={worker,id:++serial,entries:new Set(),pixels:0,cost:0,unknown:0}
     lanes.add(lane)
     worker.onerror=e=>{
       e.preventDefault()
@@ -37,7 +45,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     worker.onmessageerror=()=>retire(lane,Error('Invalid worker message'))
     return lane
   }
-  function reserve(limits,shutdown){
+  function reserve(limits,shutdown,demand){
     if(closed)throw Error('Playback pool closed')
     if(views>=maxViews)throw RangeError('Playback pool view limit')
     const charge={}
@@ -46,9 +54,25 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
       if(charge[key]>maxima[key]||charge[key]>budget[key]-used[key])
         throw RangeError('Playback pool exceeds '+key)
     }
+    let cost=0
+    if(demand!==undefined){
+      const {drawUs,drawHz}=demand??{}
+      if(!Number.isFinite(drawUs)||drawUs<=0||!Number.isFinite(drawHz)||drawHz<=0||
+        drawUs*drawHz>Number.MAX_SAFE_INTEGER-knownCost)
+        throw RangeError('Invalid playback demand')
+      cost=Math.max(1,Math.ceil(drawUs*drawHz))
+    }
     const {port1,port2}=new MessageChannel()
-    const lane=lanes.size<workers?start():[...lanes].sort((a,b)=>
-      a.pixels-b.pixels||a.entries.size-b.entries.size)[0]
+    const lane=select()
+    function account(sign){
+      const pixels=sign*charge.maxPixels
+      lane.pixels+=pixels
+      if(cost){
+        lane.cost+=sign*cost
+        knownPixels+=pixels
+        knownCost+=sign*cost
+      }else lane.unknown+=pixels
+    }
     let resolve
     const promise=new Promise(done=>{resolve=done})
     let closing=false
@@ -56,6 +80,7 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
     // A queued resize may change the output before a snapshot runs.
     const bytes=4*charge.maxPixels
     const endpoint={
+      lane:lane.id,
       postMessage(message,transfer){
         if(closing||!lane.entries.has(entry))throw Error('Playback view closed')
         const pixels=message.op==='snapshot'&&message.value
@@ -88,13 +113,13 @@ export function channels({workers=2,maxViews=16,maxPixels=3440*1440,
       readbacks.clear()
       port1.close()
       views--
-      lane.pixels-=charge.maxPixels
+      account(-1)
       for(const key of keys)used[key]-=charge[key]
       resolve()
     }}
     lane.entries.add(entry)
     views++
-    lane.pixels+=charge.maxPixels
+    account(1)
     for(const key of keys)used[key]+=charge[key]
     port1.onmessage=event=>{
       if(readbacks.delete(event.data.id))readbackBytes-=bytes

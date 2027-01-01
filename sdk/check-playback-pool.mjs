@@ -65,6 +65,21 @@ export async function checkPool(page,compare){
   })
   assert.deepEqual(await page.evaluate(()=>pool.stats()),empty)
   await assert.rejects(page.evaluate(()=>reopen(0)),/pool closed/)
+  const placement=await page.evaluate(async()=>{
+    const {playbackPool}=await import('./playback.mjs')
+    window.pool=playbackPool({workers:2})
+    try{
+      const demand=[{drawUs:2200,drawHz:30},{drawUs:200,drawHz:1},{drawUs:2000,drawHz:30}]
+      const group=await Promise.all(demand.map((d,i)=>reopen(i,undefined,{trace:2,demand:d})))
+      await group[2].set({sample:2n,outputWidth:32,outputHeight:32})
+      const {startup,drawUs}=await group[2].snapshot()
+      return {ids:group.map(view=>view.lane),startup,drawUs}
+    }finally{pool.close()}
+  })
+  assert.deepEqual(placement.ids,[1,2,2])
+  assert.equal(placement.drawUs.length,2)
+  for(const ms of [...placement.drawUs,placement.startup.dispatchMs,placement.startup.sourceMs,
+    placement.startup.decodeMs])assert.ok(Number.isFinite(ms)&&ms>=0)
   // Keep the second response pending while the first view stays live.
   // An abort must reach the fetch inside the shared worker.
   const {promise,resolve}=Promise.withResolvers()
