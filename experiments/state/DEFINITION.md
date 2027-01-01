@@ -21,6 +21,9 @@ The Critters rule on 2 x 2 blocks; W and H are even. At step t (moving state t t
 the count had been 3 also rotate the block by 180 degrees. Invertible, so a saved state can be run either way.
 A ladder stores states at `0, K, 2K, ...`. Seeking runs from the nearest rung, at most `ceil(K/2)` steps.
 
+**Display.** The rule inverts the whole field on every step, so raw states strobe the full picture.
+Show state t XOR `(t & 1)`.
+
 ## 3. Renewed growth
 
 Time divides into epochs of E steps: `e = floor(T / E)`, `n = T mod E`. With `s = mix(mix(seed, low32(e)), high32(e))`
@@ -29,3 +32,7 @@ orthogonal neighbours in state m-1 freezes when `(mix(mix(s, i), m) & 15) < c`. 
 Freezing is permanent within an epoch, so one integer per cell, its arrival step, describes the whole epoch:
 the state at n is `arrival <= n`. Arrival is 0 for seeds and 65535 for a cell still open after E-1 steps.
 E is at most 65535.
+
+**Season.** Growth alone jumps from full to empty at an epoch boundary. A season of even length E runs growth
+for E/2 steps with `seed` and a thaw for E/2 steps with `mix(seed, 1)`, both on epoch e. A cell shows while
+`freeze <= n < thaw + E/2`. The season closes without a jump when both maps finish before E/2.

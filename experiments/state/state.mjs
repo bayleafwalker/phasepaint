@@ -228,21 +228,14 @@ function buildArrivals(o, e) {
   return result
 }
 
-const arrivalCache = new WeakMap()
+// Keep the latest epoch per options object, so long playback holds one map.
+const latest = new WeakMap()
 
 function cachedArrivals(o, e) {
-  let entry = arrivalCache.get(o)
-  if (!entry || entry.w !== o.width || entry.h !== o.height || entry.seed !== o.seed ||
-      entry.E !== o.epochLength || entry.density !== o.density) {
-    entry = {w: o.width, h: o.height, seed: o.seed, E: o.epochLength, density: o.density, maps: new Map()}
-    arrivalCache.set(o, entry)
-  }
-  let map = entry.maps.get(e)
-  if (!map) {
-    map = buildArrivals(o, e)
-    entry.maps.set(e, map)
-  }
-  return map
+  const key = [o.width, o.height, o.seed, o.epochLength, o.density, e].join()
+  let entry = latest.get(o)
+  if (entry?.key !== key) latest.set(o, entry = {key, map: buildArrivals(o, e)})
+  return entry.map
 }
 
 export function arrivals(o, e) {
@@ -259,4 +252,23 @@ export function growthAt(o, T) {
   const out = new Uint8Array(arrival.length)
   for (let i = 0; i < arrival.length; i++) out[i] = +(arrival[i] <= n)
   return out
+}
+
+/** Critters inverts the whole field each step. Undo that on odd steps before display. */
+export function blockView(state, t) {
+  return parity(t) ? state.map(v => v ^ 1) : state
+}
+
+/** Two arrival maps per season: when each cell freezes and when it thaws, or 65535 for never. */
+export function season(o, e) {
+  if (!Number.isInteger(o.epochLength) || o.epochLength < 2 || o.epochLength % 2)
+    throw new RangeError('epochLength must be even')
+  const half = o.epochLength / 2, part = {...o, epochLength: half}
+  const freeze = buildArrivals(part, e)
+  const thaw = buildArrivals({...part, seed: mix(o.seed, 1)}, e).map(a => a === 65535 ? a : a + half)
+  return {freeze, thaw}
+}
+
+export function seasonAt({freeze, thaw}, n) {
+  return Uint8Array.from(freeze, (a, i) => +(a <= n && n < thaw[i]))
 }

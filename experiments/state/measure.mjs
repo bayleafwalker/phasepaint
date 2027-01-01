@@ -1,5 +1,5 @@
 import {gzipSync} from 'node:zlib'
-import {mix, linearAt, blockStep, ladderAt, arrivals, growthAt} from './state.mjs'
+import {mix, linearAt, blockStep, ladderAt, arrivals, growthAt, blockView} from './state.mjs'
 
 const W = 96, H = 48, N = W * H, grid = {width: W, height: H}
 const FRAME_BYTES = Math.ceil(N / 8)
@@ -48,7 +48,7 @@ function frameBuffer(count) {
 
 // (a) Linear field.
 const kernel = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]
-const linearStart = Uint8Array.from({length: N}, (_, i) => mix(1, i) & 1)
+const linearStart = Uint8Array.from({length: N}, (_, i) => +(mix(1, i) % 8 === 0))
 const linearSeeks = []
 for (let i = 0; i < 200; i++) {
   const lo = mix(0x13579bdf, i), hi = mix(0x2468ace0, i)
@@ -68,7 +68,7 @@ const linear = {
 
 // One pass supplies the block ladder rungs for all horizons and K values,
 // plus the 3600-step block baseline and its density samples.
-const blockStart = Uint8Array.from({length: N}, (_, i) => mix(1, i) & 1)
+const blockStart = Uint8Array.from({length: N}, (_, i) => +(mix(1, i) % 8 === 0))
 const MAX_T = Math.ceil(1_000_000 / 1024) * 1024
 const blockDensityTimes = new Set([0, 1, 10, 100, 1000, 1800, 3599, 3600, 10000, 100000, 1000000])
 const blockDensity = {}
@@ -83,7 +83,7 @@ for (let t = 0; t <= MAX_T; t++) {
     packedSnapshots.push(packBits(cur))
   }
   if (t < 3600 || blockDensityTimes.has(t)) {
-    const s = scanState(cur)
+    const s = scanState(blockView(cur, t))
     if (blockDensityTimes.has(t)) blockDensity[t] = round(s.live / N, 6)
     if (t < 3600) {
       const buf = frameBuffer(s.count)
