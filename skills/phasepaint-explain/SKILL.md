@@ -17,4 +17,14 @@ node studio/agent/cli.mjs render '{"project":"mail","cue":"retry","snapshot":"re
 
 A missing reading differs from zero. The queue snapshots are held observations. Advancing visual time moves the marks without simulating more letters. Review the recovery path, inactive cues and connector descriptions when renaming a component.
 
-Use studio/agent/README.md for the proposal protocol. For new topology export editable source and create a fresh diagram from a validated Drawing desk document. Check every connector endpoint, accessible label and inactive overlay. Preserve the editable drawing alongside the standalone HTML reader.
+Use studio/agent/README.md for the proposal protocol. For new topology open the blank example and use structure mode as shown in studio/agent/diagram-structure.md. Check every connector endpoint, accessible label and inactive overlay. Preserve the editable drawing alongside the standalone HTML reader.
+
+For timing feedback, use the illustrative `timing` example. Inspect a frozen monitor with an actual late arrival. Check that the summary names both readings and recovery. Vary `state` to change simulated inputs, `cue` for the explanation and `ms` only for animation.
+
+```sh
+node studio/agent/cli.mjs open '{"project":"cpu","example":"timing"}'
+node studio/agent/cli.mjs inspect '{"project":"cpu","cue":"recover","ms":620,"state":{"freeze":true,"heldMargin":1,"delay":3}}'
+node studio/agent/cli.mjs export '{"project":"cpu","format":"player"}' --binary > cpu.html
+```
+
+Read `studio/agent/timing.md` for the five component roles and their editable defaults. These illustrative ticks and control levels have no hardware calibration.

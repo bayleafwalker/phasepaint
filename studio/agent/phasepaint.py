@@ -73,10 +73,10 @@ class _View:
 
     def export(self, format="source", **options):
         """Return editable JSON data or portable bytes for this selection."""
-        if format not in ("source", "portable"):
+        if format not in ("source", "portable", "living", "player"):
             raise ValueError("Use Project.corpus() or Project.bundle() for whole projects")
         result = self._read("export", format=format, **options)
-        if format == "portable":
+        if format in ("portable", "player"):
             return base64.b64decode(result["data"], validate=True)
         return result["source"]
 
@@ -102,6 +102,16 @@ class Project(_View):
         options = {} if cue is None else {"cue": cue}
         result = self._write("edit", intent=intent, operations=operations, protect=protect, mode=mode, **options)
         return Proposal(self, result["proposal"], result["candidateDigest"], result["evidence"])
+
+    def queue_mask(self, brief, **mask):
+        """Queue a bounded mask job against this revision. A worker must pull it."""
+        return self._write("generate", recipe="mask", action="queue", brief=brief, mask=mask)
+
+    def mask_job(self, job, action="status"):
+        """Check, cancel or retry a mask job. Results still require review."""
+        if action not in ("status", "cancel", "retry"):
+            raise ValueError("Expected status, cancel or retry")
+        return self.studio._call("generate", project=self.project, recipe="mask", action=action, job=job)
 
     def history(self):
         return self.studio._call("history", project=self.project)

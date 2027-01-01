@@ -1,0 +1,85 @@
+// Exercise the public SDK with no existing projects or provider. The output
+// directory is caller-owned. Never overwrite another run or a Studio home.
+import assert from 'node:assert/strict'
+import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
+import {join,resolve} from 'node:path'
+import {tmpdir} from 'node:os'
+import {run} from '../index.mjs'
+import {edit,example} from '../painting.mjs'
+
+const destination=process.argv[2]
+if(!destination) throw Error('Supply a new output directory')
+const out=resolve(destination)
+mkdirSync(out)
+const folder=mkdtempSync(join(tmpdir(),'phasepaint-kit-'))
+const write=(name,body)=>writeFileSync(join(out,name),body,{flag:'wx'})
+const json=(name,result)=>write(name+'.json',JSON.stringify(result,null,2)+'\n')
+const binary=(name,{data})=>write(name,Buffer.from(data,'base64'))
+const render=async(name,args)=>binary(name,(await run('render',args)).image)
+const base=({project,revision,digest})=>({project,revision,digest})
+
+async function save(project) {
+  const bundle=await run('export',{project,format:'bundle'})
+  const result=await run('export',{project,format:'player'})
+  binary(project+'.html',result)
+  json(project+'.bundle',bundle)
+  return bundle
+}
+
+async function train() {
+  const project='aava'
+  const start=await run('generate',{project,recipe:'night-train',brief:'One last train, with a quiet waiting room.'})
+  await render('aava.webp',{project,mode:'loop',scale:4})
+  const {proposal}=await run('edit',{...base(start),intent:'Dim the windows and their reflections together.',
+    operations:[{op:'set',id:'waiting-room',field:'intensity',value:0.35}],
+    protect:['station','roof-snow','headlamp','beam','snowfall']})
+  const {image,...report}=await run('review',{project,proposal,verifyPlayback:true})
+  const [comparison]=report.review.comparisons
+  assert.ok(report.playback.ok&&report.beforePlayback.ok)
+  assert.deepEqual(comparison.changedLayers.sort(),['waiting-room','window-reflection','window-spill'])
+  assert.equal(comparison.changedFrames,48)
+  binary('aava-review.png',image)
+  json('aava-review',report)
+  const saved=await run('history',{...base(start),action:'accept',proposal,actor:'synthetic',
+    reason:'Only the three intended layers changed across all 48 independent combinations.'})
+  const archive=await save(project)
+  assert.equal(archive.digest,saved.digest)
+  return archive
+}
+
+async function diagram() {
+  const project='timing'
+  await run('open',{project,example:'timing'})
+  const view={project,cue:'recover',ms:620,state:{delay:6,freeze:true,heldMargin:1}}
+  await render('timing.png',view)
+  json('timing-stale',await run('inspect',view))
+  return save(project)
+}
+
+async function choose() {
+  const project='compare'
+  const initial=example(), fixed=edit(initial,[{op:'set',id:'lamp',field:'clock',value:'watch'}])
+  const variants=Array.from({length:16},(_,i)=>edit(i<8?initial:fixed,[{op:'set',id:'lamp',field:'path',
+    value:Array.from({length:8},(_,j)=>[(i+j)%8,0])}]))
+  await run('open',{project,kind:'painting',source:variants[0]})
+  const {image,...result}=await run('review',{project,candidates:variants.slice(1),target:'lamp',budget:2,verifyPlayback:true})
+  assert.equal(result.review.groups.length,16)
+  assert.ok(result.playback.ok&&result.alternatives.every(a=>a.ok))
+  binary('lamps.png',image)
+  json('lamps',result)
+}
+
+try {
+  process.env.PHASEPAINT_HOME=join(folder,'studio')
+  const archives=[await train(),await diagram()]
+  await choose()
+  process.env.PHASEPAINT_HOME=join(folder,'reopened')
+  for(const {project,digest,bundle} of archives) {
+    const restored=await run('open',{project,bundle})
+    assert.equal(restored.digest,digest)
+    console.log(project+' reopened at revision '+restored.revision+' with digest '+digest)
+  }
+  console.log('Saved players, bundles and observations in '+out)
+} finally {
+  rmSync(folder,{recursive:true,force:true})
+}

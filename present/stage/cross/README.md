@@ -1,5 +1,48 @@
 # Cross-browser rehearsal
 
+## Carry the same project between computers
+
+Extract the [multilingual edition](https://github.com/bayleafwalker/phasepaint/releases/download/present-harbour-2027-01-01/Phasepaint-Present.zip).
+It includes [Harbour.phasepaint.json](Harbour.phasepaint.json) beside
+`Editor.html`. The project contains text and cues for two existing
+paintings. It has no executable code, fonts or extra artwork. Open it
+through **Inside the talk → Open project**. Follow the [four-slide
+checklist](../../ASSESSMENT.md#how-portable-is-the-print) on each host.
+No developer tools are needed to play, edit or print the project.
+
+For a repeatable Chromium run, use Node 24, the project dependencies
+and Poppler's `pdfimages`, `pdffonts` and `pdftotext`. Supply the path
+to the extracted editor and a fresh output directory.
+
+```sh
+export CHROME="$(command -v chromium)"
+node present/stage/cross/field.mjs /path/to/Editor.html /path/to/new-results
+```
+
+The check disables networking and takes screenshots at 320, 960 and
+1,440 CSS pixels wide. Chromium reports the system fonts and glyph
+counts it actually used for each heading and paragraph. Each run keeps
+the editor and project hashes, screenshots, PDFs, extracted text and
+font tables together. Each PDF should have four pages and each embedded
+painting should match the corresponding handout canvas. The last two
+racks must also print at the same scale. The check compares normalized
+text, text direction, authored breaks, pixel values and the resolution
+Poppler reports for each embedded image. Inspect the
+printed text as well. A font name or a successful text extraction alone
+cannot establish that every glyph is legible or in the right place.
+
+The [first editor](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01)
+opens this project too. Use it as a negative control. Its captions
+collapse the newlines in the Finnish and English slides. The Arabic
+heading and paragraph inherit the direction of the surrounding page.
+The first attempt at preserving line breaks changed the print scale
+between the two racks. The English paragraph crossed the 200-character
+threshold by one. The [handout](../handout.mjs) now groups repeated
+views before assigning the compact layout. Keep the project as written
+when reproducing this check.
+
+## Exercise Firefox and WebKitGTK
+
 Run from the repository root with Node 24, Firefox and WebKitGTK's
 `WebKitWebDriver` on PATH. The optional last argument is `firefox`, `webkit`
 or `both` (default). Set `FIREFOX` or `WEBKIT_DRIVER` for alternative binaries.

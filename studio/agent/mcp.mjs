@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { run, schemas } from './index.mjs'
+import { timingRuntime } from './timing.mjs'
 import { drawScene, validateDrawing } from '../../experiments/materials/studio/reader.mjs'
 import { queueSnapshot } from '../../experiments/materials/studio/present.mjs'
 
@@ -14,13 +15,13 @@ const preview = {
 const descriptions = {
   discover: 'Find Phasepaint materials and executable examples.',
   open: 'Create or resume an editable Phasepaint project.',
-  inspect: 'Inspect dependencies and ownership at a phase vector.',
+  inspect: 'Inspect dependencies and ownership at a phase vector. Supply all relevant coordinates in pixels (up to 32) to see every owner, including hidden paint.',
   edit: 'Stage a batch of edits against a specific source revision.',
   render: 'View a project or proposal. Use frame for interactive inspection.',
-  review: 'Compare candidates and select distinguishing observations.',
+  review: 'Compare candidates at distinguishing phases. Optional directions enable experimental pose repair suggestions.',
   history: 'Inspect history, accept a proposal or restore a revision.',
   export: 'Retrieve a portable editable project.',
-  generate: 'Instantiate the station recipe with explicit parameters and retain its brief.'
+  generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
 }
 const tools = Object.entries(schemas).map(([key, inputSchema]) => ({
   name: 'phasepaint_' + key, description: descriptions[key], inputSchema,
@@ -34,6 +35,7 @@ const object = value => value !== null && typeof value === 'object' && !Array.is
 async function previewResource() {
   const html = await readFile(new URL('preview.html', import.meta.url), 'utf8')
   return html.replace('/* Drawing desk */', () => [validateDrawing, drawScene, queueSnapshot].join('\n'))
+    .replace('/* Timing model */', () => String(timingRuntime))
 }
 
 function textFallback(data) {
@@ -70,12 +72,13 @@ export async function dispatch({ method, params = {} }, execute = run) {
       try {
         const { image, ...structuredContent } = await execute(name.slice('phasepaint_'.length), args)
         if (image?.legend) structuredContent.legend = image.legend
+        if (image?.moments) structuredContent.playback = {moments:image.moments,delay:image.delay}
         const content = [{ type: 'text', text: textFallback(structuredContent) }]
         if (image) content.push({ type: 'image', data: image.data, mimeType: image.mimeType })
         const result = { content, structuredContent }
         if (name === 'phasepaint_render') {
-          const { phases, mode, proposal, crop, target, scale, cue, snapshot, ms, before } = args
-          result._meta = { preview: { phases, mode, proposal, crop, target, scale, cue, snapshot, ms, before } }
+          const { phases, mode, proposal, crop, target, scale, cue, snapshot, ms, before, state } = args
+          result._meta = { preview: { phases, mode, proposal, crop, target, scale, cue, snapshot, ms, before, state } }
           if (structuredContent.kind === 'diagram') {
             const { project, revision, digest, candidateDigest } = structuredContent
             const pinned = await execute('export', { project, revision, ...(proposal && {proposal}) })

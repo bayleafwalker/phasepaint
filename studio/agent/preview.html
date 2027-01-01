@@ -31,7 +31,22 @@
   #mark { position:absolute; border:2px solid white; box-shadow:0 0 0 2px #103344; border-radius:50%; width:18px; height:18px; transform:translate(-50%,-50%); pointer-events:none }
   .dial { padding-bottom:0; font-variant-numeric:tabular-nums }
   .dial label:first-child { width:6em; overflow-wrap:anywhere; font-weight:600 }
-  input[type=range] { min-width:50px; flex:1 }
+  input[type=range] { min-width:40px; flex:1 }
+  .turn,#light { font:inherit; border:1px solid #709b9b; color:inherit; border-radius:4px; background:white; padding:4px 6px }
+  .turn { width:5em; text-align:center }
+  #light { max-width:100% }
+  #cause { margin:12px 14px 0; border-top:1px solid #b2cfd0; padding-top:10px; font-size:.92em; overflow-wrap:anywhere }
+  #cause label { display:flex; flex-wrap:wrap; gap:8px; align-items:center }
+  #reading,#links,#fallback { margin:5px 0 }
+  #fallback { color:#8a3c11; padding:0 14px }
+  #reading span { border-left:1em solid; margin-left:8px; padding-left:5px }
+  #clear { background:none; border:1px solid #709b9b }
+  @media(max-width:400px) {
+    .dial { gap:6px; padding:10px 10px 0; font-size:14px }
+    .dial label:first-child { width:4.7em }
+    header { gap:6px; font-size:14px; padding:10px }
+    header button { padding:6px 9px }
+  }
   footer { font-size:.9em; min-height:46px }
   output { margin-right:auto; overflow-wrap:anywhere }
   [hidden] { display:none !important }
@@ -47,21 +62,32 @@
 <label>Time (ms)<input id="time" type="number" step="any" required></label>
 <label>Component<select id="component"></select></label>
 </section>
+<div id="simulation" hidden></div>
+<p id="fallback" hidden role="status"></p>
 <p id="caption" hidden></p>
 <div id="legend"></div>
 <section id="dials" aria-label="Independent clocks"></section>
+<section id="cause" hidden>
+<label>Test light<select id="light"></select></label>
+<p id="links"></p>
+<p id="reading" aria-live="polite"></p>
+</section>
 <footer><output id="report" aria-live="polite">Waiting for the preview…</output>
+<button id="clear" hidden>Clear</button>
 <button id="share" hidden>Share selection</button></footer>
 </main>
 <script type="module">
 /* Drawing desk */
+/* Timing model */
 const el = id => document.getElementById(id)
 const frame = el('frame'), play = el('play'), share = el('share'), compare = el('compare')
 const report = el('report'), mark = el('mark'), dials = el('dials')
+const simulation = el('simulation'), timing = timingRuntime()
 const drawing = el('drawing'), cue = el('cue'), snapshot = el('snapshot'), time = el('time'), component = el('component')
 const pending = new Map(), frames = new Map()
 const eighths = Array.from({length:8}, (_,i) => [i,8])
-let animation, view, comparison, selectedId, observer
+const light = el('light'), cause = el('cause'), reading = el('reading')
+let animation, view, comparison, selectedId, observer, missingCue
 let serial = 0, generation = 0, timer, original, current, selection
 const post = fields => parent.postMessage({jsonrpc:'2.0', ...fields}, '*')
 function request(method, params) {
@@ -102,7 +128,7 @@ function verify(info, expected) {
 }
 function clearSelection() {
   selection = null
-  mark.hidden = share.hidden = true
+  mark.hidden = share.hidden = cause.hidden = el('clear').hidden = true
   drawing.querySelector('.selected')?.classList.remove('selected')
   component.value = ''
 }
@@ -116,12 +142,25 @@ function show(result, options = result._meta?.preview ?? {}) {
   const {mode = 'frame', crop, target, phases = Object.fromEntries((info.clocks ?? []).map(name => [name,[0,8]]))} = options
   const interactive = mode === 'frame' && !crop && !target
   const diagram = info.kind === 'diagram' && result._meta?.drawing
+  const model = diagram?.format === 'phasepaint.timing/1'
+  simulation.hidden = !model
+  snapshot.parentElement.hidden = model
   const painting = info.kind === 'painting' && interactive
+  const pixel = selection?.pixel
+  const targetLight = current?.revision === info.revision && current?.proposal === info.proposal ? selection?.target : null
   clearSelection()
   current = info
   view = diagram ? {
-    cue:options.cue ?? diagram.cues[0].id, ms:options.ms ?? 620, snapshot:options.snapshot ?? 'retries'
+    cue:options.cue ?? diagram.cues[0].id, ms:options.ms ?? 620,
+    ...(model ? {state:options.state ?? {}} : {snapshot:options.snapshot ?? 'retries'})
   } : {phases}
+  el('fallback').hidden = true
+  if (diagram && !diagram.cues.some(c => c.id === view.cue)) {
+    missingCue = view.cue
+    view.cue = diagram.cues[0].id
+    el('fallback').hidden = false
+    el('fallback').textContent = 'Cue “' + missingCue + '” is absent here. Showing “' + view.cue + '” at the same time.'
+  } else missingCue = null
   el('title').textContent = info.project
   el('revision').textContent = 'r' + info.revision + (info.proposal ? ' · proposal' : '')
   el('controls').hidden = el('caption').hidden = drawing.hidden = !diagram
@@ -144,13 +183,22 @@ function show(result, options = result._meta?.preview ?? {}) {
     return key
   }))
   if (diagram) {
-    current = {...info, drawing:validateDrawing(diagram)}
+    current = {...info, drawing:model ? timing.validate(diagram) : validateDrawing(diagram)}
     cue.replaceChildren(...diagram.cues.map(c => new Option(c.title || c.id,c.id)))
     snapshot.replaceChildren(...queueSnapshot().options.map(([id,text]) => new Option(text,id)))
+    if (model) timing.controls(simulation, diagram, view, state => {
+      ++generation
+      view.state = state
+      selectedId = null
+      showDiagram()
+    })
     showDiagram()
   } else {
     report.textContent = painting ? 'Select a pixel or use the arrow keys to inspect it.' : frame.alt
-    if (painting) syncClocks()
+    if (painting) {
+      syncClocks()
+      if (pixel && play.textContent !== 'Pause') inspectPixel(...pixel,targetLight)
+    }
   }
 }
 function onOriginal() {
@@ -163,6 +211,9 @@ function key(target, state) {
   return JSON.stringify([handle(target), target.kind === 'diagram' ? null : state])
 }
 function remember(id, result) {
+  // A diagram only needs its two pinned sources. Keep the original even
+  // when its accompanying screenshot would exceed the bitmap cache limit.
+  if (result._meta?.drawing) result = {...result, content:[]}
   const bytes = result.content.find(block => block.type === 'image')?.data.length ?? 0
   if (bytes > 1_000_000) return
   frames.set(id, {result, bytes})
@@ -175,7 +226,16 @@ async function render(target, state) {
   try {
     let result = frames.get(id)?.result
     if (!result) {
-      result = await call('render', {...handle(target), mode:'frame', ...state})
+      if (target.kind === 'diagram') {
+        // Only the comparison revision is missing. Read its immutable source
+        // once and apply the held cue, state and time with the local reader.
+        const pinned = await call('export', {...handle(target), format:'source'})
+        if (ticket !== generation) return
+        const {source,...info} = unpack(pinned)
+        if (info.kind !== 'diagram' || source?.format !== current.drawing.format)
+          throw Error('Expected the same diagram format.')
+        result = {structuredContent:info, content:[], _meta:{drawing:source}}
+      } else result = await call('render', {...handle(target), mode:'frame', ...state})
       if (ticket !== generation) return
       verify(unpack(result), target)
       remember(id,result)
@@ -186,15 +246,16 @@ async function render(target, state) {
 }
 compare.onclick = () => {
   stop()
-  render(onOriginal() ? comparison : original, view)
+  render(onOriginal() ? comparison : original, missingCue ? {...view,cue:missingCue} : view)
 }
 
 // Scrub the actual boundaries. The slider follows the last crossed boundary,
 // while a held input retains even a fraction strictly between two stops.
 const steps = name => current.clockSteps?.[name]?.length ? current.clockSteps[name] : eighths
 function position(name) {
-  const [n,d] = view.phases[name]
-  const index = steps(name).findLastIndex(([a,b]) => BigInt(a)*BigInt(d) <= BigInt(n)*BigInt(b))
+  const [raw,d] = view.phases[name].map(BigInt)
+  const n = (raw%d+d)%d
+  const index = steps(name).findLastIndex(([a,b]) => BigInt(a)*d <= n*BigInt(b))
   return Math.max(0,index)
 }
 function syncClocks() {
@@ -203,11 +264,26 @@ function syncClocks() {
     if (!row) {
       row = document.createElement('div')
       row.className = 'dial'
-      row.innerHTML = '<label></label><input type="range" min="0"><span></span><label><input type="checkbox"> Hold</label>'
-      const [label,slider,,hold] = row.children
+      row.innerHTML = '<label></label><input type="range" min="0"><input class="turn" title="Exact turn as numerator/denominator"><label><input type="checkbox"> Hold</label>'
+      const [label,slider,turn,hold] = row.children
       label.htmlFor = slider.id = 'clock-' + i
       label.textContent = hold.firstChild.value = name
       hold.firstChild.setAttribute('aria-label','Hold ' + name)
+      turn.setAttribute('aria-label','Exact turn for ' + name)
+      turn.onfocus = () => { if (play.textContent === 'Pause') ++generation; stop() }
+      turn.onkeydown = event => {
+        if (event.key === 'Enter') turn.blur()
+        if (event.key === 'Escape') { turn.value = view.phases[name].join('/'); turn.blur() }
+      }
+      turn.onchange = () => {
+        const pair = turn.value.trim().split('/').map(Number)
+        if (!/^-?[0-9]+\/[0-9]+$/.test(turn.value.trim()) || !pair.every(Number.isSafeInteger) || pair[1] < 1) {
+          turn.value = view.phases[name].join('/')
+          return fail(Error('Use an integer fraction with a positive denominator, such as 5/13.'))
+        }
+        stop()
+        render(current, {phases:{...view.phases,[name]:pair}})
+      }
       slider.onchange = () => {
         stop()
         render(current, {phases:{...view.phases,[name]:steps(name)[slider.value]}})
@@ -217,8 +293,8 @@ function syncClocks() {
     const [,slider,value] = row.children
     slider.max = steps(name).length-1
     slider.value = position(name)
-    value.textContent = view.phases[name].join('/')
-    slider.setAttribute('aria-valuetext',value.textContent)
+    value.value = view.phases[name].join('/')
+    slider.setAttribute('aria-valuetext',value.value)
   }
 }
 function advance() {
@@ -242,7 +318,10 @@ play.onclick = () => {
   const start = performance.now(), initial = view.ms
   function tick(now) {
     view.ms = initial + Math.max(0,now-start)
-    drawDiagram()
+    if (view.state) {
+      timing.animate(drawing.firstChild, view.ms)
+      time.value = view.ms
+    } else drawDiagram()
     animation = requestAnimationFrame(tick)
   }
   animation = requestAnimationFrame(tick)
@@ -252,6 +331,7 @@ play.onclick = () => {
 // Neither scrubbing nor playback starts a browser process on the server.
 function drawDiagram() {
   time.value = view.ms
+  if (view.state) return timing.draw(drawing,current.drawing,view)
   return drawScene(drawing,current.drawing,view.cue,view.ms,queueSnapshot(view.snapshot).signals)
 }
 function showDiagram() {
@@ -259,7 +339,7 @@ function showDiagram() {
   cue.value = view.cue
   snapshot.value = view.snapshot
   const svg = drawDiagram()
-  el('caption').textContent = current.drawing.cues.find(c => c.id === view.cue).caption
+  el('caption').textContent = view.state ? timing.inspect(current.drawing,view).description : current.drawing.cues.find(c => c.id === view.cue).caption
   component.replaceChildren(new Option('Select…',''), ...Array.from(svg.querySelectorAll('[data-id]'), group =>
     new Option(group.getAttribute('aria-label') || group.dataset.id,group.dataset.id)))
   report.textContent = 'Select a component or route to inspect it.'
@@ -267,11 +347,16 @@ function showDiagram() {
     selectComponent(selectedId)
   else selectedId = null
 }
-cue.onchange = snapshot.onchange = time.onchange = () => {
-  stop()
+cue.onchange = snapshot.onchange = time.onchange = event => {
+  if (!view.state || event.target === time) stop()
   ++generation
   if (!time.checkValidity()) { time.value = view.ms; return }
-  view = {cue:cue.value, snapshot:snapshot.value, ms:time.valueAsNumber}
+  if (view.cue !== cue.value) {
+    missingCue = null
+    el('fallback').hidden = true
+  }
+  view = {...view, cue:cue.value, ms:time.valueAsNumber}
+  if (!view.state) view.snapshot = snapshot.value
   showDiagram()
 }
 time.onfocus = stop
@@ -296,7 +381,7 @@ function selectComponent(id, point) {
     if (!object || !data.cues.find(c => c.id === view.cue)?.visible.includes(id))
       throw Error('The component is no longer visible.')
     report.textContent = id + ' · ' + (group.getAttribute('aria-label') || object.type)
-    return {component:id, object, point, bounds:[x,y,width,height], drawingRevision:data.revision}
+    return {component:id, object, point, ...(data.state && {state:data.state,signals:data.signals}), bounds:[x,y,width,height], drawingRevision:data.revision}
   })
 }
 
@@ -309,10 +394,35 @@ async function inspect(extra, describe) {
     if (ticket !== generation) return
     verify(data,current)
     selection = {...args, digest:data.digest, candidateDigest:data.candidateDigest, revision:data.revision, ...describe(data.inspection)}
-    share.hidden = false
+    share.hidden = el('clear').hidden = false
   } catch (error) { if (ticket === generation) fail(error) }
 }
-function inspectPixel(x,y) {
+function causalInfo({layers,owners,lightTest,target}) {
+  const sources = layers.filter(o => o.material?.kind === 'light')
+  if (!sources.length) return {}
+  const material = owners[0]?.material
+  const source = sources.find(o => o.id === lightTest?.source)
+  cause.hidden = false
+  light.replaceChildren(new Option('Follow visible layer',''),...sources.map(o => new Option(o.id,o.id)))
+  light.value = target?.id ?? ''
+  const links = []
+  if (material?.source) links.push((material.projection === 'spill' ? 'Pool of light' : 'Reflection')+' · '+material.source+' → '+material.id+' on '+material.receiver,
+    'attenuation '+material.attenuation)
+  if (source) links.push(source.id+' intensity '+source.material.intensity,'unlit '+source.material.unlit)
+  el('links').textContent = links.join(' · ')
+  reading.textContent = 'Choose a light to test this pixel at the same phases.'
+  if (lightTest) {
+    reading.textContent = lightTest.changed ? 'This light changes the pixel.' : 'No pixel change with this light.'
+    for (const state of ['off','on']) {
+      const sample = document.createElement('span')
+      sample.style.borderColor = lightTest[state]
+      sample.textContent = state+' '+lightTest[state]
+      reading.append(sample)
+    }
+  }
+  return {lightTest,emitter:source?.material}
+}
+function inspectPixel(x,y,target) {
   stop()
   clearSelection()
   const pixel = [x,y]
@@ -320,13 +430,25 @@ function inspectPixel(x,y) {
   mark.style.top = (y+.5)/current.height*100 + '%'
   mark.hidden = false
   selection = {pixel}
-  inspect({pixel}, ({owners}) => {
+  inspect({pixel,...(target && {target})}, data => {
+    const {owners} = data
     report.textContent = x + ', ' + y + ' · ' + (owners.map(owner => owner.id).join(' over ') || 'background')
-    return {owners}
+    return {owners,...causalInfo(data)}
   })
 }
+light.onchange = () => inspectPixel(...selection.pixel,light.value)
+el('clear').onclick = () => {
+  ++generation
+  clearSelection()
+  selectedId = null
+  report.textContent = 'Selection cleared.'
+}
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !event.target.matches('input,select') && selection) el('clear').click()
+})
 frame.onclick = event => {
   if (frame.tabIndex < 0 || !frame.naturalWidth) return
+  frame.focus({preventScroll:true})
   const box = frame.getBoundingClientRect()
   inspectPixel(Math.floor((event.clientX-box.x)/box.width*current.width), Math.floor((event.clientY-box.y)/box.height*current.height))
 }
@@ -343,12 +465,22 @@ share.onclick = async () => {
   try {
     const canvas = document.createElement('canvas')
     if (selection.component) {
-      const result = await call('render', {...handle(current), ...view})
-      if (ticket !== generation) return
-      verify(unpack(result),current)
+      // Freeze the trusted reader's retained SVG, including the exact dot
+      // positions and readouts. XMLSerializer escapes authored text. Use
+      // the diagram's own coordinates, independent of the iframe size.
+      const svg = drawing.firstElementChild.cloneNode(true)
+      for (const axis of ['width','height']) {
+        svg.style.removeProperty(axis)
+        svg.setAttribute(axis,svg.viewBox.baseVal[axis])
+      }
+      const xml = new XMLSerializer().serializeToString(svg)
+        .replace(/[^\t\n\r\x20-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '\ufffd')
       const image = new Image()
-      image.src = imageURL(result)
+      image.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml)
       await image.decode()
+      if (ticket !== generation) return
+      if (image.naturalWidth !== svg.viewBox.baseVal.width || image.naturalHeight !== svg.viewBox.baseVal.height)
+        throw Error('Could not rasterize the drawing at its native size.')
       const [x,y,w,h] = selection.bounds
       const scale = Math.min(1,320/(w+32),180/(h+32))
       canvas.width = Math.ceil((w+32)*scale)
@@ -366,7 +498,7 @@ share.onclick = async () => {
       {type:'text',text:JSON.stringify(selection)},
       {type:'image',mimeType:'image/png',data:canvas.toDataURL().split(',')[1]}
     ]})
-    if (ticket === generation) report.textContent = 'Selection shared with the conversation.'
+    if (ticket === generation) report.textContent = 'Selection shared.'
   } catch (error) { if (ticket === generation) fail(error) }
   finally { share.disabled = false }
 }
@@ -377,9 +509,12 @@ function open(result) {
   dials.replaceChildren()
   drawing.replaceChildren()
   selectedId = null
+  clearSelection()
   original = unpack(result)
   const before = result._meta?.preview?.before ?? original.revision - (original.proposal ? 0 : 1)
-  comparison = before > 0 && (original.proposal || before !== original.revision) ? {project:original.project,kind:original.kind,revision:before} : null
+  comparison = before > 0 && (original.proposal || before !== original.revision)
+    ? {project:original.project, kind:original.kind, revision:before, ...(before === original.revision && {digest:original.digest})}
+    : null
   show(result)
   remember(key(original,view), result)
 }
@@ -404,8 +539,10 @@ window.addEventListener('message', ({source,data}) => {
 try {
   await request('ui/initialize', {protocolVersion:'2026-01-26', appInfo:{name:'Phasepaint Studio',version:'1.0.0'}, appCapabilities:{}})
   post({method:'ui/notifications/initialized', params:{}})
-  observer = new ResizeObserver(() => post({method:'ui/notifications/size-changed', params:{height:document.body.offsetHeight}}))
-  observer.observe(document.body)
+  const main = document.querySelector('main')
+  observer = new ResizeObserver(() => post({method:'ui/notifications/size-changed',
+    params:{height:Math.ceil(main.getBoundingClientRect().height)}}))
+  observer.observe(main)
 } catch (error) { fail(error) }
 </script>
 </html>

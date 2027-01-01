@@ -76,7 +76,7 @@ test('the recorded display and offscreen failures remain reproducible and earn n
   const load=name=>JSON.parse(read(name+'-c966c3f.json'))
   const smoke=load('smoke')
   assert.equal(smoke.complete&&smoke.smoke,true)
-  for(const name of ['smoke','partial-display','rejected-display','rejected-headless']){
+  for(const name of ['smoke','partial-display','rejected-display','rejected-headless','rejected-load']){
     const data=load(name)
     assert.deepEqual(data.sha256,smoke.sha256)
     assert.throws(()=>summary(data,{}),/complete long trial/)

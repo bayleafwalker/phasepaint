@@ -1,4 +1,5 @@
 // The Drawing desk owns the format, edit vocabulary, rendering and reader.
+import * as timing from './timing.mjs';
 import { isDeepStrictEqual as same } from 'node:util';
 import { example as mail } from '../../experiments/materials/studio/example.mjs';
 import { activeItems, allItems, bounds, deleteItem, move, previewEdits } from '../../experiments/materials/studio/document.mjs';
@@ -6,9 +7,11 @@ import { drawScene, validateDrawing } from '../../experiments/materials/studio/r
 import { exportReader, queueSnapshot } from '../../experiments/materials/studio/present.mjs';
 
 export const example = () => structuredClone(mail);
-export const validate = validateDrawing;
+const isTiming = source => source?.format === 'phasepaint.timing/1';
+export const validate = source => isTiming(source) ? timing.validate(source) : validateDrawing(source);
 
-function view(source, { cue = source.cues[0].id, ms = 620, snapshot = 'retries' } = {}) {
+function view(source, { cue = source.cues[0].id, ms = 620, snapshot = 'retries', state } = {}) {
+  if (state !== undefined) throw Error('State requires a timing diagram');
   if (!source.cues.some(c => c.id === cue)) throw Error('Unknown cue');
   if (!Number.isFinite(ms)) throw Error('Expected a time in milliseconds');
   return { cue, ms, sample: queueSnapshot(snapshot) };
@@ -22,6 +25,7 @@ function route(link, byId) {
 
 // Report each shared object once, including dependencies in inactive overlays.
 export function inspect(source, options) {
+  if (isTiming(source)) return timing.inspect(source, options);
   const drawing = validate(structuredClone(source));
   const { cue, ms, sample } = view(drawing, options);
   const items = allItems(drawing);
@@ -91,6 +95,7 @@ function describe(drawing) {
 }
 
 export function compare(before, after, options = {}) {
+  if (isTiming(before) || isTiming(after)) return timing.compare(before, after, options);
   validate(before);
   validate(after);
   if (before.id !== after.id) throw Error('Expected revisions of the same drawing');
@@ -207,6 +212,7 @@ function structuralEdit(source, operations, protect, options) {
 }
 
 export function edit(source, operations, protect = [], options) {
+  if (isTiming(source)) return timing.edit(source, operations, protect, options);
   validate(source);
   const { cue } = view(source, options);
   if (options?.mode === 'structure') return structuralEdit(source, operations, protect, options);
@@ -229,23 +235,27 @@ export function edit(source, operations, protect = [], options) {
 }
 
 export function portable(source, options) {
+  if (isTiming(source)) return timing.portable(source, options);
   const { cue, sample } = view(validate(source), options);
   return exportReader(source, cue, sample.id);
 }
 
 export async function render(source, options) {
-  const { cue, ms, sample } = view(validate(source), options);
+  const model = isTiming(source);
+  const { cue, ms, sample, state } = model ? timing.inspect(source, options) : view(validate(source), options);
   const { chromium } = await import('playwright');
   const browser = await chromium.launch({ executablePath: process.env.CHROME });
   try {
     const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
     // As in exportReader, only the two trusted functions become script.
     // Send all authored data separately via Playwright's structured arguments.
-    await page.addScriptTag({ content: [validateDrawing, drawScene].join('\n') });
-    await page.evaluate(({ source, cue, ms, signals }) => {
+    const content = model ? String(timing.timingRuntime) : [validateDrawing, drawScene].join('\n');
+    await page.addScriptTag({ content });
+    await page.evaluate(({ source, cue, ms, signals, state }) => {
       document.body.style.margin = '0';
-      window.drawScene(document.body, source, cue, ms, signals);
-    }, { source, cue, ms, signals: sample.signals });
+      if (state) window.timingRuntime().draw(document.body, source, { cue, ms, state });
+      else window.drawScene(document.body, source, cue, ms, signals);
+    }, { source, cue, ms, signals: sample?.signals, state });
     const png = await page.screenshot();
     return { mimeType: 'image/png', data: png.toString('base64') };
   } finally {

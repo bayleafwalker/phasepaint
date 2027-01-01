@@ -194,7 +194,9 @@ async function verify(){
   const bodies=[]
   page.on('response',resp=>{
     if(resp.url().startsWith(root)&&/\.(?:wasm|gz)$/.test(resp.url()))
-      bodies.push(resp.body().then(b=>hash(b)))
+      // On early failure the browser closes with responses still in flight.
+      // Keep that diagnostic without masking the original failure.
+      bodies.push(resp.body().then(hash,e=>{errors.push(e.message);return null}))
   })
   await page.goto(root)
   await ready(page,'ferry')
@@ -587,6 +589,16 @@ async function unpackAndCheck(kit,{station,empty}){
     await desk.locator('#next').click()
     await desk.waitForSelector('#count:has-text("5 / 8")')
     assert.ok((await pixels(desk)).equals(empty),'wrong comparison rack in the exercise')
+    await open('Harbour',4)
+    assert.equal(await desk.locator('#heading').textContent(),'Viimeinen lautta')
+    assert.equal(await desk.locator('#body').evaluate(p=>getComputedStyle(p).whiteSpace),'pre-line')
+    await desk.goto(editor+'#rasail')
+    await ready(desk,'station')
+    assert.equal(await desk.locator('#body').evaluate(p=>getComputedStyle(p).direction),'rtl')
+    await edit(desk,true)
+    for(const label of ['Heading','Caption'])
+      assert.equal(await desk.getByLabel(label,{exact:true}).evaluate(el=>getComputedStyle(el).direction),'rtl')
+    await desk.keyboard.press('Escape')
     await open('Original',7)
     const urls=[pathToFileURL(join(field,'The-last-crossing.html')).href,local+'zip/kit/']
     for(const [i,context] of [offline,hosted].entries()){

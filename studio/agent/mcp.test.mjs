@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import sharp from 'sharp'
 import { reply, dispatch } from './mcp.mjs'
 
 function server(t) {
@@ -69,7 +70,7 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
     operations:[{op:'set',id:'lamp',field:'clock',value:'watch'},
       {op:'set',id:'lamp',field:'path',value:[[0,0],[4,0],[6,0]]}]
   })).structuredContent
-  const phases = {watch:[0,8], tide:[5,13]}
+  const phases = {watch:[0,8], tide:[0,8]}
   const result = await call('render', {project,proposal,scale:2,phases})
   assert.equal(result._meta.preview.scale, 2)
   const {page,view} = await host(t, rpc, html, result)
@@ -88,6 +89,16 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
   await view.getByText('Return').click()
   await view.getByText('View base').waitFor()
   assert.deepEqual(shared.structuredContent.phases, phases)
+  await view.locator('#frame').press('Escape')
+  assert.equal(await view.locator('#mark').isVisible(),false)
+  const turn = view.getByLabel('Exact turn for tide')
+  await turn.fill('1/0')
+  await turn.press('Enter')
+  await view.getByText(/positive denominator/).waitFor()
+  assert.equal(await turn.inputValue(),'0/8')
+  await turn.fill('5/13')
+  await turn.press('Enter')
+  await view.locator('input[aria-valuetext="5/13"]').waitFor()
   await view.getByLabel('Hold tide').check()
   await view.locator('#play').click()
   await page.waitForFunction(() => window.advanced)
@@ -104,6 +115,8 @@ async function host(t,rpc,html,result) {
   await page.goto('https://host.test/')
   await page.exposeFunction('relay', async params => (await rpc('tools/call', params)).result)
   await page.evaluate(({html,result}) => {
+    window.renders = 0
+    window.exports = []
     const app = document.createElement('iframe')
     app.sandbox = 'allow-scripts'
     app.style.cssText = 'border:0;width:100%;height:680px'
@@ -113,6 +126,8 @@ async function host(t,rpc,html,result) {
         send({method:'ui/notifications/tool-result',params:result})
       if (method === 'ui/initialize') send({id,result:{}})
       if (method === 'tools/call') {
+        if (params.name === 'phasepaint_render') window.renders++
+        if (params.name === 'phasepaint_export') window.exports.push(params.arguments)
         if (params.arguments.phases?.watch?.[0]) window.advanced ??= params.arguments.phases
         send({id,result:await window.relay(params)})
       }
@@ -181,8 +196,10 @@ test('diagram uses the shared reader, preserves held observations across compari
   assert.ok(await view.locator('#controls').isVisible())
   await page.setViewportSize({width:860,height:760})
   assert.ok(await view.locator('#controls').evaluate(node => node.scrollWidth <= node.clientWidth))
+  assert.deepEqual(await page.evaluate(() => window.exports), [{project,revision,format:'source'}])
   await view.locator('#share').click()
   await page.waitForFunction(() => window.shared)
+  assert.equal(await page.evaluate(() => window.renders),0,'Comparing and sharing should use the local reader')
   const {structuredContent:selection,content} = await page.evaluate(() => window.shared)
   assert.equal(selection.proposal,proposal)
   assert.equal(selection.candidateDigest,result.structuredContent.candidateDigest)
@@ -193,8 +210,42 @@ test('diagram uses the shared reader, preserves held observations across compari
   assert.equal(selection.ms,450.125)
   assert.equal(selection.object.turn,450.125/900)
   assert.equal(content[1].mimeType,'image/png')
+  const {data,info} = await sharp(Buffer.from(content[1].data,'base64')).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+  const pixel = (x,y) => data.readUInt32BE(4*(y*info.width+x))
+  // At half a turn the amber dot sits halfway down the vertical route.
+  // Four pixels off the centreline sees the dot but misses the narrow wire.
+  const x = Math.floor(info.width/2), y = Math.floor(info.height/2)
+  assert.equal(pixel(x+4,y),0x885009ff)
+  assert.equal(pixel(x+4,y-15),0xfffdf7ff)
   await view.locator('#play').click()
   await page.frames()[1].waitForFunction(() => document.getElementById('time').valueAsNumber > 450.125)
   await view.locator('#play').click()
   assert.ok(Number(await view.locator('#time').inputValue())>450.125)
+})
+
+test('diagram comparison restores cues unique to either revision at the same time', async t => {
+  const {rpc,call}=server(t)
+  await rpc('initialize',{protocolVersion:'2025-11-25'})
+  const {uri}=(await rpc('resources/list')).result.resources[0]
+  const html=(await rpc('resources/read',{uri})).result.contents[0].text
+  const project='cues'
+  const {revision,digest}=(await call('open',{project,example:'mail'})).structuredContent
+  const {proposal}=(await call('edit',{project,revision,digest,intent:'Replace the review cue',
+    mode:'structure',operations:[{op:'removeCue',id:'drain'},
+      {op:'addCue',id:'end',title:'End',caption:'The delivery is complete.'}]})).structuredContent
+  const result=await call('render',{project,proposal,cue:'end',ms:72.25,snapshot:'missing'})
+  const {view}=await host(t,rpc,html,result)
+  await view.getByText('View base').click()
+  await view.locator('#fallback').waitFor()
+  assert.match(await view.locator('#fallback').textContent(),/end.*absent/)
+  assert.equal(await view.locator('#time').inputValue(),'72.25')
+  await view.getByText('Return').click()
+  assert.equal(await view.locator('#cue').inputValue(),'end')
+  await view.getByText('View base').click()
+  await view.locator('#cue').selectOption('drain')
+  await view.getByText('Return').click()
+  assert.match(await view.locator('#fallback').innerText(),/drain.*absent/)
+  await view.getByText('View base').click()
+  assert.equal(await view.locator('#cue').inputValue(),'drain')
+  assert.equal(await view.locator('#snapshot').inputValue(),'missing')
 })

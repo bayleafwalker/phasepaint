@@ -44,6 +44,21 @@ Studio().open("dock").proposal(sys.argv[1]).accept(actor="synthetic", reason="ch
             dock.propose("obsolete", CLOCK)
         self.assertEqual(saved.undo().digest, dock.digest)
 
+    def test_recover_lighting_and_export_a_standalone_player(self):
+        night = self.studio.generate("aava", "Waiting for the last train", recipe="night-train", flakes=0)
+        at = dict(phases={"train": [5, 12], "weather": [0, 4]}, pixel=[36, 60])
+        self.assertEqual(night.inspect(**at)["lightTest"]["source"], "headlamp")
+        dim = night.propose("Extinguish the approaching light", [
+            {"op": "set", "id": "headlamp", "field": "intensity", "value": 0}
+        ], protect=["station", "waiting-room"])
+        self.assertNotEqual(dim.inspect(**at)["visible"], "beam")
+        self.assertEqual(dim.export("source")["format"], "phasepaint.composition/1")
+        self.assertFalse(any(l["id"] == "beam" for l in dim.export("living")["layers"]))
+        html = dim.export("player")
+        self.assertIn(b"night-train", html)
+        self.assertNotIn(b"phasepaint.composition/1", html)
+        self.assertNotIn(night.digest.encode(), html)
+
     def test_transfer_separate_workspace_keeps_pending_work(self):
         desk = self.studio.open("board", example="blank")
         change = desk.propose("Title the first cue", [

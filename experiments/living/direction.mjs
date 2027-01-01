@@ -43,15 +43,27 @@ export function director(){
 
 // Test real coverage in paint order, including holes, poses and joints.
 export function owners(scene,phases,x,y){
-  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=scene.width||y>=scene.height)
-    throw RangeError('Pixel outside painting')
-  const result=[]
+  return ownerStacks(scene,phases,[[x,y]])[0]
+}
+
+// Draw a given layer once, however many coordinates the reviewer marked.
+export function ownerStacks(scene,phases,points){
+  if(!Array.isArray(points)||!points.length||points.length>32)
+    throw RangeError('Expected 1–32 pixels')
+  const indices=points.map(point=>{
+    if(!Array.isArray(point)||point.length!==2)throw Error('Expected pixel [x,y]')
+    const [x,y]=point
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=scene.width||y>=scene.height)
+      throw RangeError('Pixel outside painting')
+    return (x+y*scene.width)*4+3
+  })
+  const result=points.map(()=>[])
   for(const layer of scene.layers){
     const rgba=renderValidated(scene,phases,layer.id)
-    if(!rgba[(x+y*scene.width)*4+3])continue
     const count=poseCount(layer)??scene.clocks.find(c=>c.id===layer.clock)?.period
     const pose=layer.clock?phaseIndex(phases[layer.clock],count):null
-    result.unshift({id:layer.id,color:layer.color,clock:layer.clock,pose,count})
+    for(let i=0;i<indices.length;i++) if(rgba[indices[i]])
+      result[i].unshift({id:layer.id,color:layer.color,clock:layer.clock,pose,count})
   }
   return result
 }

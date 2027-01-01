@@ -1,0 +1,23 @@
+import {sample} from '../../experiments/living/drivers.mjs'
+
+// Host direction only. The source keeps independent phases. At Aava, leave
+// the train out of sight for five seconds, then let its light arrive first.
+function aava(scene) {
+  return scene.id==='night-train' && scene.clocks.some(c=>c.id==='train')
+}
+
+export function performanceAt(scene,elapsedMs) {
+  if(!Number.isFinite(elapsedMs)||elapsedMs<0) throw RangeError('Expected nonnegative elapsed milliseconds')
+  const tick=Math.floor(elapsedMs*144/1000)
+  const phases=Object.fromEntries(Object.entries(sample(scene,tick,undefined,144))
+    .map(([id,fraction])=>[id,fraction.map(Number)]))
+  if(aava(scene)) {
+    const beat=Math.floor(tick/36)%32
+    phases.train=[beat<20?0:Math.min(11,beat-15),12]
+  }
+  return phases
+}
+
+export function previewTiming(scene) {
+  return aava(scene)?{frames:32,delay:250}:{frames:8,delay:125}
+}

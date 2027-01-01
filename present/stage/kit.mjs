@@ -1,6 +1,7 @@
 // Release files come from a fresh export of the public editor. This module
 // runs only during packaging. The reader and website use the regular publisher.
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import {archive} from '../archive.mjs'
 import {readAsset} from './media.mjs'
 import {clipRecording,readProject,writeProject} from './project.mjs'
@@ -26,6 +27,13 @@ time. Only the retry policy changed. What can an empty rack tell you?
 Choose Edit this slide to change the question. Save project keeps the
 editable choices. Original.phasepaint.json restores the seven views.
 Keep Editor.html with those projects. The projects refer to its paintings.
+
+Print
+Open Harbour.phasepaint.json. On the first two slides, look for the
+reflection of the cabin. On the last two, count the letters. Choose
+Inside the talk, then Handout. Try a landscape PDF with four sheets.
+Check the Finnish accents, Japanese glyphs and Arabic reading order.
+The captions use fonts on your device.
 
 Publish
 The website download from the editor includes a player and its paintings.
@@ -58,7 +66,8 @@ export async function makeKit(editor,source,files){
     title:'Did every letter arrive?',
     body:'This time each letter gets one attempt. The rack is empty at ten seconds. Go back one slide to compare. What else would you need to count before calling this a success?'})
   const comparison=writeProject({...book,slides})
-  for(const [text,n] of [[original,7],[comparison,8]])
+  const harbour=await readFile(new URL('cross/Harbour.phasepaint.json',import.meta.url),'utf8')
+  for(const [text,n] of [[original,7],[comparison,8],[harbour,4]])
     assert.equal(readProject(Buffer.from(text),source.slides,source.works).length,n)
   const zip=await archive({
     'README.txt':instructions,
@@ -66,6 +75,7 @@ export async function makeKit(editor,source,files){
     'Editor.html':editor,
     'Original.phasepaint.json':original,
     'Compare-attempts.phasepaint.json':comparison,
+    'Harbour.phasepaint.json':harbour,
     'Website.zip':new Uint8Array(await (await website(book)).arrayBuffer()),
     'License.txt':await readAsset(license)
   })

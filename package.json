@@ -2,7 +2,7 @@
   "name": "phasepaint",
   "private": true,
   "scripts": {
-    "test:agent": "node --test studio/agent/*.test.mjs",
+    "test:agent": "node --test --test-concurrency=2 studio/agent/*.test.mjs studio/agent/*/*.test.mjs",
     "build:stage": "node present/stage/build.mjs",
     "test:stage": "node --test present/stage/*.test.mjs present/stage/*/*.test.mjs && node present/stage/check.mjs",
     "test": "node blood-native/pack-test.cjs && node assurance/contracts.cjs && node assurance/kernel.cjs && node assurance/browser.cjs"

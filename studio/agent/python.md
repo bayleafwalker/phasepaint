@@ -88,3 +88,20 @@ PY
 Run `python3 -m unittest studio.agent.test_phasepaint -v` for the process
 boundary, protections and recovery checks. Use `Studio(node="/path/to/node")`
 if the Node executable is outside PATH.
+
+## Inspect both light sources and keep the player separate from editable source
+
+```python
+from pathlib import Path
+from studio.agent.phasepaint import Studio
+
+studio = Studio()
+scene = studio.generate("halt", "The last train", recipe="night-train", flakes=0)
+stacks = scene.inspect(pixels=[[36, 60], [74, 55]],
+                       phases={"train": [5, 12], "weather": [0, 4]})["samples"]
+print([(s["visible"], s.get("lightTest")) for s in stacks])
+Path("halt.html").write_bytes(scene.export("player"))
+print(scene.export("living")["version"])
+```
+
+`scene.bundle()` retains the editable composition and decisions. For a provider proposal use [queue_mask and mask_job](jobs/).

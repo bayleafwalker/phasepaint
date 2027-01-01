@@ -22,9 +22,22 @@ Open the private review link printed in the terminal. The local process listens 
 3. Review the highlighted changes in the comparison sheet. The preview opens at a distinguishing phase combination. Use **View base** and **Return** to compare at the same moment. Hold one clock and scrub the other. The starter and repair differ at 48 of 64 combinations.
 4. Record what you verified and accept or reject. Acceptance saves another revision. **Undo last revision** saves the preceding source as a new revision. History retains the reasons. Reloading the tab reopens the project.
 
+## Trace a reflection
+
+```sh
+node studio/agent/cli.mjs open '{"project":"winter","example":"platform"}'
+node studio/agent/http.mjs winter edit
+```
+
+Select the strip beneath the leftmost window at pixel (14, 34). Arrow keys move the selection by one source pixel. Select **Clear** or press Escape to remove it. Enter an exact turn such as `5/13` beside a clock and press Enter. **Hold** keeps that fraction fixed while other clocks advance.
+
+**Test light** shows the result of switching a light fully off and on with every phase fixed. The leftmost reflection on the ground responds to `window-14`. Try `window-22` at that same pixel and check the unchanged colour. An opaque foreground layer can also hide a response. These tests leave the project untouched.
+
+Use **Share selection** on the current revision. The proposal form selects the visible owner. Set **attenuation** to change the reflected light, or choose **Edit source window-14** and set **intensity** to dim the window and its reflection together. Both controls take values from 0 to 1. The source's **unlit** colour uses `#RRGGBB`. The comparison sheet shows the actual affected pixels. The object menu still lists a disabled reflection when its source is dark.
+
 ## Check a diagram
 
-Create a project with the `mail` example and run the same server command with its project name. Change cue, snapshot or time in the preview. Click **Worker** and share the selection. Change **text** to **Sorter** and stage the proposal. Review the affected objects and views and switch between the base and candidate. The desk offers bounded object properties. The SDK handles structural authoring.
+Create a project with the `mail` example and run the same server command with its project name. Change cue, snapshot or time in the preview. Click **Worker** and share the selection. Change **text** to **Sorter** and stage the proposal. Review the affected objects and views and switch between the base and candidate. When a cue exists on only one side, Studio identifies the missing cue and displays the first available view at the same time and snapshot. Switching back restores the original cue. The desk offers bounded object properties. The SDK handles structural authoring.
 
 The version menu retains accepted, rejected and stale proposals. Use **Refresh** after an external edit or decision. Refresh and changing versions discard unsent form values. A stale revision or mismatched digest cannot apply a decision to a different source. Read the updated work and stage any further change from **Current**.
 

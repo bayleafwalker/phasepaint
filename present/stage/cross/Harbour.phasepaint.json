@@ -1,0 +1,38 @@
+{
+  "format": "phasepaint.slides/1",
+  "art": {
+    "ferry": "157a0e918a826a13c1d91e9f5523f0ab65ab6244aa1e4c16d07731bda9daca56",
+    "station": "d9d1c6cd1b9c5742dc7a0e73315497e30e919d24c56828a04d664ce6daf637c2"
+  },
+  "slides": [
+    {
+      "id": "laituri",
+      "view": "ferry",
+      "title": "Viimeinen lautta",
+      "body": "Lautta pysähtyy. Mikä kuvassa vielä liikkuu?\nKatso kuunsiltaa vedessä ja huivia laiturin päässä.",
+      "vector": [[288, false], [0, true], [0, true]]
+    },
+    {
+      "id": "akari",
+      "view": "light",
+      "title": "船室の明かりを消すと？",
+      "body": "窓の下の水面を見てください。明かりを消すと、水に映った光も消えます。波はそのまま動き続けます。",
+      "vector": [[288, false], [0, true], [0, true]],
+      "ink": 0
+    },
+    {
+      "id": "rasail",
+      "view": "post",
+      "title": "كم رسالة تنتظر؟",
+      "body": "عند الثانية العاشرة، تنتظر ٥٧ رسالة في مكتب البريد. انظر إلى ضوء المنارة. هل يتحرك بينما تظل الرسائل في مكانها؟",
+      "vector": [[100, false]]
+    },
+    {
+      "id": "departures",
+      "view": "post",
+      "title": "Where did eight letters go?",
+      "body": "At 10.1 seconds, 49 letters are waiting. Eight have left the rack. Does that tell us how many were delivered?\nOpen Compare-attempts.phasepaint.json to see how changing the retry rule changes the count.",
+      "vector": [[101, false]]
+    }
+  ]
+}

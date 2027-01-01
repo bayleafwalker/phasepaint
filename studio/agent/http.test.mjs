@@ -6,11 +6,31 @@ import {join} from 'node:path'
 import {request} from 'node:http'
 import {randomBytes} from 'node:crypto'
 import {once} from 'node:events'
-import {serve} from './http.mjs'
+import {serve,projectRunner} from './http.mjs'
 import {run} from './index.mjs'
 
 const home=process.env.PHASEPAINT_HOME=mkdtempSync(join(tmpdir(),'studio-http-'))
 after(()=>rmSync(home,{force:true,recursive:true}))
+
+test('a project editor can request a mask but cannot act as the local worker',async t=>{
+  const project='masks'
+  const {revision,digest}=await run('open',{project,example:'station'})
+  const editor=await client(t,project,'edit')
+  const {tools}=await editor.rpc('tools/list')
+  const {properties}=tools.find(t=>t.name==='phasepaint_generate').inputSchema
+  assert.deepEqual(properties.action.enum,['queue','status','cancel','retry'])
+  assert.ok(!Object.hasOwn(properties,'result'))
+  const edit=projectRunner({project,access:'edit'})
+  const request={project,recipe:'mask',action:'queue',revision,digest,brief:'Find the front window',
+    mask:{provider:'connected',layer:'pane',color:'#ffffff',points:[[14,23]],box:[14,23,18,29],
+      phases:{train:[0,1],weather:[0,1]}}}
+  const {job}=await edit('generate',request)
+  for(const action of ['pull','finish'])
+    await assert.rejects(edit('generate',{project,recipe:'mask',action,job}),/local worker/)
+  assert.equal((await edit('generate',{project,recipe:'mask',action:'status',job})).state,'queued')
+  await assert.rejects(edit('generate',{...request,recipe:'station'}),/only light/)
+  await assert.rejects(edit('generate',{project:'unrelated',recipe:'mask',job,action:'status'}),/assigned/)
+})
 
 async function client(t,project,access) {
   const token=randomBytes(32).toString('base64url')

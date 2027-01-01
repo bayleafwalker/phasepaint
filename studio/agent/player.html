@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="theme-color" content="#101c2d">
+<title>Phasepaint Player</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--paper:#edf6f1;--sky:#acbdcd;--aqua:#87ded2;--honey:#ffdb90;--rail:#3a5368;font:15px/1.45 system-ui,sans-serif;background:#101c2d;color:var(--paper);accent-color:var(--aqua)}
+body{margin:0 auto;width:min(1040px,100% - 40px);padding:16px 0 32px}
+header,footer,.transport,.clock,#point{display:flex;align-items:center;gap:14px}
+header{margin-bottom:14px;justify-content:space-between}
+h1{font:500 clamp(1.7rem,3.8vw,2.4rem)/1.18 Georgia,serif;letter-spacing:-.02em;margin:0;overflow-wrap:anywhere}
+#edition,footer,#events,#help,details{color:var(--sky);font-size:.9rem}
+#edition{flex:none}
+figure{margin:0 auto;position:relative;max-width:100%}
+canvas{display:block;width:100%;image-rendering:pixelated;cursor:crosshair}
+#cursor{position:absolute;border:2px solid #fff;box-shadow:0 0 0 2px #101c2d;width:18px;height:18px;pointer-events:none;transform:translate(-50%,-50%);border-radius:100%}
+button,select,input{font:inherit;color:inherit;min-width:0}
+button,select,.turn{border:1px solid var(--rail);background:#16283b;border-radius:5px;padding:7px 12px;min-height:40px}
+button,select,input[type=range],input[type=checkbox],summary{cursor:pointer}
+button:hover,select:hover,.turn:hover{border-color:var(--aqua)}
+:focus-visible{outline:3px solid var(--honey);outline-offset:3px}
+.transport{padding:16px 0;flex-wrap:wrap}
+#toggle{display:flex;justify-content:center;align-items:center;gap:9px;min-width:110px;background:var(--honey);color:#101c2d;border:0;font-weight:650}
+#toggle::before{content:'';border-block:7px solid transparent;border-left:11px solid}
+#toggle.running::before{height:13px;width:4px;border:0;border-inline:4px solid}
+#events{margin-left:auto;overflow-wrap:anywhere}
+.clock{padding:9px 0;border-top:1px solid var(--rail);font-variant-numeric:tabular-nums}
+.clock label:first-child{width:7.8em;overflow-wrap:anywhere;font-weight:560}
+.clock label:last-child{display:flex;align-items:center;min-height:38px;gap:5px;cursor:pointer}
+.clock input[type=checkbox]{width:17px;height:17px}
+input[type=range]{flex:1;min-height:34px;margin:0}
+.turn{width:6.5em;text-align:center;padding:4px}
+#help{margin:10px 0 0}
+#point{border-top:1px solid var(--rail);padding-top:10px;justify-content:space-between}
+#point output{overflow-wrap:anywhere}
+#point button{flex:none}
+footer{border-top:1px solid var(--rail);padding-top:14px;margin-top:22px;gap:8px;flex-wrap:wrap}
+footer span{margin-right:auto}
+footer svg{fill:var(--honey)}
+details{margin-top:8px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}
+[role=alert]{color:var(--honey)}
+[hidden]{display:none!important}
+@media(max-width:600px){
+ body{width:calc(100% - 28px);padding-top:14px}
+ header{align-items:flex-start;flex-direction:column;gap:4px}
+ .clock,.transport{gap:8px}
+ .clock label:first-child{width:4.7em;font-size:.95rem}
+ .turn{width:4.6em;font-size:16px}
+ .transport{padding:12px 0}
+ #toggle{min-width:88px}
+ #events{margin:0;font-size:.86rem;flex-basis:100%;min-height:1.45em}
+ button,select{padding:7px 10px}
+}
+</style>
+</head>
+<body>
+<header><h1 id="title"></h1><span id="edition"></span></header>
+<noscript>Turn on JavaScript in your browser to play this painting.</noscript>
+<p id="error" role="alert" hidden></p>
+<main hidden>
+<figure><canvas tabindex="0" role="img" aria-describedby="help"></canvas><span id="cursor" hidden></span></figure>
+<div class="transport">
+  <button id="toggle" aria-keyshortcuts="Space">Play</button>
+  <button id="reset">Reset</button>
+  <select id="speed" aria-label="Playback speed">
+    <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>
+  </select>
+  <span id="events"></span>
+</div>
+<section id="clocks" aria-label="Independent clocks"></section>
+<div id="point" hidden><output aria-live="polite"></output><button id="clear">Clear</button></div>
+<p id="help">Click a pixel or focus the painting and use the arrow keys to inspect its layers. Escape clears the selection.</p>
+</main>
+<footer><svg aria-hidden="true" width="25" height="24" viewBox="0 0 32 24"><path d="M1 15h30v2h-2v2H5v-2H1zM4 13V8h4V4h6V0h4v4h6v4h3v3z"/><path fill="#87ded2" d="M1 21h7v2H1zm10 0h12v2H11zm15 0h5v2h-5z"/></svg>
+<span>Phasepaint Player</span><small id="engine"></small></footer>
+<details><summary>Player licenses</summary><pre></pre></details>
+<!-- reader -->
+</body></html>

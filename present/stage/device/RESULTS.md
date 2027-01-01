@@ -5,12 +5,13 @@ and the [edition with editable projects](https://github.com/bayleafwalker/phasep
 share the same engine and paintings. Both ran in Chromium 159. Each
 publication was rebuilt separately and matched its recorded hashes.
 
-## What happened on the current talk?
+## What happened when we added the frame inspector?
 
 The [frame inspector edition](https://github.com/bayleafwalker/phasepaint/tree/c966c3f519019bae1ee80baccdfb0337c915d2ea/present/stage)
 uses the same engine and three works. It has **no complete ten-minute
-display measurement**. Keep the results below for the earlier edition
-separate.
+display measurement**. The later [multilingual handout](../cross/) uses
+the same engine too. These measurements belong to the exact editions
+identified in each report.
 
 On the Radeon RX 9070 XT and a 59.951 Hz Wayland output, a [short
 check](smoke-c966c3f.json) passed all four conditions. In the four-second
@@ -33,6 +34,14 @@ In minute five the gap between writes reached 2,428.5 ms. The two-second
 threshold applies even when the light and water reach every expected pose.
 The [regression test](trial.test.mjs) replays each rejection and checks
 that a short or incomplete run never qualifies for the long-run table.
+
+A [second offscreen run](rejected-load-c966c3f.json) reached minute ten.
+The longest gap that minute was 7,214.5 ms. The shared CPU group had
+120 ms per 100 ms during the first eight minutes and 100 ms per 100 ms
+during the last. Minute nine lacks comparable group counters. In the
+last sample the group was throttled in 295 of 619 periods. These figures
+include other processes and cannot identify the cause of the stall.
+The nine completed windows do not earn a ten-minute result.
 
 ## Physical display on the earlier edition
 
