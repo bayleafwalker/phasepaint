@@ -1,0 +1,209 @@
+{
+  "training": [
+    "marsh",
+    "lights",
+    "fog",
+    "wind",
+    "quarry"
+  ],
+  "heldOut": [
+    "inlet",
+    "festival",
+    "observatory"
+  ],
+  "trainingCases": 40,
+  "testCases": 27,
+  "accepted": 59,
+  "rejected": 67,
+  "modelDigest": "c470a1cdb7e929673720f45bda3e85d5759d2924313ef02ee0e1c4ea071c8153",
+  "directed": {
+    "totals": {
+      "repairs": 39,
+      "top1": 16,
+      "top3": 31,
+      "regions": 32,
+      "suggestions": 46,
+      "falseAlarms": 14,
+      "accents": 42,
+      "accentAlarms": 0,
+      "clean": 3,
+      "cleanAlarms": 1
+    },
+    "failures": [
+      {
+        "work": "inlet",
+        "variant": "mixed",
+        "misses": [
+          "buoy-5.color"
+        ],
+        "alarms": []
+      },
+      {
+        "work": "inlet",
+        "variant": "over-budget",
+        "misses": [
+          "buoy-1.color"
+        ],
+        "alarms": []
+      },
+      {
+        "work": "inlet",
+        "variant": "between-samples",
+        "misses": [
+          "buoy-5.path"
+        ],
+        "alarms": []
+      },
+      {
+        "work": "festival",
+        "variant": "directed",
+        "misses": [],
+        "alarms": [
+          "kite-1",
+          "kite-2"
+        ]
+      },
+      {
+        "work": "festival",
+        "variant": "driver",
+        "misses": [],
+        "alarms": [
+          "kite-1",
+          "kite-2"
+        ]
+      },
+      {
+        "work": "festival",
+        "variant": "pulse",
+        "misses": [],
+        "alarms": [
+          "kite-1",
+          "kite-2"
+        ]
+      },
+      {
+        "work": "festival",
+        "variant": "tone",
+        "misses": [],
+        "alarms": [
+          "kite-1",
+          "kite-2"
+        ]
+      },
+      {
+        "work": "festival",
+        "variant": "hold",
+        "misses": [],
+        "alarms": [
+          "kite-1",
+          "kite-2"
+        ]
+      },
+      {
+        "work": "festival",
+        "variant": "over-budget",
+        "misses": [
+          "kite-0.color",
+          "kite-1.color"
+        ],
+        "alarms": []
+      },
+      {
+        "work": "festival",
+        "variant": "single-tick",
+        "misses": [],
+        "alarms": [
+          "kite-1",
+          "kite-2"
+        ]
+      },
+      {
+        "work": "festival",
+        "variant": "between-samples",
+        "misses": [
+          "kite-5.path"
+        ],
+        "alarms": [
+          "kite-1",
+          "kite-2"
+        ]
+      },
+      {
+        "work": "observatory",
+        "variant": "over-budget",
+        "misses": [
+          "star-0.color"
+        ],
+        "alarms": []
+      },
+      {
+        "work": "observatory",
+        "variant": "between-samples",
+        "misses": [
+          "star-5.path"
+        ],
+        "alarms": []
+      }
+    ]
+  },
+  "pixels": {
+    "repairs": 39,
+    "top1": 4,
+    "top3": 7,
+    "regions": 15,
+    "suggestions": 49,
+    "falseAlarms": 34,
+    "accents": 42,
+    "accentAlarms": 0,
+    "clean": 3,
+    "cleanAlarms": 3
+  },
+  "motion": {
+    "repairs": 39,
+    "top1": 5,
+    "top3": 14,
+    "regions": 20,
+    "suggestions": 81,
+    "falseAlarms": 61,
+    "accents": 42,
+    "accentAlarms": 42,
+    "clean": 3,
+    "cleanAlarms": 3
+  },
+  "postHoc": {
+    "fixed": {
+      "samples": 432,
+      "renders": 3024,
+      "ms": [
+        323,
+        340,
+        294,
+        316
+      ],
+      "medianMs": 319.5
+    },
+    "boundaries": {
+      "samples": 480,
+      "renders": 3360,
+      "ms": [
+        482,
+        373,
+        323,
+        363
+      ],
+      "medianMs": 368,
+      "totals": {
+        "repairs": 39,
+        "top1": 18,
+        "top3": 34,
+        "regions": 35,
+        "suggestions": 49,
+        "falseAlarms": 14,
+        "accents": 42,
+        "accentAlarms": 0,
+        "clean": 3,
+        "cleanAlarms": 1
+      }
+    }
+  }
+}

@@ -17,12 +17,14 @@ export function projectRunner({project,access='read'},execute=run) {
   if(!['read','propose','edit'].includes(access)) throw Error('Expected read, propose or edit access')
   return async (tool,args)=>{
     if(tool!=='discover' && args.project!==project) throw Error('Outside the assigned project')
+    if(tool==='generate' && args.recipe==='mask' && ['pull','finish'].includes(args.action))
+      throw Error('Mask pulls and results require a local worker')
     if(tool==='history' && (args.action==='branch'||args.destination!==undefined))
       throw Error('Branching requires a local workspace')
     const readable=canRead.has(tool) ||
       (tool==='open' && Object.keys(args).length===1) ||
       (tool==='history' && (args.action??'list')==='list') ||
-      (tool==='export' && ['source','portable'].includes(args.format??'source'))
+      (tool==='export' && ['source','portable','living','player'].includes(args.format??'source'))
     if(!readable && access!=='edit' && !(tool==='edit' && access==='propose'))
       throw Error('Unavailable for '+access+' access')
     return execute(tool,args)
@@ -36,12 +38,16 @@ function describe(tools,project,access) {
     const inputSchema=structuredClone(tool.inputSchema)
     const p=inputSchema.properties
     if(p.project) p.project.enum=[project]
+    if(tool.name==='phasepaint_generate') {
+      p.action.enum=['queue','status','cancel','retry']
+      delete p.result
+    }
     if(tool.name==='phasepaint_history') {
       delete p.destination
       p.action.enum=access==='edit'?p.action.enum.filter(a=>a!=='branch'):['list']
     }
     if(tool.name==='phasepaint_open' && access!=='edit') inputSchema.properties={project:p.project}
-    if(tool.name==='phasepaint_export' && access!=='edit') p.format.enum=['source','portable']
+    if(tool.name==='phasepaint_export' && access!=='edit') p.format.enum=['source','portable','living','player']
     return {...tool,inputSchema}
   })
 }

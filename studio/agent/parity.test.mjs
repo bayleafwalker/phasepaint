@@ -7,12 +7,16 @@ import {join} from 'node:path'
 import {gunzipSync} from 'node:zlib'
 import {chromium} from 'playwright'
 import {station} from './materials.mjs'
+import {nightTrain} from './night-train.mjs'
+import {living} from './composition.mjs'
 import {example} from './painting.mjs'
 import {render} from '../../experiments/living/render.mjs'
 import {openTimeline} from '../../experiments/living/lifeblood/program.mjs'
 import {compareWitness, verifyPlayback} from './parity.mjs'
 
 const scene = station()
+const aava=living(nightTrain())
+const aavaVectors=Array.from({length:48},(_,k)=>({train:[Math.floor(k/4),12],weather:[k%4,4]}))
 const vectors = [
   {weather:[1,8], train:[4,8]},
   {weather:[1,8], train:[7,8]},
@@ -79,30 +83,34 @@ test('Chromium runs the same witnesses through the browser Wasm reader', async t
     })
   })
   await page.goto('https://studio.test/')
-  const result = await page.evaluate(async ({scene,vectors}) => {
-    const {verifyPlayback} = await import('/studio/agent/parity.mjs')
-    return verifyPlayback(scene,vectors)
-  }, {scene,vectors})
-  assert.equal(result.ok,true)
-  assert.deepEqual(result,await verifyPlayback(scene,vectors))
+  for (const [painting,turns] of [[scene,vectors],[aava,aavaVectors.slice(18,34)]]) {
+    const result = await page.evaluate(async ({scene,vectors}) => {
+      const {verifyPlayback} = await import('/studio/agent/parity.mjs')
+      return verifyPlayback(scene,vectors)
+    }, {scene:painting,vectors:turns})
+    assert.equal(result.ok,true)
+    assert.deepEqual(result,await verifyPlayback(painting,turns))
+  }
 })
 
-test('independent native compiler, draw and event reader agree with the reference',
+for (const [painting,turns] of [[scene,vectors],[aava,aavaVectors]]) test(
+  'independent native compiler, draw and event reader agree for '+painting.id,
   {skip:!process.env.PLAYER}, async t => {
     const folder = mkdtempSync(join(tmpdir(),'phasepaint-parity-'))
     t.after(() => rmSync(folder, {recursive:true,force:true}))
     const run = (args,input) => execFileSync(process.env.PLAYER,args,
       {input,env:{...process.env,PP_PACK_DIR:folder},timeout:10000})
+    const scene=painting
     const pack = run(['--compile','144'],JSON.stringify(scene))
     writeFileSync(join(folder,'demo.qfp.gz'),pack)
     const wasm = readFileSync(new URL('../../experiments/living/lifeblood/life.wasm',import.meta.url))
     const timeline = await openTimeline(wasm,gunzipSync(pack))
-    for (const phases of vectors) {
-      const turns = scene.clocks.map(({id}) => phases[id])
-      const args = ['demo',...turns.flat().map(String)]
+    for (const phases of turns) {
+      const vector = scene.clocks.map(({id}) => phases[id])
+      const args = ['demo',...vector.flat().map(String)]
       const rgba = run(['--draw-phases',...args])
       const events = run(['--events-phases',...args]).toString().trim().split('\n').filter(Boolean)
-      const {poses} = timeline.evaluate(turns)
+      const {poses} = timeline.evaluate(vector)
       const result = compareWitness(scene, phases, {rgba,poses,events})
       assert.equal(result.ok,true,JSON.stringify(result.mismatch))
     }

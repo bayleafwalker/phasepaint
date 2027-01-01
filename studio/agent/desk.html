@@ -26,7 +26,7 @@ summary{cursor:pointer;font-weight:600}
 aside{background:white;border:1px solid #c9d9db;border-radius:8px;overflow:hidden}
 aside>div,form{padding:18px;display:grid;gap:12px}
 aside>*+*{border-top:1px solid #d5e0e2}
-.stack{display:grid;gap:14px}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:14px}
 label{display:grid;gap:4px;font-size:.88rem;font-weight:580}
 input,select,textarea,button{font:inherit;font-weight:450;font-size:1rem;color:inherit;min-height:40px;padding:8px 10px;border:1px solid #aec5ca;border-radius:5px;background:white;width:100%;min-width:0}
 textarea{resize:vertical;min-height:62px}
@@ -52,6 +52,9 @@ li+li{border-top:1px solid #e1eaec}
 #selection{display:flex;gap:12px;align-items:center}
 #thumb{max-height:70px;max-width:35%;object-fit:contain;image-rendering:pixelated}
 #selection p{min-width:0}
+#material{background:#eff6f6;padding:10px;font-size:.92em;overflow-wrap:anywhere}
+#material button{width:auto;margin:6px 6px 0 0;padding:4px 8px;min-height:32px;font-size:.9em;color:#006268}
+#evidence{display:block;color:#385664}
 #proof{margin-top:4px}
 #proof summary{margin-bottom:8px}
 [hidden]{display:none!important}
@@ -81,7 +84,7 @@ li+li{border-top:1px solid #e1eaec}
 <div id="layout" hidden>
 <section class="stack" aria-label="Preview">
   <div id="mount"></div>
-  <div id="selection" hidden><img id="thumb" alt="Shared selection"><p id="picked"></p></div>
+  <div id="selection" hidden><img id="thumb" alt="Shared selection"><p><span id="picked"></span><span id="evidence"></span></p></div>
   <details open id="proof" hidden><summary id="summary">Visual comparison</summary>
   <img id="sheet" alt="Before, after and changed pixels at the same clock settings"></details>
 </section>
@@ -100,6 +103,7 @@ li+li{border-top:1px solid #e1eaec}
 <form id="edit" hidden>
   <h2>Propose a change</h2>
   <label>Object<select id="object"></select></label>
+  <div id="material" hidden></div>
   <div class="row"><label>Property<select id="field"></select></label><label>New value<span id="entry"></span></label></div>
   <label>Protect other objects<input id="locks" placeholder="Comma-separated IDs"></label>
   <label>Intent<textarea id="intent" required placeholder="What should change?"></textarea></label>
@@ -168,7 +172,12 @@ function preview(result) {
       if (method === 'ui/notifications/size-changed' && Number.isFinite(params.height))
         frame.style.height = Math.min(3000,Math.max(100,params.height))+'px'
       if (method === 'tools/call') {
-        if (!['phasepaint_render','phasepaint_inspect'].includes(params.name) || params.arguments.project !== project)
+        const args = params.arguments, info = result.structuredContent
+        const before = info.revision - (info.proposal ? 0 : 1)
+        const comparison = params.name === 'phasepaint_export' && info.kind === 'diagram' &&
+          args.format === 'source' && before > 0 && args.revision === before &&
+          Object.keys(args).every(k => ['project','format','revision'].includes(k))
+        if (args.project !== project || (!comparison && !['phasepaint_render','phasepaint_inspect'].includes(params.name)))
           throw Error('Unsupported preview request')
         send({id,result:await rpc(method,params)})
       }
@@ -183,9 +192,14 @@ function preview(result) {
 function receive({structuredContent:s,content}) {
   if (s.project !== project || pending) throw Error('Wrong project')
   const id = s.component ?? s.owners[0]?.id
-  const where = s.pixel ? 'pixel '+s.pixel.join(', ') : s.cue+' · '+s.snapshot+' · '+s.ms+' ms'
+  const where = s.pixel ? 'pixel '+s.pixel.join(', ') : [s.cue,s.snapshot,s.ms+' ms'].filter(Boolean).join(' · ')
   const clocks = s.phases ? ' · '+Object.entries(s.phases).map(([k,p]) => k+' '+p.join('/')).join(' · ') : ''
   el('picked').textContent = (id ?? 'Background')+' · r'+s.revision+' · '+where+clocks
+  el('evidence').textContent = s.signals
+    ? 'Margin '+s.signals.margin+' · monitor '+s.signals.measuredMargin+' · '+s.signals.action
+    : s.lightTest
+    ? s.lightTest.source+(s.lightTest.changed ? ' changes this pixel' : ' leaves this pixel unchanged')+
+      ' · off '+s.lightTest.off+' · on '+s.lightTest.on : ''
   const image = content.find(c => c.type === 'image' && c.mimeType === 'image/png')
   el('thumb').hidden = !image
   if (image) el('thumb').src = 'data:image/png;base64,'+image.data
@@ -209,22 +223,49 @@ function setObjects(cue) {
 function item() {
   return (inspection.layers ?? inspection.objects).find(o => o.id === object.value)
 }
+function showMaterial(o) {
+  const panel = el('material'), m = o.material
+  panel.hidden = !m
+  if (!m) return
+  const light = m.kind === 'light'
+  panel.textContent = light ? 'Light · intensity '+m.intensity+' · unlit '+m.unlit :
+    (m.projection === 'spill' ? 'Pool of light' : 'Reflection')+' on '+m.receiver+' · attenuation '+m.attenuation
+  const links = light ? o.affects : [m.source]
+  for (const id of links) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.textContent = light ? 'View '+id : 'Edit source '+id
+    button.onclick = () => { object.value = id; setFields() }
+    panel.append(button)
+  }
+}
 function setFields() {
   const o = item()
-  const fields = o.editable?.filter(f => ['clock','color','rect'].includes(f))
-    ?? (o.type === 'link' ? ['period','moving','reverse','tone'] : o.type === 'ink' ? ['width','tone'] : ['text','size','tone','align','lang'])
+  showMaterial(o)
+  const fields = inspection.state ? o.editable : o.editable ? ['intensity','unlit','attenuation','clock','color','rect'].filter(f => o.editable.includes(f)) :
+    (o.type === 'link' ? ['period','moving','reverse','tone'] : o.type === 'ink' ? ['width','tone'] : ['text','size','tone','align','lang'])
   field.replaceChildren(...fields.map(f => new Option(f,f)))
   setValue()
 }
 function setValue() {
   const key = field.value, o = item()
   const options = {clock:inspection.clocks?.map(c => c.id),tone:['pine','ocean','rust','amber','plum','graphite'],
-    moving:['true','false'],reverse:['true','false'],align:['start','center','end']}[key]
+    moving:['true','false'],freeze:['true','false'],reverse:['true','false'],align:['start','center','end']}[key]
   const input = document.createElement(options ? 'select' : key === 'text' ? 'textarea' : 'input')
   if (options) input.replaceChildren(...options.map(v => new Option(v,v)))
   input.id = 'value'
   input.required = true
-  input.value = o[key] ?? (key === 'moving' ? true : '')
+  if (inspection.state && !options && key !== 'text') {
+    input.type = 'number'
+    input.step = 1
+  }
+  if (['intensity','attenuation'].includes(key)) {
+    input.type = 'number'
+    input.min = 0
+    input.max = 1
+    input.step = 'any'
+  }
+  input.value = o.material?.[key] ?? o[key] ?? (key === 'moving' ? true : '')
   el('entry').replaceChildren(input)
 }
 object.onchange = setFields
@@ -329,8 +370,8 @@ el('edit').onsubmit = event => {
   perform(async () => {
     const id = object.value, key = field.value, raw = el('value').value
     let value = raw
-    if (['period','size','width'].includes(key)) value = Number(raw)
-    if (['moving','reverse'].includes(key)) value = raw === 'true'
+    if (['period','size','width','intensity','attenuation','frequency','voltage','heldMargin','delay'].includes(key)) value = Number(raw)
+    if (['moving','reverse','freeze'].includes(key)) value = raw === 'true'
     if (key === 'rect') value = raw.split(',').map(Number)
     const operation = inspection.layers ? {op:'set',id,field:key,value} : {id,set:{[key]:value}}
     const protect = el('locks').value.split(',').map(v => v.trim()).filter(Boolean)

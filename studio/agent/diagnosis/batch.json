@@ -1,0 +1,621 @@
+{
+  "design": {
+    "version": 2,
+    "arms": [
+      "none",
+      "batch",
+      "illustrated"
+    ],
+    "draws": 4,
+    "seconds": 180,
+    "tokens": 1400,
+    "settings": {
+      "model": "worker-fast",
+      "temperature": 0,
+      "seed": 577,
+      "max_tokens": 480,
+      "stream": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "trials": [
+    {
+      "id": "0ac79abe8b8a2f4709406c2eac1801c32ea28bb16ec8d8c8ba9888978c44de16",
+      "arm": "illustrated",
+      "name": "sound",
+      "status": "staged",
+      "seconds": 4.296351318000001,
+      "trace": [
+        {
+          "request": "511cc92a7319a97af3627ebc3498b278ca02ce1586a4416810e84b44093ff8fb",
+          "raw": "{\"submit\":[{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1731,
+            "completion_tokens": 14
+          }
+        }
+      ],
+      "sourceDigest": "4fb038cdc5452af2dbffade3a62b436c907dfef9ff64b8f50beb233020ce0be8",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "2b63130fabc72fb165a521143038fc161a9bc208cf4d2800096ff394aa958933",
+      "arm": "none",
+      "name": "cape",
+      "status": "staged",
+      "seconds": 1.1099172690000005,
+      "trace": [
+        {
+          "request": "9f57c7d1031a0e86dd9d56a47ef0c1b2684040ac860f9a341b84b4c66d1343f6",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1200,
+            "completion_tokens": 40
+          }
+        }
+      ],
+      "sourceDigest": "4a8538031f0d152fdb58d0dc5ac6aa3dfd8e0b427baf47eaeb5c706394371d7e",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "3c44e388f938cee552785402c867716a1d9fe8951386b7bee2f4b8c1829fbb61",
+      "arm": "none",
+      "name": "mill",
+      "status": "no-edit",
+      "seconds": 1.398774638,
+      "trace": [
+        {
+          "request": "657a4928a00b44a530af07c4bac10f1d62ea5f1e6995702670b6f01b5c3e5742",
+          "raw": "{\"inspect\":[3,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1202,
+            "completion_tokens": 8
+          },
+          "observation": "e9f9dc1623d246f039a33aeb72c14722959cb1e6d365e52ea3ae3484c5f9f70e"
+        },
+        {
+          "request": "5e9348f37d1c2ef26e9a7137d8de17f808b755641ea706cea75d78513442dfa7",
+          "raw": "{\"inspect\":[11,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1379,
+            "completion_tokens": 9
+          },
+          "observation": "1e116d0d3d2e34d4a27ab0e51ed473b0b176e58b7e622148bfdb5f0174d8f030"
+        },
+        {
+          "request": "cbb686d8145971b5a88130595b74b57dd72e5337d4a4f32bbb0a68ccaf809838",
+          "raw": "{\"submit\":[]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1526,
+            "completion_tokens": 5
+          }
+        }
+      ],
+      "sourceDigest": "93b88594bce36c8e3fa3eb0bdeb7a64c002fbef4c6170d09ad625271fe352a3c",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "3f2777b8a0a082ad72ec2cb41c6d70451c97a19b20b3b755b6709053364019f0",
+      "arm": "batch",
+      "name": "sound",
+      "status": "staged",
+      "seconds": 1.107728169,
+      "trace": [
+        {
+          "request": "d30e93514492fad5d45d79b59b96fc6c332bf193a7aa30cd9f31d65fe9c2b06e",
+          "raw": "{\"submit\":[{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1467,
+            "completion_tokens": 14
+          }
+        }
+      ],
+      "sourceDigest": "4fb038cdc5452af2dbffade3a62b436c907dfef9ff64b8f50beb233020ce0be8",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "4386f8a686dfc97322e84bae01ca1fac4497810e2c3cc78c18efda4e62884e46",
+      "arm": "batch",
+      "name": "lake",
+      "status": "staged",
+      "seconds": 0.8160421369999985,
+      "trace": [
+        {
+          "request": "2db53ad9f62a0edea94a2e06c29b2c23ef459a2d8d5f33d46f450ac826485059",
+          "raw": "{\"submit\":[{\"id\":\"fir\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1472,
+            "completion_tokens": 13
+          }
+        }
+      ],
+      "sourceDigest": "c4c9904f599f71f739078e92695575e70c641e3b930be222ccdb1f3a6e889443",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "4bf07c41e460dc9c2f80c5a57fff4e8a52bca68097c89abca3a37d3b673554e5",
+      "arm": "batch",
+      "name": "shore",
+      "status": "staged",
+      "seconds": 0.8126384129999987,
+      "trace": [
+        {
+          "request": "f50a3c8959b5e14e3ecde7d1411eb00612e2c1adc807a3b415b1b725a467ee39",
+          "raw": "{\"submit\":[{\"id\":\"elm\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1457,
+            "completion_tokens": 13
+          }
+        }
+      ],
+      "sourceDigest": "df0aacd2d80aa862c225b343e9da2081d38008f543ac4d01cfac3a3fcfdc1c98",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "4d783f8f23a1cfb02fb4f97230b39e00f80fb004ccd3bd0ee640a94ee03e6ead",
+      "arm": "illustrated",
+      "name": "mill",
+      "status": "invalid-edit",
+      "seconds": 1.387078805000001,
+      "trace": [
+        {
+          "request": "91e53a0114d2d17752d11197bcf31eaa75e75ebb20d4a4caefac8051337e12b2",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"wind\"},{\"id\":\"willow\",\"clock\":\"signal\"},{\"id\":\"oak\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1727,
+            "completion_tokens": 57
+          },
+          "error": "No change"
+        }
+      ],
+      "sourceDigest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "accepted": false,
+      "mismatches": null,
+      "diagonal": null
+    },
+    {
+      "id": "508e34a1f19bf36bfa9c0d62f7a3ff6769ed4b7b6dd9fbb6e3fec582b26af8bf",
+      "arm": "illustrated",
+      "name": "marsh",
+      "status": "staged",
+      "seconds": 1.4249604469999995,
+      "trace": [
+        {
+          "request": "e9e498b467bac23863896fe110c014751b1461df2e9f1f3d0781d61b3ad3308c",
+          "raw": "{\"submit\":[{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"birch\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1695,
+            "completion_tokens": 23
+          }
+        }
+      ],
+      "sourceDigest": "6f26483b5e8be1dd92e6610786869559ac55093f442b7ecd5865aacd88f5d789",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "61f52bcb8f82b4d29eff49d5e8983cc89cd80e655b507e12923eefac5caeef4b",
+      "arm": "illustrated",
+      "name": "shore",
+      "status": "staged",
+      "seconds": 1.0026481029999996,
+      "trace": [
+        {
+          "request": "1cb677360979060ad0c511f8b232f9c7b81d52c20321279625de1409515c8599",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1721,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "bf6e71549a5c66535a3dff6d9e942adc17f581ffde33cf469e34fde068e5b6f7",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "6446d1048d156c90396fa02f110f1d1be3af7ef0a3e7bcbc66be6b2c98af4a24",
+      "arm": "illustrated",
+      "name": "lake",
+      "status": "staged",
+      "seconds": 0.7111190820000011,
+      "trace": [
+        {
+          "request": "ae989f561b8353f870c32c110760d93b92d9d191624c046fe3d2a5602beabdd3",
+          "raw": "{\"submit\":[{\"id\":\"fir\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1736,
+            "completion_tokens": 13
+          }
+        }
+      ],
+      "sourceDigest": "c4c9904f599f71f739078e92695575e70c641e3b930be222ccdb1f3a6e889443",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "832dc0952a837f688e87f3078dc8d47979a43a6550742f8ed467d9e124d9ef4b",
+      "arm": "illustrated",
+      "name": "island",
+      "status": "no-edit",
+      "seconds": 0.8972624460000006,
+      "trace": [
+        {
+          "request": "648dcac93b8270ef3851f85877380d28491861ed03910bfca2fd0f921a77dde0",
+          "raw": "{\"submit\":[]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1740,
+            "completion_tokens": 5
+          }
+        }
+      ],
+      "sourceDigest": "96ad37ecfe150e636c7f93baf8379fa715a9b9f6966aab23d63120cf74f0c5b2",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "868f2b1e419faf200a8345b144127f35259270635168194345a0da5b138dadee",
+      "arm": "none",
+      "name": "lake",
+      "status": "staged",
+      "seconds": 0.5144278210000012,
+      "trace": [
+        {
+          "request": "3406aee1d71d36dcf342615c7b28985923f2d4ec463b2fdc4b8a8c6bcb295012",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1204,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "98c4fb8616b1f28b8170b55c33d92d2eb16bdfd774a030d02d62247b3cdb1918",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "8d1770d7c37b63551c738b24fc018828f3188ea330064041dc8298cab9c18af5",
+      "arm": "batch",
+      "name": "mill",
+      "status": "staged",
+      "seconds": 0.969565544000001,
+      "trace": [
+        {
+          "request": "c5c7961679a1666fd882a96319dc70dce353881aaeb6bf376cd32a8d5d8d6430",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"wind\"},{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1463,
+            "completion_tokens": 40
+          }
+        }
+      ],
+      "sourceDigest": "2f080fe1c75b6482160d11a33f9d232a5475e386e6d6bc1e7bafde3445806fc2",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "9392c76c130d86964ecea05ed37977eca5a7d9711213b793f4341896dd086630",
+      "arm": "illustrated",
+      "name": "falls",
+      "status": "staged",
+      "seconds": 1.1964411220000002,
+      "trace": [
+        {
+          "request": "d095d7edd44acdd3c7892f5acaf6463a799129b631ff9a322ef8b755eeeaf39f",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"fir\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1739,
+            "completion_tokens": 22
+          }
+        }
+      ],
+      "sourceDigest": "fa329773d5b442f27fa977f1e80e863153bdd808c6ac5f32dbaac2e453f2ae09",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "b769fd49a96e67220a90f5c76ec8a288d2cd64f9a2603a6a9fb76913ab8e9b6d",
+      "arm": "batch",
+      "name": "cape",
+      "status": "staged",
+      "seconds": 0.812509990999999,
+      "trace": [
+        {
+          "request": "0264f5513fd7ab59a4336467372d58597153cc5f88c9e49aa979f9f7dea00054",
+          "raw": "{\"submit\":[{\"id\":\"oak\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1436,
+            "completion_tokens": 14
+          }
+        }
+      ],
+      "sourceDigest": "b8aae8f97660e05ed7cac502a4c0a564754ac992c43ab760e3d5a338f4fe070a",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "c111fcd4d36b62df1ca396ad0879f4274b3213d84ce39db9782eebc30271cd53",
+      "arm": "none",
+      "name": "falls",
+      "status": "staged",
+      "seconds": 0.9000449980000013,
+      "trace": [
+        {
+          "request": "85d7dc21c0222ae4b2159b49ff09cc8627f92f232e778b55c412ccde7163bb33",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"willow\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1204,
+            "completion_tokens": 23
+          }
+        }
+      ],
+      "sourceDigest": "ecb75936d66cbdc4aa3209c66fd14ef0cdb146eae133fec869a75a0244d9daa2",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "c4c044572ec4ead7cca6ea174b6f936b75c3cbd26d15e119791d1468549bdcd0",
+      "arm": "batch",
+      "name": "island",
+      "status": "no-edit",
+      "seconds": 0.7801032449999984,
+      "trace": [
+        {
+          "request": "0ad422334fed6308e35580e6cac89c189feed1c19bce223798297f39747bc65f",
+          "raw": "{\"submit\":[]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1476,
+            "completion_tokens": 5
+          }
+        }
+      ],
+      "sourceDigest": "96ad37ecfe150e636c7f93baf8379fa715a9b9f6966aab23d63120cf74f0c5b2",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "c515c5894c79216f9ed442a17e733ddd26bd0d9809c0643c3eed9591ef547c99",
+      "arm": "none",
+      "name": "sound",
+      "status": "staged",
+      "seconds": 0.7301754089999994,
+      "trace": [
+        {
+          "request": "1f719325479be1e87d1d7fd24d04a39416cb38ebd9a73ede9965f5765575ff18",
+          "raw": "{\"inspect\":[23,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1202,
+            "completion_tokens": 9
+          },
+          "observation": "113bcae0c4077fc580961316c8f020395f709ba703ec28e99909ca82a6e3effa"
+        },
+        {
+          "request": "ed635e33884a8c65796e42f3f18b2b0590ec49b27a8927bae95257f5f66c5330",
+          "raw": "{\"submit\":[{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1353,
+            "completion_tokens": 14
+          }
+        }
+      ],
+      "sourceDigest": "4fb038cdc5452af2dbffade3a62b436c907dfef9ff64b8f50beb233020ce0be8",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "c74b89236346a20512aeea87b2fc4c4b1be8d8fa47c24609f93afe06df2963e4",
+      "arm": "none",
+      "name": "marsh",
+      "status": "invalid-edit",
+      "seconds": 1.0751351819999981,
+      "trace": [
+        {
+          "request": "25ec560131fb30f513b51e8f3385a28243eae8b817c0b13d16e26f353dc7185e",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"wind\"},{\"id\":\"willow\",\"clock\":\"signal\"},{\"id\":\"oak\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1199,
+            "completion_tokens": 57
+          },
+          "error": "No change"
+        }
+      ],
+      "sourceDigest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "accepted": false,
+      "mismatches": null,
+      "diagonal": null
+    },
+    {
+      "id": "e6eeaf9892ac0327dd681cc2e9984dbe67342cf57ee7d5987977e302308cc4a7",
+      "arm": "illustrated",
+      "name": "cape",
+      "status": "invalid-edit",
+      "seconds": 0.7896847979999984,
+      "trace": [
+        {
+          "request": "9622e46313339ae17710375f0964ee3ef638fbe8f5eb77f977e923a3d657c383",
+          "raw": "{\"submit\":[{\"id\":\"oak\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1700,
+            "completion_tokens": 23
+          },
+          "error": "No change"
+        }
+      ],
+      "sourceDigest": "74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
+      "accepted": false,
+      "mismatches": null,
+      "diagonal": null
+    },
+    {
+      "id": "e74a7d95bb169bf8227f18ed4131372ffc09d2e88fd5c73847f60d94d5c096bc",
+      "arm": "batch",
+      "name": "falls",
+      "status": "staged",
+      "seconds": 0.7178126929999998,
+      "trace": [
+        {
+          "request": "52ac458e83b1cbcabb9750477088688b6859ec20136c4ed7d9d3d8f1a57735ac",
+          "raw": "{\"submit\":[{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"willow\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1475,
+            "completion_tokens": 22
+          }
+        }
+      ],
+      "sourceDigest": "fa329773d5b442f27fa977f1e80e863153bdd808c6ac5f32dbaac2e453f2ae09",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "ea75c9c17d33b638a35cf3d50777be221fe5d6f4feb3a4a6b55df576bd68f516",
+      "arm": "none",
+      "name": "shore",
+      "status": "staged",
+      "seconds": 0.6791516469999987,
+      "trace": [
+        {
+          "request": "ca5d9638ea0f56cc6b6318c3fcad544d529cd7eb406d56f394e89bcacd36798b",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1201,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "bf6e71549a5c66535a3dff6d9e942adc17f581ffde33cf469e34fde068e5b6f7",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "f86b19c42c7adfb6708ca1c72a0a595ac58b82a5e3738280e777c09af4d069c9",
+      "arm": "batch",
+      "name": "marsh",
+      "status": "staged",
+      "seconds": 0.8274420590000009,
+      "trace": [
+        {
+          "request": "6c776760eef641bc65c87a623c07f8f3ae070b4067ccce498dd05e069bab7a11",
+          "raw": "{\"submit\":[{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"birch\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1431,
+            "completion_tokens": 23
+          }
+        }
+      ],
+      "sourceDigest": "6f26483b5e8be1dd92e6610786869559ac55093f442b7ecd5865aacd88f5d789",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "fda7973da6cd74edb956d837bb25a52a3b699bcb5b8d340e186438cb6ad631d9",
+      "arm": "none",
+      "name": "island",
+      "status": "staged",
+      "seconds": 0.37346916200000124,
+      "trace": [
+        {
+          "request": "8eae8bfa596d7c028b572b146aa72c54527adac9c692a58541d40c6662a54dc1",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1205,
+            "completion_tokens": 14
+          }
+        }
+      ],
+      "sourceDigest": "d756c46ead1db5a7029600326040438a258637b50ac490b4ec6d499330db90ce",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    }
+  ],
+  "summary": [
+    {
+      "arm": "none",
+      "accepted": 1,
+      "tasks": 8,
+      "observations": 3,
+      "supplied": 0,
+      "promptTokens": 13875,
+      "completionTokens": 241,
+      "seconds": 6.7810961260000004
+    },
+    {
+      "arm": "batch",
+      "accepted": 6,
+      "tasks": 8,
+      "observations": 0,
+      "supplied": 8,
+      "promptTokens": 11677,
+      "completionTokens": 144,
+      "seconds": 6.843842250999996
+    },
+    {
+      "arm": "illustrated",
+      "accepted": 5,
+      "tasks": 8,
+      "observations": 0,
+      "supplied": 16,
+      "promptTokens": 13789,
+      "completionTokens": 188,
+      "seconds": 11.705546121000001
+    }
+  ]
+}

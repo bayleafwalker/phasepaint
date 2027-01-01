@@ -154,3 +154,33 @@ test('stored candidate and version data must still match their recorded digests'
     await assert.rejects(run('open',{project}),/revision digest mismatch/)
   } finally { db.close() }
 })
+
+test('consecutive undo walks back through real edits and the bundle retains the history',async()=>{
+  host('cursor')
+  const project='two-steps'
+  const start=await run('open',{project,example:'harbour'})
+  const apply=async(row,field,value)=>{
+    const {proposal}=await run('edit',{...base(row),intent:'Calibrate lamp',operations:[{op:'set',id:'lamp',field,value}]})
+    return run('history',{...base(row),proposal,action:'accept'})
+  }
+  const first=await apply(start,'clock','watch')
+  const second=await apply(first,'color','#d4ddfb')
+  const undo=row=>run('history',{...base(row),action:'undo'})
+  const step=await undo(second)
+  assert.equal(step.digest,first.digest)
+  const reset=await undo(step)
+  assert.equal(reset.digest,start.digest)
+  assert.equal(reset.revision,5)
+  await assert.rejects(undo(reset),/existing revision/)
+  const newPath=await apply(reset,'color','#ffffff')
+  const again=await undo(newPath)
+  assert.equal(again.digest,start.digest)
+  await assert.rejects(undo(again),/existing revision/)
+  const {bundle}=await run('export',{project,format:'bundle'})
+  const copy=await run('open',{project:'walk',bundle})
+  assert.equal(copy.digest,start.digest)
+  assert.equal(copy.revision,7)
+  const restored=await run('history',{...base(copy),action:'restore',to:3})
+  assert.equal(restored.digest,second.digest)
+  assert.equal((await undo(restored)).digest,start.digest)
+})

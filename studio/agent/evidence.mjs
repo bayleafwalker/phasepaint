@@ -1,6 +1,6 @@
 import sharp from 'sharp'
-import {prepare,renderValidated} from '../../experiments/living/render.mjs'
-import {checkWork,validate} from './painting.mjs'
+import {prepare} from '../../experiments/living/render.mjs'
+import {checkWork,validate,comparisonFrame} from './painting.mjs'
 
 const changed=0xffd73cff, unchanged=0x0d1d2cff
 const clamp=(x,lo,hi) => Math.max(lo,Math.min(x,hi))
@@ -123,8 +123,8 @@ export async function evidence(before,after,report,{maxCrops=3}={}) {
   const [comparison]=report.comparisons
   const phases=comparison.witness?.phases ?? comparison.firstMismatch ??
     Object.fromEntries(before.clocks.map(({id}) => [id,[0,1]]))
-  const a=renderValidated(prepare(before),phases,report.target)
-  const b=renderValidated(prepare(after),phases,report.target)
+  const a=comparisonFrame(prepare(before),phases,report.target)
+  const b=comparisonFrame(prepare(after),phases,report.target)
   const old=new Uint32Array(a.buffer), next=new Uint32Array(b.buffer)
   const mask=new Uint8Array(old.length)
   const diff=Buffer.alloc(a.length)

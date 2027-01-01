@@ -76,8 +76,10 @@ test('review sorting office semantics, reject, fork and undo',async()=>{
 test('discover executable materials and direct a new station without changing weather',async()=>{
   const {materials}=await run('discover',{query:'warm snow',compatibleWith:['independent-clock']})
   assert.deepEqual(materials.map(m=>m.id),['reflection-14'])
-  for(const entry of (await run('discover')).materials) {
-    const project='recipe-'+entry.id
+  const catalog=(await run('discover')).materials
+  assert.equal(new Set(catalog.map(m=>m.key)).size,catalog.length)
+  for(const entry of catalog) {
+    const project='recipe-'+entry.example+'-'+entry.id
     await run('open',{...entry.open,project})
     const {inspection}=await run('inspect',{project})
     assert.ok((inspection.layers??inspection.objects).some(o=>o.id===entry.id))

@@ -61,7 +61,7 @@ node --test studio/agent/parity.test.mjs
 Set `CHROME` to an installed Chromium executable or use Playwright's browser.
 The browser test serves the local modules in memory. Set `PLAYER` to the
 [native Phasepaint executable](../../blood-native/life/) to include an
-independent Blood compilation of the station. This test compares the native
+independent Blood compilation of the station and all 48 train and weather combinations at [Aava](night-train.md). Chromium additionally checks 16 Aava vectors across approach and passage. This test compares the native
 player's actual pixels and event IDs with the scalar renderer. It reads pose
 indices from the native compiler's LFB1 bytes through the Wasm timeline.
 The deliberately damaged witness test checks that a changed alpha channel,

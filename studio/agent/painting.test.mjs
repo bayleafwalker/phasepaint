@@ -188,3 +188,48 @@ test('shared rectangle checks cover the union of both driver grids',()=>{
   assert.throws(()=>verifyRegions(faulty,fixed,[[2,4,0,1]]),/outside/)
   assert.throws(()=>verifyRegions(faulty,fixed,Array(65).fill([0,0,1,1])),/64 protected regions/)
 })
+
+test('a contact sheet and a timed preview can replay exact independently chosen phases',async()=>{
+  const moments=[{watch:[0,1],tide:[0,1]},phases,{watch:[2,8],tide:[0,8]}]
+  const sheet=await render(fixed,{mode:'sheet',moments})
+  const bytes=Buffer.from(sheet.data,'base64')
+  for(const [i,p] of moments.entries()) {
+    const input=await sharp(bytes).extract({left:i*fixed.width,top:0,width:fixed.width,height:fixed.height}).raw().toBuffer()
+    assert.deepEqual(input,Buffer.from(draw(fixed,p)))
+  }
+  const clip=await render(fixed,{mode:'loop',moments,delay:260})
+  const metadata=await sharp(Buffer.from(clip.data,'base64')).metadata()
+  assert.deepEqual(metadata.delay,[260,260,260])
+  assert.deepEqual(clip.moments,moments)
+  for(const wrong of [{moments:[]},{moments:[{}]},{moments,phases},{moments,delay:0},
+    {moments:Array(65).fill(phases)},{moments,mode:'heatmap'}])
+    await assert.rejects(render(fixed,{mode:'loop',...wrong}))
+})
+
+test('the Aava timed loop keeps the weather moving during a long pause before the train enters',async()=>{
+  const {nightTrain}=await import('./night-train.mjs')
+  const {living}=await import('./composition.mjs')
+  const scene=living(nightTrain())
+  const loop=await render(scene,{mode:'loop'})
+  const metadata=await sharp(Buffer.from(loop.data,'base64')).metadata()
+  assert.equal(metadata.delay.reduce((a,b)=>a+b),8000)
+  assert.equal(loop.moments.length,32)
+  assert.deepEqual(loop.moments.slice(19,22).map(m=>m.train),[[0,12],[5,12],[6,12]])
+  assert.notDeepEqual(loop.moments[19].weather,loop.moments[20].weather)
+})
+
+test('a single diff or heatmap stays bounded when the full independent grid is too large',async()=>{
+  const scene=example()
+  const path=Array.from({length:65},(_,i)=>[i%2,0])
+  scene.layers[1].path=path
+  scene.layers.push({...scene.layers[1],id:'second',path,clock:'watch'})
+  const before=structuredClone(scene)
+  const phases={tide:[0,1],watch:[0,1]}
+  for(const mode of ['heatmap','diff']) {
+    await assert.rejects(render(scene,{before,mode}),/Joint phase cells/)
+    assert.equal((await render(scene,{before,mode,phases})).mimeType,'image/png')
+  }
+  const bad={...before,width:17}
+  await assert.rejects(render(scene,{mode:'diff',before:bad,phases}),/matching dimensions/)
+  await assert.rejects(render(scene,{mode:'loop',phases}),/moments/)
+})

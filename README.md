@@ -8,6 +8,7 @@ Phasepaint is an interactive visual medium and a family of tools for making and 
 | --- | --- |
 | Paint pixels, palettes and masks | [Rillpaint](https://github.com/bayleafwalker/rillpaint) is an independent editor. Keep the editable `.rill` project and export a QFP painting or a map PNG. |
 | Direct a scene and record a performance | [Phasepaint Studio](studio/WORKSHOP.md) brings together the scene editor, maps, lighting and motion tools. |
+| Create or review a work with an agent | [Studio for agents](studio/agent/) shares editing, pixel inspection and review between the browser, CLI, SDK and MCP. Try the [night train](studio/agent/night-train.md) or [voltage controller](studio/agent/timing.md). |
 | Give a talk or explain a mechanism | [Phasepaint Present](present/stage/) lets you frame a painting, change a recording and export a talk. |
 | Watch a painting | Open a [QFP file](web/) or [the standalone gallery](https://kotona.app/phasepaint/painting/) in Phasepaint Player. The native player runs on Wayland. |
 | Embed a scene | The [Phasepaint SDK examples](EMBED.md) use the [program reader](experiments/living/lifeblood/#drive-a-compiled-painting), [figure worker](present/stage/figure.mjs) and [native streams](blood-native/life/#stream-performances). |
@@ -80,7 +81,7 @@ To embed the demo, serve the top-level HTML, JS, PNG and Wasm files together as 
 
 ## Author a scene
 
-Two installable agent skills cover [composing a scene](skills/phasepaint-create/SKILL.md) and [refining motion](skills/phasepaint-motion/SKILL.md). Copy the desired folder under `skills/` into your agent’s skills directory, preserving its name. For Codex use `~/.agents/skills/`. The [Blood authoring kit](experiments/agent-trial/) provides examples, diagnostic hints, a fast typecheck and guarded Wasm exercises.
+Four installable agent skills cover [composing a scene](skills/phasepaint-create/SKILL.md), [refining motion](skills/phasepaint-motion/SKILL.md), [explaining a mechanism](skills/phasepaint-explain/SKILL.md) and [reviewing changes](skills/phasepaint-review/SKILL.md). Copy the desired folder under `skills/` into your agent’s skills directory, preserving its name. For Codex use `~/.agents/skills/`. The [Blood authoring kit](experiments/agent-trial/) provides examples, diagnostic hints, a fast typecheck and guarded Wasm exercises.
 
 Start with [scene.js](scene.js). The grid is fixed at 1720 × 720, giving a 2 × 2 block per painted pixel on a 3440 × 1440 display. Use an opaque 256-colour plate. [The art brief](brief.md) includes the indexing recipe. Replace demo.png and regenerate the native pack with `node blood-native/pack.cjs`. The catalog and native executable expect the demo id.
 

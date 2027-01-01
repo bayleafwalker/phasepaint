@@ -15,3 +15,14 @@ node studio/agent/cli.mjs inspect '{"project":"dock","phases":{"tide":[0,8],"wat
 The brief says the lamp follows watch. At this moment the visible lamp should have left (2,4). Inspect its driver. Synchronized playback alone cannot distinguish the two drivers. Use review with a proposal or alternative sources and a small observation budget. Inspect the returned phase vector in both versions, then render the diff and a native crop around its bounds.
 
 For a bounded repair use edit with the opened revision and digest. Protect layer IDs for source invariants and rectangles for visible invariants. A solo render can reveal hidden changes. Check the composite too. If the phase product exceeds the review limit, report the missing coverage. Only accept a verified change within the requested scope. Reopen and check the same witness. The executable example in studio/agent/workflows.test.mjs also checks stale proposals and an independent scoring oracle.
+
+When the brief marks several pixels, inspect all of them at the requested phases **before editing**. Read each owner stack through foreground occluders. Two identical-looking marks can be separate materials. If the bindings are already correct, leave them alone.
+
+```sh
+node studio/agent/cli.mjs open '{"project":"crossing","example":"night-train"}'
+node studio/agent/cli.mjs inspect '{"project":"crossing","pixels":[[36,60],[74,55]],"phases":{"train":[5,12],"weather":[0,4]}}'
+```
+
+Compare `changedBindings` as well as `changedFrames`. In a proposed revision, check `impact` for both ownership stacks and run `suggestions[].tool` with its `args`. Request `verifyPlayback` for Wasm witnesses and check the returned `ok` fields. For live reflections, `lightTest` renders the selected light off and on with all other phases held. Coverage can hide the difference. See `studio/agent/lights.md`.
+
+Only ask for experimental repair advice when intended driver, gesture and tone are known. Check each region against that intent. Never apply the suggested field automatically. In the synthetic test a foreground post made a correct movement look like a jump.

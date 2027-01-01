@@ -1,0 +1,479 @@
+{
+  "design": {
+    "version": 1,
+    "arms": [
+      "docs",
+      "skills",
+      "sdk",
+      "visual"
+    ],
+    "draws": 4,
+    "seconds": 180,
+    "tokens": 1400,
+    "settings": {
+      "model": "worker-fast",
+      "temperature": 0,
+      "seed": 577,
+      "max_tokens": 480,
+      "stream": false,
+      "chat_template_kwargs": {
+        "enable_thinking": false
+      },
+      "response_format": {
+        "type": "json_object"
+      }
+    }
+  },
+  "trials": [
+    {
+      "id": "0105844cb28abad3115c71d5c8f3db696c5f82ca59b1f58708fc301b43cfbb3f",
+      "arm": "skills",
+      "name": "quay",
+      "status": "staged",
+      "seconds": 1.209160048,
+      "trace": [
+        {
+          "request": "e9c0ee6862bf4ff0b2e8d3682171e82bbc6b4ce735cdeca7eedd7975f10c2d7c",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"elm\",\"clock\":\"wind\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1157,
+            "completion_tokens": 48
+          }
+        }
+      ],
+      "sourceDigest": "f8786684bffb8f6bb2127e2eeb8e758efe163aff7e992ca51d2b2fcac678dab7",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "1d21724be865994a2839a872b89c8bc34f7b13807613b4c1e71405f8ae29a319",
+      "arm": "docs",
+      "name": "quay",
+      "status": "staged",
+      "seconds": 0.6964417640000001,
+      "trace": [
+        {
+          "request": "3c7fd42f3d6226d047788a877e8580ada0490084f37a53e76732d261111115bb",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"fir\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 815,
+            "completion_tokens": 22
+          }
+        }
+      ],
+      "sourceDigest": "b490124451bad2ce1dfb5025bd74952ba272bdf9ffc4e715c5482fc484752bdc",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "34eec8e8ba5b566772adbc0bb8dfddb3115ca61f3c541a3dc1dc6c4b03c681e8",
+      "arm": "docs",
+      "name": "wharf",
+      "status": "no-edit",
+      "seconds": 0.6985061539999997,
+      "trace": [
+        {
+          "request": "e4ff9bf2d3bcc52a980dca1dbe9c72afba05627666b0a99a128eec5f15bdcaa0",
+          "raw": "{\"submit\":[]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 802,
+            "completion_tokens": 5
+          }
+        }
+      ],
+      "sourceDigest": "0b1b5db6a9ade17c6fefd3bd18cd020318afbea37a831485059e318f1cc69c1f",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "39160b4dde48598660975af5f26f8a5ec6f11485a7e9e6e9f5b105a35320bfce",
+      "arm": "skills",
+      "name": "wharf",
+      "status": "staged",
+      "seconds": 0.8205138269999998,
+      "trace": [
+        {
+          "request": "6d43617dafe9d1b22453d23d3e1435b5e56860bb6620457a20021ccc015f3a61",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1144,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "fac0fe72dbda111ab83fcecc1bb6707c8c9fb49df7a3198f587aa1db31ba9e84",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "4e05cfa6e2388c9b30ea6d1d968b499bbb7a518ffb1e57e6a03ac8b8367614cb",
+      "arm": "sdk",
+      "name": "wharf",
+      "status": "staged",
+      "seconds": 0.5885327860000007,
+      "trace": [
+        {
+          "request": "a2fcf2f9b1c47e399b77e5949d026c5f812b776f64d0d196dcd1a74197c5937f",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1187,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "fac0fe72dbda111ab83fcecc1bb6707c8c9fb49df7a3198f587aa1db31ba9e84",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "52acfab771b013e801c06e1e01cb9374c4061016bd34bbd9549f940b1d6feeb6",
+      "arm": "skills",
+      "name": "inlet",
+      "status": "staged",
+      "seconds": 0.7757789740000007,
+      "trace": [
+        {
+          "request": "d64c8a7d1b25be9e97aeae5c4dce189410a8a5160a960bc7531ed14bad54d463",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1161,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "090a85fc0f72b1438412a88840ae73700ccdd20fc651daee5a15fbc7b316c4f6",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "83c4d29df984b996a7d72e89977ffeb0b735fb3a5c85e8e390658fafe22403b7",
+      "arm": "sdk",
+      "name": "inlet",
+      "status": "staged",
+      "seconds": 0.553128565,
+      "trace": [
+        {
+          "request": "ba0dd807cf1a8ab711d8eb58919f81f87f267dd6579f7df2bf70a9f12c8535ee",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1204,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "090a85fc0f72b1438412a88840ae73700ccdd20fc651daee5a15fbc7b316c4f6",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "8cd63b91d9424cd87a17e8c232f7045a29b7dec134ee7a27f1e3d00bbb8e01e9",
+      "arm": "visual",
+      "name": "inlet",
+      "status": "no-edit",
+      "seconds": 0.7652906260000009,
+      "trace": [
+        {
+          "request": "6047ba6e2bfccc71dafecd9ee7e801a38d96dd28a3087cd22fe053e51e8109ba",
+          "raw": "{\"inspect\":[3,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1225,
+            "completion_tokens": 8
+          },
+          "observation": "ac849f68fdb0f6773b4d18cd0b9a075cb1c86c08aa48a9a9422314da5ff8a782"
+        },
+        {
+          "request": "526ec3fe0c3c28993761a046356dad6e575fa6d6b97cf2aea57e0ef8486c83c0",
+          "raw": "{\"inspect\":[23,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1367,
+            "completion_tokens": 9
+          },
+          "observation": "e651bf51701b61973a9d1fe33674666f5609acc9a415bfb15b2f2601106a0eb1"
+        },
+        {
+          "request": "2b1a7af9923302d233d8e1ef21417724e646accb19d77d32703c60e9908c5228",
+          "raw": "{\"submit\":[]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1552,
+            "completion_tokens": 5
+          }
+        }
+      ],
+      "sourceDigest": "536c3b55b7dc279546581d8e0cd011e1bde38356cf8d627dc0ed7e4117c37c9f",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "97f24e2f05a79cf31a1d2a68adfc1fe5261a322fd57b0c67b81117e92e2c057d",
+      "arm": "skills",
+      "name": "bridge",
+      "status": "staged",
+      "seconds": 0.7794188510000004,
+      "trace": [
+        {
+          "request": "940696bf4840b52e71446eb801f8a6935f84f710db45ce9ddc95f3cfc63419b2",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1159,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "face63f94d4f6fcd6af0ea3dde433195113c3f805c5f129311931b828ef951f7",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "a99c8e4968b27d8e396501d6d74d165d85a9a51b99d389d7dc5eb6804e2cf079",
+      "arm": "sdk",
+      "name": "bridge",
+      "status": "staged",
+      "seconds": 0.6151849760000004,
+      "trace": [
+        {
+          "request": "88b9ed10416360b522acef453fb75f4c0c206a1b8456f0316d4757f220baa678",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"wind\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1202,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "1d1d075566759a5864fed8c0109682dd5bb410c32d039974b3a9601a30ea975c",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "aeb2aee03a6e18667dea572b9719416f1ceb3065c653727871f40ef8ec07bf2f",
+      "arm": "visual",
+      "name": "quay",
+      "status": "staged",
+      "seconds": 0.9132409269999989,
+      "trace": [
+        {
+          "request": "2752118bfb8fc03d0b83048a34f91bbabcd95a8b28eb5f5c19eedefe4ae0d53f",
+          "raw": "{\"inspect\":[11,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1221,
+            "completion_tokens": 9
+          },
+          "observation": "49a40ceed84922bf2c46369405db58f8ba3e4d1e4e07cdace3b035eabf867816"
+        },
+        {
+          "request": "39b50b5dc79c5528eab66b6305548ce0ef325e680713194fb46aeede37759481",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1370,
+            "completion_tokens": 14
+          }
+        }
+      ],
+      "sourceDigest": "ce2b4bb5ec1320c3084b91d84a3fefe29d416e4250ee700307e3628dee7dd5fa",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "d818074454f599d5be6bd17af021c19fbc146c3dd23589a1347a3a458a945290",
+      "arm": "docs",
+      "name": "inlet",
+      "status": "staged",
+      "seconds": 0.6886136989999996,
+      "trace": [
+        {
+          "request": "18f23b588ab5860720699e0ed89a943219aabf9cfcb824e5cd98232ccb592dc0",
+          "raw": "{\"submit\":[{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"oak\",\"clock\":\"wind\"},{\"id\":\"elm\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 819,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "090a85fc0f72b1438412a88840ae73700ccdd20fc651daee5a15fbc7b316c4f6",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "d8ffb6615c5f96469f262a3a7dfb5978f119c1f5c0aa947cc3086c7443c8c86c",
+      "arm": "sdk",
+      "name": "quay",
+      "status": "staged",
+      "seconds": 0.6492621510000008,
+      "trace": [
+        {
+          "request": "acf71e1c0fdadd641becb7a8909211c22e85048f803e818ab809ac0dfef08250",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1200,
+            "completion_tokens": 31
+          }
+        }
+      ],
+      "sourceDigest": "d0fe52dcff69fd9672877ea74bf9a89e72039926928d8e249639be25284c8e64",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    },
+    {
+      "id": "e317d00bb68cc4971b57b133043159ba565931abafd7e7a46943993458f6ece7",
+      "arm": "visual",
+      "name": "bridge",
+      "status": "staged",
+      "seconds": 1.206539775000001,
+      "trace": [
+        {
+          "request": "18b8d60d6add630bcfae5371f7a9a7a371e2c91e4de33ed80c566b0ac9937001",
+          "raw": "{\"inspect\":[7,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1223,
+            "completion_tokens": 8
+          },
+          "observation": "73306f4f9932449c125e916b87bc7fb6f6cbaa03cb46a009d633a17de468e4a0"
+        },
+        {
+          "request": "d61206192c3328b4a6aab75c7f8ca3b2b5bdbac95908697627d304c11d9d87d9",
+          "raw": "{\"inspect\":[23,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1400,
+            "completion_tokens": 9
+          },
+          "observation": "c861d59d821bbd1f39a14307773b52d8328f7042d4db38d442e82849964acc09"
+        },
+        {
+          "request": "c71fd07b6c102fcf09f6e5c3cae74ac52ff6e85c25172014e529f4569262d237",
+          "raw": "{\"submit\":[{\"id\":\"oak\",\"clock\":\"wind\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1551,
+            "completion_tokens": 14
+          }
+        }
+      ],
+      "sourceDigest": "2c10e3d5a30f926c7cbb54fe140c9af0de79c82054ae6ef83d3ba6832326d102",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "e4512ec4d2a24ec60ae8f60030f1100090a97b39420a22563d842a4aae91ba90",
+      "arm": "visual",
+      "name": "wharf",
+      "status": "staged",
+      "seconds": 0.9018374149999999,
+      "trace": [
+        {
+          "request": "a7ecd627db2f6eb5ece5d259d3c92e312d794c95e2a66f3623cd1edd38dd4b07",
+          "raw": "{\"inspect\":[19,4]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1208,
+            "completion_tokens": 9
+          },
+          "observation": "926cf3e53b15c8c3da6bba6b6c2e0c9459be700208dc5f75f459e0ed2abdaa53"
+        },
+        {
+          "request": "f46c74b4f60266fdd395e52583722ba28a17c5ef04c471acf062a196bbf0381b",
+          "raw": "{\"submit\":[{\"id\":\"fir\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 1357,
+            "completion_tokens": 13
+          }
+        }
+      ],
+      "sourceDigest": "263c59ffa03f9f7f92dfffcf9e16b23b6f2ab01522ffea27c8fe4f473fed9085",
+      "accepted": true,
+      "mismatches": 0,
+      "diagonal": 0
+    },
+    {
+      "id": "f3848cecfd5070951f86325b2139b4be2b31483a9880e9ce280fd91f90476d39",
+      "arm": "docs",
+      "name": "bridge",
+      "status": "staged",
+      "seconds": 0.7998242430000009,
+      "trace": [
+        {
+          "request": "f401fd14eda0c17b44830a5cbc8839208b0eb1afb2537a6e6dbbdb5ce80f2802",
+          "raw": "{\"submit\":[{\"id\":\"birch\",\"clock\":\"signal\"},{\"id\":\"willow\",\"clock\":\"wind\"},{\"id\":\"fir\",\"clock\":\"signal\"},{\"id\":\"alder\",\"clock\":\"signal\"}]}",
+          "finish": "stop",
+          "usage": {
+            "prompt_tokens": 817,
+            "completion_tokens": 40
+          }
+        }
+      ],
+      "sourceDigest": "883873f9a8a320ef7171e449f90092a031c4d3bb8c18fb5fbf43601689759042",
+      "accepted": false,
+      "mismatches": 12,
+      "diagonal": 0
+    }
+  ],
+  "summary": [
+    {
+      "arm": "docs",
+      "accepted": 0,
+      "tasks": 4,
+      "observations": 0,
+      "promptTokens": 3253,
+      "completionTokens": 98,
+      "seconds": 2.8833858599999997
+    },
+    {
+      "arm": "skills",
+      "accepted": 0,
+      "tasks": 4,
+      "observations": 0,
+      "promptTokens": 4621,
+      "completionTokens": 141,
+      "seconds": 3.584871700000001
+    },
+    {
+      "arm": "sdk",
+      "accepted": 0,
+      "tasks": 4,
+      "observations": 0,
+      "promptTokens": 4793,
+      "completionTokens": 124,
+      "seconds": 2.406108478000002
+    },
+    {
+      "arm": "visual",
+      "accepted": 3,
+      "tasks": 4,
+      "observations": 6,
+      "promptTokens": 13474,
+      "completionTokens": 98,
+      "seconds": 3.7869087430000006
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+{
+  "withIntent": true,
+  "tree": {
+    "key": "intendedTravel",
+    "threshold": 2.357022603955161,
+    "left": {
+      "votes": {
+        "keep": 0,
+        "clock": 15,
+        "path": 0,
+        "color": 0
+      }
+    },
+    "right": {
+      "key": "peak",
+      "threshold": 2.34815037261243,
+      "left": {
+        "key": "pulse",
+        "threshold": 0.5,
+        "left": {
+          "key": "luma",
+          "threshold": 221,
+          "left": {
+            "key": "luma",
+            "threshold": 112,
+            "left": {
+              "key": "bright",
+              "threshold": 0.5,
+              "left": {
+                "votes": {
+                  "keep": 36,
+                  "clock": 0,
+                  "path": 0,
+                  "color": 0
+                }
+              },
+              "right": {
+                "votes": {
+                  "keep": 0,
+                  "clock": 0,
+                  "path": 0,
+                  "color": 6
+                }
+              }
+            },
+            "right": {
+              "votes": {
+                "keep": 72,
+                "clock": 0,
+                "path": 0,
+                "color": 0
+              }
+            }
+          },
+          "right": {
+            "key": "visibility",
+            "threshold": 0.6190476190476191,
+            "left": {
+              "votes": {
+                "keep": 12,
+                "clock": 0,
+                "path": 0,
+                "color": 0
+              }
+            },
+            "right": {
+              "votes": {
+                "keep": 0,
+                "clock": 0,
+                "path": 0,
+                "color": 4
+              }
+            }
+          }
+        },
+        "right": {
+          "votes": {
+            "keep": 0,
+            "clock": 0,
+            "path": 5,
+            "color": 0
+          }
+        }
+      },
+      "right": {
+        "key": "pulse",
+        "threshold": 0.5,
+        "left": {
+          "votes": {
+            "keep": 0,
+            "clock": 0,
+            "path": 20,
+            "color": 0
+          }
+        },
+        "right": {
+          "key": "luma",
+          "threshold": 101,
+          "left": {
+            "key": "bright",
+            "threshold": 0.5,
+            "left": {
+              "votes": {
+                "keep": 6,
+                "clock": 0,
+                "path": 0,
+                "color": 0
+              }
+            },
+            "right": {
+              "votes": {
+                "keep": 0,
+                "clock": 0,
+                "path": 0,
+                "color": 3
+              }
+            }
+          },
+          "right": {
+            "key": "bright",
+            "threshold": 0.5,
+            "left": {
+              "key": "luma",
+              "threshold": 161,
+              "left": {
+                "votes": {
+                  "keep": 24,
+                  "clock": 0,
+                  "path": 0,
+                  "color": 0
+                }
+              },
+              "right": {
+                "votes": {
+                  "keep": 0,
+                  "clock": 0,
+                  "path": 0,
+                  "color": 5
+                }
+              }
+            },
+            "right": {
+              "key": "luma",
+              "threshold": 161,
+              "left": {
+                "votes": {
+                  "keep": 0,
+                  "clock": 0,
+                  "path": 0,
+                  "color": 2
+                }
+              },
+              "right": {
+                "votes": {
+                  "keep": 30,
+                  "clock": 0,
+                  "path": 0,
+                  "color": 0
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

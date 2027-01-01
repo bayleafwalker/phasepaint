@@ -1,29 +1,34 @@
 import {exportNative} from '../../experiments/living/native.mjs'
 import * as painting from './painting.mjs'
+import * as composition from './composition.mjs'
+import {living} from './composition.mjs'
 import * as diagram from './diagram.mjs'
-import {discover,station} from './materials.mjs'
+import {timing} from './timing.mjs'
+import {discover,generators,recipes} from './materials.mjs'
 import {transaction,digest} from './store.mjs'
 import {check} from './schemas.mjs'
 import {clockSteps} from './clocks.mjs'
-import {packBundle,unpackBundle} from './bundle.mjs'
+import {packBundle,unpackBundle,undoDestination} from './bundle.mjs'
 import {evidence} from './evidence.mjs'
+import {comparisonSheet} from './comparison-sheet.mjs'
 import {verifyPlayback} from './parity.mjs'
+import {maskJob} from './jobs/mask.mjs'
 export {schemas} from './schemas.mjs'
 
-const adapters={painting,diagram}
-const examples={harbour:painting.example,mail:diagram.example,blank:diagram.blank,station}
+const adapters={painting:composition,diagram}
+const examples={harbour:painting.example,mail:diagram.example,blank:diagram.blank,timing,...recipes}
 const handle=({project,kind,revision,digest})=>({project,kind,revision,digest})
 
 function create(db,a,generate) {
   let {project,kind,source,example}=a
   if(generate) {
     if(!a.brief.trim()) throw Error('Describe the intended effect')
-    source=station(a)
+    source=recipes[a.recipe](a)
     kind='painting'
   } else if(example) {
     if(source || kind) throw Error('Choose an example or supply kind and source')
     source=examples[example]()
-    kind=['mail','blank'].includes(example)?'diagram':'painting'
+    kind=['mail','blank','timing'].includes(example)?'diagram':'painting'
   }
   if(!kind || !source) throw Error('Structural creation requires kind and source')
   adapters[kind].validate(source)
@@ -31,8 +36,54 @@ function create(db,a,generate) {
 }
 
 function compare(kind,before,after,options) {
-  if(kind==='painting') return painting.review(before,{...options,candidates:[after]})
+  if(kind==='painting') return reviewPaintings([before,after],options)
   return diagram.compare(before,after,options)
+}
+
+function hasTarget(source,target) {
+  return (source.scene??source).layers.some(l=>l.id===target)
+}
+
+function reviewPaintings(sources,options,scenes=sources.map(living)) {
+  const knownDormant=options.target!==undefined&&sources.some(s=>hasTarget(s,options.target))&&
+    !scenes.some(s=>hasTarget(s,options.target))
+  const report=painting.review(scenes[0],{...options,candidates:scenes.slice(1),knownDormant})
+  if(knownDormant) report.dormant=true
+  for(const pair of report.comparisons) {
+    pair.changedBindings=composition.changedBindings(sources[0],sources[pair.candidate])
+    const original=sources[0],next=sources[pair.candidate]
+    pair.authoredLayers=painting.changes(original.scene??original,next.scene??next)
+  }
+  return report
+}
+
+function verificationVectors(scene,review,phases) {
+  const vectors=[]
+  function add(p) {
+    if(p && !vectors.some(q=>scene.clocks.every(({id})=>p[id]?.[0]===q[id]?.[0]&&p[id]?.[1]===q[id]?.[1])))
+      vectors.push(p)
+  }
+  add(phases)
+  for(const observation of review.observations) add(observation.phases)
+  // The largest visible change in a proposal may differ from the first
+  // distinguishing turn. Check the actual sheet and any event-only delta.
+  if(review.comparisons.length===1) {
+    const [pair]=review.comparisons
+    add(pair.witness?.phases)
+    add(pair.eventWitness?.phases)
+  }
+  if(!vectors.length) add(Object.fromEntries(scene.clocks.map(c=>[c.id,[0,1]])))
+  return vectors
+}
+
+// A difference map alone cannot identify newly exposed background paint.
+// Return the actual composited stacks, even in a solo layer comparison.
+function explainChanges(proof,before,after) {
+  const pixels=proof.regions.map(r=>r.pixel)
+  if(!pixels.length) return []
+  const samples=source=>composition.inspect(source,{pixels,phases:proof.phases,traceLights:false}).samples
+  const left=samples(before),right=samples(after)
+  return pixels.map((pixel,i)=>({pixel,before:left[i].owners,after:right[i].owners}))
 }
 
 function requireBase(row,a) {
@@ -45,6 +96,7 @@ function prepareChange(row,a) {
   requireBase(row,a)
   const {intent,operations,protect=[],cue,mode}=a
   if(!intent.trim()) throw Error('Describe the intended change')
+  if(kind==='painting' && cue!==undefined) throw Error('Cues require a diagram')
   const next=adapters[kind].edit(source,operations,protect,{cue,mode})
   if(digest(next)===row.digest) throw Error('No change')
   const evidence=compare(kind,source,next,{cue})
@@ -52,10 +104,16 @@ function prepareChange(row,a) {
   return {source:next,details}
 }
 
-function change(db,row,a) {
+function change(a) {
+  const row=transaction(false,db=>db.read(a.project))
   const {source,details}=prepareChange(row,a)
-  const proposal=db.propose(row,source,details)
-  return {...handle(row),proposal,...details}
+  // Another session may accept a revision while we enumerate phases. Keep
+  // expensive rendering outside the write lock and check again at commit.
+  return transaction(true,db=>{
+    requireBase(db.read(a.project),row)
+    const proposal=db.propose(row,source,details)
+    return {...handle(row),proposal,...details}
+  })
 }
 
 function history(db,row,a) {
@@ -74,7 +132,7 @@ function history(db,row,a) {
     return db.append(project,kind,revision+1,p.source,{...note,proposal:p.proposal})
   }
   if(action==='branch'&&!a.destination) throw Error('Expected destination')
-  const to=action==='undo'?revision-1:action==='branch'?a.to??revision:a.to
+  const to=action==='undo'?undoDestination(row,n=>db.read(project,n)):action==='branch'?a.to??revision:a.to
   if(!to) throw Error('Expected an existing revision to restore')
   const {source}=db.read(project,to)
   if(action==='branch') return db.append(a.destination,kind,1,source,{...note,from:project,to})
@@ -101,23 +159,20 @@ export async function run(tool,args={}) {
     if(first && a.preview) {
       if(first.kind==='diagram'&&a.preview==='loop') throw Error('Diagram supports frame only')
       const scale=first.example==='harbour'?12:3
-      image=await adapters[first.kind].render(examples[first.example](),{mode:a.preview,scale})
+      const source=examples[first.example]()
+      image=first.kind==='painting'?await painting.render(living(source),{mode:a.preview,scale}):await diagram.render(source)
     }
-    return {materials,image,generators:[{
-    recipe:'station',inputs:['brief (provenance)','light (#RRGGBB)','flakes (0..20)'],
-    output:'Living v2',license:'MIT',cost:'local CPU, no service fees'
-    }],targets:['source','portable','corpus','bundle']}
+    return {materials,image,generators:generators(),targets:['source','portable','corpus','bundle','living','player']}
   }
   if(tool==='open'&&a.bundle) {
     if(a.source||a.kind||a.example) throw Error('Choose a bundle or a new source')
     return transaction(true,unpackBundle(a.bundle,a.project,adapters,prepareChange))
   }
+  if(tool==='generate'&&a.recipe==='mask') return maskJob(a,prepareChange)
   if(tool==='generate'||(tool==='open'&&(a.example||a.kind||a.source)))
     return transaction(true,db=>create(db,a,tool==='generate'))
-  if(tool==='edit'||tool==='history') return transaction(true,db=>{
-    const row=db.read(a.project)
-    return tool==='edit'?change(db,row,a):history(db,row,a)
-  })
+  if(tool==='edit') return change(a)
+  if(tool==='history') return transaction((a.action??'list')!=='list',db=>history(db,db.read(a.project),a))
   if(tool==='export'&&['bundle','corpus'].includes(a.format)) {
     if(a.proposal||a.revision!==undefined) throw Error('Export covers the whole project')
     return transaction(false,db=>{
@@ -126,46 +181,79 @@ export async function run(tool,args={}) {
     })
   }
   const {row,source,before}=transaction(false,db=>select(db,a))
+  if(a.state!==undefined&&source.format!=='phasepaint.timing/1') throw Error('State requires a timing diagram')
   const result=handle(row)
   if(a.proposal) Object.assign(result,{proposal:a.proposal,candidateDigest:digest(source)})
   const adapter=adapters[row.kind]
   switch(tool) {
     case 'open': return result
-    case 'inspect': return {...result,inspection:adapter.inspect(source,a)}
+    case 'inspect':
+      if(row.kind==='diagram'&&a.pixels) throw Error('Pixel stacks require a painting')
+      return {...result,inspection:adapter.inspect(source,a)}
     case 'render': {
-      if(row.kind==='painting') Object.assign(result,{
-        clocks:source.clocks.map(c=>c.id),clockSteps:clockSteps(source),width:source.width,height:source.height
-      })
-      else if((a.mode&&a.mode!=='frame')||a.crop||a.scale) throw Error('Diagram supports frame only')
-      return {...result,image:await adapter.render(source,{...a,before})}
+      if(row.kind==='diagram') {
+        if((a.mode&&a.mode!=='frame')||a.crop||a.scale||a.moments||a.delay!==undefined) throw Error('Diagram supports frame only')
+        return {...result,image:await diagram.render(source,a)}
+      }
+      const scene=living(source)
+      const knownDormant=a.target!==undefined&&hasTarget(source,a.target)&&!hasTarget(scene,a.target)
+      const image=await painting.render(scene,{...a,before:before&&living(before),knownDormant})
+      return {...result,clocks:scene.clocks.map(c=>c.id),clockSteps:clockSteps(scene),
+        width:scene.width,height:scene.height,image}
     }
     case 'review': {
       if(before&&a.candidates) throw Error('Choose a comparison or a candidate set')
       if(row.kind==='diagram'&&a.candidates) throw Error('Compare diagram proposals or revisions')
-      const review=before?compare(row.kind,before,source,a):
-        row.kind==='painting'?painting.review(source,a):diagram.inspect(source,a)
+      if(row.kind==='diagram') {
+        if(a.verifyPlayback) throw Error('Playback parity requires a painting')
+        if(a.directions) throw Error('Repair directions require a painting')
+        return {...result,review:before?compare(row.kind,before,source,a):diagram.inspect(source,a)}
+      }
+      if(a.candidates?.length>15) throw Error('Expected up to 15 alternatives')
+      const inputs=before?[before,source]:[source,...(a.candidates??[])]
+      const candidates=inputs.map(living)
+      const scene=candidates[before?1:0],previous=before&&candidates[0]
+      const review=reviewPaintings(inputs,a,candidates)
+      if(a.directions) {
+        const {advise}=await import('./repair/advice.mjs')
+        result.advice=advise(source,scene,a.directions)
+      }
       if(a.verifyPlayback) {
-        if(row.kind!=='painting') throw Error('Playback parity requires a painting')
-        const vectors=a.phases?[a.phases]:review.observations.map(o=>o.phases)
-        if(!vectors.length) vectors.push(Object.fromEntries(source.clocks.map(c=>[c.id,[0,1]])))
-        result.playback=await verifyPlayback(source,vectors)
-        if(before) result.beforePlayback=await verifyPlayback(before,vectors)
+        const vectors=verificationVectors(scene,review,a.phases)
+        result.playback=await verifyPlayback(scene,vectors)
+        if(previous) result.beforePlayback=await verifyPlayback(previous,vectors)
+        else if(a.candidates?.length) {
+          result.alternatives=[]
+          for(const [i,candidate] of candidates.slice(1).entries())
+            result.alternatives.push({candidate:i+1,...await verifyPlayback(candidate,vectors)})
+        }
       }
-      if(before&&row.kind==='painting') {
-        return {...result,review,...await evidence(before,source,review,a)}
+      if(previous) {
+        const proof=await evidence(previous,scene,review,a)
+        proof.impact=explainChanges(proof,before,source)
+        const select={project:row.project,revision:row.revision,...(a.proposal&&{proposal:a.proposal})}
+        proof.suggestions=proof.suggestions.map(({tool,...params})=>({
+          tool,...params,args:{...select,...params,...(tool==='inspect'&&a.target&&hasTarget(source,a.target)&&{target:a.target})}
+        }))
+        return {...result,review,...proof}
       }
-      // Return the first distinguishing frame in context. The report carries crop bounds.
       const phases=review.observations?.[0]?.phases
-      if(phases) {
-        const image=await painting.render(source,{phases})
-        return {...result,review,image,phases}
-      }
+      if(phases) return {...result,review,phases,...await comparisonSheet(candidates,review)}
       return {...result,review}
     }
     case 'export': {
+      if(a.format==='player') {
+        const html=row.kind==='diagram'?diagram.portable(source,a):
+          await (await import('./player.mjs')).player(living(source))
+        return {...result,mimeType:'text/html',data:Buffer.from(html).toString('base64')}
+      }
+      if(a.format==='living') {
+        if(row.kind!=='painting') throw Error('Living export requires a painting')
+        return {...result,source:living(source)}
+      }
       if(a.format!=='portable') return {...result,source}
       const diagramMode=row.kind==='diagram'
-      const bytes=diagramMode?Buffer.from(diagram.portable(source,a)):exportNative(source,{exact:true,hz:144}).pack
+      const bytes=diagramMode?Buffer.from(diagram.portable(source,a)):exportNative(living(source),{exact:true,hz:144}).pack
       return {...result,mimeType:diagramMode?'text/html':'application/octet-stream',data:bytes.toString('base64')}
     }
   }

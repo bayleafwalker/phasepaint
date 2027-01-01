@@ -9,7 +9,7 @@ try {
     const result=await run(tool,JSON.parse(input==='-'?readFileSync(0,'utf8'):input))
     if(flag==='--binary') {
       const data=result.image?.data??result.data
-      if(!data) throw Error('Use --binary with render or portable export')
+      if(!data) throw Error('Use --binary with an image, portable or player export')
       process.stdout.write(Buffer.from(data,'base64'))
     } else console.log(JSON.stringify(result))
   }

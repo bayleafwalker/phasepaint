@@ -1,0 +1,698 @@
+{
+  "config": {
+    "models": [
+      "worker-fast"
+    ],
+    "seed": "worker-fast-01",
+    "budget": 1,
+    "secondsPerAttempt": 300
+  },
+  "settings": {
+    "model": "worker-fast",
+    "temperature": 0,
+    "seed": 409,
+    "max_tokens": 4096,
+    "stream": false,
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "response_format": {
+      "type": "json_object"
+    }
+  },
+  "receipts": [
+    {
+      "id": "0113b95e1dfabe4b031da76d6a65c5e925cc9ccff51a0d27458d4fe912336102",
+      "arm": "docs",
+      "task": "recovery",
+      "preparationSeconds": 0.0001206110000000038,
+      "seconds": 14.779052289000001,
+      "evidence": {
+        "requestSha256": "c18048efe170fe279e8f7a3d1304b6d91cf35b4ed91a804c2e47e892a003da30"
+      },
+      "usage": {
+        "prompt_tokens": 1877,
+        "completion_tokens": 1623,
+        "total_tokens": 3500
+      },
+      "finish": "stop",
+      "raw": "{\"version\":2,\"id\":\"station\",\"width\":96,\"height\":54,\"clocks\":[{\"id\":\"train\"},{\"id\":\"weather\"}],\"layers\":[{\"id\":\"sky\",\"kind\":\"plate\",\"rect\":[0,0,96,54],\"color\":\"#172238\"},{\"id\":\"dusk\",\"kind\":\"plate\",\"rect\":[0,14,96,17],\"color\":\"#344567\"},{\"id\":\"moon\",\"kind\":\"plate\",\"rect\":[74,5,5,5],\"color\":\"#dae6e9\"},{\"id\":\"fir-0\",\"kind\":\"plate\",\"rect\":[0,16,7,13],\"color\":\"#233251\"},{\"id\":\"fir-1\",\"kind\":\"plate\",\"rect\":[11,17,7,13],\"color\":\"#233251\"},{\"id\":\"fir-2\",\"kind\":\"plate\",\"rect\":[22,18,7,13],\"color\":\"#233251\"},{\"id\":\"fir-3\",\"kind\":\"plate\",\"rect\":[33,19,7,13],\"color\":\"#233251\"},{\"id\":\"fir-4\",\"kind\":\"plate\",\"rect\":[44,16,7,13],\"color\":\"#233251\"},{\"id\":\"fir-5\",\"kind\":\"plate\",\"rect\":[55,17,7,13],\"color\":\"#233251\"},{\"id\":\"fir-6\",\"kind\":\"plate\",\"rect\":[66,18,7,13],\"color\":\"#233251\"},{\"id\":\"fir-7\",\"kind\":\"plate\",\"rect\":[77,19,7,13],\"color\":\"#233251\"},{\"id\":\"fir-8\",\"kind\":\"plate\",\"rect\":[88,16,7,13],\"color\":\"#233251\"},{\"id\":\"ground\",\"kind\":\"plate\",\"rect\":[0,29,96,25],\"color\":\"#788eae\"},{\"id\":\"station\",\"kind\":\"plate\",\"rect\":[10,19,43,14],\"color\":\"#633e49\"},{\"id\":\"chimney\",\"kind\":\"plate\",\"rect\":[42,10,4,9],\"color\":\"#392e40\"},{\"id\":\"roof\",\"kind\":\"plate\",\"rect\":[7,16,49,5],\"color\":\"#24283f\"},{\"id\":\"snowcap\",\"kind\":\"plate\",\"rect\":[7,15,49,2],\"color\":\"#c4d5e5\"},{\"id\":\"door\",\"kind\":\"plate\",\"rect\":[29,23,5,10],\"color\":\"#2d293b\"},{\"id\":\"window-14\",\"kind\":\"plate\",\"rect\":[14,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-14\",\"kind\":\"plate\",\"rect\":[14,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-14\",\"kind\":\"plate\",\"rect\":[13,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-22\",\"kind\":\"plate\",\"rect\":[22,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-22\",\"kind\":\"plate\",\"rect\":[22,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-22\",\"kind\":\"plate\",\"rect\":[21,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-37\",\"kind\":\"plate\",\"rect\":[37,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-37\",\"kind\":\"plate\",\"rect\":[37,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-37\",\"kind\":\"plate\",\"rect\":[36,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-45\",\"kind\":\"plate\",\"rect\":[45,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-45\",\"kind\":\"plate\",\"rect\":[45,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-45\",\"kind\":\"plate\",\"rect\":[44,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"platform\",\"kind\":\"plate\",\"rect\":[0,36,96,2],\"color\":\"#c4d5e5\"},{\"id\":\"near-rail\",\"kind\":\"plate\",\"rect\":[0,46,96,2],\"color\":\"#263450\"},{\"id\":\"far-rail\",\"kind\":\"plate\",\"rect\":[0,41,96,1],\"color\":\"#263450\"},{\"id\":\"carriage\",\"kind\":\"pose\",\"rect\":[0,30,12,11],\"color\":\"#182639\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[18,0],[40,0],[62,0],[84,0]]},{\"id\":\"headlamp\",\"kind\":\"pose\",\"rect\":[10,37,2,2],\"color\":\"#ffe2aa\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[18,0],[40,0],[62,0],[84,0]]},{\"id\":\"beam\",\"kind\":\"pose\",\"rect\":[0,43,6,2],\"color\":\"#ffda9d\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[33,0],[55,0],[77,0],[90,0]]},{\"id\":\"pine-west\",\"kind\":\"plate\",\"rect\":[0,23,12,31],\"color\":\"#101c30\"},{\"id\":\"pine-east\",\"kind\":\"plate\",\"rect\":[84,19,12,35],\"color\":\"#101c30\"},{\"id\":\"flake-0\",\"kind\":\"pose\",\"rect\":[0,0,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,0],[0,6],[1,12],[1,18],[2,24],[2,30],[3,36],[3,42]]},{\"id\":\"flake-1\",\"kind\":\"pose\",\"rect\":[37,1,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,18],[0,24],[1,30],[1,36],[2,42],[2,0],[3,6],[3,12]]},{\"id\":\"flake-2\",\"kind\":\"pose\",\"rect\":[74,2,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,36],[0,42],[1,0],[1,6],[2,12],[2,18],[3,24],[3,30]]}],\"events\":[{\"id\":\"passing\",\"clock\":\"train\",\"start\":[4,8],\"end\":[7,8]}]}",
+      "answerSha256": "cf0df835541ddb831c780abaf13bc85837349f09be9dacc879e4b34576484c10"
+    },
+    {
+      "id": "05160650c4d678f0c367a65de34d8e3704e91884fe7150839b45d60438c6fb66",
+      "arm": "visual",
+      "task": "recovery",
+      "preparationSeconds": 0.036898635999999894,
+      "seconds": 33.919893673,
+      "evidence": {
+        "skill": "review",
+        "inspectionSha256": "4eeaa730623eb39cd0e0092619c525bcd8842ae278d3367fe453b91041e3b73e",
+        "previewSha256": "43faabaabd580b66a3f0602cbf2f7b142385c0f52b72d71f4efe184f6d56a4a4",
+        "views": [
+          {
+            "phases": {
+              "train": [
+                0,
+                8
+              ],
+              "weather": [
+                0,
+                8
+              ]
+            }
+          },
+          {
+            "phases": {
+              "train": [
+                5,
+                8
+              ],
+              "weather": [
+                0,
+                8
+              ]
+            }
+          },
+          {
+            "phases": {
+              "train": [
+                0,
+                8
+              ],
+              "weather": [
+                5,
+                8
+              ]
+            }
+          }
+        ],
+        "requestSha256": "2f8ca780dd069a9428ecbda83a3fe4660b2b4b3097ee2692034dc870bc8fac29"
+      },
+      "usage": {
+        "prompt_tokens": 3274,
+        "completion_tokens": 3734,
+        "total_tokens": 7008
+      },
+      "finish": "stop",
+      "raw": "{\n  \"version\": 2,\n  \"id\": \"station\",\n  \"width\": 96,\n  \"height\": 54,\n  \"clocks\": [\n    {\n      \"id\": \"train\"\n    },\n    {\n      \"id\": \"weather\"\n    }\n  ],\n  \"layers\": [\n    {\n      \"id\": \"sky\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        0,\n        96,\n        54\n      ],\n      \"color\": \"#172238\"\n    },\n    {\n      \"id\": \"dusk\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        14,\n        96,\n        17\n      ],\n      \"color\": \"#344567\"\n    },\n    {\n      \"id\": \"moon\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        74,\n        5,\n        5,\n        5\n      ],\n      \"color\": \"#dae6e9\"\n    },\n    {\n      \"id\": \"fir-0\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        16,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-1\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        11,\n        17,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-2\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        22,\n        18,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-3\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        33,\n        19,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-4\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        44,\n        16,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-5\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        55,\n        17,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-6\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        66,\n        18,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-7\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        77,\n        19,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"fir-8\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        88,\n        16,\n        7,\n        13\n      ],\n      \"color\": \"#233251\"\n    },\n    {\n      \"id\": \"ground\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        29,\n        96,\n        25\n      ],\n      \"color\": \"#788eae\"\n    },\n    {\n      \"id\": \"station\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        10,\n        19,\n        43,\n        14\n      ],\n      \"color\": \"#633e49\"\n    },\n    {\n      \"id\": \"chimney\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        42,\n        10,\n        4,\n        9\n      ],\n      \"color\": \"#392e40\"\n    },\n    {\n      \"id\": \"roof\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        7,\n        16,\n        49,\n        5\n      ],\n      \"color\": \"#24283f\"\n    },\n    {\n      \"id\": \"snowcap\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        7,\n        15,\n        49,\n        2\n      ],\n      \"color\": \"#c4d5e5\"\n    },\n    {\n      \"id\": \"door\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        29,\n        23,\n        5,\n        10\n      ],\n      \"color\": \"#2d293b\"\n    },\n    {\n      \"id\": \"window-14\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        14,\n        23,\n        4,\n        6\n      ],\n      \"color\": \"#ffd18b\"\n    },\n    {\n      \"id\": \"sash-14\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        14,\n        25,\n        4,\n        1\n      ],\n      \"color\": \"#975d48\"\n    },\n    {\n      \"id\": \"reflection-14\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        13,\n        34,\n        6,\n        1\n      ],\n      \"color\": \"#e8b992\"\n    },\n    {\n      \"id\": \"window-22\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        22,\n        23,\n        4,\n        6\n      ],\n      \"color\": \"#ffd18b\"\n    },\n    {\n      \"id\": \"sash-22\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        22,\n        25,\n        4,\n        1\n      ],\n      \"color\": \"#975d48\"\n    },\n    {\n      \"id\": \"reflection-22\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        21,\n        34,\n        6,\n        1\n      ],\n      \"color\": \"#e8b992\"\n    },\n    {\n      \"id\": \"window-37\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        37,\n        23,\n        4,\n        6\n      ],\n      \"color\": \"#ffd18b\"\n    },\n    {\n      \"id\": \"sash-37\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        37,\n        25,\n        4,\n        1\n      ],\n      \"color\": \"#975d48\"\n    },\n    {\n      \"id\": \"reflection-37\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        36,\n        34,\n        6,\n        1\n      ],\n      \"color\": \"#e8b992\"\n    },\n    {\n      \"id\": \"window-45\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        45,\n        23,\n        4,\n        6\n      ],\n      \"color\": \"#ffd18b\"\n    },\n    {\n      \"id\": \"sash-45\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        45,\n        25,\n        4,\n        1\n      ],\n      \"color\": \"#975d48\"\n    },\n    {\n      \"id\": \"reflection-45\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        44,\n        34,\n        6,\n        1\n      ],\n      \"color\": \"#e8b992\"\n    },\n    {\n      \"id\": \"platform\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        36,\n        96,\n        2\n      ],\n      \"color\": \"#c4d5e5\"\n    },\n    {\n      \"id\": \"near-rail\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        46,\n        96,\n        2\n      ],\n      \"color\": \"#263450\"\n    },\n    {\n      \"id\": \"far-rail\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        41,\n        96,\n        1\n      ],\n      \"color\": \"#263450\"\n    },\n    {\n      \"id\": \"carriage\",\n      \"kind\": \"pose\",\n      \"rect\": [\n        0,\n        30,\n        12,\n        11\n      ],\n      \"color\": \"#182639\",\n      \"clock\": \"train\",\n      \"path\": [\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          18,\n          0\n        ],\n        [\n          40,\n          0\n        ],\n        [\n          62,\n          0\n        ],\n        [\n          84,\n          0\n        ]\n      ]\n    },\n    {\n      \"id\": \"headlamp\",\n      \"kind\": \"pose\",\n      \"rect\": [\n        10,\n        37,\n        2,\n        2\n      ],\n      \"color\": \"#ffe2aa\",\n      \"clock\": \"train\",\n      \"path\": [\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          18,\n          0\n        ],\n        [\n          40,\n          0\n        ],\n        [\n          62,\n          0\n        ],\n        [\n          84,\n          0\n        ]\n      ]\n    },\n    {\n      \"id\": \"beam\",\n      \"kind\": \"pose\",\n      \"rect\": [\n        0,\n        43,\n        6,\n        2\n      ],\n      \"color\": \"#ffda9d\",\n      \"clock\": \"train\",\n      \"path\": [\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          0\n        ],\n        [\n          33,\n          0\n        ],\n        [\n          55,\n          0\n        ],\n        [\n          77,\n          0\n        ],\n        [\n          90,\n          0\n        ]\n      ]\n    },\n    {\n      \"id\": \"pine-west\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        0,\n        23,\n        12,\n        31\n      ],\n      \"color\": \"#101c30\"\n    },\n    {\n      \"id\": \"pine-east\",\n      \"kind\": \"plate\",\n      \"rect\": [\n        84,\n        19,\n        12,\n        35\n      ],\n      \"color\": \"#101c30\"\n    },\n    {\n      \"id\": \"flake-0\",\n      \"kind\": \"pose\",\n      \"rect\": [\n        0,\n        0,\n        1,\n        1\n      ],\n      \"color\": \"#d2dfef\",\n      \"clock\": \"weather\",\n      \"path\": [\n        [\n          0,\n          0\n        ],\n        [\n          0,\n          6\n        ],\n        [\n          1,\n          12\n        ],\n        [\n          1,\n          18\n        ],\n        [\n          2,\n          24\n        ],\n        [\n          2,\n          30\n        ],\n        [\n          3,\n          36\n        ],\n        [\n          3,\n          42\n        ]\n      ]\n    },\n    {\n      \"id\": \"flake-1\",\n      \"kind\": \"pose\",\n      \"rect\": [\n        37,\n        1,\n        1,\n        1\n      ],\n      \"color\": \"#d2dfef\",\n      \"clock\": \"weather\",\n      \"path\": [\n        [\n          0,\n          18\n        ],\n        [\n          0,\n          24\n        ],\n        [\n          1,\n          30\n        ],\n        [\n          1,\n          36\n        ],\n        [\n          2,\n          42\n        ],\n        [\n          2,\n          0\n        ],\n        [\n          3,\n          6\n        ],\n        [\n          3,\n          12\n        ]\n      ]\n    },\n    {\n      \"id\": \"flake-2\",\n      \"kind\": \"pose\",\n      \"rect\": [\n        74,\n        2,\n        1,\n        1\n      ],\n      \"color\": \"#d2dfef\",\n      \"clock\": \"weather\",\n      \"path\": [\n        [\n          0,\n          36\n        ],\n        [\n          0,\n          42\n        ],\n        [\n          1,\n          0\n        ],\n        [\n          1,\n          6\n        ],\n        [\n          2,\n          12\n        ],\n        [\n          2,\n          18\n        ],\n        [\n          3,\n          24\n        ],\n        [\n          3,\n          30\n        ]\n      ]\n    }\n  ],\n  \"events\": [\n    {\n      \"id\": \"passing\",\n      \"clock\": \"train\",\n      \"start\": [\n        4,\n        8\n      ],\n      \"end\": [\n        7,\n        8\n      ]\n    }\n  ]\n}",
+      "answerSha256": "10f044c78a64d23b82e3bd2722a19e37db11a9b631fff83065624b5ba337eb25"
+    },
+    {
+      "id": "06cb6f8a1c8eb5273c3cfe413d39e730c91b13a0672004790c0f12fc2c75d0ed",
+      "arm": "docs",
+      "task": "canal",
+      "preparationSeconds": 0.000023440000004484317,
+      "seconds": 2.5283234060000033,
+      "evidence": {
+        "requestSha256": "db6656219f141476c1f0e774d4a56743b5934d667810ca4e8a63a5fe82e939e7"
+      },
+      "usage": {
+        "prompt_tokens": 511,
+        "completion_tokens": 259,
+        "total_tokens": 770
+      },
+      "finish": "stop",
+      "raw": "{\"version\":2,\"id\":\"lockhouse\",\"width\":20,\"height\":10,\"clocks\":[{\"id\":\"current\"},{\"id\":\"gate\"}],\"layers\":[{\"kind\":\"plate\",\"id\":\"canal\",\"rect\":[0,0,20,10],\"color\":\"#163a56\"},{\"kind\":\"pose\",\"id\":\"stripe\",\"rect\":[0,8,2,1],\"color\":\"#a9e3eb\",\"clock\":\"current\",\"path\":[[0,0],[2,0],[4,0],[6,0],[8,0],[10,0],[12,0],[14,0]]},{\"kind\":\"pose\",\"id\":\"float\",\"rect\":[1,3,2,2],\"color\":\"#f9a43c\",\"clock\":\"gate\",\"path\":[[0,0],[2,0],[4,0],[6,0],[8,0],[10,0],[12,0],[14,0]]},{\"kind\":\"plate\",\"id\":\"post\",\"rect\":[7,1,1,6],\"color\":\"#223043\"}],\"events\":[{\"id\":\"opening\",\"clock\":\"gate\",\"start\":[1,8],\"end\":[5,8]}]}",
+      "answerSha256": "a188b39ad29e0ca30d504f934a73ce1bae9633756340d1bc76a78a4810f54194"
+    },
+    {
+      "id": "365132ae0a795acfa8a418831b54e5442782df6cbe08708a40a938ed1f707cc2",
+      "arm": "visual",
+      "task": "dispatch",
+      "preparationSeconds": 24.160430083999998,
+      "seconds": 42.80102150499999,
+      "evidence": {
+        "skill": "explain",
+        "inspectionSha256": "d4878d6be0a4ff75e06bae61d0ced9f7d4770fb894223e3aa9fc120aa7ac985f",
+        "previewSha256": "688b5cfd49c679fccc680e01311d516e32eef9c51a1b90e081c681c82a318592",
+        "views": [
+          {
+            "cue": "normal"
+          },
+          {
+            "cue": "retry"
+          },
+          {
+            "cue": "drain"
+          }
+        ],
+        "requestSha256": "616e533e96bca7fb74a819afc64bfa9c3d5540b4fb0ca5d13be19731b105fbb5"
+      },
+      "usage": {
+        "prompt_tokens": 2146,
+        "completion_tokens": 1985,
+        "total_tokens": 4131
+      },
+      "finish": "stop",
+      "raw": "{\n  \"format\": \"phasepaint.drawing/1\",\n  \"id\": \"mail\",\n  \"revision\": 2,\n  \"title\": \"A letter in transit\",\n  \"items\": [\n    {\n      \"id\": \"inbox\",\n      \"type\": \"box\",\n      \"x\": 65,\n      \"y\": 214,\n      \"w\": 200,\n      \"h\": 94,\n      \"text\": \"Inbox\",\n      \"size\": 27,\n      \"tone\": \"pine\",\n      \"align\": \"center\",\n      \"lang\": \"en\",\n      \"binding\": {\n        \"signal\": \"waiting\",\n        \"type\": \"u32\",\n        \"unit\": \"messages\"\n      }\n    },\n    {\n      \"id\": \"worker\",\n      \"type\": \"box\",\n      \"x\": 380,\n      \"y\": 214,\n      \"w\": 200,\n      \"h\": 94,\n      \"text\": \"Dispatcher\",\n      \"size\": 27,\n      \"tone\": \"ocean\",\n      \"align\": \"center\",\n      \"lang\": \"en\"\n    },\n    {\n      \"id\": \"delivered\",\n      \"type\": \"box\",\n      \"x\": 695,\n      \"y\": 214,\n      \"w\": 200,\n      \"h\": 94,\n      \"text\": \"Delivered\",\n      \"size\": 27,\n      \"tone\": \"pine\",\n      \"align\": \"center\",\n      \"lang\": \"en\"\n    },\n    {\n      \"id\": \"take\",\n      \"type\": \"link\",\n      \"from\": \"inbox\",\n      \"to\": \"worker\",\n      \"tone\": \"pine\",\n      \"period\": 1600,\n      \"reverse\": false,\n      \"route\": \"straight\"\n    },\n    {\n      \"id\": \"deliver\",\n      \"type\": \"link\",\n      \"from\": \"worker\",\n      \"to\": \"delivered\",\n      \"tone\": \"pine\",\n      \"period\": 1200,\n      \"reverse\": false,\n      \"route\": \"straight\"\n    },\n    {\n      \"id\": \"folio\",\n      \"type\": \"text\",\n      \"x\": 65,\n      \"y\": 39,\n      \"w\": 815,\n      \"h\": 30,\n      \"text\": \"THE SORTING OFFICE     /     ROUTE STUDY\",\n      \"size\": 18,\n      \"tone\": \"ocean\",\n      \"align\": \"start\",\n      \"lang\": \"en\"\n    }\n  ],\n  \"cues\": [\n    {\n      \"id\": \"normal\",\n      \"title\": \"Delivery\",\n      \"caption\": \"The worker reads an address and delivers the letter.\",\n      \"items\": [\n        {\n          \"id\": \"heading-1\",\n          \"type\": \"text\",\n          \"x\": 65,\n          \"y\": 77,\n          \"w\": 840,\n          \"h\": 78,\n          \"text\": \"One trip through the sorting office\",\n          \"size\": 43,\n          \"tone\": \"pine\",\n          \"align\": \"start\",\n          \"lang\": \"en\"\n        },\n        {\n          \"id\": \"note-1\",\n          \"type\": \"text\",\n          \"x\": 65,\n          \"y\": 372,\n          \"w\": 825,\n          \"h\": 86,\n          \"text\": \"Follow the green marks. Each arrow describes a route that a letter can take.\",\n          \"size\": 26,\n          \"tone\": \"ocean\",\n          \"align\": \"start\",\n          \"lang\": \"en\"\n        },\n        {\n          \"id\": \"line-1\",\n          \"type\": \"ink\",\n          \"points\": [\n            [66, 465],\n            [134, 461],\n            [212, 462],\n            [295, 466]\n          ],\n          \"tone\": \"amber\",\n          \"width\": 5\n        }\n      ]\n    },\n    {\n      \"id\": \"retry\",\n      \"title\": \"Try again\",\n      \"caption\": \"When the directory is offline, put the letter back into circulation.\",\n      \"items\": [\n        {\n          \"id\": \"heading-2\",\n          \"type\": \"text\",\n          \"x\": 65,\n          \"y\": 77,\n          \"w\": 840,\n          \"h\": 78,\n          \"text\": \"What if the directory is offline?\",\n          \"size\": 43,\n          \"tone\": \"pine\",\n          \"align\": \"start\",\n          \"lang\": \"en\"\n        },\n        {\n          \"id\": \"shelf\",\n          \"type\": \"ellipse\",\n          \"x\": 380,\n          \"y\": 392,\n          \"w\": 200,\n          \"h\": 94,\n          \"text\": \"Wait\",\n          \"size\": 27,\n          \"tone\": \"amber\",\n          \"align\": \"center\",\n          \"lang\": \"en\"\n        },\n        {\n          \"id\": \"hold\",\n          \"type\": \"link\",\n          \"from\": \"worker\",\n          \"to\": \"shelf\",\n          \"tone\": \"amber\",\n          \"period\": 900,\n          \"reverse\": false,\n          \"route\": \"straight\"\n        },\n        {\n          \"id\": \"rejoin\",\n          \"type\": \"link\",\n          \"from\": \"shelf\",\n          \"to\": \"inbox\",\n          \"tone\": \"amber\",\n          \"period\": 2600,\n          \"reverse\": false,\n          \"route\": \"elbow\"\n        },\n        {\n          \"id\": \"note-2\",\n          \"type\": \"text\",\n          \"x\": 633,\n          \"y\": 380,\n          \"w\": 272,\n          \"h\": 115,\n          \"text\": \"Try again when the directory is back.\",\n          \"size\": 24,\n          \"tone\": \"amber\",\n          \"align\": \"start\",\n          \"lang\": \"en\"\n        }\n      ]\n    },\n    {\n      \"id\": \"drain\",\n      \"title\": \"Review\",\n      \"caption\": \"Give letters with incomplete addresses to a person.\",\n      \"items\": [\n        {\n          \"id\": \"heading-3\",\n          \"type\": \"text\",\n          \"x\": 65,\n          \"y\": 77,\n          \"w\": 840,\n          \"h\": 78,\n          \"text\": \"What if the street is missing?\",\n          \"size\": 43,\n          \"tone\": \"pine\",\n          \"align\": \"start\",\n          \"lang\": \"en\"\n        },\n        {\n          \"id\": \"review\",\n          \"type\": \"box\",\n          \"x\": 380,\n          \"y\": 392,\n          \"w\": 200,\n          \"h\": 94,\n          \"text\": \"Review\",\n          \"size\": 27,\n          \"tone\": \"rust\",\n          \"align\": \"center\",\n          \"lang\": \"en\"\n        },\n        {\n          \"id\": \"send-review\",\n          \"type\": \"link\",\n          \"from\": \"worker\",\n          \"to\": \"review\",\n          \"tone\": \"rust\",\n          \"period\": 900,\n          \"reverse\": false,\n          \"route\": \"straight\"\n        },\n        {\n          \"id\": \"note-3\",\n          \"type\": \"text\",\n          \"x\": 633,\n          \"y\": 380,\n          \"w\": 272,\n          \"h\": 115,\n          \"text\": \"Waiting cannot supply a missing address.\",\n          \"size\": 24,\n          \"tone\": \"rust\",\n          \"align\": \"start\",\n          \"lang\": \"en\"\n        }\n      ]\n    }\n  ]\n}",
+      "answerSha256": "e7cebccbd22963483e94229dadd24d0a1b9e44c13311ad3b3d96d1bbd070f952"
+    },
+    {
+      "id": "3d5daf1709ce45b3bd8f407f256d3eac71e98aa4f4dc60de7bf040d3f6e8ccaa",
+      "arm": "sdk",
+      "task": "dispatch",
+      "preparationSeconds": 0.0008955439999990631,
+      "seconds": 9.795750375999996,
+      "evidence": {
+        "skill": "explain",
+        "inspectionSha256": "d4878d6be0a4ff75e06bae61d0ced9f7d4770fb894223e3aa9fc120aa7ac985f",
+        "requestSha256": "cc2e63bd8ce95654722f446fb0a4a7d987b415b084b1fe70a049cb343f307d4b"
+      },
+      "usage": {
+        "prompt_tokens": 1742,
+        "completion_tokens": 1041,
+        "total_tokens": 2783
+      },
+      "finish": "stop",
+      "raw": "{\"format\":\"phasepaint.drawing/1\",\"id\":\"mail\",\"revision\":2,\"title\":\"A letter in transit\",\"items\":[{\"id\":\"inbox\",\"type\":\"box\",\"x\":65,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Inbox\",\"size\":27,\"tone\":\"pine\",\"align\":\"center\",\"lang\":\"en\",\"binding\":{\"signal\":\"waiting\",\"type\":\"u32\",\"unit\":\"messages\"}},{\"id\":\"worker\",\"type\":\"box\",\"x\":380,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Dispatcher\",\"size\":27,\"tone\":\"ocean\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"delivered\",\"type\":\"box\",\"x\":695,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Delivered\",\"size\":27,\"tone\":\"pine\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"take\",\"type\":\"link\",\"from\":\"inbox\",\"to\":\"worker\",\"tone\":\"pine\",\"period\":1600,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"deliver\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"delivered\",\"tone\":\"pine\",\"period\":1200,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"folio\",\"type\":\"text\",\"x\":65,\"y\":39,\"w\":815,\"h\":30,\"text\":\"THE SORTING OFFICE     /     ROUTE STUDY\",\"size\":18,\"tone\":\"ocean\",\"align\":\"start\",\"lang\":\"en\"}],\"cues\":[{\"id\":\"normal\",\"title\":\"Delivery\",\"caption\":\"The worker reads an address and delivers the letter.\",\"items\":[{\"id\":\"heading-1\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"One trip through the sorting office\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"note-1\",\"type\":\"text\",\"x\":65,\"y\":372,\"w\":825,\"h\":86,\"text\":\"Follow the green marks. Each arrow describes a route that a letter can take.\",\"size\":26,\"tone\":\"ocean\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"line-1\",\"type\":\"ink\",\"points\":[[66,465],[134,461],[212,462],[295,466]],\"tone\":\"amber\",\"width\":5}]},{\"id\":\"retry\",\"title\":\"Try again\",\"caption\":\"When the directory is offline, put the letter back into circulation.\",\"items\":[{\"id\":\"heading-2\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"What if the directory is offline?\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"shelf\",\"type\":\"ellipse\",\"x\":380,\"y\":392,\"w\":200,\"h\":94,\"text\":\"Wait\",\"size\":27,\"tone\":\"amber\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"hold\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"shelf\",\"tone\":\"amber\",\"period\":900,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"rejoin\",\"type\":\"link\",\"from\":\"shelf\",\"to\":\"inbox\",\"tone\":\"amber\",\"period\":2600,\"reverse\":false,\"route\":\"elbow\"},{\"id\":\"note-2\",\"type\":\"text\",\"x\":633,\"y\":380,\"w\":272,\"h\":115,\"text\":\"Try again when the directory is back.\",\"size\":24,\"tone\":\"amber\",\"align\":\"start\",\"lang\":\"en\"}]},{\"id\":\"drain\",\"title\":\"Review\",\"caption\":\"Give letters with incomplete addresses to a person.\",\"items\":[{\"id\":\"heading-3\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"What if the street is missing?\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"review\",\"type\":\"box\",\"x\":380,\"y\":392,\"w\":200,\"h\":94,\"text\":\"Review\",\"size\":27,\"tone\":\"rust\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"send-review\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"review\",\"tone\":\"rust\",\"period\":900,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"note-3\",\"type\":\"text\",\"x\":633,\"y\":380,\"w\":272,\"h\":115,\"text\":\"Waiting cannot supply a missing address.\",\"size\":24,\"tone\":\"rust\",\"align\":\"start\",\"lang\":\"en\"}]}]}",
+      "answerSha256": "b16f71daf7b932b22d279edd3a1fe1f6607f550c9b6fa66974632747d281699b"
+    },
+    {
+      "id": "6206addd07e330d0f1c131e0845d7eef03a7873e7719718b02d089b99f21b985",
+      "arm": "skills",
+      "task": "canal",
+      "preparationSeconds": 0.00017768100000103005,
+      "seconds": 2.7983798309999983,
+      "evidence": {
+        "skill": "review",
+        "requestSha256": "da468c304a7bb6268c2056258b403d6077db26ff0bda6e4b06b15f9a71433b71"
+      },
+      "usage": {
+        "prompt_tokens": 856,
+        "completion_tokens": 259,
+        "total_tokens": 1115
+      },
+      "finish": "stop",
+      "raw": "{\"version\":2,\"id\":\"lockhouse\",\"width\":20,\"height\":10,\"clocks\":[{\"id\":\"current\"},{\"id\":\"gate\"}],\"layers\":[{\"kind\":\"plate\",\"id\":\"canal\",\"rect\":[0,0,20,10],\"color\":\"#163a56\"},{\"kind\":\"pose\",\"id\":\"stripe\",\"rect\":[0,8,2,1],\"color\":\"#a9e3eb\",\"clock\":\"current\",\"path\":[[0,0],[2,0],[4,0],[6,0],[8,0],[10,0],[12,0],[14,0]]},{\"kind\":\"pose\",\"id\":\"float\",\"rect\":[1,3,2,2],\"color\":\"#f9a43c\",\"clock\":\"gate\",\"path\":[[0,0],[2,0],[4,0],[6,0],[8,0],[10,0],[12,0],[14,0]]},{\"kind\":\"plate\",\"id\":\"post\",\"rect\":[7,1,1,6],\"color\":\"#223043\"}],\"events\":[{\"id\":\"opening\",\"clock\":\"gate\",\"start\":[1,8],\"end\":[5,8]}]}",
+      "answerSha256": "a188b39ad29e0ca30d504f934a73ce1bae9633756340d1bc76a78a4810f54194"
+    },
+    {
+      "id": "67860514d290b162fd1da5aa2e87588c6375e5b64b7b350aebb1b69121c19b2e",
+      "arm": "skills",
+      "task": "dispatch",
+      "preparationSeconds": 0.00016068100000848063,
+      "seconds": 9.691811323999994,
+      "evidence": {
+        "skill": "explain",
+        "requestSha256": "e137381cd6f43d61d99e9fdb4a26331d6189d46f30179f6fcd1680b5dbc6a3c5"
+      },
+      "usage": {
+        "prompt_tokens": 1578,
+        "completion_tokens": 1041,
+        "total_tokens": 2619
+      },
+      "finish": "stop",
+      "raw": "{\"format\":\"phasepaint.drawing/1\",\"id\":\"mail\",\"revision\":2,\"title\":\"A letter in transit\",\"items\":[{\"id\":\"inbox\",\"type\":\"box\",\"x\":65,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Inbox\",\"size\":27,\"tone\":\"pine\",\"align\":\"center\",\"lang\":\"en\",\"binding\":{\"signal\":\"waiting\",\"type\":\"u32\",\"unit\":\"messages\"}},{\"id\":\"worker\",\"type\":\"box\",\"x\":380,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Dispatcher\",\"size\":27,\"tone\":\"ocean\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"delivered\",\"type\":\"box\",\"x\":695,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Delivered\",\"size\":27,\"tone\":\"pine\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"take\",\"type\":\"link\",\"from\":\"inbox\",\"to\":\"worker\",\"tone\":\"pine\",\"period\":1600,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"deliver\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"delivered\",\"tone\":\"pine\",\"period\":1200,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"folio\",\"type\":\"text\",\"x\":65,\"y\":39,\"w\":815,\"h\":30,\"text\":\"THE SORTING OFFICE     /     ROUTE STUDY\",\"size\":18,\"tone\":\"ocean\",\"align\":\"start\",\"lang\":\"en\"}],\"cues\":[{\"id\":\"normal\",\"title\":\"Delivery\",\"caption\":\"The worker reads an address and delivers the letter.\",\"items\":[{\"id\":\"heading-1\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"One trip through the sorting office\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"note-1\",\"type\":\"text\",\"x\":65,\"y\":372,\"w\":825,\"h\":86,\"text\":\"Follow the green marks. Each arrow describes a route that a letter can take.\",\"size\":26,\"tone\":\"ocean\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"line-1\",\"type\":\"ink\",\"points\":[[66,465],[134,461],[212,462],[295,466]],\"tone\":\"amber\",\"width\":5}]},{\"id\":\"retry\",\"title\":\"Try again\",\"caption\":\"When the directory is offline, put the letter back into circulation.\",\"items\":[{\"id\":\"heading-2\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"What if the directory is offline?\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"shelf\",\"type\":\"ellipse\",\"x\":380,\"y\":392,\"w\":200,\"h\":94,\"text\":\"Wait\",\"size\":27,\"tone\":\"amber\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"hold\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"shelf\",\"tone\":\"amber\",\"period\":900,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"rejoin\",\"type\":\"link\",\"from\":\"shelf\",\"to\":\"inbox\",\"tone\":\"amber\",\"period\":2600,\"reverse\":false,\"route\":\"elbow\"},{\"id\":\"note-2\",\"type\":\"text\",\"x\":633,\"y\":380,\"w\":272,\"h\":115,\"text\":\"Try again when the directory is back.\",\"size\":24,\"tone\":\"amber\",\"align\":\"start\",\"lang\":\"en\"}]},{\"id\":\"drain\",\"title\":\"Review\",\"caption\":\"Give letters with incomplete addresses to a person.\",\"items\":[{\"id\":\"heading-3\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"What if the street is missing?\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"review\",\"type\":\"box\",\"x\":380,\"y\":392,\"w\":200,\"h\":94,\"text\":\"Review\",\"size\":27,\"tone\":\"rust\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"send-review\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"review\",\"tone\":\"rust\",\"period\":900,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"note-3\",\"type\":\"text\",\"x\":633,\"y\":380,\"w\":272,\"h\":115,\"text\":\"Waiting cannot supply a missing address.\",\"size\":24,\"tone\":\"rust\",\"align\":\"start\",\"lang\":\"en\"}]}]}",
+      "answerSha256": "b16f71daf7b932b22d279edd3a1fe1f6607f550c9b6fa66974632747d281699b"
+    },
+    {
+      "id": "927942ce75eac5ccfa6628eafe11f64eeef8e435ae0c930c09ecf665098c29c6",
+      "arm": "sdk",
+      "task": "canal",
+      "preparationSeconds": 0.0016612580000073649,
+      "seconds": 2.5344992219999987,
+      "evidence": {
+        "skill": "review",
+        "inspectionSha256": "d829d509799f9b315a2b37a82c3cb29923305dea3dc49f94777c909ef9e6770b",
+        "requestSha256": "cb3defef40c5eff4bee06cf4f3c8baf76a29fb98450f4a19894271db9ecd62b9"
+      },
+      "usage": {
+        "prompt_tokens": 942,
+        "completion_tokens": 259,
+        "total_tokens": 1201
+      },
+      "finish": "stop",
+      "raw": "{\"version\":2,\"id\":\"lockhouse\",\"width\":20,\"height\":10,\"clocks\":[{\"id\":\"current\"},{\"id\":\"gate\"}],\"layers\":[{\"kind\":\"plate\",\"id\":\"canal\",\"rect\":[0,0,20,10],\"color\":\"#163a56\"},{\"kind\":\"pose\",\"id\":\"stripe\",\"rect\":[0,8,2,1],\"color\":\"#a9e3eb\",\"clock\":\"current\",\"path\":[[0,0],[2,0],[4,0],[6,0],[8,0],[10,0],[12,0],[14,0]]},{\"kind\":\"pose\",\"id\":\"float\",\"rect\":[1,3,2,2],\"color\":\"#f9a43c\",\"clock\":\"gate\",\"path\":[[0,0],[2,0],[4,0],[6,0],[8,0],[10,0],[12,0],[14,0]]},{\"kind\":\"plate\",\"id\":\"post\",\"rect\":[7,1,1,6],\"color\":\"#223043\"}],\"events\":[{\"id\":\"opening\",\"clock\":\"gate\",\"start\":[1,8],\"end\":[5,8]}]}",
+      "answerSha256": "a188b39ad29e0ca30d504f934a73ce1bae9633756340d1bc76a78a4810f54194"
+    },
+    {
+      "id": "9337773fb08222edb8a413cbc3cfad542cbc700fd2e12fb84da351cf411b0bf0",
+      "arm": "sdk",
+      "task": "recovery",
+      "preparationSeconds": 0.007840255000002799,
+      "seconds": 15.087538410000008,
+      "evidence": {
+        "skill": "review",
+        "inspectionSha256": "4eeaa730623eb39cd0e0092619c525bcd8842ae278d3367fe453b91041e3b73e",
+        "requestSha256": "171d583faf4885a78bbe4e5fad66d41d0677af277ccff7d8cdd30c26ee9ac0d9"
+      },
+      "usage": {
+        "prompt_tokens": 2828,
+        "completion_tokens": 1623,
+        "total_tokens": 4451
+      },
+      "finish": "stop",
+      "raw": "{\"version\":2,\"id\":\"station\",\"width\":96,\"height\":54,\"clocks\":[{\"id\":\"train\"},{\"id\":\"weather\"}],\"layers\":[{\"id\":\"sky\",\"kind\":\"plate\",\"rect\":[0,0,96,54],\"color\":\"#172238\"},{\"id\":\"dusk\",\"kind\":\"plate\",\"rect\":[0,14,96,17],\"color\":\"#344567\"},{\"id\":\"moon\",\"kind\":\"plate\",\"rect\":[74,5,5,5],\"color\":\"#dae6e9\"},{\"id\":\"fir-0\",\"kind\":\"plate\",\"rect\":[0,16,7,13],\"color\":\"#233251\"},{\"id\":\"fir-1\",\"kind\":\"plate\",\"rect\":[11,17,7,13],\"color\":\"#233251\"},{\"id\":\"fir-2\",\"kind\":\"plate\",\"rect\":[22,18,7,13],\"color\":\"#233251\"},{\"id\":\"fir-3\",\"kind\":\"plate\",\"rect\":[33,19,7,13],\"color\":\"#233251\"},{\"id\":\"fir-4\",\"kind\":\"plate\",\"rect\":[44,16,7,13],\"color\":\"#233251\"},{\"id\":\"fir-5\",\"kind\":\"plate\",\"rect\":[55,17,7,13],\"color\":\"#233251\"},{\"id\":\"fir-6\",\"kind\":\"plate\",\"rect\":[66,18,7,13],\"color\":\"#233251\"},{\"id\":\"fir-7\",\"kind\":\"plate\",\"rect\":[77,19,7,13],\"color\":\"#233251\"},{\"id\":\"fir-8\",\"kind\":\"plate\",\"rect\":[88,16,7,13],\"color\":\"#233251\"},{\"id\":\"ground\",\"kind\":\"plate\",\"rect\":[0,29,96,25],\"color\":\"#788eae\"},{\"id\":\"station\",\"kind\":\"plate\",\"rect\":[10,19,43,14],\"color\":\"#633e49\"},{\"id\":\"chimney\",\"kind\":\"plate\",\"rect\":[42,10,4,9],\"color\":\"#392e40\"},{\"id\":\"roof\",\"kind\":\"plate\",\"rect\":[7,16,49,5],\"color\":\"#24283f\"},{\"id\":\"snowcap\",\"kind\":\"plate\",\"rect\":[7,15,49,2],\"color\":\"#c4d5e5\"},{\"id\":\"door\",\"kind\":\"plate\",\"rect\":[29,23,5,10],\"color\":\"#2d293b\"},{\"id\":\"window-14\",\"kind\":\"plate\",\"rect\":[14,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-14\",\"kind\":\"plate\",\"rect\":[14,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-14\",\"kind\":\"plate\",\"rect\":[13,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-22\",\"kind\":\"plate\",\"rect\":[22,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-22\",\"kind\":\"plate\",\"rect\":[22,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-22\",\"kind\":\"plate\",\"rect\":[21,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-37\",\"kind\":\"plate\",\"rect\":[37,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-37\",\"kind\":\"plate\",\"rect\":[37,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-37\",\"kind\":\"plate\",\"rect\":[36,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-45\",\"kind\":\"plate\",\"rect\":[45,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-45\",\"kind\":\"plate\",\"rect\":[45,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-45\",\"kind\":\"plate\",\"rect\":[44,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"platform\",\"kind\":\"plate\",\"rect\":[0,36,96,2],\"color\":\"#c4d5e5\"},{\"id\":\"near-rail\",\"kind\":\"plate\",\"rect\":[0,46,96,2],\"color\":\"#263450\"},{\"id\":\"far-rail\",\"kind\":\"plate\",\"rect\":[0,41,96,1],\"color\":\"#263450\"},{\"id\":\"carriage\",\"kind\":\"pose\",\"rect\":[0,30,12,11],\"color\":\"#182639\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[18,0],[40,0],[62,0],[84,0]]},{\"id\":\"headlamp\",\"kind\":\"pose\",\"rect\":[10,37,2,2],\"color\":\"#ffe2aa\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[18,0],[40,0],[62,0],[84,0]]},{\"id\":\"beam\",\"kind\":\"pose\",\"rect\":[0,43,6,2],\"color\":\"#ffda9d\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[33,0],[55,0],[77,0],[90,0]]},{\"id\":\"pine-west\",\"kind\":\"plate\",\"rect\":[0,23,12,31],\"color\":\"#101c30\"},{\"id\":\"pine-east\",\"kind\":\"plate\",\"rect\":[84,19,12,35],\"color\":\"#101c30\"},{\"id\":\"flake-0\",\"kind\":\"pose\",\"rect\":[0,0,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,0],[0,6],[1,12],[1,18],[2,24],[2,30],[3,36],[3,42]]},{\"id\":\"flake-1\",\"kind\":\"pose\",\"rect\":[37,1,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,18],[0,24],[1,30],[1,36],[2,42],[2,0],[3,6],[3,12]]},{\"id\":\"flake-2\",\"kind\":\"pose\",\"rect\":[74,2,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,36],[0,42],[1,0],[1,6],[2,12],[2,18],[3,24],[3,30]]}],\"events\":[{\"id\":\"passing\",\"clock\":\"train\",\"start\":[4,8],\"end\":[7,8]}]}",
+      "answerSha256": "cf0df835541ddb831c780abaf13bc85837349f09be9dacc879e4b34576484c10"
+    },
+    {
+      "id": "99b4a9be1297a21013efd8f9a2a5be2a48771f1364f9d1c813ee9f919d931175",
+      "arm": "skills",
+      "task": "recovery",
+      "preparationSeconds": 0.00012298099999316037,
+      "seconds": 15.278747593999986,
+      "evidence": {
+        "skill": "review",
+        "requestSha256": "9bf49112b01f1d880f56259572e523faae88f8f1476b8260931547fd0f81c23c"
+      },
+      "usage": {
+        "prompt_tokens": 2223,
+        "completion_tokens": 1623,
+        "total_tokens": 3846
+      },
+      "finish": "stop",
+      "raw": "{\"version\":2,\"id\":\"station\",\"width\":96,\"height\":54,\"clocks\":[{\"id\":\"train\"},{\"id\":\"weather\"}],\"layers\":[{\"id\":\"sky\",\"kind\":\"plate\",\"rect\":[0,0,96,54],\"color\":\"#172238\"},{\"id\":\"dusk\",\"kind\":\"plate\",\"rect\":[0,14,96,17],\"color\":\"#344567\"},{\"id\":\"moon\",\"kind\":\"plate\",\"rect\":[74,5,5,5],\"color\":\"#dae6e9\"},{\"id\":\"fir-0\",\"kind\":\"plate\",\"rect\":[0,16,7,13],\"color\":\"#233251\"},{\"id\":\"fir-1\",\"kind\":\"plate\",\"rect\":[11,17,7,13],\"color\":\"#233251\"},{\"id\":\"fir-2\",\"kind\":\"plate\",\"rect\":[22,18,7,13],\"color\":\"#233251\"},{\"id\":\"fir-3\",\"kind\":\"plate\",\"rect\":[33,19,7,13],\"color\":\"#233251\"},{\"id\":\"fir-4\",\"kind\":\"plate\",\"rect\":[44,16,7,13],\"color\":\"#233251\"},{\"id\":\"fir-5\",\"kind\":\"plate\",\"rect\":[55,17,7,13],\"color\":\"#233251\"},{\"id\":\"fir-6\",\"kind\":\"plate\",\"rect\":[66,18,7,13],\"color\":\"#233251\"},{\"id\":\"fir-7\",\"kind\":\"plate\",\"rect\":[77,19,7,13],\"color\":\"#233251\"},{\"id\":\"fir-8\",\"kind\":\"plate\",\"rect\":[88,16,7,13],\"color\":\"#233251\"},{\"id\":\"ground\",\"kind\":\"plate\",\"rect\":[0,29,96,25],\"color\":\"#788eae\"},{\"id\":\"station\",\"kind\":\"plate\",\"rect\":[10,19,43,14],\"color\":\"#633e49\"},{\"id\":\"chimney\",\"kind\":\"plate\",\"rect\":[42,10,4,9],\"color\":\"#392e40\"},{\"id\":\"roof\",\"kind\":\"plate\",\"rect\":[7,16,49,5],\"color\":\"#24283f\"},{\"id\":\"snowcap\",\"kind\":\"plate\",\"rect\":[7,15,49,2],\"color\":\"#c4d5e5\"},{\"id\":\"door\",\"kind\":\"plate\",\"rect\":[29,23,5,10],\"color\":\"#2d293b\"},{\"id\":\"window-14\",\"kind\":\"plate\",\"rect\":[14,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-14\",\"kind\":\"plate\",\"rect\":[14,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-14\",\"kind\":\"plate\",\"rect\":[13,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-22\",\"kind\":\"plate\",\"rect\":[22,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-22\",\"kind\":\"plate\",\"rect\":[22,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-22\",\"kind\":\"plate\",\"rect\":[21,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-37\",\"kind\":\"plate\",\"rect\":[37,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-37\",\"kind\":\"plate\",\"rect\":[37,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-37\",\"kind\":\"plate\",\"rect\":[36,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"window-45\",\"kind\":\"plate\",\"rect\":[45,23,4,6],\"color\":\"#ffd18b\"},{\"id\":\"sash-45\",\"kind\":\"plate\",\"rect\":[45,25,4,1],\"color\":\"#975d48\"},{\"id\":\"reflection-45\",\"kind\":\"plate\",\"rect\":[44,34,6,1],\"color\":\"#e8b992\"},{\"id\":\"platform\",\"kind\":\"plate\",\"rect\":[0,36,96,2],\"color\":\"#c4d5e5\"},{\"id\":\"near-rail\",\"kind\":\"plate\",\"rect\":[0,46,96,2],\"color\":\"#263450\"},{\"id\":\"far-rail\",\"kind\":\"plate\",\"rect\":[0,41,96,1],\"color\":\"#263450\"},{\"id\":\"carriage\",\"kind\":\"pose\",\"rect\":[0,30,12,11],\"color\":\"#182639\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[18,0],[40,0],[62,0],[84,0]]},{\"id\":\"headlamp\",\"kind\":\"pose\",\"rect\":[10,37,2,2],\"color\":\"#ffe2aa\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[18,0],[40,0],[62,0],[84,0]]},{\"id\":\"beam\",\"kind\":\"pose\",\"rect\":[0,43,6,2],\"color\":\"#ffda9d\",\"clock\":\"train\",\"path\":[[0,0],[0,0],[0,0],[0,0],[33,0],[55,0],[77,0],[90,0]]},{\"id\":\"pine-west\",\"kind\":\"plate\",\"rect\":[0,23,12,31],\"color\":\"#101c30\"},{\"id\":\"pine-east\",\"kind\":\"plate\",\"rect\":[84,19,12,35],\"color\":\"#101c30\"},{\"id\":\"flake-0\",\"kind\":\"pose\",\"rect\":[0,0,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,0],[0,6],[1,12],[1,18],[2,24],[2,30],[3,36],[3,42]]},{\"id\":\"flake-1\",\"kind\":\"pose\",\"rect\":[37,1,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,18],[0,24],[1,30],[1,36],[2,42],[2,0],[3,6],[3,12]]},{\"id\":\"flake-2\",\"kind\":\"pose\",\"rect\":[74,2,1,1],\"color\":\"#d2dfef\",\"clock\":\"weather\",\"path\":[[0,36],[0,42],[1,0],[1,6],[2,12],[2,18],[3,24],[3,30]]}],\"events\":[{\"id\":\"passing\",\"clock\":\"train\",\"start\":[4,8],\"end\":[7,8]}]}",
+      "answerSha256": "cf0df835541ddb831c780abaf13bc85837349f09be9dacc879e4b34576484c10"
+    },
+    {
+      "id": "b605c862b0b8ff4dc81735c1ef3d08dcc465e92aca56c1665c53460d35c3d9da",
+      "arm": "docs",
+      "task": "dispatch",
+      "preparationSeconds": 0.00018304100001114421,
+      "seconds": 9.894846969000005,
+      "evidence": {
+        "requestSha256": "019d19d766200a0edfea792895f8d1a2a28a1a32f3427f9d6f13680771fb8f7f"
+      },
+      "usage": {
+        "prompt_tokens": 1269,
+        "completion_tokens": 1041,
+        "total_tokens": 2310
+      },
+      "finish": "stop",
+      "raw": "{\"format\":\"phasepaint.drawing/1\",\"id\":\"mail\",\"revision\":2,\"title\":\"A letter in transit\",\"items\":[{\"id\":\"inbox\",\"type\":\"box\",\"x\":65,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Inbox\",\"size\":27,\"tone\":\"pine\",\"align\":\"center\",\"lang\":\"en\",\"binding\":{\"signal\":\"waiting\",\"type\":\"u32\",\"unit\":\"messages\"}},{\"id\":\"worker\",\"type\":\"box\",\"x\":380,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Dispatcher\",\"size\":27,\"tone\":\"ocean\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"delivered\",\"type\":\"box\",\"x\":695,\"y\":214,\"w\":200,\"h\":94,\"text\":\"Delivered\",\"size\":27,\"tone\":\"pine\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"take\",\"type\":\"link\",\"from\":\"inbox\",\"to\":\"worker\",\"tone\":\"pine\",\"period\":1600,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"deliver\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"delivered\",\"tone\":\"pine\",\"period\":1200,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"folio\",\"type\":\"text\",\"x\":65,\"y\":39,\"w\":815,\"h\":30,\"text\":\"THE SORTING OFFICE     /     ROUTE STUDY\",\"size\":18,\"tone\":\"ocean\",\"align\":\"start\",\"lang\":\"en\"}],\"cues\":[{\"id\":\"normal\",\"title\":\"Delivery\",\"caption\":\"The worker reads an address and delivers the letter.\",\"items\":[{\"id\":\"heading-1\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"One trip through the sorting office\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"note-1\",\"type\":\"text\",\"x\":65,\"y\":372,\"w\":825,\"h\":86,\"text\":\"Follow the green marks. Each arrow describes a route that a letter can take.\",\"size\":26,\"tone\":\"ocean\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"line-1\",\"type\":\"ink\",\"points\":[[66,465],[134,461],[212,462],[295,466]],\"tone\":\"amber\",\"width\":5}]},{\"id\":\"retry\",\"title\":\"Try again\",\"caption\":\"When the directory is offline, put the letter back into circulation.\",\"items\":[{\"id\":\"heading-2\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"What if the directory is offline?\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"shelf\",\"type\":\"ellipse\",\"x\":380,\"y\":392,\"w\":200,\"h\":94,\"text\":\"Wait\",\"size\":27,\"tone\":\"amber\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"hold\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"shelf\",\"tone\":\"amber\",\"period\":900,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"rejoin\",\"type\":\"link\",\"from\":\"shelf\",\"to\":\"inbox\",\"tone\":\"amber\",\"period\":2600,\"reverse\":false,\"route\":\"elbow\"},{\"id\":\"note-2\",\"type\":\"text\",\"x\":633,\"y\":380,\"w\":272,\"h\":115,\"text\":\"Try again when the directory is back.\",\"size\":24,\"tone\":\"amber\",\"align\":\"start\",\"lang\":\"en\"}]},{\"id\":\"drain\",\"title\":\"Review\",\"caption\":\"Give letters with incomplete addresses to a person.\",\"items\":[{\"id\":\"heading-3\",\"type\":\"text\",\"x\":65,\"y\":77,\"w\":840,\"h\":78,\"text\":\"What if the street is missing?\",\"size\":43,\"tone\":\"pine\",\"align\":\"start\",\"lang\":\"en\"},{\"id\":\"review\",\"type\":\"box\",\"x\":380,\"y\":392,\"w\":200,\"h\":94,\"text\":\"Review\",\"size\":27,\"tone\":\"rust\",\"align\":\"center\",\"lang\":\"en\"},{\"id\":\"send-review\",\"type\":\"link\",\"from\":\"worker\",\"to\":\"review\",\"tone\":\"rust\",\"period\":900,\"reverse\":false,\"route\":\"straight\"},{\"id\":\"note-3\",\"type\":\"text\",\"x\":633,\"y\":380,\"w\":272,\"h\":115,\"text\":\"Waiting cannot supply a missing address.\",\"size\":24,\"tone\":\"rust\",\"align\":\"start\",\"lang\":\"en\"}]}]}",
+      "answerSha256": "b16f71daf7b932b22d279edd3a1fe1f6607f550c9b6fa66974632747d281699b"
+    },
+    {
+      "id": "e1e8dc75390cdffd3388cb6a82c4485ffc7883c15022cae93cc7448e51b4b600",
+      "arm": "visual",
+      "task": "canal",
+      "preparationSeconds": 2.1972938450000075,
+      "seconds": 8.798044582000003,
+      "evidence": {
+        "skill": "review",
+        "inspectionSha256": "d829d509799f9b315a2b37a82c3cb29923305dea3dc49f94777c909ef9e6770b",
+        "previewSha256": "7177cf2d4f7aa3f413833c2f7de0178f47a45835f8cf3a60844dc5dfcd3fc4cd",
+        "views": [
+          {
+            "phases": {
+              "current": [
+                0,
+                8
+              ],
+              "gate": [
+                0,
+                8
+              ]
+            }
+          },
+          {
+            "phases": {
+              "current": [
+                5,
+                8
+              ],
+              "gate": [
+                0,
+                8
+              ]
+            }
+          },
+          {
+            "phases": {
+              "current": [
+                0,
+                8
+              ],
+              "gate": [
+                5,
+                8
+              ]
+            }
+          }
+        ],
+        "requestSha256": "e7cc1387ea0bc05febcea6175f3bf760e6e7ac57397f672cc7cb153760295229"
+      },
+      "usage": {
+        "prompt_tokens": 1332,
+        "completion_tokens": 687,
+        "total_tokens": 2019
+      },
+      "finish": "stop",
+      "raw": "{\n  \"version\": 2,\n  \"id\": \"lockhouse\",\n  \"width\": 20,\n  \"height\": 10,\n  \"clocks\": [\n    {\n      \"id\": \"current\"\n    },\n    {\n      \"id\": \"gate\"\n    }\n  ],\n  \"layers\": [\n    {\n      \"kind\": \"plate\",\n      \"id\": \"canal\",\n      \"rect\": [\n        0,\n        0,\n        20,\n        10\n      ],\n      \"color\": \"#163a56\"\n    },\n    {\n      \"kind\": \"pose\",\n      \"id\": \"stripe\",\n      \"rect\": [\n        0,\n        8,\n        2,\n        1\n      ],\n      \"color\": \"#a9e3eb\",\n      \"clock\": \"current\",\n      \"path\": [\n        [\n          0,\n          0\n        ],\n        [\n          2,\n          0\n        ],\n        [\n          4,\n          0\n        ],\n        [\n          6,\n          0\n        ],\n        [\n          8,\n          0\n        ],\n        [\n          10,\n          0\n        ],\n        [\n          12,\n          0\n        ],\n        [\n          14,\n          0\n        ]\n      ]\n    },\n    {\n      \"kind\": \"pose\",\n      \"id\": \"float\",\n      \"rect\": [\n        1,\n        3,\n        2,\n        2\n      ],\n      \"color\": \"#f9a43c\",\n      \"clock\": \"gate\",\n      \"path\": [\n        [\n          0,\n          0\n        ],\n        [\n          2,\n          0\n        ],\n        [\n          4,\n          0\n        ],\n        [\n          6,\n          0\n        ],\n        [\n          8,\n          0\n        ],\n        [\n          10,\n          0\n        ],\n        [\n          12,\n          0\n        ],\n        [\n          14,\n          0\n        ]\n      ]\n    },\n    {\n      \"kind\": \"plate\",\n      \"id\": \"post\",\n      \"rect\": [\n        7,\n        1,\n        1,\n        6\n      ],\n      \"color\": \"#223043\"\n    }\n  ],\n  \"events\": [\n    {\n      \"id\": \"opening\",\n      \"clock\": \"gate\",\n      \"start\": [\n        1,\n        8\n      ],\n      \"end\": [\n        5,\n        8\n      ]\n    }\n  ]\n}",
+      "answerSha256": "8702003eb61b8a982c47f7bdd5a00341ccc0d5459bf1f6a69e55127569ca9332"
+    }
+  ],
+  "trace": [
+    {
+      "id": "0113b95e1dfabe4b031da76d6a65c5e925cc9ccff51a0d27458d4fe912336102",
+      "attempt": 1,
+      "seconds": 14.779052289000001,
+      "usd": 0,
+      "sourceSha256": "cf0df835541ddb831c780abaf13bc85837349f09be9dacc879e4b34576484c10",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      },
+      "editable": true
+    },
+    {
+      "id": "05160650c4d678f0c367a65de34d8e3704e91884fe7150839b45d60438c6fb66",
+      "attempt": 1,
+      "seconds": 33.919893673,
+      "usd": 0,
+      "sourceSha256": "cf0df835541ddb831c780abaf13bc85837349f09be9dacc879e4b34576484c10",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      },
+      "editable": true
+    },
+    {
+      "id": "06cb6f8a1c8eb5273c3cfe413d39e730c91b13a0672004790c0f12fc2c75d0ed",
+      "attempt": 1,
+      "seconds": 2.5283234060000033,
+      "usd": 0,
+      "sourceSha256": "a188b39ad29e0ca30d504f934a73ce1bae9633756340d1bc76a78a4810f54194",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      }
+    },
+    {
+      "id": "365132ae0a795acfa8a418831b54e5442782df6cbe08708a40a938ed1f707cc2",
+      "attempt": 1,
+      "seconds": 42.80102150499999,
+      "usd": 0,
+      "sourceSha256": "b16f71daf7b932b22d279edd3a1fe1f6607f550c9b6fa66974632747d281699b",
+      "accepted": true,
+      "unintended": false,
+      "edits": 2,
+      "diagnostics": {
+        "views": 3,
+        "routes": [
+          "take",
+          "deliver",
+          "hold",
+          "send-review"
+        ],
+        "queue": 57,
+        "correct": true
+      }
+    },
+    {
+      "id": "3d5daf1709ce45b3bd8f407f256d3eac71e98aa4f4dc60de7bf040d3f6e8ccaa",
+      "attempt": 1,
+      "seconds": 9.795750375999996,
+      "usd": 0,
+      "sourceSha256": "b16f71daf7b932b22d279edd3a1fe1f6607f550c9b6fa66974632747d281699b",
+      "accepted": true,
+      "unintended": false,
+      "edits": 2,
+      "diagnostics": {
+        "views": 3,
+        "routes": [
+          "take",
+          "deliver",
+          "hold",
+          "send-review"
+        ],
+        "queue": 57,
+        "correct": true
+      }
+    },
+    {
+      "id": "6206addd07e330d0f1c131e0845d7eef03a7873e7719718b02d089b99f21b985",
+      "attempt": 1,
+      "seconds": 2.7983798309999983,
+      "usd": 0,
+      "sourceSha256": "a188b39ad29e0ca30d504f934a73ce1bae9633756340d1bc76a78a4810f54194",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      }
+    },
+    {
+      "id": "67860514d290b162fd1da5aa2e87588c6375e5b64b7b350aebb1b69121c19b2e",
+      "attempt": 1,
+      "seconds": 9.691811323999994,
+      "usd": 0,
+      "sourceSha256": "b16f71daf7b932b22d279edd3a1fe1f6607f550c9b6fa66974632747d281699b",
+      "accepted": true,
+      "unintended": false,
+      "edits": 2,
+      "diagnostics": {
+        "views": 3,
+        "routes": [
+          "take",
+          "deliver",
+          "hold",
+          "send-review"
+        ],
+        "queue": 57,
+        "correct": true
+      }
+    },
+    {
+      "id": "927942ce75eac5ccfa6628eafe11f64eeef8e435ae0c930c09ecf665098c29c6",
+      "attempt": 1,
+      "seconds": 2.5344992219999987,
+      "usd": 0,
+      "sourceSha256": "a188b39ad29e0ca30d504f934a73ce1bae9633756340d1bc76a78a4810f54194",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      }
+    },
+    {
+      "id": "9337773fb08222edb8a413cbc3cfad542cbc700fd2e12fb84da351cf411b0bf0",
+      "attempt": 1,
+      "seconds": 15.087538410000008,
+      "usd": 0,
+      "sourceSha256": "cf0df835541ddb831c780abaf13bc85837349f09be9dacc879e4b34576484c10",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      },
+      "editable": true
+    },
+    {
+      "id": "99b4a9be1297a21013efd8f9a2a5be2a48771f1364f9d1c813ee9f919d931175",
+      "attempt": 1,
+      "seconds": 15.278747593999986,
+      "usd": 0,
+      "sourceSha256": "cf0df835541ddb831c780abaf13bc85837349f09be9dacc879e4b34576484c10",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      },
+      "editable": true
+    },
+    {
+      "id": "b605c862b0b8ff4dc81735c1ef3d08dcc465e92aca56c1665c53460d35c3d9da",
+      "attempt": 1,
+      "seconds": 9.894846969000005,
+      "usd": 0,
+      "sourceSha256": "b16f71daf7b932b22d279edd3a1fe1f6607f550c9b6fa66974632747d281699b",
+      "accepted": true,
+      "unintended": false,
+      "edits": 2,
+      "diagnostics": {
+        "views": 3,
+        "routes": [
+          "take",
+          "deliver",
+          "hold",
+          "send-review"
+        ],
+        "queue": 57,
+        "correct": true
+      }
+    },
+    {
+      "id": "e1e8dc75390cdffd3388cb6a82c4485ffc7883c15022cae93cc7448e51b4b600",
+      "attempt": 1,
+      "seconds": 8.798044582000003,
+      "usd": 0,
+      "sourceSha256": "a188b39ad29e0ca30d504f934a73ce1bae9633756340d1bc76a78a4810f54194",
+      "accepted": true,
+      "unintended": false,
+      "edits": 1,
+      "diagnostics": {
+        "frames": 64,
+        "mismatches": 0,
+        "synchronizedMismatches": 0,
+        "unintendedPixels": 0
+      }
+    }
+  ],
+  "summary": [
+    {
+      "model": "worker-fast",
+      "arm": "docs",
+      "budget": 1,
+      "tasks": 3,
+      "first": 3,
+      "accepted": 3,
+      "corrections": 0,
+      "seconds": 27.20222266400001,
+      "usd": 0,
+      "usdPerSuccess": 0,
+      "secondsPerSuccess": 9.067407554666671,
+      "unintended": {
+        "yes": 0,
+        "measured": 3
+      },
+      "preferred": {
+        "yes": 0,
+        "measured": 0
+      },
+      "resumed": {
+        "yes": 0,
+        "measured": 0
+      },
+      "understood": {
+        "yes": 0,
+        "measured": 0
+      },
+      "editable": {
+        "yes": 1,
+        "measured": 1
+      }
+    },
+    {
+      "model": "worker-fast",
+      "arm": "visual",
+      "budget": 1,
+      "tasks": 3,
+      "first": 3,
+      "accepted": 3,
+      "corrections": 0,
+      "seconds": 85.51895975999999,
+      "usd": 0,
+      "usdPerSuccess": 0,
+      "secondsPerSuccess": 28.506319919999996,
+      "unintended": {
+        "yes": 0,
+        "measured": 3
+      },
+      "preferred": {
+        "yes": 0,
+        "measured": 0
+      },
+      "resumed": {
+        "yes": 0,
+        "measured": 0
+      },
+      "understood": {
+        "yes": 0,
+        "measured": 0
+      },
+      "editable": {
+        "yes": 1,
+        "measured": 1
+      }
+    },
+    {
+      "model": "worker-fast",
+      "arm": "sdk",
+      "budget": 1,
+      "tasks": 3,
+      "first": 3,
+      "accepted": 3,
+      "corrections": 0,
+      "seconds": 27.417788008000002,
+      "usd": 0,
+      "usdPerSuccess": 0,
+      "secondsPerSuccess": 9.139262669333334,
+      "unintended": {
+        "yes": 0,
+        "measured": 3
+      },
+      "preferred": {
+        "yes": 0,
+        "measured": 0
+      },
+      "resumed": {
+        "yes": 0,
+        "measured": 0
+      },
+      "understood": {
+        "yes": 0,
+        "measured": 0
+      },
+      "editable": {
+        "yes": 1,
+        "measured": 1
+      }
+    },
+    {
+      "model": "worker-fast",
+      "arm": "skills",
+      "budget": 1,
+      "tasks": 3,
+      "first": 3,
+      "accepted": 3,
+      "corrections": 0,
+      "seconds": 27.76893874899998,
+      "usd": 0,
+      "usdPerSuccess": 0,
+      "secondsPerSuccess": 9.256312916333327,
+      "unintended": {
+        "yes": 0,
+        "measured": 3
+      },
+      "preferred": {
+        "yes": 0,
+        "measured": 0
+      },
+      "resumed": {
+        "yes": 0,
+        "measured": 0
+      },
+      "understood": {
+        "yes": 0,
+        "measured": 0
+      },
+      "editable": {
+        "yes": 1,
+        "measured": 1
+      }
+    }
+  ]
+}

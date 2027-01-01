@@ -1,29 +1,42 @@
 import {operationSchemas as drawingOperations} from './diagram.mjs'
+import {maskSchema,resultSchema} from './jobs/mask.mjs'
+import {stateSchema} from './timing.mjs'
 const string={type:'string'}, integer={type:'integer'}, object={type:'object'}
 const list=items=>({type:'array',items})
 const choice=(...values)=>({enum:values})
 const schema=(properties,required=['project'])=>({type:'object',properties,required,additionalProperties:false})
 const project={type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$'}
 const select={project,revision:integer,proposal:{type:'string',minLength:1}}
-const view={phases:{type:'object',additionalProperties:list(integer)},cue:string,ms:{type:'number'},snapshot:string}
+const view={phases:{type:'object',additionalProperties:list(integer)},cue:string,ms:{type:'number'},snapshot:string,state:stateSchema}
 const base={project,revision:integer,digest:string}
+const direction=schema({id:string,driver:string,motion:choice('smooth','pulse'),tone:choice('bright','quiet')},
+  ['id','driver','motion','tone'])
 const operation={oneOf:[
   ...drawingOperations,
-  schema({op:choice('set'),id:string,field:choice('clock','color','path','rect','coverage','seed','poses'),value:{}},['op','id','field','value']),
+  schema({op:choice('addLayer'),layer:object,before:string},['op','layer']),
+  schema({op:choice('removeLayer','unbind'),id:string},['op','id']),
+  schema({op:choice('bindLight'),id:string,intensity:{type:'number'},unlit:string},
+    ['op','id','intensity','unlit']),
+  schema({op:choice('bindReflection'),id:string,source:string,receiver:string,attenuation:{type:'number'},
+    occludedBy:list(string),distortion:object,projection:choice('mirror','spill')},['op','id','source','receiver','attenuation']),
+  schema({op:choice('set'),id:string,field:choice('clock','color','path','rect','coverage','seed','poses','intensity','unlit','attenuation','distortion'),value:{}},['op','id','field','value']),
   schema({id:string,set:object},['id','set'])
 ]}
 export const schemas={
   discover:schema({preview:choice('frame','loop'),query:string,compatibleWith:list(string),editable:{type:'boolean'}},[]),
-  open:schema({project,bundle:object,example:choice('harbour','station','mail','blank'),kind:choice('painting','diagram'),source:object}),
-  generate:schema({project,recipe:choice('station'),brief:string,light:string,flakes:integer},['project','recipe','brief']),
-  inspect:schema({...select,...view,pixel:list(integer),nextChange:{type:'boolean'},clock:string,region:list(integer)}),
+  open:schema({project,bundle:object,example:choice('harbour','station','mail','blank','platform','night-train','timing'),kind:choice('painting','diagram'),source:object}),
+  generate:schema({...base,recipe:choice('station','platform','night-train','mask'),brief:string,light:string,flakes:integer,
+    action:choice('queue','pull','status','cancel','retry','finish'),job:string,mask:maskSchema,result:resultSchema},['project','recipe']),
+  inspect:schema({...select,...view,target:string,pixel:list(integer),pixels:list(list(integer)),nextChange:{type:'boolean'},clock:string,region:list(integer)}),
   edit:schema({...base,mode:choice('restricted','structure'),intent:string,operations:list(operation),protect:list({oneOf:[string,list(integer)]}),cue:string},
     ['project','revision','digest','intent','operations']),
-  render:schema({...select,...view,mode:choice('frame','sheet','diff','heatmap','loop','ownership'),target:string,before:integer,crop:list(integer),scale:integer}),
-  review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,verifyPlayback:{type:'boolean'}}),
+  render:schema({...select,...view,mode:choice('frame','sheet','diff','heatmap','loop','ownership'),target:string,before:integer,crop:list(integer),scale:integer,
+    moments:list(view.phases),delay:integer}),
+  review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,
+    verifyPlayback:{type:'boolean'},directions:list(direction)}),
   history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch'),
     to:integer,destination:project,actor:choice('artist','agent','synthetic'),reason:string}),
-  export:schema({...select,...view,format:choice('source','portable','corpus','bundle')})
+  export:schema({...select,...view,format:choice('source','portable','corpus','bundle','living','player')})
 }
 
 // Validate the same small JSON Schema subset for CLI, SDK and MCP.
@@ -47,4 +60,7 @@ export function check(tool,args) {
     const missing=s.required.filter(k=>!Object.hasOwn(args??{},k))
     throw Error('Invalid '+tool+' arguments: '+[...invalid,...missing].join(', '))
   }
+  if(tool==='generate' && args.recipe!=='mask' &&
+    (args.brief===undefined||Object.keys(args).some(k=>!['project','recipe','brief','light','flakes'].includes(k))))
+    throw Error('Painting recipes require a brief and accept only light and flakes')
 }

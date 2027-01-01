@@ -1,6 +1,7 @@
 import {isDeepStrictEqual as same} from 'node:util'
 import {digest} from './store.mjs'
 import {check} from './schemas.mjs'
+import {validateProvider} from './jobs/mask.mjs'
 
 const format='phasepaint.studio/1'
 const maxBytes=64*1024*1024
@@ -66,17 +67,31 @@ function initial(note) {
   } else if(note.generator) {
     fields(note,'generator')
     check('generate',note.generator)
+    requireThat(note.generator.recipe!=='mask','mask jobs require a source revision')
   } else {
     fields(note,'example')
     if(note.example!==undefined) check('open',{project:'source',example:note.example})
   }
 }
 
+// An undo is itself a saved revision, but is not a new edit to undo.
+export function undoDestination(head,read) {
+  let cursor=head
+  while(cursor.note.action==='undo') {
+    const to=cursor.note.to
+    requireThat(Number.isSafeInteger(to)&&to>0&&to<cursor.revision,'undo link')
+    cursor=read(to)
+  }
+  return cursor.revision-1
+}
+
 function restored(versions,note,kind) {
   fields(note,'action actor reason to')
   decision(note,['undo','restore'])
   requireThat(Number.isSafeInteger(note.to)&&note.to>=1&&note.to<=versions.length &&
-    (note.action!=='undo'||note.to===versions.length-1),'restore revision')
+    // Older Studio bundles always recorded the immediately previous revision.
+    (note.action!=='undo'||note.to===versions.length-1||
+      note.to===undoDestination(versions.at(-1),n=>versions[n-1])),'restore revision')
   const source=structuredClone(versions[note.to-1].source)
   if(kind==='diagram') source.revision=versions.at(-1).source.revision+1
   return source
@@ -121,11 +136,12 @@ export function unpackBundle(bundle,project,adapters,prepareChange) {
       requireThat(typeof p.proposal==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(p.proposal)
         && !pending.has(p.proposal),'proposal ID')
       requireThat(p.digest===row.digest,'proposal base')
-      fields(p.details,'intent cue mode operations protect candidateDigest')
-      const {candidateDigest,...edit}=p.details
+      fields(p.details,'intent cue mode operations protect candidateDigest provider')
+      const {candidateDigest,provider,...edit}=p.details
       const args={project,revision,digest:p.digest,...edit}
       check('edit',args)
       const candidate=prepareChange(row,args)
+      if(provider!==undefined) candidate.details.provider=validateProvider(provider,edit.operations,p.digest,row.source)
       requireThat(candidate.details.candidateDigest===candidateDigest,'candidate digest')
       charge(candidate.source,candidate.details.evidence.frames)
       const result={...p,...candidate}

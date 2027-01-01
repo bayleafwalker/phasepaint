@@ -6,6 +6,20 @@ Use Node 24, run `npm ci` in the repository root and install Chromium with `npx 
 
 To direct a work in the browser, create or open a project with the CLI or SDK, then run `node studio/agent/http.mjs PROJECT edit` in an interactive terminal. Use the private link locally. [The desk](desk.md) shares pending work with SDK and MCP clients in the same project directory.
 
+## Generate an offline demonstration
+
+![Last train at Aava, with the lamp reaching the snow before the carriage](examples/aava.webp)
+
+Run the [demonstration](examples/kit.mjs) from the repository root with a fresh destination.
+
+```sh
+node studio/agent/examples/kit.mjs ./studio-examples
+```
+
+Open `aava.html` or `timing.html` directly. The first is a [painting player](player.md). The second is an [interactive timing model](timing.md) with controls for feedback and recovery. Each has a matching `.bundle.json` file for Studio. The WebP shows the original light. The HTML painting includes the accepted dimmer windows. Compare them in `aava-review.png`. The script checks changed layers at all 48 independent combinations, compares Wasm at the chosen observation, then verifies both source digests in a fresh SQLite workspace.
+
+See [how to direct the crossing](night-train.md), [what still shines after lights out](lights.md) and [how a local worker proposes a mask](jobs/). To run a more controlled study, start with the [authoring benchmark](benchmark.md) and [pixel diagnosis results](diagnosis/).
+
 ## Prove a repair
 
 | Bound to tide | Bound to watch | Changes over all independent phases |
@@ -72,14 +86,14 @@ MCP names add the prefix `phasepaint_`. Render returns an inline image. In an Ap
 | Operation | Inputs and evidence |
 | --- | --- |
 | discover | Search description words, IDs and dependencies with query. Filter with compatibleWith. Optional preview frame or loop renders the first matching example. The cost is one uncompressed RGBA frame. |
-| open | Supply project alone to resume. Supply example harbour, station, mail or blank to create. For structural work supply kind painting or diagram and complete validated source under a fresh project name. Creation refuses overwrites. |
-| inspect | For paintings give phases as a complete map of named integer fractions and optional pixel [x,y]. Owners run front to back with original coordinates and part membership. Set nextChange to true and optionally region [x,y,w,h] or clock to seek the next visible change on each axis independently. For diagrams use cue, ms and snapshot retries, valid or missing. |
-| edit | Submit project, revision, digest, intent, operations and optional protect. Select mode structure for [diagram topology and signal bindings](diagram-structure.md). The response includes a proposal ID, candidate digest and review evidence. Layer IDs protect source fields. Rectangles [x,y,width,height] protect composited pixels across the joint phase grid. Diagram IDs also guard connector descriptions. |
-| review | Select a proposal, a numbered before revision, or up to 15 candidate source objects. Candidate 0 is the baseline. Optional target isolates a layer and measures its baseline occlusions. Budget 1–16 limits observations. A two-revision painting review includes a comparison sheet at the largest visible change, up to three native crops (maxCrops) and suggested inspections. Set verifyPlayback to true for [Wasm checks](parity.md) at the supplied phases, distinguishing observations or the origin if no difference was found. Diagram comparison lists affected objects, routes and cues. |
-| render | Use frame, ownership, heatmap, sheet, loop or diff for paintings. Supply proposal or before for diff. Optional crop uses native pixels before nearest-neighbour scale. Target isolates a layer. Heatmap counts changes against phase zero. Diff counts changes against the old source. Both aggregate all cells unless phases are supplied. Sheet and loop sample the first second at 8 Hz with host defaults. |
+| open | Supply project alone to resume. Supply example harbour, station, platform, night-train, mail, blank or timing to create. For structural work supply kind painting or diagram and complete validated source under a fresh project name. Creation refuses overwrites. |
+| inspect | For paintings give phases as a complete map of named integer fractions and optional pixel [x,y] or pixels for 1–32 positions at once. Owners run front to back with original coordinates and part membership. Set nextChange to true and optionally region [x,y,w,h] or clock to seek the next visible change on each axis independently. For diagrams use cue, ms and a queue snapshot (retries, valid or missing) or a timing state. |
+| edit | Submit project, revision, digest, intent, operations and optional protect. Select mode structure for [diagram topology](diagram-structure.md) or [layers and light bindings](lights.md). The response includes a proposal ID, candidate digest and review evidence. Layer IDs protect source fields. Rectangles [x,y,width,height] protect composited pixels across the joint phase grid. Diagram IDs also guard connector descriptions. |
+| review | Select a proposal, a numbered before revision, or up to 15 candidate source objects. Candidate 0 is the baseline. Optional target isolates a layer and measures its baseline occlusions. Budget 1–16 limits observations. A two-revision painting review includes a comparison sheet at the largest visible change, up to three native crops (maxCrops) and exact stacks of the affected pixels. Each suggestion provides a tool and pinned args. For experimental [repair advice](repair/), include explicit directions for pose layers. Set verifyPlayback to true for [Wasm checks](parity.md) at the supplied phases, distinguishing observations or the origin if no difference was found. Diagram comparison lists affected objects, routes and cues. |
+| render | Use frame, ownership, heatmap, sheet, loop or diff for paintings. Supply proposal or before for diff. Optional crop uses native pixels before nearest-neighbour scale. Target isolates a layer. Heatmap counts changes against phase zero. Diff counts changes against the old source. Both aggregate all cells unless phases are supplied. Sheet and loop normally sample the first second at 8 Hz. Aava plays an eight-second visit at 4 Hz. Supply 1–64 moments for a custom sequence and delay in milliseconds for a loop. |
 | history | List returns versions and proposals. Mutations require the latest revision and digest. Accept or reject by proposal, undo the last revision, restore by to, or branch to destination. Actor defaults to agent. Include reason for the correction record. |
-| export | Default source returns editable JSON. Use format portable for standalone diagram HTML or a native diagnostic pack with exact drivers at 144 Hz, subject to [compiler limits](../../experiments/living/native.mjs). Format corpus includes the whole local project and alternatives. Format bundle transfers the edit history for recovery. |
-| generate | The station recipe uses light and flakes. It preserves the brief as provenance. No language model interprets prose. |
+| export | Default source returns editable JSON. Use player for a standalone HTML file and living to lower a composition to Living v2. Use format portable for standalone diagram HTML or a native diagnostic pack with exact drivers at 144 Hz, subject to [compiler limits](../../experiments/living/native.mjs). Format corpus includes the whole local project and alternatives. Format bundle transfers the edit history for recovery. |
+| generate | The station, platform and night-train recipes use light and flakes. They preserve the brief as provenance. No language model interprets prose. The mask recipe queues a bounded [local worker job](jobs/). |
 
 Pass revision or proposal to inspect, render, review and export a specific version. Proposal responses retain the base digest and identify candidateDigest separately. A SHA-256 digest covers the serialized source, including key order. A stale base requires a new proposal. SQLite serializes writes in `$PHASEPAINT_HOME/studio.sqlite`, defaulting to `~/.phasepaint`. Projects are host-persistent. Use source to start a new project from one revision. Trusted stdio clients can read and modify every project in the directory. Use a separate directory per trust boundary. No HTTP listener or provider credentials are required.
 
@@ -114,4 +128,4 @@ node studio/agent/cli.mjs export '{"project":"night","format":"portable"}' --bin
 For mail submit operations `[{"id":"worker","set":{"text":"Sorter"}}]` and protect `["inbox"]`. Review three views and four updated links. Protecting the take link instead should reject the edit. The proposal vocabulary excludes geometry, topology and bindings. Use [structure mode](diagram-structure.md) for those changes. For night, hold weather at [1,8] and compare train at [0,8] and [4,8]. The passing event starts at the latter. The window reflections are fixed paint. The moving beam follows train.
 
 
-For local mask generation see [providers](providers.md). With Node on PATH and Studio's Python dependencies, run `python3 -m unittest studio.agent.test_phasepaint studio.agent.test_backing studio.agent.test_providers`.
+For local mask generation see [providers](providers.md) and the [worker protocol](jobs/). With Node on PATH and Studio's Python dependencies, run `python3 -m unittest studio.agent.test_phasepaint studio.agent.test_backing studio.agent.test_providers studio.agent.jobs.test_worker`.
