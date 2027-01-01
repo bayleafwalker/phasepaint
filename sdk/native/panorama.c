@@ -53,22 +53,27 @@ static int more(reader *r) {
     return !r->bad;
 }
 static int num(reader *r, int lo, int hi) {
-    int sign = peek(r) == '-' ? -1 : 1;
+    // Canonical arrays start each integer immediately after a delimiter.
+    if (r->s == r->end || *r->s <= ' ') peek(r);
+    int sign = r->s != r->end && *r->s == '-' ? -1 : 1;
     if (sign < 0)
         r->s++;
-    if (r->s == r->end || *r->s < '0' || *r->s > '9') {
+    if (!json_available(r) || *r->s < '0' || *r->s > '9') {
         r->bad = 1;
         return 0;
     }
     int x = *r->s++ - '0';
-    if (x)
-        while (r->s < r->end && *r->s >= '0' && *r->s <= '9') {
-            x = x * 10 + (*r->s++ - '0');
-            if (x > 0xffffff) {
-                r->bad = 1;
-                return 0;
+    if (x) {
+        do {
+            while (r->s != r->end && *r->s >= '0' && *r->s <= '9') {
+                x = x * 10 + (*r->s++ - '0');
+                if (x > 0xffffff) {
+                    r->bad = 1;
+                    return 0;
+                }
             }
-        }
+        } while (r->s == r->end && json_available(r));
+    }
     x *= sign;
     if (x < lo || x > hi)
         r->bad = 1;
@@ -201,9 +206,8 @@ static int parse(reader *r, pp_panorama *p) {
     p->split = p->groups;
     take(r, ',');
     if (peek(r) == 'n') {
-        if (r->end - r->s < 4 || memcmp(r->s, "null", 4))
-            return 0;
-        r->s += 4;
+        for (const char *c="null"; *c; ++c)
+            if (!json_available(r) || *r->s++ != *c) return 0;
     } else {
         take(r, '[');
         p->line = num(r, 1, p->h - 1);
@@ -254,25 +258,61 @@ int pp_panorama_contains(const pp_panorama *p, pp_rect64 v) {
 }
 pp_result pp_panorama_open_limited(const uint8_t *data, size_t n, const pp_limits *limits,
                                    pp_panorama **out) {
-    return pp_internal_pan_open(NULL,data,n,limits,out);
+    return pp_internal_pan_open(NULL,data,n,NULL,NULL,limits,out);
 }
 
 size_t pp_internal_pan_bytes(const pp_panorama *p) {
     return p->allocated;
 }
 
+// The four-byte magic has already been consumed. Keep a single forward
+// window. JSON strings, integer digits and literals can straddle refills.
+enum { PAN_WINDOW = 16384 };
+typedef struct {
+    reader json;
+    pp_read_exact read;
+    void *ctx;
+    uint8_t *window;
+    size_t left;
+    pp_result error;
+} pan_input;
+
+static int refill(reader *r) {
+    pan_input *input=(pan_input *)r;
+    if (!input->left || input->error) return 0;
+    size_t n=input->left<PAN_WINDOW?input->left:PAN_WINDOW;
+    input->error=input->read(input->ctx,input->window,n);
+    if (input->error) {
+        r->bad=1;
+        return 0;
+    }
+    input->left-=n;
+    r->s=input->window;
+    r->end=r->s+n;
+    return 1;
+}
+
 pp_result pp_internal_pan_open(pp_open_heap *heap,const uint8_t *data,size_t n,
-                               const pp_limits *limits,pp_panorama **out) {
+                               pp_read_exact read,void *ctx,const pp_limits *limits,
+                               pp_panorama **out) {
     if (!out)
         return PP_INVALID;
     *out = NULL;
     if (!data || n < 6)
         return PP_INVALID;
     size_t prefix = !memcmp(data,"PV01",4) ? 20 : 0;
-    if (n < prefix+6 || (prefix && memcmp(data+prefix,"PN01",4))) return PP_INVALID;
+    if (n < prefix+6) return PP_INVALID;
     if (n-prefix > 3 * 1024 * 1024 || (limits && (n > limits->max_bytes || !limits->max_pixels)))
         return PP_LIMIT;
-    if (memcmp(data+prefix, "PN01", 4))
+    uint8_t header[24];
+    if (prefix && read) {
+        memcpy(header,data,4);
+        pp_result rc=read(ctx,header+4,prefix);
+        if (rc) return rc;
+        data=header;
+    }
+    if (prefix && memcmp(data+prefix,"PN01",4)) return PP_INVALID;
+    if (!prefix && memcmp(data, "PN01", 4))
         return PP_UNSUPPORTED;
     pp_panorama *p = pp_internal_alloc(heap, sizeof *p);
     if (!p)
@@ -291,10 +331,26 @@ pp_result pp_internal_pan_open(pp_open_heap *heap,const uint8_t *data,size_t n,
         pp_panorama_close(p);
         return PP_NOMEM;
     }
-    reader r = {data + prefix + 4, data + n, 0};
-    if (!parse(&r, p)) {
+    pan_input input={.read=read,.ctx=ctx,.left=n-prefix-4};
+    if (read) {
+        input.window=pp_internal_alloc(heap,min_i(input.left,PAN_WINDOW));
+        if (!input.window) {
+            pp_panorama_close(p);
+            return PP_NOMEM;
+        }
+        input.json.refill=refill;
+    } else {
+        input.json.s=data+prefix+4;
+        input.json.end=data+n;
+    }
+    int valid=parse(&input.json,p);
+    free(input.window);
+    pp_result rc=input.error;
+    if (!rc && !valid) rc=PP_INVALID;
+    if (!rc && read) rc=read(ctx,NULL,0);
+    if (rc) {
         pp_panorama_close(p);
-        return PP_INVALID;
+        return rc;
     }
     p->coverage = (pp_rect64){0,0,p->w,p->h};
     if (prefix) {

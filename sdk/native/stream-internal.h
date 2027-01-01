@@ -27,7 +27,7 @@ __attribute__((visibility("hidden"))) pp_result pp_internal_load(
 __attribute__((visibility("hidden"))) int pp_internal_exclusive(
     const pp_gallery *,const pp_scene *,const pp_gallery_view *);
 __attribute__((visibility("hidden"))) pp_result pp_internal_pan_open(
-    pp_open_heap *,const uint8_t *,size_t,const pp_limits *,pp_panorama **);
+    pp_open_heap *,const uint8_t *,size_t,pp_read_exact,void *,const pp_limits *,pp_panorama **);
 __attribute__((visibility("hidden"))) size_t pp_internal_pan_bytes(const pp_panorama *);
 __attribute__((visibility("hidden"))) pp_result pp_internal_reuse(
     pp_gallery_view *,const pp_scene *,const pp_request *,uint32_t,int,pp_gallery_plan *,uint64_t *);

@@ -182,7 +182,10 @@ layered and panoramic media, including PP01 wrappers.
 ### Panoramic galleries
 
 Supply a NULL span work budget for PN01 and PV01. The loader counts
-the parser arrays and, for gzip, the temporary expanded document. The
+the parser arrays and gzip storage. For documents up to 54 KiB the
+loader expands the document and closes the inflater before parsing.
+Larger documents use a 16 KiB window alongside the inflater. Both
+paths verify the complete gzip trailer before admission. The
 view stores one packed output and uses no additional heap scratch.
 The pixel limit applies to the destination. A PV01 crop must lie wholly
 inside its declared coverage, including after a camera move. Fitting

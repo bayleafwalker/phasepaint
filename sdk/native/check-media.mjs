@@ -68,4 +68,30 @@ const rewrite=json=>replaceMeta(sample,s=>json.padEnd(Buffer.byteLength(s)))
 await compare(rewrite(String.raw`{"clocks":["a","b"],"title":"\ud83c\udf0a: \"ok\""}`))
 for(const bad of ['{"title":"one","title":"two"}',String.raw`{"title":"\ud800"}`,
     '{"clocks":["same","same"]}','{"clocks":["one"]}','{"title":"bad",}'])await reject(rewrite(bad))
+// Split real tokens across every possible internal byte boundary of the
+// native panorama refill. The independent JS reader receives whole JSON.
+const windowSize=16384
+const title=String.raw`🌊\ud83c\udf0a`
+const json=Buffer.from(`["${title}",68800,28800,24,[["tide",257]],[[16777215,0,-12,1,255,-1,0]],[],null,[]]`)
+const pn=Buffer.from('PN01')
+for(const token of ['🌊',String.raw`\ud83c\udf0a`,'68800','tide','16777215','-12','null']){
+  const start=json.indexOf(token)
+  assert.ok(start>=0)
+  for(let i=1;i<Buffer.byteLength(token);i++){
+    const padding=Buffer.alloc(4*windowSize-start-i,32)
+    const b=Buffer.concat([pn,padding,json])
+    await compare(gzipSync(b))
+    const broken=Buffer.from(b)
+    broken[4+4*windowSize]=0
+    await reject(gzipSync(broken))
+  }
+}
+for(const size of [54*1024-5,54*1024-4,54*1024-3,4*windowSize-1,4*windowSize,4*windowSize+1,3*1024*1024-4]){
+  const body=Buffer.concat([pn,json,Buffer.alloc(size-json.length,32)])
+  const valid=gzipSync(body)
+  await compare(valid)
+  await reject(change(valid,valid.length-8))
+  body[body.length-1]=93
+  await reject(gzipSync(body))
+}
 console.log({valid,invalid})

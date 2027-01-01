@@ -139,6 +139,11 @@ static void opening(const fixture *f) {
         }else{
             assert(!rc && scene && (!pass || cap==u.peak));
             if(f->wire[0]==31 && edition.media.format[0]=='L')assert(u.peak>u.resident);
+            if(edition.media.compressed && pp_scene_panorama(scene)){
+                assert(u.peak-u.resident<=65536);
+                if(edition.media.decoded_bytes<=54*1024)
+                    assert(u.peak-u.resident<=edition.media.decoded_bytes);
+            }
             cap=u.peak-pass;
             assert(!pp_gallery_detach(g,scene));
             pp_close(scene);

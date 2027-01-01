@@ -250,27 +250,23 @@ static pp_result finish_layers(pp_scene *s,const pp_limits *limits,const pp_work
 static pp_result open_world(pp_open_heap *heap,const uint8_t *data,size_t n,
     pp_read_exact read,void *ctx,const pp_limits *limits,const pp_work *budget,pp_scene **out) {
     if(budget)return PP_UNSUPPORTED;
-    size_t prefix=!memcmp(data,"PV01",4)?20:0;
-    if(n<prefix+6)return PP_INVALID;
-    if(n>3*1024*1024+prefix || (limits && (n>limits->max_bytes || !limits->max_pixels)))
-        return PP_LIMIT;
-    pp_result rc=PP_OK;
-    uint8_t *decoded=NULL;
-    if(read){
-        decoded=pp_internal_alloc(heap,n);
-        if(!decoded)return PP_NOMEM;
-        memcpy(decoded,data,4);
-        rc=read(ctx,decoded+4,n-4);
+    // A small cut can be cheaper to expand once and close the inflater
+    // before allocating geometry. Keep this branch below the window plus
+    // zlib state on the supported Linux hosts.
+    uint8_t *small=NULL;
+    if(read && n<=54*1024){
+        small=pp_internal_alloc(heap,n);
+        if(!small)return PP_NOMEM;
+        memcpy(small,data,4);
+        pp_result rc=read(ctx,small+4,n-4);
         if(!rc)rc=read(ctx,NULL,0);
-        data=decoded;
+        if(rc){free(small);return rc;}
+        data=small;
+        read=NULL;
     }
-    pp_scene *scene=NULL;
-    if(!rc){
-        scene=pp_internal_alloc(heap,sizeof *scene);
-        if(!scene)rc=PP_NOMEM;
-        else rc=pp_internal_pan_open(heap,data,n,limits,&scene->world);
-    }
-    free(decoded);
+    pp_scene *scene=pp_internal_alloc(heap,sizeof *scene);
+    pp_result rc=scene?pp_internal_pan_open(heap,data,n,read,ctx,limits,&scene->world):PP_NOMEM;
+    free(small);
     if(rc){free(scene);return rc;}
     *out=scene;
     return PP_OK;

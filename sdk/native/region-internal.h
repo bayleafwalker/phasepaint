@@ -103,7 +103,7 @@ static void pi_array(reader *r) {
     }
 }
 static int pi_directory(pi_index *d,pi_page *header,size_t length,pp_rect64 v) {
-    reader r={header->data,header->data+header->decoded,0};
+    reader r={header->data,header->data+header->decoded,0,NULL};
     take(&r,'[');
     const uint8_t *start=r.s;
     take(&r,'[');
@@ -186,7 +186,7 @@ static int pi_selected(const pi_index *d,const pi_page *p,pp_rect64 v) {
 }
 
 static int pi_rows(pi_index *d,pi_page *p) {
-    reader r={p->data,p->data+p->decoded,0};
+    reader r={p->data,p->data+p->decoded,0,NULL};
     pi_box extent=pi_empty();
     take(&r,'[');
     for (int j=0;;++j) {

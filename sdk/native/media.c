@@ -118,7 +118,7 @@ static pp_result compressed(pp_open_heap *heap,const uint8_t *b, size_t n, pp_me
     if (init != Z_OK)
         return init == Z_MEM_ERROR ? PP_NOMEM : PP_INVALID;
     pp_result rc = read_exact(in, m->format, 4);
-    if (!rc && heap) {
+    if (!rc && (heap || !memcmp(m->format,"PN01",4) || !memcmp(m->format,"PV01",4))) {
         rc=pp_internal_load(heap,(const uint8_t *)m->format,in->size,read_gallery,&reader,limits,work,out);
     } else if (!rc && (!memcmp(m->format, "QFP1", 4) || !memcmp(m->format, "QFP2", 4))) {
         size_t hint = 0;

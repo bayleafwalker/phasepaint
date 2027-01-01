@@ -384,8 +384,10 @@ Without it, the reader grows the scene as blocks arrive. Growth may
 temporarily require both allocations. The byte limit applies separately
 to inflated and expanded data. Index memory, allocator overhead and
 compressed input also contribute to resident memory. The reader checks
-the gzip trailer and exact input consumption before indexing. Layered
-and panoramic files still use an intermediate inflated buffer.
+the gzip trailer and exact input consumption before indexing. The
+ordinary layered loader uses an intermediate buffer. The gallery
+loader inflates layered data into the scene. Both native loaders
+[stream larger panoramas](#opening-compressed-panoramas).
 
 Run on Linux from the repository root with Node and clang installed.
 
@@ -980,6 +982,68 @@ The gallery preserves those reflection sources. The static Linux check
 also injects allocation failures and tests exact and one-byte-short
 limits on raw, gzip and packaged inputs.
 
+### Opening compressed panoramas
+
+The native reader accepts raw or PP01-wrapped gzip for PN01 and PV01.
+For expanded documents above 54 KiB the JSON parser consumes one 16 KiB
+window at a time. It can finish a token in the next window, including
+an escaped surrogate pair. The region header stays on the stack. The
+reader checks the complete gzip trailer and rejects extra members before
+returning a scene. A truncated refill cannot stand in for end of input.
+
+For smaller documents the reader finishes inflation before allocating
+geometry. Forcing the regional cut through the window raised temporary
+heap from 50,261 to 56,360 bytes on the test host. The 54 KiB cutoff
+keeps the previous path below that measured crossover. This policy
+does not cap process memory. The gallery charges actual zlib allocations
+and geometry capacity against the caller's limit.
+
+Run `sdk/native/bench-pan-open.sh` after building the native library.
+An optional absolute path to an earlier `libphasepaint.a` compares
+the same input and host zlib across revisions. The benchmark opens
+one gallery edition at a time, renders a water crop at 46 sample
+positions and checks the sequence checksum across files. The reported
+median and p95 cover opening alone after five warmups. Transient bytes
+are the gallery peak minus the resident charge after admission. Wire
+data, allocator overhead, the verification draw and host memory are
+outside this measure.
+
+Set `PP_BENCH_LIB` to an absolute path to use a packaged current
+library. One matched Linux x86-64 comparison linked the archive from
+`b2878f3` and the current archive to the same zlib 1.3.2. The last row
+pads the whole panorama with legal trailing whitespace to the 3 MiB
+limit. It exercises parser consumption without adding any geometry.
+
+| Input | Resident bytes | Earlier temporary bytes | Current temporary bytes |
+|---|---:|---:|---:|
+| Raw PN01 | 1,505,676 | 0 | 0 |
+| Whole panorama in gzip PP01 | 1,505,676 | 361,191 | 56,360 |
+| Regional cut in PP01 | 444,904 | 0 | 0 |
+| Regional cut in gzip | 444,904 | 50,261 | 50,261 |
+| Padded PN01 in gzip | 3,031,840 | 3,145,712 | 56,360 |
+
+After the builds finished, two paired runs gave median whole gzip
+opening times of 2.07 and 1.83 ms before the change, then 2.47 and
+2.32 ms with the window. Median thread CPU time rose from 2.03 and
+1.82 ms to 2.39 and 2.24 ms. Raw PN01 also slowed from 0.70 and
+0.49 ms to 1.07 and 1.02 ms. This indicates additional parser cost
+even without inflation. The whole gzip wall-time p95 varied from 3.50
+to 59.97 ms on the new build. Treat the results as local evidence.
+All cases produced the same sequence checksum. The x86-64 and emulated
+ARM64 packages also matched on compressed whole and regional renders
+with zlib 1.4.
+
+The padding alone increased resident memory. The parser still reserves
+arrays using the source length and profile ceilings. Compacting the
+persistent representation is a separate opportunity.
+
+The Linux suite wraps the allocator and checks peak bytes and rollback
+at one byte below the measured limit. The media tests split UTF-8,
+escaped surrogate pairs, signed values, clock names and the mirror
+literal at window boundaries. They also cover invalid bytes on refill,
+damaged trailers after whitespace, both sides of the short-input cutoff
+and the 3 MiB document ceiling.
+
 ### What the destination costs
 
 After `sdk/native/build.sh`, run `sdk/native/bench-gallery.sh` on Linux.
@@ -1014,7 +1078,7 @@ with a peak of 21,767,204 requested bytes.
 
 ### Switch measurements with a shared destination
 
-One local Linux x86-64 run used five warmups and 40 timed actions per
+One local Linux x86-64 run at `b2878f3` used five warmups and 40 timed actions per
 process. The 512 × 280 camera covers 10,240 × 5,600 units. The
 3440 × 1440 camera covers 10,148 × 4,248 from the same origin. Whole
 is a gzip world in PP01, cut is the regional PV01 package and raw is

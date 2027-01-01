@@ -52,7 +52,8 @@ if [ "$(uname -s)" = Linux ] && [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
     -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free $private_libs -o out/check-load
   node check-water.mjs "$work"
   out/check-load out/north-mole.lfd --water "$work/whole.pp" "$work/water.pp" "$work/stripped.pn" \
-    "$work/whole.pn" "$work/whole.gz" ../../blood-native/packs/demo.qfp.gz \
+    "$work/whole.pn" "$work/whole.gz" "$work/water.gz" "$work/water-stream.gz" "$work/limit.gz" \
+    ../../blood-native/packs/demo.qfp.gz \
     ../../experiments/living/lifeblood/programs/north-mole.qfp.gz \
     ../../experiments/living/lifeblood/packs/north-mole.qfp.gz out/north-mole.lfb \
     "$work/demo.qfp" "$work/mole.qfp" out/north-mole.lfd

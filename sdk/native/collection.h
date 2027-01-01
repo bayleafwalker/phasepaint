@@ -50,7 +50,7 @@ static int collection_key(reader *r, char *key) {
             memcpy(key,start,len);
             key[len]=0;
             normalized[n++]='"';
-            reader check={normalized,normalized+n,0};
+            reader check={normalized,normalized+n,0,NULL};
             char decoded[385];
             return text(&check,decoded,128,0) && check.s==check.end;
         }
@@ -75,7 +75,7 @@ static int collection_key(reader *r, char *key) {
 // The builder emits the canonical rows verbatim. Recover the identity
 // preimage in the already consumed header space without a second copy.
 static int directory_json(shelf *book, uint8_t *data, size_t n) {
-    reader r={data,data+n,0};
+    reader r={data,data+n,0,NULL};
     static const char prefix[] = "[\"Phasepaint collection 1\",";
     if (!literal(&r,"{\"id\":") || !hex_digest(&r,book->id) || !literal(&r,",\"rows\":")) return 0;
     uint8_t *start=data+(r.s-data)-(sizeof prefix-1);
@@ -137,7 +137,7 @@ static int decode_view(reader *r, member *m) {
 }
 
 static int positions_json(shelf *book, uint8_t *data, size_t n) {
-    reader r={data,data+n,0};
+    reader r={data,data+n,0,NULL};
     unsigned fields=0;
     take(&r,'{');
     for (int j=0; j<4; ++j) {

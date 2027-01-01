@@ -12,9 +12,18 @@ const viewport={x:23920,y:18360,width:10240,height:5600}
 const {media}=await reader.region({viewport,outputWidth:137,outputHeight:55},{},{portable:true})
 const write=(name,data)=>writeFileSync(join(process.argv[2],name),data)
 write('water.pp',media)
+const payload=media.subarray(Buffer.from(media).readUInt32LE(36))
+if(Buffer.from(payload.subarray(0,4)).toString()!=='PV01')throw Error('Expected regional fixture')
+write('water.gz',gzipSync(payload))
+// Keep the same coverage, forcing the regional header through the
+// streaming branch and two additional refills after the last token.
+write('water-stream.gz',gzipSync(Buffer.concat([payload,Buffer.alloc(32768,32)])))
 write('whole.pp',await packMedia(gzipSync(source)))
 write('whole.pn',source)
 write('whole.gz',gzipSync(source))
+const padded=Buffer.alloc(3*1024*1024,32)
+padded.set(source)
+write('limit.gz',gzipSync(padded))
 
 // Negative control. Remove only geometry that stays strictly above the
 // camera even at its largest vertical path offset. Its image in the water

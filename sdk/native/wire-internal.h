@@ -12,7 +12,7 @@ static uint32_t word(const uint8_t *p) {
     return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24;
 }
 static int metadata(const uint8_t *bytes, size_t len, pp_media_info *m) {
-    reader r = {bytes, bytes + len, 0};
+    reader r = {bytes, bytes + len, 0,NULL};
     int title = 0, clocks = 0;
     take(&r, '{');
     if (peek(&r) != '}')
