@@ -91,6 +91,41 @@ formats attempted and exact results. Describe any reference code consulted.
 A matching run covers only these finite cases. Additional readers, paintings
 and hardware need separate evidence.
 
+## Compact indexed playback
+
+Run the 12 cases in grid.json with a trusted reader.
+
+```sh
+python3 check-grid.py ./my-reader
+```
+
+Each case supplies a gzip painting and a grid-NAME.pr request. Verify
+painting256 and request256 against the original bytes. Use PLAYBACK.md
+for the compact policy. With P denoting the painting path, R the input
+request and F the fitted record, the driver appends these arguments.
+
+```text
+P --fit --from R --spans S --output-bytes B --grid-pixels C --grid-strips N
+P --inspect-playback --from F --grid-pixels C --grid-strips N
+P --request F --grid-pixels C --grid-strips N
+```
+
+S, B, C and N are spans, bytes, cells and passes in the manifest.
+Return fitted PR01 bytes, then a JSON work object (optionally under
+`work`), then packed RGBA8 in separate invocations. Compare the record
+against hex `fit` and the frame against `rgba256`. Exit 2 with empty
+stdout for the two rejected fits and for exact inspection of R before
+resizing in strict, partial, short-row, one-pixel and short-pass. All indexed
+frames have empty stderr. Other cases include 64 passes, an ultrawide
+destination and one pixel.
+
+In across and stationary, pixel (13,7) reads from outside the crop.
+Two commands target world position (9,358). At sample 6 the second
+reads row 2, producing CC BB AA FF. At sample 7 its shift becomes zero
+and leaves the earlier read of row 1 visible as 55 66 77 FF. The
+five sampled rows take three passes. The four-pass policy charges
+132 spans. A ceiling of 131 refuses the same request at every size.
+
 ## Regional reconstruction
 
 Use PI01.md, PN01.md and PR01.md to reconstruct a view directly from

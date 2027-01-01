@@ -360,7 +360,7 @@ with the native reader in `sdk/native/out/mole`. Use a new output name
 for each build. The builder refuses to replace an archive.
 
 ```sh
-kit=sdk/native/out/phasepaint-regions-v2.zip
+kit=sdk/native/out/phasepaint-compact-v2.zip
 python3 -B sdk/corpus/build.py --browser "$kit"
 python3 -B sdk/corpus/test-kit.py "$kit"
 ```
@@ -392,9 +392,26 @@ and inner format rules. SP01 remains outside this CPU corpus. The same project
 maintains every reader used in this check. A separate implementer can
 now work from the archive alone. External reproduction remains open.
 
+### Compact grid replay
+
+The 9,019,765-byte local archive includes [twelve compact cases](../corpus/#compact-indexed-playback).
+The standalone Python fitter generates the records and work reports.
+Whole-plate Python composition provides the frame digests, including
+an overlapping displacement from outside the camera. The extracted
+driver checks the native reader against these expectations. Chromium
+checks the same records, limits and pixels offline during a browser build.
+
+Run `python3 -B sdk/corpus/check-linux.py "$kit" --grid-only` for just
+the compact cases on both packaged architectures. Pass `--packages DIR`
+when the tarballs are outside `sdk/native/out`. The Linux check adds
+a resident pipe sequence around the off-camera reads. Its reconstructed
+frames must also match after a refused camera, a repeated record and
+a reverse seek. Use locally built kits
+only. The driver executes the enclosed checker.
+
 ### Portable camera replay
 
-The expanded local archive occupies 8,841,834 bytes. It adds 126 indexed
+The earlier camera archive occupied 8,841,834 bytes. It added 126 indexed
 camera records to the 91 core cases. A full reference draw supplies each
 RGBA digest. The Python projection, fresh native processes and a retained
 offline Chromium renderer per painting matched every view. The extraction

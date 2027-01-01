@@ -660,6 +660,10 @@ functions check the single-pass `pp_describe_work` span bound times
 the allowed passes against the scene's opening budget. A zero pass
 limit returns `PP_INVALID`. More than 64 or excessive span work returns
 `PP_LIMIT`. The compact grid is reused across passes.
+Use `pp_indexed_work` for the [exact camera query](USING.md#fit-a-saved-view-to-a-device).
+It computes the required pass count without allocating a surface. A
+single Blood function supplies that count for fitting, preflight and
+renderer capacity checks.
 
 For a 137 × 55 crop filling 3440 × 1440, the private grid takes 90,420
 bytes plus a fixed header. The caller still provides 19,814,400 bytes
@@ -910,6 +914,40 @@ each reconstruction against full reader output. The moving run uses the
 kit's whole-plate reference digests. Both modes ran sequentially with
 other work on the host. Tail latency is sensitive to scheduling. These
 are local pipe costs and exclude display, energy and network delivery.
+
+### Compact indexed pipes
+
+Use the [compact archive](../corpus/#compact-indexed-playback) and the
+packaged reader to reproduce a 501 × 213 output with 48 samples, then
+two returns to zero. The first run supplies every frame digest.
+
+```sh
+python3 -B sdk/corpus/delta.py --compact "$kit" /path/to/bin/phasepaint-render
+```
+
+The fixed view samples the whole displacement demo. The pan moves an
+811 × 301 crop one pixel per sample. Compact playback allows 4,608 cells
+and 24 passes. In one local x86-64 Linux run after compilation, using
+the same measurement method as above, the six comparison runs matched all 300 reference
+frame checks.
+
+| Camera | Pipe | MB | Median ms | p95 ms | Peak KiB |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Fixed | Default full | 21.34 | 0.496 | 0.649 | 11328 |
+| Fixed | Default delta | 20.92 | 0.605 | 0.801 | 11336 |
+| Fixed | Compact full | 21.34 | 0.931 | 1.220 | 10424 |
+| Fixed | Compact delta | 9.60 | 0.999 | 1.374 | 10296 |
+| Pan | Default full | 21.34 | 0.897 | 1.263 | 11328 |
+| Pan | Default delta | 20.92 | 1.013 | 1.269 | 11336 |
+| Pan | Compact full | 21.34 | 0.944 | 1.192 | 10424 |
+| Pan | Compact delta | 20.81 | 1.259 | 1.601 | 10424 |
+
+Explicit grid limits select exact cell comparison for deltas. Both
+compact delta runs produced one full frame, 48 patches and one empty
+reply. Most of the pan changed on each step. For that workload prefer
+full replies unless transfer size dominates. A separate local build
+during compilation saw p95 above 80 ms, so the timings do not guarantee
+frame pacing under load.
 
 ### Panorama updates through the same pipe
 

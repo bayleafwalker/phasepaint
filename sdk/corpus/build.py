@@ -117,6 +117,65 @@ def cameras(root):
     (root/'cameras.json').write_text(json.dumps(rows, indent=2)+'\n', encoding='utf-8')
 
 
+def compact(root):
+    # The first and last runs overlap. At sample 7 the last shift
+    # becomes zero, exposing the earlier off-camera read again.
+    def words(*values):
+        return struct.pack(f'<{len(values)}I', *values)
+    plate = bytearray(words(0xff001122) * (1720*720))
+    for y, colour in [(1, 0xff776655), (2, 0xffaabbcc)]:
+        struct.pack_into('<I', plate, 4*(y*1720+9), colour)
+    runs = [358*1720+9, 1, 0]
+    runs += [500*1720+9, 1, 0]*31 + [358*1720+9, 1, 1]
+    raw = (words(0x31504651,1720,720,384,0,0) + plate + bytes(384*4) +
+           b'LIFT' + words(2,33) + words((-357*1720) & 0xffffffff)*384 +
+           words((-356*1720) & 0xffffffff)*7 + bytes(377*4) + words(*runs))
+    pack = zlib.compressobj(9, zlib.DEFLATED, 31)
+    (root/'grid.qfp.gz').write_bytes(pack.compress(raw)+pack.flush())
+    rows = []
+    def add(name, painting, crop, size, cells, passes, sample=0, cap=19814400, short=False):
+        wire = (root/painting).read_bytes()
+        e = request.decode(wire)
+        record = e.save(sample, crop=crop, size=size)
+        (root/f'grid-{name}.pr').write_bytes(record)
+        spans = e.program.work['maxSpans']*passes-int(short)
+        policy = dict(maxGridPixels=cells, maxGridStrips=passes)
+        row = dict(name=name, painting=painting, painting256=hashlib.sha256(wire).hexdigest(),
+                   request256=hashlib.sha256(record).hexdigest(), cells=cells, passes=passes,
+                   spans=spans, bytes=cap)
+        rows.append(row)
+        try:
+            fit = bounds.fit(e, record, **policy, outputBytes=cap, maxSpans=spans)
+        except ValueError as exc:
+            if str(exc) != 'work budget exceeded' or not (short or cap<4):
+                raise
+            row['reject'] = 'spans' if short else 'outputBytes'
+            return
+        if short or cap<4:
+            raise ValueError('expected budget refusal')
+        q = e.restore(fit)
+        pixels = e.program._full(sample, crop, q.size)
+        if painting == 'grid.qfp.gz':
+            # 9x5 source crop, displaced centre displayed at 3x scale.
+            if struct.unpack_from('<I',pixels,4*(7*27+13))[0] != (0xffaabbcc if sample<7 else 0xff776655):
+                raise ValueError('off-camera displacement mismatch')
+        row.update(fit=fit.hex(),work=bounds.work(e,fit,**policy),rgba256=hashlib.sha256(pixels).hexdigest())
+
+    for name, sample in [('across',6), ('stationary',7), ('short-work',6)]:
+        add(name,'grid.qfp.gz',(5,356,9,5),(27,15),18,4,sample,short=name=='short-work')
+    lift, mole = 'camera-lift.qfp.gz', 'camera-mole.qfp.gz'
+    for name, passes in [('strict',1), ('split',2)]:
+        add(name,lift,(1600,650,97,48),(3440,1440),4608,passes,2**64-1)
+    add('partial',mole,(0,0,17,5),(17,5),48,2)
+    add('short-row',mole,(0,0,17,5),(17,5),16,64)
+    add('one-pixel',mole,(0,0,1720,720),(3440,1440),1,1,cap=4)
+    add('short-output',mole,(0,0,1,1),(1,1),1,1,cap=3)
+    add('overview',lift,(0,0,1720,720),(501,213),4608,24,617)
+    for name, passes in [('max-passes',64), ('short-pass',63)]:
+        add(name,lift,(697,303,128,64),(128,64),128,passes,383)
+    (root/'grid.json').write_text(json.dumps(rows,indent=2)+'\n',encoding='utf-8')
+
+
 def build(output, browser):
     with tempfile.TemporaryDirectory() as work:
         source, root = Path(work)/'source', Path(work)/'kit'
@@ -127,12 +186,14 @@ def build(output, browser):
                         source], check=True)
         corpus(root, source)
         cameras(root)
+        compact(root)
         print('cameras', check(root, ['sdk/native/out/mole', '{painting}', '--request', '{request}'],
                                compare='cameras'))
         subprocess.run(['node', 'sdk/corpus/regions.mjs', root], check=True)
-        for file in ('README.md', 'check.py', 'check-regions.py', 'LICENSE'):
+        for file in ('README.md', 'check.py', 'check-regions.py', 'check-grid.py', 'LICENSE'):
             path = Path(file) if file == 'LICENSE' else Path('sdk/corpus')/file
             (root/file).write_bytes(path.read_bytes())
+        subprocess.run([sys.executable, "-B", root/"check-grid.py", "sdk/native/out/mole"], check=True)
         for reader in (['sdk/native/out/mole'], [sys.executable, '-B', 'sdk/independent/regions.py']):
             subprocess.run([sys.executable, '-B', root/'check-regions.py', *reader], check=True)
         docs = {

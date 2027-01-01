@@ -9,6 +9,10 @@ import assert from 'node:assert/strict'
 const root=mkdtempSync(join(tmpdir(),'check-corpus-'))
 const cases=JSON.parse(readFileSync(join(process.argv[2],'cases.json')))
 const cameras=JSON.parse(readFileSync(join(process.argv[2],'cameras.json')))
+const grid=JSON.parse(readFileSync(join(process.argv[2],'grid.json')))
+const gridFiles={}
+for(const row of grid)for(const path of [row.painting,'grid-'+row.name+'.pr'])
+  gridFiles[path]??=readFileSync(join(process.argv[2],path),'base64')
 const cameraFiles={}
 for(const row of cameras)for(const path of [row.painting,row.request])
   cameraFiles[path]??=readFileSync(join(process.argv[2],path),'base64')
@@ -99,6 +103,43 @@ try{
     }else assert.deepEqual(reason,expected[label]??expected[format],name)
   }
   assert.equal(Object.keys(totals[1]).length,30)
+  const compact=await page.evaluate(async({grid,files})=>{
+    const bytes=path=>Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0))
+    const hex=data=>Array.from(data,b=>b.toString(16).padStart(2,'0')).join('')
+    let drawn=0,refused=0,oversized=0
+    for(const row of grid){
+      const limits={maxGridPixels:row.cells,maxGridStrips:row.passes}
+      const scene=await openEdition(bytes(row.painting),{...modules,limits})
+      try{
+        const q=scene.restore(bytes('grid-'+row.name+'.pr'))
+        let fit
+        try{fit=scene.fitPlayback(q,{outputBytes:row.bytes,maxSpans:row.spans})}
+        catch(error){
+          if(!row.reject||error.code!=='PP_WORK_LIMIT')throw error
+          refused++
+          continue
+        }
+        if(row.reject||hex(scene.save(fit.request))!==row.fit)throw Error('Compact fit '+row.name)
+        if(Object.keys(fit.work).length!==Object.keys(row.work).length||
+          Object.keys(row.work).some(k=>fit.work[k]!==row.work[k]))throw Error('Compact work '+row.name)
+        if(hex(scene.save(q))!==row.fit){
+          try{scene.preflightPlayback(q);throw Error('Unexpected exact fit '+row.name)}
+          catch(error){if(error.code!=='PP_WORK_LIMIT')throw error}
+          oversized++
+        }
+        const renderer=await scene.createRenderer()
+        try{
+          const frame=renderer.draw(fit.request)
+          if(hex(new Uint8Array(await crypto.subtle.digest('SHA-256',frame)))!==row.rgba256)
+            throw Error('Compact pixels '+row.name)
+          drawn++
+        }finally{renderer.close()}
+      }finally{scene.close()}
+    }
+    return {drawn,refused,oversized}
+  },{grid,files:gridFiles})
+  assert.deepEqual(compact,{drawn:10,refused:2,oversized:5})
+  console.log('Offline Chromium compact grids',compact)
   for(const policy of ['compact','adaptive','fixed','trim']){
     const paths=await page.evaluate(async({cameras,files,policy})=>{
       const bytes=path=>Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0))

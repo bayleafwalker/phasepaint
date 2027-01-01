@@ -35,6 +35,17 @@ int main(int argc, char **argv) {
     assert(fit.output_width==1 && fit.output_height==1);
     pp_work cost;
     assert(!pp_describe_work(scene, &cost) && cost.max_source_writes >= 1720 * 720);
+    pp_work charged={.max_spans=123};
+    uint32_t passes=77;
+    pp_request crop={.world={0,0,97,48},.output_width=3440,.output_height=1440};
+    assert(pp_indexed_work(scene,&crop,4608,1,&charged,&passes)==PP_LIMIT);
+    assert(pp_indexed_work(scene,&crop,96,64,&charged,&passes)==PP_LIMIT);
+    assert(pp_indexed_work(scene,&crop,4608,0,&charged,&passes)==PP_INVALID);
+    assert(pp_indexed_work(scene,&crop,4608,65,&charged,&passes)==PP_LIMIT);
+    assert(passes==77 && charged.max_spans==123);
+    assert(!pp_indexed_work(scene,&crop,4608,3,&charged,&passes));
+    assert(passes==2 && charged.max_spans==3*cost.max_spans);
+    assert(charged.max_source_writes==cost.max_source_writes && charged.max_wake_spans==cost.max_wake_spans);
     pp_close(scene);
     limits.max_pixels--;
     assert(pp_open(bytes, n, &limits, &scene) == PP_LIMIT && !scene);
@@ -56,6 +67,7 @@ int main(int argc, char **argv) {
     }
     assert(!pp_open_bounded(bytes, n, &limits, &cost, &scene));
     if(cost.max_spans){
+        assert(pp_indexed_work(scene,&crop,4608,2,&charged,&passes)==PP_LIMIT);
         pp_renderer *denied=NULL;
         assert(pp_create_indexed_strips(scene,64*37,64*3,13,&denied)==PP_LIMIT && !denied);
         assert(pp_fit_indexed_strips(scene,&fit,UINT64_MAX,64*3,13,&fit)==PP_LIMIT);

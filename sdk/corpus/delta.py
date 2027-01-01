@@ -36,9 +36,10 @@ def apply(frame, w, h, payload):
     return frame
 
 
-def exercise(root, command, painting, rows, delta, cycles):
+def exercise(root, command, painting, rows, delta, cycles, grid=None):
     limit = max(r['width']*r['height'] for r in rows)
     flag = '--stream-delta' if delta else '--stream'
+    policy = [] if grid is None else ['--grid-pixels',str(grid[0]),'--grid-strips',str(grid[1])]
     records = {r['request']:packet((root/r['request']).read_bytes()) for r in rows}
     previous = None
     size = None
@@ -46,7 +47,7 @@ def exercise(root, command, painting, rows, delta, cycles):
     kinds = [0, 0, 0]
     elapsed = []
     transferred = 0
-    with subprocess.Popen([*command, root/painting, flag, str(limit)],
+    with subprocess.Popen([*command, root/painting, flag, str(limit), *policy],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE) as reader:
         # Revisit the first view, then repeat it without a change.
         for i, row in enumerate((rows + rows[:1]*2)*cycles):
@@ -85,7 +86,7 @@ def exercise(root, command, painting, rows, delta, cycles):
         reader.stdin.close()
         if reader.wait(timeout=10) or reader.stdout.read():
             raise ValueError('bad stream exit')
-    print(painting, flag, sum(kinds), kinds, transferred, 'B',
+    print(painting, flag, grid or "default", sum(kinds), kinds, transferred, 'B',
           round(median(elapsed),3), 'ms median', round(sorted(elapsed)[int(.95*len(elapsed))],3),
           'ms p95', peak, 'KiB peak', flush=True)
     return kinds
@@ -138,6 +139,31 @@ def panorama(root, command, wide):
         raise ValueError('no partial panorama replies')
 
 
+def compact(archive, command):
+    with tempfile.TemporaryDirectory() as work:
+        with zipfile.ZipFile(archive) as kit:
+            kit.extractall(work)
+        root = Path(work)/'phasepaint-v2'
+        record = bytearray((root/'grid-overview.pr').read_bytes())
+        painting = 'camera-lift.qfp.gz'
+        for moving in (False, True):
+            rows = []
+            for sample in range(48):
+                crop = (697+sample,303,811,301) if moving else (0,0,1720,720)
+                struct.pack_into('<Q4I',record,12,sample,*crop)
+                struct.pack_into('<I',record,len(record)-4,zlib.crc32(record[:-4]))
+                name = f'view-{sample}.pr'
+                (root/name).write_bytes(record)
+                rows.append(dict(width=501,height=213,request=name))
+            print('pan' if moving else 'fixed')
+            # Generate every digest without strips before checking compact views.
+            exercise(root,command,painting,rows,False,1)
+            for policy in [None,(4608,24)]:
+                if policy:
+                    exercise(root,command,painting,rows,False,1,policy)
+                exercise(root,command,painting,rows,True,1,policy)
+
+
 def benchmark(archive, command):
     with tempfile.TemporaryDirectory() as work:
         with zipfile.ZipFile(archive) as kit:
@@ -161,7 +187,9 @@ def benchmark(archive, command):
                 exercise(root, command, view['painting'], rows, delta, 1)
 
 
-if __name__ == '__main__' and sys.argv[1] == '--bench':
+if __name__ == '__main__' and sys.argv[1] == '--compact':
+    compact(Path(sys.argv[2]), sys.argv[3:])
+elif __name__ == '__main__' and sys.argv[1] == '--bench':
     benchmark(Path(sys.argv[2]), sys.argv[3:])
 elif __name__ == '__main__':
     check(Path(sys.argv[1]), sys.argv[3:], int(sys.argv[2]))

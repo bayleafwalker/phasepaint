@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Called in the extracted-client directory with a reader command.
 set -euo pipefail
+python3 -B "$(dirname "$0")/check-grid-stream.py" "$@"
 # Consecutive PR01 records can move backwards and revisit a previous view.
 python3 - "$@" <<'PYTHON'
 from pathlib import Path
@@ -141,6 +142,14 @@ reject "$@" qfp1.pp --fit --grid-pixels 32 --grid-strips 0
 for cells in 0 131073 -1; do reject "$@" qfp2.pp --fit --grid-pixels "$cells"; done
 reject "$@" qfp1.pp --fit --grid-pixels 1 --output-bytes 3
 reject "$@" qfp1.pp --fit --grid-pixels 1 --edges 1
+reject "$@" pn.pp --inspect --grid-pixels 1
+reject "$@" lfb.pp --inspect-playback --grid-pixels 1
+reject "$@" qfp2.pp --inspect-playback --grid-strips 2
+reject "$@" qfp2.pp --inspect --view 0 0 97 48 3440 1440 --grid-pixels 4608
+"$@" qfp2.pp --inspect-playback --view 0 0 97 48 3440 1440 --grid-pixels 4608 --grid-strips 3 > snapshot
+python3 -c 'import json
+w=json.load(open("snapshot"))["work"]
+if w["gridStrips"] != 2 or w["outputBytes"] != 19814400: raise SystemExit("compact estimate mismatch")'
 reject "$@" pn.pp --fit --grid-pixels 1
 reject "$@" lfb.pp --fit --grid-pixels 1
 reject "$@" pn.pp --fit --spans 100

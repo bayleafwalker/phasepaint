@@ -66,6 +66,10 @@ pp_result pp_create_indexed_strips(const pp_scene *, uint32_t max_output_pixels,
     uint32_t max_grid_pixels, uint32_t max_strips, pp_renderer **);
 pp_result pp_fit_indexed_strips(const pp_scene *, const pp_request *, uint64_t max_output_bytes,
     uint32_t max_grid_pixels, uint32_t max_strips, pp_request *out);
+/* Preflight the exact indexed camera without allocation. Charge the span
+   bound at max_strips, report actual passes. Both outputs unchanged on error. */
+pp_result pp_indexed_work(const pp_scene *, const pp_request *, uint32_t max_grid_pixels,
+    uint32_t max_strips, pp_work *work, uint32_t *passes);
 /* Copies opaque source-sized RGBA rows. NULL restores the flat background.
    Invalid input leaves the previous ground intact. */
 pp_result pp_set_ground(pp_renderer *, const pp_target *);

@@ -123,12 +123,22 @@ For example, the following commands allow two passes.
 
 ```sh
 bin/phasepaint-render harbour.pp --fit --from window.pr --grid-pixels 4608 --grid-strips 2 > display.pr
+bin/phasepaint-render harbour.pp --inspect-playback --from display.pr --grid-pixels 4608 --grid-strips 2
 bin/phasepaint-render harbour.pp --request display.pr --grid-pixels 4608 --grid-strips 2 > display.rgba
 ```
 
 The C equivalents are `pp_fit_indexed_strips(scene, &input, bytes, 4608, 2, &out)`
 and `pp_create_indexed_strips(scene, pixels, 4608, 2, &renderer)`.
 Allow enough work for both scans of the displacement list.
+
+Use `pp_indexed_work(scene, &input, 4608, 2, &work, &passes)` before
+allocating a renderer. The query leaves the camera untouched. On success
+`passes` counts the strips needed for this view and `work.max_spans`
+charges the configured maximum. An over-budget view returns `PP_LIMIT`
+without writing either result. CLI `--inspect` and `--inspect-playback`
+accept these same grid options, report `work.gridStrips` for policies
+allowing multiple passes and exit 2 if the original view cannot fit.
+Use `--fit` separately to request a smaller destination.
 
 Blood tries the requested dimensions, then 15/16, 14/16 and so on down
 to 1/16, then halves the scale until both sides are one pixel. Round
@@ -230,6 +240,18 @@ Close stdin between records for a clean exit. A truncated, invalid,
 mismatched or oversized request ends the session with status 2. Earlier
 complete replies remain valid. Treat EOF mid-reply as failure. The
 painting and I/O exit codes match saved replay.
+
+For QFP, append `--grid-pixels 4608 --grid-strips 2` after the cap
+on either `--stream` or `--stream-delta`. This opts into a fixed scratch
+budget and recoverable grid refusals. If a valid request fits the
+output cap but needs more grid cells or strips, the reply is exactly
+`0 0 limit` followed by LF with no pixels. Check for this line before
+parsing numeric fields. The previous accepted frame stays current.
+A host can fit the camera and send a replacement without reopening the
+painting. With explicit grid limits, the delta stream compares exact
+8 × 8 cells even across multiple strips. This can spend more CPU time
+to reduce pipe traffic. Exceeding the output cap or sending a malformed request
+still ends the stream with status 2.
 
 For example, with a Python host and the extracted reader on PATH,
 

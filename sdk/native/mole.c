@@ -239,11 +239,14 @@ static size_t runs(const pp_target *dst, uint32_t h, const uint32_t *cells, int 
 }
 
 // A host sends one length-prefixed PR01 at a time. No implicit timeline.
-static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t limit, int delta) {
+static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t limit, int delta,
+                        uint32_t grid, uint32_t passes) {
     pp_scene_info info;
     pp_renderer *r;
     if (pp_describe(scene, &info)) return 1;
-    pp_result rc = limit <= 131072 ? pp_create_indexed_view(scene, limit, &r) : PP_UNSUPPORTED;
+    pp_result rc = grid ? pp_create_indexed_strips(scene,limit,grid,passes,&r) :
+                   limit <= 131072 ? pp_create_indexed_view(scene,limit,&r) : PP_UNSUPPORTED;
+    if (grid && rc != PP_OK) return rc == PP_UNSUPPORTED || rc == PP_LIMIT ? 2 : 1;
     if (rc == PP_UNSUPPORTED) rc = pp_create_layer_view(scene, limit, &r);
     if (rc == PP_UNSUPPORTED) rc = pp_create_renderer(scene, &r);
     if (rc != PP_OK) return 1;
@@ -270,6 +273,12 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
         pp_request q;
         if (pp_restore_request(edition, record, n, storage, &q) ||
             (uint64_t)q.output_width*q.output_height > limit) { status = 2; break; }
+        // An opted-in compact stream can refuse a camera without losing
+        // the last accepted delta base. Check before growing either buffer.
+        if (grid && pp_indexed_work(scene,&q,grid,passes,&(pp_work){0},&(uint32_t){0})==PP_LIMIT) {
+            if (fputs("0 0 limit\n",stdout)==EOF || fflush(stdout)) { status=1; break; }
+            continue;
+        }
         size_t bytes = 4*q.output_width*q.output_height;
         if (bytes > dst.capacity) {
             free(dst.rgba);
@@ -290,7 +299,9 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
                 capacity = count;
             }
             uint32_t *pixels = (uint32_t *)dst.rgba;
-            if (indexed)
+            // Multi-pass adaptive presentation always submits the full frame.
+            // Use exact retained cells for explicitly budgeted pipe output.
+            if (indexed && !grid)
                 rc = pp_update_indexed(r,&q,pixels,bytes/4,cells,count,&state);
             else if (pp_scene_panorama(scene))
                 rc = pp_update_panorama(r,&q,pixels,bytes/4,cells,count,&panorama);
@@ -346,6 +357,7 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     const pp_media_info *m = &edition->media;
     pp_phase holds[64] = {0};
     int fit = !strcmp(argv[2], "--fit");
+    int inspect = !strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback");
     uint64_t capacity = UINT64_MAX, grid_pixels = 0, strips = 0;
     pp_panorama_work cost = {UINT64_MAX, UINT64_MAX};
     int spatial_limit = 0;
@@ -382,9 +394,9 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
         const char *opt = argv[i++];
         if (fit && !strcmp(opt, "--output-bytes")) {
             if (i == argc || !decimal(argv[i++], UINT64_MAX, &capacity)) return 2;
-        } else if (fit && !strcmp(opt, "--grid-strips")) {
+        } else if ((fit || inspect) && !strcmp(opt, "--grid-strips")) {
             if (i == argc || !decimal(argv[i++], 64, &strips) || !strips) return 2;
-        } else if (fit && !strcmp(opt, "--grid-pixels")) {
+        } else if ((fit || inspect) && !strcmp(opt, "--grid-pixels")) {
             if (i == argc || !decimal(argv[i++], 131072, &grid_pixels) || !grid_pixels) return 2;
         } else if (fit && (!strcmp(opt, "--writes") || !strcmp(opt, "--edges"))) {
             uint64_t *field = !strcmp(opt, "--writes") ? &cost.writes : &cost.edges;
@@ -427,7 +439,7 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
             return 2;
     }
     if (strips && !grid_pixels) return 2;
-    if (grid_pixels) {
+    if (fit && grid_pixels) {
         if (spatial_limit || pp_fit_indexed_strips(scene,&q,capacity,grid_pixels,strips?strips:1,&q)) return 2;
     } else if (fit && pp_fit_playback(scene, &q, capacity, spatial_limit ? &cost : NULL, &q)) return 2;
     uint8_t record[PP_REQUEST_BYTES];
@@ -452,13 +464,16 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     const pp_panorama *world = pp_scene_panorama(scene);
     pp_panorama_work view;
     pp_work bounds;
+    uint32_t passes = 0;
     int playback = !strcmp(argv[2], "--inspect-playback");
     if (world) {
         pp_result rc = playback ? pp_panorama_playback(world, &q, &view)
                                 : pp_panorama_estimate(world, &q, &view);
         if (rc != PP_OK) return rc == PP_LIMIT ? 2 : 1;
     } else if (pp_describe_work(scene, &bounds)) return 1;
+    if (grid_pixels && pp_indexed_work(scene,&q,grid_pixels,strips?strips:1,&bounds,&passes)) return 2;
     printf("{\"work\":{\"outputBytes\":%u,", 4*q.output_width*q.output_height);
+    if (strips>1) printf("\"gridStrips\":%u,", passes);
     if (world) {
         printf("\"scope\":\"%s\",\"writes\":%" PRIu64 ",\"edges\":%" PRIu64,
                playback ? "playback" : "request", view.writes, view.edges);
@@ -516,7 +531,9 @@ int main(int argc, char **argv) {
     int replay = 0, play = 0;
     uint64_t count = 1, step = 1, cells = 0, passes = 0;
 #ifndef PP_DECODED_ONLY
-    if (argc==8 && !strcmp(argv[2],"--request") && !strcmp(argv[4],"--grid-pixels") &&
+    if (argc==8 && strcmp(argv[1],"--collection") && strcmp(argv[1],"--region") &&
+        (!strcmp(argv[2],"--request") || !strcmp(argv[2],"--stream") || !strcmp(argv[2],"--stream-delta")) &&
+        !strcmp(argv[4],"--grid-pixels") &&
         !strcmp(argv[6],"--grid-strips")) {
         if (!decimal(argv[5],131072,&cells) || !cells || !decimal(argv[7],64,&passes) || !passes) return 2;
         argc=4;
@@ -662,7 +679,7 @@ int main(int argc, char **argv) {
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
 #ifndef PP_DECODED_ONLY
     if (stream) {
-        status = stream_views(&edition, s, (uint32_t)limit, delta);
+        status = stream_views(&edition, s, (uint32_t)limit, delta, cells, passes);
         pp_close(s);
         return status;
     }

@@ -31,6 +31,25 @@ with tempfile.TemporaryDirectory() as work:
         archive.extractall(work)
     root = Path(work)/"phasepaint-v2"
     run(root)
+    grid = root/"grid.json"
+    if grid.exists():
+        cmd = [sys.executable, "-B", root/"check-grid.py", "sdk/native/out/mole"]
+        subprocess.run(cmd, check=True)
+        original = grid.read_bytes()
+        for key, reason in [('rgba256','compact pixels mismatch'), ('work','compact work mismatch'),
+                            ('fit','compact fit mismatch'), ('request256','damaged compact input'),
+                            ('reject','wrong compact refusal'), ('name','missing or reordered compact case')]:
+            doc = json.loads(original)
+            if key == 'work':
+                doc[0][key]['gridStrips'] += 1
+            else:
+                doc[0][key] = '00'
+            grid.write_text(json.dumps(doc))
+            failure = subprocess.run(cmd, capture_output=True, text=True)
+            if failure.returncode != 1 or reason not in failure.stderr:
+                raise RuntimeError(f"expected {reason}, got {failure.stderr}")
+            print("Detected", reason)
+        grid.write_bytes(original)
     regions = root/"regions.json"
     if regions.exists():
         subprocess.run([sys.executable, "-B", "sdk/independent/test-regions.py", root], check=True)

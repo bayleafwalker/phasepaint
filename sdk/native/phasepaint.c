@@ -402,6 +402,21 @@ static int valid(const pp_scene *s, const pp_request *q) {
     return 1;
 }
 
+pp_result pp_indexed_work(const pp_scene *s,const pp_request *q,uint32_t cells,
+                          uint32_t strips,pp_work *work,uint32_t *passes) {
+    if (!s || !q || !work || !passes || !cells || !strips) return PP_INVALID;
+    if (!s->indexed) return PP_UNSUPPORTED;
+    if (!pp_view_fits(q,PITCH,720) || q->phase_count) return PP_INVALID;
+    if (strips>64 || s->work.max_spans>s->span_limit/strips) return PP_LIMIT;
+    uint32_t n=life_indexed_passes(q->output_width,q->output_height,
+                                   q->world.width,q->world.height,cells);
+    if (!n || n>strips) return PP_LIMIT;
+    *work=s->work;
+    work->max_spans*=strips;
+    *passes=n;
+    return PP_OK;
+}
+
 pp_result pp_fit_indexed_grid(const pp_scene *s,const pp_request *q,uint64_t bytes,
                               uint32_t cells,pp_request *out) {
     return pp_fit_indexed_strips(s,q,bytes,cells,1,out);
@@ -526,9 +541,8 @@ static int over_capacity(const pp_renderer *r,const pp_request *q) {
     uint64_t w=q->output_width,h=q->output_height;
     if (w*h>r->max_view) return 1;
     if (!r->scene->indexed) return 0;
-    if (w>q->world.width) w=q->world.width;
-    if (h>q->world.height) h=q->world.height;
-    return !w || h>(r->max_grid/w)*r->max_strips;
+    uint32_t n=life_indexed_passes(w,h,q->world.width,q->world.height,r->max_grid);
+    return !n || n>r->max_strips;
 }
 
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
