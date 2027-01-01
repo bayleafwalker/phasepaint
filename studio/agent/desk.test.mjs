@@ -8,6 +8,13 @@ import {chromium} from 'playwright'
 import {serve} from './http.mjs'
 import {run} from './index.mjs'
 
+// Chromium drops clicks on a sandboxed frame that has just moved. Tests act sooner than people.
+const keepInput=['--disable-features=DiscardInputEventsToRecentlyMovedFrames']
+// The preview ignores input until its picture has pixels.
+const loaded=frame=>frame.evaluate(async img=>{
+  while (!img.naturalWidth) await new Promise(requestAnimationFrame)
+})
+
 async function open(t,example,access='edit') {
   const prior=process.env.PHASEPAINT_HOME
   const root=mkdtempSync(join(tmpdir(),'phasepaint-desk-'))
@@ -25,7 +32,7 @@ async function open(t,example,access='edit') {
   server.on('request',req=>paths.push(req.url))
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
   t.after(()=>server.close())
-  const browser=await chromium.launch({executablePath:process.env.CHROME})
+  const browser=await chromium.launch({executablePath:process.env.CHROME,args:keepInput})
 
   const page=await browser.newPage({viewport:{width:1280,height:1000}})
   page.setDefaultTimeout(30000)
@@ -62,6 +69,7 @@ test('painting desk shares a source pixel, stages, reviews, accepts and undoes w
   const {project,page,preview}=await open(t,'harbour')
   const frame=preview.locator('#frame')
   await frame.waitFor()
+  await loaded(frame)
   const box=await frame.boundingBox()
   await frame.click({position:{x:box.width*2.5/16,y:box.height*4.5/12}})
   await preview.locator('#share').click()
@@ -370,6 +378,7 @@ test('trace an occluded lamp from a visible pixel and share the hidden material 
   const {project,page,preview}=await open(t,'harbour')
   const frame=preview.locator('#frame')
   await frame.waitFor()
+  await loaded(frame)
   const box=await frame.boundingBox()
   await frame.click({position:{x:box.width*2.5/16,y:box.height*4.5/12}})
   await preview.getByText('Find occlusions').click()
@@ -415,6 +424,7 @@ test('inspect a linked reflection, test an unrelated light and edit the emitter'
   const {project,page,preview}=await open(t,'platform')
   const frame=preview.locator('#frame')
   await frame.waitFor()
+  await loaded(frame)
   const box=await frame.boundingBox()
   await frame.click({position:{x:box.width*14.5/96,y:box.height*34.5/54}})
   await preview.locator('#cause').waitFor()

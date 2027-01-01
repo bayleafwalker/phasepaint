@@ -76,6 +76,7 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
   const result = await call('render', {project,proposal,scale:2,phases})
   assert.equal(result._meta.preview.scale, 2)
   const {page,view} = await host(t, rpc, html, result)
+  await loaded(view.locator('#frame'))
   await view.locator('#frame').press('ArrowRight')
   assert.equal(await view.locator('#controls').isVisible(),false)
   assert.equal(await view.getByRole('slider',{name:'watch'}).getAttribute('max'),'2')
@@ -231,8 +232,15 @@ test('pausing while a source is in flight discards its reply and keeps the origi
   assert.equal(await view.getByLabel('Exact turn for watch').inputValue(),'1/3')
 })
 
+// Chromium drops clicks on a sandboxed frame that has just moved. Tests act sooner than people.
+const keepInput = ['--disable-features=DiscardInputEventsToRecentlyMovedFrames']
+// The preview ignores input until its picture has pixels.
+const loaded = frame => frame.evaluate(async img => {
+  while (!img.naturalWidth) await new Promise(requestAnimationFrame)
+})
+
 async function host(t,rpc,html,result) {
-  const browser = await chromium.launch({executablePath:process.env.CHROME})
+  const browser = await chromium.launch({executablePath:process.env.CHROME,args:keepInput})
   t.after(() => browser.close())
   const page = await browser.newPage({viewport:{width:380,height:720}})
   page.setDefaultTimeout(15000)
