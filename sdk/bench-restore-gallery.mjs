@@ -37,7 +37,7 @@ async function firefoxCheck({send,context,capabilities}){
     for(const [kind,w,h] of [['layers',640,360],['light',1720,720]]){
       writeFileSync(file(kind+'-fit.html'),`<!doctype html>
         <script type=module src="./element.mjs"></script>
-        <phase-paint style="display:block;width:500px;height:200px" portable quality="auto"
+        <phase-paint style="display:block;width:120px;height:200px" portable quality="responsive"
           render-width="335" src="${kind}.pp"></phase-paint>`)
       const url=`http://127.0.0.1:${server.address().port}/${kind}-fit.html`
       await send('browsingContext.navigate',{context,url,wait:'complete'})
@@ -50,6 +50,12 @@ async function firefoxCheck({send,context,capabilities}){
         }
         await el.seek(617)
         const c=el.querySelector('canvas')
+        if(c.width>=335)throw Error('Missing narrow card')
+        el.style.width='500px'
+        while(c.width!==335){
+          if(performance.now()>end)throw Error('Missing responsive redraw')
+          await new Promise(resolve=>setTimeout(resolve,30))
+        }
         const bytes=c.getContext('2d').getImageData(0,0,c.width,c.height).data
         return [c.width,c.height,...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].join(',')
       }

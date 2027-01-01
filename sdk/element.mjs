@@ -317,6 +317,10 @@ export class PhasePaint extends HTMLElement {
   preflightView(request,limits){return this.#ready().preflight(request,limits)}
   preflightPlayback(request,limits){return this.#ready().preflight(request,limits,true)}
   inspectView(){return this.#ready().inspect()}
+  trimScratch(maxExtraBytes){
+    if(!Number.isSafeInteger(maxExtraBytes)||maxExtraBytes<0)throw RangeError('Invalid trim budget')
+    return this.#ready().trim(maxExtraBytes)
+  }
   async setPhases(changes){return this.#ready().phases(changes)}
   async restoreView(bytes){return this.#ready().restore(bytes)}
   async setView(request){return this.#ready().set(request)}
@@ -377,7 +381,7 @@ export class PhasePaint extends HTMLElement {
       if(delay!==null&&(!/^\d+$/.test(delay)||Number(delay)>2147483647))
         throw RangeError('Expected suspend-after in milliseconds')
       const privateRenderer=delay!==null
-      const portable=!!candidate||privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
+      const portable=this.getAttribute('quality')==='responsive'||!!candidate||privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
       const group=privateRenderer&&this.closest('[data-phase-opening]')
       const workspace=limits.maxLinearBytes
       if(workspace!==undefined&&(!privateRenderer||workspace<17*65536||workspace>2**32||this.hasAttribute('detail-src')))
@@ -463,12 +467,14 @@ export class PhasePaint extends HTMLElement {
       const cap=Number(this.getAttribute('render-width')??(workers?3440:1720))
       if(!Number.isInteger(cap)||cap<1||cap>3440)throw RangeError('Expected render-width from 1 to 3440')
       const {width:vw,height:vh}=coverage??scene.info
-      // Choose the initial output grid once. Explicit PR01 views retain
-      // their recorded dimensions across suspension and camera transfers.
-      const fit=portable&&this.getAttribute('quality')==='auto'&&
+      // A recorded camera owns its output grid, even in a responsive card.
+      const quality=this.getAttribute('quality')
+      const fit=portable&&(quality==='auto'||quality==='responsive')&&
         (profile==='layers'||profile==='indexed')
+      const displayWidth=()=>Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio
+      let measured=displayWidth(),resizePending=false,observer
       const scale=profile==='spatial'||fit?Math.min(1,
-        Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/vw,
+        measured/vw,
         (fit||id==='panorama'?cap:3440)/vw,1440/vh):1
       let outputWidth=saved?.outputWidth??Math.max(1,Math.round(vw*scale))
       let outputHeight=saved?.outputHeight??Math.max(1,Math.round(vh*scale))
@@ -623,18 +629,31 @@ export class PhasePaint extends HTMLElement {
           const target=jump
           if(target?.sample!==undefined)selected=0
           const sample=target?.sample??position(selected)
-          if(target||sample!==last&&(next===undefined||(next!==null&&sample>=next))){
+          // Coalesce layout changes into the next visible draw. A seek or
+          // phase edit can share that draw without restarting free clocks.
+          let resized
+          if(resizePending&&!target?.view){
+            resizePending=false
+            const scale=Math.min(1,measured/width,cap/width,1440/height)
+            const size={outputWidth:Math.max(1,Math.round(width*scale)),
+              outputHeight:Math.max(1,Math.round(height*scale))}
+            const q=policy!==null||lease?scene.fitPlayback(size,
+              lease?{outputBytes:4*limits.maxPixels}:{}).request:size
+            if(q.outputWidth!==canvas.width||q.outputHeight!==canvas.height)
+              resized={outputWidth:q.outputWidth,outputHeight:q.outputHeight}
+          }
+          if(resized||target||sample!==last&&(next===undefined||(next!==null&&sample>=next))){
             const measure=this.hasAttribute('stats')
             const start=measure||grid?performance.now():0
             const request=target?.view??requestAt(sample)
             if(target?.holds)request.phases=target.holds
-            if(target?.view){
+            if(target?.view||resized){
               direct=0
               fullUploads=0
               // Panoramas resize after validating work and finishing worker
               // bands. Other profiles need a matching canvas on entry.
               if(id!=='panorama'){
-                const {outputWidth:w,outputHeight:h}=request
+                const {outputWidth:w,outputHeight:h}=resized??request
                 if(canvas.height>h)canvas.height=h
                 if(canvas.width!==w)canvas.width=w
                 if(canvas.height!==h)canvas.height=h
@@ -652,6 +671,9 @@ export class PhasePaint extends HTMLElement {
             // A queued replacement may have arrived during a worker draw.
             if(target&&target===jump){
               if(target.view){
+                observer?.disconnect()
+                observer=null
+                resizePending=false
                 saved=request
                 grid=undefined
                 canvas.style.aspectRatio=''
@@ -819,6 +841,13 @@ export class PhasePaint extends HTMLElement {
         if(!scene.preflight)throw Error('No portable work bounds for this renderer')
         return playback?scene.preflightPlayback(request,limits):scene.preflight(request,limits)
       }
+      session.trim=headroom=>{
+        // Rebuilding an index temporarily needs a second arena. A gallery
+        // lease or explicit linear-memory ceiling cannot lend those bytes.
+        if(!privateRenderer||lease||limits.maxLinearBytes!==undefined||playing||
+          pending||jump||restore||renderer.suspended||!renderer.trimScratch)return 0
+        return renderer.trimScratch(headroom)
+      }
       session.inspect=()=>{
         if(renderer.suspended)return {...structuredClone(inspection),playing}
         // Read a single presentation instant even if a held pose is sleeping.
@@ -898,6 +927,20 @@ export class PhasePaint extends HTMLElement {
           sync()
         }catch(error){fail(error)}
       },{signal})
+      if(fit&&quality==='responsive'&&!saved){
+        const layout=()=>{
+          if(!observer||signal.aborted||!this.clientWidth)return
+          const value=displayWidth()
+          if(value===measured)return
+          measured=value
+          resizePending=true
+          if(visible())sync()
+        }
+        observer=new ResizeObserver(layout)
+        observer.observe(this)
+        window.addEventListener('resize',layout,{signal})
+        signal.addEventListener('abort',()=>observer?.disconnect(),{once:true})
+      }
       if(!session.commit)this.replaceChildren(canvas,button)
       const detail=this.getAttribute('detail-src')
       if(detail&&profile==='layers'){

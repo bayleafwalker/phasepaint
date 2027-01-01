@@ -164,6 +164,56 @@ within the admitted budget. Source-sized layered patches fall back to
 drawing when the destination is smaller. Explicit playback limits still
 apply. Omitting automatic quality keeps the original default.
 
+#### Responsive CPU playback
+
+Choose `quality="responsive"` for a gallery card that can grow into
+a full-width view. This selects portable playback. Give the element a
+layout width independent of the canvas's intrinsic size.
+
+```html
+<style>
+  phase-paint { display: block; width: 100% }
+  phase-paint canvas { display: block; width: 100% }
+</style>
+<phase-paint src="/paint/light.pp" quality="responsive" suspend-after="5000"></phase-paint>
+```
+
+For layered and indexed editions the element observes width and window
+resize events. It samples the latest size on the next visible draw,
+including when paused or holding a pose. Zero-width layouts are ignored
+after opening. Changes while parked wait for restoration. Seeks and
+phase edits preserve automatic sizing. Loading a recorded view or
+committing an explicit `setView` or `restoreView` pins its output grid
+for that session. Ordinary size changes reuse the open scene.
+
+With a playback policy, the host checks candidate grids before resizing
+the canvas. A gallery lease also caps the output at its existing pixel
+reservation. Set an explicit `maxPixels` at opening to reserve room for
+a larger display. The default gallery reservation only covers the initial
+output. A fitted candidate may be smaller than the original card.
+
+`node sdk/check-responsive.mjs` compares the saved request and every
+tested output with native Blood while disconnected in Chromium. It
+checks a held North Mole, the indexed lighthouse, a 60,000-pixel limit
+and a gallery reservation. Each visible paused resize submitted one
+frame. The hidden resize submitted none before restoration.
+`FIREFOX=firefox PP_REPEATS=1 PP_FIT=1 node sdk/bench-restore-gallery.mjs`
+also checks a live resize from 120 CSS pixels to a capped 335-pixel
+output on stock Firefox over loopback.
+
+On the local indexed run a 335 × 140 view used 17,301,504 Wasm bytes.
+Growing to 1720 × 720 took about 20–23 ms of submission time and raised
+the arena to 26,673,152 bytes. Shrinking retained the larger arena.
+A paused `element.trimScratch(24 * 1024 ** 2)` released 9,961,472 bytes
+before the next draw. This measures linear memory, excluding the canvas,
+browser overhead and garbage collection. The call requires a safe
+nonnegative integer of extra bytes available for rebuilding the index.
+It returns zero during playback, seeks or suspension, on unsupported
+renderers, or under a gallery lease or explicit linear-memory limit.
+Use it on a private renderer (`suspend-after`) after leaving fullscreen.
+See [releasing indexed scratch](#releasing-indexed-scratch) for the
+temporary allocation and next-draw cost.
+
 Use `portable` without `view-src` to start from the default view and
 enable saving. Both forms use the portable reader for LFB1, LFD1,
 QFP1, QFP2 and PN01. Indexed playback uses Blood software projection.
