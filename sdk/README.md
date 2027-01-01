@@ -177,6 +177,10 @@ in flight.
 
 ### Recording an editable take
 
+[TD01](media/TK01.md#dense-performances) shares one camera and clock list
+across a dense recording. Select it with the fifth argument to
+`compilePerformance`. Existing callers keep TK01.
+
 [TK01](media/TK01.md) stores successive cameras and named phase holds
 as directly seekable views. Time jumps are explicit. A pan leaves the
 free clocks running at their original cadence. The JavaScript, native

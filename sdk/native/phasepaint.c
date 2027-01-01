@@ -1233,6 +1233,9 @@ void pp_gallery_destroy(pp_gallery *g) {
     free(g);
 }
 
+uint32_t pp_internal_dense_valid(const uint8_t *b, size_t n) {
+    return td_valid(b,n);
+}
 uint32_t pp_internal_take_find(const uint8_t *b, size_t n, uint32_t count, uint64_t us) {
     return tk_find(b,n,count,us);
 }

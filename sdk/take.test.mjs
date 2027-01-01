@@ -82,3 +82,37 @@ test('TreeTuber capture keeps the last rounded signal and a separate pinned cloc
   assert.deepEqual(take.at(20000).phases.swell,[65535,65536])
   assert.deepEqual(take.at(20000).phases.turn,[1,3])
 })
+
+test('dense and full performances return identical requests and deadlines on both sides of edits',()=>{
+  const frames=Array.from({length:3600},(_,i)=>({ms:Math.round(i*1000/60),
+    value:id=>id==='a'?[i,3600]:[65535-i,65536]}))
+  const source={frames,channels:['a','b']}
+  const encode=format=>compilePerformance(scene,source,{swell:'b',turn:'a'},
+    {sample:27,outputWidth:33},format)
+  const dense=encode('TD01'),full=encode('TK01')
+  assert.equal(dense.length,86556)
+  assert.equal(full.length,633616)
+  const one=openTake(scene,dense),two=openTake(scene,full)
+  dense.fill(0)
+  const r={nextChange:q=>q.sample+9n}
+  for(let i=3599;i>=0;i--){
+    const us=frames[i].ms*1000
+    assert.deepEqual(one.key(i),two.key(i))
+    for(const t of [us,us?us-1:max]){
+      assert.deepEqual(one.recordAt(t),two.recordAt(t))
+      assert.equal(one.nextChange(r,t),two.nextChange(r,t))
+    }
+  }
+  assert.throws(()=>encode('typo'))
+})
+
+test('dense two-track capture can exceed the old expanded byte limit',()=>{
+  const source={frames:Array.from({length:65536},(_,ms)=>({ms,value:()=>[ms,65536]})),channels:['a']}
+  const encode=format=>compilePerformance(scene,source,{turn:'a',swell:'a'},{sample:max-1n},format)
+  assert.throws(()=>encode('TK01'))
+  const take=openTake(scene,encode('TD01'))
+  assert.equal(take.count,65536)
+  assert.deepEqual(take.at(max).phases.turn,[65535,65536])
+  assert.equal(take.at(max).sample,max)
+  assert.equal(take.at(0).sample,max-1n)
+})

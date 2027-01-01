@@ -80,8 +80,8 @@ async function gallery(){
       return [names[i],[[...record],btoa(String.fromCharCode(...pixels)),events],last.timing]
     }))
     const {load}=await import('./host.mjs')
-    const {compileTake,openTake}=await import('./take.mjs')
-    const takes=[]
+    const {compilePerformance,compileTake,openTake}=await import('./take.mjs')
+    const takes=[],dense=[]
     for(const [i,name] of names.entries()){
       const scene=await load(name+'.pp',{portable:true})
       try{
@@ -98,15 +98,27 @@ async function gallery(){
         if(new DataView(record.buffer,record.byteOffset).getBigUint64(12,true)!==12n)
           throw Error('A camera edit restarted the sample clock')
         takes.push([name,[[...record],btoa(String.fromCharCode(...pixels)),events],state.timing])
+        if(scene.info.clocks.length){
+          const id=scene.info.clocks[0]
+          const source={channels:['drive'],frames:[0,7,10].map(ms=>({ms,value:()=>[ms,11]}))}
+          const track=openTake(scene,compilePerformance(scene,source,{[id]:'drive'},frame,'TD01'))
+          await views[i].set(track.recordAt(10000))
+          const at=await views[i].set(track.recordAt(9999))
+          const snap=await views[i].snapshot({pixels:true})
+          if(scene.restore(snap.record).phases[id][0]!==7)throw Error('Incorrect dense seek')
+          dense.push([name,[[...snap.record],btoa(String.fromCharCode(...snap.pixels)),snap.events],at.timing])
+        }
       }finally{scene.close()}
     }
-    return JSON.stringify({shots,exact,previews,takes})
+    return JSON.stringify({shots,exact,previews,takes,dense})
   }finally{delete document.hidden;pool.close()}
 }
 
 export async function checkClock(page,path,compare){
   function verify(json){
     const result=JSON.parse(json)
+    assert.deepEqual(result.dense.map(([name])=>name),['lfb','pn','lfd'])
+    for(const [name,shot] of result.dense)compare(name,shot)
     for(const shots of [result.shots,result.exact,result.previews,result.takes]){
       assert.deepEqual(shots.map(([name])=>name),['lfb','pn','lfd','qfp1','qfp2'])
       for(const [name,shot,timing] of shots){

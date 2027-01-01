@@ -328,8 +328,15 @@ pp_result pp_restore_request(const pp_edition *e, const uint8_t *b, size_t n, pp
 
 // TK01 stores a canonical PR01 per key, plus the index of the last
 // explicit seek. All offsets are checked before exposing a borrowed take.
+// TD01 has no row for key zero. Later rows follow the template's
+// ordered held clocks, skipping any free clocks in the restored request.
+static const uint8_t *dense_row(const uint8_t *b, uint32_t i) {
+    size_t size=word(b+12), stride=8+8*((size-48)/56);
+    return b+16+size+stride*(i-1);
+}
 static uint64_t take_time(const uint8_t *b, uint32_t i) {
-    const uint8_t *p=b+12+16*i;
+    if (!i) return 0;
+    const uint8_t *p=b[1]=='D' ? dense_row(b,i) : b+12+16*i;
     return word(p) | ((uint64_t)word(p+4)<<32);
 }
 static size_t take_offset(const pp_take *t, uint32_t i) {
@@ -342,12 +349,21 @@ static uint64_t take_at(const pp_take *t, uint32_t anchor, uint64_t us) {
 }
 
 pp_result pp_open_take(const pp_edition *e, uint32_t hz, const uint8_t *b, size_t n, pp_take *out) {
-    if (!e || !out || !b || n<80 || memcmp(b,"TK01",4) || !hz || hz>1000000 || word(b+8)!=hz)
+    if (!e || !out || !b || n<80 || (memcmp(b,"TK01",4) && memcmp(b,"TD01",4)) || !hz || hz>1000000 || word(b+8)!=hz)
         return PP_INVALID;
     if (n>PP_TAKE_BYTES || word(b+4)>65536) return PP_LIMIT;
     pp_take t={e,b,n,word(b+4),hz};
-    if (!t.count || n<16+64*t.count || take_time(b,0) || take_offset(&t,0)!=12+16*t.count ||
-        word(b+n-4)!=crc32(0,b,n-4)) return PP_INVALID;
+    if (!t.count || word(b+n-4)!=crc32(0,b,n-4)) return PP_INVALID;
+    if (b[1]=='D') {
+        pp_phase phases[64];
+        pp_request q;
+        if (!pp_internal_dense_valid(b,n) ||
+            pp_restore_request(e,b+16,word(b+12),phases,&q)) return PP_INVALID;
+        *out=t;
+        return PP_OK;
+    }
+    if (n<16+64*t.count || word(b+12) || word(b+16) || take_offset(&t,0)!=12+16*t.count)
+        return PP_INVALID;
     uint32_t previous=0;
     for (uint32_t i=0;i<t.count;i++) {
         size_t begin=take_offset(&t,i), end=take_offset(&t,i+1);
@@ -368,6 +384,19 @@ pp_result pp_open_take(const pp_edition *e, uint32_t hz, const uint8_t *b, size_
 pp_result pp_take_at(const pp_take *t, uint64_t us, pp_phase storage[64], pp_request *out) {
     if (!t || !t->bytes || !t->edition || !t->count || !storage || !out) return PP_INVALID;
     uint32_t i=pp_internal_take_find(t->bytes,t->size,t->count,us);
+    if (t->bytes[1]=='D') {
+        pp_result rc=pp_restore_request(t->edition,t->bytes+16,word(t->bytes+12),storage,out);
+        if (rc) return rc;
+        out->sample=pp_internal_take_sample(out->sample,us,t->hz);
+        if (i) {
+            const uint8_t *p=dense_row(t->bytes,i)+8;
+            for (unsigned j=0;j<out->phase_count;j++) if (storage[j].denominator) {
+                storage[j]=(pp_phase){word(p),word(p+4)};
+                p+=8;
+            }
+        }
+        return PP_OK;
+    }
     size_t pos=take_offset(t,i);
     pp_result rc=pp_restore_request(t->edition,t->bytes+pos,take_offset(t,i+1)-pos,storage,out);
     if (!rc) out->sample=take_at(t,word(t->bytes+24+16*i),us);
@@ -384,7 +413,7 @@ pp_result pp_take_next(const pp_take *t, const pp_scene *s, uint64_t us, int eve
     rc=events ? pp_next_change(s,&q,&delta) : pp_next_visual_change(s,&q,&delta);
     if (rc) return rc;
     uint32_t i=pp_internal_take_find(t->bytes,t->size,t->count,us);
-    uint64_t start=take_time(t->bytes,word(t->bytes+24+16*i));
+    uint64_t start=t->bytes[1]=='D' ? 0 : take_time(t->bytes,word(t->bytes+24+16*i));
     uint64_t wake=pp_internal_take_deadline(us,start,delta,t->hz);
     if (i+1<t->count) {
         uint64_t key=take_time(t->bytes,i+1);

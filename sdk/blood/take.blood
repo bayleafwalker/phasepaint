@@ -1,12 +1,47 @@
-// TK01 rows are checked at admission. Return the last key at or before us.
+// TD01 stores the initial holds in PR01 and only their values thereafter.
+// Admission checks every row, even those skipped by a direct seek.
+@export("td_valid")
+pub fn td_valid(b:[u8]) -> u32 {
+    if b.len()<20 { return 0 }
+    let count=qword(b,4)
+    let size=qword(b,12)
+    if count==0 || count>65536 || size<104 || size>3632 || (size-48)%56!=0 { return 0 }
+    let stride=8+8*((size-48)/56)
+    if b.len()!=20+size+(count-1)*stride { return 0 }
+    let prior:u64=0
+    let pos=16+size
+    while pos<b.len()-4 {
+        let us=qword(b,pos) | (qword(b,pos+4)<<32)
+        if us<=prior { return 0 }
+        prior=us
+        let end=pos+stride
+        pos=pos+8
+        while pos<end {
+            if qword(b,pos)>=qword(b,pos+4) { return 0 }
+            pos=pos+8
+        }
+    }
+    1
+}
+
+// Both formats have key zero at time zero. Search only keys 1..count-1.
 @export("tk_find")
 pub fn tk_find(b:[u8], count:u32, us:u64) -> u32 {
     let lo:u64=0
     let hi=count.to_u64()
-    if hi==0 || b.len()<12+16*hi { return 0 }
+    if hi==0 || hi>65536 || b.len()<16 { return 0 }
+    let first:u64=28
+    let stride:u64=16
+    if b[1]==68 {
+        let size=qword(b,12)
+        if size<104 || size>3632 { return 0 }
+        first=16+size
+        stride=8+8*((size-48)/56)
+    }
+    if b.len()<first+(hi-1)*stride { return 0 }
     while lo+1<hi {
         let mid=(lo+hi)/2
-        let pos=12+16*mid
+        let pos=first+stride*(mid-1)
         let time=qword(b,pos) | (qword(b,pos+4)<<32)
         if time<=us { lo=mid } else { hi=mid }
     }

@@ -1,6 +1,7 @@
 #ifndef PP_STREAM_INTERNAL_H
 #define PP_STREAM_INTERNAL_H
 #include "panorama.h"
+__attribute__((visibility("hidden"))) uint32_t pp_internal_dense_valid(const uint8_t *, size_t);
 __attribute__((visibility("hidden"))) uint32_t pp_internal_take_find(const uint8_t *, size_t, uint32_t, uint64_t);
 __attribute__((visibility("hidden"))) uint64_t pp_internal_take_sample(uint64_t, uint64_t, uint32_t);
 __attribute__((visibility("hidden"))) uint64_t pp_internal_take_deadline(uint64_t, uint64_t, uint64_t, uint32_t);
