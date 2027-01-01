@@ -195,7 +195,17 @@ pub fn tg_archive(b:[u8], mut offsets:[u32]) -> u32 {
         } else {
             if i%2==1 && size>37748736 { return 0 }
             if i%2==0 && (size<80 || size>8388608) { return 0 }
-            total=total+size
+            // A .rf carries a zero-based ordinal. Only an earlier full
+            // painting can supply the bytes. Charge its expanded size.
+            if i%2==1 && name>=3 && b[pos+30+name-3]==46 && b[pos+30+name-2]==114 && b[pos+30+name-1]==102 {
+                if size!=1 { return 0 }
+                let target=1+2*b[pos+30+name].to_u64()
+                if target>=i { return 0 }
+                let prior=offsets[target].to_u64()
+                let n=tc_index(b,prior+26)
+                if n<3 || b[prior+30+n-3]!=46 || b[prior+30+n-2]!=112 || b[prior+30+n-1]!=112 { return 0 }
+                total=total+qword(b,prior+18)
+            } else { total=total+size }
             if total>67108864 { return 0 }
         }
         let j:u64=0

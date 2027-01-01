@@ -534,8 +534,16 @@ static pp_result backup_index(const uint8_t *b, size_t n, const pp_limits *limit
         seen[(row-8)/144]=1;
         rows[i]=position+row;
         char name[80];
-        snprintf(name,sizeof name,"%03u-%s.pp",i,item->key);
+        int ref=!memcmp(header+30+len-3,".rf",3);
+        snprintf(name,sizeof name,"%03u-%s.%s",i,item->key,ref?"rf":"pp");
         if (!backup_part(header,name,&item->painting,&item->painting_size)) return PP_INVALID;
+        if (ref) {
+            // Blood has already checked the target kind and expanded budget.
+            if (item->painting_size!=1 || item->painting[0]>=i) return PP_INVALID;
+            const pp_backup_member *original=&items[item->painting[0]];
+            item->painting=original->painting;
+            item->painting_size=original->painting_size;
+        }
         snprintf(name,sizeof name,"%03u-%s.tk",i,item->key);
         if (!backup_part(b+offsets[2+2*i],name,&item->recording,&item->recording_size)) return PP_INVALID;
     }
@@ -558,7 +566,8 @@ static pp_result backup_index(const uint8_t *b, size_t n, const pp_limits *limit
             pp_backup_member *item=&items[j];
             if (j!=i && (!rows[j] || item->painting_size!=first->painting_size ||
                 memcmp(rows[j]+64,digest,32) ||
-                memcmp(item->painting,first->painting,item->painting_size))) continue;
+                (item->painting!=first->painting &&
+                 memcmp(item->painting,first->painting,item->painting_size)))) continue;
             pp_take recording;
             rc=pp_open_take(&edition,info.hz,item->recording,item->recording_size,&recording);
             if (!rc) rc=pp_restore_take_mark(&recording,rows[j]+96,PP_TAKE_MARK_BYTES,&item->us);

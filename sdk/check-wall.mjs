@@ -13,7 +13,8 @@ import {compileTake} from './take.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-wall-'))
 const path=name=>join(root,name)
-const keys=['lfb','lfd','pn','qfp1','qfp2']
+const shared=process.argv.includes('--shared')
+const keys=['lfb','lfd','pn','qfp1',shared?'echo':'qfp2']
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.wasm':'application/wasm'}
 let bad=true,context,url,hits=0
 const server=createServer((req,res)=>{
@@ -111,11 +112,20 @@ async function chromiumWall(result){
   await page.click('#install')
   await page.waitForFunction(()=>document.querySelector('#network').textContent.includes('available offline'))
   await page.setInputFiles('#files',keys.flatMap(k=>[path(k+'.pp'),path(k+'.tk')]))
+  await page.waitForFunction(()=>!document.querySelector('#files').disabled,null,{timeout:120000})
+  assert.ok(await page.isEnabled('#play'),await page.innerText('#status'))
   await play(page)
   const saved=await check(page)
   const download=page.waitForEvent('download')
   await page.click('#backup')
   await (await download).saveAs(path('backup.zip'))
+  if(shared){
+    await page.check('#legacy')
+    const legacy=page.waitForEvent('download')
+    await page.click('#backup')
+    await (await legacy).saveAs(path('legacy.zip'))
+    assert.ok(readFileSync(path('legacy.zip')).length>readFileSync(path('backup.zip')).length)
+  }
   const broken=readFileSync(path('backup.zip'))
   broken[0]^=1
   writeFileSync(path('broken.zip'),broken)
@@ -128,7 +138,12 @@ with zipfile.ZipFile(base/'backup.zip') as archive:
     assert archive.read('position.tg') == (base/'wall.tg').read_bytes()
     for i, key in enumerate(sys.argv[2:]):
         for ext in ('.pp','.tk'):
-            assert archive.read(f'{i:03}-{key}{ext}') == (base/(key+ext)).read_bytes()
+            if key=='echo' and ext=='.pp':
+                assert archive.read('004-echo.rf')==bytes([0])
+                with zipfile.ZipFile(base/'legacy.zip') as legacy:
+                    assert legacy.read('004-echo.pp')==(base/'lfb.pp').read_bytes()
+            else:
+                assert archive.read(f'{i:03}-{key}{ext}') == (base/(key+ext)).read_bytes()
 `,root,...keys])
   assert.equal(audit.status,0,audit.stderr.toString())
   // Remove one module, then restore the release via the visible control.
@@ -191,11 +206,12 @@ try{
   const result=buildWall(path('app'))
   assert.throws(()=>buildWall(path('app'),{'index.html':'','../bad':''}),/reserved/)
   fixtures(root)
+  if(shared)writeFileSync(path('echo.pp'),readFileSync(path('lfb.pp')))
   for(const key of keys){
     const scene=await openEdition(readFileSync(path(key+'.pp')),{life:readFileSync(path('app/life.wasm')),indexed:readFileSync(path('app/pack.wasm'))})
     const request={outputWidth:96,outputHeight:48}
     writeFileSync(path(key+'.tk'),compileTake(scene,[{us:0,request},
-      {us:100000,request:{...request,outputWidth:73,sample:288n}}]))
+      {us:100000,request:{...request,outputWidth:key==='echo'?81:73,sample:288n}}]))
     scene.close()
   }
   const relay=process.argv.includes('--relay')
@@ -214,7 +230,7 @@ try{
       context=null
       if(relay){
         const {auditArchive}=await import('./check-gallery-archive.mjs')
-        expected=await auditArchive(root,keys,123456789n)
+        expected=await auditArchive(root,keys,123456789n,shared)
       }
       buildWall(path('app'))
       await serve()

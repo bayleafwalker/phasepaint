@@ -486,6 +486,8 @@ both decoders, corruption recovery and return to Chromium.
 
 Copy this directory and a wall backup to a machine with Python 3.
 No extraction, browser profile or native build is needed for playback.
+Both full and shared archives work. Advancing a shared ZIP preserves
+the reference records. The 64 MiB limit counts each resolved pair.
 The first command lists display keys, exact decimal microseconds and
 frame sizes. Substitute a listed key for `harbour`.
 

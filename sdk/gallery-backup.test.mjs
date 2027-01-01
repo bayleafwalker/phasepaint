@@ -32,3 +32,22 @@ test('preserve display order, exact positions and case at the member limit',asyn
   const again=await galleryBackup(expected.entries,expected.position)
   assert.deepEqual(await again.arrayBuffer(),await archive.arrayBuffer())
 })
+test('shared paintings preserve exact keys and times and charge expanded bytes',async()=>{
+  const entries=['z','A','a','Z'].map(entry)
+  entries[0].source=entries[3].source=new Uint8Array(8192).fill(73)
+  entries[3].timeUs=213n
+  entries[3].take[79]=8
+  const full=await galleryBackup(entries)
+  const shared=await galleryBackup(entries,undefined,{shared:true})
+  const bytes=Buffer.from(await shared.arrayBuffer())
+  assert.ok(bytes.includes('003-Z.rf'))
+  assert.ok(bytes.includes('002-a.rf'))
+  assert.equal(full.size-shared.size,8192)
+  const maxBytes=2*8192+4+4*80
+  await assert.rejects(readGalleryBackup(shared,{maxBytes:maxBytes-1}),/Invalid gallery backup/)
+  const restored=await readGalleryBackup(shared,{maxBytes})
+  assert.deepEqual(restored,await captureGallery(entries))
+  assert.deepEqual(await full.arrayBuffer(),await (await galleryBackup(restored.entries,restored.position)).arrayBuffer())
+  restored.entries[0].source[0]=0
+  assert.equal(restored.entries[3].source[0],73)
+})

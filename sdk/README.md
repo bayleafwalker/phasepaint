@@ -382,6 +382,8 @@ python3 -m http.server 8787 --bind 127.0.0.1 --directory /tmp/phasepaint-wall
 4. Choose **Download backup** to save all pairs and the current position
    in one [ZIP](media/TK01.md#gallery-backup-interchange). On another
    installed wall with an empty gallery, select the ZIP in the file picker.
+   The wall stores each identical painting once by default. Choose **Include
+   full copies for older players** before downloading for older readers.
    Playback opens paused. If only the media went missing, a matching ZIP
    or the original pairs recover the position still saved on the device.
    With both stores empty, the ZIP supplies the position.
@@ -426,7 +428,13 @@ before Firefox opens it. Both readers advance every member by 123.456789
 seconds. The test compares each ZIP against the JavaScript encoder byte
 for byte, imports native output into Firefox and restarts after shutdown.
 
-The stock build measured 313,658 bytes across 26 files before HTTP
+Add `--shared` to `--relay` to exercise two different views of North Mole
+and compare both download options. The SDK writer keeps the full-copy
+default for existing callers. Use `galleryBackup(entries, position,
+{shared:true})` for the [shared layout](media/TK01.md#shared-painting-references).
+The reader accepts both. Limits count the resolved size of each pair.
+
+The stock build measured 314,820 bytes across 26 files before HTTP
 compression, excluding paintings and recordings. Explicit storage clearing
 simulates loss. Device pressure, physical migration, mobile energy and
 operating system restarts still need measurement.

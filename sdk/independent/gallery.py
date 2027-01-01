@@ -55,12 +55,20 @@ def unpack(wire):
     count, = WORD.unpack_from(position, 4)
     require(1 <= count <= 128 and len(position) == 12+144*count, 'bad member count')
     pairs = {}
+    originals = []
     remaining = MEDIA
     for i in range(count):
         name, painting = member(min(remaining, request.WIRE))
-        remaining -= len(painting)
-        require(name.startswith(b'%03d-' % i) and re.fullmatch(rb'[A-Za-z0-9._-]{1,64}\.pp', name[4:]),
+        require(name.startswith(b'%03d-' % i) and re.fullmatch(rb'[A-Za-z0-9._-]{1,64}\.(?:pp|rf)', name[4:]),
                 'bad painting name')
+        if name.endswith(b'.rf'):
+            require(len(painting) == 1 and painting[0] < i, 'invalid reference')
+            painting = originals[painting[0]]
+            require(painting is not None and len(painting) <= remaining, 'invalid shared painting')
+            originals.append(None)
+        else:
+            originals.append(painting)
+        remaining -= len(painting)
         key = name[4:-3].decode('ascii')
         require(key not in pairs, 'duplicate member')
         _, recording = member(min(remaining, 8 << 20), name[:-2]+b'tk')

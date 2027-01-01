@@ -15,7 +15,7 @@ const read=name=>readFileSync(join(root,name+'.pp'))
 const inputs={life:readFileSync('experiments/living/lifeblood/life.wasm'),indexed:readFileSync('web/runtime-fast.wasm')}
 const mole=readFileSync('experiments/living/lifeblood/programs/north-mole.qfp.gz')
 const file=join(root,'bench.zip')
-console.log('runner fixture members wire_B median_CPU_ms median_wall_ms extra_heap_B allocations RSS_KiB')
+console.log('runner fixture members wire_B median_CPU_ms median_wall_ms extra_heap_B allocations RSS_KiB frame_CPU_ms frame_wall_ms')
 for(const [label,names,counts] of [
   ['shared',['lfb'],[1,5,32,128]],
   ['distinct',['new'],[5,128]],
@@ -35,11 +35,13 @@ for(const [label,names,counts] of [
     const {source,scene}=scenes.get(id)
     const take=compileTake(scene,[{us:0,request:{sample:BigInt(i),outputWidth:96,outputHeight:48}}])
     entries.push({source,take,key:String(i),timeUs:i*1001})
-    if(counts.includes(entries.length)){
-      const blob=await galleryBackup(entries)
+    if(counts.includes(entries.length))for(const shared of [false,true]){
+      if(shared&&(name==='new'||entries.length<=names.length))continue
+      const blob=await galleryBackup(entries,undefined,{shared})
       writeFileSync(file,new Uint8Array(await blob.arrayBuffer()))
       for(const runner of runners){
-        const result=execFileSync(runner,[file,String(entries.length),label],{encoding:'utf8'})
+        if(shared&&runner.endsWith('/baseline'))continue
+        const result=execFileSync(runner,[file,String(entries.length),shared?label+'-ref':label],{encoding:'utf8'})
         // For shared inputs, adding performances cannot require a new
         // painting allocation. The optional old build is a comparison.
         if(runner.endsWith('/current')&&label!=='distinct'){

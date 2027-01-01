@@ -1869,3 +1869,30 @@ dense run still reached 73,676 KiB process high-water RSS from Linux
 Measuring a transport that stores each painting once is the next step
 for that case. These synthetic repetitions do not predict the savings
 for a gallery of unrelated artwork.
+
+### Shared painting transport
+
+The optional [shared ZIP layout](../media/TK01.md#shared-painting-references)
+lets many recordings borrow the same painting bytes. Blood validates
+reference order, target type and expanded size. The native index points
+directly into the original ZIP. The JavaScript wall still makes independent
+copies during import, so the following memory figures apply to native code.
+
+The same benchmark now reports a second row with the suffix `-ref` for
+repeated paintings. In addition to validation time, it measures rewinding
+and reading the file, validating, reopening the first member, drawing a
+96 × 48 RGBA frame and releasing the renderer. The file is already open
+and normally cached. No network, window, presentation or browser overhead
+is included. Medians use five runs. The process high-water mark now
+includes rendering. Local Linux x86-64 results follow.
+
+| Recordings | ZIP bytes full → shared | Peak RSS KiB full → shared | First frame CPU ms full → shared | Elapsed ms full → shared |
+|---|---:|---:|---:|---:|
+| 5 North Mole | 13,352 → 4,412 | 2,784 → 2,844 | 0.063 → 0.073 | 0.064 → 0.074 |
+| 5 lighthouse | 4,456,977 → 893,137 | 22,396 → 18,904 | 38.949 → 36.339 | 42.987 → 36.648 |
+| 64 lighthouse | 57,047,964 → 917,484 | 73,788 → 18,924 | 53.704 → 37.755 | 60.549 → 41.530 |
+| 128 across five formats | 25,954,085 → 1,083,719 | 43,312 → 19,052 | 35.632 → 27.389 | 91.812 → 33.055 |
+
+Elapsed times fluctuate with workstation load. The small five-view case
+used slightly more time and RSS in this run. Savings come from repeated
+painting bytes. Every recording remains in the ZIP.

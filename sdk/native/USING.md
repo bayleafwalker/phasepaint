@@ -443,7 +443,9 @@ caller-owned TG01 buffer in place after validating the whole table.
 ## Play a browser gallery ZIP
 
 A wall download contains its own paintings, recordings and positions.
-The native reader accepts the original stored ZIP without extraction.
+The native reader accepts full and shared ZIPs without extraction.
+Identical paintings can share a borrowed span. Their recordings and
+positions stay independent. Advancing a shared ZIP preserves that layout.
 Use the first command to find the member keys and saved microseconds in
 display order. Substitute a listed key for `harbour`.
 

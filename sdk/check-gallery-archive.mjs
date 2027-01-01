@@ -12,7 +12,7 @@ import {crc} from './media/index.mjs'
 import {advanceGalleryMark} from './recording-gallery.mjs'
 
 const max=(1n<<64n)-1n
-export async function auditArchive(root,keys,delta){
+export async function auditArchive(root,keys,delta,shared=false){
   const path=name=>join(root,name)
   const wire=readFileSync(path('backup.zip'))
   const {entries,position}=await readGalleryBackup(new Blob([wire]))
@@ -85,6 +85,25 @@ with zipfile.ZipFile(base/'backup.zip') as src, zipfile.ZipFile(base/'invalid.zi
     reject('invalid.zip','--render','a-')
     await assert.rejects(readGalleryBackup(new Blob([changed])),/member changed/)
   }
+  const group=[...repeated,{...entries[0],key:'end',timeUs:max}]
+  const compact=Buffer.from(await (await galleryBackup(group,undefined,{shared:true})).arrayBuffer())
+  writeFileSync(path('compact.zip'),compact)
+  assert.deepEqual(ok(nativeBackup('compact.zip','a')),ok(invoke('compact.zip','--render','a')))
+  assert.ok(ok(advance('compact.zip',delta)).equals(ok(invoke('compact.zip','--advance',String(delta)))))
+  // Wrong identity, self, chain and forward or missing references. Repair
+  // both CRCs so rejection depends on the reference or media binding.
+  for(const [name,target] of [['002-a.rf',1],['002-a.rf',2],['003-end.rf',2],['002-a.rf',3],['002-a.rf',255]]){
+    const changed=Buffer.from(compact)
+    const local=changed.indexOf(name)-30,central=changed.lastIndexOf(name)-46
+    assert.ok(local>=0&&central>local)
+    changed[local+30+name.length]=target
+    const sum=crc(Uint8Array.of(target))
+    changed.writeUInt32LE(sum,local+14)
+    changed.writeUInt32LE(sum,central+16)
+    writeFileSync(path('invalid.zip'),changed)
+    reject('invalid.zip','--render','a-')
+    await assert.rejects(readGalleryBackup(new Blob([changed])),/member changed|Invalid gallery backup/)
+  }
   // An intact but wrong take with its own matching TG01 digest must also fail.
   const wrong=repeated.map(row=>({...row}))
   wrong[2].take=entries[1].take
@@ -119,7 +138,7 @@ with zipfile.ZipFile(base/'backup.zip') as src, zipfile.ZipFile(base/'invalid.zi
     assert.deepEqual(resumed,direct)
   }
   const moved=ok(invoke('backup.zip','--advance',String(delta)))
-  assert.ok(moved.equals(Buffer.from(await (await galleryBackup(entries,expected)).arrayBuffer())))
+  assert.ok(moved.equals(Buffer.from(await (await galleryBackup(entries,expected,{shared})).arrayBuffer())))
   const nativeMoved=ok(advance('backup.zip',delta))
   assert.ok(moved.equals(nativeMoved),'native advanced archive')
   writeFileSync(path('advanced.zip'),nativeMoved)
@@ -169,11 +188,46 @@ if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
     }
     writeFileSync(join(root,'backup.zip'),new Uint8Array(await (await galleryBackup(entries)).arrayBuffer()))
     await auditArchive(root,keys,99999n)
+    // A small ZIP can hide a logical gallery over 64 MiB. Build a valid
+    // table independently since the production writer rejects that input.
+    const build=spawnSync('python3',['-B','-c',`
+import pathlib, struct, sys, zipfile, zlib
+base=pathlib.Path(sys.argv[1])
+painting=(base/'qfp2.pp').read_bytes()
+take=(base/'qfp2.tk').read_bytes()
+count=(64<<20)//(len(painting)+len(take))+1
+assert 1<count<=128
+with zipfile.ZipFile(base/'backup.zip') as src:
+    table=src.read('position.tg')
+    row=next(table[i+64:i+144] for i in range(8,len(table)-4,144) if table[i:i+4]==b'qfp2')
+pos=b'TG01'+struct.pack('<I',count)+b''.join(('%03d'%i).encode().ljust(64,bytes(1))+row for i in range(count))
+with zipfile.ZipFile(base/'oversize.zip','w') as dst:
+    def add(name,data):
+        info=zipfile.ZipInfo(name)
+        info.create_system=0
+        info.extract_version=10
+        dst.writestr(info,data)
+        info.external_attr=0
+    add('position.tg',pos+struct.pack('<I',zlib.crc32(pos)))
+    for i in range(count):
+        prefix='%03d-%03d.'%(i,i)
+        add(prefix+('rf' if i else 'pp'),bytes(1) if i else painting)
+        add(prefix+'tk',take)
+`,root])
+    assert.equal(build.status,0,build.stderr.toString())
+    const oversized=join(root,'oversize.zip')
+    await assert.rejects(readGalleryBackup(new Blob([readFileSync(oversized)])),/Invalid gallery backup/)
+    const native=spawnSync(process.env.PLAYER??'sdk/native/out/mole',['--backup',oversized])
+    assert.equal(native.status,2)
+    assert.equal(native.stdout.length,0)
+    const py=spawnSync('python3',['-B','sdk/independent/gallery.py',oversized])
+    assert.equal(py.status,1)
+    assert.match(py.stderr.toString(),/invalid shared painting|member bounds/)
     if(process.env.PP_BACKUP_CHECK){
       const large=Array.from({length:128},(_,i)=>({...entries[2],key:String(i).padStart(64,'0')}))
-      for(const rows of [entries,large]){
+      for(const [rows,shared] of [[entries,false],[large,false],[large,true]]){
         const file=join(root,'bounds.zip')
-        writeFileSync(file,new Uint8Array(await (await galleryBackup(rows)).arrayBuffer()))
+        writeFileSync(file,new Uint8Array(await (await galleryBackup(rows,undefined,{shared})).arrayBuffer()))
         const result=spawnSync(process.env.PP_BACKUP_CHECK,[file,String(rows.length)])
         assert.equal(result.status,0,result.stderr?.toString())
         console.log('Native backup limits and failure atomicity',rows.length)

@@ -15,6 +15,8 @@ let gallery,writer,playing=false,revision,repair
 function status(message){$('status').textContent=message}
 function controls(busy){
   $('play').disabled=$('save').disabled=$('backup').disabled=busy||!gallery
+  $('compat').hidden=!gallery
+  $('legacy').disabled=busy
   $('forget').disabled=busy||!revision
   $('files').disabled=busy
   $('picker').hidden=!!revision&&!repair
@@ -64,7 +66,7 @@ $('backup').onclick=()=>run(async()=>{
   const position=gallery.checkpoint()
   const data=await readGallery(slot)
   if(!data||data.revision!==revision)throw Error('Gallery changed. Reload before downloading.')
-  const archive=await galleryBackup(data.entries,position)
+  const archive=await galleryBackup(data.entries,position,{shared:!$('legacy').checked})
   const link=document.createElement('a')
   link.download='phasepaint-gallery.zip'
   link.href=URL.createObjectURL(archive)
