@@ -109,7 +109,7 @@ python3 experiments/signals/falls.py "$source" "$rill" --player "$player" \
 PP_PACK_DIR="$rill" "$player" demo
 ```
 
-With `--transport lfd1`, the compiler calls the [span transport](../../blood-native/transport/) to pack each candidate. With `small` it tries several gzip strategies and keeps the original LFB1 if smaller. The default `lfb1` preserves compatibility. For transport runs the report distinguishes `lfbBytes` from the delivered `bytes` and records the actual `encoding`. The native verification uses the selected delivery bytes.
+With `--transport lfd1`, the compiler calls the [span transport](../../blood-native/transport/) to pack each candidate. With `small` it tries several gzip strategies and keeps the original LFB1 if smaller. `trim` also drops [hidden paint](../../blood-native/transport/TRIM.md), which saves about 3% on a waterfall. The default `lfb1` preserves compatibility. For transport runs the report distinguishes `lfbBytes` from the delivered `bytes` and records the actual `encoding`. The native verification uses the selected delivery bytes.
 
 ### Controls and limits
 

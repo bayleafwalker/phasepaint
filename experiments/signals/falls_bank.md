@@ -1,5 +1,10 @@
 # Choosing how to break a moving outline
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 Use `--join-treatment` with the [joint fit](falls_join.md). These
 offline controls leave the Blood player and clock assignments alone.
 

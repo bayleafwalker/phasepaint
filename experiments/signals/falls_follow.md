@@ -1,5 +1,10 @@
 # Follow moving detail across a shared contact
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 Use `--follow-detail 35` on a [fitted contact strip](falls_contact.md)
 when a moving highlight crosses the join. The compiler tracks
 small patches of source texture and tries to carry their colour

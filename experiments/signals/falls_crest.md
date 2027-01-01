@@ -1,5 +1,10 @@
 # Follow the bright crest into the current
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 Add `--crest-paths` to a [tracked contact fit](falls_follow.md) to
 let the edge of the edit move with a passing highlight. The original
 contact fit stays in place. In each pose the compiler can adjust the

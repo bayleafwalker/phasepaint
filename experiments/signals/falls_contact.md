@@ -1,5 +1,10 @@
 # Let just the edge follow its neighbour
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](../../assurance/river/LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 Use `--contact-paths` when a shape crosses a painted boundary but the
 two interiors should keep their own motion. The existing Blood pack
 stores the new assignment in ordinary spans. The clock driver, player

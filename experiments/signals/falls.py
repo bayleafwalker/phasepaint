@@ -6,9 +6,9 @@ import hashlib
 import json
 import math
 import os
-import runpy
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -666,15 +666,12 @@ def compile_shot(
         "shared paths need multiple regions and --braid-samples",
     )
     check(not (maps and anchors), "choose anchors or finished maps")
-    check(transport in ("lfb1", "lfd1", "small"), "unsupported transport")
+    check(transport in ("lfb1", "lfd1", "small", "trim"), "unsupported transport")
     if transport != "lfb1":
-        codec = (
-            Path(__file__).resolve().parents[2]
-            / "blood-native"
-            / "transport"
-            / "lfd.py"
-        )
-        compact = runpy.run_path(str(codec))["convert"]
+        root = Path(__file__).resolve().parents[2]
+        sys.path.insert(0, str(root / "blood-native/transport"))
+        from lfd import convert
+        from trim import pack
     check(
         1 <= streams <= 5 and 8 <= frames <= 380 and 1 <= search <= 1024,
         "invalid stream count, poses or search length",
@@ -832,7 +829,10 @@ def compile_shot(
         )
         if transport != "lfb1":
             stats["lfbBytes"] = len(blob)
-            blob = compact(blob, "small" if transport == "small" else "pack")
+            if transport == "trim":
+                blob = pack(blob)
+            else:
+                blob = convert(blob, "small" if transport == "small" else "pack")
             stats["encoding"] = gzip.decompress(blob)[:4].decode()
             stats["bytes"] = len(blob)
         stats["nativeChecks"] = verify(player, blob, base, layers)
@@ -951,7 +951,7 @@ if __name__ == "__main__":
         help="weight persistent boundary excess under a two-minute River hours day at 12 Hz",
     )
     parser.add_argument(
-        "--transport", choices=["lfb1", "lfd1", "small"], default="lfb1"
+        "--transport", choices=["lfb1", "lfd1", "small", "trim"], default="lfb1"
     )
     parser.add_argument(
         "--margins",

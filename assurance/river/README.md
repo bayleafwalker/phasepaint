@@ -1,5 +1,10 @@
 # Does a quiet join stay quiet at night?
 
+> Counts on this page use the first-passage limit, which rejects the
+> recording itself. [Corrected counts](LIMIT.md) are lower. To reproduce the
+> ones here, add `--limit first` to audits and `--seam-limit first` to
+> builds.
+
 The [River hours](../../experiments/signals/FALLS.md) compiler balances each moving join against its strongest recorded contrast. Daylight changes the palette nonlinearly. Wet highlights survive even at night. A pair that passes at noon can exceed the camera reference after the same grade is applied to both pictures.
 
 ## Reproduce

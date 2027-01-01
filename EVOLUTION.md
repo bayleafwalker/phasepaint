@@ -118,3 +118,10 @@ The extra sides change the question. Bridge still performed best along
 the original cuts. Collar was 4,424 bytes smaller than Drift, yet an
 update from Drift cost 619,904 bytes. Compare a moving contact against
 both its original and newly exposed neighbours before adopting it.
+
+These counts came from a [limit that was too strict](assurance/river/LIMIT.md).
+It used one passage of the recording, while the painting plays three, so
+the recording itself failed. With every played frame counted, Drift has 8
+severe joined samples and Collar none. What still separates a cut from the
+recording is motion. Light changes on its two sides correlate at 0.05 in
+Drift and 0.68 in the recording.
