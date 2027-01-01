@@ -1238,3 +1238,39 @@ test('compressed indexed resume can stop between gzip chunks and retry from the 
   assert.deepEqual(r.updateView(q).rgba,expected)
   r.close();scene.close()
 })
+
+test('private layered views stream from one immutable wire snapshot on every reopen',async()=>{
+  const wire=input.slice()
+  const scene=await open(wire,{life,privateRenderer:true})
+  assert.equal(scene.info.retainedSourceBytes,wire.length)
+  assert.ok(scene.info.retainedSourceBytes<scene.info.memory.programBytes)
+  wire.fill(0)
+  const a=await scene.createRenderer(),b=await scene.createRenderer()
+  const q={sample:617n,phases:{turn:[2,5]}}
+  const pixels=a.draw(q).slice()
+  const events=a.events(q)
+  a.suspend()
+  const controller=new AbortController()
+  const pending=a.resume({signal:controller.signal})
+  controller.abort()
+  await assert.rejects(pending,{name:'AbortError'})
+  assert.equal(a.suspended,true)
+  await a.resume()
+  assert.deepEqual(a.draw(q),pixels)
+  assert.deepEqual(b.draw(q),pixels)
+  assert.deepEqual(a.events(q),events)
+  a.close();b.close();scene.close()
+})
+
+test('private layered streaming checks the envelope, world and trailer before exposing a view',async()=>{
+  const gz=file('programs/north-mole.qfp.gz')
+  let loaded=false
+  const options={privateRenderer:true,life:()=>{loaded=true;return life}}
+  await assert.rejects(open(gz,{...options,limits:{maxDecodedBytes:6259}}),/decoded size/)
+  assert.equal(loaded,false)
+  await assert.rejects(open(gz,{...options,limits:{maxWidth:95}}),/World exceeds/)
+  assert.ok(loaded)
+  const corrupt=Buffer.from(gz)
+  corrupt[corrupt.length-8]^=1
+  await assert.rejects(open(corrupt,options))
+})

@@ -71,13 +71,13 @@ async function rebuild(base,patch,limits,signal,onFallback){
   }
 }
 
-export async function load(url,{signal,limits,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
+export async function load(url,{signal,limits,reserveSource,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
     if(!cache.has(name))cache.set(name,get(new URL(name,import.meta.url),signal))
     return cache.get(name)
   }
-  const data=await get(url,signal,Math.min(limits?.maxBytes??Infinity,36*1024*1024))
+  let data=await get(url,signal,Math.min(limits?.maxBytes??Infinity,36*1024*1024))
   if(expected&&globalThis.crypto?.subtle&&await digest(data)!==expected)
     throw Error('Unexpected detail edition')
   const backend=async(media,canvas)=>{
@@ -89,7 +89,10 @@ export async function load(url,{signal,limits,workers=0,onFallback,portable=fals
   const decode=portable?(await import('./request.mjs')).openEdition:open
   const options={patches,privateRenderer,indexedScratch:privateRenderer?'adaptive':'fixed',life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
     indexedScanout:portable||limits?.maxGridPixels!==undefined?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
+  signal?.throwIfAborted()
+  reserveSource?.(data.byteLength)
   const scene=await decode(data,options)
+  if(!patch&&scene.info.format!=='PN01')data=null
   if(patch&&scene.info.profile==='layers'){
     let base=data,busy=false
     const lifetime=new AbortController()

@@ -17,7 +17,7 @@ try{
   const decoded=6260
   writeFileSync(path('index.html'),`<!doctype html><script type=module src="./element.mjs"></script>
     <style>phase-paint{display:block;height:70px}</style><main></main>`)
-  browser=await chromium.launch({executablePath:process.env.CHROME})
+  browser=await chromium.launch({executablePath:process.env.CHROME,args:['--js-flags=--expose-gc']})
   const page=await browser.newPage()
   page.setDefaultTimeout(5000)
   await page.route('**/*',route=>route.fulfill({path:path(new URL(route.request().url()).pathname.slice(1))}))
@@ -78,6 +78,83 @@ try{
   })
   await page.waitForFunction(()=>ready===2)
   assert.deepEqual(await page.evaluate(()=>[reads,calls,errors.length]),[4,2,3])
+  // The compressed snapshot must remain charged even when the arena is gone.
+  await page.evaluate(([w,d])=>{
+    // Track distinct backing buffers, including subarrays. The earlier
+    // views predate instrumentation and cannot affect this count.
+    window.buffers=[]
+    window.Uint8Array=new Proxy(Uint8Array,{construct(target,args){
+      const array=Reflect.construct(target,args)
+      if([w,d].includes(array.buffer.byteLength))buffers.push(new WeakRef(array.buffer))
+      return array
+    }})
+    document.querySelector('main').replaceChildren()
+    window.errors=[]
+    window.calls=window.ready=0
+    add(w+d,w,d,1)
+    window.sourceGroup=document.querySelector('section')
+    sourceGroup.dataset.phaseSources=w
+  },[wire,decoded])
+  await page.waitForFunction(()=>ready===1)
+  await page.evaluate(()=>{
+    window.card=sourceGroup.firstChild
+    window.snapshot=card.querySelector('canvas').toDataURL()
+    card.addEventListener('residencychange',e=>window.state=e.detail.state)
+    card.style.transform='translateY(2000px)'
+  })
+  await page.waitForFunction(()=>window.state==='suspended')
+  await page.evaluate(()=>{
+    window.next=card.cloneNode(false)
+    next.style.transform=''
+    sourceGroup.append(next)
+  })
+  await page.waitForFunction(()=>errors.length||ready>1)
+  assert.deepEqual(await page.evaluate(()=>[ready,calls,errors.length]),[1,1,1])
+  assert.match(await page.evaluate(()=>errors[0]),/source bytes/)
+  const retained=()=>page.evaluate(async()=>{
+    for(let i=0;i<4;i++){await new Promise(r=>setTimeout(r,20));gc()}
+    return [...new Set(buffers.map(ref=>ref.deref()).filter(Boolean))].map(buf=>buf.byteLength)
+  })
+  await page.evaluate(d=>{window.control=new Uint8Array(d)},decoded)
+  assert.deepEqual((await retained()).sort((a,b)=>a-b),[wire,decoded])
+  await page.evaluate(()=>{window.control=null})
+  assert.deepEqual(await retained(),[wire])
+  await page.context().setOffline(true)
+  await page.evaluate(()=>{card.style.transform=''})
+  await page.waitForFunction(()=>window.state==='resident')
+  await page.waitForFunction(()=>card.querySelector('canvas').toDataURL()===snapshot)
+  await page.context().setOffline(false)
+  await page.evaluate(()=>{card.remove();next.replaceWith(next.cloneNode(false))})
+  await page.waitForFunction(()=>ready===2)
+  assert.equal(await page.evaluate(()=>calls),3)
+  assert.deepEqual(await retained(),[wire])
+  await page.evaluate(()=>sourceGroup.remove())
+  assert.deepEqual(await retained(),[])
+  // Restore competes for the same byte allowance as a new open, even
+  // with both decoder slots free and both compressed sources retained.
+  await page.evaluate(([w,d])=>{
+    window.ready=window.parked=window.restored=0
+    document.addEventListener('residencychange',e=>{
+      if(e.detail.state==='suspended')parked++
+      if(e.detail.state==='resident')restored++
+    },true)
+    add(w+d,w,d,2)
+  },[wire,decoded])
+  await page.waitForFunction(()=>ready===2)
+  await page.evaluate(()=>{document.querySelector('main').style.transform='translateY(2000px)'})
+  await page.waitForFunction(()=>parked===2)
+  await page.context().setOffline(true)
+  await page.evaluate(()=>{
+    window.hold=true
+    window.calls=0
+    document.querySelector('main').style.transform=''
+  })
+  await page.waitForFunction(()=>calls>=1)
+  await page.waitForTimeout(100)
+  assert.equal(await page.evaluate(()=>calls),1)
+  await page.evaluate(()=>{window.hold=false;release()})
+  await page.waitForFunction(()=>restored===2)
+  assert.equal(await page.evaluate(()=>calls),2)
   console.log({wire,decoded,failures})
 }finally{
   await browser?.close()

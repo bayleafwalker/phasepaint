@@ -97,7 +97,12 @@ function wordHint(bytes,max){
   return n>=6+1720*720&&n<=Math.min(max,32*MiB)/4?n:0
 }
 
-async function inflate(bytes,max,openStream){
+// Capture only the immutable wire, never the first decoder or its cursor.
+function layerReplay(bytes,size){
+  return (dst,checkpoint)=>withGzip(bytes,size,consume=>consume(dst),checkpoint)
+}
+
+async function inflate(bytes,max,openStream,openLayer){
   if(bytes[0]!==31||bytes[1]!==139){
     check(bytes.length<=max,'Decoded size exceeds limit')
     return {bytes}
@@ -112,6 +117,15 @@ async function inflate(bytes,max,openStream){
     if(openStream&&(format==='QFP1'||format==='QFP2')){
       const replay=(visit,checkpoint)=>withGzip(bytes,size,visit,checkpoint)
       return openStream({format,prefix,size,max,consume,replay,hint})
+    }
+    if(openLayer&&(format==='LFB1'||format==='LFD1')){
+      let descriptor
+      const result=await openLayer(size,async dst=>{
+        dst.set(prefix)
+        await consume(dst.subarray(4))
+        descriptor=describe(dst,max)
+      },layerReplay(bytes,size))
+      return {...result,descriptor}
     }
     const out=new Uint8Array(size)
     out.set(prefix)
@@ -322,7 +336,7 @@ export async function openMedia(input,limits={}){
 
 // The request binding and renderer must see the same private snapshot.
 // Return the validated panorama as well so the host can reuse its geometry.
-export async function prepareMedia(input,limits,panoramaLimits,identity,openStream){
+export async function prepareMedia(input,limits,panoramaLimits,identity,openStream,openLayer){
   const policy={...bounds,...limits}
   for(const [key,n] of Object.entries(policy))
     check(Object.hasOwn(bounds,key)&&Number.isSafeInteger(n)&&n>0&&n<=bounds[key],'Invalid media limit '+key)
@@ -333,7 +347,7 @@ export async function prepareMedia(input,limits,panoramaLimits,identity,openStre
     identity.id=packaged&&data.length>=4096?packageCRC(wire,data,read(wire,44)):crc(wire)
     identity.size=wire.length
   }
-  const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream)
+  const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream,openLayer)
   const panoramic=bytes&&tag(bytes)==='PN01'
   const panorama=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes,panoramaLimits):null
   const info=descriptor??panorama?.info??describe(bytes,policy.maxDecodedBytes)
@@ -341,7 +355,7 @@ export async function prepareMedia(input,limits,panoramaLimits,identity,openStre
   const names=panoramic&&!meta?{}:metadata(meta?readMetadata(meta):{},info.clockCount)
   if(panoramic&&meta)check(info.title===names.title&&info.clocks.every((name,i)=>name===names.clocks[i]),
     'Conflicting panorama metadata')
-  return {media:Object.freeze({...info,...names,bytes,packaged}),panorama,first,reopen}
+  return {media:Object.freeze({...info,...names,bytes,packaged}),panorama,first,reopen,wireBytes:wire.byteLength}
 }
 
 export async function packMedia(input,options={}, {indexedHint=false}={}){

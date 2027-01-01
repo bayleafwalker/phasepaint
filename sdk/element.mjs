@@ -33,11 +33,13 @@ function enqueue(signal,decode){
 
 // Charge private CPU arenas and two output planes. A waiting scene has
 // already been validated and can release its decoder slot immediately.
-const residents=new WeakMap(),openings=new WeakMap()
+const residents=new WeakMap(),openings=new WeakMap(),sources=new WeakMap()
 function budgetFor(root,galleries=residents){
   const opening=galleries===openings
   if(galleries.has(root))return galleries.get(root)
-  const limit=Number(opening?root.dataset.phaseOpening:root.dataset.phaseBudget)
+  const source=galleries===sources
+  const label=source?'source':opening?'opening':'gallery'
+  const limit=Number(source?root.dataset.phaseSources:opening?root.dataset.phaseOpening:root.dataset.phaseBudget)
   if(!Number.isSafeInteger(limit)||limit<1)throw RangeError('Invalid gallery byte limit')
   let used=0
   const queue=new Set()
@@ -52,8 +54,9 @@ function budgetFor(root,galleries=residents){
   }
   const budget=bytes=>{
     if(!Number.isSafeInteger(bytes)||bytes<1||bytes>limit)
-      throw Object.assign(RangeError('View requires '+bytes+(opening?' opening bytes':' gallery bytes')),{code:'PP_WORK_LIMIT'})
+      throw Object.assign(RangeError('View requires '+bytes+' '+label+' bytes'),{code:'PP_WORK_LIMIT'})
     let held=!queue.size&&bytes<=limit-used
+    if(source&&!held)throw Object.assign(RangeError('Insufficient retained source bytes'),{code:'PP_WORK_LIMIT'})
     if(held)used+=bytes
     return {
       get held(){return held},
@@ -157,7 +160,9 @@ export class PhasePaint extends HTMLElement {
         throw RangeError('Expected suspend-after in milliseconds')
       const privateRenderer=delay!==null
       const portable=privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
-      const open=()=>this.#open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable})
+      const group=privateRenderer&&this.closest('[data-phase-opening]')
+      const claim=()=>group?budgetFor(group,openings)(wire+decoded):null
+      const open=()=>this.#open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable,claim})
       const wire=limits.maxBytes??36*1048576,decoded=limits.maxDecodedBytes??35*1048576
       if(wire<1||wire>36*1048576||decoded<1||decoded>35*1048576)
         throw RangeError('Invalid media byte limits')
@@ -175,11 +180,8 @@ export class PhasePaint extends HTMLElement {
       leave()
       let opening
       try{
-        const group=this.closest('[data-phase-opening]')
-        if(group){
-          opening=budgetFor(group,openings)(wire+decoded)
-          if(!opening.held)await opening.acquire(signal)
-        }
+        opening=claim()
+        if(opening&&!opening.held)await opening.acquire(signal)
         await enqueue(signal,open)
       }finally{
         opening?.release()
@@ -187,14 +189,14 @@ export class PhasePaint extends HTMLElement {
       }
     }catch(error){fail(error)}
   }
-  async #open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable}){
+  async #open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable,claim}){
     const {signal}=session
     const motion=matchMedia('(prefers-reduced-motion: reduce)')
     const button=document.createElement('button')
-    let lease,scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false
+    let source,lease,scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false
     let playing=this.hasAttribute('autoplay')&&!motion.matches
     function cancel(){clearTimeout(timer);cancelAnimationFrame(frame)}
-    signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release()},{once:true})
+    signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release();source?.release()},{once:true})
     try{
       const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
       const updates=this.getAttribute('updates')??'full'
@@ -208,10 +210,14 @@ export class PhasePaint extends HTMLElement {
       const patchURL=this.getAttribute('detail-patch')
       const patch=patchURL&&{url:patchURL,worker:this.hasAttribute('detail-worker'),
         pin:this.getAttribute('detail-pin'),basePin:this.getAttribute('detail-base'),fullPin:this.getAttribute('detail-full')}
-      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,onFallback:error=>{
+      const pool=privateRenderer&&this.closest('[data-phase-sources]')
+      if(pool&&(patch||this.hasAttribute('detail-src')))throw Error('Source budget requires a single CPU edition')
+      const reserveSource=pool?bytes=>{source=budgetFor(pool,sources)(bytes)}:undefined
+      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,reserveSource,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
+      if(pool&&!scene.info.retainedSourceBytes)throw Error('Source budget requires a single CPU edition')
       const {width,height,title,hz,profile,renderer:id}=scene.info
       let retained=patches&&(profile==='layers'||(portable&&profile==='indexed'&&patches==='auto'))
       let saved=record?scene.restore(record):null
@@ -478,9 +484,12 @@ export class PhasePaint extends HTMLElement {
       const wake=async()=>{
         const view=renderer
         const controller=restore=new AbortController()
+        let opening
         notify('queued')
         try{
           if(lease)await lease.acquire(controller.signal)
+          opening=claim()
+          if(opening&&!opening.held)await opening.acquire(controller.signal)
           await enqueue(controller.signal,()=>{
             notify('restoring')
             return view.resume({signal:controller.signal})
@@ -508,6 +517,7 @@ export class PhasePaint extends HTMLElement {
             this.dispatchEvent(new CustomEvent('restoreerror',{detail:error}))
           }
         }finally{
+          opening?.release()
           restore=null
           if(!signal.aborted)sync()
         }

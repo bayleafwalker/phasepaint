@@ -85,18 +85,22 @@ function eventNames(data,clocks,eventCount){
   })
 }
 
-export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0,privateRenderer=false}={}){
-  if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
+export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0,privateRenderer=false,readInto}={}){
+  // The trusted stream reader fills the final program region before indexing.
+  const length=readInto?decoded:decoded?.length
+  if((!readInto&&!(decoded instanceof Uint8Array))||!Number.isInteger(length)||length<32||length%4||length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {module,instance}=await WebAssembly.instantiate(wasmBytes)
   let e=instance.exports
   e.__wasm_call_ctors?.()
-  const words=decoded.length/4
+  const words=length/4
   // Reserve aligned space for the index, one event mask and up to 64 pairs.
-  const aligned=Math.ceil(decoded.length/8)*8
+  const aligned=Math.ceil(length/8)*8
   const base=e.memory.grow(Math.ceil((aligned+129*8+8+64*8)/65536))*65536
   const table=base+aligned
-  new Uint8Array(e.memory.buffer,base,decoded.length).set(decoded)
+  const destination=new Uint8Array(e.memory.buffer,base,length)
+  if(readInto)await readInto(destination)
+  else destination.set(decoded)
   if(!e.program_index(base,words,table,129))throw Error('Invalid LFB1 program')
   const data=new Uint32Array(e.memory.buffer,base,words)
   const [,width,height,hz,clocks,,eventCount]=data

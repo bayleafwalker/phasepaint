@@ -193,8 +193,18 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
     indexedModule??=new Uint8Array(typeof indexed==='function'?await indexed():indexed)
     return openIndexedStream(indexedModule,source,capacity,dynamic)
   }
-  let {media,panorama,first,reopen}=await prepareMedia(input,policy,
-    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream)
+  const streamLayer=privateRenderer?async(size,readInto,replay)=>{
+    const module=new Uint8Array(typeof life==='function'?await life():life)
+    const mode=patches==='auto'?'view':patches
+    if(mode==='view'&&limits.maxPixels===undefined)throw RangeError('Projected patches require an explicit maxPixels')
+    const options={patches:mode,maxPixels,privateRenderer}
+    const first=await openProgram(module,size,ground,{...options,summarize:true,readInto})
+    const reopen=(_,check,snapshot)=>openProgram(module,size,snapshot?.data??ground,{
+      ...options,groundRevision:snapshot?.revision??0,readInto:dst=>replay(dst,check)})
+    return {first,reopen}
+  }:null
+  let {media,panorama,first,reopen,wireBytes}=await prepareMedia(input,policy,
+    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream,streamLayer)
   if(maxGridPixels!==undefined&&media.profile!=='indexed')
     throw RangeError('Grid budget requires indexed CPU')
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
@@ -218,7 +228,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   const runtime=layers?life:cpuIndexed?indexed:null
   const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
   // Share the first renderer's immutable layer bounds across all views.
-  if(layers)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels,privateRenderer})
+  if(layers&&!first)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels,privateRenderer})
   let create=reopen??(layers?(_,check,snapshot)=>openProgram(wasm,bytes,snapshot?.data??ground,
     {patches,maxPixels,privateRenderer,groundRevision:snapshot?.revision??0}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic):null)
@@ -233,7 +243,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   }
   if(first?.another&&!privateRenderer){media=null;bytes=null;create=first.another}
   const index=layers?inspect(first):null
-  const info=Object.freeze({...details,...(maxGridPixels===undefined?{}:{maxGridPixels:capacity}),...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
+  const info=Object.freeze({...details,...(privateRenderer&&(cpuIndexed||layers)?{retainedSourceBytes:wireBytes}:{}),...(maxGridPixels===undefined?{}:{maxGridPixels:capacity}),...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
     cost:index?.cost??first?.cost??null})
   if(!create&&!backend)throw Error('Missing backend for '+info.profile)
   if(info.cost&&(info.cost.maxWakeEdges>maxWakeEdges||info.cost.maxWakeSpans>maxWakeSpans))

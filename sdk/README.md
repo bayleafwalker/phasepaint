@@ -1029,7 +1029,7 @@ total just 301,400 bytes in RGBA. No process memory saving is established.
 </section>
 ```
 
-For each initial load with `suspend-after`, the nearest opening group
+For each initial load or restore with `suspend-after`, the nearest opening group
 reserves the sum of the two per-element ceilings before acquiring a
 decoder slot or fetching the camera. The example admits one such input
 at a time. Set the group limit before loading. Unspecified ceilings are
@@ -1037,13 +1037,47 @@ at a time. Set the group limit before loading. Unspecified ceilings are
 response bytes during reading. The media reader checks decompression and
 indexed expansion against the decoded ceiling. A reservation that cannot
 fit alone reports `PP_WORK_LIMIT`. Aborting a queued card removes its claim.
-An active claim lasts until the initial load finishes or unwinds.
+An active claim lasts until the load or restore finishes or unwinds.
+Offline restores reserve the same ceilings even though they have no network cost.
 
 This accounts for input sizes only. Copies, decoder workspace, optional
-upgrades, posters, program retention and restoration are outside this sum.
+upgrades, posters and retained packages are outside this sum.
 Use the separate resident budget for output buffers and active Wasm arenas.
 Run `node sdk/check-opening.mjs` to exercise exact admission, three one-byte
 shortfalls and cancellation while the first decoder is held.
+
+### Retaining compressed sources offline
+
+```html
+<section data-phase-sources="6000000" data-phase-opening="12000000" data-phase-budget="64000000">
+  <phase-paint src="harbour.pp" suspend-after="500"
+    playback-limits='{"maxBytes":2000000,"maxDecodedBytes":10000000}'></phase-paint>
+</section>
+```
+
+The nearest source group charges each participating element the actual
+scene response length after fetch and before decoding. Use `suspend-after`
+and a single CPU edition. Set the limit before loading. A second copy of
+the same package costs another reservation. Exhaustion reports
+`PP_WORK_LIMIT` immediately because suspended views still need their
+packages. Removing an element or replacing its source releases the claim.
+A failed open also returns it. This limit excludes transient downloads,
+metadata indexes, renderer modules and browser cache entries.
+
+Private CPU scenes expose `scene.info.retainedSourceBytes`. For gzip
+LFB1 and LFD1 the stream now fills the final Blood program region directly.
+Subsequent views and restores reopen the same immutable compressed bytes
+and repeat decompression locally. An uncompressed program keeps the
+original wire snapshot. This trades more decoder work on return for less
+retained data when the compressed package is smaller.
+
+`node sdk/check-opening.mjs` also tests source exhaustion, reclamation
+and two offline restores competing for one opening allowance. In local
+Chromium, weak references to observed Uint8Array backing buffers of the
+two candidate sizes showed one 2,236-byte North Mole package and zero
+6,260-byte program copies after suspension and forced collection. A
+deliberately held 6,260-byte control appeared and disappeared as expected.
+This observation covers those allocation sizes only.
 
 ### Ultrawide gallery memory
 
