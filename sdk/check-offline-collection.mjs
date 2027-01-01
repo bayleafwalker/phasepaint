@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
+import {execFileSync,spawnSync} from 'node:child_process'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -11,7 +11,7 @@ import {offline} from './offline.mjs'
 const root=mkdtempSync(join(tmpdir(),'pp-book-'))
 const path=name=>join(root,name)
 const names=['lfb','lfd','pn','qfp1','qfp2']
-const entries=names.map(key=>({key,src:key+'.pp',view:key+'-97.resume'}))
+const entries=names.map(key=>({key:key+' 🪶',src:key+'.pp',view:key+'-97.resume'}))
 const errors=[]
 async function fresh(file,visit){
   const browser=await chromium.launch({executablePath:process.env.CHROME})
@@ -42,7 +42,7 @@ async function fresh(file,visit){
 try{
   fixtures(root)
   writeFileSync(path('list.json'),JSON.stringify(entries))
-  execFileSync(process.execPath,['sdk/offline.mjs','--collection',path('list.json'),path('book.html')])
+  execFileSync(process.execPath,['sdk/offline.mjs','--collection',path('list.json'),path('book.html'),path('data')])
   const html=readFileSync(path('book.html'),'utf8')
   await fresh('book.html',async(page,select,match)=>{
     await match(0)
@@ -59,6 +59,44 @@ try{
   assert.equal(saved.current,0)
   writeFileSync(path('wrong.json'),JSON.stringify({...saved,id:'wrong'}))
   writeFileSync(path('invalid.json'),JSON.stringify({...saved,views:[...saved.views,saved.views[0]]}))
+  function run(native, file, ...options){
+    const args=['-B','sdk/independent/collection.py',path(file.startsWith('overview/')?'overview':'data'),path(file),...options]
+    if(native)args.push('--native','sdk/native/out/mole')
+    return spawnSync('python3',args)
+  }
+  function success(result){
+    assert.equal(result.status,0,result.stderr.toString())
+    return result.stdout
+  }
+  function reject(result,pattern){
+    assert.equal(result.status,2)
+    assert.equal(result.stdout.length,0)
+    assert.match(result.stderr.toString(),pattern)
+  }
+  const edited=execFileSync('sdk/native/out/mole',[path('pn.pp'),'--save','--from',path('pn-97.resume'),'--sample','4097'])
+  writeFileSync(path('edit.pr'),edited)
+  for(const native of [false,true]){
+    assert.deepEqual(success(run(native,'data/start.json')),execFileSync('sdk/native/out/mole',[path('lfb.pp'),'--request',path('lfb-97.resume')]))
+    for(const [i,record] of saved.views){
+      writeFileSync(path('exact.pr'),Buffer.from(record,'base64'))
+      const oracle=spawnSync('sdk/native/out/mole',[path(names[i]+'.pp'),'--request',path('exact.pr')])
+      const result=run(native,'positions.json','--member',String(i))
+      assert.deepEqual(success(result),success(oracle))
+      assert.deepEqual(result.stderr,oracle.stderr)
+    }
+    reject(run(native,'wrong.json'),/wrong collection/)
+    reject(run(native,'invalid.json'),/invalid position/)
+    reject(run(native,'positions.json','--replace',path('edit.pr')),/edition|rejected/)
+    const update=success(run(native,'positions.json','--member','2','--replace',path('edit.pr'),'--save'))
+    if(native)assert.deepEqual(update,readFileSync(path('return.json')))
+    writeFileSync(path('return.json'),update)
+    writeFileSync(path('data/0.pp'),Buffer.from('damaged'))
+    const recovered=JSON.parse(success(run(native,'positions.json','--save')))
+    assert.equal(recovered.current,1)
+    assert.deepEqual(recovered.views,saved.views.slice(1))
+    reject(run(native,'positions.json','--member','0'),/damaged/)
+    writeFileSync(path('data/0.pp'),readFileSync(path('lfb.pp')))
+  }
   await fresh('book.html',async(page,select,match)=>{
     await match(0)
     for(const file of ['wrong.json','invalid.json']){
@@ -72,6 +110,11 @@ try{
     await page.waitForFunction(()=>document.querySelector('#sample').value==='288')
     await select(4)
     await match(4)
+    await page.setInputFiles('#resumeCollection',path('return.json'))
+    await page.waitForFunction(()=>document.querySelector('#sample').value==='4097')
+    assert.equal(await page.inputValue('#collection'),'2')
+    await select(0)
+    assert.equal(await page.inputValue('#sample'),'288')
   })
   function corrupt(name){
     const value=readFileSync(path(name),'base64')
@@ -102,6 +145,10 @@ try{
   const data=entries.map(({key,src,view})=>({key,src:readFileSync(path(src)),view:readFileSync(path(view))}))
   await assert.rejects(offline(null,null,{collection:[data[0],data[0]]}),/key/)
   await assert.rejects(offline(null,null,{collection:[{...data[0],view:data[1].view}]}),/request/)
+  await offline(null,null,{collection:data.map(({key,src})=>({key,src})),directory:path('overview')})
+  const start=JSON.parse(readFileSync(path('overview/start.json')))
+  assert.equal(start.views.length,5)
+  assert.equal(success(run(true,'overview/start.json')).length,96*48*4)
   const key='</script><img src=x>🪶'
   const escaped=await offline(null,null,{collection:[{...data[0],key}]})
   assert.ok(!escaped.includes(key))

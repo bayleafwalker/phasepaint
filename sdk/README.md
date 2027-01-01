@@ -285,6 +285,10 @@ EOF
 node sdk/offline.mjs --collection /tmp/phasepaint-site/list.json collection.html
 ```
 
+Append a new directory name after `collection.html` to also write a
+[data-only collection](independent/#reopen-a-collection) with starting
+positions for native Blood and Python replay.
+
 Add `"view":"window.pr"` to an entry for an authored camera, sample and
 clock holds. The builder checks every supplied pairing before writing the
 file. It accepts 1–128 entries and at most 64 MiB total of painting and

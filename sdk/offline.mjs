@@ -1,5 +1,5 @@
 // Bundle the fixed SDK module graph. No input from a painting enters source code.
-import {readFileSync,statSync,writeFileSync} from 'node:fs'
+import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {openEdition} from './request.mjs'
 import {posix,dirname,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -11,12 +11,12 @@ const cap=64*1024*1024
 function checkList(entries){
   if(!Array.isArray(entries)||!entries.length||entries.length>128)throw Error('Expected 1–128 entries')
 }
-async function shelf(entries,life,indexed){
+async function shelf(entries,life,indexed,directory){
   checkList(entries)
-  const rows=[],keys=new Set(),blocks=[]
+  const rows=[],keys=new Set(),blocks=[],views=[]
   let total=0
   for(const [i,{key,src,view}] of entries.entries()){
-    if(typeof key!=='string'||!key.length||key.length>128||keys.has(key))throw Error('Invalid collection key')
+    if(typeof key!=='string'||!key.length||!key.isWellFormed()||key.length>128||keys.has(key))throw Error('Invalid collection key')
     keys.add(key)
     if(!(src instanceof Uint8Array)||src.length>36*1024*1024||
       (view!=null&&(!(view instanceof Uint8Array)||view.length>3632)))throw Error('Invalid collection member')
@@ -24,13 +24,31 @@ async function shelf(entries,life,indexed){
     if(total>cap)throw Error('Collection exceeds 64 MiB')
     const data=Buffer.from(src),camera=view==null?null:Buffer.from(view)
     const scene=await openEdition(data,{life,indexed})
-    try{if(camera)scene.preflightPlayback(scene.restore(camera))}
+    try{
+      if(camera)scene.preflightPlayback(scene.restore(camera))
+      if(directory){
+        const {width,height}=scene.info
+        const outputWidth=Math.min(width,1280,Math.max(1,Math.round(width*720/height)))
+        const outputHeight=Math.min(height,720,Math.max(1,Math.round(height*1280/width)))
+        const view=camera??scene.save(scene.fitPlayback({sample:0n,outputWidth,outputHeight}).request)
+        views.push([i,Buffer.from(view).toString('base64')])
+      }
+    }
     finally{scene.close()}
     rows.push([key,hash(data),camera?hash(camera):null])
     blocks.push('<script type="application/octet-stream" id="media'+i+'">'+data.toString('base64')+'</script>')
     if(camera)blocks.push('<script type="application/octet-stream" id="camera'+i+'">'+camera.toString('base64')+'</script>')
   }
   const id=hash(JSON.stringify(['Phasepaint collection 1',rows]))
+  if(directory){
+    mkdirSync(directory)
+    for(const [i,{src,view}] of entries.entries()){
+      writeFileSync(resolve(directory,i+'.pp'),src)
+      if(view)writeFileSync(resolve(directory,i+'.pr'),view)
+    }
+    writeFileSync(resolve(directory,'start.json'),JSON.stringify({version:1,id,current:0,views}))
+    writeFileSync(resolve(directory,'collection.json'),JSON.stringify({id,rows}))
+  }
   const manifest=Buffer.from(JSON.stringify({id,rows})).toString('base64')
   return `<fieldset id="shelf" disabled>
 <label>Collection <select id="collection"></select></label>
@@ -39,7 +57,7 @@ async function shelf(entries,life,indexed){
 </fieldset><output id="collectionStatus" role="status"></output>
 <script type="application/octet-stream" id="manifest">${manifest}</script>${blocks.join('\n')}`
 }
-export async function offline(painting,view,{spatial=false,collection}={}){
+export async function offline(painting,view,{spatial=false,collection,directory}={}){
   const wasm=read(life+'life.wasm'),indexed=read('../web/runtime.wasm')
   if(view&&!painting)throw Error('A saved view requires its painting')
   if(painting){
@@ -64,7 +82,7 @@ export async function offline(painting,view,{spatial=false,collection}={}){
   }
   if(collection&&(painting||spatial))throw Error('Use a standalone CPU collection')
   const embedded={
-    shelf:collection?await shelf(collection,wasm,indexed):'',
+    shelf:collection?await shelf(collection,wasm,indexed,directory):'',
     library:collection?read('offline-collection.js').toString():'',
     cycle:spatial?read('../blood.wasm').toString('base64'):'',
     plate:spatial?read('../experiments/giga/plate.frag').toString('base64'):'',
@@ -78,8 +96,8 @@ export async function offline(painting,view,{spatial=false,collection}={}){
   return read('offline.html').toString().replace(/@@(\w+)@@/g,(_,key)=>embedded[key])
 }
 if(import.meta.main&&process.argv[2]==='--collection'){
-  const [list,out,...extra]=process.argv.slice(3)
-  if(!list||!out||extra.length)throw Error('Usage: node sdk/offline.mjs --collection list.json reader.html')
+  const [list,out,directory,...extra]=process.argv.slice(3)
+  if(!list||!out||extra.length)throw Error('Usage: node sdk/offline.mjs --collection list.json reader.html [new-directory]')
   if(statSync(list).size>1048576)throw Error('Oversized collection list')
   const entries=JSON.parse(readFileSync(list,'utf8'))
   checkList(entries)
@@ -92,7 +110,7 @@ if(import.meta.main&&process.argv[2]==='--collection'){
     return readFileSync(path)
   }
   const collection=entries.map(({key,src,view})=>({key,src:asset(src,36*1024*1024),view:view==null?null:asset(view,3632)}))
-  writeFileSync(out,await offline(null,null,{collection}))
+  writeFileSync(out,await offline(null,null,{collection,directory}))
 }else if(import.meta.main){
   const spatial=process.argv[2]==='--spatial'
   const [out,painting,view,...extra]=process.argv.slice(spatial?3:2)

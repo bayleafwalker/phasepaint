@@ -392,3 +392,51 @@ python3 -B sdk/corpus/check-linux.py "$kit"
 This checks cold requests, events, preflight work and fitted records.
 ARM emulation supplies functional evidence only. A physical ARM device
 is needed for native timing and energy measurements.
+
+## Reopen a collection
+
+Add a new directory name after the HTML output in the [collection
+builder](../#carrying-a-collection-across-browser-restarts). Transfer this
+directory to a disconnected machine. It contains only data. Use its
+`start.json` for authored views and fitted overviews, or substitute the
+browser's downloaded `positions.json` to return to a particular visit.
+
+```sh
+node sdk/offline.mjs --collection list.json collection.html shelf
+python3 -B sdk/independent/collection.py shelf shelf/start.json > first.rgba
+python3 -B sdk/independent/collection.py shelf positions.json --native sdk/native/out/mole > current.rgba
+python3 -B sdk/independent/collection.py shelf positions.json --member 0 --replace edited.pr --save > return.json
+```
+
+The Python launcher handles the directory in both modes. By default the
+standalone Python decoder checks and renders each requested position.
+With a trusted executable supplied by the caller, native Blood checks
+every surviving view and renders the selected one. Standard output is
+packed RGBA and standard error carries active event names on success.
+Check the exit status before using either stream. Use **Resume positions**
+in the HTML reader to import `return.json`. Member numbers begin at zero.
+Only visited members appear in a browser save. Use `start.json` to select
+any member before a first visit.
+
+The directory contains `collection.json` with `rows` and `id`. Each row
+holds a unique name, the SHA-256 of the numbered file `N.pp` and either
+the SHA-256 of its authored `N.pr` or null. Use lowercase hexadecimal.
+The ID hashes the UTF-8 bytes of ECMAScript JSON.stringify applied to
+`["Phasepaint collection 1",rows]`. Keys are well-formed Unicode, 1–128
+UTF-16 units. The position document contains numeric version 1, the ID,
+the current member number or null and ordered `views` pairs of member
+number and standard base64 PR01. Each index can occur once. Starting
+positions already include the authored cameras, so replay needs no
+separate camera reads.
+
+Missing or mismatched paintings are skipped within the input limits.
+A lost current member falls back to the first surviving saved position.
+An explicit selection must succeed. Wrong identities, malformed requests
+against intact media and over-budget input fail before output. A save
+drops unreadable members, so keep the original file for recovery.
+The limits are 1 MiB per JSON file, 128 members, 36 MiB per painting
+and 64 MiB total painting input. Digests detect corruption. The sender
+must provide the correct directory and matching positions together.
+
+Run `node sdk/check-offline-collection.mjs` to exercise browser export,
+both decoders, corruption recovery and return to Chromium.
