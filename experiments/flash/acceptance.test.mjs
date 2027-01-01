@@ -72,6 +72,11 @@ test('reverse clocks and static clocks', () => {
   assert.equal(r.period, 8)
   assert.equal(r.exact.transitions, 2)
 })
+test('a layer with more than 32 poses is active only in its own pose', () => {
+  const poses = Array.from({length: 40}, (_, i) => i === 1 ? [[0, 1]] : [])
+  const r = analyse(program({hz: 40, clocks: [[40, 1, 0]], layers: [[white, 0, poses]]}))
+  assert.deepEqual([r.exact.transitions, r.bound.max], [2, 2])
+})
 for (const [name, path, period] of [
   ['North Mole', 'experiments/living/lifeblood/programs/north-mole.qfp.gz', 2880],
   ['Glasswater', 'experiments/living/crossing/glasswater.qfp.gz', 5184],

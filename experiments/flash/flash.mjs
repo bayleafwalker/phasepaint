@@ -344,13 +344,8 @@ export function analyse(decodedBytes, { perPixel = false } = {}) {
       slotCache.set(skey, slots)
     }
     const active = new Uint8Array(pc)
-    if (mask < 0x100000000n) {
-      const mn = Number(mask)
-      for (let t = 0; t < pc; t++) active[t] = (mn >>> slots[t]) & 1
-    } else {
-      for (let t = 0; t < pc; t++)
-        active[t] = Number((mask >> BigInt(slots[t])) & 1n)
-    }
+    const pose = Uint8Array.from({ length: layer.P }, (_, j) => Number((mask >> BigInt(j)) & 1n))
+    for (let t = 0; t < pc; t++) active[t] = pose[slots[t]]
     const toggle = new Uint8Array(pc)
     let changes = 0
     for (let t = 0; t < pc; t++) {
