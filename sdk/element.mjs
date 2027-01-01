@@ -153,7 +153,7 @@ export class PhasePaint extends HTMLElement {
     }
     try{
       const policy=this.getAttribute('playback-limits')
-      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxBytes','maxDecodedBytes','maxPixels','maxGridPixels','maxEdges'])
+      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxLinearBytes','maxBytes','maxDecodedBytes','maxPixels','maxGridPixels','maxEdges'])
       const bounded=policy!==null||this.hasAttribute('bounded-playback')
       const delay=this.getAttribute('suspend-after')
       if(delay!==null&&(!/^\d+$/.test(delay)||Number(delay)>2147483647))
@@ -161,7 +161,10 @@ export class PhasePaint extends HTMLElement {
       const privateRenderer=delay!==null
       const portable=privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
       const group=privateRenderer&&this.closest('[data-phase-opening]')
-      const claim=()=>group?budgetFor(group,openings)(wire+decoded):null
+      const workspace=limits.maxLinearBytes
+      if(workspace!==undefined&&(!privateRenderer||workspace<17*65536||workspace>2**32||this.hasAttribute('detail-src')))
+        throw RangeError('Expected private single-edition decoder budget')
+      const claim=()=>group?budgetFor(group,openings)(wire+decoded+(workspace??0)):null
       const open=()=>this.#open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable,claim})
       const wire=limits.maxBytes??36*1048576,decoded=limits.maxDecodedBytes??35*1048576
       if(wire<1||wire>36*1048576||decoded<1||decoded>35*1048576)

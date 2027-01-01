@@ -37,7 +37,7 @@ try{
     }
     document.addEventListener('viewready',()=>ready++,true)
     document.addEventListener('error',e=>errors.push(e.detail.message),true)
-    window.add=(limit,maxBytes,maxDecodedBytes,count)=>{
+    window.add=(limit,maxBytes,maxDecodedBytes,count,maxLinearBytes)=>{
       const group=document.createElement('section')
       group.dataset.phaseOpening=limit
       for(let i=0;i<count;i++){
@@ -45,7 +45,7 @@ try{
         card.setAttribute('suspend-after',10)
         card.setAttribute('src','lfb.pp')
         card.setAttribute('view-src','lfb-97.resume')
-        card.setAttribute('playback-limits',JSON.stringify({maxBytes,maxDecodedBytes}))
+        card.setAttribute('playback-limits',JSON.stringify({maxBytes,maxDecodedBytes,maxLinearBytes}))
         group.append(card)
       }
       document.querySelector('main').append(group)
@@ -138,7 +138,9 @@ try{
       if(e.detail.state==='suspended')parked++
       if(e.detail.state==='resident')restored++
     },true)
-    add(w+d,w,d,2)
+    const arena=19*65536
+    // Two inputs fit easily, but only one complete decoder fits.
+    add(w+d+arena,w,d,2,arena)
   },[wire,decoded])
   await page.waitForFunction(()=>ready===2)
   await page.evaluate(()=>{document.querySelector('main').style.transform='translateY(2000px)'})
@@ -155,6 +157,11 @@ try{
   await page.evaluate(()=>{window.hold=false;release()})
   await page.waitForFunction(()=>restored===2)
   assert.equal(await page.evaluate(()=>calls),2)
+  await page.context().setOffline(false)
+  const prior=await page.evaluate(()=>reads)
+  await page.evaluate(([w,d])=>add(w+d+19*65536-1,w,d,1,19*65536),[wire,decoded])
+  await page.waitForFunction(()=>errors.some(e=>e.includes('opening bytes')))
+  assert.equal(await page.evaluate(()=>reads),prior)
   console.log({wire,decoded,failures})
 }finally{
   await browser?.close()

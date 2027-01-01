@@ -169,6 +169,39 @@ export async function openIdentified(input,options){
   return {scene,...identity}
 }
 
+// Both Blood builds declare one private wasm32 memory with 17 initial
+// pages. Pin its maximum before instantiation so even blood_alloc inside
+// Wasm cannot exceed the host limit. Reject unfamiliar layouts. This
+// operates only on the host's runtime, never executable bytes from media.
+function cappedModule(bytes,max){
+  if(max===undefined)return bytes
+  const pages=Math.floor(max/65536)
+  const encoded=[]
+  for(let n=pages;n;n>>>=7)encoded.push((n&127)|(n>127?128:0))
+  let pos=8
+  while(pos<bytes.length){
+    const start=pos,id=bytes[pos++]
+    let length=0,shift=0,b
+    do{
+      if(pos>=bytes.length||shift>28)throw RangeError('Invalid decoder section')
+      b=bytes[pos++]
+      length+=(b&127)*2**shift
+      shift+=7
+    }while(b&128)
+    if(id===5){
+      if(length!==3||bytes[pos]!==1||bytes[pos+1]!==0||bytes[pos+2]!==17)break
+      const header=[5,3+encoded.length,1,1,17,...encoded]
+      const out=new Uint8Array(start+header.length+bytes.length-pos-length)
+      out.set(bytes.subarray(0,start))
+      out.set(header,start)
+      out.set(bytes.subarray(pos+length),start+header.length)
+      return out
+    }
+    pos+=length
+  }
+  throw RangeError('Unsupported decoder memory layout')
+}
+
 async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch='fixed',privateRenderer=false,backend,ground,patches=false}={},identity){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
@@ -177,12 +210,18 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   }
   const maxPixels=limits.maxPixels??3440*1440
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
-  const {maxPixels:_,maxGridPixels,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxSpanCacheBytes,maxWakeEdges,maxWakeSpans,...policy}=limits
+  const {maxPixels:_,maxLinearBytes,maxGridPixels,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxSpanCacheBytes,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
   if(maxGridPixels!==undefined&&(!Number.isSafeInteger(maxGridPixels)||maxGridPixels<1||
       maxGridPixels>131072||indexedScanout||indexed===undefined))
     throw RangeError('Grid budget requires indexed CPU and 1..131072 cells')
   if(!['fixed','adaptive'].includes(indexedScratch))throw RangeError('Unknown indexed scratch policy')
+  if(maxLinearBytes!==undefined){
+    if(!privateRenderer||indexedScanout)throw RangeError('Linear budget requires private CPU playback')
+    if(!Number.isSafeInteger(maxLinearBytes)||maxLinearBytes<17*65536||maxLinearBytes>2**32)
+      throw Object.assign(RangeError('Invalid decoder memory budget'),{code:'PP_WORK_LIMIT'})
+  }
+  const decoder=async runtime=>cappedModule(new Uint8Array(typeof runtime==='function'?await runtime():runtime),maxLinearBytes)
   const dynamic=indexedScratch==='adaptive'&&!indexedScanout
   const capacity=indexedScanout?1720*720:Math.min(maxPixels,maxGridPixels??maxPixels)
   let indexedModule
@@ -190,11 +229,11 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
     if((policy.maxWidth??1720)<1720||(policy.maxHeight??720)<720)
       throw RangeError('World exceeds limits')
     const {openIndexedStream}=await import('./indexed.mjs')
-    indexedModule??=new Uint8Array(typeof indexed==='function'?await indexed():indexed)
+    indexedModule??=await decoder(indexed)
     return openIndexedStream(indexedModule,source,capacity,dynamic)
   }
   const streamLayer=privateRenderer?async(size,readInto,replay)=>{
-    const module=new Uint8Array(typeof life==='function'?await life():life)
+    const module=await decoder(life)
     const mode=patches==='auto'?'view':patches
     if(mode==='view'&&limits.maxPixels===undefined)throw RangeError('Projected patches require an explicit maxPixels')
     const options={patches:mode,maxPixels,privateRenderer}
@@ -205,6 +244,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   }:null
   let {media,panorama,first,reopen,wireBytes}=await prepareMedia(input,policy,
     {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream,streamLayer)
+  if(maxLinearBytes!==undefined&&media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))
+    throw RangeError('Linear budget requires private CPU playback')
   if(maxGridPixels!==undefined&&media.profile!=='indexed')
     throw RangeError('Grid budget requires indexed CPU')
   if(maxWakeEdges!==undefined||maxWakeSpans!==undefined){
@@ -226,13 +267,15 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   const layers=details.profile==='layers'
   const cpuIndexed=details.profile==='indexed'&&indexed!==undefined
   const runtime=layers?life:cpuIndexed?indexed:null
-  const wasm=!first&&(layers||cpuIndexed)?new Uint8Array(typeof runtime==='function'?await runtime():runtime):null
+  const wasm=!first&&(layers||cpuIndexed)?await decoder(runtime):null
   // Share the first renderer's immutable layer bounds across all views.
   if(layers&&!first)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels,privateRenderer})
   let create=reopen??(layers?(_,check,snapshot)=>openProgram(wasm,bytes,snapshot?.data??ground,
     {patches,maxPixels,privateRenderer,groundRevision:snapshot?.revision??0}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic):null)
   if(!first)first=create?await create():null
+  if(maxLinearBytes!==undefined&&first.memory.maxLinearBytes>maxLinearBytes)
+    throw Object.assign(RangeError('Decoder scratch exceeds linear budget'),{code:'PP_WORK_LIMIT'})
   // A shared index owns its expanded words. No future view reopens the input.
   if(layers&&first.memory?.shared){
     // One synchronous Wasm workspace, independent destinations and deadlines.

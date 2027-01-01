@@ -93,10 +93,17 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const {module,instance}=await WebAssembly.instantiate(wasmBytes)
   let e=instance.exports
   e.__wasm_call_ctors?.()
+  function grow(pages){
+    try{return e.memory.grow(pages)}
+    catch(error){
+      if(error instanceof RangeError)error.code='PP_WORK_LIMIT'
+      throw error
+    }
+  }
   const words=length/4
   // Reserve aligned space for the index, one event mask and up to 64 pairs.
   const aligned=Math.ceil(length/8)*8
-  const base=e.memory.grow(Math.ceil((aligned+129*8+8+64*8)/65536))*65536
+  const base=grow(Math.ceil((aligned+129*8+8+64*8)/65536))*65536
   const table=base+aligned
   const destination=new Uint8Array(e.memory.buffer,base,length)
   if(readInto)await readInto(destination)
@@ -138,7 +145,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   // 16 records per texture row. Cap staging at one quarter of a frame.
   const capacity=batch?Math.floor(area/4160)*1040:0
   const sourceCells=history>=area&&area>=16384&&e.program_expand&&e.program_patch_filtered?columns*rows:0
-  const pixels=e.memory.grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+sourceCells)/16384))*65536
+  const pixels=grow(Math.ceil((scratchWords+(ground?area:0)+cells+capacity+sourceCells)/16384))*65536
   const under=pixels+scratchWords*4
   if(ground)new Uint8Array(e.memory.buffer,under,area*4).set(ground)
   ground=!!ground // The private Wasm plane now owns the pixels.

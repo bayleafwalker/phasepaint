@@ -1274,3 +1274,55 @@ test('private layered streaming checks the envelope, world and trailer before ex
   corrupt[corrupt.length-8]^=1
   await assert.rejects(open(corrupt,options))
 })
+
+test('private CPU decoder memory ceiling applies during open, growth and replay',async t=>{
+  const indexed=readFileSync(new URL('../web/runtime.wasm',import.meta.url))
+  const wire=readFileSync(new URL('../experiments/longform/demo.qfp.gz',import.meta.url))
+  const seen=[]
+  const instantiate=WebAssembly.instantiate
+  t.mock.method(WebAssembly,'instantiate',async(...args)=>{
+    const v=await instantiate(...args)
+    seen.push(v.instance.exports.memory)
+    return v
+  })
+  for(const bytes of [input,wire]){
+    const options={life,indexed,privateRenderer:true,indexedScratch:'adaptive'}
+    const ref=await open(bytes,options)
+    const max=ref.info.memory.maxLinearBytes
+    const expected=(await ref.createRenderer()).draw({sample:617n}).slice()
+    ref.close()
+    const limited=maxLinearBytes=>open(bytes,{...options,limits:{maxLinearBytes}})
+    seen.length=0
+    await assert.rejects(limited(17*65536-1),{code:'PP_WORK_LIMIT'})
+    assert.equal(seen.length,0)
+    await assert.rejects(limited(17*65536),{code:'PP_WORK_LIMIT'})
+    assert.equal(seen.length,1)
+    assert.equal(seen[0].buffer.byteLength,17*65536)
+    assert.throws(()=>seen[0].grow(1),RangeError)
+    await assert.rejects(limited(max-1),{code:'PP_WORK_LIMIT'})
+    seen.length=0
+    const scene=await limited(max)
+    const r=await scene.createRenderer()
+    for(let i=0;i<2;i++){
+      if(i){r.suspend();await r.resume()}
+      assert.deepEqual(r.draw({sample:617n}),expected)
+      assert.equal(seen.length,i+1)
+      const mem=seen[i]
+      assert.throws(()=>mem.grow((max-mem.buffer.byteLength)/65536+1),RangeError)
+    }
+    r.close();scene.close()
+  }
+})
+
+test('decoder ceilings fail closed on unknown memory layouts and unsupported configurations',async()=>{
+  const limits={maxLinearBytes:128*65536}
+  await assert.rejects(open(input,{life,limits}),/requires private CPU/)
+  await assert.rejects(open(input,{life,indexedScanout:()=>{},privateRenderer:true,limits}),/requires private CPU/)
+  for(const section of [[5,3,1,0,18],[5,4,1,1,17,30],[1,128]]){
+    const unknown=Uint8Array.of(0,97,115,109,1,0,0,0,...section)
+    await assert.rejects(open(input,{life:unknown,privateRenderer:true,limits}),/decoder (memory layout|section)/)
+  }
+  const scene=await open(input,{life,privateRenderer:true,limits})
+  assert.ok(scene.info.memory.linearBytes<=limits.maxLinearBytes)
+  scene.close()
+})

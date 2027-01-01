@@ -108,7 +108,7 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic){
   const area=1720*720
   function alloc(size,target=e){
     const p=target.blood_alloc(size,16)
-    if(!p)throw RangeError('Indexed allocation failed')
+    if(!p)throw Object.assign(RangeError('Indexed allocation failed'),{code:'PP_WORK_LIMIT'})
     return p
   }
   const count=Number(e.q_layout())

@@ -1030,7 +1030,7 @@ total just 301,400 bytes in RGBA. No process memory saving is established.
 ```
 
 For each initial load or restore with `suspend-after`, the nearest opening group
-reserves the sum of the two per-element ceilings before acquiring a
+reserves the sum of the input ceilings and any explicit Wasm ceiling before acquiring a
 decoder slot or fetching the camera. The example admits one such input
 at a time. Set the group limit before loading. Unspecified ceilings are
 36 MiB for the scene response and 35 MiB for decoded media. The host checks
@@ -1040,11 +1040,37 @@ fit alone reports `PP_WORK_LIMIT`. Aborting a queued card removes its claim.
 An active claim lasts until the load or restore finishes or unwinds.
 Offline restores reserve the same ceilings even though they have no network cost.
 
-This accounts for input sizes only. Copies, decoder workspace, optional
-upgrades, posters and retained packages are outside this sum.
+Without an explicit Wasm ceiling this accounts for input sizes only.
+Copies, browser decompression buffers, optional upgrades, posters and
+retained packages remain outside this sum.
 Use the separate resident budget for output buffers and active Wasm arenas.
 Run `node sdk/check-opening.mjs` to exercise exact admission, three one-byte
 shortfalls and cancellation while the first decoder is held.
+
+### Capping decoder workspace
+
+```html
+<section data-phase-opening="28777216" data-phase-budget="64000000">
+  <phase-paint src="harbour.pp" suspend-after="500"
+    playback-limits='{"maxBytes":2000000,"maxDecodedBytes":10000000,"maxLinearBytes":16777216}'></phase-paint>
+</section>
+```
+
+The example includes a 16 MiB Wasm allowance during initial decoding and
+each restore. Set `maxLinearBytes` on every participating element to include
+all their arenas in the opening group. The resident budget still applies
+after opening. These reservations overlap during handoff.
+
+In the core API use `privateRenderer: true` and `limits.maxLinearBytes`.
+The SDK sets the maximum on the trusted decoder's wasm32 memory declaration
+before instantiation. Both shipped Blood decoders start with 17 pages of
+65,536 bytes. The cap rounds down to whole pages. It applies to growth
+from JS and from Blood's allocator, including before resident admission.
+The core also checks the maximum scratch requirement before returning a
+scene. Unknown memory layouts fail closed. Use a single private CPU
+edition without detail replacement. Each independent instance has its
+own ceiling. This does not bound browser process memory or garbage
+collection timing.
 
 ### Retaining compressed sources offline
 
@@ -1078,6 +1104,25 @@ two candidate sizes showed one 2,236-byte North Mole package and zero
 6,260-byte program copies after suspension and forced collection. A
 deliberately held 6,260-byte control appeared and disappeared as expected.
 This observation covers those allocation sizes only.
+
+### What compression costs on return
+
+`node sdk/bench-source-resume.mjs` alternates raw and gzip PP01 packages
+in offline Chromium. Three runs on Chromium 159 gave these ranges of
+medians for 20 timed restores per source after two warmups. The interval
+covers `resume()` only. After each restore a 640 × 360 draw at sample 617
+must match the native RGBA hash. Set `INJECT_PIXEL=1` to exercise failure.
+
+| Layered source | Raw bytes | Gzip bytes | Raw restore | Gzip restore |
+| --- | ---: | ---: | ---: | ---: |
+| North Mole | 6,351 | 2,241 | 0.20–0.25 ms | 0.30 ms |
+| Two-layer synthetic pattern | 4,430,003 | 2,633,933 | 2.2–2.3 ms | 19.5–20.5 ms |
+
+The benchmark repacks both editions with identical default metadata.
+The larger synthetic input saved 41% in storage while adding roughly
+17–18 ms on return. A gallery with frequent scrolling should measure
+its actual content before choosing how long to retain a renderer.
+These timings exclude presentation and any fetch.
 
 ### Ultrawide gallery memory
 
