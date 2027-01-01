@@ -68,8 +68,8 @@ async function ready(page,id){
   await page.waitForSelector('canvas[data-work="'+id+'"]:visible')
   await page.waitForSelector('main[aria-busy=false]')
 }
-async function pixels(page){
-  const data=await page.locator('canvas').evaluate(c=>{
+async function pixels(page,selector='canvas'){
+  const data=await page.locator(selector).evaluate(c=>{
     const a=c.getContext('2d').getImageData(0,0,c.width,c.height).data
     let out=''
     for(let i=0;i<a.length;i+=4096)out+=String.fromCharCode(...a.subarray(i,i+4096))
@@ -85,8 +85,13 @@ async function transfer(page){
   const extra=resources.filter(e=>!e.url.startsWith(root)&&!e.url.startsWith('data:'))
   const files=local.map(r=>({name:r.url.slice(root.length).split('#')[0]||'index.html',
     body:r.encodedBodySize,raw:r.decodedBodySize,cached:!r.transferSize}))
+  const outside=extra.map(e=>{
+    const url=new URL(e.url)
+    return {origin:url.origin,path:url.origin===new URL(root).origin?url.pathname:undefined,
+      body:e.encodedBodySize,raw:e.decodedBodySize,cached:!e.transferSize}
+  })
   return {requests:files.filter(f=>!f.cached).length,encoded:files.reduce((s,f)=>s+(f.cached?0:f.body),0),
-    raw:files.reduce((s,f)=>s+(f.cached?0:f.raw),0),files,extra:extra.map(e=>new URL(e.url).hostname)}
+    raw:files.reduce((s,f)=>s+(f.cached?0:f.raw),0),files,extra:outside}
 }
 async function download(page,button,name){
   const done=page.waitForEvent('download')
@@ -94,6 +99,43 @@ async function download(page,button,name){
   const file=join(tmp,name)
   await (await done).saveAs(file)
   return file
+}
+async function articleToWall(rack){
+  const ctx=await browser.newContext({reducedMotion:'reduce'})
+  try{
+    const page=await surface(ctx,{width:360,height:780})
+    const article=new URL('/notes/what-keeps-moving-when-the-slide-changes/#sorting-office',root)
+    await page.goto(article.href,{waitUntil:'domcontentloaded'})
+    const figure=page.locator('#sorting-office')
+    await figure.scrollIntoViewIfNeeded()
+    await figure.locator('canvas:visible').waitFor()
+    const same=async (n,where,selector)=>{
+      const expected=Buffer.from(rack.drawPhases([[n,61],[0,1],[0,1]]))
+      const actual=await pixels(page,selector)
+      assert.ok(actual.equals(expected),'unexpected pixels in '+where)
+      return hash(actual)
+    }
+    const initial=await same(57,'article','#sorting-office canvas')
+    await figure.locator('input').fill('101')
+    await figure.locator('.reading').filter({hasText:'49 waiting'}).waitFor()
+    const selected=await same(49,'revised article','#sorting-office canvas')
+    assert.notEqual(initial,selected)
+    await figure.locator('.visit').click()
+    await ready(page,'station')
+    const view=new URL(page.url()).hash
+    assert.equal(view,'#post/p0.101h.0.0')
+    assert.equal(await same(49,'slide'),selected)
+    const slide=await transfer(page)
+    await page.goto(await page.locator('#painting').evaluate(a=>a.href))
+    await ready(page,'station')
+    assert.equal(await same(49,'wall'),selected)
+    const painting=await transfer(page)
+    await page.locator('#return').click()
+    await ready(page,'station')
+    assert.equal(new URL(page.url()).hash,view)
+    assert.equal(await same(49,'return to slide'),selected)
+    return {view,initial,selected,slide,painting}
+  }finally{await ctx.close()}
 }
 async function verify(){
   const baseline=await readFile(new URL('../../experiments/living/lifeblood/life.wasm',import.meta.url))
@@ -439,6 +481,18 @@ async function verify(){
   assert.ok((await pixels(republished)).equals(empty),'wrong rack in published revision')
   assert.equal(await republished.locator('h1').textContent(),'Edited offline')
   await republished.close()
+  if(root==='https://kotona.app/phasepaint/'){
+    report.fromArticle=await articleToWall(expected[1])
+    for(const view of [report.open,report.link,report.complete,report.wall,
+      report.fromArticle.slide,report.fromArticle.painting]){
+      for(const row of view.extra)assert.equal(row.origin+row.path,'https://kotona.app/cdn-cgi/speculation')
+    }
+    for(const view of [report.wall,report.fromArticle.slide,report.fromArticle.painting]){
+      const media=view.files.filter(f=>/\.(wasm|gz)$/.test(f.name))
+      assert.equal(media.length,2)
+      assert.ok(media.every(f=>f.cached),'expected warm software and painting')
+    }
+  }
   assert.deepEqual(errors,[])
   report.networkRequestsOnLocalServer=requests.length
 }

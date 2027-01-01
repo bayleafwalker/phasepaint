@@ -1,0 +1,250 @@
+{
+  "entry": "1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547",
+  "host": "Linux, Xvfb, software rendering",
+  "results": [
+    {
+      "browser": "Firefox 162.0.2",
+      "engineLoads": 1,
+      "held": [
+        57,
+        100,
+        "10.0 s · 57 waiting"
+      ],
+      "firstDrain": 49,
+      "copyBytes": 139254,
+      "mixedTextRuns": [
+        77,
+        90,
+        104
+      ],
+      "layouts": [
+        {
+          "viewport": [
+            1280,
+            800
+          ],
+          "font": "17.65px",
+          "lines": [
+            4,
+            3,
+            3,
+            4,
+            4,
+            4,
+            4
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            390,
+            844
+          ],
+          "font": "17.6px",
+          "lines": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            5
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            768,
+            360
+          ],
+          "font": "14.7167px",
+          "lines": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            5
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            320,
+            568
+          ],
+          "font": "16.4px",
+          "lines": [
+            4,
+            4,
+            4,
+            5,
+            4,
+            5,
+            5
+          ],
+          "scroll": 156
+        },
+        {
+          "viewport": [
+            1024,
+            600
+          ],
+          "font": "16px",
+          "lines": [
+            4,
+            3,
+            4,
+            4,
+            4,
+            4,
+            5
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            820,
+            1180
+          ],
+          "font": "16.4px",
+          "lines": [
+            3,
+            2,
+            2,
+            3,
+            3,
+            3,
+            3
+          ],
+          "scroll": 0
+        }
+      ],
+      "editorBytes": 211459,
+      "projectBytes": 3530
+    },
+    {
+      "browser": "WebKitGTK 2.54.3",
+      "engineLoads": 1,
+      "held": [
+        57,
+        100,
+        "10.0 s · 57 waiting"
+      ],
+      "firstDrain": 49,
+      "copyBytes": 139254,
+      "mixedTextRuns": [
+        80,
+        92,
+        107
+      ],
+      "layouts": [
+        {
+          "viewport": [
+            1278,
+            798
+          ],
+          "font": "18.3678px",
+          "lines": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            5
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            429,
+            841
+          ],
+          "font": "17.6px",
+          "lines": [
+            3,
+            3,
+            3,
+            4,
+            4,
+            4,
+            4
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            767,
+            358
+          ],
+          "font": "14.72px",
+          "lines": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            5
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            429,
+            565
+          ],
+          "font": "16.4px",
+          "lines": [
+            3,
+            3,
+            3,
+            4,
+            3,
+            4,
+            4
+          ],
+          "scroll": 154
+        },
+        {
+          "viewport": [
+            1023,
+            598
+          ],
+          "font": "16px",
+          "lines": [
+            4,
+            4,
+            4,
+            4,
+            4,
+            4,
+            5
+          ],
+          "scroll": 0
+        },
+        {
+          "viewport": [
+            819,
+            1176
+          ],
+          "font": "16.4px",
+          "lines": [
+            3,
+            3,
+            3,
+            3,
+            3,
+            3,
+            3
+          ],
+          "scroll": 0
+        }
+      ],
+      "editorBytes": 211459,
+      "projectBytes": 3530
+    }
+  ]
+}

@@ -158,10 +158,21 @@ export CHROME="$(command -v chromium)"
 export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
 npm run test:stage
 node present/stage/check.mjs --out "$dir/proof"
+node present/stage/verify-site.mjs --folder "$dir/site" --url https://kotona.app/phasepaint/ --kotona-search
 node present/stage/check.mjs --url https://kotona.app/phasepaint/ --out "$dir/served"
 ```
 
-The last command expects the same edition on the server. Compare
-`edition.json` first. The [other browser checks](cross/) and [physical
+The last two commands expect the same edition on the server. The first
+checks every asset, cache behavior and MIME types. Omit `--kotona-search`
+for a strict byte comparison. The switch permits only the [specific
+metadata insertion we observed](FINDINGS.md#what-did-the-host-change)
+at that origin. Any further difference fails. The last command opens
+the talk in Chromium. On Kotona it also follows the article figure to
+the slide, the painting and back, checking the cache and the pixels.
+The [other browser checks](cross/) and [physical
 display trial](device/) are separate so a headless run can never stand in
 for a reading from the compositor or power meter.
+
+The [motion study](VIDEO.md) compares these paintings with H.264 and
+lossless animated WebP. It measures the bytes a publisher could save
+by choosing a fixed loop, then checks which poses survive the choice.
