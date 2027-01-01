@@ -1,5 +1,6 @@
 // PI01 carries independently retrievable subsets of PN01. A host owns I/O.
 // Filtering is conservative over every sample and every valid clock override.
+import {coversUnion,missingView,contains} from './coverage.mjs'
 import {openPanorama} from './index.mjs'
 import {crc,decodeSection,packMedia} from '../media/index.mjs'
 import {requestCodec} from '../media/record.mjs'
@@ -140,7 +141,7 @@ function filesFor(entries,count){
 }
 
 export async function openRegions({length,read,separate=false,groupPages=1},{maxReadBytes=maximum,maxDecodedBytes=maximum,maxCacheBytes=MiB,concurrency=1}={}){
-  check(integer(concurrency,1,8)&&typeof read==='function'&&integer(length,headerSize,maximum)&&integer(maxReadBytes,headerSize,maximum)&&
+  check(integer(concurrency,1,8)&&typeof read==='function'&&integer(length,headerSize,maximum+2064)&&integer(maxReadBytes,headerSize,maximum)&&
     integer(maxDecodedBytes,1,maximum)&&integer(maxCacheBytes,0,maximum))
   async function fetchAt(start,n,signal){
     signal?.throwIfAborted()
@@ -149,15 +150,37 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
     check(data instanceof Uint8Array&&data.length===n,'Short or oversized panorama read')
     return new Uint8Array(data)
   }
-  const head=await fetchAt(0,headerSize)
+  let head=await fetchAt(0,headerSize),prefix=0,logical=length,coverage=null
+  if(decode(head.subarray(0,4))==='PS01'){
+    const count=view(head).getUint32(4,true)
+    logical=view(head).getUint32(8,true)
+    prefix=16+count*16
+    check(integer(count,1,128)&&integer(logical,16,maximum)&&prefix+16<=Math.min(length,maxReadBytes),'Invalid PS01 header')
+    const table=await fetchAt(16,count*16)
+    check(crc(table)===view(head).getUint32(12,true),'Damaged PS01 coverage')
+    const words=view(table)
+    coverage=Object.freeze(Array.from({length:count},(_,i)=>Object.freeze({
+      x:words.getUint32(i*16,true),y:words.getUint32(i*16+4,true),
+      width:words.getUint32(i*16+8,true),height:words.getUint32(i*16+12,true)})))
+    head=await fetchAt(prefix,16)
+  }
+  check(logical<=maximum)
   check(decode(head.subarray(0,4))==='PI01')
   const [n,size,sum]=[4,8,12].map(i=>view(head).getUint32(i,true))
-  const initial=headerSize+n
+  const initial=prefix+headerSize+n
   check(integer(size,n,3*MiB)&&n>0&&initial<=length&&initial<=maxReadBytes&&size<=maxDecodedBytes,'Directory budget exceeded')
-  const index=await unpack(await fetchAt(headerSize,n),size,sum)
+  const directory=await fetchAt(prefix+headerSize,n)
+  const index=await unpack(directory,size,sum)
   check(list(index,3))
   const [base,groups,pages]=index
-  const entries=validate(base,groups,pages,initial,length)
+  let entries=validate(base,groups,pages,16+n,logical)
+  if(coverage){
+    for(const c of coverage)check(c.width&&c.height&&c.x+c.width<=base[1]&&c.y+c.height<=base[2],'Invalid PS01 rectangle')
+    let cursor=initial
+    entries=entries.filter(p=>coverage.some(c=>intersects(p,c,base[7])))
+    for(const p of entries){p.start=cursor;cursor+=p.n}
+    check(cursor===length,'Invalid PS01 page lengths')
+  }
   const codec=requestCodec({id:0,size:0,width:base[1],height:base[2],clocks:base[4].map(c=>c[0])},crc)
   const files=filesFor(entries,groupPages),cache=new Map()
   const fileOf=new Map()
@@ -166,6 +189,7 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
   function plan({x,y,width,height}={}){
     check(integer(x,0,base[1]-1)&&integer(y,0,base[2]-1)&&integer(width,1,base[1]-x)&&integer(height,1,base[2]-y),'Invalid region')
     const viewport={x,y,width,height}
+    if(coverage&&!coversUnion(coverage,viewport))throw missingView()
     const selected=entries.filter(p=>intersects(p,viewport,base[7]))
     let bytes=0,expanded=0
     for(const p of selected){bytes+=p.n;expanded+=p.size}
@@ -251,13 +275,14 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
       cache.set(file,data);cached+=data.length
     }
   }
-  async function region(request,limits={},{signal,portable=false}={}){
+  async function region(request,limits={},{signal,portable=false,extent}={}){
     signal?.throwIfAborted()
     check(!busy||busy.signal?.aborted,'Region load in progress')
     const job=busy={signal}
     try{
       const snapshot=codec.restore(codec.save(request))
-      const {viewport,selected,bytes,expanded}=plan(snapshot.viewport)
+      const {viewport,selected,bytes,expanded}=plan(extent??snapshot.viewport)
+      check(contains(viewport,snapshot.viewport),'Request outside selected region')
       check(snapshot.outputWidth*snapshot.outputHeight<=(limits.maxPixels??3440*1440),'Output budget exceeded')
       const rows=groups.map(()=>[]),seen=new Set()
       const {hits,reads,transferred}=await gather(selected,signal)
@@ -305,14 +330,50 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
       }finally{scene.close()}
     }finally{if(busy===job)busy=null}
   }
-  return Object.freeze({width:base[1],height:base[2],initial,pages:entries.length,region,
+  async function archive(rectangles,{signal,maxBytes=maximum+2064}={}){
+    signal?.throwIfAborted()
+    check(!busy||busy.signal?.aborted,'Region load in progress')
+    check(Array.isArray(rectangles)&&integer(rectangles.length,1,128)&&integer(maxBytes,1,Number.MAX_SAFE_INTEGER),'Invalid archive request')
+    const wanted=new Set(),boxes=rectangles.map(rect=>{
+      const {viewport,selected}=plan(rect)
+      for(const p of selected)wanted.add(p)
+      return viewport
+    })
+    const pages=entries.filter(p=>wanted.has(p))
+    const offset=16+boxes.length*16
+    const total=offset+16+directory.length+pages.reduce((n,p)=>n+p.n,0)
+    check(total<=maxBytes,'Archive budget exceeded')
+    const job=busy={signal}
+    try{
+      const {hits}=await gather(pages,signal)
+      signal?.throwIfAborted()
+      const output=new Uint8Array(total),v=view(output)
+      output.set(encode('PS01'))
+      v.setUint32(4,boxes.length,true)
+      v.setUint32(8,logical,true)
+      for(const [i,box] of boxes.entries())
+        for(const [j,key] of ['x','y','width','height'].entries())v.setUint32(16+i*16+j*4,box[key],true)
+      v.setUint32(12,crc(output.subarray(16,offset)),true)
+      output.set(head,offset)
+      output.set(directory,offset+16)
+      let cursor=offset+16+directory.length
+      for(const p of pages){
+        const file=fileOf.get(p),start=p.start-file.start
+        output.set(hits.get(file).subarray(start,start+p.n),cursor)
+        cursor+=p.n
+      }
+      retain(hits)
+      return output
+    }finally{if(busy===job)busy=null}
+  }
+  return Object.freeze({width:base[1],height:base[2],initial,pages:entries.length,region,archive,coverage,
     clear(){check(!busy,'Region load in progress');cache.clear();cached=0}})
 }
 
 // Host adapter for a range-capable static origin. Never accept a silent
 // full-file fallback, content coding, or more bytes than were requested.
 export function rangeSource(length,request){
-  check(integer(length,headerSize,maximum)&&typeof request==='function')
+  check(integer(length,headerSize,maximum+2064)&&typeof request==='function')
   return {length,async read(start,n,signal){
     check(integer(start,0,length-1)&&integer(n,1,length-start))
     const end=start+n-1,response=await request('bytes='+start+'-'+end,signal)

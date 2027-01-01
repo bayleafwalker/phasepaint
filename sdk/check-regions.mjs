@@ -102,6 +102,18 @@ try{
   const coords=['23920','18360','10240','5600']
   const total=stats.initial+stats.transferred
   const pi=path('fjord.pi')
+  const book=await openRegions({length:data.length,read:(i,n)=>data.subarray(i,i+n)})
+  const west={...q.viewport,width:5119},east={...q.viewport,x:29040,width:5120}
+  const top={...q.viewport,height:2001},bottom={...q.viewport,y:20361,height:3599}
+  const shared=await book.archive([west,east,top,bottom])
+  const sparse=path('shared.ps'),short=path('gap.ps'),bad=path('bad.ps')
+  writeFileSync(sparse,shared)
+  writeFileSync(short,await book.archive([west,east,{...top,height:2000},bottom]))
+  const invalid=Buffer.from(shared)
+  invalid.writeUInt32LE(0xffffffff,16)
+  invalid.writeUInt32LE(crc(invalid.subarray(16,80)),12)
+  writeFileSync(bad,invalid)
+  assert.equal(shared.length,total+80)
   const corrupt=Buffer.from(data)
   const gap=traffic.findIndex(([start],i)=>i&&start!==traffic[i-1][1]+1)
   assert.ok(gap>=2)
@@ -116,7 +128,11 @@ try{
       assert.equal(result.status,0)
       assert.ok(result.stdout.equals(media))
     }
-    for(const fail of [read(path('inside.pi')),read(pi,'--max-read',String(total-1))]){
+    const across=read(sparse,'--max-read',String(shared.length))
+    assert.equal(across.status,0,cmd)
+    assert.ok(across.stdout.equals(media))
+    for(const fail of [read(path('inside.pi')),read(pi,'--max-read',String(total-1)),read(short),read(bad),
+        read(sparse,'--max-read',String(shared.length-1)),read(sparse,'--max-read','79')]){
       assert.equal(fail.status,3)
       assert.equal(fail.stdout.length,0)
     }
@@ -171,6 +187,7 @@ try{
     if(process.env.PP_COLLECTION_ARM)readers.push(['qemu-aarch64',process.env.PP_COLLECTION_ARM,...native])
     for(const [cmd,...args] of clients){
       const pixels=execFileSync(cmd,[...args,'--region',pi,...coords,'--request',files[1]])
+      assert.ok(expected.equals(execFileSync(cmd,[...args,'--region',sparse,...coords,'--request',files[1]])),cmd)
       assert.ok(expected.equals(pixels),cmd)
     }
     for(const [cmd,...args] of readers)assert.ok(expected.equals(execFileSync(cmd,args)),cmd)

@@ -9,7 +9,7 @@ typedef struct {
     uint32_t packaged, compressed, clocks;
     char format[5], title[769], names[64][49];
 } pp_media_info;
-/* PI01. The callback fills exactly n bytes at offset, returning PP_OK.
+/* PI01 or PS01. The callback fills exactly n bytes at offset, returning PP_OK.
    max_read caps total input including the header. On success dst holds a
    PN01 program valid within the requested rectangle at any sample.
    Provide up to 3 MiB. On failure discard dst and *written is zero. */

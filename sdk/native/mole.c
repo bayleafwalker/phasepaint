@@ -511,7 +511,7 @@ int main(int argc, char **argv) {
 #ifndef PP_DECODED_ONLY
     int regional=argc>=2 && !strcmp(argv[1],"--region");
     pp_rect64 rect={0};
-    uint64_t max_read=8u<<20;
+    uint64_t max_read=(8u<<20)+2064;
     const char *region_path=NULL;
     if (regional) {
         if (argc<7 || !decimal(argv[3],4000000,&rect.x) || !decimal(argv[4],4000000,&rect.y) ||
@@ -519,7 +519,7 @@ int main(int argc, char **argv) {
         region_path=argv[2];
         int pos=7;
         if (argc>=9 && !strcmp(argv[pos],"--max-read")) {
-            if (!decimal(argv[pos+1],8u<<20,&max_read)) return 2;
+            if (!decimal(argv[pos+1],(8u<<20)+2064,&max_read)) return 2;
             pos+=2;
         }
         int covered=argc==pos+1 && !strcmp(argv[pos],"--covered");

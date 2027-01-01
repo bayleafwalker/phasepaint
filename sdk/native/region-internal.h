@@ -14,7 +14,7 @@ typedef struct {
 } pi_page;
 typedef struct {
     pi_slice head,mirror;
-    int line,reach,groups,items,pages;
+    int width,height,line,reach,groups,items,pages;
     pi_group group[2048];
     pi_item item[20000];
     pi_page page[4096];
@@ -113,6 +113,7 @@ static int pi_directory(pi_index *d,pi_page *header,size_t length,pp_rect64 v) {
     int h=pi_field(&r,1,4000000);
     if (r.bad || !v.width || !v.height || v.x>=(unsigned)w || v.y>=(unsigned)h ||
         v.width>w-v.x || v.height>h-v.y) return 0;
+    d->width=w; d->height=h;
     pi_field(&r,1,240);
     take(&r,','); pi_array(&r);
     take(&r,','); pi_array(&r);
@@ -269,24 +270,68 @@ static pp_result pi_assemble(pi_index *d,int probe,uint8_t *dst,size_t cap,size_
     return rc;
 }
 
+// Check horizontal interval coverage at every strip boundary. All inputs
+// have already been checked against the world, so endpoints fit in u32.
+static int ps_layout(pi_index *d,const uint8_t *table,unsigned count,pp_rect64 v,
+                     size_t offset,size_t length) {
+    pp_rect64 boxes[128];
+    for (unsigned i=0;i<count;i++,table+=16) {
+        pp_rect64 b={word(table),word(table+4),word(table+8),word(table+12)};
+        if (!b.width || !b.height || b.x+b.width>(unsigned)d->width ||
+            b.y+b.height>(unsigned)d->height) return 0;
+        boxes[i]=b;
+    }
+    if (!pp_coverage_contains(boxes,count,v)) return 0;
+    for (int i=0;i<d->pages;i++) {
+        pi_page *p=d->page+i;
+        unsigned j=0;
+        while (j<count && !pi_selected(d,p,boxes[j])) j++;
+        if (j==count) {
+            if (pi_selected(d,p,v)) return 0;
+            continue;
+        }
+        p->start=offset;
+        offset+=p->n;
+    }
+    return offset==length;
+}
+
 pp_result pp_read_region(pp_read_at read_at,void *ctx,size_t length,size_t max_read,
                          pp_rect64 rect,uint8_t *dst,size_t capacity,size_t *written) {
     if (!written) return PP_INVALID;
     *written=0;
-    if (!read_at || !dst || length<16 || length>PI_MAX) return PP_INVALID;
+    if (!read_at || !dst || length<16 || length>PI_MAX+2064) return PP_INVALID;
     if (max_read<16) return PP_LIMIT;
     uint8_t bytes[16];
     pp_result rc=read_at(ctx,0,bytes,16);
     if (rc) return rc;
-    pi_page header={.start=16,.n=word(bytes+4),.decoded=word(bytes+8),.crc=word(bytes+12)};
-    if (memcmp(bytes,"PI01",4) || !header.n || header.n>length-16 ||
+    size_t logical=length,prefix=0;
+    uint8_t table[128*16];
+    unsigned count=0;
+    if (!memcmp(bytes,"PS01",4)) {
+        count=word(bytes+4);
+        logical=word(bytes+8);
+        if (!count || count>128 || logical<16) return PP_INVALID;
+        prefix=16+count*16;
+        if (prefix+16>length) return PP_INVALID;
+        if (prefix+16>max_read) return PP_LIMIT;
+        rc=read_at(ctx,16,table,count*16);
+        if (rc) return rc;
+        if (word(bytes+12)!=crc32(0,table,count*16)) return PP_INVALID;
+        rc=read_at(ctx,prefix,bytes,16);
+        if (rc) return rc;
+    }
+    if (logical>PI_MAX) return PP_INVALID;
+    pi_page header={.start=prefix+16,.n=word(bytes+4),.decoded=word(bytes+8),.crc=word(bytes+12)};
+    if (memcmp(bytes,"PI01",4) || !header.n || header.n>length-prefix-16 ||
         header.decoded<header.n || header.decoded>PI_PROGRAM) return PP_INVALID;
-    size_t total=16+header.n;
+    size_t total=prefix+16+header.n;
     if (total>max_read) return PP_LIMIT;
     pi_index *d=calloc(1,sizeof *d);
     if (!d) return PP_NOMEM;
     rc=pi_section(read_at,ctx,&header);
-    if (!rc && !pi_directory(d,&header,length,rect)) rc=PP_INVALID;
+    if (!rc && !pi_directory(d,&header,logical,rect)) rc=PP_INVALID;
+    if (!rc && count && !ps_layout(d,table,count,rect,total,length)) rc=PP_INVALID;
     if (!rc) {
         uint8_t *probe=malloc(PI_PROGRAM);
         rc=probe?pi_assemble(d,1,probe,PI_PROGRAM,written):PP_NOMEM;

@@ -19,6 +19,8 @@ const char *pp_panorama_title(const pp_panorama *);
 void pp_panorama_close(pp_panorama *);
 /* World-space coverage, including all clock positions. PN01 covers its world. */
 pp_result pp_panorama_coverage(const pp_panorama *, pp_rect64 *);
+/* Nonempty PN01 world rectangles, up to 128, in arbitrary order. */
+int pp_coverage_contains(const pp_rect64 *, size_t count, pp_rect64 view);
 int pp_panorama_contains(const pp_panorama *, pp_rect64);
 pp_result pp_panorama_describe(const pp_panorama *, pp_scene_info *);
 pp_result pp_panorama_clock(const pp_panorama *, uint32_t, char name[49], uint32_t *period);

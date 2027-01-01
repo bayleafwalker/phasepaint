@@ -264,3 +264,40 @@ pub fn pn_strip_delta(grid:[u32],mut prior:[u32],mut cells:[u32],
     }
     1
 }
+
+// PS01. Rectangles are validated half-open endpoints. Sort indices by left
+// edge once, then merge x intervals at each y where membership changes.
+@export("pn_union_covers")
+pub fn pn_union_covers(boxes:[u32],mut order:[u32],left:u32,top:u32,right:u32,bottom:u32) -> u32 {
+    let count=boxes.len()/4
+    if count==0 || count>128 || boxes.len()!=count*4 || order.len()<count || right<=left || bottom<=top { return 0 }
+    for i in 0..count {
+        let k=i*4
+        if boxes[k]>=boxes[k+2] || boxes[k+1]>=boxes[k+3] { return 0 }
+        let j=i
+        while j>0 && boxes[order[j-1].to_u64()]>boxes[k] {
+            order[j]=order[j-1]
+            j=j-1
+        }
+        order[j]=k.to_u32()
+    }
+    let y=top
+    while y<bottom {
+        let x=left
+        let end=bottom
+        for i in 0..count {
+            let k=order[i].to_u64()
+            if boxes[k+1]>y {
+                if boxes[k+1]<end { end=boxes[k+1] }
+            } else if boxes[k+3]>y {
+                if boxes[k]>x { break }
+                if boxes[k+3]<end { end=boxes[k+3] }
+                if boxes[k+2]>x { x=boxes[k+2] }
+                if x>=right { break }
+            }
+        }
+        if x<right { return 0 }
+        y=end
+    }
+    1
+}

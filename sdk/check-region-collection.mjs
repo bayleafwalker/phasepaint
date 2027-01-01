@@ -34,17 +34,22 @@ try{
   page.on('pageerror',e=>errors.push(String(e)))
   await page.route('**/*',route=>route.fulfill({path:path(new URL(route.request().url()).pathname.slice(1))}))
   await page.goto('https://offline.test/index.html')
-  const sizes=await page.evaluate(async({views,id})=>{
+  const halves=[{key:'west',request:request(23920,18360,5400,5600)},
+                {key:'east',request:request(29040,18360,5120,5600)}]
+  writeFileSync(path('seam.json'),JSON.stringify(halves))
+  execFileSync(process.execPath,['sdk/offline.mjs','--archive',path('fjord.pi'),path('seam.json'),path('water.ps')])
+  const sizes=await page.evaluate(async({views,id,halves})=>{
     const {openStaticRegions}=await import('./panorama/regions.mjs')
     const {prepareRegionCollection}=await import('./element.mjs')
     const reader=await openStaticRegions(name=>fetch('./fjord-groups/'+name))
     const book=window.book=await prepareRegionCollection(reader,views,{expectedId:id})
     const bad=await prepareRegionCollection(reader,views,{maxBytes:book.bytes-1}).then(()=>false,e=>/budget/.test(e.message))
     if(!bad)throw Error('Short budget accepted')
+    window.seam=await prepareRegionCollection(reader,halves)
     window.el=document.querySelector('phase-paint')
     reader.clear()
     return book.cuts.map(c=>c.bytes)
-  },{views,id})
+  },{views,id,halves})
   assert.ok(stored.every((n,i)=>n<sizes[i]))
   console.log('Stored media bytes before base64',stored,'complete HTML',Buffer.byteLength(html))
   await page.context().setOffline(true)
@@ -53,6 +58,24 @@ try{
     const c=document.querySelector('phase-paint canvas')
     return Array.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data)
   })
+  const across={...water,sample:(1n<<64n)-1n,phases:{boat:[1,2],tide:[1,3]}}
+  const joinResult=await page.evaluate(async q=>{
+    const key=await el.selectCovered(seam,q)
+    const cut=await seam.resolve(q)
+    if(key!==null||cut.key!==null)throw Error('Expected a composite view')
+    const data=seam.archive()
+    data.fill(0)
+    const out={archive:Array.from(seam.archive()),media:Array.from(cut.media),record:Array.from(el.saveView())}
+    seam.close()
+    return out
+  },across)
+  assert.deepEqual(Buffer.from(joinResult.archive),readFileSync(path('water.ps')))
+  const joined=Buffer.from(oracle.draw(across))
+  assert.deepEqual(Buffer.from(await read()),joined)
+  writeFileSync(path('joined.pp'),Buffer.from(joinResult.media))
+  writeFileSync(path('joined.pr'),Buffer.from(joinResult.record))
+  assert.ok(execFileSync('sdk/native/out/mole',[path('joined.pp'),'--request',path('joined.pr')]).equals(joined))
+  console.log('Overlapping cuts in a shared archive',joinResult.archive.length,'bytes')
   const held={...inset,sample:617n,phases:{boat:[1,2]}}
   assert.equal(await page.evaluate(q=>el.selectCovered(book,q),held),sizes[2]<sizes[1]?'inset':'water')
   assert.deepEqual(Buffer.from(await read()),Buffer.from(oracle.draw(held)))
@@ -76,6 +99,44 @@ try{
   assert.deepEqual(Buffer.from(await read()),Buffer.from(oracle.draw(town)))
   await page.close()
 
+  execFileSync(process.execPath,['sdk/offline.mjs',path('shared.html'),path('water.ps')])
+  const local=await browser.newPage({offline:true})
+  local.setDefaultTimeout(5000)
+  local.on('pageerror',e=>errors.push(String(e)))
+  local.on('request',req=>{if(/^https?:/.test(req.url()))traffic.push(req.url())})
+  await local.goto(pathToFileURL(path('shared.html')).href)
+  await local.waitForSelector('#controls:enabled')
+  const picture=()=>local.evaluate(()=>{
+    const c=document.querySelector('canvas')
+    return Array.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data)
+  })
+  await local.click('#step')
+  async function pan(q){
+    await local.evaluate(q=>{
+      for(const [name,value] of Object.entries({...q.viewport,outputWidth:q.outputWidth,outputHeight:q.outputHeight}))
+        document.getElementById(name).value=value
+      document.querySelector('[data-clock="boat"]').value='1/2'
+      document.getElementById('camera').requestSubmit()
+    },q)
+    await local.waitForSelector('#controls:enabled')
+  }
+  await pan(water)
+  const actual=Buffer.from(oracle.draw({...water,sample:1n,phases:{boat:[1,2]}}))
+  assert.ok(actual.equals(Buffer.from(await picture())))
+  const savedView=local.waitForEvent('download')
+  await local.click('#save')
+  await (await savedView).saveAs(path('from-browser.pr'))
+  const fromArchive=execFileSync('sdk/native/out/mole',['--region',path('water.ps'),'23920','18360','10240','5600','--request',path('from-browser.pr')])
+  assert.ok(fromArchive.equals(actual))
+  await pan(gap)
+  assert.match(await local.textContent('#error'),/outside/)
+  assert.ok(actual.equals(Buffer.from(await picture())))
+  await local.reload()
+  await local.waitForSelector('#controls:enabled')
+  await local.setInputFiles('#view',path('from-browser.pr'))
+  await local.waitForSelector('#controls:enabled')
+  assert.ok(actual.equals(Buffer.from(await picture())))
+  await local.close()
   const file=await browser.newPage({offline:true,reducedMotion:'reduce'})
   file.setDefaultTimeout(5000)
   file.on('pageerror',e=>errors.push(String(e)))

@@ -24,7 +24,38 @@ static pp_result run(size_t budget,size_t cap,size_t *written) {
     return rc;
 }
 
+// Every ordered triple of nonempty rectangles on a 3x3 pixel grid,
+// including repetitions. Compare every possible view with bit occupancy.
+static void coverage(void) {
+    pp_rect64 views[36],boxes[128];
+    unsigned masks[36],n=0;
+    for (unsigned x=0;x<3;x++) for (unsigned y=0;y<3;y++)
+        for (unsigned r=x+1;r<=3;r++) for (unsigned b=y+1;b<=3;b++) {
+            views[n]=(pp_rect64){x+3999997,y,r-x,b-y};
+            masks[n]=0;
+            for (unsigned i=x;i<r;i++) for (unsigned j=y;j<b;j++) masks[n]|=1u<<(i+3*j);
+            n++;
+        }
+    assert(n==36);
+    for (unsigned i=0;i<n;i++) for (unsigned j=0;j<n;j++) for (unsigned k=0;k<n;k++) {
+        unsigned mask=masks[i]|masks[j]|masks[k];
+        boxes[0]=views[i]; boxes[1]=views[j]; boxes[2]=views[k];
+        for (unsigned v=0;v<n;v++)
+            assert(pp_coverage_contains(boxes,3,views[v])==((mask&masks[v])==masks[v]));
+    }
+    for (int i=0;i<128;i++) boxes[i]=(pp_rect64){127-i,0,1,1};
+    pp_rect64 all={0,0,128,1};
+    assert(pp_coverage_contains(boxes,128,all));
+    assert(!pp_coverage_contains(boxes,129,all));
+    boxes[94].width=0;
+    assert(!pp_coverage_contains(boxes,128,all));
+    boxes[94].width=UINT64_MAX;
+    assert(!pp_coverage_contains(boxes,128,all));
+    printf("Blood agreed with %u pixel-union checks and the 128-box boundary\n",n*n*n*n);
+}
+
 int main(void) {
+    coverage();
     length=fread(input,1,sizeof input,stdin);
     assert(length>16 && !ferror(stdin));
     size_t written;

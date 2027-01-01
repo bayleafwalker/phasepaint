@@ -80,6 +80,14 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   }
   const wasm=read(life+'life.wasm'),indexed=read('../web/runtime.wasm')
   if(view&&!painting)throw Error('A saved view requires its painting')
+  let archive
+  if(painting&&Buffer.from(painting.subarray(0,4)).toString()==='PS01'){
+    if(view||collection||spatial)throw Error('Supply only a shared archive')
+    const {openRegions}=await import('./panorama/regions.mjs')
+    archive=Buffer.from(painting)
+    await openRegions({length:archive.length,read:(at,n)=>archive.subarray(at,at+n)})
+    painting=null
+  }
   if(painting){
     const scene=await openEdition(painting,{life:wasm,indexed,backend:spatial?()=>{throw Error("Browser required")}:undefined})
     try{
@@ -91,7 +99,7 @@ export async function offline(painting,view,{spatial=false,collection,directory,
     finally{scene.close()}
   }
   const imports={}
-  for(const name of ['request','probe','media/index','media/record','core','indexed','program','panorama/index',...(collection?['panorama/coverage']:[])]){
+  for(const name of ['request','probe','media/index','media/record','core','indexed','program','panorama/index',...(collection||archive?['panorama/coverage']:[]),...(archive?['panorama/regions']:[])]){
     const source=read((name==='program'?life:'')+name+'.mjs').toString()
       .replace(/'(\.\.?\/[^']+?)\.mjs'/g,(_,path)=>"'pp/"+posix.join(posix.dirname(name),path)+"'")
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')
@@ -102,8 +110,11 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   }
   if(collection&&(painting||spatial))throw Error('Use a standalone CPU collection')
   const embedded={
-    shelf:collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
-    library:collection?read('offline-collection.js').toString():'',
+    shelf:archive?`<fieldset id="shelf" disabled>
+<label>Region <select id="regions"></select></label>
+<button id="saveArchive">Save painting</button></fieldset>
+<script type="application/octet-stream" id="archive">${archive.toString('base64')}</script>`:collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
+    library:archive?read('offline-archive.js').toString():collection?read('offline-collection.js').toString():'',
     cycle:spatial?read('../blood.wasm').toString('base64'):'',
     plate:spatial?read('../experiments/giga/plate.frag').toString('base64'):'',
     modules:JSON.stringify({imports}),life:wasm.toString('base64'),
@@ -115,15 +126,25 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   }
   return read('offline.html').toString().replace(/@@(\w+)@@/g,(_,key)=>embedded[key])
 }
-if(import.meta.main&&process.argv[2]==='--regions'){
+if(import.meta.main&&['--regions','--archive'].includes(process.argv[2])){
   const [pi,list,out,directory,...extra]=process.argv.slice(3)
-  if(!out||extra.length)throw Error('Usage: node sdk/offline.mjs --regions source.pi views.json reader.html [new-directory]')
+  const archive=process.argv[2]==='--archive'
+  if(!out||extra.length||archive&&directory)throw Error(archive?
+    'Usage: node sdk/offline.mjs --archive source.pi views.json output.ps':
+    'Usage: node sdk/offline.mjs --regions source.pi views.json reader.html [new-directory]')
   for(const [path,max] of [[pi,8*1024*1024],[list,1048576]]){
     const stat=statSync(path)
     if(!stat.isFile()||stat.size>max)throw Error('Invalid region input')
   }
   const regions={source:readFileSync(pi),views:JSON.parse(readFileSync(list,'utf8'))}
-  writeFileSync(out,await offline(null,null,{regions,directory}))
+  if(archive){
+    const {openRegions}=await import('./panorama/regions.mjs')
+    const data=regions.source
+    const book=await openRegions({length:data.length,read:(at,n)=>data.subarray(at,at+n)})
+    checkList(regions.views)
+    const result=await book.archive(regions.views.map(v=>v.request.viewport))
+    writeFileSync(out,result)
+  }else writeFileSync(out,await offline(null,null,{regions,directory}))
 }else if(import.meta.main&&process.argv[2]==='--collection'){
   const [list,out,directory,...extra]=process.argv.slice(3)
   if(!list||!out||extra.length)throw Error('Usage: node sdk/offline.mjs --collection list.json reader.html [new-directory]')

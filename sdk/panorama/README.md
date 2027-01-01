@@ -999,15 +999,19 @@ into the next view, spread `card.inspectView().request` and replace its
 viewport. The method returns the selected key. The current member wins
 when it covers the entire request. Otherwise the smallest complete PP01
 wins, with ties in author order. Inspect `book.cuts` for keys, coverage
-and sizes. A gap or a view straddling several cuts without one covering
-member rejects with `PP_NO_COVERAGE`. The current frame and play state
+and sizes. If several rectangles together cover the camera, the reader
+assembles a fresh cut and returns `null` in place of a single key. Even
+one missing world pixel rejects with `PP_NO_COVERAGE`. The frame and play state
 survive. An ordinary `card.selectFrom(book,key)` returns to the authored
 starting view. Close with `book.close()` after the last selection.
 
-Preparation uses the usual collection budget, including cameras. It
-does not count the source reader's page cache or transient compilation
-memory. The reader can be discarded after preparation. Every cut and
-request is independently usable, so overlapping cuts may repeat geometry.
+The preparation budget charges the shared archive and the encoded sizes
+of the starting cameras. It excludes the source cache, transient assembly,
+JS objects and the active renderer. Discard the source reader after
+preparation. `book.archive()` returns a copy of the shared PS01 bytes.
+`await book.resolve(request)` exports a portable PP01 and its PR01 as
+`media` and `record` without mounting an element. It uses the smallest
+covering member or the exact requested rectangle for a combined view.
 
 #### Single HTML file and native directory
 
@@ -1029,7 +1033,7 @@ for drawing. The native executable alone plays the resolved positions.
 The host supplies the single-source directory. The index is a routing
 hint, and the reader checks the selected member's digest and coverage.
 
-The HTML reader searches when a camera move leaves the current cut.
+The `--regions` HTML reader searches for one covering member when a camera move leaves the current cut.
 It stores each regional package compressed when smaller and verifies
 the expanded PP01 bytes before use. This leaves position files compatible
 with the directory. An overview shows the current cut. Moving to a gap
@@ -1040,3 +1044,76 @@ The three test cuts occupied 243,257 bytes as PP01 and 85,536 bytes in
 the HTML before base64, excluding the reader and PR01 files. The fixture
 checks offline switching, preserving a held reflection, missing coverage,
 a damaged member, a misleading index and a browser-to-native round trip.
+
+### Shared page archives
+
+Use a shared archive to pan across adjoining views or preserve a subset
+of a larger panorama. The same views.json supplies the rectangles in
+author order. The archive stores geometry, original clocks and coverage.
+Starting poses, camera names and output sizes belong to the host. Use
+`--regions` above for a shelf of individually named starting positions.
+
+```sh
+node sdk/offline.mjs --archive fjord.pi views.json selected.ps
+node sdk/offline.mjs reader.html selected.ps
+sdk/native/out/mole --region selected.ps 23920 18360 10240 5600 --covered > water.pv
+```
+
+Open reader.html disconnected. It starts at the first drawable rectangle.
+Use the menu, camera fields, arrow keys and zoom controls. The picture
+can cross any fully covered seam. Save painting downloads the archive.
+Save view downloads a PR01 for the **exact PN01** reconstructed at that
+camera. Reopen it with Saved view, or supply the same rectangle and
+record to either reader. These examples assume the water camera above.
+
+```sh
+sdk/native/out/mole --region selected.ps 23920 18360 10240 5600 --request water.pr > water.rgba
+python3 -B sdk/independent/regions.py --region selected.ps 23920 18360 10240 5600 --request water.pr > independent.rgba
+cmp water.rgba independent.rgba
+```
+
+Programmatic hosts call `await source.archive(rectangles,{signal,maxBytes})`
+on an open PI01 or PS01 reader. Pass the result to `openRegions` with
+the same read interface used for PI01. `reader.coverage` lists the saved
+rectangles. The original source may use grouped static files. Only the
+selected pages enter the archive. Assembly checks page integrity and
+validates geometry on use. A corrupt page outside the camera can remain
+unread. Coverage describes the whole world rectangle regardless of the
+destination grid or the current clock settings.
+
+#### PS01 wire contract
+
+All fields after the ASCII tag are little-endian unsigned 32-bit integers.
+
+| Offset | Value |
+| --- | --- |
+| 0 | PS01 |
+| 4 | N, 1 through 128 |
+| 8 | Original PI01 byte length, at most 8 MiB |
+| 12 | CRC32 of the next 16N bytes |
+| 16 | N rectangles of x, y, width, height, each nonempty and inside the world |
+| 16 + 16N | Original PI01 header and stored directory |
+| After directory | Selected stored pages once each in original directory order |
+
+Check the logical PI01 length against **all** page descriptors. For each
+descriptor retain its page if the PI01 direct or reflected intersection
+test passes for any rectangle. Compute physical offsets from only these
+pages, with no gaps or trailing data. The physical limit is the logical
+limit plus 2,064 bytes. The table, both headers, directory and requested
+stored pages count towards the native and Python read budgets.
+
+Admit a camera only when every point in its half-open rectangle lies in
+the union. Split at rectangle endpoints and check continuous coverage
+on each strip. The native Blood kernel sweeps y, and the standalone
+Python reader sweeps x. Reassemble the camera from the original page
+descriptors exactly as for PI01. Never draw individual crops over one
+another. This preserves translucent ordering and off-camera reflection
+sources, even with independent clock holds.
+
+The water seam fixture stored 25,839 bytes including two coverage
+rectangles. Its original 23 pages and directory cost 25,791 bytes.
+The four-rectangle variant adds 80 bytes of header and coverage. Tests
+compare full scene pixels and reconstructed bytes, including held clocks,
+the maximum sample, a one-pixel hole and a one-byte budget shortfall.
+`sdk/native/check-region.c` also compares Blood with bit occupancy for
+all 1,679,616 ordered rectangle triples and camera choices on a 3×3 grid.

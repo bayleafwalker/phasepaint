@@ -1,4 +1,4 @@
-"""Reconstruct a PN01 view from a seekable PI01 file using bounded reads."""
+"""Reconstruct a PN01 view from a seekable PI01 or PS01 file using bounded reads."""
 import argparse
 import json
 import struct
@@ -48,10 +48,27 @@ def bounds(points):
     return [op(points[i::2]) for op in (min, max) for i in (0, 1)]
 
 
-def reconstruct(source, crop, max_read=LIMIT):
+def covered(rectangles, crop):
+    x, y, w, h = crop
+    # Split at every x endpoint and check a continuous y interval.
+    intervals = sorted((b, b+ch, a, a+cw) for a,b,cw,ch in rectangles)
+    edges = {x, x+w}
+    for _, _, left, right in intervals:
+        edges.update(i for i in (left, right) if x < i < x+w)
+    for column in sorted(edges)[:-1]:
+        end = y
+        for top, bottom, left, right in intervals:
+            if left <= column < right and top <= end:
+                end = max(end, bottom)
+        if end < y+h:
+            return False
+    return True
+
+
+def reconstruct(source, crop, max_read=LIMIT+2064):
     length = source.seek(0, 2)
-    number(length, 16, LIMIT)
-    number(max_read, 16, LIMIT)
+    number(length, 16, LIMIT+2064)
+    number(max_read, 16, LIMIT+2064)
 
     def fetch(at, count):
         source.seek(at)
@@ -60,10 +77,22 @@ def reconstruct(source, crop, max_read=LIMIT):
         return data
 
     magic, stored, decoded, crc = struct.unpack('<4sIII', fetch(0, 16))
-    offset = 16 + stored
+    prefix, logical, rectangles = 0, length, []
+    if magic == b'PS01':
+        number(stored, 1, 128)
+        logical = decoded
+        prefix = 16 + 16*stored
+        require(prefix+16 <= min(length, max_read), 'invalid or over-budget coverage')
+        table = fetch(16, 16*stored)
+        require(zlib.crc32(table) == crc, 'damaged coverage')
+        rectangles = list(struct.iter_unpack('<4I', table))
+        magic, stored, decoded, crc = struct.unpack('<4sIII', fetch(prefix, 16))
+    number(logical, 16, LIMIT)
+    offset = prefix + 16 + stored
+    original = 16 + stored
     require(magic == b'PI01' and 0 < stored <= decoded <= 3 << 20
             and offset <= min(length, max_read), 'invalid or over-budget directory')
-    base, groups, pages = sequence(section(fetch(16, stored), decoded, crc), 3)
+    base, groups, pages = sequence(section(fetch(prefix+16, stored), decoded, crc), 3)
     sequence(base, 9)
     sequence(base[6], 0)
     sequence(base[8], 0)
@@ -80,6 +109,9 @@ def reconstruct(source, crop, max_read=LIMIT):
         number(start, 0, limit-1)
         number(span, 1, limit-start)
 
+    for a,b,cw,ch in rectangles:
+        require(cw and ch and a+cw <= scene.width and b+ch <= scene.height, 'invalid coverage')
+    require(not rectangles or covered(rectangles, crop), 'missing coverage')
     budget, expanded, selected = offset, 0, []
     for descriptor in sequence(pages, 0, 4096):
         side, l, t, r, b, stored, decoded, crc = sequence(descriptor, 8)
@@ -90,12 +122,16 @@ def reconstruct(source, crop, max_read=LIMIT):
         number(decoded, 1, 512 << 10)
         number(stored, 1, decoded)
         number(crc, 0, 0xffffffff)
+        original += stored
+        present = not rectangles or any(intersects(descriptor[:5], rect, base[7]) for rect in rectangles)
         if intersects(descriptor[:5], crop, base[7]):
+            require(present, 'missing dependency')
             selected.append((offset, descriptor))
             budget += stored
-        offset += stored
+        if present:
+            offset += stored
         expanded += decoded
-    require(offset == length and expanded <= LIMIT and budget <= max_read,
+    require(original == logical and offset == length and expanded <= LIMIT and budget <= max_read,
             'invalid size or read budget exceeded')
 
     orders = set()
@@ -133,7 +169,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--region', required=True)
     parser.add_argument('crop', nargs=4, type=int)
-    parser.add_argument('--max-read', type=int, default=LIMIT)
+    parser.add_argument('--max-read', type=int, default=LIMIT+2064)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--request')
     mode.add_argument('--covered', action='store_true', help='emit a coverage-bound PV01')

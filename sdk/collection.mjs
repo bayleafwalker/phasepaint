@@ -2,8 +2,6 @@
 // entries carry data and can never supply an executable runtime.
 import {get} from './host.mjs'
 import {openEdition} from './request.mjs'
-import {requestCodec} from './media/record.mjs'
-import {crc} from './media/index.mjs'
 
 async function hash(bytes){
   const digest=await crypto.subtle.digest('SHA-256',bytes)
@@ -40,13 +38,54 @@ export async function prepare(entries,{signal,maxBytes,expectedId,limits}){
       if(scene.info.format==='PN01')await import('./panorama/quality.mjs')
       if(camera)scene.preflightPlayback(scene.restore(camera))
       signatures.push([key,await hash(data),camera?await hash(camera):null])
-      const {coverage,width,height,clocks}=scene.info
-      const codec=coverage?requestCodec({id:crc(data),size:data.length,width,height,clocks,coverage},crc):null
-      records.set(key,{data,camera,coverage,codec})
+      records.set(key,{data,camera})
     }finally{scene.close()}
   }
   const id=await hash(new TextEncoder().encode(JSON.stringify(['Phasepaint collection 1',signatures])))
   signal?.throwIfAborted()
   if(expectedId!==undefined&&expectedId!==id)throw Error('Collection identity mismatch')
   return {id,bytes,records,runtimes}
+}
+
+// Retain the compressed page union plus saved cameras. Materialize one
+// member at a time for validation and to preserve the legacy collection ID.
+export async function prepareRegional(reader,views,{signal,maxBytes=64*1024*1024,expectedId,limits}){
+  const {openRegions}=await import('./panorama/regions.mjs')
+  const {covering,missingView,coversUnion}=await import('./panorama/coverage.mjs')
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1)throw RangeError('Invalid collection budget')
+  const records=new Map(),cuts=[],signatures=[]
+  for(const {key} of views){
+    if(typeof key!=='string'||!key.length||!key.isWellFormed()||key.length>128||records.has(key))
+      throw RangeError('Invalid region key')
+    records.set(key,null)
+  }
+  const bytes=await reader.archive(views.map(v=>v.request.viewport),{signal,maxBytes})
+  const source={length:bytes.length,read:(at,n)=>bytes.subarray(at,at+n)}
+  const local=await openRegions(source,{maxCacheBytes:0})
+  let total=bytes.length
+  for(const {key,request} of views){
+    const {media,record,viewport}=await local.region(request,limits,{signal,portable:true})
+    total+=record.length
+    if(total>maxBytes)throw RangeError('Region collection budget exceeded')
+    const index=cuts.length
+    cuts.push(Object.freeze({key,coverage:Object.freeze(viewport),bytes:media.length}))
+    records.set(key,{index,request})
+    signatures.push([key,await hash(media),await hash(record)])
+  }
+  const id=await hash(new TextEncoder().encode(JSON.stringify(['Phasepaint collection 1',signatures])))
+  if(expectedId!==undefined&&expectedId!==id)throw Error('Collection identity mismatch')
+  await import('./panorama/quality.mjs')
+  signal?.throwIfAborted()
+  return {id,bytes:total,records,cuts:Object.freeze(cuts),covering,
+    archive:()=>bytes.slice(),
+    choose(viewport,current){
+      const [index]=covering(cuts,viewport,current)
+      if(index===undefined&&!coversUnion(local.coverage,viewport))throw missingView()
+      return index
+    },
+    async region(q,policy,options){
+      // A shared book can serve independent mounts and cancellation scopes.
+      const copy=await openRegions(source,{maxCacheBytes:0})
+      return copy.region(q,policy,options)
+    }}
 }

@@ -228,6 +228,23 @@ pp_result pp_panorama_coverage(const pp_panorama *p, pp_rect64 *out) {
     *out = p->coverage;
     return PP_OK;
 }
+static int pn_rect(pp_rect64 r) {
+    return r.x<COORD && r.y<COORD && r.width && r.height &&
+           r.width<=COORD-r.x && r.height<=COORD-r.y;
+}
+int pp_coverage_contains(const pp_rect64 *boxes,size_t count,pp_rect64 v) {
+    if (!boxes || !count || count>128 || !pn_rect(v)) return 0;
+    uint32_t edges[512],order[128];
+    for (size_t i=0;i<count;i++) {
+        pp_rect64 b=boxes[i];
+        if (!pn_rect(b)) return 0;
+        edges[4*i]=b.x;
+        edges[4*i+1]=b.y;
+        edges[4*i+2]=b.x+b.width;
+        edges[4*i+3]=b.y+b.height;
+    }
+    return pn_union_covers(edges,4*count,order,128,v.x,v.y,v.x+v.width,v.y+v.height);
+}
 int pp_panorama_contains(const pp_panorama *p, pp_rect64 v) {
     if (!p || !v.width || !v.height) return 0;
     pp_rect64 c = p->coverage;

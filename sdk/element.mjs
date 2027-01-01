@@ -162,21 +162,27 @@ export async function prepareRegionCollection(reader,views,options={}){
   if(!Array.isArray(views)||!views.length||views.length>128)throw RangeError('Expected 1–128 views')
   const snapshot=structuredClone(views)
   const policy={...options,limits:{...options.limits}}
-  const {collectRegions}=await import('./panorama/regions.mjs')
-  const {covering,missingView}=await import('./panorama/coverage.mjs')
-  const entries=await collectRegions(reader,snapshot,policy)
-  const book=await prepareCollection(entries,policy)
-  const state=collections.get(book)
-  const cuts=Array.from(state.records,([key,{coverage,data}])=>{
-    if(!coverage)throw RangeError('Expected a covered panorama')
-    return Object.freeze({key,coverage,bytes:data.length})
-  })
-  state.covering=covering
-  state.missingView=missingView
-  const result=Object.freeze({...book,cuts:Object.freeze(cuts)})
-  collections.set(result,state)
-  book.close()
-  return result
+  const {prepareRegional}=await import('./collection.mjs')
+  const state=await prepareRegional(reader,snapshot,policy)
+  const book=Object.freeze({id:state.id,bytes:state.bytes,keys:Object.freeze([...state.records.keys()]),
+    cuts:state.cuts,close:closeCollection,archive:archiveCollection,resolve:resolveRegion})
+  collections.set(book,state)
+  return book
+}
+
+function archiveCollection(){
+  const state=collections.get(this)
+  if(!state)throw Error('Closed collection')
+  return state.archive()
+}
+
+async function resolveRegion(request,{signal,limits}={}){
+  const state=collections.get(this)
+  if(!state)throw Error('Closed collection')
+  const q=structuredClone(request)
+  const index=state.choose(q.viewport)
+  const cut=await state.region(q,limits,{signal,portable:true,extent:state.cuts[index]?.coverage})
+  return {...cut,key:this.keys[index]??null}
 }
 
 export class PhasePaint extends HTMLElement {
@@ -191,17 +197,15 @@ export class PhasePaint extends HTMLElement {
     const q=structuredClone(request)
     const active=this.#session?.member
     const current=active?.book===book?active.index:null
-    const [index]=state.covering(book.cuts,q?.viewport,current)
-    if(index===undefined)throw state.missingView()
-    const key=book.keys[index],entry=state.records.get(key)
-    const view=entry.codec.save(q)
-    if(index===current&&!signal&&this.getAttribute('updates')!=='auto'){
+    const index=state.choose(q?.viewport,current)
+    if(index!==undefined&&index===current&&!signal&&this.getAttribute('updates')!=='auto'){
       this.#candidate?.abort()
-      await this.restoreView(view)
+      await this.setView(q)
     }else{
-      await this.#select(entry.data,{view,signal,member:{book,index}},true)
+      await this.#select(null,{signal,member:{book,index}},true,
+        {book:state,request:q,extent:book.cuts[index]?.coverage})
     }
-    return key
+    return book.keys[index]??null
   }
   async selectFrom(book,key,{signal}={}){
     const state=collections.get(book)
@@ -209,8 +213,10 @@ export class PhasePaint extends HTMLElement {
     const entry=state.records.get(key)
     if(!entry)throw RangeError('Unknown collection key')
     signal?.throwIfAborted()
+    if(state.covering)return this.#select(null,{signal,member:{book,index:entry.index}},true,
+      {book:state,request:entry.request})
     for(const [name,data] of state.runtimes)this.#runtimes.set(name,data)
-    return this.#select(entry.data,{view:entry.camera,signal,member:state.covering?{book,index:book.keys.indexOf(key)}:null},true)
+    return this.#select(entry.data,{view:entry.camera,signal},true)
   }
   async selectScene(src,options){
     this.#ready()
@@ -386,7 +392,7 @@ export class PhasePaint extends HTMLElement {
     signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release();source?.release()},{once:true})
     try{
       if(session.regional){
-        const cut=await src.book.region(src.request,limits,{signal,portable:true})
+        const cut=await src.book.region(src.request,limits,{signal,portable:true,extent:src.extent})
         signal.throwIfAborted()
         src=cut.media
         view=cut.record

@@ -550,7 +550,9 @@ async function load(input,file,saved,member=null,move=null){
   }
 }
 for(const input of [$('painting'),$('view'),$('transfer')])input.onchange=()=>{
-  if(input.files[0])load(input,input.files[0])
+  if(!input.files[0])return
+  if(input===$('view')&&library?.restore&&library.active())return library.restore(input.files[0])
+  load(input,input.files[0])
 }
 @@library@@
 const bundled='@@painting@@',saved='@@view@@'

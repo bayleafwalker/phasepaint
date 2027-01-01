@@ -244,3 +244,34 @@ test('portable cuts bind coverage to the edition across playback, deadlines and 
   await assert.rejects(openEdition(raw,{limits:{maxDecodedBytes:raw.length-1}}))
   renderer.close();scene.close();full.close();master.close()
 })
+
+test('PS01 stores each page once and preserves every reflected source across a seam',async()=>{
+  const reader=await openRegions(local(bytes))
+  const a={...water.viewport,width:5600},b={...water.viewport,x:29040,width:5120}
+  const archive=await reader.archive([a,b])
+  const single=await reader.archive([water.viewport])
+  assert.equal(archive.length,single.length+16)
+  await assert.rejects(reader.archive([a,b],{maxBytes:archive.length-1}),/budget/)
+  const saved=await openRegions(local(archive))
+  assert.deepEqual(saved.coverage,[a,b])
+  const req={...water,sample:last,phases:{boat:[1,2],tide:[1,3]}}
+  const probe=await saved.region(req)
+  assert.deepEqual(probe.media,(await reader.region(req)).media)
+  assert.deepEqual(probe.record,(await reader.region(req)).record)
+  const nested=await saved.archive([water.viewport])
+  assert.deepEqual(nested,single)
+  await assert.rejects(saved.region(whole),{code:'PP_NO_COVERAGE'})
+  const damaged=archive.slice()
+  damaged[16]^=1
+  await assert.rejects(openRegions(local(damaged)),/coverage/)
+  await assert.rejects(openRegions(local(archive.subarray(0,-1))),/length/)
+  const missing=await openRegions(local(await reader.archive([{...a,width:5119},b])))
+  await assert.rejects(missing.region(water),{code:'PP_NO_COVERAGE'})
+  await assert.rejects(missing.archive([water.viewport]),{code:'PP_NO_COVERAGE'})
+  const hole=await openRegions(local(await reader.archive([{...a,width:5119},b,
+    {...water.viewport,height:2000},{...water.viewport,y:20361,height:3599}])))
+  await assert.rejects(hole.region(water),{code:'PP_NO_COVERAGE'})
+  const grid=await openRegions(local(await reader.archive([{...a,width:5119},b,
+    {...water.viewport,height:2001},{...water.viewport,y:20361,height:3599}])))
+  assert.deepEqual((await grid.region(req)).media,probe.media)
+})
