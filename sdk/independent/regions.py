@@ -134,7 +134,9 @@ def main():
     parser.add_argument('--region', required=True)
     parser.add_argument('crop', nargs=4, type=int)
     parser.add_argument('--max-read', type=int, default=LIMIT)
-    parser.add_argument('--request')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--request')
+    mode.add_argument('--covered', action='store_true', help='emit a coverage-bound PV01')
     args = parser.parse_args()
     try:
         with open(args.region, 'rb', buffering=0) as source:
@@ -143,6 +145,8 @@ def main():
         parser.exit(3, f'{exc}\n')
     except OSError as exc:
         parser.exit(1, f'{exc}\n')
+    if args.covered:
+        result = struct.pack('<4s4I', b'PV01', *args.crop) + result
     if args.request:
         try:
             edition = request.decode(result)

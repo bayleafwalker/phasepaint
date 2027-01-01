@@ -9,7 +9,7 @@ typedef struct pp_panorama pp_panorama;
 typedef struct {
     uint64_t writes, edges;
 } pp_panorama_work;
-/* Decoded PN01. Immutable after open. All dimensions in info are world
+/* Decoded PN01 or PV01. Immutable after open. All dimensions in info are world
    dimensions. A phase prefix can include {0,0} to keep a clock running. */
 pp_result pp_panorama_open(const uint8_t *, size_t, pp_panorama **);
 pp_result pp_panorama_open_limited(const uint8_t *, size_t, const pp_limits *, pp_panorama **);
@@ -17,6 +17,9 @@ pp_result pp_panorama_open_limited(const uint8_t *, size_t, const pp_limits *, p
 const pp_panorama *pp_scene_panorama(const pp_scene *);
 const char *pp_panorama_title(const pp_panorama *);
 void pp_panorama_close(pp_panorama *);
+/* World-space coverage, including all clock positions. PN01 covers its world. */
+pp_result pp_panorama_coverage(const pp_panorama *, pp_rect64 *);
+int pp_panorama_contains(const pp_panorama *, pp_rect64);
 pp_result pp_panorama_describe(const pp_panorama *, pp_scene_info *);
 pp_result pp_panorama_clock(const pp_panorama *, uint32_t, char name[49], uint32_t *period);
 /* Estimate includes the clear. Zero wake delta means held to the end of

@@ -342,7 +342,7 @@ export class PhasePaint extends HTMLElement {
     signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release();source?.release()},{once:true})
     try{
       if(session.regional){
-        const cut=await src.book.region(src.request,limits,{signal})
+        const cut=await src.book.region(src.request,limits,{signal,portable:true})
         signal.throwIfAborted()
         src=cut.media
         view=cut.record

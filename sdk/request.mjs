@@ -15,7 +15,7 @@ export async function openEdition(input,options={}){
     scene.close()
     throw RangeError('Unsupported request profile')
   }
-  const codec=requestCodec({id,size,width,height,clocks},crc)
+  const codec=requestCodec({id,size,width,height,clocks,coverage:scene.info.coverage},crc)
   if(spatial||!scene.info.cost)return Object.freeze({...scene,...codec})
   // PN01 plans commands without allocating a destination or drawing rows.
   const planner=format==='PN01'?await scene.createRenderer({spanCacheBytes:0}):null

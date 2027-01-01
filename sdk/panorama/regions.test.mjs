@@ -207,3 +207,40 @@ test('superseded grouped requests cannot evict an offline view or publish stale 
   assert.equal(again.stats.reads,0)
   assert.deepEqual(again.media,next.media)
 })
+
+test('portable cuts bind coverage to the edition across playback, deadlines and saved views',async()=>{
+  const book=await openRegions(local(bytes))
+  const {media,record}=await book.region(water,{},{portable:true})
+  const scene=await openEdition(media),renderer=await scene.createRenderer()
+  const master=await openEdition(source),full=await master.createRenderer()
+  assert.deepEqual(scene.info.coverage,water.viewport)
+  assert.ok(Object.isFrozen(scene.info.coverage))
+  const sub={...water,viewport:{x:24000,y:19000,width:9000,height:4500},sample:last,phases:{boat:[1,2]}}
+  for(const q of [scene.restore(record),sub]){
+    const view=scene.restore(scene.save(q))
+    assert.deepEqual(renderer.draw(view),full.draw(view))
+    assert.equal(renderer.nextChange(view),full.nextChange(view))
+    scene.preflightPlayback(view)
+  }
+  for(const change of [{x:23919},{y:18359},{width:10241},{height:5601}]){
+    const q={...water,viewport:{...water.viewport,...change}}
+    assert.throws(()=>scene.save(q))
+    assert.throws(()=>scene.fitPlayback(q))
+    for(const method of ['draw','updatePanorama','estimate','playback','nextChange']){
+      assert.throws(()=>renderer[method](q),/coverage/)
+    }
+    assert.throws(()=>renderer.nextChange({...q,sample:last}),/coverage/)
+  }
+  const raw=media.subarray(new DataView(media.buffer,media.byteOffset).getUint32(36,true))
+  await assert.rejects(packRegions(raw),/partial/)
+  for(const [offset,value] of [[4,0xffffffff],[8,28800],[12,0],[16,0],[20,0]]){
+    const bad=raw.slice()
+    new DataView(bad.buffer).setUint32(offset,value,true)
+    await assert.rejects(openEdition(bad))
+  }
+  const damaged=media.slice()
+  damaged[damaged.length-1]^=1
+  await assert.rejects(openEdition(damaged))
+  await assert.rejects(openEdition(raw,{limits:{maxDecodedBytes:raw.length-1}}))
+  renderer.close();scene.close();full.close();master.close()
+})

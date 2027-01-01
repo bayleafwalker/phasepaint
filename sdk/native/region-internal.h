@@ -309,3 +309,21 @@ pp_result pp_read_region(pp_read_at read_at,void *ctx,size_t length,size_t max_r
     free(d);
     return rc;
 }
+
+pp_result pp_read_covered_region(pp_read_at read_at,void *ctx,size_t length,size_t max_read,
+                                 pp_rect64 rect,uint8_t *dst,size_t capacity,size_t *written) {
+    if (!written) return PP_INVALID;
+    *written=0;
+    if (!dst) return PP_INVALID;
+    if (capacity<20) return PP_LIMIT;
+    size_t n;
+    pp_result rc=pp_read_region(read_at,ctx,length,max_read,rect,dst+20,capacity-20,&n);
+    if (rc) return rc;
+    memcpy(dst,"PV01",4);
+    put(dst+4,rect.x);
+    put(dst+8,rect.y);
+    put(dst+12,rect.width);
+    put(dst+16,rect.height);
+    *written=n+20;
+    return PP_OK;
+}

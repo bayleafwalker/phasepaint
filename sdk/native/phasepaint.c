@@ -193,7 +193,7 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
     if (!bytes || n < 4) return PP_INVALID;
     if (!memcmp(bytes,"QFP1",4)||!memcmp(bytes,"QFP2",4))
         return open_indexed(bytes,n,limits,budget,out);
-    if (!memcmp(bytes,"PN01",4)) {
+    if (!memcmp(bytes,"PN01",4)||!memcmp(bytes,"PV01",4)) {
         if (budget) return PP_UNSUPPORTED;
         if (limits && (n>limits->max_bytes || !limits->max_pixels)) return PP_LIMIT;
         pp_scene *scene=calloc(1,sizeof *scene);

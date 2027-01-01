@@ -16,6 +16,9 @@ typedef struct {
 typedef pp_result (*pp_read_at)(void *ctx, size_t offset, uint8_t *dst, size_t n);
 pp_result pp_read_region(pp_read_at, void *ctx, size_t length, size_t max_read,
                          pp_rect64 rect, uint8_t *dst, size_t capacity, size_t *written);
+/* As above with a 20-byte PV01 prefix enforcing the selected world bounds. */
+pp_result pp_read_covered_region(pp_read_at, void *ctx, size_t length, size_t max_read,
+                                 pp_rect64 rect, uint8_t *dst, size_t capacity, size_t *written);
 /* Raw or gzip, optionally inside PP01. limits applies to decoded input.
    The caller owns the optional metadata copy. Failure clears *out and
    leaves metadata untouched. A NULL work budget uses profile limits. */

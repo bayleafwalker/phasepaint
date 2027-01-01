@@ -3,6 +3,7 @@ from bisect import bisect_left
 import json
 from math import ceil, sqrt
 import re
+import struct
 
 from lfb1 import require, uint
 
@@ -48,6 +49,11 @@ def spans(kind, points, y):
 
 class Panorama:
     def __init__(self, raw):
+        self.coverage = None
+        if raw[:4] == b"PV01":
+            require(20 <= len(raw) <= (3 << 20)+20, "bad PV01 size")
+            self.coverage = struct.unpack_from("<4I", raw, 4)
+            raw = raw[20:]
         require(raw[:4] == b"PN01" and len(raw) <= 3 << 20, "bad panorama")
         try:
             scene = json.loads(raw[4:].decode("utf8"))
@@ -59,6 +65,9 @@ class Panorama:
         number(w, 1)
         number(h, 1)
         number(hz, 1, 240)
+        if self.coverage:
+            x, y, cw, ch = self.coverage
+            require(cw and ch and x+cw <= w and y+ch <= h, "bad PV01 coverage")
         self.title, self.width, self.height, self.hz = title, w, h, hz
         periods = {}
         for clock in sequence(clocks, 0, 32):
@@ -113,7 +122,14 @@ class Panorama:
                 coords += len(points)
                 require(shapes <= 20000 and coords <= 300000, "excess geometry")
 
+    def check_coverage(self, crop):
+        if self.coverage:
+            x, y, w, h = crop
+            a, b, cw, ch = self.coverage
+            require(a <= x and b <= y and x+w <= a+cw and y+h <= b+ch, "outside PV01 coverage")
+
     def draw(self, sample, crop, size, holds):
+        self.check_coverage(crop)
         x, y, w, h = crop
         cols, rows = size
         require(uint(sample, 64) and all(uint(i, 32) for i in (*crop, *size))

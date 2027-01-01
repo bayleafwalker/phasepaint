@@ -183,13 +183,14 @@ static pp_result region_read(void *ctx,size_t offset,uint8_t *dst,size_t n) {
     return PP_OK;
 }
 
-static int region_file(const char *path,pp_rect64 rect,size_t max_read,uint8_t **out,size_t *size) {
+static int region_file(const char *path,pp_rect64 rect,size_t max_read,int covered,uint8_t **out,size_t *size) {
     FILE *f=fopen(path,"rb");
     if (!f) return 1;
     long length=fseek(f,0,SEEK_END)?-1:ftell(f);
-    uint8_t *data=malloc(3u<<20);
+    size_t capacity=(3u<<20)+(covered?20:0);
+    uint8_t *data=malloc(capacity);
     pp_result rc=length<0 || !data ? PP_INTERNAL :
-        pp_read_region(region_read,f,(size_t)length,max_read,rect,data,3u<<20,size);
+        (covered?pp_read_covered_region:pp_read_region)(region_read,f,(size_t)length,max_read,rect,data,capacity,size);
     fclose(f);
     if (rc) {
         free(data);
@@ -521,10 +522,11 @@ int main(int argc, char **argv) {
             if (!decimal(argv[pos+1],8u<<20,&max_read)) return 2;
             pos+=2;
         }
-        if (argc==pos) {
+        int covered=argc==pos+1 && !strcmp(argv[pos],"--covered");
+        if (argc==pos || covered) {
             uint8_t *data;
             size_t size;
-            int rc=region_file(region_path,rect,max_read,&data,&size);
+            int rc=region_file(region_path,rect,max_read,covered,&data,&size);
             if (rc) return rc;
             rc=fwrite(data,1,size,stdout)!=size || fflush(stdout);
             free(data);
@@ -614,7 +616,7 @@ int main(int argc, char **argv) {
     size_t n=0;
     int status;
 #ifndef PP_DECODED_ONLY
-    if (regional) status=region_file(region_path,rect,max_read,&bytes,&n);
+    if (regional) status=region_file(region_path,rect,max_read,0,&bytes,&n);
     else if (collection) {
         status=open_collection(argv[2],argv[3],wanted,(uint32_t)shelf_limit,edit_count,shelf_edit,keep_pair,&bytes,&n,record,&record_size);
         if (shelf_limit || shelf_edit) return status;
@@ -693,6 +695,13 @@ int main(int argc, char **argv) {
         fputs("Supply x y width height output_width output_height with output up to 3440 x 1440.\n",stderr);
         return 2;
     }
+#ifndef PP_DECODED_ONLY
+    const pp_panorama *panorama = pp_scene_panorama(s);
+    if (panorama && !pp_panorama_contains(panorama, req.world)) {
+        pp_close(s);
+        return 2;
+    }
+#endif
     pp_result result=for_grid(s,&req,&r);
     if (result != PP_OK) {
         pp_close(s);

@@ -1,7 +1,7 @@
 // PI01 carries independently retrievable subsets of PN01. A host owns I/O.
 // Filtering is conservative over every sample and every valid clock override.
 import {openPanorama} from './index.mjs'
-import {crc,decodeSection} from '../media/index.mjs'
+import {crc,decodeSection,packMedia} from '../media/index.mjs'
 import {requestCodec} from '../media/record.mjs'
 import {openEdition} from '../request.mjs'
 
@@ -37,7 +37,9 @@ async function compact(bytes){
 
 export async function packRegions(input,{pageShapes=64}={}){
   check(integer(pageShapes,16,256),'Invalid page size')
-  openPanorama(input).close()
+  const scene=openPanorama(input)
+  scene.close()
+  check(!scene.info.coverage,'Cannot index a partial panorama')
   const base=JSON.parse(decode(new Uint8Array(input).subarray(4)))
   const groups=[],pages=[],payload=[]
   let order=0
@@ -249,7 +251,7 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
       cache.set(file,data);cached+=data.length
     }
   }
-  async function region(request,limits={},{signal}={}){
+  async function region(request,limits={},{signal,portable=false}={}){
     signal?.throwIfAborted()
     check(!busy||busy.signal?.aborted,'Region load in progress')
     const job=busy={signal}
@@ -284,7 +286,15 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
         const [side,...transform]=groups[id]
         result[side].push([...transform,items.sort((a,b)=>a[0]-b[0]).map(pair=>pair[1])])
       }
-      const media=program(result)
+      let media=program(result)
+      if(portable){
+        const body=new Uint8Array(media.length+20)
+        body.set(encode('PV01'))
+        const v=view(body)
+        for(const [i,key] of ['x','y','width','height'].entries())v.setUint32(4+i*4,viewport[key],true)
+        body.set(media,20)
+        media=await packMedia(body)
+      }
       const scene=await openEdition(media,{limits})
       try{
         signal?.throwIfAborted()

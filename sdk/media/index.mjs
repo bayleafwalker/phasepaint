@@ -354,7 +354,7 @@ export async function prepareMedia(input,limits,panoramaLimits,identity,openStre
     identity.size=wire.length
   }
   const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream,openLayer)
-  const panoramic=bytes&&tag(bytes)==='PN01'
+  const panoramic=bytes&&['PN01','PV01'].includes(tag(bytes))
   const panorama=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes,panoramaLimits):null
   const info=descriptor??panorama?.info??describe(bytes,policy.maxDecodedBytes)
   check(info.width<=policy.maxWidth&&info.height<=policy.maxHeight,'World exceeds limits')

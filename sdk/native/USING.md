@@ -429,6 +429,25 @@ The larger mixed pair peaked at 31,924 KiB with two decoders, compared
 with 30,876–31,352 KiB with one. Keeping the indexed decoder accounted
 for most of the time saved. The panorama still needed to draw the view.
 
+## Share a covered panorama
+
+```sh
+bin/phasepaint-render --region fjord.pi 23920 18360 10240 5600 --covered > water.pv
+bin/phasepaint-render water.pv 617 24000 19000 9000 4500 256 128 > detail.rgba
+```
+
+Append `--covered` after any read budget to export raw PV01. Python's
+`regions.py` accepts the same option. Browser portable exports wrap these
+bytes in PP01. Replay that package with its own request using
+`bin/phasepaint-render view.pp --request view.pr`.
+
+C hosts can use `pp_read_covered_region` with 20 additional destination
+bytes. Query `pp_panorama_coverage` on the borrowed panorama returned by
+`pp_scene_panorama`. The ABI v1 request codec checks identity and world
+bounds only. Call `pp_panorama_contains` before accepting a saved camera.
+The renderer independently enforces coverage, including for direct
+requests and preflight. For ordinary PN01 the full world is covered.
+
 ## Read a panorama region
 
 The full Linux media library and standalone player read an indexed PI01

@@ -77,9 +77,15 @@ try{
     if((await staticBook.region(q)).stats.reads)throw Error('Missing local static pages')
     const cut=await book.region(q)
     if(cut.stats.reads)throw Error('Missing local pages')
-    book.clear()
     const scene=await openEdition(cut.media),renderer=await scene.createRenderer()
-    const result={media:Array.from(cut.media),frames:[]}
+    const portable=await book.region(q,{},{portable:true})
+    const scoped=await openEdition(portable.media),draw=await scoped.createRenderer()
+    const result={media:Array.from(cut.media),frames:[],package:Array.from(portable.media),scoped:[]}
+    for(const request of [scoped.restore(portable.record),{...q,viewport:{x:24000,y:19000,width:9000,height:4500},
+      outputWidth:123,outputHeight:61,sample:(1n<<64n)-1n,phases:{boat:[1,2]}}]){
+      result.scoped.push({record:Array.from(scoped.save(request)),rgba:Array.from(draw.draw(request))})
+    }
+    draw.close();scoped.close();book.clear()
     for(const request of [q,{...q,phases:{boat:[1,2]}},{...q,sample:(1n<<64n)-1n,phases:{tide:[1,3]}}]){
       result.frames.push({record:Array.from(scene.save(request)),rgba:Array.from(renderer.draw(request))})
     }
@@ -170,6 +176,50 @@ try{
     for(const [cmd,...args] of readers)assert.ok(expected.equals(execFileSync(cmd,args)),cmd)
   }
   assert.notDeepEqual(snapshots.frames[0].rgba,snapshots.frames[1].rgba)
+  const wire=Buffer.from(snapshots.package),scoped=await openEdition(wire)
+  const bundle=path('view.pp'),requestFile=path('view.pr')
+  const readers=clients.map(([cmd,...args])=>cmd==='python3'?
+    [cmd,'-B','sdk/independent/request.py',bundle,requestFile]:[cmd,...args,bundle,'--request',requestFile])
+  const body=wire.subarray(wire.readUInt32LE(36))
+  for(const [cmd,...args] of clients){
+    const encoded=execFileSync(cmd,[...args,'--region',pi,...coords,'--covered'])
+    assert.ok(encoded.equals(body),cmd)
+  }
+  writeFileSync(bundle,wire)
+  for(const frame of snapshots.scoped){
+    const record=Buffer.from(frame.record),view=scoped.restore(record)
+    const expected=Buffer.from(oracle.draw(view))
+    assert.ok(expected.equals(Buffer.from(frame.rgba)))
+    writeFileSync(requestFile,record)
+    for(const [cmd,...args] of readers)assert.ok(expected.equals(execFileSync(cmd,args)),cmd)
+  }
+  function rejected(status){
+    for(const [cmd,...args] of readers){
+      const result=spawnSync(cmd,args)
+      assert.equal(result.status,status,cmd+' '+result.stderr)
+      assert.equal(result.stdout.length,0)
+    }
+  }
+  const exact=Buffer.from(snapshots.scoped[0].record)
+  for(const [at,value] of [[20,23919],[24,18359],[28,10241],[32,5601]]){
+    const invalid=Buffer.from(exact)
+    invalid.writeUInt32LE(value,at)
+    invalid.writeUInt32LE(crc(invalid.subarray(0,-4)),invalid.length-4)
+    assert.throws(()=>scoped.restore(invalid))
+    writeFileSync(requestFile,invalid)
+    rejected(2)
+  }
+  writeFileSync(requestFile,exact)
+  for(const [at,value] of [[4,0xffffffff],[8,28800],[12,0],[16,0],[20,0]]){
+    const invalid=Buffer.from(wire),body=invalid.subarray(invalid.readUInt32LE(36))
+    body.writeUInt32LE(value,at)
+    invalid.writeUInt32LE(crc(body),44)
+    await assert.rejects(openEdition(invalid))
+    writeFileSync(bundle,invalid)
+    rejected(3)
+  }
+  console.log('Portable coverage',wire.length,'bytes, held subview and four invalid edges verified')
+  scoped.close()
   cut.close();oracle.close();full.close()
   console.log(whole.length,'whole-file reads and',clients.length,'offline readers')
   console.log('Offline reflection, clock holds and maximum sample matched',stats,'PI01',data.length,'PP01',readFileSync(path('fjord.pp')).length)

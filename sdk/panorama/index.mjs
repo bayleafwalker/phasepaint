@@ -13,8 +13,17 @@ function time(t=0n){
 }
 function parse(input,limits){
   if(input instanceof ArrayBuffer)input=new Uint8Array(input)
-  check(input instanceof Uint8Array&&input.length>=6&&input.length<=bounded(limits.maxBytes,maxBytes)&&
-    input.length<=bounded(limits.maxDecodedBytes,maxBytes),'PN01 byte limit')
+  const regional=input instanceof Uint8Array&&input[0]===80&&input[1]===86&&input[2]===48&&input[3]===49
+  const limit=maxBytes+(regional?20:0)
+  check(input instanceof Uint8Array&&input.length>=(regional?26:6)&&input.length<=bounded(limits.maxBytes,limit)&&
+    input.length<=bounded(limits.maxDecodedBytes,limit),'PN01 byte limit')
+  let coverage
+  if(regional){
+    const v=new DataView(input.buffer,input.byteOffset,20)
+    coverage=Object.freeze({x:v.getUint32(4,true),y:v.getUint32(8,true),
+      width:v.getUint32(12,true),height:v.getUint32(16,true)})
+    input=input.subarray(20)
+  }
   check(input[0]===80&&input[1]===78&&input[2]===48&&input[3]===49)
   // JSON.parse can silently round a fraction to an integer. PN01 uses
   // integer tokens only. Preserve a leading BOM so JSON rejects it too.
@@ -74,7 +83,9 @@ function parse(input,limits){
   }
   check(list(before,0,2048)&&list(after,0,2048))
   const layers=before.map(group),overlay=after.map(group)
-  return {title,width,height,hz,clocks,paints,layers,mirror,overlay,
+  if(coverage)check(coverage.width&&coverage.height&&coverage.x+coverage.width<=width&&
+    coverage.y+coverage.height<=height,'Invalid PV01 coverage')
+  return {coverage,title,width,height,hz,clocks,paints,layers,mirror,overlay,
     cost:Object.freeze({groups,shapes,vertices,programBytes:input.length})}
 }
 const clamp=(x,high)=>Math.max(0,Math.min(x,high))
@@ -461,7 +472,8 @@ function deadline(world,deps,steps,request,t){
 export function openPanorama(bytes,limits={}){
   const world=parse(bytes,limits)
   const {width,height,title,hz,clocks,cost}=world
-  const info=Object.freeze({width,height,title,hz,cost,profile:'spatial',renderer:'panorama',format:'PN01',
+  const {coverage}=world
+  const info=Object.freeze({...(coverage?{coverage}:{}),width,height,title,hz,cost,profile:'spatial',renderer:'panorama',format:'PN01',
     clocks:Object.freeze(clocks.map(([name])=>name)),clockCount:clocks.length})
   const budget={writes:bounded(limits.maxSourceWrites,320000000),edges:bounded(limits.maxEdges,12000000)}
   const maxPixels=bounded(limits.maxPixels,3440*1440)
@@ -484,6 +496,8 @@ export function openPanorama(bytes,limits={}){
         const w=request.outputWidth??canvas?.width??vw,h=request.outputHeight??canvas?.height??vh
         check(int(x,0,width)&&int(y,0,height)&&int(vw,1,width-x)&&int(vh,1,height-y)&&
           int(w,1,3440)&&int(h,1,1440)&&w*h<=maxPixels&&(!canvas||resize||w===canvas.width&&h===canvas.height),'Invalid viewport or output')
+        if(coverage)check(x>=coverage.x&&y>=coverage.y&&x+vw<=coverage.x+coverage.width&&
+          y+vh<=coverage.y+coverage.height,'Outside PV01 coverage')
         return {x,y,width:vw,height:vh,w,h,firstRow:0,fullHeight:h}
       }
       function prepare(request,band,free,retain=false){
@@ -537,7 +551,10 @@ export function openPanorama(bytes,limits={}){
         nextChange(r={}){
           check(!dead,'Renderer closed')
           const t=time(r.sample),steps=phaseValues(clocks,r)
-          if(t===maxU64||clocks.every(([k,n])=>n===1||Object.hasOwn(r.phases??{},k)))return null
+          if(t===maxU64||clocks.every(([k,n])=>n===1||Object.hasOwn(r.phases??{},k))){
+            if(coverage)camera(r)
+            return null
+          }
           const v=camera(r)
           if(!cached||Object.keys(v).some(k=>cached[k]!==v[k])){
             dependenciesForView=dependencies(world,v)

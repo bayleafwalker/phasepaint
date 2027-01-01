@@ -832,6 +832,43 @@ as PN01. Prefix the compact UTF-8 JSON with ASCII PN01. PR01 binds to
 these exact bytes. For a regional replay also require its crop to equal
 the rectangle used for selection.
 
+### Carry a covered view between hosts
+
+For offline sharing use the portable option. The mounted element uses it
+automatically. Keep both files together.
+
+```js
+const {media,record} = await book.region(request, {}, {portable:true})
+const scene = await openEdition(media)
+const saved = scene.restore(record)
+const renderer = await scene.createRenderer()
+const pixels = renderer.draw(saved)
+```
+
+Here media is PP01 containing PV01. The request names this exact package.
+Time, holds, output dimensions and any contained subview remain editable.
+Use `scene.info.coverage` for the allowed rectangle. Obtain a fresh cut
+from the index to move beyond it. The original low-level region call
+still produces a bare PN01 for applications managing coverage separately.
+
+#### PV01 wire contract
+
+PV01 is a single restricted panorama. Bytes 0–3 are ASCII PV01, followed
+by four little-endian unsigned 32-bit integers x, y, width, height. From
+offset 20 to the end is one complete PN01 program up to 3 MiB. No nesting.
+The rectangle has positive extent and lies inside the declared world.
+World coordinates, including off-camera dependencies, remain unchanged.
+A request is admissible only if its entire world rectangle lies within
+the coverage rectangle. Require containment before planning, drawing or
+calculating visible change. Output resolution does not affect containment.
+Full-world dimensions remain available for global navigation.
+
+Raw PV01 can travel in a PP01 DATA section with the underlying PN01
+metadata. Use PP01 to detect accidental corruption of the coverage and
+payload. PR01 always binds to the outermost file, so a request for a
+package cannot be used with its extracted DATA bytes. As with PI01 the
+issuer is responsible for completeness inside the advertised rectangle.
+
 ### Serve regions as static files
 
 When an origin serves whole files, copy the built `fjord-pages/` directory

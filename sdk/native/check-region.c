@@ -1,4 +1,5 @@
 #include "media.h"
+#include "panorama.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -35,6 +36,28 @@ int main(void) {
     for (fail=1;fail<=reads;++fail)
         assert(run(total,cap,&written)==PP_INTERNAL && calls==fail);
     assert(run(total,cap,&written)==PP_OK && written==cap && consumed==total);
+    fail=0;
+    pp_rect64 v={23920,18360,10240,5600},coverage;
+    assert(pp_read_covered_region(fetch,input,length,total,v,output,19,&written)==PP_LIMIT && !written);
+    assert(pp_read_covered_region(fetch,input,length,total,v,output,cap+19,&written)==PP_LIMIT && !written);
+    assert(pp_read_covered_region(fetch,input,length,total,v,output,cap+20,&written)==PP_OK && written==cap+20);
+    pp_panorama *p=NULL;
+    assert(pp_panorama_open(output,written,&p)==PP_OK);
+    assert(pp_panorama_coverage(p,&coverage)==PP_OK && !memcmp(&coverage,&v,sizeof v));
+    assert(!pp_panorama_contains(p,(pp_rect64){UINT64_MAX,0,1,1}));
+    pp_request req={UINT64_MAX,v,1,1,NULL,0};
+    uint32_t pixel=0;
+    pp_target dst={(uint8_t *)&pixel,4,4};
+    assert(pp_panorama_render(p,&req,NULL,&dst)==PP_OK);
+    req.world.x--;
+    pixel=123;
+    uint64_t delta;
+    pp_panorama_work work;
+    assert(pp_panorama_render(p,&req,NULL,&dst)==PP_INVALID && pixel==123);
+    assert(pp_panorama_estimate(p,&req,&work)==PP_INVALID);
+    assert(pp_panorama_playback(p,&req,&work)==PP_INVALID);
+    assert(pp_panorama_next(p,&req,&delta)==PP_INVALID);
+    pp_panorama_close(p);
     printf("Recovered after %zu individual read failures, %zu input bytes and %zu output bytes\n",
            reads,total,cap);
 }

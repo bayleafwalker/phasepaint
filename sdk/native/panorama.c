@@ -25,6 +25,7 @@ typedef struct {
     int c, offset, path, n, first, end, minx, miny, maxx, maxy;
 } group;
 struct pp_panorama {
+    pp_rect64 coverage;
     int w, h, hz, clocks, period[32], inks, groups, items, used, split, line, tide, amp, pitch;
     char names[32][49], title[481];
     pn_ink *colors;
@@ -219,6 +220,20 @@ static int parse(reader *r, pp_panorama *p) {
 pp_result pp_panorama_open(const uint8_t *data, size_t n, pp_panorama **out) {
     return pp_panorama_open_limited(data, n, NULL, out);
 }
+static uint32_t pv_word(const uint8_t *b) {
+    return b[0] | (uint32_t)b[1]<<8 | (uint32_t)b[2]<<16 | (uint32_t)b[3]<<24;
+}
+pp_result pp_panorama_coverage(const pp_panorama *p, pp_rect64 *out) {
+    if (!p || !out) return PP_INVALID;
+    *out = p->coverage;
+    return PP_OK;
+}
+int pp_panorama_contains(const pp_panorama *p, pp_rect64 v) {
+    if (!p || !v.width || !v.height) return 0;
+    pp_rect64 c = p->coverage;
+    return v.x >= c.x && v.y >= c.y && v.width <= c.width && v.height <= c.height &&
+           v.x-c.x <= c.width-v.width && v.y-c.y <= c.height-v.height;
+}
 pp_result pp_panorama_open_limited(const uint8_t *data, size_t n, const pp_limits *limits,
                                    pp_panorama **out) {
     if (!out)
@@ -226,9 +241,11 @@ pp_result pp_panorama_open_limited(const uint8_t *data, size_t n, const pp_limit
     *out = NULL;
     if (!data || n < 6)
         return PP_INVALID;
-    if (n > 3 * 1024 * 1024 || (limits && (n > limits->max_bytes || !limits->max_pixels)))
+    size_t prefix = !memcmp(data,"PV01",4) ? 20 : 0;
+    if (n < prefix+6 || (prefix && memcmp(data+prefix,"PN01",4))) return PP_INVALID;
+    if (n-prefix > 3 * 1024 * 1024 || (limits && (n > limits->max_bytes || !limits->max_pixels)))
         return PP_LIMIT;
-    if (memcmp(data, "PN01", 4))
+    if (memcmp(data+prefix, "PN01", 4))
         return PP_UNSUPPORTED;
     pp_panorama *p = calloc(1, sizeof *p);
     if (!p)
@@ -243,10 +260,19 @@ pp_result pp_panorama_open_limited(const uint8_t *data, size_t n, const pp_limit
         pp_panorama_close(p);
         return PP_NOMEM;
     }
-    reader r = {data + 4, data + n, 0};
+    reader r = {data + prefix + 4, data + n, 0};
     if (!parse(&r, p)) {
         pp_panorama_close(p);
         return PP_INVALID;
+    }
+    p->coverage = (pp_rect64){0,0,p->w,p->h};
+    if (prefix) {
+        pp_rect64 c = {pv_word(data+4),pv_word(data+8),pv_word(data+12),pv_word(data+16)};
+        if (!pp_panorama_contains(p,c)) {
+            pp_panorama_close(p);
+            return PP_INVALID;
+        }
+        p->coverage = c;
     }
     *out = p;
     return PP_OK;
@@ -273,7 +299,7 @@ typedef struct {
     uint16_t cover[1440];
 } view;
 static int setup(const pp_panorama *p, const pp_request *q, view *v) {
-    if (!p || !q || !pp_view_fits(q, p->w, p->h) || q->phase_count > (unsigned)p->clocks ||
+    if (!p || !q || !pp_view_fits(q, p->w, p->h) || !pp_panorama_contains(p,q->world) || q->phase_count > (unsigned)p->clocks ||
         (q->phase_count && !q->phases))
         return 0;
     v->w = q->output_width;
