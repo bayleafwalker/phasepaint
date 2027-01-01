@@ -32,6 +32,11 @@ out of the slide. On return the slide restores its crop.
 
 ## Make a version of your own
 
+[Download the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/editions-2027-01-01/Phasepaint-Present.zip)
+to work offline, or follow these steps directly in the hosted talk.
+The [download exercise](#package-the-talk-for-offline-use) includes a
+second project that changes how many attempts each letter gets.
+
 1. Set the ferry, wind and water on [slide three](https://kotona.app/phasepaint/#clocks).
    Open **Inside the talk → Make a copy**. Change the heading and caption.
    Keep the view and select **Add as next slide**.

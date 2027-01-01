@@ -7,6 +7,13 @@ different reason to keep time. The drawing keeps its identity.
 [Research note and interactive experiment](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/) ·
 [Measurements and open questions](PROGRESS.md)
 
+For the [queue kit](https://github.com/bayleafwalker/phasepaint/releases/download/editions-2027-01-01/Phasepaint-queue-kit.zip),
+extract the ZIP, open `README.txt` and start in `Drawing-desk.html`.
+The [lab](https://github.com/bayleafwalker/phasepaint/releases/download/editions-2027-01-01/Phasepaint-lab.zip)
+adds a gallery of six offline experiments and four served examples.
+Open its `index.html`. Both downloads and their checksums live with the
+[project release](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01).
+
 This workshop combines editable SVG drawings and Phasepaint paintings.
 It uses the shared program reader for three paintings and a separate
 reader for two Listening Room works. For a diagram drawn entirely by
