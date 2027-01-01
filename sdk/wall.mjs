@@ -1,4 +1,5 @@
-import {installGallery,readGallery,removeGallery,galleryWriter} from './gallery-store.mjs'
+import {galleryBackup,readGalleryBackup} from './gallery-backup.mjs'
+import {installGallery,readGallery,readGalleryPosition,removeGallery,galleryWriter} from './gallery-store.mjs'
 import {recordingGallery} from './recording-gallery.mjs'
 
 const $=id=>document.getElementById(id)
@@ -10,13 +11,13 @@ if(!globalThis.crypto?.subtle){
 }
 const slot='wall-'+Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(scope))),
   byte=>byte.toString(16).padStart(2,'0')).join('')
-let gallery,writer,playing=false,revision
+let gallery,writer,playing=false,revision,repair
 function status(message){$('status').textContent=message}
 function controls(busy){
-  $('play').disabled=$('save').disabled=busy||!gallery
+  $('play').disabled=$('save').disabled=$('backup').disabled=busy||!gallery
   $('forget').disabled=busy||!revision
   $('files').disabled=busy
-  $('picker').hidden=!!revision
+  $('picker').hidden=!!revision&&!repair
 }
 async function run(action){
   controls(true)
@@ -24,7 +25,16 @@ async function run(action){
   finally{controls(false)}
 }
 async function load(){
-  const data=await readGallery(slot)
+  let data
+  try{data=await readGallery(slot)}
+  catch(error){
+    repair=await readGalleryPosition(slot)
+    if(!repair)throw error
+    revision=repair.revision
+    status('Media unavailable. Select the original files or a matching backup to recover the saved position.')
+    return
+  }
+  repair=null
   if(!data){status('No paintings saved here yet.');return}
   revision=data.revision
   const figures=[]
@@ -50,10 +60,31 @@ async function save(){
   revision=await writer.save(gallery)
   status('Position saved on this device.')
 }
+$('backup').onclick=()=>run(async()=>{
+  const position=gallery.checkpoint()
+  const data=await readGallery(slot)
+  if(!data||data.revision!==revision)throw Error('Gallery changed. Reload before downloading.')
+  const archive=await galleryBackup(data.entries,position)
+  const link=document.createElement('a')
+  link.download='phasepaint-gallery.zip'
+  link.href=URL.createObjectURL(archive)
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+  status('Backup prepared. Keep the ZIP with your original artwork.')
+})
+async function install(entries,position){
+  status('Checking recordings…')
+  revision=(await installGallery(slot,entries,{revision:repair?.revision,position:repair?.position??position})).revision
+  await load()
+}
 $('files').onchange=()=>run(async()=>{
   const files=[...$('files').files]
   $('files').value=''
   if(!files.length)return
+  if(files.length===1&&files[0].name.endsWith('.zip')){
+    const {entries,position}=await readGalleryBackup(files[0],{maxMembers:5})
+    return install(entries,position)
+  }
   if(files.length>10||files.reduce((n,f)=>n+f.size,0)>64*1024*1024)
     throw Error('Choose up to five pairs totalling at most 64 MiB.')
   const pairs=new Map()
@@ -71,9 +102,7 @@ $('files').onchange=()=>run(async()=>{
     if(!pp||!tk)throw Error('Missing matching file for '+key)
     entries.push({key,source:new Uint8Array(await pp.arrayBuffer()),take:new Uint8Array(await tk.arrayBuffer())})
   }
-  status('Checking recordings…')
-  revision=(await installGallery(slot,entries)).revision
-  await load()
+  await install(entries)
 })
 $('play').onclick=()=>run(async()=>{
   if(playing)await gallery.pause()
@@ -88,7 +117,7 @@ $('forget').onclick=()=>run(async()=>{
   if(!confirm('Remove the saved paintings, recordings and positions from this browser?'))return
   await removeGallery(slot,revision)
   await gallery?.close()
-  gallery=writer=revision=null
+  gallery=writer=revision=repair=null
   playing=false
   $('paintings').replaceChildren()
   $('play').textContent='Play'

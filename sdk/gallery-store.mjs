@@ -104,6 +104,17 @@ export async function commitGallery(key,revision,position,{signal}={}){
   })
 }
 
+// If media was evicted independently, the caller can still bind the
+// surviving position to the original files before replacing the slot.
+export async function readGalleryPosition(key,{signal}={}){
+  return transact(key,false,false,signal,record=>{
+    if(record===undefined)return null
+    check(typeof record.revision==='string')
+    const position=latest(record)
+    return {revision:record.revision,position,recovered:position!==record.current}
+  })
+}
+
 export async function readGallery(key,{signal,maxBytes=maxDefault}={}){
   check(Number.isSafeInteger(maxBytes)&&maxBytes>0,'Invalid gallery asset budget')
   const result=await transact(key,false,true,signal,(record,_,assets)=>{

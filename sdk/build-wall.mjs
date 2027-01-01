@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto'
 
 const read=name=>readFileSync(new URL(name,import.meta.url))
 const hash=bytes=>createHash('sha256').update(bytes).digest('base64')
-const modules=['core','probe','playback','recording-gallery','gallery-store','playback-pool',
+const modules=['core','probe','playback','recording-gallery','gallery-store','gallery-backup','playback-pool',
   'playback-worker','playback-session','playback-core','request','take','media/index',
   'media/record','host','indexed','panorama/index']
 

@@ -379,7 +379,13 @@ python3 -m http.server 8787 --bind 127.0.0.1 --directory /tmp/phasepaint-wall
 3. Play and pause, or use **Save position** while playing. Wait for
    confirmation before closing. Stop the server, exit the browser,
    restart it and open the same address with the same profile.
-4. **Remove gallery** clears this directory's saved recordings, paintings
+4. Choose **Download backup** to save all pairs and the current position
+   in one [ZIP](media/TK01.md#gallery-backup-interchange). On another
+   installed wall with an empty gallery, select the ZIP in the file picker.
+   Playback opens paused. If only the media went missing, a matching ZIP
+   or the original pairs recover the position still saved on the device.
+   With both stores empty, the ZIP supplies the position.
+5. **Remove gallery** clears this directory's saved recordings, paintings
    and positions after confirmation. The shared player remains installed.
    Browser site data controls can remove both.
 
@@ -402,16 +408,21 @@ file can be restored online if the same release is still served. Clearing
 or evicting the player cache can prevent an offline launch. Keep the
 original media independently of browser storage.
 
-Run `node sdk/check-wall.mjs` with Playwright, Chromium and the built
-native reader. The test serves a dedicated loopback directory, rejects a
-corrupt initial install, repairs a missing file and rejects a corrupt
-upgrade. It shuts the server down and starts two fresh offline Chromium
-processes with the same profile. The five CPU formats produced 25
-displayed frames matching native RGBA, including a save between
-disconnected restarts. The stock build measured 307,996 bytes across
-25 files before HTTP compression, excluding all paintings and recordings.
-This is one desktop browser qualification. Mobile eviction, energy,
-other browsers and operating system restarts remain separate checks.
+Run `node sdk/check-wall.mjs --cross` with Playwright, Chromium, Firefox,
+Python 3 and the built native reader. Chromium rejected a corrupt install,
+repaired a missing file and retained a working release across a corrupt
+upgrade. Two cold starts ran with the server stopped. The check cleared
+the media store, then both stores, and exercised damaged and valid ZIPs.
+Python verified all eleven files. A fresh Firefox profile imported the
+Chromium download, played, saved and restarted with its origin stopped.
+All 35 Chromium and 15 Firefox displayed frames matched native RGBA
+across five CPU formats. Run without flags for Chromium or use
+`--firefox` for direct paired-file import in Firefox.
+
+The stock build measured 313,658 bytes across 26 files before HTTP
+compression, excluding paintings and recordings. Explicit storage clearing
+simulates loss. Device pressure, physical migration, mobile energy and
+operating system restarts still need measurement.
 
 ### Sharing workers across paintings
 

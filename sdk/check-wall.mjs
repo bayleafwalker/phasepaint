@@ -89,20 +89,21 @@ async function play(page){
   await page.click('#play')
   await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Position saved'))
 }
-try{
-  const result=buildWall(path('app'))
-  assert.throws(()=>buildWall(path('app'),{'index.html':'','../bad':''}),/reserved/)
-  fixtures(root)
-  for(const key of keys){
-    const scene=await openEdition(readFileSync(path(key+'.pp')),{life:readFileSync(path('app/life.wasm')),indexed:readFileSync(path('app/pack.wasm'))})
-    const request={outputWidth:96,outputHeight:48}
-    writeFileSync(path(key+'.tk'),compileTake(scene,[{us:0,request},
-      {us:100000,request:{...request,outputWidth:73,sample:288n}}]))
-    scene.close()
-  }
-  server.listen(0,'127.0.0.1')
-  await once(server,'listening')
-  url='http://127.0.0.1:'+server.address().port+'/wall/'
+async function evict(page,stores){
+  await page.evaluate(async stores=>new Promise((resolve,reject)=>{
+    const req=indexedDB.open('phasepaint-recordings-v1')
+    req.onerror=()=>reject(req.error)
+    req.onsuccess=()=>{
+      const tx=req.result.transaction(stores,'readwrite')
+      for(const name of stores)tx.objectStore(name).clear()
+      tx.oncomplete=()=>{req.result.close();resolve()}
+      tx.onabort=()=>reject(tx.error)
+    }
+  }),stores)
+  await page.reload()
+  await page.waitForSelector('#picker:not([hidden])')
+}
+async function chromiumWall(result){
   let page=await start(false)
   await page.click('#install')
   await page.waitForFunction(()=>document.querySelector('#network').textContent.includes('setup failed'))
@@ -112,6 +113,24 @@ try{
   await page.setInputFiles('#files',keys.flatMap(k=>[path(k+'.pp'),path(k+'.tk')]))
   await play(page)
   const saved=await check(page)
+  const download=page.waitForEvent('download')
+  await page.click('#backup')
+  await (await download).saveAs(path('backup.zip'))
+  const broken=readFileSync(path('backup.zip'))
+  broken[0]^=1
+  writeFileSync(path('broken.zip'),broken)
+  const audit=spawnSync('python3',['-B','-c',`
+import pathlib, sys, zipfile
+base=pathlib.Path(sys.argv[1])
+with zipfile.ZipFile(base/'backup.zip') as archive:
+    assert archive.testzip() is None
+    assert len(archive.namelist()) == 11
+    assert archive.read('position.tg') == (base/'wall.tg').read_bytes()
+    for i, key in enumerate(sys.argv[2:]):
+        for ext in ('.pp','.tk'):
+            assert archive.read(f'{i:03}-{key}{ext}') == (base/(key+ext)).read_bytes()
+`,root,...keys])
+  assert.equal(audit.status,0,audit.stderr.toString())
   // Remove one module, then restore the release via the visible control.
   await page.evaluate(async()=>{
     const reg=await navigator.serviceWorker.ready
@@ -156,7 +175,50 @@ try{
   await context.close()
   page=await start(true)
   assert.deepEqual(await check(page),continued)
-  console.log({...result,frames:5*keys.length,offlineRestarts:2})
+  await evict(page,['media'])
+  await page.setInputFiles('#files',path('backup.zip'))
+  assert.deepEqual(await check(page),continued)
+  await evict(page,['media','positions'])
+  await page.setInputFiles('#files',path('broken.zip'))
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Invalid gallery backup'))
+  assert.ok(await page.isDisabled('#play'))
+  await page.setInputFiles('#files',path('backup.zip'))
+  assert.deepEqual(await check(page),saved)
+  console.log({...result,frames:7*keys.length,offlineRestarts:2})
+  return saved
+}
+try{
+  const result=buildWall(path('app'))
+  assert.throws(()=>buildWall(path('app'),{'index.html':'','../bad':''}),/reserved/)
+  fixtures(root)
+  for(const key of keys){
+    const scene=await openEdition(readFileSync(path(key+'.pp')),{life:readFileSync(path('app/life.wasm')),indexed:readFileSync(path('app/pack.wasm'))})
+    const request={outputWidth:96,outputHeight:48}
+    writeFileSync(path(key+'.tk'),compileTake(scene,[{us:0,request},
+      {us:100000,request:{...request,outputWidth:73,sample:288n}}]))
+    scene.close()
+  }
+  const cross=process.argv.includes('--cross')
+  async function serve(){
+    server.listen(0,'127.0.0.1')
+    await once(server,'listening')
+    url='http://127.0.0.1:'+server.address().port+'/wall/'
+  }
+  await serve()
+  if(cross||process.argv.includes('--firefox')){
+    let expected
+    if(cross){
+      expected=await chromiumWall(result)
+      await context.close()
+      context=null
+      buildWall(path('app'))
+      await serve()
+    }
+    bad=false
+    const {firefoxWall}=await import('./check-wall-firefox.mjs')
+    await firefoxWall({url,expected,files:cross?[path('backup.zip')]:keys.flatMap(k=>[path(k+'.pp'),path(k+'.tk')]),check,
+      stop:()=>new Promise(resolve=>server.close(resolve))})
+  }else await chromiumWall(result)
 }finally{
   await context?.close().catch(()=>{})
   server.close()
