@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { standaloneDesk } from '../offline/desk.mjs';
+import { browserOptions } from '../spatial/device-check.mjs';
 import { examples } from './demo.mjs';
 import { publish, publishAll } from './handout.mjs';
 import { compareViewports } from './viewports.mjs';
@@ -56,10 +57,8 @@ function assertGeometry(native, browser) {
 
 let browser;
 try {
-  browser = await chromium.launch({
-    executablePath: process.env.CHROME || process.env.TEST_CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
-  });
+  const device = process.env.PP_MATCH_GPU;
+  browser = await chromium.launch(browserOptions(process.env));
   const desk = await openDesk(browser);
   const input = file('Original.drawing.json');
   const capture = file('Retries.queue.json');
@@ -184,7 +183,7 @@ try {
   await restored.context().close();
   assert.deepEqual(requests, [deskUrl, deskUrl]);
   assert.deepEqual(errors, []);
-  await compareViewports(browser, drawing, file);
+  await compareViewports(browser, drawing, file, device);
   console.log('Offline desk → native PDF → offline desk. Anchors, labels, sample hold, absent-versus-zero and viewport comparisons passed.');
 } finally {
   try { await browser?.close(); } finally { rmSync(directory, { recursive: true, force: true }); }

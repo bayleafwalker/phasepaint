@@ -433,3 +433,24 @@ desktop](../../present/DISPLAY.md), 18 successive plays completed all 108
 cues. The GPU measurements do not establish an energy saving. Keep mobile
 power, non-Linux font fallback, observations with independent artists and
 deployed broker behaviour open.
+
+## 1 January 2027 · Does the printed painting match the browser?
+
+The first seven small views passed on an RX 9070 XT. At the actual
+860 × 360 handout size, up to eight channels differed by one level
+between WebGL and native GLES. The count varied between runs. The
+viewport adapter now requests high precision for both palettes and
+rounds the output once to eight bits per channel.
+
+Across three fresh [hardware runs](native-host/README.md#same-model-gpu-check)
+all 5,247,176 channels in 11 views matched on each pass. The PNG and
+the embedded PDF image matched native readback exactly. Both hardware
+and software passed the 230 partial-versus-full comparisons and 21
+individual cell checks. SwiftShader versus llvmpipe still differs by
+one level in nine of 293,576 channels. The hardware result covers this
+GPU and these samples only.
+
+A partial device name, forced llvmpipe, a flipped bit during a repeated
+seek, a persistent one-bit WebGL change and a damaged extracted PDF
+image each failed the corresponding check. The materials suite now
+includes a device identity test and passes 75 tests with both packs.

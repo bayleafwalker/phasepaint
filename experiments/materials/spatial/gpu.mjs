@@ -99,7 +99,16 @@ bool moving;`,
     vec2 sampleAt=vec2(origin+(drift<0 ? grid : at));`,
     `vec2 sampleAt=vec2(grid+(moving ? offsetPixels:ivec2(0)));`,
   );
-  return plate;
+  // Both the handout and the live view target RGBA8. Keep palette lookups
+  // at full precision and choose the final byte once, including early exits
+  // in the artwork. Implicit conversion varied between cold and warm draws.
+  replace("void main(){", "void paintViewport(){");
+  return `precision highp sampler2D;
+${plate}
+void main(){
+  paintViewport();
+  pixel=roundEven(clamp(pixel,0.,1.)*255.)/255.;
+}`;
 }
 
 export function createRenderer(canvas, plate) {

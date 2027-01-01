@@ -118,7 +118,7 @@ These byte counts use the [pack script](pack.mjs) and gzip level 9 on Node 24. A
 
 The hosted workshop loads seven resources on first opening a show. The small figure uses six, and the article uses one. The [delivery check](delivery-check.mjs) opens a fresh browser context for each edition, verifies response bytes against source and reports actual encoded body sizes separately from local compression estimates. Server headers and TLS costs are outside the counts.
 
-On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwalker/phasepaint/tree/c0cb261be68ef73ba23d55957abfef6562d21c65/present) from GitHub Pages. Each response used gzip. Below are measured HTTP body bytes on a cold load. The last two columns include the drawing.
+On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwalker/phasepaint/tree/c431270c08e393a8a008cf505be0579c292e665f/present) from GitHub Pages. Each response used gzip. Below are measured HTTP body bytes on a cold load. The last two columns include the drawing.
 
 | Drawing | Drawing alone | Hosted figure | Hosted workshop |
 | --- | ---: | ---: | ---: |
@@ -127,7 +127,9 @@ On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwa
 | Canal lock | 19,108 | 27,149 | 39,864 |
 | Sorting office | 7,208 | 15,249 | 27,964 |
 
-The figure adds 8,041 bytes to each drawing. That includes 4,275 for the reader, 1,461 for hit testing, 1,431 for the figure controls and 874 for the HTML and loader. The workshop adds 20,756 bytes on first opening. Editing and export load on demand. The illustrated article transferred 38,022 bytes with all three drawings, their controls, the text and print styles. The sorting office article transferred 24,149 bytes in one request. These sizes depend on the server's compression settings.
+The figure adds 8,041 bytes to each drawing. That includes 4,275 for the reader, 1,461 for hit testing, 1,431 for the figure controls and 874 for the HTML and loader. The workshop adds 20,756 bytes on first opening. Editing and export load on demand.
+
+Each standalone publication took one request. The illustrated article transferred 38,022 bytes with all three drawings, their controls, the text and print styles. The sorting office article transferred 24,149 bytes. The six-step canal guide transferred 27,727 bytes in total. These sizes depend on the server's compression settings.
 
 ## How the painting travels
 
