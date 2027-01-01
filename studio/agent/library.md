@@ -1,5 +1,7 @@
 # Give a material a second life
 
+For diagrams, see [Move a working queue into another diagram](drawing-material.md). The same library keeps drawing groups and painted layers.
+
 Use a painted shape and its behaviour in a new composition. Here a distorted streak of window light on the snow becomes a reflection in harbour water. The lamp, receiver, clock and foreground come from the harbour. The shape, projection, attenuation and distortion offsets come from the station.
 
 ## Try it in two workspaces
@@ -51,14 +53,14 @@ The harbour exercise deliberately starts with a lamp driven by the tide. This ex
 
 | Call | Result |
 | --- | --- |
-| `discover` | Shipped examples by default. `scope:"saved"` searches the local library. `scope:"all"` returns saved materials first. Queries match every term in the description, key, dependencies or editable fields. |
+| `discover` | Shipped examples by default. `scope:"saved"` searches the local library. `scope:"all"` returns saved materials first. Queries match every term in the description, key, member IDs, dependencies or editable fields. Use `editable:false` to find fully locked groups. |
 | `history` with `action:"remember"` | Supply the current project, revision, digest, `target`, `name` and `description`. The name is unique within this project. A duplicate fails. |
 | `export` with `format:"material"` | Supply a painting selection and `target`. Returns a `phasepaint.material/1` object with a layer, its control if any, the source digest and a checksum. A proposal can also supply the paint. |
 | `history` with `action:"forget"` | Supply the current project, revision, digest and `name`. Only the local library entry disappears. |
 
 A built-in card includes `open` for a fresh example project. Use its `inspect`, `preview` and `capture` arguments with the corresponding tools (`render` for a preview). For a saved card these refer to the accepted revision at registration, even after subsequent edits. Python's `studio.capture(entry)` checks the source digest. In JS use `(await run('export', entry.capture)).material` and check `sourceDigest` against the card. From a selected Python view use `view.export("material", target="lamp")`.
 
-The `indexed` filter covers fully opaque example frames convertible with the [Living indexer](../../experiments/living/materials.mjs). Saved paintings qualify when a full plate guarantees coverage and the palette fits the indexer's memory budget even if every layer has a distinct colour. The card's `cost` describes one RGBA frame of the donor scene. Set `preview` to `frame` or `loop` to see the first match. Diagram examples have frame previews and no layer capture.
+The `indexed` filter covers fully opaque example frames convertible with the [Living indexer](../../experiments/living/materials.mjs). Saved paintings qualify when a full plate guarantees coverage and the palette fits the indexer's memory budget even if every layer has a distinct colour. The card's `cost` describes one RGBA frame of the donor scene. Set `preview` to `frame` or `loop` to see the first match. Diagram examples have frame previews. Cards with the `drawing` capability support item capture.
 
 ## Place and inspect
 

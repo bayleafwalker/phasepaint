@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
-<title>Phasepaint Studio · Three studies in motion</title>
+<title>Phasepaint Studio · Four studies in motion</title>
 <style>
 *{box-sizing:border-box}
 :root{background:#f6f3eb;color:#172d39;--ink:#172d39;--accent:#a13b20;--rule:#bdc4bd;--muted:#435d66;font:16px/1.53 system-ui,sans-serif}
@@ -68,10 +68,10 @@ footer span{font-weight:400;letter-spacing:.045em}
 <body>
 <header>
   <h1><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path fill="#172d39" d="M0 0h14v7H7v7H0zm7 7h14v7h-7v7H7z"/><path fill="#bc4727" d="M14 14h14v7H14zM0 21h14v7H0z"/></svg>Phasepaint <span>Studio</span></h1>
-  <nav aria-label="Studies"><a href="#reach">River</a><a href="#aava">Station</a><a href="#timing">Timing</a><a href="#edit">Edit a copy</a></nav>
+  <nav aria-label="Studies"><a href="#reach">River</a><a href="#aava">Station</a><a href="#timing">Timing</a><a href="#retry">Queue</a><a href="#edit">Edit a copy</a></nav>
 </header>
 <main>
-  <div class="index"><span class="kicker">Three studies in motion</span><label><input id="motion" type="checkbox">Animate covers</label></div>
+  <div class="index"><span class="kicker">Four studies in motion</span><label><input id="motion" type="checkbox">Animate covers</label></div>
   <article class="lead" id="reach">
     <a class="picture painting" href="reach.html" aria-label="Open The Last Reach in the player">
       <img class="still" width="672" height="378" src="reach.png" alt="A heron watches a skiff pass the light on the far bank.">
@@ -108,6 +108,16 @@ footer span{font-weight:400;letter-spacing:.045em}
       <div class="links"><a download href="timing.bundle.json">Editable source</a><a href="timing-stale.json">Frozen reading</a><a href="timing-checks.json">Checks</a></div>
     </article>
   </section>
+  <article class="experiment" id="retry">
+    <a class="picture" href="retry.html" aria-label="Open the queue study"><img width="960" height="540" src="retry.png" alt="Five workers sort messages. Eight messages wait outside the inbox for another attempt."></a>
+    <div>
+      <p class="kicker">04 &nbsp; / &nbsp; Reusable connections</p>
+      <h2>Reading a queue</h2>
+      <p>At ten seconds, 900 messages have arrived. How many are still in the inbox? Switch between two snapshots and see which messages are waiting on a timer instead.</p>
+      <a class="launch" href="retry.html">Follow a retry <span aria-hidden="true">→</span></a>
+      <div class="links"><a download href="retry.bundle.json">Editable source</a><a href="retry-checks.json">Checks</a></div>
+    </div>
+  </article>
   <section class="experiment" aria-labelledby="lamps">
     <a class="picture" href="lamps.png"><img width="1076" height="400" src="lamps.png" alt="Sixteen lamp variants observed with both clocks at zero, then at independent turns."></a>
     <div>
@@ -124,7 +134,7 @@ footer span{font-weight:400;letter-spacing:.045em}
     <pre>export PHASEPAINT_HOME="$PWD/studio-examples/projects"
 node studio/agent/cli.mjs open - &lt; ./studio-examples/reach.bundle.json
 node studio/agent/http.mjs reach edit</pre>
-    <p>Use the private link printed in the terminal. Keep the same <code>PHASEPAINT_HOME</code> to resume later. Replace <code>reach</code> in both commands with <code>aava</code> or <code>timing</code> to edit another study.</p>
+    <p>Use the private link printed in the terminal. Keep the same <code>PHASEPAINT_HOME</code> to resume later. Replace <code>reach</code> in both commands with <code>aava</code>, <code>timing</code> or <code>retry</code> to edit another study.</p>
   </details>
 </main>
 <footer>Phasepaint Studio <span>Offline edition &nbsp; / &nbsp; Art, source and review</span></footer>

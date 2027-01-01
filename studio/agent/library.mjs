@@ -1,4 +1,5 @@
 import {digest} from './store.mjs'
+import {describeDrawing} from './drawing-material.mjs'
 
 // A portable material carries one authored footprint and its own control.
 // Surrounding objects are inputs in the receiving work, never extra copies
@@ -85,8 +86,7 @@ export function describe(source,target,view) {
     preview:{...view,mode:'frame'},inspect:{...view,target},capture:{...view,target,format:'material'}}
 }
 
-export function remember(db,row,{name,target,description,action}) {
-  requireThat(row.kind==='painting','Only painting layers can be saved as materials')
+export function remember(db,row,{name,target,include,description,action}) {
   requireThat(name,'Provide a local material name')
   const {project,revision}=row
   const key='saved/'+project+'/'+name
@@ -95,7 +95,10 @@ export function remember(db,row,{name,target,description,action}) {
     return {forgotten:key}
   }
   requireThat(description?.trim()&&description.length<=240,'Describe the material in 1–240 characters')
-  const entry={key,description,...describe(row.source,target,{project,revision})}
+  requireThat(!include||row.kind==='diagram','Include is for drawing materials')
+  const view={project,revision}
+  const details=row.kind==='diagram'?describeDrawing(row.source,target,include,view):describe(row.source,target,view)
+  const entry={key,description,...details}
   requireThat(db.saveMaterial(project,name,entry),'Material name already saved')
   return {saved:entry}
 }

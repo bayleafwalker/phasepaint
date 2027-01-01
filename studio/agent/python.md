@@ -9,7 +9,9 @@ exercise uses a fresh temporary directory.
 
 See the [material library recipe](library.md) to remember a painted layer,
 search by behaviour, capture a specific revision and reuse the result in
-another project through a structural proposal.
+another project through a structural proposal. For a diagram, [move a
+queue, its worker and their connector](drawing-material.md) and check
+the counters again after transfer.
 
 ## Ask about a work
 

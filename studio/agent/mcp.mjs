@@ -21,7 +21,7 @@ const descriptions = {
   render: 'View a project or proposal. Use frame for interactive inspection.',
   review: 'Compare candidates at distinguishing phases. Repeat proposal checks or supply additional expectations. Set estimate to count cells without drawing. Optional directions enable experimental pose repair suggestions.',
   history: 'Inspect history, decide on a proposal, restore a revision or remember a named material locally.',
-  export: 'Retrieve source, a player, a replayable project bundle or an editable material by target layer.',
+  export: 'Retrieve source, a player, a replayable project bundle or an editable material. For a drawing target, include can name up to 31 more items in one view.',
   generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
 }
 const tools = Object.entries(schemas).map(([key, inputSchema]) => ({
@@ -42,6 +42,15 @@ async function previewResource() {
 function textFallback(data,args) {
   const text = JSON.stringify(data)
   if (text.length <= 16384) return text
+  if(Array.isArray(data.materials)) {
+    const report={total:data.materials.length,materials:[],generators:data.generators,targets:data.targets,
+      message:'Narrow the search with query or compatibleWith. Full entries are in structuredContent.'}
+    for (const {key,id,kind,description,capabilities,open,capture,inputs,ports,signals,members,sourceDigest} of data.materials) {
+      report.materials.push({key,id,kind,description,capabilities,open,capture,inputs,ports,signals,members,sourceDigest})
+      if(JSON.stringify(report).length>16384) { report.materials.pop(); break }
+    }
+    return JSON.stringify(report)
+  }
   if(data.inspection?.coverage) {
     const {project,revision,proposal,digest,candidateDigest}=data
     const {target,frames,visibleFrames,emptyFrames,fullyCoveredFrames,views}=data.inspection.coverage

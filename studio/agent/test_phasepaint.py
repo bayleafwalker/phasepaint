@@ -146,6 +146,29 @@ Studio().open("dock").proposal(sys.argv[1]).accept(actor="synthetic", reason="ch
         self.assertEqual(saved.inspect()["cues"][0]["title"], "Timing")
         self.assertEqual(desk.inspect()["cues"][0]["title"], "Start")
 
+    def test_reuse_queue_and_routes_without_the_donor(self):
+        source = self.studio.open("routing", example="mail")
+        entry = source.remember("inbox", "intake", "Inbox and directed pickup",
+                                include=["worker", "take"])
+        hit, = self.studio.discover("directed", compatible_with=["queue-signal"], scope="saved")["materials"]
+        self.assertEqual(hit, entry)
+        material = self.studio.capture(hit)
+        self.assertEqual(material, source.export("material", target="inbox", include=["worker", "take"]))
+        recipient = Studio(self.studio.home / "other")
+        drawing = recipient.open("intake", example="blank")
+        copy = drawing.propose("Show the retry count", [
+            {"op": "useMaterial", "material": material, "at": [90, 150],
+             "ids": {"inbox": "delayed", "worker": "staff", "take": "route"},
+             "signals": {"waiting": "delayed"}}
+        ], mode="structure", checks=[
+            {"kind": "object", "target": "delayed", "field": "value", "value": 8, "snapshot": "retries"}
+        ])
+        self.assertTrue(copy.verify()["ok"])
+        self.assertEqual(copy.dependencies("route")["target"]["description"], "Inbox → Worker")
+        source.forget("intake")
+        saved = copy.accept(actor="synthetic", reason="Observed the delayed count")
+        self.assertTrue(recipient.open("restored", bundle=saved.bundle()).verify()["ok"])
+
     def test_diagram_protection_and_decisions(self):
         mail = self.studio.open("letters", example="mail")
         with self.assertRaisesRegex(StudioError, "protected"):

@@ -49,6 +49,7 @@ function describe(tools,project,access) {
     if(tool.name==='phasepaint_history') {
       delete p.destination
       delete p.name
+      delete p.include
       delete p.target
       delete p.description
       p.action.enum=access==='edit'?p.action.enum.filter(a=>!['branch','remember','forget'].includes(a)):['list']

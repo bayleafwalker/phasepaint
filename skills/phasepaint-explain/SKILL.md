@@ -17,6 +17,14 @@ node studio/agent/cli.mjs render '{"project":"mail","cue":"retry","snapshot":"re
 
 A missing reading differs from zero. The queue snapshots are held observations. Advancing visual time moves the marks without simulating more letters. Review the recovery path, inactive cues and connector descriptions when renaming a component.
 
+To reuse a working queue in a new drawing, find a group with typed counters.
+
+```sh
+node studio/agent/cli.mjs discover '{"query":"queue","compatibleWith":["drawing","queue-signal"]}'
+```
+
+Follow the card's `open` and `capture` arguments, then use `useMaterial` as shown in `studio/agent/drawing-material.md`. Assign every member ID, outside endpoint and signal. Test the label against the expected count under retries, valid and missing. An arrival total and a waiting count have identical units and different meanings.
+
 Use studio/agent/README.md for the proposal protocol. For new topology open the blank example and use structure mode as shown in studio/agent/diagram-structure.md. Check every connector endpoint, accessible label and inactive overlay. Preserve the editable drawing alongside the standalone HTML reader.
 
 For timing feedback, use the illustrative `timing` example. Inspect a frozen monitor with an actual late arrival. Check that the summary names both readings and recovery. Vary `state` to change simulated inputs, `cue` for the explanation and `ms` only for animation.

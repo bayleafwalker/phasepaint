@@ -6,6 +6,7 @@ import * as diagram from './diagram.mjs'
 import {timing} from './timing.mjs'
 import {discover,generators,recipes,paintings} from './materials.mjs'
 import {capture,remember} from './library.mjs'
+import {captureDrawing} from './drawing-material.mjs'
 import {focus} from './focus.mjs'
 import {verify,checkViews} from './verification.mjs'
 import {transaction,digest} from './store.mjs'
@@ -186,6 +187,8 @@ function select(db,a,review) {
 export async function run(tool,args={}) {
   check(tool,args)
   const a=structuredClone(args)
+  if(a.include&&tool==='history'&&a.action!=='remember') throw Error('Include requires a remember request')
+  if(a.include&&tool==='export'&&a.format!=='material') throw Error('Include requires a material export')
   if(tool==='discover') {
     const saved=['saved','all'].includes(a.scope)?transaction(false,db=>db.materials()):[]
     const materials=discover(a,saved)
@@ -196,7 +199,7 @@ export async function run(tool,args={}) {
       if(first.example) {
         const scale=first.example==='harbour'?12:3
         const source=examples[first.example]()
-        image=first.kind==='painting'?await painting.render(living(source),{mode:a.preview,scale}):await diagram.render(source)
+        image=first.kind==='painting'?await painting.render(living(source),{mode:a.preview,scale}):await diagram.render(source,first.preview)
       } else {
         const preview=await run('render',{...first.preview,mode:a.preview})
         if(preview.digest!==first.sourceDigest) throw Error('Saved material source digest changed')
@@ -330,7 +333,8 @@ export async function run(tool,args={}) {
     }
     case 'export': {
       if(a.format==='material') {
-        if(row.kind!=='painting') throw Error('Material export requires a painting')
+        if(row.kind==='diagram') return {...result,material:captureDrawing(source,a.target,a.include)}
+        if(a.include) throw Error('Include is for drawing materials')
         return {...result,material:capture(source,a.target)}
       }
       if(a.target!==undefined) throw Error('A target requires a material export')

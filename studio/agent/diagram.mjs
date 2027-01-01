@@ -1,5 +1,6 @@
 // The Drawing desk owns the format, edit vocabulary, rendering and reader.
 import * as timing from './timing.mjs';
+import {placeDrawing} from './drawing-material.mjs';
 import { isDeepStrictEqual as same } from 'node:util';
 import { example as mail } from '../../experiments/materials/studio/example.mjs';
 import { activeItems, allItems, bounds, deleteItem, move, previewEdits } from '../../experiments/materials/studio/document.mjs';
@@ -61,7 +62,13 @@ function operation(op, fields, local = true) {
   };
 }
 
+const names = { type: 'object', additionalProperties: string };
+const place = operation('useMaterial', { material: { type:'object' }, ids: names });
+Object.assign(place.properties, {
+  ports: names, signals: names, at: { type:'array', items:{type:'number'}, minItems:2, maxItems:2 },
+});
 export const operationSchemas = [
+  place,
   operation('add', { item: { type: 'object' } }),
   operation('remove', { id: string }),
   operation('move', { id: string, x: { type: 'number' }, y: { type: 'number' } }),
@@ -135,7 +142,7 @@ function applyStructure(drawing, change, selected) {
     throw Error('Invalid structural operation');
   }
   const { op, id, cue, title, caption } = change;
-  if ((op !== 'add' && typeof id !== 'string') || (Object.hasOwn(change, 'cue') && typeof cue !== 'string'))
+  if ((!['add','useMaterial'].includes(op) && typeof id !== 'string') || (Object.hasOwn(change, 'cue') && typeof cue !== 'string'))
     throw Error('Expected item and cue identifiers');
   const local = op.endsWith('Cue') ? id : cue;
   if (selected !== undefined && local !== undefined && selected !== local) throw Error('Outside selected cue');
@@ -145,6 +152,10 @@ function applyStructure(drawing, change, selected) {
   }
   const scope = local === undefined ? drawing : drawing.cues.find(c => c.id === local);
   if (!scope) throw Error('Unknown cue');
+  if (op === 'useMaterial') {
+    scope.items.push(...placeDrawing(change));
+    return;
+  }
   if (op === 'removeCue') {
     if (scope.items.some(o => o.locked)) throw Error('Cue contains a locked object');
     drawing.cues.splice(drawing.cues.indexOf(scope), 1);
@@ -193,7 +204,10 @@ function structuralEdit(source, operations, protect, options) {
   if (!Array.isArray(protect)) throw Error('Expected an array of protected IDs');
   const candidate = structuredClone(source);
   const original = allItems(source);
+  let count = 0;
   for (const op of operations) {
+    count += op?.op === 'useMaterial' ? (op.material?.items?.length ?? 1) : 1;
+    if (count > 32) throw Error('A structural proposal may place at most 32 items and operations');
     applyStructure(candidate, op, options.cue);
     validate(candidate);
   }

@@ -1,6 +1,8 @@
 import {edit} from './composition.mjs'
 import {nightTrain} from './night-train.mjs'
 import {describe} from './library.mjs'
+import {describeDrawing} from './drawing-material.mjs'
+import {example as mail} from '../../experiments/materials/studio/example.mjs'
 import {example as harbour} from './painting.mjs'
 import {lastReach} from './last-reach.mjs'
 
@@ -92,15 +94,22 @@ const entries=[
   ['last-reach','skiff','A small drifting boat below a lighthouse and a pair of waterfalls'],
   ['timing','monitor','Processor timing margin and voltage feedback, with a frozen measurement and recovery',
     ['clock','path'],['text','freeze','heldMargin']],
-  ['mail','worker','Sorting office queue and directed delivery connections', ['take','deliver','hold','send-review'],['text','tone']]
+  ['mail','worker','Sorting office queue and directed delivery connections', ['take','deliver','hold','send-review']],
+  ['mail','inbox','Queue, receiving worker and moving pickup route',[],null,['worker','take']],
+  ['mail','hold','Retry detour with a waiting shelf and two directed connectors',[],null,['shelf','rejoin']],
+  ['mail','deliver','Animated delivery connection between two external endpoints']
 ]
 let examples
 function catalogue() {
   const scenes=new Map()
-  return entries.map(([example,id,description,dependencies,fields])=>{
+  return entries.map(([example,id,description,dependencies,fields,include])=>{
     const project='study-'+example+'-'+id
     const view={project,revision:1}
     const card={key:example+'/'+id,example,description,open:{project,example}}
+    if(example==='mail') {
+      const drawing=describeDrawing(mail,id,include,view)
+      return {...card,...drawing,dependencies:[...drawing.dependencies,...(dependencies??[])]}
+    }
     if(fields) {
       const capabilities=[example==='timing'?'timing-model':'drawing','interactive']
       return {...card,id,kind:'diagram',dependencies,fields,capabilities,editable:true,
@@ -115,6 +124,6 @@ export function discover({query='',compatibleWith=[],editable=true,scope='exampl
   const words=query.toLowerCase().split(/\s+/)
   const builtIn=scope==='saved'?[]:structuredClone(examples??=catalogue())
   const catalog=scope==='examples'?builtIn:scope==='saved'?saved:[...saved,...builtIn]
-  return catalog.filter(m=>editable===true && compatibleWith.every(c=>m.capabilities.includes(c)) &&
-    words.every(w=>[m.description,m.key,...m.dependencies,...m.fields].join(' ').toLowerCase().includes(w)))
+  return catalog.filter(m=>m.editable===editable && compatibleWith.every(c=>m.capabilities.includes(c)) &&
+    words.every(w=>[m.description,m.key,...m.dependencies,...m.fields,...(m.members??[])].join(' ').toLowerCase().includes(w)))
 }
