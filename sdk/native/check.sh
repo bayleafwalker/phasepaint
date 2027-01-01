@@ -35,6 +35,8 @@ node wide.mjs
 (cd ../.. && node sdk/check-deadlines.mjs)
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-panorama.c out/libphasepaint.a -lm -pthread -o out/check-panorama
 node check-panorama.mjs
+"${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-projection.c out/libphasepaint.a -lm -pthread -o out/check-projection
+out/check-projection
 "${CC:-clang}" -std=c11 -O2 -Wall -Wextra -Werror check-indexed.c out/libphasepaint.a -lm -pthread -o out/check-indexed
 gzip -dc ../../blood-native/packs/demo.qfp.gz > "$work/demo.qfp"
 gzip -dc ../../experiments/living/lifeblood/packs/north-mole.qfp.gz > "$work/mole.qfp"

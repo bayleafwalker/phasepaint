@@ -1256,6 +1256,71 @@ builds affected timing. Median wall time for the new all-clock ultrawide
 draw was 89.54 / 98.78 ms. These runs cannot establish sustained
 presentation cadence or device energy consumption.
 
+### Reusing projected rows
+
+The renderer keeps the most recent direct and reflected intervals ahead
+of the strip pixels. The key contains the camera rectangle, output
+dimensions and one exact step per clock. Its 24 to 152 bytes count
+against the existing 1 MiB scratch budget. No new public state or wire
+data is needed. A new allocation starts with a zero width and cannot
+hit the cache.
+
+A group can reuse its intervals when its translation clock still has
+the same step on the same grid. Ink changes still affect paint and
+damage. Reflected intervals already include the full horizontal reach
+of the tide. A moving group can reuse its earlier interval for erasure
+only if the stored step agrees with the caller's previous state. This
+distinction matters when two outputs alternate on one renderer.
+Preflight recomputes costs and opaque coverage. Even a rejected work
+budget leaves the key paired with the intervals just computed.
+
+For a fresh projection, Blood's `pn_column` inverts the pixel centre
+mapping on either axis. A reflected row reads source coordinate
+`2 * waterline - 1 - y`. Its lower bound counts direct rows at or
+above the numerical threshold `2 * waterline - edge`, clipped to the
+water. Preflight and wake planning need only the extreme sampled rows.
+Only composition computes the ripple at each row.
+
+[Forward sampling](check-projection.c) enumerates 54,739 views over
+a four-million-unit world and checks writes and edges against direct
+row counts. `PP_BAD_PROJECTION=1` shifts the reflected source by one
+and failed at output height one. A local build ignoring translation
+clock changes failed the retained pixel comparison in the alternating
+camera and hold cases. These also exercise reversed seeks, waterline
+ties and equal-area resizes.
+
+Using the [crop benchmark](#skipping-off-camera-geometry) with
+`c21e34e` and both library orders gave the following median thread
+CPU times in µs. Each column shows earlier → current for one order.
+The all-clock 512 × 280 view saved wake CPU consistently. Small-view
+scheduling and update costs varied. The old and new libraries matched
+on deadlines, all output bytes and changed cells.
+
+| Water crop | Metric | Earlier loaded first | Current loaded first |
+|---|---|---:|---:|
+| 137 × 55 | Wake | 29.01 → 31.19 | 28.41 → 29.61 |
+| 137 × 55 | Update | 237.27 → 216.64 | 227.18 → 218.89 |
+| 512 × 280 | Wake | 64.60 → 40.93 | 63.26 → 34.33 |
+| 512 × 280 | Update | 1,381.60 → 1,205.15 | 1,218.50 → 1,198.98 |
+| 512 × 280, boat alone | Update | 997.68 → 1,050.24 | 977.33 → 962.92 |
+| 512 × 280, tide alone | Update | 1,461.79 → 1,294.12 | 1,186.60 → 1,222.72 |
+
+One 3440 × 1440 run gave 32.33 → 31.14 ms with all clocks, 14.23 →
+14.23 ms with the boat and 17.80 → 17.18 ms with the tide. Concurrent
+builds pushed median all-clock wall time above 290 ms in both versions.
+This is evidence about work on one Linux x86-64 host under load.
+It cannot establish a frame rate or a general draw speed improvement.
+
+For a cold projection on every update, set `PP_BENCH_PAN=1` and
+run the same `--both` benchmark. It moves the camera 157 units across
+and 50 down per sample, crossing the waterline and returning. With
+the builds finished, 512 × 280 wake CPU fell from 50.32 to 28.89 µs
+and 50.12 to 28.74 µs in opposite orders. Update CPU changed from
+925 to 912 µs and 901 to 895 µs. The 137 × 55 wake results were
+28.63 to 24.21 µs and 29.01 to 24.51 µs. The moving-camera wake gain
+comes from the inverse projection and avoiding ripple work during
+planning. The interval cache is used only for patch composition.
+
 ### What the destination costs
 
 After `sdk/native/build.sh`, run `sdk/native/bench-gallery.sh` on Linux.
@@ -1404,7 +1469,7 @@ PN01 now supports `pp_patch_view`, `pp_patch_sequence` and
 and marks every 8 × 8 cell. Subsequent requests preflight the complete
 view and record the visible row interval of each shape for this request.
 One 32-bit word per shape and one per reflected shape share the 262,144
-word scratch area with the strip pixels. Each word stores a half-open
+word scratch area with the strip pixels and a projection key. Each word stores a half-open
 interval of two 16-bit row indices. Zero means empty. The last strip may
 be short. Earlier strips end at cell boundaries. Projection uses the full
 viewport, including the reversed row order for reflections. The Blood
@@ -1415,9 +1480,10 @@ view, allocated on demand. The host still supplies the retained output and damag
 The usual scene and output limits apply. The spatial work estimate counts
 drawing writes and edges. A patch also compares every output pixel and
 visits the interval table once per strip. At most 40,000 words are
-reserved for intervals. At 3440 × 1440 this leaves at least 64 aligned
-rows per strip, or at most 23 strips. Only preflight searches for the
-first and last projected row. Each strip projects its own row coordinates. Use the existing wake query to avoid unnecessary renders.
+reserved for intervals and at most 38 for the key. At 3440 × 1440
+this leaves at least 64 aligned rows per strip, or at most 23 strips.
+Each strip projects its own row coordinates. Use the existing wake
+query to avoid unnecessary renders.
 Hidden-clock masks remain unsupported for PN01.
 
 Before interval reuse, the pipe benchmark above replayed 20 PN01 views at 1031 × 519,

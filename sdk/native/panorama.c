@@ -528,7 +528,8 @@ pp_result pp_panorama_clock(const pp_panorama *p, uint32_t i, char name[49], uin
 typedef struct {
     int top, bottom, w, h, x, y, vw, vh, step[32], held[32], rows[1440], origins[1440], count;
     uint32_t flat[1440], clip[4];
-    int strips;
+    int strips, reflection;
+    const uint32_t *cached_steps;
     // Last opaque rectangle covering every column, in compositing order.
     uint16_t cover[1440];
 } view;
@@ -539,6 +540,7 @@ static int setup(const pp_panorama *p, const pp_request *q, view *v) {
     v->w = q->output_width;
     v->h = q->output_height;
     v->strips = 0;
+    v->cached_steps = NULL;
     v->clip[0] = 0;
     v->clip[1] = v->w;
     v->top = 0;
@@ -557,17 +559,26 @@ static int setup(const pp_panorama *p, const pp_request *q, view *v) {
     }
     return 1;
 }
-static void project(const pp_panorama *p, view *v, int mirror) {
-    // Preflight visits the full projection. A cached drawing pass only
-    // needs origins and coordinates inside the current output strip.
+static int sampled_y(const view *v,int j) {
+    return v->y+(int64_t)(2*j+1)*v->vh/(2*v->h);
+}
+static void project(const pp_panorama *p, view *v, int mirror, int draw) {
+    v->reflection=mirror?2*p->line:0;
+    v->count=mirror?v->h-pn_column(p->line-v->y,v->vh,v->h):v->h;
+    if (!v->count) return;
+    if (!draw) {
+        // Culling, estimates and damage use only the two extrema.
+        // No row origins or ripple evaluations until actual composition.
+        v->rows[0]=mirror?v->reflection-1-sampled_y(v,v->h-1):sampled_y(v,0);
+        v->rows[v->count-1]=mirror?v->reflection-1-sampled_y(v,v->h-v->count)
+                                   :sampled_y(v,v->h-1);
+        return;
+    }
     int first = mirror ? v->h - v->bottom : v->top;
-    int end = mirror ? v->h - v->top : v->bottom;
-    v->count = first;
+    int end = min_i(v->count,mirror ? v->h - v->top : v->bottom);
     for (int j = first; j < end; j++) {
-        int y = v->y + (int64_t)(2 * (mirror ? v->h - 1 - j : j) + 1) * v->vh / (2 * v->h);
-        if (mirror && y < p->line)
-            break;
-        v->rows[j] = mirror ? 2 * p->line - 1 - y : y;
+        int y=sampled_y(v,mirror?v->h-1-j:j);
+        v->rows[j] = mirror ? v->reflection - 1 - y : y;
         v->origins[j] = v->x;
         if (mirror) {
             uint32_t id = (y - p->line) / p->pitch;
@@ -575,21 +586,17 @@ static void project(const pp_panorama *p, view *v, int mirror) {
             uint64_t step = v->step[p->tide];
             v->origins[j] += pn_ripple(id, step, n, p->amp);
         }
-        v->count++;
     }
 }
 static int lower(const view *v, int y) {
     if (!v->count || y <= v->rows[0]) return 0;
     if (y > v->rows[v->count-1]) return v->count;
-    int a = 0, b = v->count;
-    while (a < b) {
-        int m = (a + b) / 2;
-        if (v->rows[m] < y)
-            a = m + 1;
-        else
-            b = m;
-    }
-    return a;
+    // Invert the same centre rule as x. The mirror reverses output
+    // order and maps y to 2*line-1-y, so its lower bound counts
+    // direct samples at or above 2*line-y.
+    if (v->reflection)
+        return v->h-pn_column(v->reflection-y-v->y,v->vh,v->h);
+    return pn_column(y-v->y,v->vh,v->h);
 }
 static int tint(const pn_ink *a, int step, int n) { return pn_tint(a->a, a->b, step, n); }
 static int round_up(double n) { return (int)n + (n > (int)n); }
@@ -674,7 +681,7 @@ static int outside(const run_bounds *run,const view *v,int reach,
     return misses(&run->half[0],v,reach,x0,x1,y0,y1) &&
            misses(&run->half[1],v,reach,x0,x1,y0,y1);
 }
-// Optional row intervals are private to a single patch. One word per
+// Optional row intervals belong to this renderer. One word per
 // shape, plus one per reflected shape. Zero denotes an empty interval.
 static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out, int playback,
                              uint32_t *intervals, damage *dirty) {
@@ -687,7 +694,7 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
         int reach = mirror ? 2 * p->amp : 0;
         int ripple = dirty && mirror && p->amp &&
                      dirty->old->steps[p->tide] != (uint32_t)v->step[p->tide];
-        project(p, v, mirror);
+        project(p, v, mirror, out!=NULL);
         uint32_t *ranges = intervals ? intervals + (mirror ? p->items : 0) : NULL;
         int start = mirror ? v->h - v->bottom : v->top;
         int stop = mirror ? v->h - v->top : v->bottom;
@@ -699,6 +706,13 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
             if (dirty && g->c >= 0)
                 translation(p, g, dirty->old->steps[g->c], &oldx, &oldy);
             int moved = oldx != dx || oldy != dy;
+            // Intervals bound every horizontal ripple. Only translation
+            // can change them for this camera. The previous projection
+            // may belong to a different retained output on this renderer.
+            int cached = ranges && !out && v->cached_steps &&
+                         (g->c<0 || v->cached_steps[g->c]==(uint32_t)v->step[g->c]);
+            int old_cached = moved && v->cached_steps &&
+                             v->cached_steps[g->c]==dirty->old->steps[g->c];
             int sweep = playback && g->c >= 0 && !v->held[g->c];
             int x0 = sweep ? g->minx : dx, x1 = sweep ? g->maxx : dx;
             int y0 = sweep ? g->miny : dy, y1 = sweep ? g->maxy : dy;
@@ -713,15 +727,20 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 const shape *s = shape_at(p,k);
                 int order = pass*SHAPES + k + 1;
                 int first, end;
-                if (ranges && out) {
+                if (moved) {
+                    if (old_cached) {
+                        uint32_t old=ranges[k];
+                        if (old) mark(dirty,v,mirror,old&65535,old>>16,s,oldx,reach);
+                    } else if (s->r + oldx > v->x - reach && s->l + oldx < v->x + v->vw + reach)
+                        mark(dirty,v,mirror,lower(v,s->t+oldy),lower(v,s->b+oldy),s,oldx,reach);
+                }
+                if (ranges && (out || cached)) {
                     uint32_t span = ranges[k];
                     if (!span) continue;
                     first = span & 65535;
                     end = span >> 16;
                 } else {
                     if (ranges) ranges[k] = 0;
-                    if (moved && s->r + oldx > v->x - reach && s->l + oldx < v->x + v->vw + reach)
-                        mark(dirty,v,mirror,lower(v,s->t+oldy),lower(v,s->b+oldy),s,oldx,reach);
                     if (s->r + x1 <= v->x - reach || s->l + x0 >= v->x + v->vw + reach)
                         continue;
                     first = lower(v, s->t + y0);
@@ -729,7 +748,7 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                     if (first == end) continue;
                 }
                 if (!out) {
-                    if (ranges) ranges[k] = (uint32_t)end << 16 | first;
+                    if (ranges && !cached) ranges[k] = (uint32_t)end << 16 | first;
                     const pn_ink *a = ink_at(p,s->ink);
                     // Current and previous origins both lie within reach.
                     // A row gradient has no horizontal variation.
@@ -853,16 +872,22 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
     // even at 3440 pixels. Mirror ranges use only the pre-water groups.
     int reflected = p->line && p->split ? group_at(p,p->split-1)->end : 0;
     int ranges = p->items + reflected;
-    int rows = min_i(v.h, ((262144 - ranges) / v.w) & ~7);
-    size_t words = (size_t)v.w * rows + ranges;
+    // Place the projection before the strip so resizing the strip
+    // cannot relocate a live cache entry. A zero width denotes cold.
+    uint32_t camera[]={v.w,v.h,v.x,v.y,v.vw,v.vh};
+    int header=6+p->clocks;
+    int rows = min_i(v.h, ((262144 - ranges - header) / v.w) & ~7);
+    size_t words = (size_t)v.w * rows + ranges + header;
     if (words > *capacity) {
         free(*scratch);
         *capacity = 0;
         *scratch = malloc(words*4);
         if (!*scratch) return PP_NOMEM;
         *capacity = words;
+        (*scratch)[0]=0;
     }
-    uint32_t *intervals = *scratch + v.w*rows;
+    uint32_t *key=*scratch,*intervals=key+header,*pixels_base=intervals+ranges;
+    if (key[0] && !memcmp(key,camera,sizeof camera)) v.cached_steps=key+6;
     damage changed = {.old=state};
     int reuse = state && state->camera.x == q->world.x && state->camera.y == q->world.y &&
                 state->camera.width == q->world.width && state->camera.height == q->world.height;
@@ -870,8 +895,12 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
         for (int i=0; i<p->clocks; i++)
             if (state->steps[i] >= (uint32_t)p->period[i]) return PP_INVALID;
     pp_panorama_work cost = walk(p, &v, NULL, 0, intervals, reuse ? &changed : NULL);
+    // Preflight visits every interval, even when the resulting work
+    // exceeds admission limits. Never pair old keys with new ranges.
+    memcpy(key,camera,sizeof camera);
+    for(int i=0;i<p->clocks;i++)key[6+i]=v.step[i];
     if (cost.writes > WRITES || cost.edges > EDGES) return PP_LIMIT;
-    pp_target output = {(uint8_t *)*scratch, (size_t)v.w*rows*4, v.w*4};
+    pp_target output = {(uint8_t *)pixels_base, (size_t)v.w*rows*4, v.w*4};
     size_t pitch = (v.w+7)/8;
     if (reuse) {
         if (!pn_damage_bands(changed.rows,v.h,v.y,v.vh,p->line,p->pitch,
@@ -911,10 +940,10 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
         if (v.strips) {
             // The gap in scratch is intentionally uninitialized.
             for (int k=0; k<v.strips; k++)
-                if (!pn_strip_delta(*scratch,pixels,prior+v.top*v.w,pixels,
+                if (!pn_strip_delta(pixels_base,pixels,prior+v.top*v.w,pixels,
                                     cells+(v.top/8)*pitch,pitch*((height+7)/8),
                                     v.w,height,v.clip[2*k],v.clip[2*k+1])) return PP_INTERNAL;
-        } else if (!program_delta(*scratch,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,
+        } else if (!program_delta(pixels_base,pixels,v.w,height,prior+v.top*v.w,pixels,v.w,height,
                            cells+(v.top/8)*pitch,pitch*((height+7)/8),0)) return PP_INTERNAL;
     }
     remember(state,q,&v,p->clocks,drawn);
@@ -930,7 +959,7 @@ pp_result pp_panorama_next(const pp_panorama *p, const pp_request *q, uint64_t *
     int wait = PERIOD_MAX + 1;
     unsigned char paints[PAINTS] = {0}, paths[GROUPS] = {0};
     for (int reverse = 0; reverse <= (p->line != 0); reverse++) {
-        project(p, &v, reverse);
+        project(p, &v, reverse, 0);
         int reach = reverse ? (3 * p->amp + 1) / 2 : 0;
         for (int i = 0; i < (reverse ? p->split : p->groups); i++) {
             const group *g = group_at(p,i);

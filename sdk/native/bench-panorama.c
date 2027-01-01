@@ -55,7 +55,8 @@ int main(int argc, char **argv) {
     size_t n = fread(bytes, 1, 3145729, f);
     assert(!ferror(f) && n <= 3145728);
     fclose(f);
-    int crop = getenv("PP_BENCH_CROP") != NULL;
+    int pan = getenv("PP_BENCH_PAN") != NULL;
+    int crop = pan || getenv("PP_BENCH_CROP") != NULL;
     trial t[2] = {0};
     pp_scene_info info;
     for (int j = 0; j < 2; j++) {
@@ -134,6 +135,13 @@ int main(int argc, char **argv) {
         unsigned drawn = 0, original = 0;
         for (int i = 0; i < 45; i++) {
             q.sample = adjacent ? i : i * 1597;
+            // Each frame changes camera and tide. Cross the reflection
+            // line in both directions and return to the start.
+            if (pan) {
+                unsigned step=i<=22?i:44-i;
+                q.world.x=23920+157*step;
+                q.world.y=17810+50*step;
+            }
             for (int k = 0; k < 2; k++) {
                 trial *v = &t[(i + k) % 2];
                 v->output.stride = w * 4;

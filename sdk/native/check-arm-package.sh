@@ -61,6 +61,14 @@ ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
     -rpath "$arm/lib:$c:$z" -o split-arm "$c/Scrt1.o" "$c/crti.o" split.o \
     "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
     "$z/libz.so.1" "$c/crtn.o"
+cp "$src/check-projection.c" .
+"$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
+    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c check-projection.c -o projection.o
+ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
+    -rpath "$arm/lib:$c:$z" -o projection-arm "$c/Scrt1.o" "$c/crti.o" projection.o \
+    "$arm/lib/libphasepaint.so" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
+    "$z/libz.so.1" "$c/crtn.o"
+qemu-aarch64 ./projection-arm
 bash "$src/check-strips.sh"
 # Verify a mixed gallery against both installed SDKs with no host heap hooks.
 cp "$src/check-gallery.c" .

@@ -135,6 +135,13 @@ try{
   await check(painting(),[[0,0,0,68800,28800,860,360],[919,20000,6400,13600,9120,170,114],
     [1921,42240,18360,2064,5760,86,240],[last,0,0,68800,28800,3440,1440],
     [331,23920,18360,10240,5600,256,140,[[0,1],[0,0],[1,2]]]])
+  // Alternate camera-only moves, same-area resizes and held path
+  // changes at the same sample. Pixel centres straddle the waterline.
+  await check(encoded(rich),[1,2,7,8,9,15,16,17].flatMap(h=>[
+    [1,0,0,24,16,23,h],[1,1,1,21,14,23,h],[3,1,1,21,14,23,h,[[1,2]]],
+    [3,1,1,21,14,23,h,[[0,1]]],[last,0,8,24,8,h,23],[5,0,8,24,8,23,h],
+    [5,0,7,24,2,23,h],[5,0,6,24,2,23,h],[5,0,8,24,2,23,h]
+  ]))
   const wide=structuredClone(rich)
   wide[1]=wide[2]=4000000
   wide[7]=[2000000,2,4000000,1]

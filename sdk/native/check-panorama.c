@@ -172,10 +172,26 @@ int main(int argc, char **argv) {
         assert(!pp_update_panorama(renderer,&q,retained,ow*oh,cells,cell_count,&state));
         assert(!state.rows_drawn);
         for (size_t j=0; j<cell_count; j++) assert(!cells[j]);
+        verify_patch(renderer, &q, &target);
+        // A second output can share the renderer without sharing
+        // geometry history. Alternate phase-only and camera changes.
+        if (ow*oh<=8192 && info.clocks && (sample&1)) {
+            pp_request other=q;
+            other.sample^=47;
+            other.phases=NULL;
+            other.phase_count=0;
+            if ((sample&2) && other.world.height>1) {
+                other.world.y++;
+                other.world.height--;
+            }
+            uint32_t *temp=calloc(ow*oh,4);
+            assert(temp);
+            assert(pp_patch_view(renderer,&other,temp,ow*oh,cells,cell_count,0,NULL,0)==PP_OK);
+            free(temp);
+        }
         free(cells);
         free(want);
         free(reference);
-        verify_patch(renderer, &q, &target);
         for (unsigned i = 0; i < oh; i++) {
             unsigned char *row = mem + 1 + stride * i;
             assert(clean(row + 4 * ow, 7));
