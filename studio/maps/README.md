@@ -54,7 +54,7 @@ The browser check uses the repository Playwright dependency and Chromium (set `C
 
 ## Build and play
 
-Run from the repository root with the [studio dependencies](../requirements.txt), Node 24 for the optional Wasm comparison and Nix for the Blood player. Keep your project in a new directory. All output directories below must be fresh. The input remains untouched.
+Run from the repository root with the [studio dependencies](../requirements.txt), Node 24 for the optional Wasm comparison and Nix for the native Phasepaint Player. Keep your project in a new directory. All output directories below must be fresh. The input remains untouched.
 
 ```sh
 mkdir -p studio/out

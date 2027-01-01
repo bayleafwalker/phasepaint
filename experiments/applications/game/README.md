@@ -47,7 +47,7 @@ damage tracking are outside its scope.
 
 ## Local verification
 
-From this directory with Godot 4, Node 24 and the Blood player available,
+From this directory with Godot 4, Node 24 and the native Phasepaint Player available,
 run the following commands.
 
 ```sh

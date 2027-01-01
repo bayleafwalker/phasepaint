@@ -37,5 +37,5 @@ remembers which signals to show. The talk includes its own seven runs.
 The desk's Export reader action creates a different, smaller document. It
 leaves private recording previews out. Check every layer before sharing.
 
-Source https://github.com/bayleafwalker/phasepaint/tree/research/materials/experiments/materials
+Source https://github.com/bayleafwalker/phasepaint/tree/main/experiments/materials
 Article https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/

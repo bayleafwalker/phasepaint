@@ -134,7 +134,7 @@ export async function inspect(scene){
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
-  if(!process.env.PLAYER)throw Error('Set PLAYER to the native Blood player')
+  if(!process.env.PLAYER)throw Error('Set PLAYER to the native Phasepaint Player')
   const ffmpegVersion=execFileSync(process.env.FFMPEG||'ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0]
   const paintings=[]
   for(const scene of [reed,beacon(),ferry()])paintings.push(await inspect(scene))

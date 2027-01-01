@@ -37,14 +37,14 @@ function encode(ratios,clocks){
 }
 
 export function openProgram(wasmBytes,decoded){
-  return open(wasmBytes,decoded,true)
+  return instantiateProgram(wasmBytes,decoded,true)
 }
 
 export function openTimeline(wasmBytes,decoded){
-  return open(wasmBytes,decoded,false)
+  return instantiateProgram(wasmBytes,decoded,false)
 }
 
-async function open(wasmBytes,decoded,render){
+async function instantiateProgram(wasmBytes,decoded,render){
   if(!(decoded instanceof Uint8Array)||decoded.length<32||decoded.length%4||decoded.length>33554432)
     throw Error('Invalid LFB1 byte length')
   const {instance}=await WebAssembly.instantiate(wasmBytes)
@@ -101,7 +101,7 @@ async function open(wasmBytes,decoded,render){
       ])
     },
     evaluate(ratios){
-      // Reuse the canonical vector checked for events. The slot export calls
+      // Reuse the canonical vector checked for events. The slot entry calls
       // the same life_slot as the painter, without touching its redraw table.
       const events=eventsAtPhases(ratios)
       const poses=layers.map(({clock,poses})=>clock===null?0:

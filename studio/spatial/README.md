@@ -56,7 +56,7 @@ The compiler samples each camera position with full occlusion, weather, turning 
 
 Use `--views` to choose an odd number of positions including both endpoints and the centre. The automatic setting selects the largest odd count fitting the radius, 384 poses and 64 million viewport pixels. A live export needs at least three positions. Shorten the sequence for a large painting. The take's decoded byte and colour limits below apply before run factoring. Camera-only runs are shared across time where this saves space and fits the 64-layer budget. On this snow export the gzip file fell from 690,511 to 563,645 bytes.
 
-`camera.json` records the ordered offsets, time stride, source hashes and RGB digest for every pose. For camera slot C, sample T, N views and F frames, supply the two exact phases **[(T×N+C)/(F×N), C/N]**. Update them together. Native timed playback keeps the centre position. To read sample 6 at slot 11 on the example, use the same LFB1 on the native Blood player.
+`camera.json` records the ordered offsets, time stride, source hashes and RGB digest for every pose. For camera slot C, sample T, N views and F frames, supply the two exact phases **[(T×N+C)/(F×N), C/N]**. Update them together. Native timed playback keeps the centre position. To read sample 6 at slot 11 on the example, use the same LFB1 on the native Phasepaint Player.
 
 ```sh
 PP_PACK_DIR="$work/lean" "$PLAYER" --draw-phases demo 161 300 11 25 > "$work/frame.rgba"

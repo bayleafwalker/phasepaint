@@ -93,7 +93,7 @@ function assemble(files) {
     assets(files),
     moduleBody('timing',text('host/time.mjs'),['Clock','timeAt','cueFor','checkScore']),
     tracePart(text),
-    moduleBody('program',text('../living/lifeblood/program.mjs'),['openProgram']),
+    moduleBody('program',text('../living/lifeblood/program.mjs'),['openProgram','openTimeline']),
     ...drawingParts(text),
     moduleBody('sheetsModule',swap(swap(swap(text('host/sheets.mjs'),
       "import {makeCapture,asBase64} from './capture.mjs';","const {makeCapture,asBase64}=captureModule;"),

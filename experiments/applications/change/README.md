@@ -18,7 +18,7 @@ reversals over 144 consecutive transitions. It peaked at zero for Reed Light,
 Total luminance reversed up to nine times in one second in the first two
 paintings and twelve times in Last Ferry. Different pixels can drive each turn.
 
-The native Blood player, both WebAssembly paths (sample and supplied phases)
+The native Phasepaint Player, both WebAssembly paths (sample and supplied phases)
 and JavaScript reference agreed byte for byte on all 209,892 authored frames.
 Native Blood event masks and both WebAssembly paths matched reference event membership at every sample.
 These checks cover one complete joint loop of each sampling profile, including
@@ -83,7 +83,7 @@ important.
 ## Reproduce
 
 From this directory use Node 24, FFmpeg with photosensitivity metadata and a
-Blood player supporting `--crop-stream`. Set `FFMPEG` for another executable.
+native Phasepaint Player build supporting `--crop-stream`. Set `FFMPEG` for another executable.
 The checker streams raw frames through pipes. It keeps only the reference
 cells, rolling state and bounded comparison excerpt in memory.
 
