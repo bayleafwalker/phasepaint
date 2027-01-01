@@ -1,0 +1,46 @@
+Phasepaint Present
+
+Start with Hold-the-sea-still.html to try all three interactive drawings on
+one page. They share a single copy of the reader. Choose Catch the flash,
+then drag the water. Read the article offline or print it. The PDF has one
+page per drawing and links back to the public interactive edition.
+
+To present or edit, open Phasepaint-workshop.html in a current browser. No installation, account
+or internet connection is needed. The title menu switches presentations,
+opens local files and starts a fresh diagram.
+
+Three examples
+
+  lock    Choose Explore, then drag the ruler to lift the boat.
+          Magnify and pan to read small text. Use Explore to operate
+          the controls when magnified.
+  mole    Play, hold the water by dragging the mint line and watch the lamp.
+          Choose the magnified lantern to catch an 83 ms signal.
+  post    Press comma and period to move by one millisecond. Compare the
+          two queues at 10 and 14 seconds.
+
+Present opens the audience view. Speaker opens a separate window with your
+notes, the next cue and a timer. Allow the pop-up and move it to your other
+screen before sharing. Only share the audience display.
+
+Edit changes the cues, objects, colours and interactive areas. Save your
+work with Export > Editable source. Drag a saved .show.json back onto the
+workshop. The tab keeps unsaved edits only while it is open.
+
+Each example includes four files.
+
+  .html          Complete presentation. Double-click to play.
+  -figure.html   Interactive article figure. Double-click to play.
+  .show.json     Editable source with rehearsal notes.
+  .zip           Static website. Extract and serve over HTTP or HTTPS.
+
+The three default audience editions omit notes. The original drawing and
+recording can also be opened together in the workshop. Replaying a recording
+includes its bound counts in your export. Use the saved reading to publish
+only the pinned values.
+
+For a custom host use show.mjs, FORMAT.md and your show. See the guide at
+https://github.com/bayleafwalker/phasepaint/tree/@COMMIT@/present
+
+This copy was generated from @COMMIT@.
+All illustrations are silent. No video files or external fonts are required.

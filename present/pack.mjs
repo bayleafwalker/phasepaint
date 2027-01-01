@@ -1,10 +1,13 @@
 // Rebuild the same downloads as Export, with no bundler or minifier.
 import {mkdir,readFile,writeFile} from 'node:fs/promises';
+import {pathToFileURL} from 'node:url';
+import {resolve,sep} from 'node:path';
 import {gzipSync} from 'node:zlib';
 import {workshop} from './offline.mjs';
 import {standalone,website} from './export.mjs';
+import {article} from './read.mjs';
 
-const out=new URL('./out/',import.meta.url);
+const out=process.argv[2]?pathToFileURL(resolve(process.argv[2])+sep):new URL('./out/',import.meta.url);
 await mkdir(out,{recursive:true});
 const rows=[];
 async function emit(name,contents){
@@ -21,6 +24,8 @@ for(const name of ['lock','mole','post']){
   await emit(name+'-figure.html',await standalone(data,{small:true}));
   await emit(name+'.zip',await website(data));
 }
-await emit('Hold-the-sea-still.html',await readFile(new URL('read.html',import.meta.url)));
+const page=article();
+if(page!==await readFile(new URL('read.html',import.meta.url),'utf8'))throw Error('Rebuild read.html with node present/read.mjs');
+await emit('Hold-the-sea-still.html',page);
 await emit('Phasepaint-workshop.html',await workshop(url=>readFile(url,'utf8')));
 console.table(rows);
