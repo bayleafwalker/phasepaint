@@ -258,12 +258,60 @@ while playing starts it immediately. Visibility and context suspension
 freeze the position. A start still in the future survives restoration.
 If it passed during suspension, playback resumes from the frozen sample.
 
+For a shared exhibit, use `await view.playAt(start, {follow: true})`.
+Give each late arrival the same start timestamp and its original request
+at that timestamp. A follower keeps its time origin through visibility
+changes and canvas loss. On return it evaluates the elapsed sample
+directly, including any fractional interval left before suspension.
+The browser's monotonic clock drives this mode. A reload needs a new
+mapping from the host's clock to page time. A saved PR01 contains the
+requested sample and holds, without the host's clock policy.
+
+Hidden views defer the initial draw, edits and canvas restoration until
+visible. An explicit pixel snapshot can materialize a pending frame.
+Pause while hidden retains the suspended position. Both pause and
+`set` detach a follower from the common clock. A later `play()` resumes
+locally. Program events give membership at the evaluated sample. No
+event history is emitted for skipped samples.
+
+To stop several followers together, capture the page timestamp once.
+
+```js
+const stop = performance.now()
+const states = await Promise.all(views.map(view => view.pauseAt(stop)))
+```
+
+Choose a time between the shared start and now. Each worker rounds
+the two page timestamps to integer microseconds, subtracts them, and
+adds `floor(elapsedUs × hz / 1000000)` to its starting sample with
+integer arithmetic, saturating at the last unsigned 64-bit sample.
+Even a worker that drew past that instant can return to it. A suspended
+follower updates its saved request and draws when visible. Use ordinary
+`pause()` to stop at the worker's local handling time instead.
+
+With tracing enabled, a worker's `pause()` or `pauseAt()` reply includes
+`timing.dispatchMs` from sending to worker receipt, `serviceMs` for
+command handling including a final draw if due, and `roundTripMs`
+through receipt by the page. Dispatch includes message transport and
+queueing. Clock precision can round short intervals to zero. The
+ten-view benchmark records these fields under each row's `command`.
+
 Run `FIREFOX=$(which firefox) node sdk/check-playback.mjs` with Chromium
 and the native reader available. Chromium and Firefox 162.0.2 each
-opened five CPU formats on two workers. For each pause, the sample was
-within the send and reply interval allowing one sample and 5 ms for
-clock precision. Fresh native processes matched all ten paused pixel
-buffers and event lists. Physical scanout remains unmeasured.
+opened five CPU formats on two workers. Three views followed through
+a simulated visibility change, one joined while hidden and one joined
+late. Draw counts remained fixed between hidden snapshots. Ordinary
+pauses fell within the send and reply interval allowing one sample and
+5 ms for clock precision. A second pass rewound every view to exactly
+250 ms from its start, with command delivery deliberately staggered.
+Fresh native processes matched all 20 pixel buffers and event lists.
+
+In one loaded Linux run the longest ordinary pause round trip was
+7.4 ms in Chromium and 2206 ms in Firefox. The longest shared pause
+round trips were 9.5 ms and 382 ms respectively. The two passes do
+different work and load varied sharply. The selected sample survived
+that delay. Input responsiveness under contention, physical scanout
+and real OS suspension need separate measurement.
 
 ### Controlled deadline replay
 

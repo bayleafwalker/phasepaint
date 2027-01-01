@@ -71,11 +71,12 @@ async function run(workers){
       const started=performance.now()
       await new Promise(resolve=>setTimeout(resolve,seconds*1000))
       const stopping=performance.now()
-      const pauseMs=await Promise.all(players.map(async v=>{
-        await v.pause()
+      const commands=[]
+      const pauseMs=await Promise.all(players.map(async (v,i)=>{
+        commands[i]=(await v.pause()).timing
         return performance.now()-stopping
       }))
-      return {pauseMs,playMs:started-start,elapsedMs:performance.now()-start}
+      return {commands,pauseMs,playMs:started-start,elapsedMs:performance.now()-start}
     },seconds)
     const after=await cpu()
     const cpuMs=1000*[...before].reduce((n,[id,t])=>n+((after.get(id)??t)-t),0)
@@ -96,7 +97,7 @@ async function run(workers){
       pss:resident.pss,private:resident.private,cpuMs,...timing,shots}
   }finally{await browser.close()}
 }
-async function report({shots,open,pauseMs,...run}){
+async function report({shots,open,pauseMs,commands,...run}){
   const rows=[]
   for(const [i,{record,digest,events,draws,samples,drawUs,lane,startup}] of shots.entries()){
     const {name,request}=views[i]
@@ -120,7 +121,9 @@ async function report({shots,open,pauseMs,...run}){
     // Exclude the cold draw unless no later pose was submitted.
     const costs=drawUs.slice(offsets.length>1?1:0,offsets.length)
     const meanUs=Math.max(1,Math.round(costs.reduce((x,y)=>x+y,0)/costs.length))
-    rows.push({name,lane,startup,meanUs,pauseMs:pauseMs[i],demand:views[i].demand,readyMs:Math.round(open[i]),draws:offsets.length,...poses})
+    for(const key of ['dispatchMs','serviceMs','roundTripMs'])
+      assert.ok(Number.isFinite(commands[i][key])&&commands[i][key]>=0)
+    rows.push({name,lane,startup,command:commands[i],meanUs,pauseMs:pauseMs[i],demand:views[i].demand,readyMs:Math.round(open[i]),draws:offsets.length,...poses})
     renderer.close()
     scene.close()
   }

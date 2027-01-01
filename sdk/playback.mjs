@@ -45,8 +45,10 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,t
       if(pending.size>=32)throw Error('Playback queue full')
       const id=++serial
       const transfers=op==='attach'?[value]:op==='open'&&value.source instanceof Uint8Array?[value.source.buffer]:[]
-      worker.postMessage({id,op,value,hidden:document.hidden},transfers)
-      pending.set(id,{resolve,reject})
+      const timed=!!trace&&(op==='pause'||op==='pauseAt')
+      const sent=timed?performance.now():undefined
+      worker.postMessage({id,op,value,hidden:document.hidden,timed},transfers)
+      pending.set(id,{resolve,reject,sent})
     })
   }
   function visibility(){call('hidden',document.hidden).catch(fail)}
@@ -79,7 +81,14 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,t
         if(!job)return
         pending.delete(data.id)
         if(data.error)job.reject(Object.assign(Error(data.error),{code:data.code}))
-        else job.resolve(data.result)
+        else{
+          if(job.sent!==undefined){
+            const {received,serviceMs}=data.result.timing
+            const dispatchMs=Math.max(0,received-(performance.timeOrigin+job.sent))
+            data.result.timing={dispatchMs,serviceMs,roundTripMs:performance.now()-job.sent}
+          }
+          job.resolve(data.result)
+        }
       }
       try{await startup}
       catch(error){
@@ -105,9 +114,15 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,t
     await call('hidden',document.hidden)
     ready=true
     return Object.freeze({info,lane:pool?worker.lane:undefined,thread:worker?'worker':'main',play:()=>call('play'),
-      playAt:async at=>{
+      playAt:async (at,{follow=false}={})=>{
         if(!Number.isFinite(at)||at<0)throw RangeError('Invalid playback start')
-        return call('playAt',performance.timeOrigin+at)
+        if(typeof follow!=='boolean')throw TypeError('Invalid playback follow option')
+        const epoch=performance.timeOrigin+at
+        return follow?call('followAt',{epoch,page:at}):call('playAt',epoch)
+      },
+      pauseAt:async at=>{
+        if(!Number.isFinite(at)||at<0||at>performance.now())throw RangeError('Invalid playback pause')
+        return call('pauseAt',at)
       },
       pause:()=>call('pause'),set:next=>call('set',next),
       snapshot:({pixels=false}={})=>call('snapshot',pixels),close:()=>close()})

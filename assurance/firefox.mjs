@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export async function withFirefox(run) {
+export async function withFirefox(run, timeoutMs = 15000) {
   const tmp = mkdtempSync(join(tmpdir(), 'phasepaint-firefox-'));
   const profile = join(tmp, 'profile');
   let firefox, socket;
@@ -23,7 +23,7 @@ export async function withFirefox(run) {
     firefox = spawn(process.env.FIREFOX || 'firefox', ['-headless', '-no-remote', '-profile', profile,
       '--remote-debugging-port', '0', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
     const endpoint = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('Firefox BiDi unavailable')), 15000);
+      const timer = setTimeout(() => reject(Error('Firefox BiDi unavailable')), timeoutMs);
       firefox.once('error', e => { clearTimeout(timer); reject(e); });
       firefox.stderr.on('data', chunk => {
         const match = String(chunk).match(/WebDriver BiDi listening on (ws:\/\/127\.0\.0\.1:\d+)/);
@@ -40,7 +40,7 @@ export async function withFirefox(run) {
     };
     async function send(method, params = {}) {
       socket.send(JSON.stringify({ id: ++id, method, params }));
-      const signal = AbortSignal.timeout(15000);
+      const signal = AbortSignal.timeout(timeoutMs);
       while (true) {
         const [event] = await once(socket, 'message', { signal });
         const reply = JSON.parse(event.data);

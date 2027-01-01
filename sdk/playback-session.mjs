@@ -4,6 +4,11 @@ import {load} from './host.mjs'
 import {wakeDelay} from './probe.mjs'
 
 const last=(1n<<64n)-1n
+function pageUs(ms){
+  const us=Math.round(ms*1000)
+  if(!Number.isFinite(ms)||ms<0||!Number.isSafeInteger(us))throw RangeError('Invalid start or pause time')
+  return BigInt(us)
+}
 export async function session({source,request,limits,work,trace,sent},fail,signal,runtimeLoader){
   const received=trace?performance.now():0
   let decoding
@@ -31,8 +36,8 @@ export function bindSession(scene,{request,work,trace,startup},fail,clock=global
     if(!scene.preflightPlayback||format==='SP01')throw RangeError('CPU edition required')
     q=validate(request)
   }catch(e){scene.close();throw e}
-  let canvas,renderer,deadline=null,origin,start,anchor,handle,frame=false
-  let playing=false,hidden=false,lost=false,closed=false,draws=0
+  let canvas,renderer,deadline=null,origin,start,anchor,firstUs,handle,frame=false
+  let playing=false,following=false,hidden=false,lost=false,dirty=false,closed=false,draws=0
   const samples=[],times=[],drawUs=[]
   const running=()=>playing&&!hidden&&!lost&&!closed
   function sample(){
@@ -55,6 +60,7 @@ export function bindSession(scene,{request,work,trace,startup},fail,clock=global
     else if(renderer.updateView)renderer.updateView(q)
     else renderer.draw(q)
     deadline=renderer.nextChange(q)
+    dirty=false
     draws++
     if(trace&&samples.length<trace){
       samples.push(q.sample)
@@ -82,17 +88,25 @@ export function bindSession(scene,{request,work,trace,startup},fail,clock=global
       schedule(false,deadline!==null&&deadline>t+1n?Number(deadline-due)*1000/hz:0)
     }catch(error){fail(error)}
   }
-  function freeze(){
-    cancel()
+  function advance(){
     const t=sample()
     q={...q,sample:t}
-    if(deadline!==null&&t>=deadline)paint()
+    if(dirty||(deadline!==null&&t>=deadline))paint()
     if(t===last)playing=false
   }
+  function freeze(){
+    cancel()
+    advance()
+  }
   function resume(){
-    if(!running())return
-    origin=q.sample
-    start=Math.max(anchor??0,performance.now())
+    if(hidden||lost)return
+    if(following&&running())advance()
+    else{
+      if(dirty)paint()
+      if(!running())return
+      origin=q.sample
+      start=Math.max(anchor??0,performance.now())
+    }
     schedule()
   }
   function lose(event){
@@ -107,8 +121,8 @@ export function bindSession(scene,{request,work,trace,startup},fail,clock=global
     if(!lost||closed)return
     try{
       if(renderer.updateView||renderer.updatePanorama)renderer.invalidate()
-      paint()
       lost=false
+      dirty=true
       resume()
     }catch(error){fail(error)}
   }
@@ -122,7 +136,8 @@ export function bindSession(scene,{request,work,trace,startup},fail,clock=global
       renderer=await scene.createRenderer({canvas})
       canvas.addEventListener('contextlost',lose)
       canvas.addEventListener('contextrestored',restore)
-      paint()
+      dirty=true
+      resume()
     },
     command(op,value){
       if(closed)throw Error('Playback closed')
@@ -130,35 +145,52 @@ export function bindSession(scene,{request,work,trace,startup},fail,clock=global
         const next=validate(value)
         cancel()
         anchor=undefined
+        following=false
         q=next
+        deadline=null
         if(q.sample===last)playing=false
-        if(!lost){paint();resume()}
-      }else if(op==='playAt'){
-        if(!Number.isFinite(value)||value<0||value>Number.MAX_SAFE_INTEGER)
+        dirty=true
+        resume()
+      }else if(op==='playAt'||op==='followAt'){
+        const epoch=op==='followAt'?value.epoch:value
+        if(!Number.isFinite(epoch)||epoch<0||epoch>Number.MAX_SAFE_INTEGER)
           throw RangeError('Invalid playback start')
         if(playing)throw Error('Already playing')
         if(q.sample!==last){
-          const now=performance.now()
-          const target=value-performance.timeOrigin
-          anchor=target>now?target:undefined
+          firstUs=op==='followAt'?pageUs(value.page):undefined
+          start=epoch-performance.timeOrigin
+          origin=q.sample
+          anchor=start>performance.now()?start:undefined
+          following=op==='followAt'
           playing=true
           if(running()){
-            origin=q.sample
-            start=target
-            if(start<=now){
-              const t=sample()
-              q={...q,sample:t}
-              if(deadline!==null&&t>=deadline)paint()
-              if(t===last)playing=false
-            }
+            advance()
             schedule()
           }
         }
       }else if(op==='play'){
         if(!playing&&q.sample!==last){playing=true;resume()}
+      }else if(op==='pauseAt'){
+        if(!following)throw Error('Shared pause requires a follower')
+        const elapsed=pageUs(value)-firstUs
+        if(elapsed<0n)throw RangeError('Invalid playback pause before start')
+        cancel()
+        const t=origin+elapsed*BigInt(hz)/1000000n
+        const sample=t>last?last:t
+        // Delivery can lag behind a more recent draw. Seek backwards
+        // explicitly instead of trusting the forward-only deadline.
+        if(sample!==q.sample){
+          q={...q,sample}
+          deadline=null
+          dirty=true
+        }
+        playing=following=false
+        anchor=undefined
+        resume()
       }else if(op==='pause'){
         if(running())freeze()
         anchor=undefined
+        following=false
         playing=false
       }else if(op==='hidden'){
         if(value!==hidden){
@@ -168,6 +200,7 @@ export function bindSession(scene,{request,work,trace,startup},fail,clock=global
         }
       }else if(op!=='snapshot')throw Error('Unknown playback command')
       if(op==='snapshot'&&lost)throw Error('Canvas unavailable')
+      if(op==='snapshot'&&value&&dirty)paint()
       const pixels=op==='snapshot'&&value?
         canvas.getContext('2d').getImageData(0,0,canvas.width,canvas.height).data:undefined
       return {startup,record:scene.save(q),events:renderer.events(q),draws,playing,hidden,lost,

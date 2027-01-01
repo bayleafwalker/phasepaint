@@ -18,7 +18,7 @@ function serve(port){
     port.postMessage({released:true})
     port.close()
   }
-  port.onmessage=async({data:{id,op,value,hidden}})=>{
+  port.onmessage=async({data:{id,op,value,hidden,timed}})=>{
     if(port===self&&op==='connect'){serve(value);return}
     if(op==='close'){
       closing=true
@@ -27,6 +27,7 @@ function serve(port){
       return
     }
     if(closing)return
+    const received=timed?performance.now():0
     busy=true
     try{
       let result
@@ -35,6 +36,7 @@ function serve(port){
         result=player.info
       }else if(op==='attach')await player.attach(value,hidden)
       else result=player.command(op,value)
+      if(timed)result.timing={received:performance.timeOrigin+received,serviceMs:performance.now()-received}
       if(!closing)port.postMessage({id,result},result?.pixels?[result.pixels.buffer]:[])
     }catch(error){
       if(!closing)port.postMessage({id,error:error.message,code:error.code})
