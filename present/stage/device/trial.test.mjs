@@ -6,7 +6,7 @@ import {gunzipSync} from 'node:zlib'
 import {readFileSync as file,writeFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {openProgram} from '../../../experiments/living/lifeblood/program.mjs'
 import {probe} from './probe.mjs'
-import {browserMs,order,verify,edition,digest,endGaps} from './trial.mjs'
+import {browserMs,order,verify,edition,digest,endGaps,recordWindow} from './trial.mjs'
 
 const read=path=>file(new URL(path,import.meta.url))
 const wasm=read('../../../experiments/living/lifeblood/life.wasm')
@@ -55,6 +55,40 @@ test('stalled, mismatched and partial windows cannot be credited',()=>{
     assert.throws(()=>verify({...row,...bad}))
   }
   assert.equal(order(false).find(([mode])=>mode==='post').slice(1).reduce((a,b)=>a*b),600000)
+})
+
+test('capture the rejected sample separately from valid display windows',()=>{
+  const run={complete:false,display:true,windows:[]}
+  const row={mode:'post',duration:60000,elapsedMs:60002,ms:60005,writes:810,updates:731,
+    presentations:808,maxMs:180,edgeMs:90,water:12,lamps:10,writeMaxMs:187}
+  recordWindow(run,row)
+  assert.deepEqual(run.windows,[row])
+  const lost={...row,edgeMs:2800}
+  assert.throws(()=>recordWindow(run,lost),/feedback/)
+  assert.equal(run.complete,false)
+  assert.deepEqual(run.windows,[row])
+  assert.deepEqual(run.rejected.row,lost)
+  assert.match(run.rejected.reason,/edge/)
+})
+
+test('the recorded display and offscreen failures remain reproducible and earn no time',async()=>{
+  const {summary}=await import('./report.mjs')
+  const load=name=>JSON.parse(read(name+'-c966c3f.json'))
+  const smoke=load('smoke')
+  assert.equal(smoke.complete&&smoke.smoke,true)
+  for(const name of ['smoke','partial-display','rejected-display','rejected-headless']){
+    const data=load(name)
+    assert.deepEqual(data.sha256,smoke.sha256)
+    assert.throws(()=>summary(data,{}),/complete long trial/)
+    for(const row of data.windows)verify(row,data.display)
+    if(!name.startsWith('rejected'))continue
+    const {row,reason}=data.rejected
+    assert.throws(()=>verify(row,data.display),{message:reason})
+    // Isolate each failure by replacing only its offending measurement.
+    const key=data.display?'edgeMs':'writeMaxMs'
+    assert(row[key]>2000)
+    verify({...row,[key]:2000},data.display)
+  }
 })
 
 test('CPU accounting omits processes that enter or leave and rejects reset counters',()=>{
@@ -132,6 +166,7 @@ test('the retained report binds every window and the entire continuous hold to t
     maxSampleGapMs:111,presentations:r.mode==='still'?0:40,maxMs:200,edgeMs:100,
     refreshNs:r.mode==='still'?[]:[16680288]
   }))}
+  assert.throws(()=>summary({...physical,rejected:{reason:'gap'}},publication),/rejected/)
   assert.equal(summary(physical,publication).at(-1).boardWatts,10)
   for(const patch of [{refreshNs:[6944444]},{estimatedWatts:1},{maxSampleGapMs:800},{intervals:0}]){
     const changed=structuredClone(physical)

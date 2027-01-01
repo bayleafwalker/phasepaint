@@ -1,0 +1,187 @@
+{
+  "complete": true,
+  "display": true,
+  "smoke": true,
+  "sha256": {
+    "manifest": "ae12a0fc9e05e19859aab9af426a48977c68775b729a12161ddb1245fcf0799c",
+    "index": "1fcfed33f49d2f13b78a0d7d715dc210ce3d21aa3ed45cb27b890b82ade8c22b",
+    "wasm": "b5edf1ea6727109d742f1483c7891cdecf383373302d6b1e1e2f62bad01da98b"
+  },
+  "device": "AMD Radeon RX 9070 XT",
+  "meter": {
+    "method": "AMDGPU power1_average, trapezoidal estimate",
+    "pciId": 30032,
+    "revision": 192,
+    "samplePeriodMs": 100
+  },
+  "windows": [
+    {
+      "mode": "still",
+      "duration": 3000,
+      "elapsedMs": 3000.1,
+      "writes": 0,
+      "updates": 0,
+      "lamps": 1,
+      "water": 1,
+      "writeP95Ms": 3000.1,
+      "writeMaxMs": 3000.1,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 10,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 186,
+        "jsEventListeners": 46,
+        "usedSize": 2106348
+      },
+      "ms": 3047.574,
+      "estimatedJoules": 112.514,
+      "estimatedWatts": 36.919,
+      "intervals": 30,
+      "maxSampleGapMs": 141.353,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "sailing",
+      "duration": 4000,
+      "elapsedMs": 4000.1,
+      "writes": 46,
+      "updates": 45,
+      "lamps": 12,
+      "water": 26,
+      "writeP95Ms": 142.1,
+      "writeMaxMs": 199.9,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 170,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 199,
+        "jsEventListeners": 46,
+        "usedSize": 2724348
+      },
+      "ms": 4002.037,
+      "estimatedJoules": 147.924,
+      "estimatedWatts": 36.962,
+      "intervals": 41,
+      "maxSampleGapMs": 100.752,
+      "presentations": 47,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.407,
+      "p95Ms": 200.163,
+      "maxMs": 200.167,
+      "edgeMs": 62.383
+    },
+    {
+      "mode": "moored",
+      "duration": 4000,
+      "elapsedMs": 4000.2,
+      "writes": 48,
+      "updates": 46,
+      "lamps": 1,
+      "water": 12,
+      "writeP95Ms": 193.9,
+      "writeMaxMs": 220.4,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 130,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 414,
+        "jsEventListeners": 94,
+        "usedSize": 4656680
+      },
+      "ms": 4002.102,
+      "estimatedJoules": 147.925,
+      "estimatedWatts": 36.962,
+      "intervals": 40,
+      "maxSampleGapMs": 187.672,
+      "presentations": 47,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.403,
+      "p95Ms": 183.483,
+      "maxMs": 216.85,
+      "edgeMs": 50.47
+    },
+    {
+      "mode": "post",
+      "duration": 4000,
+      "elapsedMs": 4000.1,
+      "writes": 54,
+      "updates": 48,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 158.7,
+      "writeMaxMs": 160.3,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 120,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4081332
+      },
+      "ms": 4099.856,
+      "estimatedJoules": 151.695,
+      "estimatedWatts": 37,
+      "intervals": 40,
+      "maxSampleGapMs": 196.63,
+      "presentations": 54,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.401,
+      "p95Ms": 133.442,
+      "maxMs": 300.251,
+      "edgeMs": 119.636
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "continuous": {
+    "elapsedMs": 4155.3,
+    "writes": 57,
+    "maxGapMs": 160.2
+  },
+  "requested": [
+    "/assets/ferry-157a0e918a826a13.qfp.gz",
+    "/assets/ferry-75002c5596aad446.png",
+    "/assets/life-b5edf1ea6727109d.wasm",
+    "/assets/part-BD5NEN2S.js",
+    "/assets/part-S7WDOGL3.js",
+    "/assets/part-YH73CN5H.js",
+    "/assets/part-YJO3P3JT.js",
+    "/assets/stage-7bb0ef2d893409ab.css",
+    "/assets/stage-FFZL54BK.js",
+    "/assets/station-92c7da1ff6666ed9.png",
+    "/assets/station-d9d1c6cd1b9c5742.qfp.gz",
+    "/index.html"
+  ]
+}
