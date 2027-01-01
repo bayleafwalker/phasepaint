@@ -27,6 +27,103 @@ pages](STATIC.md). Each profile has one cacheable runtime. Visitors can
 save their current view as an offline HTML file. The same publisher
 supports [optional layered upgrades](STATIC.md#progressive-layered-editions).
 
+## Dedicated browser playback
+
+Use the built SDK's `playback.mjs` when a page also runs expensive tasks.
+A dedicated module worker owns the transferred canvas, decoder, clock,
+wake deadlines and retained pixels. The page sends controls and receives
+replies. Normal draws require no messages or pixel copies to the page.
+
+```html
+<canvas id="mole" aria-label="North Mole"></canvas>
+<button id="toggle">Play</button>
+<script type="module">
+  import {playback} from '/paint/playback.mjs'
+  const view = await playback(document.querySelector('#mole'), '/paint/north-mole.pp')
+  const button = document.querySelector('#toggle')
+  button.onclick = async () => {
+    const state = await (button.textContent === 'Play' ? view.play() : view.pause())
+    button.textContent = state.playing ? 'Pause' : 'Play'
+  }
+</script>
+```
+
+The example starts paused. Use a fresh canvas with no prior context.
+`thread` defaults to `auto`. Unsupported transfer, blocked construction or
+worker module startup failure selects the same playback code on the main
+thread. Choose `worker` to require transfer or `main` to avoid it. Check
+`view.thread` for the actual host. Admission errors propagate to the
+caller. After transfer, replacing a failed or closed reader requires a
+fresh canvas. Use `onError` for asynchronous runtime failures and
+`view.close()` or the supplied abort signal when removing the view.
+
+The source is a URL relative to the document or a Uint8Array. The SDK
+accepts LFB1, LFD1, QFP1, QFP2 and PN01 through the portable CPU path.
+Set `limits.maxPixels` explicitly to request retained updates for layered
+and indexed paintings. The optional `work` object applies the same
+playback limits as `preflightPlayback`. Validation precedes canvas transfer
+and each change of request. A rejected request leaves playback intact.
+The module loads runtime dependencies from the SDK's own directory.
+
+```js
+await view.set({sample: 288n, outputWidth: 384, outputHeight: 192,
+                phases: {swell: [1, 2]}})
+const {record, events} = await view.pause()
+await view.set(record)
+const {pixels} = await view.snapshot({pixels: true})
+```
+
+`set` replaces the whole request or restores PR01. It preserves playing
+intent except at the last sample. Pause records elapsed time even inside
+a held pose. A snapshot identifies the current drawn or frozen state
+and optionally reads back RGBA. Avoid requesting pixels in a frame loop.
+Visibility changes freeze elapsed playback while the document is hidden.
+Context restoration invalidates retained damage and repaints the selected
+view. Hosts handle scrolling visibility and removal. At most 32 worker
+commands can be outstanding. Optional `trace` records the first N draws
+(up to 65,536). Snapshot fields `samples` and `times` pair sample numbers
+with submission completion in milliseconds relative to the Unix epoch
+using each context's performance time origin.
+
+Run `node sdk/check-playback.mjs` with the native reader built. This checks
+the installed browser modules against fresh native processes across five
+formats, including phase holds, cropped views, rejected changes, and
+maximum sample requests. The harness injects document visibility and
+worker context events and checks the restored pixels. The context test
+clears the worker canvas. It does not force a physical GPU reset.
+
+### Paired worker timing
+
+Add `--bench` and repeat with `--bench --reverse` to change startup
+order. Two canvases share a Chromium page, with one reader per thread.
+Each starts North Mole at sample 287 and submits a 137 × 55 view for
+30 seconds. The reference replay counts 361 distinct runs of identical
+pixels over 4,320 samples. The test compares submission sample numbers
+to those runs and checks the paused pixels and events natively.
+
+The loaded pass attempts 72 main-thread blocks starting at 79 ms,
+recurring every 413 ms and ending 110 ms after each target start.
+A late callback shortens or skips the block. The test records the actual
+intervals. A worker submission counts as inside only if its timestamp
+is over 1 ms from both ends of a block. Neither the interval nor the
+submission timestamp establishes physical display timing.
+
+| Startup order | Actual blocks | Main / worker poses missed | Main / worker submissions inside blocks |
+| --- | ---: | ---: | ---: |
+| Main first, no injection | 0 | 275 / 201 | 0 / 0 |
+| Main first, loaded | 29 | 230 / 162 | 0 / 39 |
+| Worker first, no injection | 0 | 13 / 2 | 0 / 0 |
+| Worker first, loaded | 12 | 305 / 293 | 0 / 21 |
+
+Both loaded pairs started within 0.5 ms of the page's start command.
+The first no-injection pair took 100 ms to acknowledge startup. The
+workstation was heavily shared, with large differences even between
+unmodified trials. Sequential trials were also inconclusive. The
+worker submitted during page stalls, but it can still miss most poses
+when the host is saturated. Use the paired run on a dedicated device
+before choosing a default. Compare actual displayed frames and energy
+separately. The existing element keeps its own scheduler.
+
 ## Progressive layered playback
 
 Use the static builder's two North Mole editions or supply your own LFB1
