@@ -3,7 +3,8 @@
 async function openArchive(){
   const {openRegions}=await import('pp/panorama/regions')
   const {coversUnion,missingView,uncovered,compactCoverage}=await import('pp/panorama/coverage')
-  const bytes=unpack($('archive').textContent)
+  const {delivery,textContent}=$('archive')
+  const bytes=delivery?new Uint8Array(await delivery.file.arrayBuffer()):unpack(textContent)
   const book=await openRegions({length:bytes.length,read:(at,n)=>bytes.subarray(at,at+n)},{maxCacheBytes:0})
   const menu=$('regions')
   const areas=book.coverage??[{x:0,y:0,width:book.width,height:book.height}]
@@ -56,6 +57,7 @@ async function openArchive(){
   menu.onchange=()=>go(menu.selectedIndex)
   $('fit').onclick=()=>current===null?apply({...q,...overview()}):go(Math.max(0,current))
   $('saveArchive').onclick=()=>download(bytes,book.coverage?'painting.ps':'painting.pi')
+  if(delivery?.view)return library.restore(new Blob([delivery.view]))
   const start=$('opening').textContent
   if(start&&start.length<=4844){
     try{if(await library.restore(new Blob([unpack(start)])))return}catch{}

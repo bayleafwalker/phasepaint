@@ -43,7 +43,7 @@ function match(name,view,result){
 let browser
 try{
   fixtures(root)
-  await assert.rejects(offline(null,null,{compact:true}),/single Blood/)
+  await assert.rejects(offline(null,null,{compact:true}),/single painting/)
   await assert.rejects(offline(read('pn.pp'),null,{compact:true}),/layered or indexed/)
   await assert.rejects(offline(read('lfb.pp'),read('qfp1-288.pr'),{compact:true}),/request/i)
   browser=await chromium.launch({executablePath:process.env.CHROME})

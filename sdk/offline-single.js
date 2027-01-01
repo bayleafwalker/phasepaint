@@ -5,11 +5,11 @@ async function openSingle(){
   const key=$('decoder').dataset.profile==='layers'?'life':'indexed'
   delete runtime[key==='life'?'indexed':'life']
   runtime[key]=await decodeSection(unpack($('decoder').textContent),1024*1024)
-  const payload=$('payload').textContent
+  const {textContent:payload,delivery}=$('payload')
   if(payload.length>48*1024*1024)throw RangeError('Oversized painting')
-  const data=unpack(payload)
-  const file=new Blob([data])
+  const file=delivery?.file??new Blob([unpack(payload)])
   $('recover').onclick=()=>download(file,'painting.pp')
+  if(delivery)return load(null,file,delivery.view)
   const start=$('opening').textContent
   if(start&&start.length<=4844){
     try{if(await load(null,file,unpack(start)))return}catch{}

@@ -70,7 +70,7 @@ async function shelf(entries,life,indexed,directory,regional){
 <script type="application/octet-stream" id="manifest">${manifest}</script>${blocks.join('\n')}`
 }
 export async function offline(painting,view,{spatial=false,compact=false,collection,directory,regions}={}){
-  if(compact&&(!painting||spatial||collection||regions))throw Error('Compact export requires a single Blood painting')
+  if(compact&&(!painting||spatial||collection||regions))throw Error('Compact export requires a single painting')
   let profile
   if(regions){
     if(collection||painting||spatial)throw Error('Use one region source')
@@ -85,7 +85,7 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
   if(view&&!painting)throw Error('A saved view requires its painting')
   let archive,opening
   if(painting&&['PI01','PS01'].includes(Buffer.from(painting.subarray(0,4)).toString())){
-    if(collection||spatial||compact)throw Error('Supply only a shared archive')
+    if(collection||spatial)throw Error('Supply only a shared archive')
     const {openRegions}=await import('./panorama/regions.mjs')
     archive=Buffer.from(painting)
     const book=await openRegions({length:archive.length,read:(at,n)=>archive.subarray(at,at+n)})
@@ -119,8 +119,9 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
   const imports={},sources={}
   const common=['request','probe','media/index','media/record','panorama/index',
     ...(collection||archive?['panorama/coverage']:[]),...(archive?['panorama/regions']:[])]
-  const names=compact?['request','probe','media/index','media/record','core','program',
-    ...(profile==='indexed'?['indexed']:[])]:[...common,'core','indexed','program']
+  const compactBlood=compact&&!archive
+  const names=compactBlood?['request','probe','media/index','media/record','core','program',
+    ...(profile==='indexed'?['indexed']:[])]:compact?common:[...common,'core','indexed','program']
   for(const name of names){
     const source=moduleSource(name)
     if(compact||archive&&common.includes(name))sources['pp/'+name]=source
@@ -137,9 +138,10 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
 <button id="saveArchive">Save painting</button></fieldset>
 <script type="application/octet-stream" id="archive">${payload}</script>
 <script type="application/octet-stream" id="opening">${start}</script>`
+  const template=compact==='template'
   const embedded={
     fileVisibility:'',
-    shelf:archive?archiveShelf(archive.toString('base64'),''):collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
+    shelf:archive&&!compact?archiveShelf(archive.toString('base64'),''):collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
     plannerStyles:archive?read('offline-coverage.css').toString():'',
     planner:archive?read('offline-coverage.html').toString():'',
     library:archive?read('offline-coverage.js').toString()+'\n'+read('offline-archive.js').toString():collection?read('offline-collection.js').toString():'',
@@ -147,8 +149,8 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
     plate:spatial?read('../experiments/giga/plate.frag').toString('base64'):'',
     modules:JSON.stringify({imports}),life:wasm.toString('base64'),
     indexed:indexed.toString('base64'),
-    painting:painting?Buffer.from(painting).toString('base64'):'',
-    view:view?Buffer.from(view).toString('base64'):'',
+    painting:template&&compactBlood?'@@payload@@':painting?Buffer.from(painting).toString('base64'):'',
+    view:template&&compactBlood?'@@opening@@':view?Buffer.from(view).toString('base64'):'',
     license:['../LICENSE','../BLOOD-LICENSE.txt'].map(n=>read(n).toString()
       .replaceAll('&','&amp;').replaceAll('<','&lt;')).join('\n')
   }
@@ -156,7 +158,8 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
   const render=parts=>source.replace(/@@(\w+)@@/g,(_,key)=>parts[key])
   function bundle(options,wasm){
     const page=render({...embedded,plannerStyles:'',planner:'',fileVisibility:' hidden',
-      life:'',indexed:'',modules:'',...options})
+      life:'',indexed:'',modules:'',...options,
+      library:options.library+'\n'+read('offline-delivery.js').toString()})
     const [markup,code]=page.split('<script type=importmap></script>\n<script type=module>')
     if(!code?.endsWith('</script>\n</html>\n'))throw Error('Invalid offline reader entry')
     const entry=code.slice(0,code.lastIndexOf('</script>'))
@@ -165,7 +168,7 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
     const head=wasm?markup:markup.replace("'wasm-unsafe-eval' ",'')
     return head+'<script>'+bootstrap+'</script>\n</html>\n'
   }
-  if(compact){
+  if(compactBlood){
     // Identical runtime bytes for every painting in a profile. No media
     // enters the executable module graph, including titles and clocks.
     const layers=profile==='layers'
@@ -187,11 +190,12 @@ export function openProgram(){throw RangeError('This reader supports indexed med
     sources['pp/core']=moduleSource('panorama/reader')
     const reader=bundle({library:read('offline-archive.js').toString(),
       shelf:archiveShelf('@@selection@@','@@opening@@')},false)
+    if(template)return reader.replace('@@selection@@','@@payload@@')
     const parts=reader.split(/@@(?:selection|opening)@@/)
     if(parts.length!==3)throw Error('Invalid reader template')
-    if(opening)return parts[0]+archive.toString('base64')+parts[1]+opening.toString('base64')+parts[2]
-    const template=gzipSync(JSON.stringify(parts),{level:9}).toString('base64')
-    embedded.shelf+='<script type="application/octet-stream" id="readerTemplate">'+template+'</script>'
+    if(opening||compact)return parts[0]+archive.toString('base64')+parts[1]+(opening?.toString('base64')??'')+parts[2]
+    const plannerTemplate=gzipSync(JSON.stringify(parts),{level:9}).toString('base64')
+    embedded.shelf+='<script type="application/octet-stream" id="readerTemplate">'+plannerTemplate+'</script>'
   }
   return render(embedded)
 }
