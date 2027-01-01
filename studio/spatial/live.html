@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phasepaint · Camera</title>
+<title>Phasepaint Studio · Camera</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;color:#ede4cf;background:#161625;font:15px/1.5 system-ui,sans-serif}
@@ -33,7 +33,7 @@ details button:disabled,details input:disabled,details select:disabled{opacity:.
 #shotNote{color:#f7ce99;overflow-wrap:anywhere}
 </style>
 <main>
-<header><h1>Phasepaint <span style="color:#e3c18e">/</span> Camera</h1><small id="status" role="status">Opening Blood program…</small></header>
+<header><h1>Phasepaint Studio <span style="color:#e3c18e">/</span> Camera</h1><small id="status" role="status">Opening scene…</small></header>
 <canvas id="view" tabindex="0" aria-label="Painting. Left and right change viewpoint. Space toggles playback. Plus and minus zoom." aria-describedby="hint"></canvas>
 <fieldset disabled><div class="row">
 <button id="play">Play</button>
@@ -178,7 +178,7 @@ async function start(){
   draw()
   document.querySelector('fieldset').disabled=false
   time.disabled=$('play').disabled=frames===1
-  $('status').textContent='Blood · '+n+' views · '+spec.weather+' · '+hz+' Hz'
+  $('status').textContent=n+' views · '+spec.weather+' · '+hz+' Hz'
 }
 start().catch(e=>{$('status').textContent='Cannot open painting · '+e.message})
 </script>

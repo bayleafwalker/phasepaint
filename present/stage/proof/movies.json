@@ -1,0 +1,180 @@
+{
+  "index": "1fcfed33f49d2f13b78a0d7d715dc210ce3d21aa3ed45cb27b890b82ade8c22b",
+  "wasm": 11970,
+  "fps": 24,
+  "webp": "1.6.0",
+  "sharp": "0.35.5",
+  "ffmpeg": "9.1",
+  "cases": [
+    {
+      "name": "Sailing",
+      "seconds": 120,
+      "program": 20673,
+      "updates": 1616,
+      "missedTicks": 1792,
+      "total": 17280,
+      "frames": 2880,
+      "ordinary": {
+        "bytes": 1192933,
+        "maxDelta": 180,
+        "rgbPSNR": 24.07
+      },
+      "exact": {
+        "bytes": 1660902,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 530142,
+        "pages": 1402,
+        "ms": 120000,
+        "edgeMs": 0.333
+      },
+      "variable": {
+        "bytes": 548606,
+        "pages": 1616,
+        "ms": 120000,
+        "edgeMs": 0.444,
+        "shortestMs": 7,
+        "writerMs": 124464,
+        "restored": 48
+      }
+    },
+    {
+      "name": "Moored",
+      "seconds": 15,
+      "program": 20673,
+      "updates": 172,
+      "missedTicks": 224,
+      "total": 2160,
+      "frames": 360,
+      "ordinary": {
+        "bytes": 110465,
+        "maxDelta": 154,
+        "rgbPSNR": 24.15
+      },
+      "exact": {
+        "bytes": 148212,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 45186,
+        "pages": 154,
+        "ms": 15000,
+        "edgeMs": 0.333
+      },
+      "variable": {
+        "bytes": 46478,
+        "pages": 172,
+        "ms": 15000,
+        "edgeMs": 0.444,
+        "shortestMs": 7,
+        "writerMs": 15558,
+        "restored": 6
+      }
+    },
+    {
+      "name": "57 waiting",
+      "seconds": 4,
+      "program": 25477,
+      "updates": 58,
+      "missedTicks": 40,
+      "total": 576,
+      "frames": 96,
+      "ordinary": {
+        "bytes": 28709,
+        "maxDelta": 120,
+        "rgbPSNR": 24.39
+      },
+      "exact": {
+        "bytes": 38664,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 9692,
+        "pages": 50,
+        "ms": 4000,
+        "edgeMs": 0.333
+      },
+      "variable": {
+        "bytes": 10324,
+        "pages": 58,
+        "ms": 4000,
+        "edgeMs": 0.444,
+        "shortestMs": 21,
+        "writerMs": 4000,
+        "restored": 0
+      }
+    },
+    {
+      "name": "49 waiting",
+      "seconds": 4,
+      "program": 25477,
+      "updates": 58,
+      "missedTicks": 40,
+      "total": 576,
+      "frames": 96,
+      "ordinary": {
+        "bytes": 28359,
+        "maxDelta": 120,
+        "rgbPSNR": 24.45
+      },
+      "exact": {
+        "bytes": 37908,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 9678,
+        "pages": 50,
+        "ms": 4000,
+        "edgeMs": 0.333
+      },
+      "variable": {
+        "bytes": 10310,
+        "pages": 58,
+        "ms": 4000,
+        "edgeMs": 0.444,
+        "shortestMs": 21,
+        "writerMs": 4000,
+        "restored": 0
+      }
+    },
+    {
+      "name": "Both histories",
+      "seconds": 8,
+      "program": 14517,
+      "updates": 28,
+      "missedTicks": 0,
+      "total": 1152,
+      "frames": 192,
+      "ordinary": {
+        "bytes": 19572,
+        "maxDelta": 103,
+        "rgbPSNR": 26.35
+      },
+      "exact": {
+        "bytes": 30376,
+        "maxDelta": 0,
+        "rgbPSNR": null
+      },
+      "webp": {
+        "bytes": 7092,
+        "pages": 29,
+        "ms": 8000,
+        "edgeMs": 0
+      },
+      "variable": {
+        "bytes": 7092,
+        "pages": 29,
+        "ms": 8000,
+        "edgeMs": 0,
+        "shortestMs": 250,
+        "writerMs": 8000,
+        "restored": 0
+      }
+    }
+  ]
+}

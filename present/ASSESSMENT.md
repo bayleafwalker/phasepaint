@@ -5,6 +5,34 @@ screen size, device scale and the source commit or kit digest. Keep the
 results for each device separate. No example needs an account, fonts
 from the network or permission to upload a local drawing.
 
+## Can one painting move between hosts?
+
+Start with [the published talk](https://kotona.app/phasepaint/) and use
+the [shared player results](stage/FINDINGS.md) as the reference for this
+edition. The SVG workshop later on this page is an earlier experiment.
+Score each handover separately. A usable file can still be hard to find.
+
+| Ask the participant | Check without prompting |
+| --- | --- |
+| Stop the boat and take a closer look. What is still moving? | The position is held after Next. The water and wind can advance. The light control changes the reflection. |
+| Hand a friend the rack showing 49 letters. | In the [article](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/#sorting-office), sample 101 has 49 occupied slots. Both the slide and the standalone viewer retain the count. A paused link also retains the light. |
+| Find the first place the two deliveries differ. | At pose 20 both attempts are still sorting. The two outcomes appear at pose 21. Ask how long one tick lasts and what the animation slows down. |
+| Put two retry policies side by side in the talk. Give the result to someone who has never opened it. | The original holds 57 at ten seconds. The one-attempt revision holds zero. A second computer can edit the project in the saved editor while disconnected. |
+| Publish just those two slides. | The extracted site opens with a bare static server. One painting and one Wasm file serve both slides. The reader contains neither the editor nor other paintings. |
+
+For the second artist, supply a project, its offline editor and the
+original two queue recordings. Ask for a new caption, a different
+clock hold and a second export without access to the first browser
+session. Then offer a run above sixty waiting letters. The artist
+should see the capacity problem before publication and be able to
+recover their previous view. Record any step that required a hint,
+the file they expected to reopen and what they thought was shared.
+
+Keep the [physical display run](stage/device/) separate from the
+software playback checks. Compare each set of clocks with its own
+reference cycle. A single moving pixel or a browser timer alone
+cannot establish that the intended image was presented.
+
 ## What does the browser observe?
 
 Open [the playback check](https://bayleafwalker.github.io/phasepaint/present/device.html)

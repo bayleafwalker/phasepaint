@@ -1,4 +1,4 @@
-# Phasepaint and Lifeblood · feature roadmap
+# Phasepaint · feature roadmap
 
 The [delivery sequence](NEXT.md#shared-implementation-priorities) prioritises bounded playback, authoring and independent verification. Existing artworks serve as fixtures for specific capabilities. Keep further artwork development outside this programme.
 
@@ -6,7 +6,7 @@ The [delivery sequence](NEXT.md#shared-implementation-priorities) prioritises bo
 
 The [living image programme](LIVING-IMAGE.md) gives highest priority to bounded portable media and artist-directed spatial and temporal authoring. Apply [embedding and conformance](sdk/) across all twelve features. Preserve the controls, cost and meaning of each edit when the work leaves the studio.
 
-[Evolution record and new directions](EVOLUTION.md) · [The year ahead](NEXT.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
+[Evolution record and new directions](EVOLUTION.md) · [Architecture](ARCHITECTURE.md) · [The year ahead](NEXT.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
 
 These twelve features describe what we want people to be able to do. The examples give us something concrete to build and use. The best implementation may combine features, follow a different route or grow beyond the examples. The [delivery sequence](NEXT.md#delivery-sequence) can move with the work.
 
@@ -16,7 +16,7 @@ when adjusting it. Preserve sharp spray while reducing persistent outlines.
 
 ## Where to work today
 
-The tools below cover different parts of a painting. Keep the editable sources alongside exports. A player file may contain only the decisions needed to draw the result.
+The Phasepaint Studio tools below cover different parts of a painting and its delivery. Keep the editable sources alongside exports. A player file may contain only the decisions needed to draw the result.
 
 [Build the integrated workshop](studio/WORKSHOP.md) to follow a corrected joint, a recorded gesture, an independently controlled camera and an artist backup through delivery.
 
@@ -24,7 +24,7 @@ The tools below cover different parts of a painting. Keep the editable sources a
 | --- | --- | --- |
 | 1 · Inspect | [Trace a delivered pack](experiments/living/) by rebuilding its source and comparing native pixels and events. | [Inspect hidden coverage](studio/reveal/) from the compiled pack alone. Layer names still require source. |
 | 2 · Maps | [Compare depth proposals](studio/maps/) around edges and [paint several maps together](studio/maps/#carry-a-surface-across-an-edge). | Artists still resolve ambiguous occlusions. |
-| 3 · Phases | [Map named signals](experiments/living/performance.mjs) across paintings and [stream exact inputs](blood-native/life/) into Blood. | [Repair an offset](studio/reveal/#restore-a-missing-crossing) on the compiled grid. Free clocks in adapted takes use 60 Hz fills between source samples. |
+| 3 · Phases | [Map named signals](experiments/living/performance.mjs) across paintings and [stream exact inputs](blood-native/life/) to the native player. | [Repair an offset](studio/reveal/#restore-a-missing-crossing) on the compiled grid. Free clocks in adapted takes use 60 Hz fills between source samples. |
 | 4 · Attachment | [Reconcile rigs by ID](experiments/living/rig/) and [repair missing pins](experiments/predict/) in parent coordinates. | Four [transfer repairs](experiments/predict/#transfer-beyond-the-willow) reproduced their edited sources, with up to 1 px RMS error against hidden original pins. |
 | 5 · Weather | [Export Map room geometry](studio/maps/) and named material responses to the light desk. | A painted waterline directs local reflection height. A pack carries a selected weather geometry. |
 | 6 · Depth | [Direct the camera](studio/spatial/) in a self-contained Blood viewer. | Finite viewpoints and cropped zoom. [Sparse backing](studio/spatial/#rehearse-a-turn) is available during rehearsal. |
@@ -40,6 +40,16 @@ The tools below cover different parts of a painting. Keep the editable sources a
 On [the project page](https://kotona.app/projects/phasepaint/#river-hours), switch between five currents and one or open [Current brush](https://kotona.app/paintings/current-brush/). For a local revision, [paint a timing correction](experiments/signals/CURRENT-BRUSH.md) and check the untouched pixels against native Blood. Recheck the joins under light changes. A [revision patch](blood-native/transport/REVISIONS.md) saves transfer for returning readers with the matching base. Keep full packs available for new readers. [Compare the opening and subsequent seeks](blood-native/transport/COSTS.md) before choosing a delivery layout. Measure a [short video loop](experiments/river-cost/) too when viewers only need a fixed cut.
 
 Use [Glasswater](experiments/living/crossing/) for crossing motion and repeat with an independent artist. Track which boundaries a brush stroke invalidates, test the edited pixel neighbourhood as well as the entire join, and compare what an artist sees with the strongest computed witnesses. Preserve archived view links as paintings evolve.
+
+## What the engine split should make possible
+
+Use the [Phaseblood and Lifeblood work](NEXT.md#separate-temporal-evaluation-from-drawing) to improve three of the twelve features.
+
+| Feature | What someone should be able to check |
+| --- | --- |
+| 3 · Phases | In Studio, scrub a named clock. Ask Lifeblood which pose and events it selects, even for a layer fully hidden behind another. |
+| 10 · Repair | Freeze every clock and change a colour. Compare the pixels Phaseblood repairs with a full repaint. The pose choices and active events should stay identical. |
+| 12 · Delivery | In Phasepaint Present, hold a subject across slides. Reopen that state in the Player and reproduce it through the SDK with the same program, turns and inks. Check that inspecting it leaves the event journal alone. |
 
 ## Author a painting
 
@@ -115,14 +125,14 @@ can tell us when to trust an outside choice.
 
 Make the editing loop usable offline. Solo a layer, step to its next change, compare before and after, undo, save, reopen and inspect the delivered frame. Show a defect at the pixel, layer and phase where it occurs. Link that detail to its surrounding gesture and whole composition. Keep keyboard controls and readable state descriptions available alongside the canvas.
 
-Connect Rillpaint, the [scene lab](experiments/living/) and [native review](assurance/Review.md) through the same editable assets. Provide typed examples and repair guidance for agents. Rank suspicious regions with optional models and retain exact checks for locks, contacts, occlusion and order. Learn from corrections on unfamiliar paintings and from deliberate accents that a detector misreads.
+Connect [Rillpaint](https://github.com/bayleafwalker/rillpaint), the [Studio scene editor](experiments/living/) and [native review](assurance/Review.md) through the same editable assets. Provide typed examples and repair guidance for agents. Rank suspicious regions with optional models and retain exact checks for locks, contacts, occlusion and order. Learn from corrections on unfamiliar paintings and from deliberate accents that a detector misreads.
 
 ### 11. Navigate large paintings smoothly
 
 Let a viewer bookmark a place and an instant together. Preserve the world rectangle across displays and expose the detail available at each zoom. Compare [procedural views and paged assets](MEDIA.md#evidence-already-in-the-project) over the same journey, including an offline return to the bookmark.
 
-[Blood desktop playback](blood-native/) sleeps until the next pose or
-event boundary and clips sparse repairs to affected rows. Extend the
+The [native Phasepaint Player](blood-native/) can sleep until the next pose
+or event boundary. Phaseblood clips sparse repairs to affected rows. Extend the
 [paired measurements](assurance/VALIDATION.md) to panning viewports and
 hardware uploads where the cost of each extra rectangle can dominate.
 

@@ -1,9 +1,23 @@
 # Phasepaint
 
+**Pictures you can keep directing after they’re drawn.** Stop the ferry while the water moves. Put the same painting on a wall, in an article or on a slide. [Try it in the talk](https://kotona.app/phasepaint/#clocks/0.288h.0.0) or [open Last Ferry in the scene editor](https://bayleafwalker.github.io/phasepaint/experiments/living/?scene=last-ferry).
+
+Phasepaint is an interactive visual medium and a family of tools for making and sharing scenes. A writer can embed a living diagram without ever opening the editor. [Explore Phasepaint](https://kotona.app/projects/phasepaint/) or [try a diagram](https://kotona.app/phasepaint/#split).
+
+| What you want to do | Where to start |
+| --- | --- |
+| Paint pixels, palettes and masks | [Rillpaint](https://github.com/bayleafwalker/rillpaint) is an independent editor. Keep the editable `.rill` project and export a QFP painting or a map PNG. |
+| Direct a scene and record a performance | [Phasepaint Studio](studio/WORKSHOP.md) brings together the scene editor, maps, lighting and motion tools. |
+| Give a talk or explain a mechanism | [Phasepaint Present](present/stage/) lets you frame a painting, change a recording and export a talk. |
+| Watch a painting | Open a [QFP file](web/) or [the standalone gallery](https://kotona.app/phasepaint/painting/) in Phasepaint Player. The native player runs on Wayland. |
+| Embed a scene | The [Phasepaint SDK examples](EMBED.md) use the [program reader](experiments/living/lifeblood/#drive-a-compiled-painting), [figure worker](present/stage/figure.mjs) and [native streams](blood-native/life/#stream-performances). |
+
+**Phaseblood** is the playback engine written in **Blood**. Inside it, **Lifeblood** selects poses and active events from exact clock positions. Phaseblood draws those poses with the chosen inks. [Follow one frame through the engine](ARCHITECTURE.md) or [see what’s next](NEXT.md).
+
+## Explore the collection
+
 [Embed a painting](sdk/) · [Build the static gallery](web/exhibit/) · [Living image research](LIVING-IMAGE.md)
 [The rainy trail](studio/trail/) · [4K firelight](studio/ember/) · [A painted fjord](sdk/panorama/) · [Two-minute ultrawide study](sdk/study/)
-
-A small landscape player for the browser and Wayland. Paint one indexed PNG, pick the pixels that should move, and give them a colour cycle. The same scene function runs on both hosts.
 
 [Build the workshop](studio/WORKSHOP.md) for a five-painting gallery, a live camera, a crossing inspector and native replay checks. Run `node studio/serve.mjs` with Node 24 to [direct Last Ferry locally](http://127.0.0.1:8765/). [Record a performance](experiments/living/) or [build an offline gallery](experiments/applications/collection/).
 
@@ -13,7 +27,9 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 [Compile a scene in Blood](blood-native/life/) · [Seven application pilots](experiments/applications/) · [Wall-clock player](https://bayleafwalker.github.io/phasepaint/experiments/applications/hosts/)
 
-[Lifeblood · exact Blood playback](experiments/living/lifeblood/) · [Try independent clocks](https://bayleafwalker.github.io/phasepaint/experiments/living/)
+[Lifeblood · exact timing and events](experiments/living/lifeblood/) · [Try independent clocks](https://bayleafwalker.github.io/phasepaint/experiments/living/)
+
+[Give a talk with Last Ferry](https://kotona.app/phasepaint/) · [Keep one painting running](https://kotona.app/phasepaint/painting/) · [Source and hosting experiment](present/stage/)
 
 [The colour of a day](https://bayleafwalker.github.io/phasepaint/experiments/directions/orchard.html) · [Keyed palette study](experiments/directions/#the-colour-of-a-day)
 
@@ -48,7 +64,7 @@ On x86-64 Linux, from a Wayland session with Nix flakes enabled, run
 nix run github:bayleafwalker/phasepaint
 ```
 
-Space pauses, F3 toggles stats, F11 toggles fullscreen and Escape quits. The native player opens a normal SDL3 window. Blood runs the clock, palette, motion and compositor from a bundled data pack. [Native build and checks](blood-native/README.md) cover the format and the optional QuickJS and Rust reference. Nothing runs in the background after you close it.
+Space pauses, F3 toggles stats, F11 toggles fullscreen and Escape quits. The native player opens a normal SDL3 window. Phaseblood reads the bundled pack and draws each frame. [Native build and checks](blood-native/README.md) cover the format and the optional QuickJS and Rust reference. Nothing runs in the background after you close it.
 
 For a browser preview, clone this repository and run the following in its root.
 
@@ -87,7 +103,7 @@ The demo uses `drift` to sample moving water after palette cycling. Give it a fu
 
 To replace pre-painted light under a moving layer, return `[phase, material, 0]` and define the replacement colour using only phase and material. This shares one bank across all the source colours of that material. Without the third value each source colour keeps its own bank.
 
-The score is trusted application code. Keep the scene scripts in the build. Do not accept scripts from visitors. There is deliberately no general scene editor, networked asset loader or game simulation.
+The score is trusted application code. Keep the scene scripts in the build. Do not accept scripts from visitors. This JavaScript demo uses a fixed score. To edit layers and clocks interactively, use the [Studio scene editor](experiments/living/).
 
 ## Build and inspect a painting
 

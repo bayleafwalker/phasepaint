@@ -89,7 +89,11 @@ function eventNames(data,clocks,eventCount){
   })
 }
 
-export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0,privateRenderer=false,readInto,yieldValidation}={}){
+export function openTimeline(wasmBytes,decoded){
+  return openProgram(wasmBytes,decoded,undefined,{timelineOnly:true})
+}
+
+export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0,privateRenderer=false,readInto,yieldValidation,timelineOnly=false}={}){
   // The trusted stream reader fills the final program region before indexing.
   const length=readInto?decoded:decoded?.length
   if((!readInto&&!(decoded instanceof Uint8Array))||!Number.isInteger(length)||length<32||length%4||length>33554432)
@@ -122,6 +126,51 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const [,width,height,hz,clocks,,eventCount]=data
   const names=eventNames(data,clocks,eventCount)
   const mask=table+129*8,inputs=mask+8
+  let phases,result
+  // Layer offsets are validated by the Blood index. Slot zero is the
+  // background. A palette may replace ink for one draw, including on LFD1.
+  const offsets=new BigUint64Array(e.memory.buffer,table,data[5])
+  const addresses=[7,...Array.from(offsets,Number)]
+  // Describe the verified order, including empty layers. Never expose the live table.
+  const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
+    clock:data[at+1]===64?null:data[at+1],poses:data[at+2]
+  })))
+  const schedule=Object.freeze(Array.from({length:clocks},(_,i)=>
+    Object.freeze(Array.from(data.subarray(8+i*3,11+i*3)))))
+  const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
+  const eventsAtPhases=ratios=>{
+    const canonical=encode(ratios,clocks)
+    phases.set(canonical)
+    if(!e.program_events_phases(base,words,inputs,phases.length,mask,1))throw Error('Invalid phase vector')
+    return active(result[0])
+  }
+  const timeline={width,height,hz,clockCount:clocks,layers,schedule,eventsAtPhases,
+    events(t){
+      return active(e.program_events(base,words,sample(t)))
+    },
+    // Let a host hold just one input, including on large seeks.
+    phasesAt(t){
+      const separate=Array.isArray(t)
+      if(separate&&t.length!==clocks)throw RangeError('Expected one sample per clock')
+      if(!separate)t=sample(t)
+      return schedule.map(([d,step,offset],i)=>[
+        e.phase(separate?sample(t[i]):t,d,step,offset)>>>0,d
+      ])
+    },
+    evaluate(ratios){
+      // Reuse the canonical vector checked for events. The slot export calls
+      // the same life_slot as the painter, without touching its redraw table.
+      const events=eventsAtPhases(ratios)
+      const poses=layers.map(({clock,poses})=>clock===null?0:
+        e.slot(phases[clock*2],phases[clock*2+1],poses)>>>0)
+      return {poses,events}
+    }
+  }
+  if(timelineOnly){
+    phases=new Uint32Array(e.memory.buffer,inputs,2*clocks)
+    result=new BigUint64Array(e.memory.buffer,mask,1)
+    return Object.freeze(timeline)
+  }
   const area=width*height
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length!==area*4)
@@ -166,7 +215,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const prior=sourceDirty+sourceCells*4
   const baseline=e.memory.buffer.byteLength
   const stats={linearBytes:baseline}
-  let records,maskView,frame,bytes,phases,result,header
+  let records,maskView,frame,bytes,header
   function bind(){
     const buffer=e.memory.buffer
     stats.linearBytes=buffer.byteLength
@@ -191,15 +240,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   let rgba=patches&&!viewPatches?new Uint8ClampedArray(area*4):null
   const output=rgba?new Uint32Array(rgba.buffer):null
   let retained=false,previous=0n,pending=null,revision=groundRevision,edit=null
-  // Layer offsets are validated by the Blood index. Slot zero is the
-  // background. A palette may replace ink for one draw, including on LFD1.
-  const offsets=new BigUint64Array(e.memory.buffer,table,header[5])
-  const addresses=[7,...Array.from(offsets,Number)]
   const palette=Object.freeze(addresses.map(i=>header[i]))
-  // Describe the verified order, including empty layers. Never expose the live table.
-  const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
-    clock:header[at+1]===64?null:header[at+1],poses:header[at+2]
-  })))
   // Admission runs once before drawing. The largest summary is 8,197
   // words and fits in trace scratch. Retain only detached copies.
   let summary
@@ -222,8 +263,6 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const foundation=!ground&&fixed&&e.program_foundation?Object.freeze({
     layers:fixed,skipBytes:4*(moving<0?words:addresses[fixed+1])
   }):null
-  const schedule=Object.freeze(Array.from({length:clocks},(_,i)=>
-    Object.freeze(Array.from(header.subarray(8+i*3,11+i*3)))))
   function vertexPlan(first=0){
     if(!e.program_vertices||!Number.isInteger(first)||first<0||first>layers.length)
       throw RangeError('Invalid vertex plan')
@@ -246,7 +285,6 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     return values
   }
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
-  const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
   function paint(t){
     if(capacityPixels<area)throw RangeError("Full frame exceeds projection limit")
     retained=false
@@ -322,7 +360,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const memory=memoryInfo(stats,{programBytes:words*4,
     maxLinearBytes:Math.max(baseline,65536*Math.ceil((prior+4*history)/65536)),
     shared:!ground&&!patches&&!privateRenderer,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
-  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
+  return Object.freeze({...timeline,palette,summary,memory,
     eventNames:Object.freeze(names),
     reserveView:viewPatches?(v,patch)=>{
       if(patch){
@@ -473,9 +511,6 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       paint(t)
       return copyFrame()
     },
-    events(t){
-      return active(e.program_events(base,words,sample(t)))
-    },
     drawPhases(ratios,inks,hidden=0n){
       paintPhases(ratios,inks,hidden)
       return copyFrame()
@@ -581,11 +616,6 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
         throw Error('Invalid stack request')
       return result[0]
     },
-    eventsAtPhases(ratios){
-      phases.set(encode(ratios,clocks))
-      if(!e.program_events_phases(base,words,inputs,phases.length,mask,1))throw Error('Invalid phase vector')
-      return active(result[0])
-    }
   })
 }
 export {encode as encodePhases}

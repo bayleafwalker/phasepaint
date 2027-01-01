@@ -95,7 +95,7 @@ async function indexedDevice(data,canvas,gpu,module){
       const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false})
       if(gl){
         const pass=scanout(gl,words(base),words(keys),words(paths),words(lookup),4096*data[4])
-        return {name:'GPU · Blood + WebGL2',gl,draw(t,view){
+        return {name:'GPU · WebGL2',gl,draw(t,view){
           e.inks(...pack,...table,...lookup,BigInt(t))
           pass(view)
         }}
@@ -105,7 +105,7 @@ async function indexedDevice(data,canvas,gpu,module){
   const pixels=alloc(N),ctx=canvas.getContext('2d',{alpha:false})
   const image=new ImageData(new Uint8ClampedArray(e.memory.buffer,pixels[0],N*4),WIDTH)
   let last=-2n
-  return {name:'CPU · Blood Wasm',ctx,draw(t,composeOnly=false){
+  return {name:'CPU · WebAssembly',ctx,draw(t,composeOnly=false){
     t=BigInt(t)
     e.frame(...base,...pixels,...pack,...table,t,last+1n===t?1:0)
     if(!composeOnly)ctx.putImageData(image,0,0)

@@ -1,7 +1,7 @@
-# The native player
+# Phasepaint Player for Wayland
 [Compile a living scene in Blood](life/) · [Application pilots](../experiments/applications/)
 
-Run `nix run .` from the checkout on x86-64 Linux under Wayland. Space pauses, F3 toggles live statistics, F11 toggles fullscreen and Escape closes the window. The release build uses Blood 0.0.25, Clang and a small C bridge. The executable links SDL3, zlib, OpenSSL libcrypto, libm and libc. Blood owns pack validation, the clock, the pixel renderer and input decisions. The bridge handles file and byte I/O, time and the SDL ABI. Closing the window ends the process.
+Run `nix run .` from the checkout on x86-64 Linux under Wayland. Space pauses, F3 toggles live statistics, F11 toggles fullscreen and Escape closes the window. The release build uses Blood 0.0.25, Clang and a small C bridge. The executable links SDL3, zlib, OpenSSL libcrypto, libm and libc. [Phaseblood](../ARCHITECTURE.md) validates packs and renders pixels. For LFB1 scenes its Lifeblood core selects poses and active events. The native host handles input and playback policy. The bridge handles file and byte I/O, time and the SDL ABI. Closing the window ends the process.
 
 A checked-in pack lets the normal build and playback skip JavaScript, Node, QuickJS, Rust, Wasm and PNG decoding. The [Blood author](../author/) builds packs with up to 64 independent palette tracks directly. For the JavaScript recorder, after changing art or a score, run `npm ci`, then `node blood-native/pack.cjs` and stage the packs before building this Git flake. The recorder expects palette patches, optional full-width drift fields and ordered sprites. It cannot infer arbitrary Canvas operations. Compare the entire result before shipping.
 
@@ -57,7 +57,7 @@ node engine/living-bridge.mjs collection.living --collection-dir /tmp/phasepaint
 PP_PACK_DIR=/tmp/phasepaint-packs nix run .
 ```
 
-The output directory must be new. [Lifeblood packs](../experiments/living/lifeblood/) exported with `--exact` select their own sample rate on load. Conventional packs default to 12 Hz. The optional `--hz RATE` override (1–1000) applies to the whole collection. The player sorts up to 64 pack names, moves `demo` to the front if present and starts with the first. Left and Right switch scenes. Each accepted switch resets the scene clock to tick zero and fully rebuilds the frame. If a candidate pack is malformed, the player restores the prior scene and tick. Headless `--switch-check FIRST SECOND` exercises a valid switch or a rejected malformed candidate by pack index.
+The output directory must be new. [Exact timing packs](../experiments/living/lifeblood/) exported with `--exact` select their own sample rate on load. Conventional packs default to 12 Hz. The optional `--hz RATE` override (1–1000) applies to the whole collection. The player sorts up to 64 pack names, moves `demo` to the front if present and starts with the first. Left and Right switch scenes. Each accepted switch resets the scene clock to tick zero and fully rebuilds the frame. If a candidate pack is malformed, the player restores the prior scene and tick. Headless `--switch-check FIRST SECOND` exercises a valid switch or a rejected malformed candidate by pack index.
 
 ```sh
 PP_PACK_DIR=/tmp/phasepaint-packs nix run . -- --switch-check 0 1

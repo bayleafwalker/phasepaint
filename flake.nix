@@ -1,5 +1,5 @@
 {
-  description = "Phasepaint — local Wayland player";
+  description = "Phasepaint Player for Wayland";
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
   outputs = { self, nixpkgs }:

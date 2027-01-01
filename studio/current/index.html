@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>River hours · Phasepaint</title>
+<title>River hours · Phasepaint Studio</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0 auto;padding:24px clamp(14px,4vw,70px) 48px;max-width:1390px;background:#0c1818;color:#f0efe2;font:15px/1.45 system-ui;--rule:#39504e;--gold:#ffda8b}
@@ -38,7 +38,7 @@ p{color:#bed1cb;max-width:80ch}#warning{color:var(--gold)}
 [hidden]{display:none}
 @media(max-width:600px){#contact article{flex:1 1 43%}#contact div{flex-basis:100%}body{padding-top:12px}nav,section{gap:7px}button,input{padding:7px 8px}#time{font-size:13px}small{font-size:11px}}
 </style>
-<header><h1>River hours</h1><span class="tag">Phasepaint / Current</span><button id="full">Fullscreen</button></header>
+<header><h1>River hours</h1><span class="tag">Phasepaint Studio / Current</span><button id="full">Fullscreen</button></header>
 <div id="stage"><canvas id="water" aria-label="Animated painting with independent currents"></canvas></div>
 <p role="alert" id="warning">Opening the painting…</p>
 <main hidden>
@@ -267,7 +267,7 @@ async function open(){
   }
   const durations=clocks.filter(c=>c.s===1n).map(c=>Number(c.d)/hz)
   const span=durations.length===clocks.length?' · Local loops '+Math.min(...durations).toFixed(2)+'–'+Math.max(...durations).toFixed(2)+' s':''
-  $('facts').textContent=w+' × '+h+' · '+hz+' Hz · '+(pack.length+(prior?.length??0)).toLocaleString('en')+(prior?' bytes across two packs':' bytes')+span+' · Blood / WebAssembly'
+  $('facts').textContent=w+' × '+h+' · '+hz+' Hz · '+(pack.length+(prior?.length??0)).toLocaleString('en')+(prior?' bytes across two packs':' bytes')+span+' · WebAssembly'
   warn('');document.querySelector('main').hidden=false
   function follow(){
     play(false)

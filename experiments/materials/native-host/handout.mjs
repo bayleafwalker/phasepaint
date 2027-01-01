@@ -75,7 +75,7 @@ export function publish({
   if (world) scene.painting = paintingView(world, tick, rect, size);
   const temporary = mkdtempSync(join(dirname(output), '.' + basename(output) + '-'));
   try {
-    const result = spawnSync(process.env.PP_NATIVE_PYTHON || '/usr/bin/python3',
+    const result = spawnSync(process.env.PP_NATIVE_PYTHON || 'python3',
       ['-B', location('./render.py'), temporary], {
         input: JSON.stringify(scene), encoding: 'utf8', maxBuffer: 8 * 1024 * 1024, timeout: 60_000,
       });

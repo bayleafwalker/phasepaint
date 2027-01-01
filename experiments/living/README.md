@@ -1,4 +1,4 @@
-# Direct a living painting
+# Phasepaint Studio · Direct a living painting
 
 [Open Glasswater](./?scene=glasswater) · [Open Last Ferry](./?scene=last-ferry) · [Editable paintings](paintings.living) · [Native Blood compiler](../../blood-native/life/) · [Offline delivery](../applications/collection/)
 
@@ -53,7 +53,7 @@ The tool rebuilds the exact LFB1 program, traces the layer stack and checks
 all recorded pixels and events against native Blood streams, Wasm and the
 source. It reports a digest of the concatenated RGBA frames. The check
 processes each recorded sample once, with a 2 GB output work limit.
-For a host that already knows clock order, **Save Blood inputs** downloads
+For a host that already knows clock order, **Save phase inputs** downloads
 the raw vector stream for [the native reader](../../blood-native/life/).
 The filename includes its frame count. Keep the JSON for timing and
 revision checks. [Artist backups](../applications/collection/#keep-a-separate-artist-backup)
@@ -77,7 +77,7 @@ node direct-check.cjs
 ```
 
 The browser check uses Playwright and Chromium. Set `CHROME` to an existing
-browser executable and `PLAYER` to the native Blood player for native checks.
+browser executable and `PLAYER` to the native Phasepaint Player for native checks.
 
 Choose a layer to inspect its bounds and clock. The editor supports color,
 path, seed, mask coverage and articulated joint/part JSON edits, with undo and
@@ -183,7 +183,7 @@ separate from scene data and the event journal.
 
 ## Build and compare offline
 
-With repository dependencies installed, use Node 24 and the Blood player. The
+With repository dependencies installed, use Node 24 and Phasepaint Player. The
 browser check also requires Playwright, Chromium and its shared libraries.
 
 ```sh
@@ -218,7 +218,7 @@ interactive Orchard uses WebGL. A [portable study](../directions/#the-colour-of-
 ## Lifeblood playback
 
 [Run the exact packs and inspect their format](lifeblood/). The lab now
-starts in Blood Wasm on v2 scenes with 12, 60 and 144 Hz sampling options.
+runs [Phaseblood](../../ARCHITECTURE.md) in WebAssembly on v2 scenes with 12, 60 and 144 Hz sampling options.
 The display can present fewer frames. The native exporter accepts `--exact`
 to keep rational periods and offsets. For an exact QFP export the 384 limit
 applies to held slots in a component, allowing long single-clock periods.

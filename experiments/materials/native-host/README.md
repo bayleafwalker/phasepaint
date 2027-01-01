@@ -16,7 +16,8 @@ runtime packages are `libcairo2`, `libpango-1.0-0`,
 and `libgles2`. Package names vary by release. Install local fonts with
 Arabic and Japanese glyphs for the multilingual example. The example
 uses the local Noto fonts on the tested host. No Python packages are
-needed. Use `PP_NATIVE_PYTHON` to point to a different Python executable.
+needed. The handout runs `python3` from PATH. Use `PP_NATIVE_PYTHON` to
+point to a different Python executable.
 
 ```sh
 mkdir -p native-host/out

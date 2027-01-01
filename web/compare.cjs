@@ -24,7 +24,8 @@ const inject=process.argv.includes('--inject')
   await p.goto('https://paint.test/web/index.html')
   await p.waitForFunction(()=>active||!note.textContent.includes('Loading'),null,{timeout:10000})
   const status=await p.locator('output').innerText()
-  assert.match(status,/^CPU · Blood Wasm/)
+  assert.equal(await p.title(),'Phasepaint Player')
+  assert.match(status,/^CPU · WebAssembly/)
   assert.equal(await p.locator('#swap').innerText(),'Switch to GPU')
   const results=await p.evaluate(async ({inject,sprites,late})=>{
     const results=[]
@@ -32,7 +33,7 @@ const inject=process.argv.includes('--inject')
       if(accelerated)await load(source,true)
       const {gl,draw,ctx,name}=active
       if(accelerated&&!gl){if(sprites)break;throw Error('GPU unavailable or sprite pack')}
-      if(gl&&(!note.textContent.startsWith('GPU · Blood + WebGL2')||swap.textContent!=='Switch to CPU'))
+      if(gl&&(!note.textContent.startsWith('GPU · WebGL2')||swap.textContent!=='Switch to CPU'))
         throw Error('Active GPU or switch target mislabelled')
       const ext=gl?.getExtension('WEBGL_debug_renderer_info')
       const model=gl&&ext&&gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)

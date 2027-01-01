@@ -1,10 +1,16 @@
-# Lifeblood
+# Lifeblood · the temporal core of Phaseblood
 
 [Phase input design and next release](../../../NEXT.md#q1--let-the-host-supply-the-phases)
 
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Reed Light](packs/reed-light.qfp.gz) · [North Mole](packs/north-mole.qfp.gz)
 
-Lifeblood is the exact phase runtime in Phasepaint. A turn lasts a rational
+Lifeblood is the temporal core of [Phaseblood](../../../ARCHITECTURE.md), the Phasepaint playback engine.
+It selects a pose for each layer and finds active events. Phaseblood validates
+the program and draws the layers. Both parts currently ship in the same native
+build and in the same `life.wasm` module, written in Blood. The paths in this
+directory predate the naming distinction.
+
+A turn lasts a rational
 number of seconds. The artist decides how many poses to hold during that turn.
 The player can seek to any supported sample without stepping through earlier
 frames. Change the sample rate in the lab, scrub a second input independently,
@@ -49,7 +55,50 @@ motions. The [wallpaper and dashboard](../../applications/hosts/) read
 the same LFB1 file as Wayland. The editor remains a separate authoring
 surface and can open the original editable collection.
 
+## Read poses without drawing
+
+A simulation or inspector can ask for poses and event membership without
+creating a canvas or allocating the output pixels. For example, give this
+reader the same `life.wasm` and decompressed Last Ferry program as the player.
+
+```js
+import {openTimeline} from './program.mjs'
+
+const time = await openTimeline(wasmBytes, decoded)
+const turns = time.phasesAt([288, 384, 384])
+const {poses, events} = time.evaluate(turns)
+```
+
+The result holds 51 pose indices in program layer order and the active
+event `east-turn`. The cabin uses pose 8 of 32. Counting starts at zero
+and a still layer always holds pose 0. Both arrays belong to the caller.
+Repeat the query in any order. It does not record or deliver events.
+
+`openProgram` provides the same queries alongside the drawing methods.
+Use it to inspect a picture already on screen. Both readers validate a full
+LFB1 program and use the same WebAssembly module. For this 160 × 80 scene,
+`openTimeline` saves one 65,536-byte Wasm page and a 51,200-byte JavaScript
+pixel array. This is a memory saving. The download stays the same.
+[Compare all 51 indices with the painter](evaluation.test.mjs).
+
 ## Drive a compiled painting
+
+Use the program's own clocks when a host needs to pause or seek just
+one part of a painting. `p.phasesAt(t)` resolves the usual sample. Pass an
+array of unsigned sample numbers in clock order to give each clock its own
+time. Both forms return fresh integer pairs for drawing and querying events.
+
+```js
+// Last Ferry at the eastern turn, with the current and wind still advancing.
+const phases = p.phasesAt([288, now, now])
+const pixels = p.drawPhases(phases)
+const active = p.eventsAtPhases(phases)
+```
+
+`p.schedule` describes each validated [modulus, step, offset] and `p.layers`
+gives each layer's clock index (null for a still) and pose count. Both are
+immutable copies. The [static presentation](../../../present/stage/) uses
+these to schedule visible changes and keep held clocks across slide changes.
 
 Given the decompressed North Mole LFB1 bytes, hold the lamp and move only
 the water. The same player can immediately return to sample playback.
@@ -90,8 +139,8 @@ Both return 1 on success or 0 for an invalid vector without writing output.
 
 The native player and the Wasm module share integer phase and
 pose functions, the LFB1 validator, the event predicate and the span painter. The browser prepares each layer's held masks once
-as runs of opaque ink. Blood chooses a pose per layer and paints the runs
-in order. Adjacent runs can overlap across layers. Solo mode clears the
+as runs of opaque ink. Lifeblood chooses a pose per layer. Phaseblood paints
+the selected runs in order. Adjacent runs can overlap across layers. Solo mode clears the
 other layers. Rebuilding masks, drawing the onion overlay, scheduling
 samples, storing event deliveries and hosting the editor remain in JavaScript.
 The browser samples every elapsed event boundary on its sample grid, draws

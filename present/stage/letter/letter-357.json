@@ -1,0 +1,71 @@
+{
+  "focus": 357,
+  "tickHz": 3600,
+  "decisionTick": 19820,
+  "ordinal": 1591,
+  "attempt": 3,
+  "poses": 32,
+  "splitPose": 21,
+  "branches": [
+    {
+      "clock": "early",
+      "recoveryTick": 19820,
+      "outcome": "ack"
+    },
+    {
+      "clock": "late",
+      "recoveryTick": 19821,
+      "outcome": "dead"
+    }
+  ],
+  "approach": [
+    {
+      "pose": 0,
+      "tick": 14240,
+      "ordinal": 1065,
+      "kind": "arrive"
+    },
+    {
+      "pose": 4,
+      "tick": 14240,
+      "ordinal": 1066,
+      "kind": "start"
+    },
+    {
+      "pose": 5,
+      "tick": 14420,
+      "ordinal": 1079,
+      "kind": "delay"
+    },
+    {
+      "pose": 7,
+      "tick": 16220,
+      "ordinal": 1215,
+      "kind": "rejoin"
+    },
+    {
+      "pose": 12,
+      "tick": 16220,
+      "ordinal": 1216,
+      "kind": "start"
+    },
+    {
+      "pose": 13,
+      "tick": 16400,
+      "ordinal": 1232,
+      "kind": "delay"
+    },
+    {
+      "pose": 15,
+      "tick": 18200,
+      "ordinal": 1421,
+      "kind": "rejoin"
+    },
+    {
+      "pose": 19,
+      "tick": 19640,
+      "ordinal": 1573,
+      "kind": "start"
+    }
+  ]
+}

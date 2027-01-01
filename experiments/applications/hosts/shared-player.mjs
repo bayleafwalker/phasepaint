@@ -47,7 +47,7 @@ const names = {'north-mole':'North Mole','reed-light':'Reed Light','last-ferry':
 async function loadPainter(id, node, signal) {
   if (!Object.hasOwn(names,id)) throw Error('Unknown painting');
   const [wasm,compressed,collection,manifest] = await Promise.all([
-    fetchBounded('../../living/lifeblood/life.wasm',MAX_WASM_BYTES,'Lifeblood Wasm',signal),
+    fetchBounded('../../living/lifeblood/life.wasm',MAX_WASM_BYTES,'drawing engine',signal),
     fetchBounded('../../living/'+locationFor(id),MAX_PACK_GZIP,names[id],signal),
     fetchBounded('../../living/paintings.living',1024*1024,'Painting collection',signal),
     fetchBounded('../../living/programs.json',4096,'Program registry',signal),
@@ -61,17 +61,14 @@ async function loadPainter(id, node, signal) {
   const painter=await openProgram(wasm,decoded);
   if(painter.clockCount!==scene.clocks.length || painter.width!==scene.width || painter.height!==scene.height)
     throw Error('Incompatible program for '+names[id]);
-  const data=new DataView(decoded.buffer);
-  const clocks=scene.clocks.map(({id},i)=>({
-    id, words:[0,1,2].map(j=>BigInt(data.getUint32(32+12*i+4*j,true)))
-  }));
+  const clocks=scene.clocks;
   return {id,painter,clocks,nodePainter:node ? await openProgram(wasm,decoded) : null};
 }
 
 function paint(active,painter,sample) {
   if(!active.directed)return painter.draw(sample);
-  const vector=active.clocks.map(({id,words:[d,step,start]})=>
-    active.inputs[id]??[(sample*step+start)%d,d]);
+  const defaults=painter.phasesAt(sample);
+  const vector=active.clocks.map(({id},i)=>active.inputs[id]??defaults[i]);
   return painter.drawPhases(vector);
 }
 
@@ -160,7 +157,7 @@ export async function mountPlayer(root, { node = false } = {}) {
     }
     const label=root.querySelector('[data-clocks]');
     if(label)label.textContent='Clocks · '+clocks.map(c=>c.id).join(', ');
-    status.textContent=names[id]+' · '+painter.width+' × '+painter.height+' · '+painter.hz+' Hz · local Lifeblood';
+    status.textContent=names[id]+' · '+painter.width+' × '+painter.height+' · '+painter.hz+' Hz · local player';
     canvas.setAttribute('aria-label',names[id]+' animated painting');
     const params=new URLSearchParams({scene:id});
     if(phases)params.set('phase',phases);

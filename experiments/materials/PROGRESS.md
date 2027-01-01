@@ -1,5 +1,19 @@
 # Research log
 
+## 1 January 2027 · The slide and the painting
+
+[The last crossing](https://kotona.app/phasepaint/) takes two different
+readings from this lab. A tenth-second observation turns six painted
+shutters to reveal 57 envelopes. The next one leaves 49. A separate pair
+of exact event histories drives both branches of a sorting diagram.
+At event 1,591 the letter has reached its last attempt. The two recovery
+edits differ by one tick.
+
+The [source and findings](../../present/stage/) cover what a host must
+carry, what a link can preserve and where a painting needs help from its
+host. The article, slide and standalone painting reuse identical LFB1
+programs. The simulation and the compiler stay on the author's machine.
+
 ## 30 December 2026 · What did the retry buy?
 
 Five workers, 50 ms service, three attempts, 500 ms retry delay, 90 arrivals
