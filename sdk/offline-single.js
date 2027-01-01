@@ -7,9 +7,16 @@ async function openSingle(){
   runtime[key]=await decodeSection(unpack($('decoder').textContent),1024*1024)
   const {textContent:payload,delivery}=$('payload')
   if(payload.length>48*1024*1024)throw RangeError('Oversized painting')
-  const file=delivery?.file??new Blob([unpack(payload)])
+  let file=delivery?.file??new Blob([unpack(payload)])
   $('recover').onclick=()=>download(file,'painting.pp')
-  if(delivery)return load(null,file,delivery.view)
+  if(delivery){
+    if(await load(null,file,delivery.view))delivery.mount?.(async next=>{
+      if(!await load($('transfer'),next))return false
+      file=next
+      return true
+    })
+    return
+  }
   const start=$('opening').textContent
   if(start&&start.length<=4844){
     try{if(await load(null,file,unpack(start)))return}catch{}

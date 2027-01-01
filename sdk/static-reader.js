@@ -1,6 +1,6 @@
 // The authoring build pins both assets in this trusted page. The only
 // executable input is the SDK template. Painting bytes stay in a Blob.
-async function start({reader,painting,view}){
+async function start({reader,painting,view,upgrade}){
   const message=document.getElementById('message')
   const retry=document.getElementById('retry')
   async function asset({name,size,digest},signal,reload){
@@ -54,8 +54,11 @@ async function start({reader,painting,view}){
       document.head.append(page.querySelector('style'))
       document.body.replaceChildren(...page.body.childNodes)
       slot.delivery={
-        file,view:view?Uint8Array.from(atob(view),c=>c.charCodeAt(0)):null,
+        file,
+        mount:upgrade?activate=>mountDetail(slot.delivery,upgrade,asset,activate):null,
+        view:view?Uint8Array.from(atob(view),c=>c.charCodeAt(0)):null,
         async exportView(record){
+          const file=this.file
           // Multiples of three keep padding confined to the final slice.
           const parts=[shell[0]],step=192*1024
           for(let offset=0;offset<file.size;offset+=step){
@@ -65,6 +68,7 @@ async function start({reader,painting,view}){
           return new Blob([...parts,shell[1],encoded(record),shell[2]],{type:'text/html;charset=utf-8'})
         }
       }
+      file=null
       const boot=document.createElement('script')
       boot.textContent=script.textContent
       document.body.append(boot)
