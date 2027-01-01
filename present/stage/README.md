@@ -17,6 +17,13 @@ Two new works ask harder questions of the same player.
   through two recorded histories. Choose **Compare outcomes**, then move on
   and run the two chutes separately. [Where the ticks come from](letter/).
 
+## Start with a single drawing
+
+[Which letter went first?](https://kotona.app/which-letter/) follows eight
+envelopes on two belts. The counters matched at every sample. The orange
+envelope still went from last to first. [See how the diagram works](counter/)
+or [download the editor, recording exercise and six-file website](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01/Which-letter.zip).
+
 ## Give a talk
 
 Use the arrows, Page Up and Page Down, swipe across the picture or select

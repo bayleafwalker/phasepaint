@@ -2,7 +2,7 @@
 
 **Pictures you can keep directing after they’re drawn.** Stop the ferry while the water moves. Put the same painting on a wall, in an article or on a slide. [Try it in the talk](https://kotona.app/phasepaint/#clocks/0.288h.0.0) or [open Last Ferry in the scene editor](https://bayleafwalker.github.io/phasepaint/experiments/living/?scene=last-ferry).
 
-Phasepaint is an interactive visual medium and a family of tools for making and sharing scenes. A writer can embed a living diagram without ever opening the editor. [Explore Phasepaint](https://kotona.app/projects/phasepaint/) or [try a diagram](https://kotona.app/phasepaint/#split).
+Phasepaint is an interactive visual medium and a family of tools for making and sharing scenes. A writer can embed a living diagram without ever opening the editor. [Explore Phasepaint](https://kotona.app/projects/phasepaint/) or [follow the orange envelope](https://kotona.app/which-letter/) through two runs with identical readings.
 
 [Take a windmill apart in nine slides](https://kotona.app/how-phasepaint-works/) or [download the ferry talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/present-harbour-2027-01-01/Phasepaint-Present.zip). Extract the ZIP and open `The-last-crossing.html`. To make a version of your own, open `Editor.html`. The [original offline editions](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01) include the drawing desk, recordings and research lab.
 
@@ -11,7 +11,7 @@ Phasepaint is an interactive visual medium and a family of tools for making and 
 | Paint pixels, palettes and masks | [Rillpaint](https://github.com/bayleafwalker/rillpaint) is an independent editor. Keep the editable `.rill` project and export a QFP painting or a map PNG. |
 | Direct a scene and record a performance | [Phasepaint Studio](studio/WORKSHOP.md) brings together the scene editor, maps, lighting and motion tools. |
 | Create or review a work with an agent | [Studio for agents](studio/agent/) shares editing, pixel inspection and review between the browser, CLI, SDK and MCP. See how [three sessions](studio/agent/rehearsal/) repaired a [night train](studio/agent/night-train.md) and [voltage controller](studio/agent/timing.md), then authored a river painting. |
-| Give a talk or explain a mechanism | [Phasepaint Present](present/stage/) lets you frame a painting, change a recording and export a talk. |
+| Give a talk or explain a mechanism | [Phasepaint Present](present/stage/) lets you frame a painting, change a recording and export a talk. [Try the six-file website](present/stage/counter/) with its own player. |
 | Watch a painting | Open a [QFP file](web/) or [the standalone gallery](https://kotona.app/phasepaint/painting/) in Phasepaint Player. The native player runs on Wayland. |
 | Embed a scene | The [Phasepaint SDK examples](EMBED.md) use the [program reader](experiments/living/lifeblood/#drive-a-compiled-painting), [figure worker](present/stage/figure.mjs) and [native streams](blood-native/life/#stream-performances). |
 
