@@ -147,6 +147,45 @@ and zero disables recordings. `pool.stats().takeBytes ?? 0` reports held
 reservations. Credit returns on release. This is a retained wire budget
 and excludes temporary fetch buffers, JS objects and display surfaces.
 
+### Keeping a recording offline
+
+A single HTML file carries the painting, its timed recording and a copy
+of the player. Build a North Mole reader opening at the second camera cut
+and open it directly from disk in a modern browser.
+
+```sh
+node sdk/build.mjs /tmp/paint
+node sdk/offline.mjs --take /tmp/mole.html /tmp/paint/north-mole.pp /tmp/paint/north-mole.tk 8000000
+```
+
+The optional last argument is an unsigned 64-bit time in microseconds.
+The reader starts paused. Seek in either direction, or pause and press
+**Bookmark in address bar**. Save that URL to reopen the recording at
+the same time, with all subsequent edits intact. A bookmark points at
+the local file and needs updating if the file moves.
+
+Under **Save for another player**, save both the painting and recording.
+The third button saves a PR01 snapshot for a player that only needs the
+current view. Compare the two native paths at the bookmarked time.
+
+```sh
+sdk/native/out/mole painting.pp --take recording.tk 8000000 > timed.rgba
+sdk/native/out/mole painting.pp --request view.pr > paused.rgba
+cmp timed.rgba paused.rgba
+```
+
+The Node API is `offline(painting, null, {take, timeUs: 8000000n})`.
+It accepts one portable CPU edition and its matching TK01, TD01 or TC01
+recording. Both export and opening validate the recording and future
+camera budgets. The page uses the shared playback scheduler on the main
+thread. Keep the original data files for preservation. The HTML includes
+executable player code and should only be opened from trusted sources.
+
+Run `FIREFOX=firefox node sdk/check-offline-take.mjs` with Playwright,
+Chromium and a built native reader to compare frames, event membership,
+bookmark restoration and downloads. Set `CHROME` to a system Chromium
+if needed. Omitting `FIREFOX` runs the Chromium checks alone.
+
 ### Sharing workers across paintings
 
 Use `playbackPool` for several visible canvases. Each view retains its
