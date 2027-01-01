@@ -258,6 +258,28 @@ try{
   assert.ok(frame.length>3440*1440*4)
   shapes.push(shapes[0])
   run(encoded(ceiling),'',2)
+  // Pair the only two matching translucent rectangles across shape
+  // pages 0 and 1, with inks on opposite sides of the first ink page.
+  const paged=structuredClone(base)
+  paged[5]=Array.from({length:65},(_,i)=>[0x202020*i%0xffffff,0x851027,0,16,130,1,i])
+  paged[6][0][3]=Array.from({length:255},(_,i)=>[0,0,i+100,0,i+101,1])
+  paged[6][0][3].push([63,0,1,1,14,7],[64,0,1,1,14,7])
+  // Make long paths share storage with six-coordinate polygons. Each
+  // polygon must reach the crossing evaluator as one unbroken vector.
+  for(let i=1;i<=33;i++)paged[6].push([0,i,Array.from({length:128},(_,j)=>j%5-2),
+    [[i,2,2,1,6,6,0,6]]])
+  await check(encoded(paged),[0,31,last].map(t=>[t,0,0,24,16,73,49]))
+  // Both point limits simultaneously, including the final coordinates
+  // on the last page. One extra shape then exceeds the vertex budget.
+  const max=structuredClone(base)
+  max[5]=Array(2048).fill(max[5][0])
+  const triangle=[2047,2,101,0,110,1,115,9]
+  const poly=[2047,2,...Array.from({length:128},(_,j)=>j+100)]
+  max[6]=Array.from({length:2048},()=>[0,0,Array(128).fill(0),[poly]])
+  max[6][0][3].push(...Array(295).fill(poly),[2047,2,...Array(96).fill(100)])
+  assert.ok(run(encoded(max),'0 0 0 24 16 24 16 0').length>24*16*4)
+  max[6][0][3].push(triangle)
+  run(encoded(max),'',2)
   const heavy=structuredClone(base)
   heavy[6][0][3]=Array.from({length:100},()=>[0,0,0,0,24,16])
   await check(encoded(heavy),[[0,0,0,24,16,3440,1440]])

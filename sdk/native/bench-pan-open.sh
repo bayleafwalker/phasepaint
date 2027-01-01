@@ -18,7 +18,8 @@ fi
 cd "$work"
 echo 'version RGBA file median_ms p95_ms cpu_median_ms resident_B peak_B transient_B'
 expected=
-for file in whole.pn whole.pp water.pp water.gz limit.gz; do
+for file in whole.pn whole.pp water.pp water.gz limit.gz sparse.pn dense.pn; do
+    if [[ $file == sparse.pn ]]; then expected=; fi
     for version in "${variants[@]}"; do
         result=$(./"$version" "$file")
         echo "$version $result"

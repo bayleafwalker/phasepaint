@@ -35,3 +35,11 @@ for(const group of stripped[6]){
 }
 stripped[6]=stripped[6].filter(group=>group[3].length)
 write('stripped.pn','PN01'+JSON.stringify(stripped))
+
+// Same image, with either one visible shape or 19,999 additional shapes
+// outside the requested water crop. Exercise the full record budget.
+const field=['Field',68800,28800,24,[],[[0x4788ab,0,0,0,255,-1,0]],
+  [[-1,0,[0,0],[[0,0,0,0,68800,28800]]]],null,[]]
+write('sparse.pn','PN01'+JSON.stringify(field))
+for(let i=1;i<20000;i++)field[6][0][3].push([0,0,i,0,i+1,1])
+write('dense.pn','PN01'+JSON.stringify(field))

@@ -971,7 +971,7 @@ worlds and PV01 cuts. Admission uses Blood's playback grids and checks
 the camera over all samples under the supplied holds. The output is
 packed RGBA. No panorama scratch allocation is needed during a full
 draw. Registration counts each parsed scene once, including unused
-capacity in geometry, point, group and paint arrays.
+space in each allocated page of shapes, coordinates, groups and paints.
 
 The Bells of Hestvik water test compares the world with a cut starting
 at (23920, 18360). It covers six draws including the maximum sample,
@@ -1002,7 +1002,8 @@ Run `sdk/native/bench-pan-open.sh` after building the native library.
 An optional absolute path to an earlier `libphasepaint.a` compares
 the same input and host zlib across revisions. The benchmark opens
 one gallery edition at a time, renders a water crop at 46 sample
-positions and checks the sequence checksum across files. The reported
+positions and checks the sequence checksum across encodings and builds.
+The sparse and dense controls share a second expected image. The reported
 median and p95 cover opening alone after five warmups. Transient bytes
 are the gallery peak minus the resident charge after admission. Wire
 data, allocator overhead, the verification draw and host memory are
@@ -1010,7 +1011,7 @@ outside this measure.
 
 Set `PP_BENCH_LIB` to an absolute path to use a packaged current
 library. One matched Linux x86-64 comparison linked the archive from
-`b2878f3` and the current archive to the same zlib 1.3.2. The last row
+`b2878f3` and `4e4c265` to the same zlib 1.3.2. The last row
 pads the whole panorama with legal trailing whitespace to the 3 MiB
 limit. It exercises parser consumption without adding any geometry.
 
@@ -1033,9 +1034,51 @@ All cases produced the same sequence checksum. The x86-64 and emulated
 ARM64 packages also matched on compressed whole and regional renders
 with zlib 1.4.
 
-The padding alone increased resident memory. The parser still reserves
-arrays using the source length and profile ceilings. Compacting the
-persistent representation is a separate opportunity.
+### Geometry storage
+
+The parser now allocates records as it encounters them. Each record
+type starts with eight slots. A ninth entry promotes the first page
+to its regular size, charging both allocations until the copy succeeds.
+Each subsequent page holds 32 groups, 64 paints or 256 shapes. Paths
+and polygons stay contiguous for Blood's geometry routines. Rectangles
+and ellipses store their bounds once. Whitespace can cost parsing time
+but no longer changes the retained geometry charge.
+
+The integer parser checks for ten available bytes before taking the
+contiguous path. That covers a sign, eight digits and a delimiter.
+The first value above 16,777,215 fails immediately. Tokens near a
+buffer boundary still use the refill path.
+
+A Linux x86-64 run compared the packaged library against `4e4c265`
+with the same benchmark executable source and host zlib. Each pair is
+earlier → paged. Both builds produced sequence checksum `7af04aa5`
+for Hestvik and `5d56eaa5` for the two synthetic fields.
+
+| Input | Resident bytes | Median opening CPU ms |
+|---|---:|---:|
+| Raw PN01 | 1,505,676 → 434,072 | 0.614 → 0.756 |
+| Whole gzip PP01 | 1,505,676 → 434,072 | 1.961 → 1.909 |
+| Regional PP01 | 444,904 → 73,496 | 0.167 → 0.124 |
+| Regional gzip | 444,904 → 73,496 | 0.316 → 0.248 |
+| Padded gzip | 3,031,840 → 434,072 | 8.379 → 8.045 |
+| One rectangle | 5,508 → 6,752 | 0.001 → 0.001 |
+| 20,000 rectangles | 1,619,012 → 653,664 | 0.800 → 0.761 |
+
+The smallest field costs 1,244 extra bytes for page bookkeeping and
+initial capacity. The compressed whole and cut still used 56,360 and
+50,261 transient bytes. Other builds ran concurrently. Whole gzip
+wall-time p95 exceeded 80 ms in both versions. Raw parsing regressed
+in this run. After both builds finished, the same comparison gave
+0.583 → 0.436 ms median CPU for raw PN01, 1.600 → 1.468 ms for
+whole gzip and 0.735 → 0.636 ms for the dense field. All memory
+charges and checksums repeated exactly. The change in timing direction
+under load warrants isolated measurements before claiming a speedup.
+
+The native checks exercise translucent neighbours across a page break,
+2,048 groups with maximum paths, 2,048 paints and 300,000 shape
+coordinates. Another triangle must fail. The gallery compares retained
+bytes across encodings and injects allocation failures during replacement
+of the one-shape and 20,000-shape controls on Linux x86-64.
 
 The Linux suite wraps the allocator and checks peak bytes and rollback
 at one byte below the measured limit. The media tests split UTF-8,
@@ -1074,7 +1117,8 @@ after the first output write needs separate staging.
 At 3440 × 1440 the world-to-cut test first fails to open a second slot
 under a 24 MiB gallery limit. A move one column outside coverage leaves
 every previous byte intact. Reusing the slot at full size then succeeds
-with a peak of 21,767,204 requested bytes.
+with a peak of 20,324,192 requested bytes, down from 21,767,204
+before paged storage.
 
 ### Switch measurements with a shared destination
 

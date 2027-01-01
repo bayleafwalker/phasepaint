@@ -19,31 +19,94 @@ typedef struct {
     int a, b, y0, y1, alpha, c, offset;
 } pn_ink;
 typedef struct {
-    int ink, type, l, t, r, b, at, n;
+    int ink, l, t, r, b;
+    uint16_t type, n;
+    const int *vertices;
 } shape;
 typedef struct {
-    int c, offset, path, n, first, end, minx, miny, maxx, maxy;
+    int c, offset, n, first, end, minx, miny, maxx, maxy;
+    const int *path;
 } group;
+
+// Page tables keep paint order stable. Keep a complete path or
+// polygon together so the Blood crossing loop gets one contiguous slice.
+enum { INKS_PER_PAGE=64, GROUPS_PER_PAGE=32, SHAPES_PER_PAGE=256, COORDS_PER_PAGE=2048 };
+typedef struct point_page {
+    struct point_page *previous;
+    int data[];
+} point_page;
 struct pp_panorama {
     pp_rect64 coverage;
-    int w, h, hz, clocks, period[32], inks, groups, items, used, split, line, tide, amp, pitch;
+    int w, h, hz, clocks, period[32], inks, groups, items, split, line, tide, amp, pitch;
     char names[32][49], title[481];
-    pn_ink *colors;
-    group *layers;
-    shape *shapes;
-    int *points;
-    int bytes;
+    pn_ink *colors[(PAINTS+INKS_PER_PAGE-1)/INKS_PER_PAGE];
+    group *layers[(GROUPS+GROUPS_PER_PAGE-1)/GROUPS_PER_PAGE];
+    shape *shapes[(SHAPES+SHAPES_PER_PAGE-1)/SHAPES_PER_PAGE];
+    point_page *points;
     size_t allocated;
     uint32_t max_output;
 };
+static inline pn_ink *ink_at(const pp_panorama *p,unsigned i) {
+    return p->colors[i/INKS_PER_PAGE]+i%INKS_PER_PAGE;
+}
+static inline group *group_at(const pp_panorama *p,unsigned i) {
+    return p->layers[i/GROUPS_PER_PAGE]+i%GROUPS_PER_PAGE;
+}
+static inline shape *shape_at(const pp_panorama *p,unsigned i) {
+    return p->shapes[i/SHAPES_PER_PAGE]+i%SHAPES_PER_PAGE;
+}
 void pp_panorama_close(pp_panorama *p) {
-    if (!p)
-        return;
-    free(p->colors);
-    free(p->layers);
-    free(p->shapes);
-    free(p->points);
+    if (!p) return;
+    for(int i=0;i<p->inks;i+=INKS_PER_PAGE) free(p->colors[i/INKS_PER_PAGE]);
+    for(int i=0;i<p->groups;i+=GROUPS_PER_PAGE) free(p->layers[i/GROUPS_PER_PAGE]);
+    for(int i=0;i<p->items;i+=SHAPES_PER_PAGE) free(p->shapes[i/SHAPES_PER_PAGE]);
+    while(p->points){
+        point_page *prev=p->points->previous;
+        free(p->points);
+        p->points=prev;
+    }
     free(p);
+}
+
+typedef struct {
+    pp_panorama *world;
+    pp_open_heap *heap;
+    int used, capacity, failed;
+} builder;
+static void *page(builder *b,size_t bytes) {
+    void *block=pp_internal_alloc(b->heap,bytes);
+    if(block)b->world->allocated+=bytes;
+    else b->failed=1;
+    return block;
+}
+// Keep tiny scenes small. The first page grows once, before recording
+// its ninth entry. No record keeps a pointer into another record page.
+// On failure the original page still belongs to the scene.
+enum { INITIAL=8 };
+static void *records(builder *b,void *prior,size_t stride,int entries,int index) {
+    if(!prior)return page(b,(index?entries:INITIAL)*stride);
+    void *block=page(b,entries*stride);
+    if(!block)return prior;
+    memcpy(block,prior,INITIAL*stride);
+    free(prior);
+    b->world->allocated-=INITIAL*stride;
+    if(b->heap)b->heap->usage.resident-=INITIAL*stride;
+    return block;
+}
+static const int *store_coords(builder *b,const int *values,int n) {
+    pp_panorama *p=b->world;
+    if(b->capacity-b->used<n){
+        b->capacity=p->points?COORDS_PER_PAGE:128;
+        point_page *block=page(b,sizeof *block+b->capacity*sizeof(int));
+        if(!block)return NULL;
+        block->previous=p->points;
+        p->points=block;
+        b->used=0;
+    }
+    int *out=p->points->data+b->used;
+    memcpy(out,values,n*sizeof *out);
+    b->used+=n;
+    return out;
 }
 #include "strings-json.h"
 static int more(reader *r) {
@@ -52,7 +115,7 @@ static int more(reader *r) {
     take(r, ',');
     return !r->bad;
 }
-static int num(reader *r, int lo, int hi) {
+static int split_number(reader *r, int lo, int hi) {
     // Canonical arrays start each integer immediately after a delimiter.
     if (r->s == r->end || *r->s <= ' ') peek(r);
     int sign = r->s != r->end && *r->s == '-' ? -1 : 1;
@@ -79,42 +142,68 @@ static int num(reader *r, int lo, int hi) {
         r->bad = 1;
     return x;
 }
+// Eight digits fit the format. With room for a sign and a delimiter,
+// canonical integers need no refill checks inside the digit loop.
+static inline int num(reader *r,int lo,int hi) {
+    if(r->s && r->end-r->s>=10){
+        const uint8_t *at=r->s;
+        int negative=*at=='-';
+        at+=negative;
+        if(*at>='0' && *at<='9'){
+            int x=*at++-'0';
+            if(x)while(*at>='0' && *at<='9'){
+                x=x*10+(*at++-'0');
+                if(x>0xffffff){ r->bad=1; return 0; }
+            }
+            r->s=at;
+            if(negative)x=-x;
+            if(x<lo || x>hi)r->bad=1;
+            return x;
+        }
+    }
+    return split_number(r,lo,hi);
+}
 static int field(reader *r, int lo, int hi) {
     take(r, ',');
     return num(r, lo, hi);
 }
 static int min_i(int a, int b) { return a < b ? a : b; }
 static int max_i(int a, int b) { return a > b ? a : b; }
-static int coords(reader *r, pp_panorama *p, int comma) {
-    int start = p->used;
+static int coords(reader *r, int *values, int comma) {
+    int count=0;
     do {
-        if (p->used >= POINTS + GROUPS * 128 || p->used >= p->bytes / 2 || p->used - start >= 128)
-            return 0;
-        if (comma)
-            take(r, ',');
-        p->points[p->used++] = num(r, -COORD, COORD);
+        if (count>=128) return 0;
+        if (comma) take(r, ',');
+        values[count++] = num(r, -COORD, COORD);
         comma = 1;
     } while (!r->bad && peek(r) == ',');
     take(r, ']');
-    return r->bad ? 0 : p->used - start;
+    return r->bad ? 0 : count;
 }
-static int groups(reader *r, pp_panorama *p, int *total) {
+static int groups(reader *r, builder *build, int *total) {
+    pp_panorama *p=build->world;
+    int values[128];
     take(r, '[');
     if (peek(r) != ']')
         do {
-            if (p->groups >= GROUPS || p->groups >= p->bytes / 8)
-                return 0;
-            group *g = p->layers + p->groups++;
+            if (p->groups >= GROUPS) return 0;
+            if (!(p->groups%GROUPS_PER_PAGE) || p->groups==INITIAL) {
+                group **slot=&p->layers[p->groups/GROUPS_PER_PAGE];
+                *slot=records(build,*slot,sizeof **slot,GROUPS_PER_PAGE,p->groups);
+                if(build->failed)return 0;
+            }
+            group *g = group_at(p,p->groups++);
             take(r, '[');
             g->c = num(r, -1, p->clocks - 1);
             g->offset = field(r, 0, PERIOD_MAX);
             take(r, ',');
             take(r, '[');
-            g->path = p->used;
-            g->n = coords(r, p, 0);
+            g->n = coords(r, values, 0);
             if (g->n < 2 || g->n % 2)
                 return 0;
-            const int *path = p->points + g->path;
+            g->path=store_coords(build,values,g->n);
+            if(!g->path)return 0;
+            const int *path = g->path;
             g->minx = g->maxx = path[0];
             g->miny = g->maxy = path[1];
             if (g->c >= 0)
@@ -128,18 +217,22 @@ static int groups(reader *r, pp_panorama *p, int *total) {
             take(r, '[');
             g->first = p->items;
             do {
-                if (p->items >= SHAPES || p->items >= p->bytes / 8)
-                    return 0;
-                shape *s = p->shapes + p->items++;
+                if (p->items >= SHAPES) return 0;
+                if (!(p->items%SHAPES_PER_PAGE) || p->items==INITIAL) {
+                    shape **slot=&p->shapes[p->items/SHAPES_PER_PAGE];
+                    *slot=records(build,*slot,sizeof **slot,SHAPES_PER_PAGE,p->items);
+                    if(build->failed)return 0;
+                }
+                shape *s = shape_at(p,p->items++);
                 take(r, '[');
                 s->ink = num(r, 0, p->inks - 1);
                 s->type = field(r, 0, 2);
-                s->at = p->used;
-                s->n = coords(r, p, 1);
+                s->n = coords(r, values, 1);
                 if (!s->n || s->n % 2 || (s->type == 2 ? s->n < 6 : s->n != 4) ||
                     (*total += s->n) > POINTS)
                     return 0;
-                const int *a = p->points + s->at;
+                if(s->type==2 && !(s->vertices=store_coords(build,values,s->n)))return 0;
+                const int *a = values;
                 if (s->type != 2 && (a[0] >= a[2] || a[1] >= a[3]))
                     return 0;
                 s->l = s->r = a[0];
@@ -158,7 +251,8 @@ static int groups(reader *r, pp_panorama *p, int *total) {
     take(r, ']');
     return !r->bad;
 }
-static int parse(reader *r, pp_panorama *p) {
+static int parse(reader *r, builder *build) {
+    pp_panorama *p=build->world;
     take(r, '[');
     if (!text(r, p->title, 160, 0))
         return 0;
@@ -185,9 +279,13 @@ static int parse(reader *r, pp_panorama *p) {
     take(r, ',');
     take(r, '[');
     do {
-        if (p->inks >= PAINTS || p->inks >= p->bytes / 8)
-            return 0;
-        pn_ink *a = p->colors + p->inks++;
+        if (p->inks >= PAINTS) return 0;
+        if (!(p->inks%INKS_PER_PAGE) || p->inks==INITIAL) {
+            pn_ink **slot=&p->colors[p->inks/INKS_PER_PAGE];
+            *slot=records(build,*slot,sizeof **slot,INKS_PER_PAGE,p->inks);
+            if(build->failed)return 0;
+        }
+        pn_ink *a = ink_at(p,p->inks++);
         take(r, '[');
         a->a = num(r, 0, 0xffffff);
         a->b = field(r, 0, 0xffffff);
@@ -201,7 +299,7 @@ static int parse(reader *r, pp_panorama *p) {
     int total = 0;
     take(r, ']');
     take(r, ',');
-    if (!groups(r, p, &total))
+    if (!groups(r, build, &total))
         return 0;
     p->split = p->groups;
     take(r, ',');
@@ -217,7 +315,7 @@ static int parse(reader *r, pp_panorama *p) {
         take(r, ']');
     }
     take(r, ',');
-    if (!groups(r, p, &total))
+    if (!groups(r, build, &total))
         return 0;
     take(r, ']');
     return !r->bad && peek(r) < 0;
@@ -317,20 +415,9 @@ pp_result pp_internal_pan_open(pp_open_heap *heap,const uint8_t *data,size_t n,
     pp_panorama *p = pp_internal_alloc(heap, sizeof *p);
     if (!p)
         return PP_NOMEM;
-    p->bytes = n;
     p->max_output = limits ? limits->max_pixels : 3440 * 1440;
-    size_t layers=min_i(n / 8, GROUPS)*sizeof(group);
-    size_t colors=min_i(n / 8, PAINTS)*sizeof(pn_ink);
-    size_t shapes=min_i(n / 8, SHAPES)*sizeof(shape);
-    size_t points=min_i(n / 2, POINTS + GROUPS * 128)*sizeof(int);
-    p->allocated=sizeof *p+layers+colors+shapes+points;
-    if (!(p->layers=pp_internal_alloc(heap,layers)) ||
-        !(p->colors=pp_internal_alloc(heap,colors)) ||
-        !(p->shapes=pp_internal_alloc(heap,shapes)) ||
-        !(p->points=pp_internal_alloc(heap,points))) {
-        pp_panorama_close(p);
-        return PP_NOMEM;
-    }
+    p->allocated=sizeof *p;
+    builder build={.world=p,.heap=heap};
     pan_input input={.read=read,.ctx=ctx,.left=n-prefix-4};
     if (read) {
         input.window=pp_internal_alloc(heap,min_i(input.left,PAN_WINDOW));
@@ -343,9 +430,9 @@ pp_result pp_internal_pan_open(pp_open_heap *heap,const uint8_t *data,size_t n,
         input.json.s=data+prefix+4;
         input.json.end=data+n;
     }
-    int valid=parse(&input.json,p);
+    int valid=parse(&input.json,&build);
     free(input.window);
-    pp_result rc=input.error;
+    pp_result rc=build.failed?PP_NOMEM:input.error;
     if (!rc && !valid) rc=PP_INVALID;
     if (!rc && read) rc=read(ctx,NULL,0);
     if (rc) {
@@ -454,7 +541,7 @@ static int row_color(const pn_ink *a, int y, int color) {
 }
 static void row(const pp_panorama *p, view *v, const pp_target *out, const shape *s, int j,
                 int dx, int dy, int mirror, int color, const pn_ink *second, int upper) {
-    const pn_ink *a = p->colors + s->ink;
+    const pn_ink *a = ink_at(p,s->ink);
     int y = v->rows[j] - dy, x = v->origins[j] - dx;
     color = row_color(a,y,color);
     if (second) upper = row_color(second,y,upper);
@@ -465,7 +552,7 @@ static void row(const pp_panorama *p, view *v, const pp_target *out, const shape
         edges[0] = round_up((s->l + s->r - d - 1) / 2);
         edges[1] = round_up((s->l + s->r + d - 1) / 2);
     } else if (s->type == 2) {
-        n = pn_crossings(p->points + s->at, s->n, y, edges, 64);
+        n = pn_crossings(s->vertices, s->n, y, edges, 64);
     }
     int screen = mirror ? v->h - 1 - j : j;
     uint8_t *dst = out->rgba + (screen - v->top) * out->stride;
@@ -489,7 +576,7 @@ static void row(const pp_panorama *p, view *v, const pp_target *out, const shape
     }
 }
 static void translation(const pp_panorama *p, const group *g, int step, int *x, int *y) {
-    const int *a = p->points + g->path;
+    const int *a = g->path;
     int n = g->c < 0 ? 1 : p->period[g->c];
     int q = ((step + g->offset) % n) * (g->n / 2), i = 2 * (q / n), b = (i + 2) % g->n;
     *x = a[i] + pn_floor((int64_t)(a[b] - a[i]) * (q % n), n);
@@ -545,7 +632,7 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
         int start = mirror ? v->h - v->bottom : v->top;
         int stop = mirror ? v->h - v->top : v->bottom;
         for (int i = pass == 2 ? p->split : 0; i < (pass == 2 ? p->groups : p->split); i++) {
-            const group *g = p->layers + i;
+            const group *g = group_at(p,i);
             int dx, dy;
             translation(p, g, g->c < 0 ? 0 : v->step[g->c], &dx, &dy);
             int oldx = dx, oldy = dy;
@@ -556,7 +643,7 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
             int x0 = sweep ? g->minx : dx, x1 = sweep ? g->maxx : dx;
             int y0 = sweep ? g->miny : dy, y1 = sweep ? g->maxy : dy;
             for (int k = g->first; k < g->end; k++) {
-                const shape *s = p->shapes + k;
+                const shape *s = shape_at(p,k);
                 int order = pass*SHAPES + k + 1;
                 int first, end;
                 if (ranges && out) {
@@ -576,7 +663,7 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 }
                 if (!out) {
                     if (ranges) ranges[k] = (uint32_t)end << 16 | first;
-                    const pn_ink *a = p->colors + s->ink;
+                    const pn_ink *a = ink_at(p,s->ink);
                     // Current and previous origins both lie within reach.
                     // A row gradient has no horizontal variation.
                     int uniform = !playback && !s->type &&
@@ -621,16 +708,16 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                 if (first < start) first = start;
                 if (end > stop) end = stop;
                 if (first >= end) continue;
-                const pn_ink *a = p->colors + s->ink;
+                const pn_ink *a = ink_at(p,s->ink);
                 // Only pair adjacent translucent rectangles in the same
                 // translation group. Both have already paid the full work
                 // cost and neither can be an opaque row cutoff.
                 const pn_ink *second = NULL;
                 if (!s->type && a->alpha < 255 && k+1 < g->end) {
-                    const shape *next = s+1;
+                    const shape *next = shape_at(p,k+1);
                     if (!next->type && next->l == s->l && next->r == s->r &&
-                        next->t == s->t && next->b == s->b && p->colors[next->ink].alpha < 255) {
-                        second = p->colors + next->ink;
+                        next->t == s->t && next->b == s->b && ink_at(p,next->ink)->alpha < 255) {
+                        second = ink_at(p,next->ink);
                         ++k;
                     }
                 }
@@ -697,7 +784,7 @@ pp_result pp_internal_pan_patch(const pp_panorama *p, const pp_request *q,
     if (length > p->max_output) return PP_LIMIT;
     // At most 40,000 words for intervals, leaving >=64 aligned rows
     // even at 3440 pixels. Mirror ranges use only the pre-water groups.
-    int reflected = p->line && p->split ? p->layers[p->split-1].end : 0;
+    int reflected = p->line && p->split ? group_at(p,p->split-1)->end : 0;
     int ranges = p->items + reflected;
     int rows = min_i(v.h, ((262144 - ranges) / v.w) & ~7);
     size_t words = (size_t)v.w * rows + ranges;
@@ -779,9 +866,9 @@ pp_result pp_panorama_next(const pp_panorama *p, const pp_request *q, uint64_t *
         project(p, &v, reverse);
         int reach = reverse ? (3 * p->amp + 1) / 2 : 0;
         for (int i = 0; i < (reverse ? p->split : p->groups); i++) {
-            const group *g = p->layers + i;
+            const group *g = group_at(p,i);
             for (int j = g->first; j < g->end; j++) {
-                const shape *s = p->shapes + j;
+                const shape *s = shape_at(p,j);
                 if (lower(&v, s->t + g->miny) == lower(&v, s->b + g->maxy))
                     continue;
                 int l = s->l + g->minx - v.x - reach, r = s->r + g->maxx - v.x + reach;
@@ -795,17 +882,17 @@ pp_result pp_panorama_next(const pp_panorama *p, const pp_request *q, uint64_t *
         }
     }
     for (int i = 0; wait > 1 && i < p->groups; i++) {
-        const group *g = p->layers + i;
+        const group *g = group_at(p,i);
         int c = g->c;
         if (!paths[i] || c < 0 || v.held[c] || (g->minx == g->maxx && g->miny == g->maxy))
             continue;
         int n = p->period[c], count = g->n / 2, u = (v.step[c] + g->offset) % n * count;
-        const int *z = p->points + g->path;
+        const int *z = g->path;
         int a = 2 * (u / n), b = (a + 2) % g->n;
         wait = min_i(wait, pn_path_wait(z[b] - z[a], z[b + 1] - z[a + 1], u % n, n, count));
     }
     for (int i = 0; wait > 1 && i < p->inks; i++) {
-        const pn_ink *a = p->colors + i;
+        const pn_ink *a = ink_at(p,i);
         int c = a->c;
         if (!paints[i] || c < 0 || v.held[c] || a->a == a->b)
             continue;

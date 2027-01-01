@@ -86,7 +86,7 @@ static uint64_t run(fixture *base,fixture *detail,uint64_t limit,int refuse) {
     pp_result rc;
 #ifdef TRACE_HEAP
     for(unsigned i=1;;i++){
-        assert(i<32);
+        assert(i<1024);
         fail=i;
         rc=replace(g,&v,detail);
         fail=0;
@@ -116,7 +116,8 @@ static uint64_t run(fixture *base,fixture *detail,uint64_t limit,int refuse) {
 
 // A small layered scene can fit while its inflater cannot. Exercise the
 // opening boundary without a view whose destination might hide that peak.
-static void opening(const fixture *f) {
+static uint64_t opening(const fixture *f) {
+    uint64_t resident=0;
     uint64_t cap=UINT64_MAX;
     for(int pass=0;pass<3;pass++){
 #ifdef TRACE_HEAP
@@ -144,6 +145,7 @@ static void opening(const fixture *f) {
                 if(edition.media.decoded_bytes<=54*1024)
                     assert(u.peak-u.resident<=edition.media.decoded_bytes);
             }
+            resident=u.resident;
             cap=u.peak-pass;
             assert(!pp_gallery_detach(g,scene));
             pp_close(scene);
@@ -153,6 +155,7 @@ static void opening(const fixture *f) {
         assert(used==before);
 #endif
     }
+    return resident;
 }
 
 static void water(const fixture *full,const fixture *cut) {
@@ -291,6 +294,7 @@ int main(int argc,char **argv) {
         assert(!pp_gallery_clear(g,&v));
         pp_gallery_destroy(g);
     }
+    uint64_t world_bytes=0,cut_bytes=0;
     for(int i=2;i<argc;i++){
         if(!strcmp(argv[i],"--water")){
             fixture full,cut,control;
@@ -304,13 +308,21 @@ int main(int argc,char **argv) {
             assert(changed>0);
             printf("omitting off-camera sources changed %zu water pixels\n",changed);
             free(control.wire);
+            world_bytes=opening(&full);
+            cut_bytes=opening(&cut);
             water(&full,&cut);
             free(full.wire);
             free(cut.wire);
             continue;
         }
         reference(&detail,argv[i]);
-        opening(&detail);
+        uint64_t resident=opening(&detail);
+        const char *name=strrchr(argv[i],'/');
+        name=name?name+1:argv[i];
+        if(world_bytes && (strstr(name,"whole.") || strstr(name,"limit.gz")))
+            assert(resident==world_bytes);
+        if(cut_bytes && (strstr(name,"water.") || strstr(name,"water-stream.")))
+            assert(resident==cut_bytes);
         if(detail.indexed)resize_and_strip(&base,&detail);
         uint64_t bytes=run(&base,&detail,UINT64_MAX,0);
         assert(run(&base,&detail,bytes,0)==bytes);
