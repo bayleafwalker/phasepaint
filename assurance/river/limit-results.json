@@ -1,0 +1,488 @@
+{
+ "capture": "821dbbab97710e308192300e7262ddb6fed1aff93b2e123ed9c9e9832cfdd8b8",
+ "playback": {
+  "samples": 1440,
+  "hz": 12,
+  "seed": 71,
+  "variation": 100,
+  "daySeconds": 120
+ },
+ "limitSamples": {
+  "first": 47,
+  "played": 143
+ },
+ "recording": {
+  "first": [
+   {
+    "clock": 1,
+    "together": {
+     "above": 13337,
+     "severe": 6127,
+     "severeJoined": 1517,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.678,
+      "median": 0.63
+     }
+    },
+    "late": {
+     "above": 143161,
+     "severe": 105365,
+     "severeJoined": 55998,
+     "motion": {
+      "sides": 640,
+      "weighted": -0.011,
+      "median": -0.007
+     }
+    }
+   },
+   {
+    "clock": 2,
+    "together": {
+     "above": 13690,
+     "severe": 6242,
+     "severeJoined": 1548,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.676,
+      "median": 0.627
+     }
+    },
+    "late": {
+     "above": 143958,
+     "severe": 106714,
+     "severeJoined": 57586,
+     "motion": {
+      "sides": 640,
+      "weighted": -0.01,
+      "median": -0.006
+     }
+    }
+   },
+   {
+    "clock": 3,
+    "together": {
+     "above": 13436,
+     "severe": 6098,
+     "severeJoined": 1517,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.677,
+      "median": 0.628
+     }
+    },
+    "late": {
+     "above": 143750,
+     "severe": 106053,
+     "severeJoined": 56433,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.005,
+      "median": 0.002
+     }
+    }
+   },
+   {
+    "clock": 4,
+    "together": {
+     "above": 13386,
+     "severe": 6119,
+     "severeJoined": 1515,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.677,
+      "median": 0.629
+     }
+    },
+    "late": {
+     "above": 142779,
+     "severe": 105592,
+     "severeJoined": 56184,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.012,
+      "median": -0.004
+     }
+    }
+   }
+  ],
+  "played": [
+   {
+    "clock": 1,
+    "together": {
+     "above": 0,
+     "severe": 0,
+     "severeJoined": 0,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.678,
+      "median": 0.63
+     }
+    },
+    "late": {
+     "above": 96209,
+     "severe": 71424,
+     "severeJoined": 32376,
+     "motion": {
+      "sides": 640,
+      "weighted": -0.011,
+      "median": -0.007
+     }
+    }
+   },
+   {
+    "clock": 2,
+    "together": {
+     "above": 0,
+     "severe": 0,
+     "severeJoined": 0,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.676,
+      "median": 0.627
+     }
+    },
+    "late": {
+     "above": 97536,
+     "severe": 72393,
+     "severeJoined": 33087,
+     "motion": {
+      "sides": 640,
+      "weighted": -0.01,
+      "median": -0.006
+     }
+    }
+   },
+   {
+    "clock": 3,
+    "together": {
+     "above": 0,
+     "severe": 0,
+     "severeJoined": 0,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.677,
+      "median": 0.628
+     }
+    },
+    "late": {
+     "above": 96249,
+     "severe": 71599,
+     "severeJoined": 32325,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.005,
+      "median": 0.002
+     }
+    }
+   },
+   {
+    "clock": 4,
+    "together": {
+     "above": 0,
+     "severe": 0,
+     "severeJoined": 0,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.677,
+      "median": 0.629
+     }
+    },
+    "late": {
+     "above": 95534,
+     "severe": 70950,
+     "severeJoined": 31625,
+     "motion": {
+      "sides": 640,
+      "weighted": 0.012,
+      "median": -0.004
+     }
+    }
+   }
+  ]
+ },
+ "editions": [
+  {
+   "edition": "Islands",
+   "pack": "607786bc33e4f15857f877e8de14d813e737a027df6a57624ca98b41dfc8423c",
+   "bytes": 900893,
+   "sides": 640,
+   "first": {
+    "above": 15409,
+    "severe": 6654,
+    "severeJoined": 1069
+   },
+   "played": {
+    "above": 4865,
+    "severe": 1547,
+    "severeJoined": 117
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.049,
+    "median": 0.043
+   }
+  },
+  {
+   "edition": "Daylight margins",
+   "pack": "fde5c97f22075b3c1bfe958fb7242655b2a6959b7382ad237a4aeda6e36b483e",
+   "bytes": 900854,
+   "sides": 640,
+   "first": {
+    "above": 15143,
+    "severe": 6493,
+    "severeJoined": 961
+   },
+   "played": {
+    "above": 4718,
+    "severe": 1487,
+    "severeJoined": 106
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.049,
+    "median": 0.043
+   }
+  },
+  {
+   "edition": "Individual",
+   "pack": "b013487bb842cc5638e238aadced0a889ccbe8ec640b82f1c5f0df7dc80da4d4",
+   "bytes": 908858,
+   "sides": 640,
+   "first": {
+    "above": 16896,
+    "severe": 4463,
+    "severeJoined": 1382
+   },
+   "played": {
+    "above": 4642,
+    "severe": 270,
+    "severeJoined": 8
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.046,
+    "median": 0.04
+   }
+  },
+  {
+   "edition": "Drift",
+   "pack": "8c02c341824d3cdb1b41045b0118c73bb5da462e48edd3bb5c5491aea4459156",
+   "bytes": 909915,
+   "sides": 640,
+   "first": {
+    "above": 6570,
+    "severe": 1172,
+    "severeJoined": 66
+   },
+   "played": {
+    "above": 2555,
+    "severe": 194,
+    "severeJoined": 8
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.045,
+    "median": 0.04
+   }
+  },
+  {
+   "edition": "Shared path, not fitted",
+   "pack": "046302599c043883ffdf7679a3bd81d6deded7f8efbeef248ade9aab24d27342",
+   "bytes": 1044761,
+   "sides": 640,
+   "first": {
+    "above": 9278,
+    "severe": 3160,
+    "severeJoined": 702
+   },
+   "played": {
+    "above": 3214,
+    "severe": 604,
+    "severeJoined": 42
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.629,
+    "median": 0.057
+   }
+  },
+  {
+   "edition": "Bridge",
+   "pack": "ee5edd55c85ab81d1cb794c25ea255552e463504e48dd6309e46b3239bd64fd3",
+   "bytes": 1050806,
+   "sides": 640,
+   "first": {
+    "above": 3314,
+    "severe": 211,
+    "severeJoined": 0
+   },
+   "played": {
+    "above": 1458,
+    "severe": 53,
+    "severeJoined": 0
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.689,
+    "median": 0.057
+   }
+  },
+  {
+   "edition": "Patch",
+   "pack": "9cf5fefc4f5f8c5615aaf17fce372787c39ccd5bb64539063063908dcecdd241",
+   "bytes": 914404,
+   "sides": 712,
+   "first": {
+    "above": 5251,
+    "severe": 508,
+    "severeJoined": 28
+   },
+   "played": {
+    "above": 1821,
+    "severe": 115,
+    "severeJoined": 12
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.334,
+    "median": 0.042
+   },
+   "interiorMotion": {
+    "sides": 72,
+    "weighted": 0.072,
+    "median": 0.07
+   }
+  },
+  {
+   "edition": "Collar",
+   "pack": "8938f6843e821f090eb5a64ff4bb488ddd6836ed537a35175bd6d3f7dfb76401",
+   "bytes": 905491,
+   "sides": 800,
+   "first": {
+    "above": 7365,
+    "severe": 1201,
+    "severeJoined": 126
+   },
+   "played": {
+    "above": 2473,
+    "severe": 210,
+    "severeJoined": 0
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.591,
+    "median": 0.056
+   },
+   "interiorMotion": {
+    "sides": 160,
+    "weighted": 0.073,
+    "median": 0.068
+   }
+  },
+  {
+   "edition": "Collar with the joint fit",
+   "pack": "6ba58bc90a5bfacef83e8a9e5bb128dfcd64d6e460a861594c5c7f62424ac77f",
+   "bytes": 905927,
+   "sides": 800,
+   "first": {
+    "above": 5586,
+    "severe": 585,
+    "severeJoined": 28
+   },
+   "played": {
+    "above": 1955,
+    "severe": 115,
+    "severeJoined": 0
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.593,
+    "median": 0.056
+   },
+   "interiorMotion": {
+    "sides": 160,
+    "weighted": 0.072,
+    "median": 0.065
+   }
+  },
+  {
+   "edition": "Retime",
+   "pack": "8f16fa6e75d1aafbfa3760921ffc384c3d3c81729e1708fd97b2b2b76de6a642",
+   "bytes": 905933,
+   "sides": 800,
+   "first": {
+    "above": 5576,
+    "severe": 583,
+    "severeJoined": 10
+   },
+   "played": {
+    "above": 1954,
+    "severe": 115,
+    "severeJoined": 0
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.593,
+    "median": 0.056
+   },
+   "interiorMotion": {
+    "sides": 160,
+    "weighted": 0.072,
+    "median": 0.065
+   }
+  },
+  {
+   "edition": "Relight",
+   "pack": "4d7d5441b1ffd003fcb8cd637f8ad8b31e0cf5ddd815b6afe58febba63bcd858",
+   "bytes": 905931,
+   "sides": 800,
+   "first": {
+    "above": 5524,
+    "severe": 563,
+    "severeJoined": 2
+   },
+   "played": {
+    "above": 1935,
+    "severe": 110,
+    "severeJoined": 0
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.593,
+    "median": 0.056
+   },
+   "interiorMotion": {
+    "sides": 160,
+    "weighted": 0.072,
+    "median": 0.065
+   }
+  },
+  {
+   "edition": "Feather",
+   "pack": "d65dfb5c983075e544ecc73498696766ab7a1b7e2f3aea260346be7b937fce49",
+   "bytes": 905934,
+   "sides": 800,
+   "first": {
+    "above": 5464,
+    "severe": 522,
+    "severeJoined": 0
+   },
+   "played": {
+    "above": 1917,
+    "severe": 105,
+    "severeJoined": 0
+   },
+   "motion": {
+    "sides": 640,
+    "weighted": 0.593,
+    "median": 0.056
+   },
+   "interiorMotion": {
+    "sides": 160,
+    "weighted": 0.072,
+    "median": 0.064
+   }
+  }
+ ]
+}

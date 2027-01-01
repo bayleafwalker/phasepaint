@@ -34,6 +34,7 @@ recording.
 Native playback, 1,440 samples, seed 71, variation 100. Severe means more
 than five RGB levels over the limit. Joined means that a severe side
 touches another one.
+[The record](limit-results.json) binds each row to its pack.
 
 | Edition | Sides | Severe, old | Severe | Joined, old | Joined |
 | --- | ---: | ---: | ---: | ---: | ---: |
