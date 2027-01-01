@@ -28,8 +28,10 @@ export async function build(out){
   for(const name of ['index','parallel','worker','quality','regions'])put('panorama/'+name+'.mjs',read('panorama/'+name+'.mjs'))
   const indexed=await packRegions(painting())
   put('fjord.pi',indexed)
-  mkdirSync(join(out,'fjord-pages'),{recursive:true})
-  for(const [name,data] of await splitRegions(indexed))put('fjord-pages/'+name,data)
+  for(const [folder,groupPages] of [['fjord-pages',1],['fjord-groups',6]]){
+    mkdirSync(join(out,folder),{recursive:true})
+    for(const [name,data] of await splitRegions(indexed,{groupPages}))put(folder+'/'+name,data)
+  }
   put('fjord.pp',await packMedia(gzipSync(painting(),{level:9})))
   put('bench-parallel.html',read('bench-parallel.html'))
   put('fjord.html',read('fjord.html'))

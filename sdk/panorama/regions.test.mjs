@@ -146,3 +146,64 @@ test('whole-file delivery rejects missing and oversized files and retries the sa
   assert.equal(actual.stats.transferred,expected.stats.transferred)
   assert.equal((await book.region(water)).stats.reads,0)
 })
+
+test('grouped reads charge unused neighbours, obey concurrency and reuse only complete validated files',async()=>{
+  const files=await splitRegions(bytes,{groupPages:6})
+  let active=0,peak=0,total=0
+  const serve=async name=>{
+    peak=Math.max(peak,++active)
+    await new Promise(resolve=>setTimeout(resolve,1))
+    active--
+    total+=files.get(name).length
+    return new Response(files.get(name))
+  }
+  const exact=await (await openRegions(local(bytes))).region(water)
+  const book=await openStaticRegions(serve,{concurrency:3})
+  const got=await book.region(water)
+  assert.equal(peak,3)
+  assert.deepEqual(got.media,exact.media)
+  assert.deepEqual(got.record,exact.record)
+  assert.ok(got.stats.transferred>exact.stats.transferred)
+  assert.equal(got.stats.transferred,total-files.get('index.bin').length)
+  assert.equal(got.stats.cached,got.stats.transferred)
+  assert.equal((await book.region(water)).stats.reads,0)
+  const limited=await openStaticRegions(serve,{maxReadBytes:got.stats.transferred-1})
+  const before=total
+  await assert.rejects(limited.region(water),/Transfer budget/)
+  assert.equal(total,before)
+  const small=await openStaticRegions(serve,{maxCacheBytes:8192})
+  assert.ok((await small.region(water)).stats.cached<=8192)
+  assert.ok((await small.region(water)).stats.reads>0)
+  await assert.rejects(splitRegions(bytes,{groupPages:65}),/pages per file/)
+  await assert.rejects(openStaticRegions(serve,{concurrency:9}),/index/)
+})
+
+test('superseded grouped requests cannot evict an offline view or publish stale pages',async()=>{
+  const files=await splitRegions(bytes,{groupPages:6})
+  let release,late,active=0,peak=0,online=true
+  const serve=async(name,signal)=>{
+    assert.ok(online)
+    peak=Math.max(peak,++active)
+    try{
+      if(name!=='index.bin'&&!release){
+        late=signal
+        await new Promise(done=>{release=done})
+      }
+      return new Response(files.get(name))
+    }finally{active--}
+  }
+  const book=await openStaticRegions(serve,{concurrency:2,maxCacheBytes:50000})
+  const controller=new AbortController()
+  const pending=book.region(whole,{},{signal:controller.signal})
+  while(!release)await new Promise(done=>setImmediate(done))
+  controller.abort()
+  assert.equal(late.aborted,true)
+  const next=await book.region(water)
+  assert.equal(peak,2)
+  release()
+  await assert.rejects(pending,{name:'AbortError'})
+  online=false
+  const again=await book.region(water)
+  assert.equal(again.stats.reads,0)
+  assert.deepEqual(again.media,next.media)
+})

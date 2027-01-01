@@ -173,7 +173,11 @@ export class PhasePaint extends HTMLElement {
     this.#ready()
     return this.#select(src,options,false)
   }
-  async #select(src,{view=null,signal}={},prepared){
+  async selectRegion(book,request,{signal}={}){
+    if(typeof book?.region!=='function')throw TypeError('Expected a panorama region reader')
+    return this.#select(null,{signal},true,{book,request:structuredClone(request)})
+  }
+  async #select(src,{view=null,signal}={},prepared,regional){
     if(this.#session)this.#ready()
     signal?.throwIfAborted()
     if(document.hidden||!this.#visible)throw new DOMException('Painting hidden','AbortError')
@@ -186,11 +190,12 @@ export class PhasePaint extends HTMLElement {
     }
     const policy=this.getAttribute('playback-limits')
     const limit=policy===null?36*1024*1024:JSON.parse(policy).maxBytes??36*1024*1024
-    const input=snapshot(src,Math.min(limit,36*1024*1024))
+    const input=regional??snapshot(src,Math.min(limit,36*1024*1024))
     const record=view===null?null:snapshot(view,3632)
     this.#candidate?.abort()
     const session=this.#candidate=new AbortController()
     session.prepared=prepared
+    session.regional=!!regional
     const cancel=()=>session.abort(signal?.reason)
     const hide=()=>{if(document.hidden)session.abort()}
     signal?.addEventListener('abort',cancel,{once:true})
@@ -336,6 +341,12 @@ export class PhasePaint extends HTMLElement {
     function cancel(){clearTimeout(timer);cancelAnimationFrame(frame)}
     signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release();source?.release()},{once:true})
     try{
+      if(session.regional){
+        const cut=await src.book.region(src.request,limits,{signal})
+        signal.throwIfAborted()
+        src=cut.media
+        view=cut.record
+      }
       const camera=session.commit?view:this.getAttribute('view-src')
       const record=typeof camera==='string'?await get(camera,signal,3632):camera
       const updates=this.getAttribute('updates')??'full'

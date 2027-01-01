@@ -176,6 +176,10 @@ phasepaint-render fjord.pp --request window.pr > window.rgba
 
 ## Switching paintings without losing the current view
 
+For partial panorama loads, [selectRegion](panorama/#move-a-mounted-painting-between-regions)
+uses the same first-frame handoff as selectScene. It can start on an empty
+visible element and supports grouped whole-file hosting or HTTP ranges.
+
 After `viewready`, call `selectScene` on a visible portable element.
 The active painting keeps its controls and clock while a candidate loads
 and draws into a detached canvas. The candidate takes over only after its

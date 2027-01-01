@@ -120,11 +120,30 @@ function intersects(page,v,mirror){
   return hit(2*line-y-h,2*line-Math.max(line,y),Math.ceil(amplitude*1.5))
 }
 
-export async function openRegions({length,read,separate=false},{maxReadBytes=maximum,maxDecodedBytes=maximum,maxCacheBytes=MiB}={}){
-  check(typeof read==='function'&&integer(length,headerSize,maximum)&&integer(maxReadBytes,headerSize,maximum)&&
+// Consecutive pages are neighbours in the compiler's spatial partition.
+// Both the publisher and the reader derive identical file boundaries.
+function filesFor(entries,count){
+  check(integer(count,1,64),'Invalid pages per file')
+  const files=[]
+  for(const p of entries){
+    let file=files.at(-1)
+    if(!file||file.pages.length===count||file.n+p.n>512*1024){
+      file={start:p.start,n:0,pages:[]}
+      files.push(file)
+    }
+    file.n+=p.n
+    file.pages.push(p)
+  }
+  return files
+}
+
+export async function openRegions({length,read,separate=false,groupPages=1},{maxReadBytes=maximum,maxDecodedBytes=maximum,maxCacheBytes=MiB,concurrency=1}={}){
+  check(integer(concurrency,1,8)&&typeof read==='function'&&integer(length,headerSize,maximum)&&integer(maxReadBytes,headerSize,maximum)&&
     integer(maxDecodedBytes,1,maximum)&&integer(maxCacheBytes,0,maximum))
-  async function fetchAt(start,n){
-    const data=await read(start,n)
+  async function fetchAt(start,n,signal){
+    signal?.throwIfAborted()
+    const data=await read(start,n,signal)
+    signal?.throwIfAborted()
     check(data instanceof Uint8Array&&data.length===n,'Short or oversized panorama read')
     return new Uint8Array(data)
   }
@@ -138,8 +157,10 @@ export async function openRegions({length,read,separate=false},{maxReadBytes=max
   const [base,groups,pages]=index
   const entries=validate(base,groups,pages,initial,length)
   const codec=requestCodec({id:0,size:0,width:base[1],height:base[2],clocks:base[4].map(c=>c[0])},crc)
-  const cache=new Map()
-  let cached=0,busy=false
+  const files=filesFor(entries,groupPages),cache=new Map()
+  const fileOf=new Map()
+  for(const file of files)for(const p of file.pages)fileOf.set(p,file)
+  let cached=0,busy=null
   function plan({x,y,width,height}={}){
     check(integer(x,0,base[1]-1)&&integer(y,0,base[2]-1)&&integer(width,1,base[1]-x)&&integer(height,1,base[2]-y),'Invalid region')
     const viewport={x,y,width,height}
@@ -149,40 +170,99 @@ export async function openRegions({length,read,separate=false},{maxReadBytes=max
     check(bytes<=maxReadBytes&&expanded<=maxDecodedBytes,'Region budget exceeded')
     return {viewport,selected,bytes,expanded}
   }
-  // Merge contiguous misses only. Never fetch an unselected page to fill
-  // a gap. Snapshot cache hits before inserting new entries into the LRU.
-  async function gather(selected){
-    const hits=new Map(),ranges=[]
-    for(const p of selected){
-      if(cache.has(p)){hits.set(p,cache.get(p));continue}
-      const tail=ranges.at(-1)
-      if(!separate&&tail&&tail.start+tail.n===p.start&&tail.n+p.n<=512*1024){
-        tail.n+=p.n
-        tail.pages.push(p)
-      }else ranges.push({start:p.start,n:p.n,pages:[p]})
+  // Keep compressed files as the cache unit. Never retain a small view
+  // into a larger transfer buffer. Only requested pages get decompressed.
+  // Bound active reads even if a cancelled provider ignores its signal.
+  const queue=new Set()
+  let active=0
+  function pump(){
+    while(active<concurrency&&queue.size){
+      const start=queue.values().next().value
+      queue.delete(start)
+      start()
     }
+  }
+  function acquire(signal){
+    return new Promise((resolve,reject)=>{
+      function cancel(){queue.delete(start);reject(signal.reason)}
+      function start(){
+        active++
+        signal.removeEventListener('abort',cancel)
+        resolve()
+      }
+      signal.throwIfAborted()
+      signal.addEventListener('abort',cancel,{once:true})
+      queue.add(start)
+      pump()
+    })
+  }
+  async function gather(selected,signal){
+    const hits=new Map(),ranges=[]
     let transferred=0
-    for(const range of ranges){
-      const data=await fetchAt(range.start,range.n)
-      transferred+=data.length
-      for(const p of range.pages){
-        const offset=p.start-range.start
-        hits.set(p,data.slice(offset,offset+p.n))
+    for(const file of new Set(selected.map(p=>fileOf.get(p)))){
+      if(cache.has(file)){hits.set(file,cache.get(file));continue}
+      const tail=ranges.at(-1)
+      if(!separate&&tail&&tail.start+tail.n===file.start&&tail.n+file.n<=512*1024){
+        tail.n+=file.n
+        tail.files.push(file)
+      }else ranges.push({start:file.start,n:file.n,files:[file]})
+      transferred+=file.n
+    }
+    check(transferred<=maxReadBytes,'Transfer budget exceeded')
+    const batch=new AbortController()
+    const stop=()=>batch.abort(signal.reason)
+    signal?.addEventListener('abort',stop,{once:true})
+    let next=0
+    async function worker(){
+      while(next<ranges.length){
+        const range=ranges[next++]
+        await acquire(batch.signal)
+        try{
+          const data=await fetchAt(range.start,range.n,batch.signal)
+          for(const file of range.files){
+            const offset=file.start-range.start
+            const part=data.slice(offset,offset+file.n)
+            for(const p of file.pages){
+              const at=p.start-file.start
+              check(crc(part.subarray(at,at+p.n))===p.sum,'Damaged panorama section')
+            }
+            hits.set(file,part)
+          }
+        }catch(error){
+          batch.abort(error)
+          throw error
+        }finally{active--;pump()}
       }
     }
+    try{
+      await Promise.all(Array.from({length:Math.min(concurrency,ranges.length)},worker))
+    }finally{signal?.removeEventListener('abort',stop)}
     return {hits,reads:ranges.length,transferred}
   }
-  async function region(request,limits={}){
-    check(!busy,'Region load in progress')
-    busy=true
+  function retain(hits){
+    for(const [file,data] of [...hits].sort(([a],[b])=>a.start-b.start))if(data.length<=maxCacheBytes){
+      if(cache.delete(file))cached-=data.length
+      while(cached+data.length>maxCacheBytes){
+        const first=cache.keys().next().value
+        cached-=cache.get(first).length;cache.delete(first)
+      }
+      cache.set(file,data);cached+=data.length
+    }
+  }
+  async function region(request,limits={},{signal}={}){
+    signal?.throwIfAborted()
+    check(!busy||busy.signal?.aborted,'Region load in progress')
+    const job=busy={signal}
     try{
       const snapshot=codec.restore(codec.save(request))
       const {viewport,selected,bytes,expanded}=plan(snapshot.viewport)
       check(snapshot.outputWidth*snapshot.outputHeight<=(limits.maxPixels??3440*1440),'Output budget exceeded')
       const rows=groups.map(()=>[]),seen=new Set()
-      const {hits,reads,transferred}=await gather(selected)
+      const {hits,reads,transferred}=await gather(selected,signal)
       for(const p of selected){
-        const data=hits.get(p)
+        signal?.throwIfAborted()
+        const file=fileOf.get(p),at=p.start-file.start
+        const data=hits.get(file).subarray(at,at+p.n)
         const items=await unpack(data,p.size,p.sum)
         check(Array.isArray(items)&&integer(items.length,1,256))
         const boxes=[]
@@ -196,15 +276,8 @@ export async function openRegions({length,read,separate=false},{maxReadBytes=max
           rows[id].push([order,shape])
         }
         check(union(boxes).every((v,i)=>v===[p.x,p.y,p.r,p.b][i]),'Incorrect panorama bounds')
-        if(data.length<=maxCacheBytes){
-          if(cache.delete(p))cached-=data.length
-          while(cached+data.length>maxCacheBytes){
-            const first=cache.keys().next().value
-            cached-=cache.get(first).length;cache.delete(first)
-          }
-          cache.set(p,data);cached+=data.length
-        }
       }
+      signal?.throwIfAborted()
       const result=base.slice()
       result[6]=[];result[8]=[]
       for(const [id,items] of rows.entries())if(items.length){
@@ -214,11 +287,13 @@ export async function openRegions({length,read,separate=false},{maxReadBytes=max
       const media=program(result)
       const scene=await openEdition(media,{limits})
       try{
+        signal?.throwIfAborted()
         const record=scene.save(snapshot)
         scene.preflightPlayback(scene.restore(record))
+        retain(hits)
         return {media,record,viewport,stats:{pages:selected.length,bytes,expanded,reads,transferred,cached}}
       }finally{scene.close()}
-    }finally{busy=false}
+    }finally{if(busy===job)busy=null}
   }
   return Object.freeze({width:base[1],height:base[2],initial,pages:entries.length,region,
     clear(){check(!busy,'Region load in progress');cache.clear();cached=0}})
@@ -228,9 +303,9 @@ export async function openRegions({length,read,separate=false},{maxReadBytes=max
 // full-file fallback, content coding, or more bytes than were requested.
 export function rangeSource(length,request){
   check(integer(length,headerSize,maximum)&&typeof request==='function')
-  return {length,async read(start,n){
+  return {length,async read(start,n,signal){
     check(integer(start,0,length-1)&&integer(n,1,length-start))
-    const end=start+n-1,response=await request('bytes='+start+'-'+end)
+    const end=start+n-1,response=await request('bytes='+start+'-'+end,signal)
     const body=response.body?.getReader()
     check(body,'Missing range body')
     try{
@@ -255,7 +330,7 @@ export function rangeSource(length,request){
 
 // Static hosts can serve the identical directory and pages as whole files.
 // Names are generated locally from checked byte offsets, never supplied URLs.
-export async function splitRegions(input){
+export async function splitRegions(input,{groupPages=1}={}){
   check(input instanceof Uint8Array&&integer(input.length,16,maximum))
   const bytes=new Uint8Array(input),files=new Map()
   const n=view(bytes).getUint32(4,true)
@@ -264,18 +339,23 @@ export async function splitRegions(input){
   check(integer(size,n,3*MiB))
   const index=await unpack(bytes.subarray(16,16+n),size,view(bytes).getUint32(12,true))
   check(list(index,3))
-  for(const p of validate(...index,16+n,bytes.length))
-    files.set(p.start+'.bin',bytes.subarray(p.start,p.start+p.n))
-  const directory=new Uint8Array(20+n)
-  view(directory).setUint32(0,bytes.length,true)
-  directory.set(bytes.subarray(0,n+16),4)
+  for(const file of filesFor(validate(...index,16+n,bytes.length),groupPages))
+    files.set(file.start+'.bin',bytes.subarray(file.start,file.start+file.n))
+  const extra=groupPages===1?0:8
+  const directory=new Uint8Array(extra+20+n)
+  if(extra){
+    directory.set(encode('PG01'))
+    view(directory).setUint32(4,groupPages,true)
+  }
+  view(directory).setUint32(extra,bytes.length,true)
+  directory.set(bytes.subarray(0,n+16),extra+4)
   files.set('index.bin',directory)
   return files
 }
 
 export async function openStaticRegions(request,options={}){
-  async function file(name,limit){
-    const response=await request(name)
+  async function file(name,limit,signal){
+    const response=await request(name,signal)
     const reader=response.body?.getReader()
     check(reader,'Missing static section')
     try{
@@ -296,9 +376,13 @@ export async function openStaticRegions(request,options={}){
   }
   const cap=options.maxReadBytes??maximum
   check(integer(cap,16,maximum))
-  const directory=await file('index.bin',4+Math.min(cap,16+3*MiB))
+  const header=await file('index.bin',12+Math.min(cap,16+3*MiB),options.signal)
+  options.signal?.throwIfAborted()
+  const grouped=header.length>=28&&view(header).getUint32(0,true)===0x31304750
+  const groupPages=grouped?view(header).getUint32(4,true):1
+  const directory=header.subarray(grouped?8:0)
   check(directory.length>=20&&directory.length===20+view(directory).getUint32(8,true),'Invalid static directory')
-  return openRegions({length:view(directory).getUint32(0,true),separate:true,read(start,n){
-    return start<directory.length-4?directory.subarray(4+start,4+start+n):file(start+'.bin',n)
-  }},options)
+  return openRegions({length:view(directory).getUint32(0,true),separate:true,groupPages,read(start,n,signal){
+    return start<directory.length-4?directory.subarray(4+start,4+start+n):file(start+'.bin',n,signal)
+  }},{concurrency:4,...options})
 }

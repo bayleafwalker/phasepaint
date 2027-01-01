@@ -830,3 +830,74 @@ water view, compared with 11 partial requests (25,791 bytes). A repeat
 visit with the same reader needed zero requests in either mode.
 This measures response bodies on a loopback server. A full overview
 or a high-latency connection may favour the single PP01 download.
+
+### Move a mounted painting between regions
+
+Use the built web component on a visible element. Give an empty
+`phase-paint` a CSS height before requesting its first view. On a
+painting already showing a frame, moving the camera keeps that frame
+and its controls available while the new region loads.
+
+```js
+import './element.mjs'
+import {openStaticRegions} from './panorama/regions.mjs'
+
+const card = document.querySelector('phase-paint')
+const book = await openStaticRegions(
+  (name, signal) => fetch('./fjord-groups/' + name, {signal})
+)
+await card.selectRegion(book, {
+  viewport: {x: 23920, y: 18360, width: 10240, height: 5600},
+  sample: 17n, outputWidth: 256, outputHeight: 140
+})
+```
+
+Await the returned sample before calling `card.saveView()` for this
+region. It is bound to the assembled PN01 cut. Keep that cut with
+the saved record, or reproduce it from the identical index and rectangle.
+Use an explicit sample and holds for each destination. A selection does
+not infer the time the previous painting would have reached during loading.
+
+New selections supersede unfinished ones. The old promise rejects with
+AbortError. To cancel directly, pass `{signal}` as the third argument.
+Pass the reader's signal to fetch so obsolete transfers can stop promptly.
+The reader limits simultaneous calls even if a provider ignores cancellation.
+The mounted element commits only after the new frame renders successfully.
+Failures leave the current frame and its saved view available. A book
+supports one active region selection. Give independent viewers separate
+readers. Direct calls to `book.region(request, limits, {signal})` use the
+same cancellation checks.
+
+### Group neighbouring static pages
+
+The SDK build includes two alternative folders. Deploy only the desired
+one. The single-page layout still works unchanged. To choose another
+group size, use `splitRegions(bytes, {groupPages: 6})`. For 2–64 pages
+per file the static index starts with ASCII PG01 and a little-endian u32
+page count, followed by the original static index. Take consecutive pages
+in directory order up to the specified count or 512 KiB, whichever comes
+first. File names use the first page offset. No renderer changes are needed.
+
+Static readers default to four simultaneous transfers. Range and local
+readers default to one. The `concurrency` option allows 1–8. Each region
+checks the selected page bytes and the actual grouped transfer against
+`maxReadBytes` before fetching payloads. Extra neighbours count towards
+the compressed cache limit. The reader verifies their checksums but only
+expands selected pages. Failed loads do not promote new files to the cache.
+
+Run `node sdk/check-region-navigation.mjs` to time a local Chromium visit
+and exercise failure, retry, delayed responses, input cancellation and an
+offline return. These two runs per layout reversed order and used a
+40 ms server delay per file, four concurrent reads and no bandwidth cap.
+Timing starts before opening the directory and ends when the element
+submits the selected frame. Modules were already loaded.
+
+| Layout | HTTP requests | Body bytes | Time to submission |
+| --- | ---: | ---: | ---: |
+| fjord-pages | 24 | 25,795 | 301–326 ms |
+| fjord-groups | 9 | 44,933 | 136–138 ms |
+
+The grouped layout spent 19,138 additional bytes to reduce waits on this
+camera. Other viewports, link speeds and caches can favour different group
+sizes. Set PP_DELAY_MS to change the delay. These timings exclude display
+scanout and do not describe a deployed CDN.
