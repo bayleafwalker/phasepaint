@@ -9,6 +9,7 @@ import sharp from 'sharp';
 import { chromium } from 'playwright';
 import { exportReader } from '../studio/present.mjs';
 import { publish } from './handout.mjs';
+import { samples } from './type-samples.mjs';
 
 const tmp = mkdtempSync(join(tmpdir(), 'phasepaint-type-'));
 const file = name => join(tmp, name);
@@ -18,12 +19,8 @@ const label = (id, x, y, lang, text) => ({
 const drawing = {
   format: 'phasepaint.drawing/1', id: 'types', revision: 1, title: 'Sorting office',
   cues: [{ id: 'labels', title: 'Night post', caption: 'End of shift', items: [] }],
-  items: [
-    label('latin', 50, 30, 'fi', 'Hyvää yötä\nCafe\u0301'),
-    label('rtl', 535, 30, 'ar', 'صندوق الفرز\nوردية 357'),
-    label('mixed', 50, 300, 'ja', 'Post 42 · 配達済み\n夜間運行'),
-    label('wrap', 535, 300, 'en', 'Collect the last letters from the platform before the train arrives.'),
-  ],
+  items: samples.map(([id, lang, text], i) =>
+    label(id, i % 2 ? 535 : 50, i < 2 ? 30 : 300, lang, text)),
 };
 
 async function inspectBrowser(browser, doc) {

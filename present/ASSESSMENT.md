@@ -5,6 +5,64 @@ screen size, device scale and the source commit or kit digest. Keep the
 results for each device separate. No example needs an account, fonts
 from the network or permission to upload a local drawing.
 
+## What does the browser observe?
+
+Open [the playback check](https://bayleafwalker.github.io/phasepaint/present/device.html)
+or the kit's `Phasepaint-device.html`. Use **Save offline** to carry the
+same edition to another device. No installation or server is needed to
+open a saved file in a browser that runs local HTML. Make sure a file
+picker did not open a static preview. No motion starts until **Start check**.
+
+1. Choose **34 seconds** and keep the drawing visible. The normal player
+   runs the six cues with the water moving. Its transport buttons are
+   hidden so a stray touch cannot change the measured sequence.
+2. Save the report. Repeat with **10 min 12 s** for 18 passes without
+   replacing the player. A completed run shows the combined bars. The
+   details table separates the passes. Save each run before starting a
+   new one. Stop, Escape, hiding the page, moving the drawing off screen,
+   resizing it or printing during playback leaves an incomplete report.
+3. Use **Print sample** to compare the same 12.250 s pose and the same
+   [four labels](../experiments/materials/native-host/type-samples.mjs).
+   Try A4 and US Letter. Compare accent marks, the direction of the
+   Arabic digits, Japanese glyphs and where the English sentence wraps.
+   The line count and clipping check use layout boxes. They cannot tell
+   whether a missing glyph was replaced by a square.
+
+The [page](device.mjs) records the first pose and every distinct playhead
+position that reached the player's update callback. Each bar covers one
+second split into 24 half-open intervals. A pass has 816 intervals. Extra
+updates within one interval count once. The closing pose at 34 seconds
+marks completion and cannot fill a missed interval. An entire cue can be
+skipped by a late update. The report keeps cue visits and positions separate.
+
+Gap measurements use the elapsed browser clock between successive distinct
+updates within a pass. The first gap includes the wait for the first
+animation callback. The 95th percentile uses nearest rank across all those
+gaps. Browser clocks have finite precision. The drawing, page layout and
+instrumentation all contribute to this workload. A callback tells us the
+player updated its drawing. Compositor presentation, panel response and
+energy require separate measurements.
+
+**Save report** exports local JSON. Each row gives elapsed milliseconds
+from the start of the run, the current position in milliseconds and the
+zero-based cue index. The file includes the browser user-agent string,
+viewport, picture size, pixel ratio, motion preference, UTC start and end,
+edition digest and label measurements. No data leaves the page. Review
+the file before sharing it. **Save offline** excludes run data.
+
+With Node 24, check a saved report from this edition at the repository root.
+
+```sh
+node present/device-report.mjs Phasepaint-playback.json
+```
+
+The [verifier](device-report.mjs) checks the source edition, event order,
+cue for each position, completion and the reported totals against the raw
+rows. It exits unsuccessfully for incomplete runs or skipped cues and
+rejects altered summaries. It cannot authenticate hardware or prove
+the origin of a submitted file. Compare only like-for-like runs. Record
+the physical device and power settings separately.
+
 ## Can a reader find the important moment?
 
 Give the reader the diagram and the question in the first two columns.

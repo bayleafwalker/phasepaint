@@ -7,6 +7,7 @@ import {workshop} from './offline.mjs';
 import {standalone,website,illustrated} from './export.mjs';
 import {article} from './read.mjs';
 import {report,tick} from './tick.mjs';
+import {device} from './device.mjs';
 
 const args=process.argv.slice(2);
 const refresh=args[0]==='--refresh-guide';
@@ -42,5 +43,8 @@ await emit('Hold-the-sea-still.html',page);
 const mail=report();
 if(mail!==await readFile(new URL('tick.html',import.meta.url),'utf8'))throw Error('Rebuild with node present/tick.mjs');
 await emit('220-letters.html',mail);
+const trial=device();
+if(trial!==await readFile(new URL('device.html',import.meta.url),'utf8'))throw Error('Rebuild with node present/device.mjs');
+await emit('Phasepaint-device.html',trial);
 await emit('Phasepaint-workshop.html',await workshop(url=>readFile(url,'utf8')));
 console.table(rows);

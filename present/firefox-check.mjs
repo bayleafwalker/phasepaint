@@ -6,8 +6,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checkArticle, readings, checkMail, mailReadings, checkSteps, stepReadings } from './read-proof.mjs';
-import { check, checkGuide } from './print-proof.mjs';
+import { checkArticle, readings, checkMail, mailReadings, checkSteps, stepReadings,
+  checkDevice, deviceReadings } from './read-proof.mjs';
+import { check, checkGuide, checkDeviceSheet } from './print-proof.mjs';
 import { standalone } from './export.mjs';
 
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8792/present/');
@@ -196,6 +197,21 @@ try {
     }
     assert.deepEqual(requests.filter(u=>u!==guide.href&&!u.startsWith('data:')),[]);
     console.log('Firefox',capabilities.browserVersion,guide.protocol,'illustrated guide passed');
+    const trial=new URL('device.html',entry);
+    requests.length=0;
+    await send('browsingContext.navigate',{context,url:trial.href,wait:'complete'});
+    const device=await send('script.evaluate',{target:{context},awaitPromise:true,
+      expression:'('+checkDevice+')().then(JSON.stringify)'});
+    assert.equal(device.type,'success',device.exceptionDetails?.text);
+    assert.deepEqual(JSON.parse(device.result.value),deviceReadings);
+    if(trial.protocol==='file:'&&process.env.PP_PRINT==='1'){
+      for(const [format,width,height] of [['A4',21,29.7],['Letter',21.59,27.94]]){
+        const {data}=await send('browsingContext.print',{context,background:true,page:{width,height}});
+        checkDeviceSheet(Buffer.from(data,'base64'),'Firefox '+format);
+      }
+    }
+    assert.deepEqual(requests.filter(u=>u!==trial.href&&!u.startsWith('data:')),[]);
+    console.log('Firefox',capabilities.browserVersion,trial.protocol,'device check passed');
   }
   await send('session.end');
 } finally {

@@ -4,6 +4,12 @@
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.
 
+## Check a browser before giving the talk
+
+[Run the playback check](https://bayleafwalker.github.io/phasepaint/present/device.html) or select **Test this browser** in the workshop's title menu. Choose 34 seconds or 18 consecutive passes. Keep the drawing visible. The coloured bars show which parts of the timeline the player reached. The check stops and marks the report incomplete if you hide the page or resize the drawing.
+
+**Save offline** keeps a clean test page. **Save report** writes a local JSON file with browser details, the raw timings and label measurements. **Print sample** fixes the boat halfway up and prints Finnish, Arabic, Japanese and English labels. Compare pages from different machines. See [the assessment procedure](ASSESSMENT.md#what-does-the-browser-observe) for interpretation and limitations.
+
 ## What did a fraction of a millisecond change?
 
 Open [220 letters took longer](https://bayleafwalker.github.io/phasepaint/present/tick.html). Choose **Replay**. It pauses on letter 201 at four seconds. Press **+1 tick**. The second office has restored service, but its worker already scheduled a retry. The letter eventually arrives 4.383 seconds later. Choose **The one that got ahead** to see how letter 261 saved 2.6 seconds.
@@ -114,11 +120,12 @@ These byte counts use the [pack script](pack.mjs) and gzip level 9 on Node 24. A
 | Sorting office presentation | 105,260 | 21,053 |
 | Sorting office article with 780 selectable letters | 115,088 | 23,891 |
 | Complete illustrated article, three figures | 129,625 | 37,679 |
+| Standalone playback and print check | 122,005 | 40,045 |
 | Offline workshop with editor and examples | 252,243 | 79,034 |
 
 The hosted workshop loads seven resources on first opening a show. The small figure uses six, and the article uses one. The [delivery check](delivery-check.mjs) opens a fresh browser context for each edition, verifies response bytes against source and reports actual encoded body sizes separately from local compression estimates. Server headers and TLS costs are outside the counts.
 
-On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwalker/phasepaint/tree/c431270c08e393a8a008cf505be0579c292e665f/present) from GitHub Pages. Each response used gzip. Below are measured HTTP body bytes on a cold load. The last two columns include the drawing.
+On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwalker/phasepaint/tree/c431270c08e393a8a008cf505be0579c292e665f/present) from GitHub Pages. Each response used gzip. Below are measured HTTP body bytes on a cold load. The last two columns include the drawing. This measurement predates the new guide and playback check links in the workshop menu.
 
 | Drawing | Drawing alone | Hosted figure | Hosted workshop |
 | --- | ---: | ---: | ---: |
@@ -152,7 +159,7 @@ node --test --test-isolation=none present/*.test.mjs present/examples/*.test.mjs
 node present/pack.mjs
 ```
 
-After changing the guide controls or lock show, rebuild the hosted example with `node present/pack.mjs --refresh-guide`. The usual pack command checks that it matches a fresh workshop export.
+After changing the guide controls or lock show, rebuild the hosted example with `node present/pack.mjs --refresh-guide`. Rebuild the device page with `node present/device.mjs` after updating its layout, type samples, player, reader or lock show. The usual pack command checks both files against fresh builds.
 
 With repository development dependencies, Python 3 and the browsers installed, run the following against the loopback server. Chromium scripts also accept the deployed URL ending in `/present/` as the first argument. [Measure the encoded walkthrough](VIDEO.md) separately with FFmpeg.
 
@@ -164,6 +171,7 @@ node present/touch-check.mjs
 node present/read-check.mjs
 node present/tick-check.mjs
 node present/guide-check.mjs
+node present/device-check.mjs --realtime
 node present/delivery-check.mjs
 node present/mole-check.mjs
 node present/workshop-check.mjs
@@ -189,4 +197,4 @@ python3 present/assessment.py Phasepaint-present.zip
 python3 present/assessment.py --verify Phasepaint-present.zip
 ```
 
-The 29 files include the editor, shared reader, four editable shows, four presentations, four figures, four illustrated guides, four website kits, both articles, the three-page handout, format, licence, getting-started instructions and SHA-256 manifest. The verifier regenerates the browser files and checks them byte for byte. It checks every manifest entry, rejects unexpected files and reads the handout through Poppler. Print timestamps, browser builds, local fonts and compression libraries can change the bytes of a fresh archive. The instructions record the source revision. To verify the origin of a particular copy, compare its ZIP digest with a separately supplied digest. Use [the previous verifier](https://github.com/bayleafwalker/phasepaint/tree/2a1dc515177e23ec71a7c18d6464081fffa67922/present) at its own revision for the original 20-file edition.
+The 30 files include the editor, shared reader, four editable shows, four presentations, four figures, four illustrated guides, four website kits, both articles, the device check, the three-page handout, format, licence, getting-started instructions and SHA-256 manifest. The verifier regenerates the browser files and checks them byte for byte. It checks every manifest entry, rejects unexpected files and reads the handout through Poppler. Print timestamps, browser builds, local fonts and compression libraries can change the bytes of a fresh archive. The instructions record the source revision. To verify the origin of a particular copy, compare its ZIP digest with a separately supplied digest. For older editions use the corresponding verifier from the [29-file release](https://github.com/bayleafwalker/phasepaint/tree/c431270c08e393a8a008cf505be0579c292e665f/present) or [20-file release](https://github.com/bayleafwalker/phasepaint/tree/2a1dc515177e23ec71a7c18d6464081fffa67922/present).

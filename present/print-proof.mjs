@@ -16,7 +16,7 @@ function raster(pdf,index){
   assert.equal(pixels.length,w*h*3);
   return {pixels,w:+w,h:+h};
 }
-function plate(pdf,index){
+function plate(pdf,index,expected=marks[index]){
   const {pixels,w,h}=raster(pdf,index);
   const rows=[];
   for(let y=0;y<h;y++){
@@ -31,7 +31,7 @@ function plate(pdf,index){
   assert(rows.length>h*.25,'Missing plate on page '+(index+1));
   const {left,right}=rows[rows.length>>1],top=rows[0].y,bottom=rows.at(-1).y;
   assert(left>w*.04&&right<w*.96&&Math.abs((right-left)/(bottom-top)-2)<.03,'Cropped plate');
-  for(const [u,v,r,g,b] of marks[index]){
+  for(const [u,v,r,g,b] of expected){
     const cx=Math.round(left+u*(right-left)),cy=Math.round(top+v*(bottom-top));
     let hits=0;
     for(let y=cy-8;y<=cy+8;y++)for(let x=cx-8;x<=cx+8;x++){
@@ -40,6 +40,19 @@ function plate(pdf,index){
     }
     assert(hits>=10,'Missing landmark '+u+','+v+' on page '+(index+1));
   }
+}
+
+export function checkDeviceSheet(pdf,format){
+  const info=execFileSync('pdfinfo',['-'],{input:pdf,encoding:'utf8',timeout:15000});
+  assert.match(info,/^Pages:\s+1$/m,format+' needs one page including the edition');
+  const body=execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8',timeout:15000})
+    .normalize('NFC').replace(/\s+/gu,' ');
+  for(const word of ['12.250 s','Hyvää','Café','配達済み','夜間運行','Collect','arrives.'])
+    assert.ok(body.includes(word),format+' lost '+word);
+  assert.match(body,/\p{Script=Arabic}/u,format+' lost Arabic');
+  assert.match(body,/Edition [a-f0-9]{12}/,format+' lost edition');
+  assert.doesNotMatch(body,/Start check|Run again|Save offline|Save report/);
+  plate(pdf,0,marks[1]);
 }
 
 // A guide can print at the reader's chosen positions. Check both plates
