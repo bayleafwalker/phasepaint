@@ -63,6 +63,31 @@ rejects altered summaries. It cannot authenticate hardware or prove
 the origin of a submitted file. Compare only like-for-like runs. Record
 the physical device and power settings separately.
 
+### What the offline check recorded on 1 January 2027
+
+The [downloaded edition](https://github.com/bayleafwalker/phasepaint/tree/e3a0032d3a24113fdf75f9b05be24313db3f41e3/present)
+had build digest `c60a8ac95d82a7963e3c0e2b0f2d17d596d93de42f58942285c376158c40202e`.
+The verifier reproduced these counts from four saved reports on a shared
+Linux workstation. Times are gaps between player updates in milliseconds.
+
+| Browser | Drawing in CSS pixels | Passes | Updates | Cues | Positions | p95 gap | Longest gap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Chromium 159.0.8154.112 | 808 × 404 | 1 | 2,001 | 6 / 6 | 816 / 816 | 16.9 | 33.7 |
+| Firefox 162.0.2 | 863 × 431 | 1 | 2,029 | 6 / 6 | 814 / 816 | 18 | 90 |
+| WebKitGTK 2.54.3 | 562 × 281 | 1 | 2,041 | 6 / 6 | 816 / 816 | 18 | 26 |
+| Chromium 159.0.8154.112 | 869 × 435 | 18 | 36,031 | 108 / 108 | 14,688 / 14,688 | 16.9 | 51.1 |
+
+Firefox missed one interval in the first second and another in the
+30th. Every cue still appeared. All four runs measured two lines each
+for Finnish, Arabic and Japanese and three for English, with no overflow
+of the label boxes. The long run took 612.572 seconds.
+
+Chromium and Firefox ran headless. Chromium had reduced motion enabled.
+WebKitGTK MiniBrowser ran under Xvfb at a pixel ratio of 1.041. The other
+runs used 1. The window sizes, background work and virtual displays differ,
+so these measurements cannot rank the browsers. For physical surface
+timing and GPU power see [the separate display measurements](DISPLAY.md).
+
 ## Can a reader find the important moment?
 
 Give the reader the diagram and the question in the first two columns.
