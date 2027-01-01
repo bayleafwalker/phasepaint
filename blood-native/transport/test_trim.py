@@ -30,6 +30,7 @@ PACKS = {
     ROOT / "present/stage/post/last-collection.qfp.gz": 5210,
     ROOT / "present/stage/letter/letter-357.qfp.gz": 3700,
     ROOT / "experiments/applications/game/gate/demo.qfp.gz": 8520,
+    ROOT / "present/stage/counter/which-letter.qfp.gz": 7750,
 }
 
 
@@ -228,7 +229,9 @@ class Trim(unittest.TestCase):
                 blob = path.read_bytes()
                 out = pack(blob)
                 self.same(body(blob), body(out))
-                self.assertLessEqual(len(out), len(convert(blob, "small")))
+                self.assertLessEqual(len(out), len(blob))
+                small = convert(gzip.compress(body(blob)), "small")
+                self.assertLessEqual(len(out), len(small))
                 if limit:
                     self.assertLessEqual(len(out), limit)
                 self.assertEqual(out, pack(blob))
