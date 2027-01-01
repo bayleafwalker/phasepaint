@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_DIGEST'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>220 letters took longer · Phasepaint</title>
+<style>
+*{box-sizing:border-box}
+:root{font:17px/1.5 system-ui,sans-serif;color:#142747;background:#f4f7fc;--blue:#23499b;--green:#60efcf;--gold:#ffc268}
+body{margin:0 auto;width:min(94%,1060px)}
+body:before{content:'';display:block;height:6px;background:repeating-linear-gradient(-55deg,#315aa6 0 16px,transparent 16px 31px,#cf563e 31px 47px,transparent 47px 62px)}
+a{color:var(--blue);text-underline-offset:4px}
+header,nav,footer,.transport,.receipt,.switch,.shortcuts{display:flex;align-items:center;gap:14px}
+header,footer,.receipt{justify-content:space-between}
+header{padding:16px 0 15px;border-bottom:1px solid #becae0}
+header a{display:flex;align-items:center;gap:10px;font-weight:720;font-size:20px;letter-spacing:-.7px;color:inherit;text-decoration:none}
+button{font:600 15px/1.25 system-ui,sans-serif;background:transparent;color:inherit;border:1px solid #506886;border-radius:6px;min-height:40px;padding:8px 13px;cursor:pointer}
+button:hover{background:#ffffff1a}
+button:disabled{opacity:.52;cursor:default}
+nav button{font-size:14px;border:0;color:var(--blue);padding:6px 0}
+nav button:hover,.shortcuts button:hover{text-decoration:underline;text-underline-offset:4px}
+nav{gap:26px}
+button:focus-visible,input:focus-visible,.envelopes:focus-visible,svg :focus-visible{outline:3px solid #ec743b;outline-offset:3px}
+h1,h2,p,figure{margin:0}
+h1{font:normal clamp(38px,6.2vw,72px)/1.08 Georgia,'Times New Roman',serif;letter-spacing:-.048em;margin:28px 0 10px}
+.lede{font-size:clamp(17px,1.8vw,20px);color:#384c6b;max-width:76ch;text-wrap:pretty}
+figure{margin:22px 0 0;background:#101e38;color:white;border-radius:12px;overflow:hidden;container-type:inline-size}
+.stage{position:relative}
+.sheet,#plate{position:relative;aspect-ratio:2}
+.cue{position:absolute;top:4.7%;left:3.75%;width:57%;pointer-events:none}
+h2{font-size:3.42cqw;letter-spacing:-.034em;line-height:1.13}
+.cue p{font-size:1.68cqw;line-height:1.38;color:#d3dfee;margin-top:.7cqw;text-wrap:pretty}
+.envelopes{position:absolute;left:6.92%;width:90%;top:29%;height:39%;cursor:crosshair;touch-action:pan-y;user-select:none}
+.envelopes b{position:absolute;display:block;width:2.08%;aspect-ratio:1.2;border:2px solid white;box-shadow:0 0 0 2px #071327;border-radius:3px;transform:translate(-50%,-50%);pointer-events:none}
+.transport{border-top:1px solid #344968;padding:13px 20px;gap:12px;background:#0a162b}
+.transport input{min-width:50px;flex:1;cursor:ew-resize;accent-color:var(--green);height:32px;margin:0}
+.transport output{color:#eaf1ff;font-variant-numeric:tabular-nums;font-size:15px;min-width:12em;text-align:center}
+#play{background:var(--green);color:#092341;border-color:transparent;min-width:6em}
+#play:hover{background:#acffea}
+.receipt{padding:18px 22px;gap:20px;background:#e4ecfa;border-bottom:1px solid #becae0;color:#142747;flex-wrap:wrap}
+.receipt b{font-size:18px;white-space:nowrap;min-width:6em;text-align:center}
+.receipt button{border-color:#9bb0d1;min-width:40px;padding:6px}
+.receipt button:hover{background:#fff}
+.switch{gap:5px}
+#receipt{flex:1;min-width:230px;font-size:16px;font-variant-numeric:tabular-nums}
+#receipt strong{display:block;color:#193e81}
+.shortcuts{margin-top:8px;gap:15px;flex-wrap:wrap}
+.shortcuts button{font-size:15px;padding:4px 2px;color:var(--blue);border:0}
+article{display:grid;grid-template-columns:1fr 1fr;gap:50px;margin:28px 0 36px}
+h3{font:normal 30px/1.13 Georgia,'Times New Roman',serif;letter-spacing:-.025em;margin:0 0 10px}
+article p{font-size:17px;line-height:1.59;color:#324561}
+article p+p{margin-top:.7em}
+footer{border-top:1px solid #becae0;padding:20px 0 36px;font-size:14px;color:#425875}
+footer a{white-space:nowrap}
+@media(max-width:720px){
+  header{padding:10px 0}header a{font-size:17px;gap:6px}header svg{width:24px}nav{gap:14px}nav button{font-size:13px}
+  h1{margin-top:21px}figure{margin-top:16px}.cue p{font-size:1.76cqw}
+  .transport{flex-wrap:wrap;padding:9px 13px;gap:6px}
+  .transport input{flex-basis:100%;order:-1}
+  .transport output{font-size:14px;min-width:0;margin-inline:auto}
+  .transport button{padding-inline:8px;font-size:14px}
+  .receipt{padding:13px 16px;gap:10px;justify-content:start}#receipt{font-size:15px}
+  .envelopes b{border-width:1px;box-shadow:0 0 0 1px #071327}
+  .shortcuts{gap:5px 12px}.shortcuts button{font-size:14px}
+  article{display:block;margin:22px 0}article section+section{margin-top:22px}footer{align-items:flex-start}
+}
+@media screen and (max-width:888px){
+  .cue{position:static;width:auto;padding:16px;min-height:119px}
+  h2{font-size:21px}.cue p{font-size:14px;margin-top:6px}
+  .stage{display:flex;flex-direction:column-reverse}
+  .sheet{overflow:hidden;aspect-ratio:2.6}
+  #plate{margin-top:-11.5%;width:100%;aspect-ratio:2}
+  .envelopes{top:7.8%;height:50.7%}
+  .counts{display:flex!important;gap:22px;padding:0 16px 9px;font-weight:700}
+  .counts span:first-child{color:var(--gold)}.counts span:last-child{color:var(--green)}
+  #receipt{flex-basis:100%}.receipt{border-radius:0 0 10px 10px}
+  nav{gap:12px}nav button{font-size:12px}header{gap:6px}
+}
+@media(max-width:414px){
+  header svg{display:none}.transport{padding-inline:10px}.transport button{padding-inline:6px;font-size:13px}
+  .transport output{font-size:13px;order:2;width:100%;padding-top:2px}
+  .transport button:last-child{margin-left:auto}#play{margin-right:auto;min-width:7.5em}
+  h1{font-size:clamp(32px,8.9vw,38px)}nav button{font-size:12px}
+}
+@media print{
+  @page{size:auto;margin:14mm}
+  nav,.transport,.shortcuts,.receipt button,footer{display:none}
+  *{print-color-adjust:exact}:root{background:white}body{width:100%}header{padding:8px 0}
+  h1{margin:12pt 0 4pt;font-size:28pt}.lede,article p,#receipt{font-size:10pt}
+  h3{font-size:16pt}figure{break-inside:avoid;margin-top:12pt}
+  article{display:grid;gap:24px;margin-top:14pt}article section+section{margin:0}
+  .receipt{padding:8pt}
+}
+</style></head>
+<body>
+<header>
+<a data-talk href="https://bayleafwalker.github.io/phasepaint/present/?show=tick&amp;at=14400" aria-label="Open this talk in Phasepaint"><svg width="32" height="28" viewBox="0 0 32 28" aria-hidden="true"><path fill="#23499b" d="M1 4H31V24H1ZM3 6L16 17L29 6Z"/></svg>Phasepaint</a>
+<nav aria-label="Downloads"><button id="save">Save offline</button><button id="source">Editable show</button></nav>
+</header>
+<main>
+<h1>220 letters took longer.</h1>
+<p class="lede">Move five decisions by less than a millisecond. The same 720 letters get through. The office closes at the same instant. What changed along the way?</p>
+<noscript>Enable JavaScript to inspect the two recorded runs in this page.</noscript>
+<figure aria-label="A simulated sorting office with 780 selectable envelopes">
+<div class="stage">
+<div class="sheet"><div id="plate"></div><div class="envelopes" role="slider" tabindex="0" aria-label="Select an envelope. Use left and right for letters, up and down for rows." aria-valuemin="1" aria-valuemax="780"><b></b></div></div>
+<div class="counts" style="display:none"><span></span><span></span></div>
+<div class="cue"><h2></h2><p></p></div>
+</div>
+<div class="transport">
+<button id="play">Replay</button>
+<input type="range" min="0" max="38460" step="1" aria-label="Simulation tick">
+<output aria-live="off"></output>
+<button id="back" aria-label="Back one tick">−1 tick</button><button id="forward" aria-label="Advance one tick">+1 tick</button>
+</div>
+<figcaption class="receipt">
+<div class="switch"><button id="previous" aria-label="Previous envelope">Prev</button><b></b><button id="next" aria-label="Next envelope">Next</button></div>
+<div id="receipt" aria-live="polite"><strong></strong><span></span></div>
+<button id="jump">Go to finish</button>
+</figcaption>
+</figure>
+<div class="shortcuts" aria-label="Jump to a comparison">
+<button data-index="200" data-tick="14400">First split</button>
+<button data-index="260" data-tick="19800">The one that got ahead</button>
+<button data-index="200" data-tick="30180">Delivery of 201</button>
+<button data-tick="38460">All 780 letters</button>
+</div>
+<article>
+<section><h3>Read the mail</h3>
+<p>Pick any envelope to see its two finish times. Queue A has ten rows of 60 letters. Queue B has three rows. Five workers share the two queues.</p>
+<p>Blue envelopes brighten as letters arrive. An envelope changes colour when it finishes in one run and is still pending in the other. Gold means later in the second run. Mint means sooner. The 559 that stay blue finished at the same tick.</p></section>
+<section><h3>What one tick bought</h3>
+<p>At four seconds, the first run restores service just in time for letter 201. The second restores it one tick later. The worker has already scheduled a retry. The next try hits another outage.</p>
+<p>Replay pauses at the first split. Choose <b>+1 tick</b> to see why restoring service comes too late. The clock advances 3,600 ticks per simulated second. Tick numbers are exact. Seconds are rounded for display.</p></section>
+</article>
+</main>
+<footer><span><a data-talk href="https://bayleafwalker.github.io/phasepaint/present/?show=tick&amp;at=14400">Present or edit this talk</a>. Each simulation tick occupies one millisecond of the talk.</span>
+<a href="https://github.com/bayleafwalker/phasepaint/blob/main/experiments/materials/event/README.md#independent-policy-replay">How we checked it</a></footer>
+<!--DATA-->
+<!--CODE-->
+</body></html>

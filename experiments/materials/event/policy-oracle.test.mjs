@@ -32,17 +32,49 @@ function checkHistory(initial, edits) {
   return oracle;
 }
 
-test("all shared-pool settings agree at every decision, including MEV1 replay", () => {
-  let total = 0;
+function* sharedSettings() {
   for (const rate of [60, 90, 120])
     for (const bad of [0, 1])
       for (const limit of [1, 2, 3])
         for (const outage of [false, true])
-          for (const classified of [false, true]) {
-            const initial = { rate, bad, limit, outage, classified, shared: true };
-            total += checkHistory(initial, []).length;
-          }
+          for (const classified of [false, true])
+            yield { rate, bad, limit, outage, classified, shared: true };
+}
+
+test("all shared-pool settings agree at every decision, including MEV1 replay", () => {
+  let total = 0;
+  for (const initial of sharedSettings()) total += checkHistory(initial, []).length;
   console.log("72 shared-pool histories,", total, "ordered events");
+});
+
+test("live edits before, on and after a shared-worker decision agree with independent replay", () => {
+  let total = 0, changed = 0, hidden = 0;
+  const delivered = events => events.filter(e => e.kind === "ack").length;
+  for (const initial of sharedSettings()) {
+    // At 4 s toggle the outage, then classification and attempt limit.
+    // Restore the original settings in two steps. Shift all five together.
+    const patches = [
+      { outage: !initial.outage },
+      { classified: !initial.classified },
+      { limit: initial.limit % 3 + 1 },
+      { outage: initial.outage },
+      { classified: initial.classified, limit: initial.limit },
+    ];
+    const [before, exact, after] = [-1, 0, 1].map(offset => {
+      const edits = patches.map((patch, i) => ({ tick: 14400 + 1800 * i + offset, patch }));
+      const events = checkHistory(initial, edits);
+      total += events.length;
+      return events;
+    });
+    // There is no intervening arrival, return or completion one tick before
+    // a decision. A change one tick after can miss the decision entirely.
+    assert.ok(sameEvents(before, exact), JSON.stringify(initial));
+    if (sameEvents(exact, after)) continue;
+    changed++;
+    if (exact.at(-1).tick === after.at(-1).tick && delivered(exact) === delivered(after)) hidden++;
+  }
+  assert.deepEqual({ total, changed, hidden }, { total: 730212, changed: 44, hidden: 29 });
+  console.log("216 edited histories,", total, "ordered events,", changed, "of 72 changed one tick later,", hidden, "with identical totals and finish");
 });
 
 test("shared workers preserve committed retries across classification, recovery and limit changes", () => {

@@ -1,4 +1,4 @@
-"""Rebuild or verify the 20-file assessment kit. Requires Node 24 and Poppler."""
+"""Rebuild or verify the assessment kit for this revision. Requires Node 24 and Poppler."""
 import argparse
 from hashlib import sha256
 from io import BytesIO

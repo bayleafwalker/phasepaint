@@ -89,6 +89,29 @@ rejoins at 16,320 despite a subsequent reduction to one attempt. The test
 also swaps two same-tick arrivals across lanes. The stream still passes
 both FIFO checks, but independent replay detects the wrong order.
 
+The [live-edit grid](policy-oracle.test.mjs) covers another 216 histories
+and 730,212 ordered events. For each of the 72 shared-worker settings,
+toggle the outage at 4 s, toggle classification at 4.5 s, cycle the
+attempt limit at 5 s, restore the original outage setting at 5.5 s
+and restore classification and the original attempt limit at 6 s.
+Move all five edits together by one tick before or after their target.
+The early and exact schedules always agreed. Moving the edits one
+tick later changed 44 histories. In 29 of those, the delivery totals
+and the final tick still matched. Changing the independent scheduler to
+apply edits strictly after a tied decision fails at event index 819
+in the first setting.
+
+[Inspect all 780 letters](https://bayleafwalker.github.io/phasepaint/present/tick.html)
+in one such pair. The initial setting was 60 letters per second in A,
+every tenth address invalid, classification enabled, two attempts, an
+outage and shared workers. B contributed another 180 letters. At tick
+14,400, letter 201 succeeded in the first run and entered retry delay in
+the second. It succeeded at 30,180 in that run. Letter 261 finished 9,360
+ticks sooner. Overall 207 deliveries and 13 dead letters finished later,
+one delivery earlier and 559 letters at the same tick. The two runs made
+804 and 805 attempts. Both delivered 720, set 60 aside and ended at tick
+38,460. No individual letter changed its final outcome.
+
 These checks cover the documented deterministic queue model. They do
 not establish how a deployed broker handles faults or concurrent arrivals.
 

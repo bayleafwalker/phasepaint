@@ -6,7 +6,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { checkArticle, readings } from './read-proof.mjs';
+import { checkArticle, readings, checkMail, mailReadings } from './read-proof.mjs';
+import { check } from './print-proof.mjs';
 import { standalone } from './export.mjs';
 
 const base = new URL(process.argv[2] || 'http://127.0.0.1:8792/present/');
@@ -142,8 +143,37 @@ try {
       expression: 'JSON.stringify((' + checkArticle + ')())' });
     assert.equal(answer.type, 'success', answer.exceptionDetails?.text);
     assert.deepEqual(JSON.parse(answer.result.value), readings);
+    if (url.protocol === 'file:' && process.env.PP_PRINT === '1') {
+      const evaluate = async expression => {
+        const answer = await send('script.evaluate', {target: {context}, awaitPromise: false, expression});
+        assert.equal(answer.type, 'success', answer.exceptionDetails?.text);
+        return answer.result.value;
+      };
+      await evaluate(`document.querySelector('#post [data-at="10000"]').click()`);
+      const values = "Array.from(document.querySelectorAll('.value'),v=>v.textContent).join('|')";
+      const screen = 'Passing light|4.0 m rise|10.000 s';
+      assert.equal(await evaluate(values),screen);
+      for (const [format, width, height] of [['A4',21,29.7],['Letter',21.59,27.94]]) {
+        const {data} = await send('browsingContext.print', { context, background:true, page:{width,height} });
+        const pdf = Buffer.from(data, 'base64');
+        check(pdf,'Firefox '+format);
+        assert.equal(await evaluate(values),screen);
+        console.log('Firefox',format,pdf.length,'bytes, three searchable plates with links and restored poses');
+      }
+    }
     assert.deepEqual(requests.filter(u => u !== url.href && !u.startsWith('data:')), []);
     console.log('Firefox', capabilities.browserVersion, url.protocol, 'single-file article passed');
+  }
+  for (const entry of [base,import.meta.url]) {
+    const url=new URL('tick.html',entry);
+    requests.length=0;
+    await send('browsingContext.navigate',{context,url:url.href,wait:'complete'});
+    const check=await send('script.evaluate',{target:{context},awaitPromise:false,
+      expression:'JSON.stringify(('+checkMail+')())'});
+    assert.equal(check.type,'success',check.exceptionDetails?.text);
+    assert.deepEqual(JSON.parse(check.result.value),mailReadings);
+    assert.deepEqual(requests.filter(u=>u!==url.href&&!u.startsWith('data:')),[]);
+    console.log('Firefox',capabilities.browserVersion,url.protocol,'one-tick comparison passed');
   }
   await send('session.end');
 } finally {

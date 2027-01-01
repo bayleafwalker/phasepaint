@@ -4,6 +4,14 @@
 
 A presentation is a continuous drawing with timed explanations. Pause on a mechanism while the water still shimmers, then step back to the exact moment that changed the outcome. The same file can play on a projector, fit inside an article or travel as an editable diagram.
 
+## What did a fraction of a millisecond change?
+
+Open [220 letters took longer](https://bayleafwalker.github.io/phasepaint/present/tick.html). Choose **Replay**. It pauses on letter 201 at four seconds. Press **+1 tick**. The second office has restored service, but its worker already scheduled a retry. The letter eventually arrives 4.383 seconds later. Choose **The one that got ahead** to see how letter 261 saved 2.6 seconds.
+
+Select any of the 780 envelopes with a pointer or the arrow keys to see its two timelines. Both offices deliver the same 720 letters, set aside the same 60 and close at the same tick. The colours tell the part the totals miss. Five policy changes moved together by one tick, or 1/3,600 second. The [independent scheduler](../experiments/materials/event/README.md#independent-policy-replay) checks this example alongside 215 other histories with live edits.
+
+**Save offline** keeps the whole interactive article in one HTML file. **Editable show** saves the underlying [presentation](https://bayleafwalker.github.io/phasepaint/present/?show=tick&at=14400) with letter 201 in focus. Press **.** there to step forward one simulation tick. Each tick occupies one millisecond of the talk. The article plays at half simulation speed and stops on the first split. The [article controller](tick.mjs) swaps a small layer to inspect different letters. It carries a table of recorded times. The scheduler stays on the build machine.
+
 ## One page, three drawings
 
 [Hold the sea still](https://bayleafwalker.github.io/phasepaint/present/read.html) puts three scenes in an ordinary article. Catch the passing light at North Mole. Raise a boat by two metres. Step from 6.888 to 6.889 seconds to see a delayed letter arrive. Each drawing has its own controls and stops advancing off screen. The article honours reduced motion. The buttons can start each animation independently.
@@ -12,7 +20,7 @@ The whole [HTML file](read.html) includes one copy of the reader, hit testing, t
 
 To adapt this pattern, change [the article template](read.template.html) and [the controls](read.mjs). Run `node present/read.mjs` after changing those, the examples or the reader. The build removes speaker notes and supplies a content security policy for the embedded code.
 
-## Try three short explanations
+## Try three more short explanations
 
 1. [Lift a boat](https://bayleafwalker.github.io/phasepaint/present/?show=lock&at=12250). Drag the ruler through the four-metre rise. Select either valve to see its current, or a gate to see it half open. Toggle the wind icon and watch what happens to the hull and the water while the explanation stays at the same time.
 2. [Follow letter #357](https://bayleafwalker.github.io/phasepaint/present/?show=post&at=6888). Press **.** once. A delivery succeeds. Scrub the chart between ten seconds and the end to see a lead of 37 become a deficit of 13. Select any of the six attempts to inspect its position. The [generator](examples/post.mjs) uses a five-worker simulation. Counts are sampled every 100 ms. Each attempt appears at the first whole millisecond at or after its original event. The [independent check](examples/post.test.mjs) uses the agenda in the materials lab.
@@ -45,7 +53,7 @@ On a focused control, the control's own keyboard actions take priority. Tab to t
 
 Select the title to start a new presentation, switch examples or open a local file. Drag a saved show or a [desk drawing and recording](IMPORT.md) onto the page. Local files stay in the browser. The hosted page downloads its editor, conversion and export code on demand.
 
-- Use **Edit → Cues** to rewrite the explanation, add notes and split or retime cues. Moving a boundary retimes the presentation tracks and interactions together. Ambient clocks keep their periods.
+- Use **Edit → Cues** to rewrite the explanation, add notes and split or retime cues. Try changing the duration of **Split** in the letter study from 1 to 3,000 ms. The editor adds keys where a linear motion crosses the cue boundaries so the cursor still meets the letter. Steps keep their event values, smooth curves ease between their retimed keys and ambient clocks keep their periods. Scrub areas span the revised time between their endpoints.
 - Under **Objects**, add a label, box or moving flow. Choose a named group or a text label on the drawing. Moving it shifts its entire path. Turn on **Record position**, move the playhead and drag again to put a key there. Undo and redo retain up to 32 revisions.
 - Under **Areas**, draw a rectangle over any part of the picture. Link it to a cue or the current instant, or choose a direction for scrubbing. Set start and end times, optionally in reverse order. Add a useful accessible label. Choose **Done** to test it.
 - **Colour** changes shared inks across the whole show. **JSON** exposes the [complete format](FORMAT.md). A failed validation leaves the last working version on screen.
@@ -53,7 +61,7 @@ Select the title to start a new presentation, switch examples or open a local fi
 
 ## Work offline
 
-Select the title and **Save offline workshop** to download one HTML file with the editor, three examples, speaker window, importers, format reference and export tools. It opens from disk. Also export the editable source to bring along your own changes. Open that source inside the offline workshop. The download includes only the standard examples, never the active local document.
+Select the title and **Save offline workshop** to download one HTML file with the editor, boat, lighthouse, letter #357, speaker window, importers, format reference and export tools. It opens from disk. Bring the fourth show or your own work along as **Editable source**. Drop the JSON file onto the workshop to open it. Saving the workshop alone never includes a local document.
 
 ## Ship the whole player
 
@@ -92,10 +100,24 @@ These byte counts use the [pack script](pack.mjs) and gzip level 9 on Node 24. A
 | Letter #357 figure | 35,147 | 11,115 |
 | Canal lock figure | 82,544 | 26,796 |
 | Canal lock presentation | 101,295 | 32,808 |
+| Sorting office, editable JSON | 67,278 | 6,980 |
+| Sorting office figure | 86,509 | 14,934 |
+| Sorting office presentation | 105,260 | 21,053 |
+| Sorting office article with 780 selectable letters | 115,088 | 23,891 |
 | Complete illustrated article, three figures | 129,625 | 37,679 |
-| Offline workshop with editor and examples | 241,401 | 75,806 |
+| Offline workshop with editor and examples | 241,932 | 76,066 |
 
 The hosted workshop loads seven resources on first opening a show. The small figure uses six, and the article uses one. The [delivery check](delivery-check.mjs) opens a fresh browser context for each edition, verifies response bytes against source and reports actual encoded body sizes separately from local compression estimates. Server headers and TLS costs are outside the counts.
+
+On 1 January 2027 Chromium 159 fetched [this build](https://github.com/bayleafwalker/phasepaint/tree/5c3b753211a94e832e186db7999bc27a6d06f5c3/present) from GitHub Pages. Each response used gzip. Below are measured HTTP body bytes on a cold load. The last two columns include the drawing.
+
+| Drawing | Drawing alone | Hosted figure | Hosted workshop |
+| --- | ---: | ---: | ---: |
+| Letter #357 | 3,992 | 12,028 | 24,592 |
+| North Mole | 4,735 | 12,771 | 25,335 |
+| Canal lock | 19,108 | 27,144 | 39,708 |
+
+The figure adds 8,036 bytes to each drawing. That includes 4,275 for the reader, 1,461 for hit testing, 1,431 for the figure controls and 869 for the HTML and loader. The separate workshop adds 20,600 bytes on first opening. Editing and export load on demand. The single illustrated article transferred 38,022 bytes with all three drawings, their controls, the text and print styles. These sizes depend on the server's compression settings.
 
 ## How the painting travels
 
@@ -111,7 +133,7 @@ From the repository root, serve the unbuilt files and open [the workshop](http:/
 python3 -m http.server 8792 --bind 127.0.0.1
 ```
 
-With Node 24, run the tests and make local downloads under `present/out/`. The examples are checked in. Run `node present/examples/lock.mjs`, `node present/examples/mole.mjs` and `node present/examples/post.mjs` to rebuild their JSON.
+With Node 24, run the tests and make local downloads under `present/out/`. The examples are checked in. Run `node present/examples/lock.mjs`, `node present/examples/mole.mjs` and `node present/examples/post.mjs` to rebuild their JSON. Use `node present/read.mjs` for the illustrated article and `node present/tick.mjs` for both the sorting office study and its JSON.
 
 ```sh
 node --test --test-isolation=none present/*.test.mjs present/examples/*.test.mjs
@@ -126,6 +148,7 @@ node present/player-check.mjs
 node present/cadence-check.mjs
 node present/touch-check.mjs
 node present/read-check.mjs
+node present/tick-check.mjs
 node present/delivery-check.mjs
 node present/mole-check.mjs
 node present/workshop-check.mjs
@@ -134,6 +157,19 @@ node present/workshop-check.mjs "file://$PWD/present/out/Phasepaint-workshop.htm
 FIREFOX="$(command -v firefox)" node present/firefox-check.mjs
 ```
 
-The touch check drives Chromium touch events and full screen in 72 views across the three examples. It includes portrait and landscape phone sizes. Use real phones for platform-specific input and browser chrome checks. With Poppler on the path, `node present/handout-check.mjs` verifies the A4 and US Letter editions of the article. Give a new PDF path as an optional argument to save the A4 handout.
+The touch check drives Chromium touch events and full screen in 96 views across the four examples. It includes portrait and landscape phone sizes. Use real phones for platform-specific input and browser chrome checks. The separate sorting office check needs Poppler and the downloads from `pack.mjs`. It checks 780 envelope colours, 72 taps, all ten captions at twelve widths, the one-tick pause, two paper sizes and offline editing of the downloaded source.
+
+With Poppler on the path, `node present/handout-check.mjs` verifies A4 and US Letter output in Chromium. Give a new PDF path as an optional argument to save the A4 handout. Set `PP_PRINT=1` for the Firefox command above to exercise both paper sizes in Firefox. On Linux, Chromium 159 and Firefox 162 passed [the same checks](print-proof.mjs) for three pages, text, links to the correct diagram, plate proportions and six colour landmarks. Each browser restored all three screen poses after printing. Removing the last delivery dot still left readable text and valid links, but failed the raster check. Font choices and line wrapping can vary across systems.
 
 With WebKitGTK MiniBrowser, WebKitWebDriver, a shared MIME database and Xvfb on Linux, run `GDK_BACKEND=x11 xvfb-run -a node present/webkit-check.mjs`. Set `WEBKIT_DRIVER` if needed. The Firefox and WebKit checks use only loopback and local files. To check a previous queue edition, run `node present/kit-check.mjs /path/to/Phasepaint-queue-kit.zip`.
+
+### Package the assessment kit
+
+From a checkout with the dependencies above, run these commands from the repository root. Choose a new ZIP path. The build uses a temporary directory, prints A4 and US Letter locally and includes the A4 copy in the ZIP.
+
+```sh
+python3 present/assessment.py Phasepaint-present.zip
+python3 present/assessment.py --verify Phasepaint-present.zip
+```
+
+The 25 files include the editor, shared reader, four editable shows, four presentations, four figures, four website kits, both articles, the three-page handout, format, licence, guide and SHA-256 manifest. The verifier regenerates the browser files and checks them byte for byte. It checks every manifest entry, rejects unexpected files and reads the handout through Poppler. Print timestamps, browser builds, local fonts and compression libraries can change the bytes of a fresh archive. The guide records the source revision. To verify the origin of a particular copy, compare its ZIP digest with a separately supplied digest. Use [the previous verifier](https://github.com/bayleafwalker/phasepaint/tree/2a1dc515177e23ec71a7c18d6464081fffa67922/present) at its own revision for the original 20-file edition.

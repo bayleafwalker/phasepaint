@@ -416,3 +416,20 @@ FONTCONFIG_FILE="$PWD/native-host/serif-proof.conf" node native-host/typography-
 node lab.mjs
 node acceptance/lab-check.mjs
 ```
+
+## 1 January 2027 · From event order to an interactive diagram
+
+The [policy replay](event/README.md#independent-policy-replay) checked 216
+additional shared-worker histories and 730,212 ordered events. A one-tick
+shift changed 44 of 72 histories. In 29 the final counts and finish time
+still matched. [Inspect one pair](https://bayleafwalker.github.io/phasepaint/present/tick.html)
+letter by letter. The full materials suite passed all 74 tests with both
+generated Harbour packs, including the native C and Chromium comparisons.
+
+The [browser workshop](../../present/) reads both original queue recordings
+and exports an editable show or a standalone diagram. Chromium and Firefox
+passed the same A4 and US Letter handout checks on Linux. On the [AMD
+desktop](../../present/DISPLAY.md), 18 successive plays completed all 108
+cues. The GPU measurements do not establish an energy saving. Keep mobile
+power, non-Linux font fallback, observations with independent artists and
+deployed broker behaviour open.

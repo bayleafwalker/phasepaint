@@ -20,7 +20,7 @@ try{
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     return +await target.getAttribute('aria-valuenow');
   };
-  for(const name of ['lock','post','mole']){
+  for(const name of ['lock','post','mole','tick']){
     await p.goto(new URL('?show='+name+'&at=0',base).href);
     await el('.art svg').first().waitFor();
     await el('button.explore').tap();

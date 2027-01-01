@@ -13,7 +13,7 @@ test('portable reader and complete downloads stay small',async()=>{
   const sizes=(name,raw,limit)=>assert.ok(gzip(raw)<=limit,name+' exceeded '+limit+' compressed bytes');
   sizes('reader',read('./show.mjs'),4608);
   assert.throws(()=>sizes('oversized fixture',read('./examples/lock.json'),4608),/oversized fixture exceeded/);
-  for(const [name,full,small] of [['lock',33792,27648],['mole',19456,13312],['post',18432,12288]]){
+  for(const [name,full,small] of [['lock',33792,27648],['mole',19456,13312],['post',18432,12288],['tick',22016,15360]]){
     const show=JSON.parse(read('./examples/'+name+'.json'));
     sizes(name,await standalone(show),full);
     sizes(name+' figure',await standalone(show,{small:true}),small);

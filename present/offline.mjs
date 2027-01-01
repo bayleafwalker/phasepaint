@@ -37,6 +37,8 @@ function scripts(files){
     };
     let src=files[path];
     if(path==='app.mjs'){
+      // Remove the hosted catalogue entries with the remote loader. The
+      // local picker must only list shows present in its embedded shelf.
       const a=src.indexOf('  if(!shelf){'),b=src.indexOf('\n}\nasync function openFiles',a);
       const c=src.indexOf('  const res=await fetch('),d=src.indexOf('\n}\nasync function choose',c);
       if(!(c>=0 && d>c && a>d && b>a))throw Error('Unexpected workshop loader');

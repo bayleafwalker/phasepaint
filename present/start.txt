@@ -5,11 +5,15 @@ one page. They share a single copy of the reader. Choose Catch the flash,
 then drag the water. Read the article offline or print it. The PDF has one
 page per drawing and links back to the public interactive edition.
 
+Open 220-letters.html to compare two runs of a sorting office. Choose
+Replay. When it stops on letter 201, press +1 tick. Select any of the
+780 envelopes to inspect its two paths. Try The one that got ahead.
+
 To present or edit, open Phasepaint-workshop.html in a current browser. No installation, account
 or internet connection is needed. The title menu switches presentations,
 opens local files and starts a fresh diagram.
 
-Three examples
+Four examples
 
   lock    Choose Explore, then drag the ruler to lift the boat.
           Magnify and pan to read small text. Use Explore to operate
@@ -18,6 +22,9 @@ Three examples
           Choose the magnified lantern to catch an 83 ms signal.
   post    Press comma and period to move by one millisecond. Compare the
           two queues at 10 and 14 seconds.
+  tick    Drag tick.show.json onto the workshop to open the fourth talk.
+          Select Split and press period to advance one simulation tick.
+          In Edit, try giving that one-millisecond cue three seconds.
 
 Present opens the audience view. Speaker opens a separate window with your
 notes, the next cue and a timer. Allow the pop-up and move it to your other
@@ -34,7 +41,7 @@ Each example includes four files.
   .show.json     Editable source with rehearsal notes.
   .zip           Static website. Extract and serve over HTTP or HTTPS.
 
-The three default audience editions omit notes. The original drawing and
+The four default audience editions omit notes. The original drawing and
 recording can also be opened together in the workshop. Replaying a recording
 includes its bound counts in your export. Use the saved reading to publish
 only the pinned values.
