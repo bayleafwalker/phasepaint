@@ -191,6 +191,8 @@ test('large discovery results still give text clients actionable capture handles
   const report=JSON.parse(text)
   assert.equal(report.total,120)
   assert.deepEqual(report.materials[0].capture,entry.capture)
+  assert.deepEqual(report.materials[0].reference,entry.reference)
+  assert.deepEqual(report.materials[0].signalOptions,entry.signalOptions)
   assert.deepEqual(report.materials[0].signals,entry.signals)
   assert.equal(result.structuredContent.materials.length,120)
 })

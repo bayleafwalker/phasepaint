@@ -146,6 +146,16 @@ Studio().open("dock").proposal(sys.argv[1]).accept(actor="synthetic", reason="ch
         self.assertEqual(saved.inspect()["cues"][0]["title"], "Timing")
         self.assertEqual(desk.inspect()["cues"][0]["title"], "Start")
 
+    def test_place_a_catalogue_item_without_opening_a_donor(self):
+        project = self.studio.open("room", example="harbour")
+        entry, = self.studio.discover("harbour/lamp")["materials"]
+        operation = {"op": "useMaterial", "material": entry["reference"],
+                     "at": [2, 3], "clock": "watch", "id": "second"}
+        proposal = project.propose("Insert another light", [operation], mode="structure")
+        self.assertEqual(proposal.inspect(target="second")["target"]["clock"], "watch")
+        with self.assertRaisesRegex(StudioError, "Unknown project"):
+            self.studio.open(entry["open"]["project"])
+
     def test_reuse_queue_and_routes_without_the_donor(self):
         source = self.studio.open("routing", example="mail")
         entry = source.remember("inbox", "intake", "Inbox and directed pickup",

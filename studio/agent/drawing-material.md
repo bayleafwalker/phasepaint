@@ -17,11 +17,9 @@ from studio.agent.phasepaint import Studio
 with TemporaryDirectory() as root:
     studio = Studio(Path(root) / "donor")
     entry, = studio.discover("queue", compatible_with=["drawing", "queue-signal"])["materials"]
-    studio.open(**entry["open"])
-    block = studio.capture(entry)
     dest = studio.open("counter", example="blank")
     proposal = dest.propose("Keep the queue and directed transfer", [{
-        "op": "useMaterial", "material": block,
+        "op": "useMaterial", "material": entry["reference"],
         "ids": {"inbox": "line", "worker": "consumer", "take": "fetch"},
         "at": [65, 210], "signals": {"waiting": "waiting"}
     }], mode="structure", checks=[
@@ -40,7 +38,7 @@ PY
 
 ## Select items and wire the copy
 
-Use `discover` with `compatibleWith` set to `["drawing"]`, then narrow with `"directed-connection"` or `"queue-signal"`. An example card supplies `open` for a fresh project. Run `inspect`, `render` and `export` with the card's `inspect`, `preview` and `capture` arguments. Check the source digest before inserting a copy. A saved card already refers to a specific local revision.
+Use `discover` with `compatibleWith` set to `["drawing"]`, then narrow with `"directed-connection"` or `"queue-signal"`. Supply the card's `reference` as `material` to place it directly. To see the example, use the key as `query` with `preview:"frame"`. With local workspace access, the optional `open`, `inspect`, `preview` and `capture` handles let you study the donor and export a copy.
 
 Use `target` and an optional `include` array on `export` with `format:"material"` or on `history` with `action:"remember"`. For example, `source.remember("inbox", "intake", "Inbox and directed pickup", include=["worker", "take"])` registers the pickup in the [local library](library.md). Choose 1–32 different items shared across views or drawn in one cue. The selection keeps authored order, locks, geometry, styling, motion and typed bindings. The resulting `phasepaint.drawing-material/1` carries the original source digest and its own checksum.
 
@@ -51,7 +49,7 @@ Pass the copy to `useMaterial` in a [structural proposal](diagram-structure.md).
 | `ids` | Map every original ID in `members` to a fresh item ID. Internal links follow this map. |
 | `at` | Set the top-left corner of the group on the 960 × 540 page. Leave it out for links alone. |
 | `ports` | Map each outside endpoint to an item visible in the destination scope. For `mail/hold`, wire `worker` and `inbox` to the destination worker and queue. |
-| `signals` | Map each existing signal explicitly, even when keeping the original name. Its type and unit must match. |
+| `signals` | Map each existing signal explicitly, even when keeping the original name. The card's `signalOptions` lists the choices with matching type and unit. |
 | `cue` | Omit for a shared group. Set to a destination cue to keep the whole group in one overlay. |
 
 Studio validates the original items, applies the mappings, then checks the result in the receiving drawing. Every inserted item counts towards the 32-operation batch limit. You can rename, rebind or move the resulting items individually under the existing locks. The accepted project retains the edit and [checks](checks.md) when transferred. It needs no connection to the donor.

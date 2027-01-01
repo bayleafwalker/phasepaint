@@ -4,10 +4,10 @@ import * as composition from './composition.mjs'
 import {living} from './composition.mjs'
 import * as diagram from './diagram.mjs'
 import {timing} from './timing.mjs'
-import {discover,generators,recipes,paintings} from './materials.mjs'
-import {capture,remember} from './library.mjs'
+import {discover,generators,recipes,paintings,resolveMaterial} from './materials.mjs'
+import {capture,remember,isReference} from './library.mjs'
 import {captureDrawing} from './drawing-material.mjs'
-import {focus} from './focus.mjs'
+import {diagramTarget,focus} from './focus.mjs'
 import {verify,checkViews} from './verification.mjs'
 import {transaction,digest} from './store.mjs'
 import {check} from './schemas.mjs'
@@ -114,14 +114,22 @@ function prepareChange(row,a) {
 }
 
 function change(a) {
-  const row=transaction(false,db=>db.read(a.project))
-  const {source,details}=prepareChange(row,a)
+  const {row,operations}=transaction(false,db=>{
+    const row=db.read(a.project)
+    requireBase(row,a)
+    // Bound the number of lookups before expanding any compact references.
+    if(a.operations.length>64) throw Error('Expected 1–64 operations')
+    const operations=a.operations.map(op=>op.op==='useMaterial'&&isReference(op.material)?
+      {...op,material:resolveMaterial(op.material,db)}:op)
+    return {row,operations}
+  })
+  const {source,details}=prepareChange(row,{...a,operations})
   // Another session may accept a revision while we enumerate phases. Keep
   // expensive rendering outside the write lock and check again at commit.
   return transaction(true,db=>{
     requireBase(db.read(a.project),row)
     const proposal=db.propose(row,source,details)
-    return {...handle(row),proposal,...details}
+    return {...handle(row),proposal,...details,operations:a.operations}
   })
 }
 
@@ -240,6 +248,8 @@ export async function run(tool,args={}) {
       if(a.budget!==undefined&&!a.over) throw Error('An inspection budget requires over full-cycle')
       const report=adapter.inspect(source,a)
       const inspection=a.detail==='focus'?focus(report,a):report
+      if(row.kind==='diagram'&&a.target!==undefined&&a.detail!=='focus')
+        Object.assign(inspection,diagramTarget(report,a.target))
       if(a.over) {
         const {coverage,image}=await visibility(living(source),result,a)
         inspection.coverage=coverage

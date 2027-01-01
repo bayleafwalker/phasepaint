@@ -1,5 +1,6 @@
 import {activeItems,bounds,move} from '../../experiments/materials/studio/document.mjs'
 import {validateDrawing} from '../../experiments/materials/studio/reader.mjs'
+import {queueSnapshot} from '../../experiments/materials/studio/present.mjs'
 import {digest} from './store.mjs'
 
 const format='phasepaint.drawing-material/1'
@@ -45,6 +46,11 @@ function extent(items) {
 export function describeDrawing(source,target,include,view) {
   const {items,cue}=select(source,target,include)
   const {members,ports,signals}=connections(items)
+  const options=queueSnapshot().signals
+  const signalOptions=Object.fromEntries(signals.map(signal=>{
+    const {type,unit}=options[signal]
+    return [signal,{type,unit,choices:Object.keys(options).filter(k=>options[k].unit===unit&&options[k].type===type)}]
+  }))
   const rect=extent(items)
   const capabilities=['drawing','interactive'],inputs=['ids']
   if(rect) inputs.push('at')
@@ -54,7 +60,7 @@ export function describeDrawing(source,target,include,view) {
   const fields=unique(items.filter(o=>!o.locked).flatMap(o=>o.type==='link'?
     ['from','to','route','period','reverse','moving','tone']:o.type==='ink'?['points','width','tone']:
     ['text','size','tone','binding','position']))
-  return {kind:'diagram',id:target,members,ports,signals,rect,capabilities,inputs,fields,editable:!!fields.length,
+  return {kind:'diagram',id:target,members,ports,signals,signalOptions,rect,capabilities,inputs,fields,editable:!!fields.length,
     dependencies:[...ports,...signals],cost:{objects:items.length,rgbaBytesPerFrame:960*540*4},
     sourceDigest:digest(source),preview:{...view,cue,mode:'frame'},inspect:{...view,cue,target,detail:'focus'},
     capture:{...view,target,...(include?.length&&{include}),format:'material'}}

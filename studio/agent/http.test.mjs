@@ -121,6 +121,37 @@ test('two sessions can propose and decide on the same project without crossing p
   assert.equal((await run('open',{project:'unrelated'})).revision,1)
 })
 
+test('a project-only author discovers and connects a queue over MCP without provisioning an example',async t=>{
+  const project='counter'
+  const {revision,digest}=await run('open',{project,example:'blank'})
+  const {call}=await client(t,project,'propose')
+  const found=await call('discover',{query:'queue',compatibleWith:['queue-signal']})
+  const [entry]=JSON.parse(found.content[0].text).materials
+  assert.ok(entry.reference)
+  assert.equal(entry.open,undefined)
+  assert.deepEqual(entry.signalOptions.waiting,{type:'u32',unit:'messages',
+    choices:['arrived','waiting','delayed','done','dead']})
+  const operation={op:'useMaterial',material:entry.reference,at:[48,66],
+    ids:{inbox:'line',take:'collect',worker:'sorter'},signals:{waiting:'waiting'}}
+  const request={project,revision,digest,mode:'structure',intent:'Connect a worker to the inbox',
+    operations:[operation],checks:[{kind:'object',target:'line',field:'value',value:57,snapshot:'retries'}]}
+  const {structuredContent:change}=await call('edit',request)
+  assert.ok(change.evidence.verification.ok)
+  assert.deepEqual(change.operations,[operation])
+  const result=await call('inspect',{project,proposal:change.proposal,target:'collect'})
+  assert.equal(result.structuredContent.inspection.target.description,'Inbox → Worker')
+  assert.equal((await call('inspect',{project,proposal:change.proposal,target:'bad'})).isError,true)
+  await assert.rejects(run('open',{project:'study-mail-inbox'}),/Unknown project/)
+  const donor=await run('open',{project:'unshared',example:'mail'})
+  const {saved}=await run('history',{project:donor.project,revision:1,digest:donor.digest,action:'remember',
+    name:'pickup',description:'Private pickup',target:'inbox',include:['worker','take']})
+  t.after(()=>run('history',{project:donor.project,revision:1,digest:donor.digest,action:'forget',name:'pickup'}))
+  const blocked=await call('edit',{...request,operations:[{...operation,material:saved.reference}]})
+  assert.ok(blocked.isError)
+  assert.match(blocked.content[0].text,/local workspace/)
+  assert.equal((await run('history',{project})).proposals.length,1)
+})
+
 test('a notification cannot create a project and read-only clients cannot provision their assigned name',async t=>{
   const project='fresh'
   const viewer=await client(t,project,'read')

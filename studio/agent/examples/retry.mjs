@@ -9,15 +9,8 @@ const label=(id,x,y,w,h,text,size,tone='pine')=>({
 
 export async function makeRetryStudy(project='retry') {
   const {materials}=await run('discover',{compatibleWith:['drawing']})
-  const read=async id=>{
-    const entry=materials.find(e=>e.key==='mail/'+id)
-    const opened=await run('open',entry.open)
-    assert.equal(opened.digest,entry.sourceDigest)
-    return (await run('export',entry.capture)).material
-  }
-  const pickup=await read('inbox'),delivery=await read('deliver'),loop=await read('hold')
-  const end=await run('export',{project:materials.find(m=>m.key==='mail/deliver').open.project,
-    revision:1,target:'delivered',format:'material'})
+  const read=id=>materials.find(e=>e.key==='mail/'+id).reference
+  const pickup=read('inbox'),delivery=read('deliver'),loop=read('hold'),end=read('delivered')
   const source={format:'phasepaint.drawing/1',id:'retries',title:'Reading a queue',revision:1,items:[
     label('folio',65,29,835,34,'SORTING OFFICE     /     TEN SECONDS IN',18,'ocean'),
     label('heading',65,72,846,64,'Who is still waiting?',43),
@@ -34,7 +27,7 @@ export async function makeRetryStudy(project='retry') {
   const operations=[
     {op:'useMaterial',material:pickup,at:[65,171],ids:{inbox:'line',worker:'sorter',take:'fetch'},
       signals:{waiting:'arrived'}},
-    {op:'useMaterial',material:end.material,at:[695,171],ids:{delivered:'outbox'}},
+    {op:'useMaterial',material:end,at:[695,171],ids:{delivered:'outbox'}},
     {op:'useMaterial',material:delivery,ids:{deliver:'send'},ports:{worker:'sorter',delivered:'outbox'}},
     {op:'useMaterial',material:loop,cue:'again',at:[380,338],
       ids:{shelf:'timer',hold:'defer',rejoin:'return'},ports:{worker:'sorter',inbox:'line'}},

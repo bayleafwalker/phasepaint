@@ -23,7 +23,7 @@ To reuse a working queue in a new drawing, find a group with typed counters.
 node studio/agent/cli.mjs discover '{"query":"queue","compatibleWith":["drawing","queue-signal"]}'
 ```
 
-Follow the card's `open` and `capture` arguments, then use `useMaterial` as shown in `studio/agent/drawing-material.md`. Assign every member ID, outside endpoint and signal. Test the label against the expected count under retries, valid and missing. An arrival total and a waiting count have identical units and different meanings.
+Pass the card's `reference` as `material` in a `useMaterial` structure edit as shown in `studio/agent/drawing-material.md`. Assign every member ID, outside endpoint and signal. Test the label against the expected count under retries, valid and missing. An arrival total and a waiting count have identical units and different meanings.
 
 Use studio/agent/README.md for the proposal protocol. For new topology open the blank example and use structure mode as shown in studio/agent/diagram-structure.md. Check every connector endpoint, accessible label and inactive overlay. Preserve the editable drawing alongside the standalone HTML reader.
 

@@ -1,7 +1,7 @@
 import {edit} from './composition.mjs'
 import {nightTrain} from './night-train.mjs'
-import {describe} from './library.mjs'
-import {describeDrawing} from './drawing-material.mjs'
+import {capture,describe,isSavedReference,withReference} from './library.mjs'
+import {captureDrawing,describeDrawing} from './drawing-material.mjs'
 import {example as mail} from '../../experiments/materials/studio/example.mjs'
 import {example as harbour} from './painting.mjs'
 import {lastReach} from './last-reach.mjs'
@@ -93,25 +93,26 @@ const entries=[
   ['last-reach','waterline','A warm beacon reflection on stepped water with current distortion'],
   ['last-reach','skiff','A small drifting boat below a lighthouse and a pair of waterfalls'],
   ['timing','monitor','Processor timing margin and voltage feedback, with a frozen measurement and recovery',
-    ['clock','path'],['text','freeze','heldMargin']],
-  ['mail','worker','Sorting office queue and directed delivery connections', ['take','deliver','hold','send-review']],
-  ['mail','inbox','Queue, receiving worker and moving pickup route',[],null,['worker','take']],
-  ['mail','hold','Retry detour with a waiting shelf and two directed connectors',[],null,['shelf','rejoin']],
-  ['mail','deliver','Animated delivery connection between two external endpoints']
+    {dependencies:['clock','path'],fields:['text','freeze','heldMargin']}],
+  ['mail','worker','Sorting office queue and directed delivery connections', {dependencies:['take','deliver','hold','send-review']}],
+  ['mail','inbox','Queue, receiving worker and moving pickup route',{include:['worker','take']}],
+  ['mail','hold','Retry detour with a waiting shelf and two directed connectors',{include:['shelf','rejoin']}],
+  ['mail','deliver','Animated delivery connection between two external endpoints'],
+  ['mail','delivered','Delivered messages destination box',{dependencies:['deliver']}]
 ]
 let examples
 function catalogue() {
   const scenes=new Map()
-  return entries.map(([example,id,description,dependencies,fields,include])=>{
+  return entries.map(([example,id,description,{dependencies=[],fields,include}={}])=>{
     const project='study-'+example+'-'+id
     const view={project,revision:1}
     const card={key:example+'/'+id,example,description,open:{project,example}}
     if(example==='mail') {
       const drawing=describeDrawing(mail,id,include,view)
-      return {...card,...drawing,dependencies:[...drawing.dependencies,...(dependencies??[])]}
+      return {...card,...drawing,dependencies:[...drawing.dependencies,...dependencies]}
     }
     if(fields) {
-      const capabilities=[example==='timing'?'timing-model':'drawing','interactive']
+      const capabilities=['timing-model','interactive']
       return {...card,id,kind:'diagram',dependencies,fields,capabilities,editable:true,
         cost:{rgbaBytesPerFrame:960*540*4},preview:{...view,mode:'frame'},inspect:{...view,target:id}}
     }
@@ -126,4 +127,26 @@ export function discover({query='',compatibleWith=[],editable=true,scope='exampl
   const catalog=scope==='examples'?builtIn:scope==='saved'?saved:[...saved,...builtIn]
   return catalog.filter(m=>m.editable===editable && compatibleWith.every(c=>m.capabilities.includes(c)) &&
     words.every(w=>[m.description,m.key,...m.dependencies,...m.fields,...(m.members??[])].join(' ').toLowerCase().includes(w)))
+    .map(withReference)
+}
+
+// Resolve only when staging an edit. Accepted and pending work carries a
+// concrete copy and never consults this catalogue during bundle replay.
+export function resolveMaterial(ref,db) {
+  if(Object.keys(ref).length!==3||typeof ref.key!=='string'||typeof ref.digest!=='string')
+    throw Error('Invalid material reference')
+  let card
+  if(isSavedReference(ref)) {
+    const [,project,name,...rest]=ref.key.split('/')
+    if(project&&name&&!rest.length) card=db.material(project,name)
+  } else {
+    card=(examples??=catalogue()).find(m=>m.key===ref.key)
+  }
+  if(!card?.capture||card.key!==ref.key) throw Error('Unknown material reference')
+  if(withReference(card).reference.digest!==ref.digest) throw Error('Stale material reference. Discover it again.')
+  const {project,revision,target,include}=card.capture
+  const source=card.example ? (card.example==='mail'?mail:paintings[card.example]()) : db.read(project,revision).source
+  const material=card.kind==='diagram'?captureDrawing(source,target,include):capture(source,target)
+  if(material.sourceDigest!==card.sourceDigest) throw Error('Stale material reference source')
+  return material
 }

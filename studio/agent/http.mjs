@@ -7,6 +7,7 @@ import {readFile} from 'node:fs/promises'
 import {reply} from './mcp.mjs'
 import {run} from './index.mjs'
 import {check} from './schemas.mjs'
+import {isSavedReference} from './library.mjs'
 
 const versions=['2025-11-25','2025-06-18','2025-03-26']
 const limit=8*1024*1024
@@ -18,6 +19,7 @@ export function projectRunner({project,access='read'},execute=run) {
   return async (tool,args)=>{
     if(tool!=='discover' && args.project!==project) throw Error('Outside the assigned project')
     if((tool==='discover'&&args.scope!==undefined&&args.scope!=='examples') ||
+      (tool==='edit'&&Array.isArray(args.operations)&&args.operations.some(op=>isSavedReference(op?.material))) ||
       (tool==='history'&&['remember','forget'].includes(args.action)))
       throw Error('Saved materials require a local workspace')
     if(tool==='generate' && args.recipe==='mask' && ['pull','finish'].includes(args.action))
@@ -30,6 +32,12 @@ export function projectRunner({project,access='read'},execute=run) {
       (tool==='export' && ['source','portable','living','player','material'].includes(args.format??'source'))
     if(!readable && access!=='edit' && !(tool==='edit' && access==='propose'))
       throw Error('Unavailable for '+access+' access')
+    if(tool==='discover') {
+      // These clients can place a public reference directly. Handles for
+      // opening a separate donor project would be unusable in this scope.
+      const result=await execute(tool,args)
+      return {...result,materials:result.materials.map(({open,capture,inspect,preview,...entry})=>entry)}
+    }
     return execute(tool,args)
   }
 }
