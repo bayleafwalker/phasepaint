@@ -1003,7 +1003,7 @@ An optional absolute path to an earlier `libphasepaint.a` compares
 the same input and host zlib across revisions. The benchmark opens
 one gallery edition at a time, renders a water crop at 46 sample
 positions and checks the sequence checksum across encodings and builds.
-The sparse and dense controls share a second expected image. The reported
+The sparse, dense and scattered controls share a second expected image. The reported
 median and p95 cover opening alone after five warmups. Transient bytes
 are the gallery peak minus the resident charge after admission. Wire
 data, allocator overhead, the verification draw and host memory are
@@ -1049,7 +1049,7 @@ contiguous path. That covers a sign, eight digits and a delimiter.
 The first value above 16,777,215 fails immediately. Tokens near a
 buffer boundary still use the refill path.
 
-A Linux x86-64 run compared the packaged library against `4e4c265`
+A Linux x86-64 run compared the `a0ebc19` library against `4e4c265`
 with the same benchmark executable source and host zlib. Each pair is
 earlier → paged. Both builds produced sequence checksum `7af04aa5`
 for Hestvik and `5d56eaa5` for the two synthetic fields.
@@ -1087,6 +1087,63 @@ literal at window boundaries. They also cover invalid bytes on refill,
 damaged trailers after whitespace, both sides of the short-input cutoff
 and the 3 MiB document ceiling.
 
+### Skipping off-camera geometry
+
+Each complete run of 32 consecutive shapes adds a 16-byte local
+bounding box. A traversal can skip the run only within one translation
+group. Drawing tests the projected rows and horizontal reach, including
+the water pass. An update checks both the old and new positions before
+skipping and clears stale row intervals. Playback admission uses the
+whole motion envelope of each free group. Wake planning preserves the
+existing conservative path envelope and stops as soon as a moving
+reflection requires the next sample. At the final sample it returns zero.
+
+The additional pointer and boxes bring Hestvik to 438,128 retained bytes
+for either the whole or padded file, and 73,952 for the regional cut.
+The 20,000-rectangle field costs 663,672 bytes and one rectangle costs
+6,760. There is no wire change or per-frame index allocation.
+
+From `sdk/native`, save the earlier shared library as `out/before.so`
+before rebuilding. Compare both load orders with the same compiler.
+
+```sh
+./build.sh
+node check-water.mjs out
+clang -std=c11 -O2 -Wall -Wextra -Werror bench-panorama.c -ldl -o out/bench-panorama
+export PP_BENCH_CROP=1
+for source in sparse dense scattered whole; do
+    out/bench-panorama "out/$source.pn" out/before.so out/libphasepaint.so --both
+    out/bench-panorama "out/$source.pn" out/libphasepaint.so out/before.so --both
+done
+out/bench-panorama out/whole.pn out/before.so out/libphasepaint.so --both boat
+```
+
+Local Linux x86-64 median thread CPU in microseconds, `a0ebc19` →
+indexed. Each row uses 40 adjacent updates after five warmups. The
+10,240 × 5,600 crop starts at (23,920, 18,360). Both libraries must
+agree on deadlines, RGBA and changed cells at every sample. Injecting
+`PP_BENCH_BAD_WAKE=1` failed the deadline check at sample six.
+
+| Scene | Output | Wake | Retained update |
+|---|---|---:|---:|
+| One shape | 137 × 55 | 0.46 → 0.45 | 0.61 → 0.62 |
+| 20,000 shapes | 137 × 55 | 118.12 → 1.29 | 25.72 → 2.68 |
+| 20,000 shapes | 512 × 280 | 165.37 → 1.78 | 26.44 → 3.20 |
+| Scattered 20,000 shapes | 137 × 55 | 106.43 → 34.27 | 27.13 → 38.80 |
+| Hestvik | 137 × 55 | 261.98 → 28.02 | 229.98 → 220.13 |
+| Hestvik | 512 × 280 | 384.05 → 49.76 | 1,117.76 → 1,130.80 |
+| Hestvik, boat alone | 512 × 280 | 388.19 → 115.87 | 877.26 → 869.84 |
+
+Reversing library order also showed a small regression for the larger
+all-clock water update (1,153 → 1,182 µs). All 11,200 rows still needed
+recomposition there. The dense control deliberately places 19,999
+rectangles outside the view. Its gains depend on spatial locality in
+paint order. The scattered control alternates the same number of
+off-camera shapes between opposing corners. Each bounding box spans
+the view. All three synthetic crops match checksum `5d56eaa5`, yet
+scattered updates cost more with the index in both library orders.
+These timings exclude display work and power.
+
 ### What the destination costs
 
 After `sdk/native/build.sh`, run `sdk/native/bench-gallery.sh` on Linux.
@@ -1117,8 +1174,8 @@ after the first output write needs separate staging.
 At 3440 × 1440 the world-to-cut test first fails to open a second slot
 under a 24 MiB gallery limit. A move one column outside coverage leaves
 every previous byte intact. Reusing the slot at full size then succeeds
-with a peak of 20,324,192 requested bytes, down from 21,767,204
-before paged storage.
+with a peak of 20,328,704 requested bytes, including 4,512 bytes for
+the two spatial indexes. Before paged storage the peak was 21,767,204.
 
 ### Switch measurements with a shared destination
 

@@ -43,3 +43,8 @@ const field=['Field',68800,28800,24,[],[[0x4788ab,0,0,0,255,-1,0]],
 write('sparse.pn','PN01'+JSON.stringify(field))
 for(let i=1;i<20000;i++)field[6][0][3].push([0,0,i,0,i+1,1])
 write('dense.pn','PN01'+JSON.stringify(field))
+
+// Same crop again. Alternate opposite corners so every complete run
+// overlaps the camera even though its individual shapes miss it.
+for(let i=2;i<20000;i+=2)field[6][0][3][i]=[0,0,60000,27000,60001,27001]
+write('scattered.pn','PN01'+JSON.stringify(field))

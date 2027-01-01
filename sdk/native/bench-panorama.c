@@ -24,7 +24,9 @@ typedef struct {
     __typeof__(pp_patch_sequence) *update;
     __typeof__(pp_destroy_renderer) *destroy;
     __typeof__(pp_close) *release;
-    double ms[40], cpu[40];
+    __typeof__(pp_panorama_next) *next;
+    uint64_t delta;
+    double ms[40], cpu[40], wake[40];
 } trial;
 
 static double now(clockid_t clock) {
@@ -52,6 +54,7 @@ int main(int argc, char **argv) {
     size_t n = fread(bytes, 1, 3145729, f);
     assert(!ferror(f) && n <= 3145728);
     fclose(f);
+    int crop = getenv("PP_BENCH_CROP") != NULL;
     trial t[2] = {0};
     pp_scene_info info;
     for (int j = 0; j < 2; j++) {
@@ -59,6 +62,10 @@ int main(int argc, char **argv) {
         if (!lib) {fprintf(stderr, "%s\n", dlerror()); return 1;}
         __typeof__(pp_panorama_open) *open = dlsym(lib, "pp_panorama_open");
         __typeof__(pp_panorama_describe) *describe = dlsym(lib, "pp_panorama_describe");
+        if (crop) {
+            t[j].next = dlsym(lib, "pp_panorama_next");
+            assert(t[j].next);
+        }
         t[j].render = dlsym(lib, "pp_panorama_render");
         t[j].close = dlsym(lib, "pp_panorama_close");
         assert(open && describe && t[j].render && t[j].close);
@@ -96,7 +103,9 @@ int main(int argc, char **argv) {
     }
     for (int large = 0; large <= 1; large++) {
         uint32_t w = large ? 3440 : 1280, h = large ? 1440 : 535;
+        if (crop) { w = large ? 512 : 137; h = large ? 280 : 55; }
         pp_request q = {0, {0, 0, info.width, info.height}, w, h, NULL, 0};
+        if (crop) q.world = (pp_rect64){23920,18360,10240,5600};
         if (argc == 6) { q.phases = holds; q.phase_count = info.clocks; }
         size_t count = ((w+7)/8)*((h+7)/8);
         unsigned drawn = 0, original = 0;
@@ -106,6 +115,11 @@ int main(int argc, char **argv) {
                 trial *v = &t[(i + k) % 2];
                 v->output.stride = w * 4;
                 v->output.capacity = w * h * 4;
+                if (crop) {
+                    double begin = now(CLOCK_THREAD_CPUTIME_ID);
+                    assert(!v->next(v->scene,&q,&v->delta));
+                    if (i>=5) v->wake[i-5] = now(CLOCK_THREAD_CPUTIME_ID)-begin;
+                }
                 double start = now(CLOCK_MONOTONIC), cpu = now(CLOCK_THREAD_CPUTIME_ID);
                 pp_result rc = v->retained ?
                     v->retained(v->renderer,&q,(uint32_t *)v->output.rgba,w*h,
@@ -117,6 +131,10 @@ int main(int argc, char **argv) {
                 double elapsed = now(CLOCK_MONOTONIC) - start;
                 assert(rc == PP_OK);
                 if (i >= 5) { v->ms[i-5] = elapsed; v->cpu[i-5] = used; }
+            }
+            if (crop) {
+                if (i==6 && getenv("PP_BENCH_BAD_WAKE")) t[1].delta ^= 1;
+                assert(t[0].delta == t[1].delta);
             }
             if (i>=5 && both) original += t[0].state.rows_drawn;
             if (i>=5 && retained) drawn += t[1].state.rows_drawn;
@@ -133,6 +151,11 @@ int main(int argc, char **argv) {
             qsort(v, 40, sizeof(double), compare);
             double *cpu = t[j].cpu;
             qsort(cpu, 40, sizeof(double), compare);
+            if (crop) {
+                double *wake = t[j].wake;
+                qsort(wake,40,sizeof(double),compare);
+                printf("wake %.2f us draw %.2f us ",500*(wake[19]+wake[20]),500*(cpu[19]+cpu[20]));
+            }
             printf("%ux%u build %d wall median %.2f ms p95 %.2f ms CPU median %.2f ms p95 %.2f ms\n",
                    w,h,j,(v[19]+v[20])/2,v[37],(cpu[19]+cpu[20])/2,cpu[37]);
         }

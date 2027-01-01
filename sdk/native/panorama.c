@@ -35,7 +35,12 @@ typedef struct point_page {
     struct point_page *previous;
     int data[];
 } point_page;
+// Aligned runs retain paint order. Bounds are local to the shapes,
+// before any group translations or water projection.
+enum { RUN = 32 };
+typedef struct { int l,t,r,b; } bounds;
 struct pp_panorama {
+    bounds *runs;
     pp_rect64 coverage;
     int w, h, hz, clocks, period[32], inks, groups, items, split, line, tide, amp, pitch;
     char names[32][49], title[481];
@@ -65,6 +70,7 @@ void pp_panorama_close(pp_panorama *p) {
         free(p->points);
         p->points=prev;
     }
+    free(p->runs);
     free(p);
 }
 
@@ -251,6 +257,27 @@ static int groups(reader *r, builder *build, int *total) {
     take(r, ']');
     return !r->bad;
 }
+static int index_runs(builder *build) {
+    pp_panorama *p=build->world;
+    int count=p->items/RUN;
+    if(!count)return 1;
+    p->runs=page(build,count*sizeof *p->runs);
+    if(!p->runs)return 0;
+    for(int i=0;i<count;i++){
+        const shape *s=shape_at(p,i*RUN);
+        bounds box={s->l,s->t,s->r,s->b};
+        // RUN divides the page size. Every complete run is contiguous.
+        for(int j=1;j<RUN;j++){
+            box.l=min_i(box.l,s[j].l);
+            box.r=max_i(box.r,s[j].r);
+            box.t=min_i(box.t,s[j].t);
+            box.b=max_i(box.b,s[j].b);
+        }
+        p->runs[i]=box;
+    }
+    return 1;
+}
+_Static_assert(SHAPES_PER_PAGE%RUN==0,"runs must fit within shape pages");
 static int parse(reader *r, builder *build) {
     pp_panorama *p=build->world;
     take(r, '[');
@@ -430,7 +457,7 @@ pp_result pp_internal_pan_open(pp_open_heap *heap,const uint8_t *data,size_t n,
         input.json.s=data+prefix+4;
         input.json.end=data+n;
     }
-    int valid=parse(&input.json,&build);
+    int valid=parse(&input.json,&build) && index_runs(&build);
     free(input.window);
     pp_result rc=build.failed?PP_NOMEM:input.error;
     if (!rc && !valid) rc=PP_INVALID;
@@ -519,6 +546,8 @@ static void project(const pp_panorama *p, view *v, int mirror) {
     }
 }
 static int lower(const view *v, int y) {
+    if (!v->count || y <= v->rows[0]) return 0;
+    if (y > v->rows[v->count-1]) return v->count;
     int a = 0, b = v->count;
     while (a < b) {
         int m = (a + b) / 2;
@@ -614,6 +643,13 @@ static void remember(pp_panorama_state *state, const pp_request *q,
     state->rows_drawn = rows;
     for (int i=0; i<clocks; i++) state->steps[i] = v->step[i];
 }
+// Only skip whole runs inside this group. A patch must also erase the
+// old position. A playback bound must cover every future translation.
+static int outside(const bounds *box,const view *v,int reach,
+                   int x0,int x1,int y0,int y1) {
+    return !v->count || box->r+x1<=v->x-reach || box->l+x0>=v->x+v->vw+reach ||
+           box->b+y1<=v->rows[0] || box->t+y0>v->rows[v->count-1];
+}
 // Optional row intervals are private to a single patch. One word per
 // shape, plus one per reflected shape. Zero denotes an empty interval.
 static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out, int playback,
@@ -643,6 +679,13 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
             int x0 = sweep ? g->minx : dx, x1 = sweep ? g->maxx : dx;
             int y0 = sweep ? g->miny : dy, y1 = sweep ? g->maxy : dy;
             for (int k = g->first; k < g->end; k++) {
+                if (!(k%RUN) && k+RUN<=g->end && !(ranges && out) &&
+                    outside(&p->runs[k/RUN],v,reach,x0,x1,y0,y1) &&
+                    (!moved || outside(&p->runs[k/RUN],v,reach,oldx,oldx,oldy,oldy))) {
+                    if (ranges) memset(ranges+k,0,RUN*sizeof *ranges);
+                    k+=RUN-1;
+                    continue;
+                }
                 const shape *s = shape_at(p,k);
                 int order = pass*SHAPES + k + 1;
                 int first, end;
@@ -868,14 +911,21 @@ pp_result pp_panorama_next(const pp_panorama *p, const pp_request *q, uint64_t *
         for (int i = 0; i < (reverse ? p->split : p->groups); i++) {
             const group *g = group_at(p,i);
             for (int j = g->first; j < g->end; j++) {
+                if (!(j%RUN) && j+RUN<=g->end &&
+                    outside(&p->runs[j/RUN],&v,reach,g->minx,g->maxx,g->miny,g->maxy)) {
+                    j+=RUN-1;
+                    continue;
+                }
                 const shape *s = shape_at(p,j);
                 if (lower(&v, s->t + g->miny) == lower(&v, s->b + g->maxy))
                     continue;
                 int l = s->l + g->minx - v.x - reach, r = s->r + g->maxx - v.x + reach;
                 if (pn_column(l, v.vw, v.w) >= pn_column(r, v.vw, v.w))
                     continue;
-                if (reverse && p->amp && !v.held[p->tide])
-                    wait = 1;
+                if (reverse && p->amp && !v.held[p->tide]) {
+                    *delta = q->sample == UINT64_MAX ? 0 : 1;
+                    return PP_OK;
+                }
                 paths[i] = 1;
                 paints[s->ink] = 1;
             }

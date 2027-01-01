@@ -269,6 +269,15 @@ try{
   for(let i=1;i<=33;i++)paged[6].push([0,i,Array.from({length:128},(_,j)=>j%5-2),
     [[i,2,2,1,6,6,0,6]]])
   await check(encoded(paged),[0,31,last].map(t=>[t,0,0,24,16,73,49]))
+  // Move a complete indexed run out of view, then back. The lower
+  // crop sees it only through the mirror. Holds alter its sweep.
+  const leaving=structuredClone(base)
+  leaving[6]=[[0,0,[0,0,50,0],Array.from({length:64},(_,i)=>
+    [0,0,i%8,1+(i>>4),i%8+1,2+(i>>4)])]]
+  await check(encoded(leaving),[0,8].flatMap(y=>
+    [0,48,96,47,95,last].map(t=>[t,0,y,12,8,121,81]).concat([
+      [0,0,y,12,8,121,81,[[1,2]]],[48,0,y,12,8,121,81,[[0,1]]]
+    ])))
   // Both point limits simultaneously, including the final coordinates
   // on the last page. One extra shape then exceeds the vertex budget.
   const max=structuredClone(base)
