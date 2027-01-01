@@ -17,6 +17,8 @@ Open the private review link printed in the terminal. The local process listens 
 
 ## Repair the lamp
 
+When two or more proposals share the current painting revision, expand **Compare proposals**. Select up to 15. Choose **Find differences** to see a common set of clock settings. Each row uses the same phases across the proposals. Click a panel or use the selectors, then choose **Inspect this view** to open that version at the selected moment. Check any group the tool could not separate before deciding. The [sixteen-lamp study](candidates.md) includes all the proposals.
+
 1. Choose **Current** in the version menu. Click the yellow lamp and use **Share selection**. The local desk shows the pixel and phases and selects the frontmost owner in the proposal form. This action stays in the browser. Use the object menu to reach a covered layer.
 2. Select **lamp**, set **clock** to **watch** and protect **water, post**. Enter the intent and choose **Stage proposal**.
 3. Review the highlighted changes in the comparison sheet. The preview opens at a distinguishing phase combination. Use **View base** and **Return** to compare at the same moment. Hold one clock and scrub the other. The starter and repair differ at 48 of 64 combinations.

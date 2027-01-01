@@ -295,6 +295,62 @@ test('diagram desk shares a route, stages a bounded edit and rejects it',async t
   assert.ok(!calls.includes('phasepaint_render'),'the embedded diagram should render in the local browser')
 })
 
+test('a reader compares alternatives and opens the exact same moment on candidate and base',async t=>{
+  const {project,page,preview,revision,digest}=await open(t,'harbour','read')
+  const candidates=[]
+  const make=async (intent,field,value)=>{
+    const {proposal}=await run('edit',{project,revision,digest,intent,operations:[{op:'set',id:'lamp',field,value}],
+      checks:[{kind:'driver',target:'lamp',clock:'watch'}]})
+    candidates.push({proposal})
+  }
+  await make('Correct the driver','clock','watch')
+  await make('Cool the lamp','color','#fffff0')
+  await make('A second watch study','clock','watch')
+  const {review}=await run('review',{project,revision,candidates,budget:2})
+  await page.locator('#refresh').click()
+  await page.locator('#alternatives > summary').click()
+  await page.locator('#find-views').click()
+  await page.locator('#comparison-map').waitFor()
+  assert.match(await page.locator('#comparison-count').innerText(),/3 groups.*4 candidates/)
+  assert.match(await page.locator('#comparison-count').innerText(),/#1.*#3/)
+  const labels=await page.locator('#comparison-candidate option').allTextContents()
+  assert.match(labels[1],/#1.*Correct the driver/)
+  assert.match(labels[2],/#2.*Cool the lamp/)
+  const tiles=page.locator('#map-wrap button')
+  assert.equal(await tiles.count(),4*review.observations.length)
+  await tiles.nth(1).click()
+  assert.equal(await page.locator('#comparison-candidate').inputValue(),'1')
+  assert.equal(await tiles.nth(1).getAttribute('aria-pressed'),'true')
+  const {phases}=review.observations[0]
+  for(const [index,id] of [[1,candidates[0].proposal],[0,'']]) {
+    await page.locator('#comparison-candidate').selectOption(String(index))
+    await page.locator('#open-view').click()
+    await page.locator('#layout:not([inert]) iframe').waitFor()
+    assert.equal(await page.locator('#work').inputValue(),id)
+    for (const [clock,p] of Object.entries(phases)) {
+      const dial=preview.getByLabel('Exact turn for '+clock)
+      await dial.waitFor()
+      assert.equal(await dial.inputValue(),p.join('/'))
+    }
+    assert.ok(await page.locator('#decision').isHidden())
+  }
+  await page.setViewportSize({width:375,height:815})
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  const picks=page.locator('#pick-proposals input')
+  await picks.nth(1).uncheck()
+  assert.ok(await page.locator('#comparison-map').isHidden())
+  await page.locator('#find-views').click()
+  await page.locator('#comparison-map').waitFor()
+  assert.deepEqual(await page.locator('#comparison-candidate option').allTextContents(),
+    ['#0 · Current','#1 · Correct the driver','#2 · A second watch study'])
+  assert.match(await page.locator('#pick-proposals label').last().textContent(),/^#2/)
+  await picks.nth(0).uncheck()
+  await picks.nth(2).uncheck()
+  assert.ok(await page.locator('#find-views').isDisabled())
+  assert.equal((await run('open',{project})).revision,1)
+  assert.ok((await run('history',{project})).proposals.every(p=>!p.decision))
+})
+
 test('a transferred route shows both endpoints and the receiving cue before a decision',async t=>{
   const {project,page,preview,revision,digest}=await open(t,'mail')
   const {material}=await run('export',{project,target:'hold',format:'material'})

@@ -14,6 +14,8 @@ node studio/agent/cli.mjs inspect '{"project":"dock","phases":{"tide":[0,8],"wat
 
 The brief says the lamp follows watch. At this moment the visible lamp should have left (2,4). Inspect its driver. Synchronized playback alone cannot distinguish the two drivers. Use review with a proposal or alternative sources and a small observation budget. Inspect the returned phase vector in both versions, then render the diff and a native crop around its bounds.
 
+For several saved alternatives, use `history` with `detail:"summary"`. Pass up to 15 of its `view` objects to `review` as `candidates` with the same project and baseline revision. The baseline is #0. Read `candidateViews` and `review.observations` together. Reopen a named proposal at one of the returned phase vectors before deciding. Use common checks to test the brief. See `studio/agent/candidates.md` for the sixteen-lamp exercise.
+
 For a bounded repair use edit with the opened revision and digest. Protect layer IDs for source invariants and rectangles for visible invariants. A solo render can reveal hidden changes. Check the composite too. If the phase product exceeds the review limit, report the missing coverage. Only accept a verified change within the requested scope. Reopen and check the same witness. The executable example in studio/agent/workflows.test.mjs also checks stale proposals and an independent scoring oracle.
 
 When the brief marks several pixels, inspect all of them at the requested phases **before editing**. Read each owner stack through foreground occluders. Two identical-looking marks can be separate materials. If the bindings are already correct, leave them alone.

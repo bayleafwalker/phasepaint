@@ -166,8 +166,19 @@ class Project(_View):
         alternatives = list(candidates)
         if not 1 <= len(alternatives) <= 15:
             raise ValueError("Supply 1–15 alternatives to this revision")
+        def candidate(item):
+            if not isinstance(item, _View):
+                return item
+            base = item.base
+            if self.studio.home != base.studio.home or self.project != base.project:
+                return item.export()
+            ref = {"revision": base.revision, "digest": base.digest}
+            if isinstance(item, Proposal):
+                ref.update(proposal=item.id, candidateDigest=item.candidate_digest)
+            return ref
+
         options = {"target": target, "checks": checks}
-        return self.review(candidates=[c.export() if isinstance(c, _View) else c for c in alternatives],
+        return self.review(candidates=[candidate(item) for item in alternatives],
                            budget=observation_budget, verifyPlayback=verify_playback,
                            **{k: v for k, v in options.items() if v is not None})
 
@@ -191,8 +202,9 @@ class Project(_View):
             raise ValueError("Expected status, cancel or retry")
         return self.studio._call("generate", project=self.project, recipe="mask", action=action, job=job)
 
-    def history(self):
-        return self.studio._call("history", project=self.project)
+    def history(self, *, detail="full"):
+        """Use detail='summary' for compact, pinned alternatives without operation payloads."""
+        return self.studio._call("history", project=self.project, detail=detail)
 
     def proposal(self, proposal_id):
         """Recover a proposal from this revision, including its original evidence."""

@@ -17,6 +17,7 @@ import {evidence} from './evidence.mjs'
 import {comparisonSheet} from './comparison-sheet.mjs'
 import {visibility} from './visibility.mjs'
 import {canPlayInPreview} from './performance.mjs'
+import {resolveCandidates,summarizeHistory} from './candidates.mjs'
 import {verifyPlayback} from './parity.mjs'
 import {maskJob} from './jobs/mask.mjs'
 export {schemas} from './schemas.mjs'
@@ -160,7 +161,11 @@ function checkAcceptance(a) {
 function history(db,row,a,verified) {
   const {project,kind,revision}=row
   const {action='list',actor='agent',reason}=a
-  if(action==='list') return {...handle(row),...db.history(project)}
+  if(action==='list') {
+    const log=db.history(project)
+    return {...handle(row),...(a.detail==='summary'?summarizeHistory(log):log)}
+  }
+  if(a.detail!==undefined) throw Error('History detail requires a list request')
   requireBase(row,a)
   if(action==='remember'||action==='forget') return {...handle(row),...remember(db,row,a)}
   const note={action,actor,reason}
@@ -236,7 +241,15 @@ export async function run(tool,args={}) {
       return a.format==='bundle'?{...row,bundle:packBundle(row,log)}:{...row,...log}
     })
   }
-  const {row,source,before,checks:stored}=transaction(false,db=>select(db,a,tool==='review'))
+  const {row,source,before,checks:stored,candidateViews}=transaction(false,db=>{
+    const selected=select(db,a,tool==='review')
+    if(tool==='review'&&a.candidates) {
+      if(selected.before) throw Error('Choose a comparison or a candidate set')
+      if(selected.row.kind==='diagram') throw Error('Compare diagram proposals or revisions')
+      selected.candidateViews=resolveCandidates(db,selected.row,a.candidates)
+    }
+    return selected
+  })
   if(a.state!==undefined&&source.format!=='phasepaint.timing/1') throw Error('State requires a timing diagram')
   const result=handle(row)
   if(a.proposal) Object.assign(result,{proposal:a.proposal,candidateDigest:digest(source)})
@@ -273,8 +286,7 @@ export async function run(tool,args={}) {
     case 'review': {
       const checks=[...stored??[],...a.checks??[]]
       if(checks.length>16) throw Error('Expected up to 16 combined checks')
-      if(before&&a.candidates) throw Error('Choose a comparison or a candidate set')
-      if(row.kind==='diagram'&&a.candidates) throw Error('Compare diagram proposals or revisions')
+      if(candidateViews) result.candidateViews=candidateViews
       if(row.kind==='diagram') {
         if(a.estimate) throw Error('Grid estimates require a painting')
         if(a.verifyPlayback) throw Error('Playback parity requires a painting')
@@ -286,7 +298,6 @@ export async function run(tool,args={}) {
         }
         return {...result,review}
       }
-      if(a.candidates?.length>15) throw Error('Expected up to 15 alternatives')
       const inputs=before?[before,source]:[source,...(a.candidates??[])]
       const candidates=inputs.map(living)
       if(a.estimate) {

@@ -9,6 +9,13 @@ const project={type:'string',pattern:'^[a-zA-Z0-9_-]{1,64}$'}
 const select={project,revision:integer,proposal:{type:'string',minLength:1}}
 const view={phases:{type:'object',additionalProperties:list(integer)},cue:string,ms:{type:'number'},snapshot:string,state:stateSchema}
 const base={project,revision:integer,digest:string}
+const pin={type:'string',pattern:'^[a-f0-9]{64}$'}
+const candidate={oneOf:[
+  schema({revision:integer,digest:pin},['revision']),
+  schema({proposal:select.proposal,revision:integer,digest:pin,candidateDigest:pin},['proposal']),
+  {type:'object',properties:{version:choice(2)},required:['version']},
+  {type:'object',properties:{format:choice('phasepaint.composition/1')},required:['format']}
+]}
 const direction=schema({id:string,driver:string,motion:choice('smooth','pulse'),tone:choice('bright','quiet')},
   ['id','driver','motion','tone'])
 const bool={type:'boolean'}
@@ -53,10 +60,10 @@ export const schemas={
     ['project','revision','digest','intent','operations']),
   render:schema({...select,...view,mode:choice('frame','sheet','diff','heatmap','loop','ownership'),target:string,before:integer,crop:list(integer),scale:integer,
     moments:list(view.phases),delay:integer}),
-  review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,estimate:{type:'boolean'},
+  review:schema({...select,...view,candidates:{...list(candidate),maxItems:15},target:string,budget:integer,before:integer,maxCrops:integer,estimate:{type:'boolean'},
     verifyPlayback:{type:'boolean'},directions:list(direction),checks}),
   history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch','remember','forget'),
-    name:project,target:string,include,description:string,
+    name:project,target:string,include,description:string,detail:choice('full','summary'),
     to:integer,destination:project,actor:choice('artist','agent','synthetic'),reason:string}),
   export:schema({...select,...view,target:string,include,format:choice('source','portable','corpus','bundle','living','player','material')})
 }
@@ -77,6 +84,7 @@ function matches(s,v) {
 }
 export function check(tool,args) {
   if(!Object.hasOwn(schemas,tool)) throw Error('Unknown tool')
+  if(tool==='review'&&args?.candidates?.length>15) throw Error('Expected up to 15 alternatives')
   const s=schemas[tool]
   if(!matches(s,args)) {
     const invalid=Object.keys(args??{}).filter(k=>!Object.hasOwn(s.properties,k)||!matches(s.properties[k],args[k]))

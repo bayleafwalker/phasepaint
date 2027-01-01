@@ -17,7 +17,7 @@ h1{font-size:clamp(1.3rem,3vw,1.9rem);font-weight:620;letter-spacing:-.03em;line
 h2{font-size:1.1rem;line-height:1.35}
 nav{padding:21px 0;justify-content:space-between}
 nav>div{min-width:0}
-nav select{width:min(410px,100%)}
+nav select{width:min(530px,100%)}
 section,.row>*,aside,nav select{min-width:0}
 p,li,h1,h2,small,summary,output{overflow-wrap:anywhere}
 small,summary,nav p,#description,#status{color:#466474;font-size:.9rem}
@@ -62,6 +62,26 @@ li+li{border-top:1px solid #e1eaec}
 #evidence{display:block;color:#385664}
 #proof{margin-top:4px}
 #proof summary{margin-bottom:8px}
+#alternatives{background:white;border:1px solid #c9d9db;border-radius:8px;margin-bottom:16px}
+#alternatives>summary{padding:10px 16px;color:#006268;font-size:1rem}
+#alternatives>div{padding:2px 16px 16px;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#pick-proposals{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:4px 12px;max-height:212px;overflow:auto}
+#pick-proposals label{display:flex;align-items:start;gap:6px;padding:4px 0;min-height:32px;overflow-wrap:anywhere;cursor:pointer}
+#pick-proposals input{margin:2px 0 0;min-height:0;width:16px;height:16px;flex-shrink:0}
+#pick-proposals span{min-width:0}
+#pick-proposals b{font-variant-numeric:tabular-nums;color:#006268}
+#pick-proposals small{display:block;font-weight:450;font-size:.84rem}
+#pick-proposals .verified{color:#006268;font-weight:700}
+.compare-tools{display:flex;align-items:end;gap:10px;flex-wrap:wrap}
+.compare-tools label{flex:1 1 235px;min-width:0}
+.compare-tools label[for="view-budget"]{flex:0 1 130px}
+#comparison-results{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+#map-scroll{overflow:auto;max-height:65vh;background:#0f2736;border-radius:6px}
+#map-wrap{position:relative;width:max-content;margin:auto}
+#comparison-map{display:block}
+#map-wrap button{position:absolute;background:transparent;min-height:0;padding:0;border:0;border-radius:0}
+#map-wrap button:hover,#map-wrap button:focus-visible{outline:2px solid white;outline-offset:1px}
+#map-wrap button[aria-pressed=true]{box-shadow:0 0 0 3px #ffd48b}
 [hidden]{display:none!important}
 @media(max-width:810px){
   #layout{grid-template-columns:minmax(0,1fr);gap:16px}
@@ -86,6 +106,29 @@ li+li{border-top:1px solid #e1eaec}
   <select id="work" aria-label="Review version"></select>
 </nav>
 <p id="status" role="status" aria-live="polite">Opening Studio…</p>
+<details hidden id="alternatives">
+  <summary>Compare proposals</summary>
+  <div>
+    <p id="compare-help"></p>
+    <div id="pick-proposals" role="group" aria-label="Proposals to compare"></div>
+    <div class="compare-tools">
+      <label for="view-budget">Maximum views<input id="view-budget" type="number" value="2" min="1" max="16" required></label>
+      <button id="find-views" class="primary">Find differences</button>
+      <small id="picked-count"></small>
+    </div>
+    <section id="comparison-results" hidden aria-label="Distinguishing views">
+      <p id="comparison-count" role="status"></p>
+      <div id="map-scroll" tabindex="0" role="region" aria-label="Shared views of the selected proposals">
+        <div id="map-wrap"><img id="comparison-map" alt="The current painting and numbered proposals at the same clock settings"></div>
+      </div>
+      <div class="compare-tools" id="view-tools">
+        <label>Candidate<select id="comparison-candidate"></select></label>
+        <label>Clock settings<select id="comparison-turn"></select></label>
+        <button id="open-view">Inspect this view</button>
+      </div>
+    </section>
+  </div>
+</details>
 <div id="layout" hidden>
 <section class="stack" aria-label="Preview">
   <div id="mount"></div>
@@ -371,7 +414,7 @@ function setValue() {
 object.onchange = setFields
 field.onchange = setValue
 
-async function show() {
+async function show(moment) {
   proposal = log.proposals.find(p => p.proposal === work.value)
   const target = proposal ? {proposal:proposal.proposal} : {revision:log.revision}
   el('selection').hidden = el('proof').hidden = el('decision').hidden = el('edit').hidden = true
@@ -427,6 +470,7 @@ async function show() {
     inspection = (await tool('inspect',target)).structuredContent.inspection
     setObjects(inspection.cue)
   }
+  if (moment) target.phases = moment
   await showPreview(target)
   const canDecide = access === 'edit' && (label === 'Pending' || current && log.revision > 1)
   el('decision').hidden = !canDecide
@@ -445,19 +489,130 @@ async function showPreview(target,focus) {
     preview({structuredContent:info,content:[],_meta:{drawing:source,preview:target,focus}})
   } else {
     const result = await tool('render',target)
+    if (result.structuredContent.digest !== (proposal?.digest ?? log.digest) ||
+        result.structuredContent.candidateDigest !== proposal?.details.candidateDigest)
+      throw Error('Painting changed during preview. Refresh to see the new version.')
     result._meta.focus = focus
     preview(result)
   }
 }
+// The panel rectangles come from the compositor. Keep the image at native
+// size so a click, keyboard choice or a scrolled phone view selects the same
+// candidate and the same clock vector.
+function wireSheet(panels,candidate,turn) {
+  const wrap = el('map-wrap'), viewport = el('map-scroll')
+  const buttons = panels.map(({row,candidate:index,rect:[left,top,width,height]}) => {
+    const tile = document.createElement('button')
+    tile.type = 'button'
+    tile.setAttribute('aria-label',candidate.options[index].text+' · '+turn.options[row].text)
+    for (const [k,v] of Object.entries({left,top,width,height})) tile.style[k] = v+'px'
+    tile.onclick = () => {
+      candidate.value = index
+      turn.value = row
+      highlight()
+    }
+    return tile
+  })
+  const highlight = () => buttons.forEach((button,i) => {
+    const picked = panels[i].candidate === candidate.selectedIndex && panels[i].row === turn.selectedIndex
+    button.setAttribute('aria-pressed',String(picked))
+    if (picked) {
+      viewport.scrollLeft = button.offsetLeft + (button.offsetWidth-viewport.clientWidth)/2
+      viewport.scrollTop = button.offsetTop + (button.offsetHeight-viewport.clientHeight)/2
+    }
+  })
+  wrap.replaceChildren(el('comparison-map'),...buttons)
+  turn.onchange = candidate.onchange = highlight
+  highlight()
+}
+
+// Only offer siblings of Current. An old proposal can still be inspected
+// from the version menu, but must never be shown against an unrelated base.
+function alternatives() {
+  const panel = el('alternatives'), picks = el('pick-proposals'), budget = el('view-budget')
+  const matches = log.proposals.filter(p => p.revision === log.revision && p.digest === log.digest)
+  const results = el('comparison-results'), find = el('find-views')
+  panel.open = false
+  results.hidden = true
+  panel.hidden = log.kind !== 'painting' || matches.length < 2
+  if (panel.hidden) return
+  el('compare-help').textContent = 'Choose up to 15 proposals from r'+log.revision+'. Studio looks for clock settings that separate them from each other and the current painting.'
+  const inputs = matches.map((p,i) => {
+    const label = document.createElement('label'), box = document.createElement('input')
+    box.type = 'checkbox'
+    box.checked = i >= matches.length-15
+    const name = document.createElement('span'), tag = document.createElement('b')
+    const verified = p.details.evidence?.verification
+    const info = [p.decision && state(p),verified && checkSummary(verified)].filter(Boolean)
+    name.append(tag,p.details.intent)
+    if (info.length) {
+      const state = document.createElement('small')
+      state.textContent = info.join(' · ')
+      if (verified?.ok) state.className = 'verified'
+      name.append(state)
+    }
+    label.append(box,name)
+    return label
+  })
+  picks.replaceChildren(...inputs)
+  const chosen = () => matches.filter((_,i) => inputs[i].firstChild.checked)
+  const update = () => {
+    results.hidden = true
+    let count = 0
+    for (const label of inputs)
+      label.querySelector('b').textContent = label.firstChild.checked ? '#'+(++count)+' · ' : ''
+    el('picked-count').textContent = count+' selected · includes current as #0'
+    find.disabled = count < 1 || count > 15 || !budget.validity.valid
+  }
+  picks.onchange = budget.oninput = update
+  update()
+  find.onclick = () => perform(async () => {
+    results.hidden = true
+    const selected = chosen()
+    const candidates = selected.map(p => ({proposal:p.proposal,revision:p.revision,
+      digest:p.digest,candidateDigest:p.details.candidateDigest}))
+    const result = await tool('review',{revision:log.revision,candidates,budget:budget.valueAsNumber})
+    const {digest,candidateViews,review} = result.structuredContent
+    if (digest !== log.digest || candidateViews.length !== selected.length+1 ||
+        selected.some((p,i) => candidateViews[i+1].proposal !== p.proposal ||
+          candidateViews[i+1].candidateDigest !== p.details.candidateDigest))
+      throw Error('The comparison has different candidates. Refresh before reviewing.')
+    const {observations,groups,frames} = review
+    const tied = groups.filter(g => g.length > 1).map(group => group.map(i => '#'+i).join(' and '))
+    const total = candidateViews.length
+    const output = observations.length
+      ? observations.length+(observations.length === 1 ? ' view' : ' views')+' · '+groups.length+' groups across '+total+' candidates.'+
+        (tied.length ? ' Still alike in these views · '+tied.join(', ') : ' Every candidate is distinct.')
+      : 'No visible difference across '+frames+' phase combinations. Events and bindings may still differ.'
+    el('comparison-count').textContent = output
+    const image = observations.length && result.content.find(block => block.type === 'image')
+    el('map-scroll').hidden = el('view-tools').hidden = !image
+    results.hidden = false
+    if (!image) return
+    el('comparison-map').src = 'data:'+image.mimeType+';base64,'+image.data
+    const candidate = el('comparison-candidate'), turn = el('comparison-turn')
+    candidate.replaceChildren(new Option('#0 · Current','0'),
+      ...selected.map((p,i) => new Option('#'+(i+1)+' · '+p.details.intent,i+1)))
+    turn.replaceChildren(...observations.map(({phases},i) =>
+      new Option('View '+(i+1)+' · '+Object.entries(phases).map(([k,p]) => k+' '+p.join('/')).join(' · '),i)))
+    wireSheet(result.structuredContent.panels,candidate,turn)
+    el('open-view').onclick = () => perform(async () => {
+      work.value = candidateViews[candidate.value].proposal ?? ''
+      await show(observations[turn.value].phases)
+      el('mount').scrollIntoView({block:'nearest'})
+    })
+  })
+}
 async function load(id) {
   log = (await tool('history')).structuredContent
+  alternatives()
   el('nav').hidden = el('layout').hidden = false
   el('project').textContent = project
   const proposed = [...log.proposals].reverse()
   el('version').textContent = 'Revision '+log.revision+' · '+proposed.filter(p => state(p) === 'Pending').length+' pending'
   list('past',[...log.versions].reverse().map(v => 'r'+v.revision+' · '+(v.note.action ?? 'Created')+(v.note.reason ? ' · '+v.note.reason : '')))
   work.replaceChildren(new Option('Current · r'+log.revision,''),...proposed.map(p =>
-    new Option([state(p),checkSummary(p.details.evidence?.verification),p.details.intent].filter(Boolean).join(' · '),p.proposal)))
+    new Option([state(p),p.details.intent,checkSummary(p.details.evidence?.verification)].filter(Boolean).join(' · '),p.proposal)))
   work.value = id ?? proposed.find(p => state(p) === 'Pending')?.proposal ?? ''
   if (work.selectedIndex < 0) work.value = ''
   await show()
@@ -467,7 +622,7 @@ async function perform(fn) {
   pending = true
   el('refresh').disabled = true
   work.disabled = true
-  el('layout').inert = true
+  el('layout').inert = el('alternatives').inert = true
   notice('Updating…')
   try { await fn(); notice() }
   catch (error) { notice(error.message,true) }
@@ -475,7 +630,7 @@ async function perform(fn) {
     pending = false
     el('refresh').disabled = false
     work.disabled = false
-    el('layout').inert = false
+    el('layout').inert = el('alternatives').inert = false
   }
 }
 el('refresh').onclick = () => perform(() => resource ? load(work.value) : start())

@@ -54,6 +54,26 @@ class Client(unittest.TestCase):
         with self.assertRaises(ValueError):
             controller.occlusions("monitor")
 
+    def test_compare_local_views_in_one_request_and_keep_external_sources_portable(self):
+        project = self.studio.open("lights", example="harbour")
+        change = project.propose("Drive from watch", CLOCK)
+        summary = project.history(detail="summary")
+        view = summary["proposals"][0]["view"]
+        self.assertEqual(view["proposal"], change.id)
+        self.assertNotIn("operations", str(summary))
+        accepted = change.accept()
+        with patch.object(Studio, "_call", wraps=self.studio._call) as calls:
+            result = project.distinguish([change, accepted, view], target="lamp", observation_budget=1)
+            self.assertEqual([call.args[0] for call in calls.call_args_list], ["review"])
+        self.assertEqual(result["review"]["groups"], [[0], [1, 2, 3]])
+        self.assertEqual(result["candidateViews"][1], view)
+        other = Studio(self.studio.home / "other").open("lights", example="harbour")
+        mixed = project.distinguish([other, change], target="lamp")
+        self.assertIsNone(mixed["candidateViews"][1])
+        self.assertEqual(mixed["review"]["groups"], [[0, 1], [2]])
+        with self.assertRaisesRegex(StudioError, "Stale candidate"):
+            project.distinguish([dict(view, candidateDigest="0" * 64)])
+
     def test_authored_checks_block_a_bad_decision_and_replay_in_another_workspace(self):
         project = self.studio.open("check", example="harbour")
         with self.assertRaisesRegex(StudioError, "Supply checks"):
