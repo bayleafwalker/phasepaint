@@ -1117,3 +1117,71 @@ compare full scene pixels and reconstructed bytes, including held clocks,
 the maximum sample, a one-pixel hole and a one-byte budget shortfall.
 `sdk/native/check-region.c` also compares Blood with bit occupancy for
 all 1,679,616 ordered rectangle triples and camera choices on a 3×3 grid.
+
+### Plan an offline selection
+
+Build a self-contained authoring page from any PI01 index or PS01 archive.
+For example, from the repository root with a fresh output directory:
+
+```sh
+work=$(mktemp -d)
+node --input-type=module -e 'import {build} from "./sdk/build.mjs";await build(process.argv[1])' "$work"
+node sdk/offline.mjs "$work/plan.html" "$work/fjord.pi"
+```
+
+Open plan.html locally and expand **Plan offline coverage**. A full PI01
+starts with no saved shots. A PS01 starts with its existing rectangles
+and allows selections only inside their union. The map shows a still
+when the full world is available. You can also use camera coordinates
+for exact edges.
+
+1. Drag on the map or frame the camera in the player. Choose **Add shot**.
+2. Frame a second shot. The cost line shows the change in archive bytes
+   before adding it. The limit applies to the PS01 file including headers.
+3. Frame the area a reader should be able to visit. **Inspect first gap**
+   moves the camera to the first uncovered rectangle. **Cover gaps** adds
+   only the missing portions of the current view. At most 128 rectangles
+   fit. Use **Simplify** to combine aligned neighbours and remove redundant
+   shots, or replace a selection with a larger shot. Simplifying preserves
+   the union but can change the menu and starting camera. Undo and redo
+   retain the last 128 edits while the page is open.
+4. Choose **Export selection**. The resulting selection.ps works with
+   the offline, native and Python commands above. **Save painting**
+   retains the original input unchanged. The archive stores coverage
+   across time. Save a separate PR01 for a specific sample and holds.
+
+#### Directory-only planning
+
+```js
+const report = reader.planArchive(rectangles)
+const data = await reader.archive(rectangles, {maxBytes:report.bytes})
+```
+
+The planner makes no page requests. The writer uses the same selection
+and charges each stored page once. Estimates assume a valid, unchanged
+source. Validation during retrieval or playback can still fail.
+
+| Field | Meaning |
+| --- | --- |
+| bytes, headerBytes | Exact PS01 total and bytes before the first stored page |
+| pages, expanded | Unique page count and sum of their decoded lengths |
+| sharedBytes | Stored bytes used by at least two rectangles, counted once |
+| reflectionBytes | Stored bytes needed only via reflection across the chosen shots |
+| transferBytes | Current uncached file payload including unused grouped neighbours |
+| withinReadBudget | Whether that transfer fits the configured page read allowance |
+| costs[i].addedBytes | Entry overhead and pages first needed at this position |
+| costs[i].exclusiveBytes | Entry overhead and pages needed by this rectangle alone |
+| costs[i].pages, costs[i].reflectionBytes | Per-shot page count and reflection-only stored bytes |
+
+Shared and reflection-only counts can overlap. The header includes each
+16-byte rectangle entry. Removing the final shot discards the whole
+archive. Transfer estimates exclude the already opened directory and
+protocol overhead. They can change with cache state. Expanded lengths
+do not estimate process memory or rendering cost.
+
+Run `node sdk/check-coverage-desk.mjs` after building the native reader.
+The fixture repairs a one-column, 5,600-pixel gap, blocks an export one
+byte over budget and matches the predicted 25,855-byte output. Combining
+three abutting rectangles into one removes 32 bytes. The test reopens
+the exported archive, checks the camera against native and Python output,
+and checks layout at a 390-pixel browser width.

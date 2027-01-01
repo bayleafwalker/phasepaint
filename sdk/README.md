@@ -223,6 +223,10 @@ formats compare saved camera bytes and canvas pixels with native replay.
 
 ## Preparing a collection before disconnecting
 
+Use the [coverage planner](panorama/#plan-an-offline-selection) to frame
+and export a navigable subset of an indexed panorama. It runs locally
+and shows the storage change for each shot before downloading the file.
+
 For multiple views of a single panorama, [prepare a regional collection](panorama/#navigate-an-offline-collection).
 The element can then find a covering member from world coordinates.
 Use the general collection below when selecting paintings by name.

@@ -275,3 +275,77 @@ test('PS01 stores each page once and preserves every reflected source across a s
     {...water.viewport,height:2001},{...water.viewport,y:20361,height:3599}])))
   assert.deepEqual((await grid.region(req)).media,probe.media)
 })
+
+test('archive planning needs only the directory and charges stored pages once',async()=>{
+  let reads=0
+  const reader=await openRegions({length:bytes.length,read:(at,n)=>{reads++;return bytes.subarray(at,at+n)}})
+  const boxes=[{...water.viewport,width:5170},{...water.viewport,x:29040,width:5120},water.viewport]
+  const plans=boxes.map((_,i)=>reader.planArchive(boxes.slice(0,i+1)))
+  const report=plans.at(-1)
+  assert.equal(reads,2)
+  assert.equal(report.costs[2].addedBytes,16)
+  assert.equal(report.costs[2].exclusiveBytes,16)
+  assert.equal(report.bytes-report.headerBytes,report.sharedBytes)
+  assert.ok(report.reflectionBytes>0)
+  assert.equal(report.transferBytes,report.sharedBytes)
+  await assert.rejects(reader.archive(boxes,{maxBytes:report.bytes-1}),/budget/)
+  assert.equal(reads,2)
+  const output=await reader.archive(boxes,{maxBytes:report.bytes})
+  assert.equal(output.length,report.bytes)
+  assert.equal(reader.planArchive(boxes).transferBytes,0)
+  for(const [i,p] of plans.entries()){
+    const archived=await reader.archive(boxes.slice(0,i+1))
+    assert.equal(p.bytes,archived.length)
+    if(i)assert.equal(p.costs[i].addedBytes,p.bytes-plans[i-1].bytes)
+    if(i)for(const [j,c] of p.costs.entries()){
+      const remaining=boxes.slice(0,i+1).filter((_,k)=>k!==j)
+      assert.equal(c.exclusiveBytes,p.bytes-(await reader.archive(remaining)).length)
+    }
+  }
+  const grouped=await splitRegions(bytes,{groupPages:8})
+  let transfer=0
+  const staticBook=await openStaticRegions(async name=>{
+    const data=grouped.get(name)
+    if(name!=='index.bin')transfer+=data.length
+    return new Response(data)
+  })
+  const estimate=staticBook.planArchive(boxes)
+  assert.equal(transfer,0)
+  assert.deepEqual(await staticBook.archive(boxes),output)
+  assert.equal(transfer,estimate.transferBytes)
+  assert.ok(transfer>estimate.bytes-estimate.headerBytes)
+})
+
+test('coverage repair partitions exactly the missing pixels in every 3 by 3 mask',async()=>{
+  const {uncovered,coversUnion}=await import('./coverage.mjs')
+  const target={x:3999997,y:0,width:3,height:3}
+  for(let mask=0;mask<512;mask++){
+    const pieces=[]
+    for(let i=0;i<9;i++)if(mask&(1<<i))
+      pieces.push({x:target.x+i%3,y:Math.floor(i/3),width:1,height:1})
+    const gaps=uncovered(pieces,target)
+    assert.equal(gaps.length===0,coversUnion(pieces,target))
+    let repaired=mask
+    for(const g of gaps)for(let y=g.y;y<g.y+g.height;y++)for(let x=g.x;x<g.x+g.width;x++){
+      const bit=1<<(y*3+x-target.x)
+      assert.equal(repaired&bit,0)
+      repaired|=bit
+    }
+    assert.equal(repaired,511)
+  }
+  assert.throws(()=>uncovered([], {...target,width:4}))
+})
+
+test('simplification preserves the exact union including a one-pixel hole',async()=>{
+  const {compactCoverage,uncovered}=await import('./coverage.mjs')
+  const target={x:0,y:0,width:3,height:3}
+  for(let mask=1;mask<512;mask++){
+    const pieces=[]
+    for(let i=0;i<9;i++)if(mask&(1<<i))
+      pieces.push({x:i%3,y:Math.floor(i/3),width:1,height:1})
+    const compact=compactCoverage([...pieces,...pieces])
+    assert.deepEqual(uncovered(compact,target),uncovered(pieces,target))
+    assert.ok(compact.length<=pieces.length)
+    if(mask===511)assert.deepEqual(compact,[target])
+  }
+})

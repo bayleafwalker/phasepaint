@@ -1,0 +1,15 @@
+#planner{border-block:1px solid #354950;margin-block:1rem;padding:.7rem 0}
+#planner summary{color:#ebf6f1;font-weight:600}
+#planning{min-width:0;display:block;margin:0}
+#planning section{margin:.65rem 0}
+#planning .atlas{width:100%;margin-bottom:.8rem}
+#planning p{margin:.45rem 0}
+#planning output{display:block;font-variant-numeric:tabular-nums}
+#gaps{margin-top:.45rem}
+#planning select{font:inherit;background:#203440;color:inherit;padding:.35rem;border:1px solid #526976;border-radius:.3rem;max-width:100%}
+#planning #storage{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:.5rem;padding-block:.8rem;border-block:1px solid #354950}
+#storage div{color:#a7bdc6;font-size:.88rem}
+#storage strong{display:block;color:#f6faf8;font-size:1.04rem;font-variant-numeric:tabular-nums}
+#storage .over{color:#ffb691}
+#planning #exportPlan:enabled{color:#0e2728;background:#9cddc6;border-color:#9cddc6;font-weight:600}
+#planning #planMessage{color:#efe1b9}

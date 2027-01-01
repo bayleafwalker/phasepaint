@@ -81,7 +81,7 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   const wasm=read(life+'life.wasm'),indexed=read('../web/runtime.wasm')
   if(view&&!painting)throw Error('A saved view requires its painting')
   let archive
-  if(painting&&Buffer.from(painting.subarray(0,4)).toString()==='PS01'){
+  if(painting&&['PI01','PS01'].includes(Buffer.from(painting.subarray(0,4)).toString())){
     if(view||collection||spatial)throw Error('Supply only a shared archive')
     const {openRegions}=await import('./panorama/regions.mjs')
     archive=Buffer.from(painting)
@@ -114,7 +114,9 @@ export async function offline(painting,view,{spatial=false,collection,directory,
 <label>Region <select id="regions"></select></label>
 <button id="saveArchive">Save painting</button></fieldset>
 <script type="application/octet-stream" id="archive">${archive.toString('base64')}</script>`:collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
-    library:archive?read('offline-archive.js').toString():collection?read('offline-collection.js').toString():'',
+    plannerStyles:archive?read('offline-coverage.css').toString():'',
+    planner:archive?read('offline-coverage.html').toString():'',
+    library:archive?read('offline-coverage.js').toString()+'\n'+read('offline-archive.js').toString():collection?read('offline-collection.js').toString():'',
     cycle:spatial?read('../blood.wasm').toString('base64'):'',
     plate:spatial?read('../experiments/giga/plate.frag').toString('base64'):'',
     modules:JSON.stringify({imports}),life:wasm.toString('base64'),

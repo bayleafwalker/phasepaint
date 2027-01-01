@@ -1,0 +1,30 @@
+<details id="planner">
+<summary>Plan offline coverage</summary>
+<fieldset id="planning">
+<div class="atlas"><p>Drag on the map to frame a shot. The white outline follows the camera. Green marks saved areas and amber marks gaps.</p>
+<canvas id="map" width="1000" height="420" style="cursor:crosshair;touch-action:none;max-height:none" aria-label="World coverage map. Use the camera fields above for precise selection."></canvas>
+<output id="gaps" aria-live="polite"></output></div>
+<section id="storage" aria-live="polite">
+<div>Archive size<strong id="totalBytes"></strong></div>
+<div>Shared pages<strong id="sharedBytes"></strong></div>
+<div>Reflections only<strong id="mirrorBytes"></strong></div>
+<div>Budget<strong id="balance"></strong></div>
+</section>
+<section>
+<button id="include">Add shot</button><button id="repair">Cover gaps</button>
+<button id="gapView">Inspect first gap</button><button id="simplify">Simplify</button>
+<button id="undoPlan">Undo</button><button id="redoPlan">Redo</button>
+</section>
+<section>
+<label>Saved shots <select id="shots"></select></label>
+<button id="visitShot">View</button><button id="replaceShot">Replace</button>
+<button id="removeShot">Remove</button><button id="clearShots">Clear</button>
+</section>
+<section>
+<label>Maximum bytes <input type="number" step="1" min="1" id="byteCap"></label>
+<button id="exportPlan">Export selection</button>
+</section>
+<output id="cost"></output>
+<output id="planMessage" role="status"></output>
+</fieldset>
+</details>

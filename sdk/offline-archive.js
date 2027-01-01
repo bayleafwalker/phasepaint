@@ -2,12 +2,13 @@
 // Rebuild its dependencies before allowing the ordinary PR01 check to run.
 async function openArchive(){
   const {openRegions}=await import('pp/panorama/regions')
-  const {coversUnion,missingView}=await import('pp/panorama/coverage')
+  const {coversUnion,missingView,uncovered,compactCoverage}=await import('pp/panorama/coverage')
   const bytes=unpack($('archive').textContent)
   const book=await openRegions({length:bytes.length,read:(at,n)=>bytes.subarray(at,at+n)},{maxCacheBytes:0})
   const menu=$('regions')
+  const areas=book.coverage??[{x:0,y:0,width:book.width,height:book.height}]
   let current=null
-  for(const [i,v] of book.coverage.entries())
+  for(const [i,v] of areas.entries())
     menu.add(new Option((i+1)+' · '+v.x+', '+v.y+' · '+v.width+' × '+v.height,String(i)))
   function fit(viewport){
     const {width:w,height:h}=viewport
@@ -18,19 +19,21 @@ async function openArchive(){
     lock(true)
     try{
       const cut=await book.region(request)
-      const member=book.coverage.findIndex(v=>Object.keys(v).every(k=>v[k]===request.viewport[k]))
+      const member=areas.findIndex(v=>Object.keys(v).every(k=>v[k]===request.viewport[k]))
       const move=current!==null&&!record?request:null
       return await load(null,new Blob([cut.media]),record??cut.record,member,move)
     }catch(error){$('error').textContent=error.message}
     finally{menu.selectedIndex=current??-1;lock(false)}
   }
+  const sync=coverageDesk(book,book.coverage??[],visit,fit,uncovered,compactCoverage)
   library={
+    syncPlan:()=>sync(current!==null),
     active:()=>current!==null,
     leave(){},
     enter(index){current=index;menu.selectedIndex=index??-1},
     route(request){
       if(current===null)return false
-      if(!coversUnion(book.coverage,request.viewport))throw missingView()
+      if(!coversUnion(areas,request.viewport))throw missingView()
       if(Object.keys(q.viewport).every(k=>request.viewport[k]===q.viewport[k]))return false
       void visit(request)
       return true
@@ -49,11 +52,11 @@ async function openArchive(){
       finally{$('view').value='';lock(false)}
     }
   }
-  const go=i=>visit({...(current!==null?q:{sample:0n}),...fit(book.coverage[i])})
+  const go=i=>visit({...(current!==null?q:{sample:0n}),...fit(areas[i])})
   menu.onchange=()=>go(menu.selectedIndex)
   $('fit').onclick=()=>current===null?apply({...q,...overview()}):go(Math.max(0,current))
-  $('saveArchive').onclick=()=>download(bytes,'painting.ps')
-  for(let i=0;i<book.coverage.length;i++)if(await go(i))return
+  $('saveArchive').onclick=()=>download(bytes,book.coverage?'painting.ps':'painting.pi')
+  for(let i=0;i<areas.length;i++)if(await go(i))return
   $('error').textContent='No readable region remains.'
 }
 try{await openArchive()}catch(error){$('error').textContent=error.message}

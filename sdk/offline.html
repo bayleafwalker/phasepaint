@@ -13,6 +13,7 @@ label,form{min-width:0;max-width:100%}button{cursor:pointer;padding-inline:1rem}
 output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 #camera{max-width:100%}#clocks{display:flex;flex-wrap:wrap;gap:.7rem}#clocks[hidden]{display:none}
 #clocks label{display:grid}summary{cursor:pointer}canvas{cursor:zoom-in}#controls,details{min-width:0}#clocks label{overflow-wrap:anywhere}
+@@plannerStyles@@
 </style>
 <h1>Phasepaint · Offline reader</h1>
 @@shelf@@
@@ -47,6 +48,7 @@ output,summary{color:#abc6cf}pre{white-space:pre-wrap}#error{color:#ffc7a6}
 </form>
 </details>
 </fieldset>
+@@planner@@
 <output id=work></output>
 <output id=status>Choose a local painting. You can then load a matching PR01 view.</output>
 <section>
@@ -384,6 +386,7 @@ function lock(busy){
   $('release').textContent=restoration?'Cancel restore':suspended?'Restore renderer':'Release renderer'
   $('painting').disabled=busy
   if(library)$('shelf').disabled=busy
+  if($('planning'))$('planning').disabled=busy
   busy=busy||suspended
   $('editions').hidden=scene?.info.profile!=='layers'
   $('transfer').disabled=$('sameBudget').disabled=busy||lost||$('editions').hidden
@@ -537,6 +540,7 @@ async function load(input,file,saved,member=null,move=null){
       show(initial,true)
     }
     syncCamera()
+    library?.syncPlan?.()
     runReport=null
     $('download').hidden=true
     $('result').textContent=''

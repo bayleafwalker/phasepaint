@@ -330,10 +330,10 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
       }finally{scene.close()}
     }finally{if(busy===job)busy=null}
   }
-  async function archive(rectangles,{signal,maxBytes=maximum+2064}={}){
-    signal?.throwIfAborted()
-    check(!busy||busy.signal?.aborted,'Region load in progress')
-    check(Array.isArray(rectangles)&&integer(rectangles.length,1,128)&&integer(maxBytes,1,Number.MAX_SAFE_INTEGER),'Invalid archive request')
+  // The writer and the authoring estimate share page selection and
+  // ordering. Inspecting the directory never touches page data or LRU state.
+  function layout(rectangles){
+    check(Array.isArray(rectangles)&&integer(rectangles.length,1,128),'Invalid archive request')
     const wanted=new Set(),boxes=rectangles.map(rect=>{
       const {viewport,selected}=plan(rect)
       for(const p of selected)wanted.add(p)
@@ -342,6 +342,40 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
     const pages=entries.filter(p=>wanted.has(p))
     const offset=16+boxes.length*16
     const total=offset+16+directory.length+pages.reduce((n,p)=>n+p.n,0)
+    return {pages,boxes,offset,total}
+  }
+  function planArchive(rectangles){
+    const {pages,boxes,offset,total}=layout(rectangles)
+    const costs=boxes.map(()=>({pages:0,addedBytes:16,exclusiveBytes:16,reflectionBytes:0}))
+    const pending=new Set()
+    let expanded=0,sharedBytes=0,reflectionBytes=0
+    for(const p of pages){
+      let first=-1,count=0,direct=false
+      expanded+=p.size
+      const file=fileOf.get(p)
+      if(!cache.has(file))pending.add(file)
+      for(const [i,v] of boxes.entries()){
+        if(!intersects(p,v,base[7]))continue
+        if(first<0)first=i
+        count++
+        costs[i].pages++
+        if(intersects(p,v,null))direct=true
+        else costs[i].reflectionBytes+=p.n
+      }
+      costs[first].addedBytes+=p.n
+      if(count===1)costs[first].exclusiveBytes+=p.n
+      else sharedBytes+=p.n
+      if(!direct)reflectionBytes+=p.n
+    }
+    const transferBytes=[...pending].reduce((n,f)=>n+f.n,0)
+    return {bytes:total,headerBytes:offset+16+directory.length,pages:pages.length,
+      expanded,sharedBytes,reflectionBytes,transferBytes,withinReadBudget:transferBytes<=maxReadBytes,costs}
+  }
+  async function archive(rectangles,{signal,maxBytes=maximum+2064}={}){
+    signal?.throwIfAborted()
+    check(!busy||busy.signal?.aborted,'Region load in progress')
+    check(integer(maxBytes,1,Number.MAX_SAFE_INTEGER),'Invalid archive budget')
+    const {pages,boxes,offset,total}=layout(rectangles)
     check(total<=maxBytes,'Archive budget exceeded')
     const job=busy={signal}
     try{
@@ -366,7 +400,7 @@ export async function openRegions({length,read,separate=false,groupPages=1},{max
       return output
     }finally{if(busy===job)busy=null}
   }
-  return Object.freeze({width:base[1],height:base[2],initial,pages:entries.length,region,archive,coverage,
+  return Object.freeze({width:base[1],height:base[2],initial,pages:entries.length,region,archive,planArchive,coverage,
     clear(){check(!busy,'Region load in progress');cache.clear();cached=0}})
 }
 
