@@ -105,6 +105,10 @@ async function open(canvas,source,{request={},thread='auto',limits,work,demand,t
     await call('hidden',document.hidden)
     ready=true
     return Object.freeze({info,lane:pool?worker.lane:undefined,thread:worker?'worker':'main',play:()=>call('play'),
+      playAt:async at=>{
+        if(!Number.isFinite(at)||at<0)throw RangeError('Invalid playback start')
+        return call('playAt',performance.timeOrigin+at)
+      },
       pause:()=>call('pause'),set:next=>call('set',next),
       snapshot:({pixels=false}={})=>call('snapshot',pixels),close:()=>close()})
   }catch(error){await close();throw error}

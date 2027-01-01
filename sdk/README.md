@@ -236,6 +236,64 @@ busiest worker gives 595 vs 420 ms with the first costs and 1742 vs
 The model omits queueing, simultaneous deadlines and interference
 between workers.
 
+### Starting several views together
+
+After opening paused views, choose a start on the page's monotonic clock.
+The same call works for main-thread, dedicated and pooled CPU playback.
+
+```js
+const start = performance.now() + 100
+await Promise.all(views.map(view => view.playAt(start)))
+```
+
+Each view begins from its own current sample at its own rate. For an
+independent gallery try `view.playAt(start + 4 * index)` to spread work.
+Keep the same timestamp for coordinated views of one painting.
+The promise acknowledges the command. A future start holds the current
+pose. A delayed command catches up directly to the elapsed sample.
+Convert between page and worker clocks using their time origins.
+Pass a finite nonnegative time in milliseconds. Calling `playAt` again
+while playing rejects. Pause cancels the start. Setting a new request
+while playing starts it immediately. Visibility and context suspension
+freeze the position. A start still in the future survives restoration.
+If it passed during suspension, playback resumes from the frozen sample.
+
+Run `FIREFOX=$(which firefox) node sdk/check-playback.mjs` with Chromium
+and the native reader available. Chromium and Firefox 162.0.2 each
+opened five CPU formats on two workers. For each pause, the sample was
+within the send and reply interval allowing one sample and 5 ms for
+clock precision. Fresh native processes matched all ten paused pixel
+buffers and event lists. Physical scanout remains unmeasured.
+
+### Controlled deadline replay
+
+`PP_REPORT=1 node --test sdk/gallery-clock.test.mjs` runs the session
+scheduler with a virtual clock per worker and fixed draw durations from
+the second ten-view run. Each worker services callbacks in due-time
+order. A three-second window uses two 24 Hz views, six 12 Hz views
+and two stills. Initial painting finishes before playback. Staggered
+starts and pause requests are four milliseconds apart. An expired pose
+has no completed draw within its interval. Queue time ends when the
+worker begins handling pause. Reply time includes the final draw if due.
+The table reports the worst pause for each condition.
+
+| Draw cost | Starts | Placement | Expired poses / 362 | Queue ms | Reply ms |
+| --- | --- | --- | ---: | ---: | ---: |
+| Recorded | Together | Pixels | 0 | 23.50 | 24.90 |
+| Recorded | Together | Timing | 0 | 14.15 | 18.36 |
+| Recorded | Staggered | Pixels | 0 | 10.24 | 18.24 |
+| Recorded | Staggered | Timing | 0 | 1.05 | 18.24 |
+| Double | Together | Pixels | 82 | 47.00 | 49.80 |
+| Double | Together | Timing | 0 | 28.29 | 36.72 |
+| Double | Staggered | Pixels | 85 | 40.30 | 48.30 |
+| Double | Staggered | Timing | 0 | 6.09 | 36.49 |
+
+The replay also checks 1.5× draw cost. These are simulated periods,
+with ideal timers and a 60 Hz frame callback. The live paintings had
+365 observed pose runs. Real interrupts, browser message transport,
+shared hardware and compositor scheduling remain outside this model.
+The default stays pixel-based while measured costs vary across devices.
+
 ### Paired worker timing
 
 Add `--bench` and repeat with `--bench --reverse` to change startup

@@ -73,11 +73,24 @@ export async function checkPool(page,compare){
       const group=await Promise.all(demand.map((d,i)=>reopen(i,undefined,{trace:2,demand:d})))
       await group[2].set({sample:2n,outputWidth:32,outputHeight:32})
       const {startup,drawUs}=await group[2].snapshot()
-      return {ids:group.map(view=>view.lane),startup,drawUs}
+      const at=performance.now()+60000
+      const armed=await Promise.all(group.map(view=>view.playAt(at)))
+      const paused=await Promise.all(group.map(view=>view.pause()))
+      for(const [i,state] of armed.entries()){
+        if(!state.playing||state.record.some((v,j)=>v!==paused[i].record[j]))
+          throw Error('Future start advanced early')
+      }
+      const past=performance.now()
+      await new Promise(resolve=>setTimeout(resolve,200))
+      const late=await Promise.all(group.map(view=>view.playAt(past)))
+      return {ids:group.map(view=>view.lane),startup,drawUs,advanced:late.map((state,i)=>
+        Number(new DataView(state.record.buffer,state.record.byteOffset).getBigUint64(12,true)-
+          new DataView(paused[i].record.buffer,paused[i].record.byteOffset).getBigUint64(12,true))/group[i].info.hz)}
     }finally{pool.close()}
   })
   assert.deepEqual(placement.ids,[1,2,2])
   assert.equal(placement.drawUs.length,2)
+  for(const elapsed of placement.advanced)assert.ok(elapsed>=0.1)
   for(const ms of [...placement.drawUs,placement.startup.dispatchMs,placement.startup.sourceMs,
     placement.startup.decodeMs])assert.ok(Number.isFinite(ms)&&ms>=0)
   // Keep the second response pending while the first view stays live.

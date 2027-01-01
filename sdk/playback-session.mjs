@@ -14,6 +14,12 @@ export async function session({source,request,limits,work,trace,sent},fail,signa
     dispatchMs:sent===undefined?0:Math.max(0,performance.timeOrigin+received-sent),
     sourceMs:decoding-received,decodeMs:performance.now()-decoding
   }:undefined
+  return bindSession(scene,{request,work,trace,startup},fail)
+}
+
+// A host can supply a clock for deterministic deadline replay.
+export function bindSession(scene,{request,work,trace,startup},fail,clock=globalThis){
+  const {performance}=clock
   const {format,hz,width,height,clocks}=scene.info
   function validate(r){
     const q=scene.restore(r instanceof Uint8Array?r:scene.save(r))
@@ -25,19 +31,19 @@ export async function session({source,request,limits,work,trace,sent},fail,signa
     if(!scene.preflightPlayback||format==='SP01')throw RangeError('CPU edition required')
     q=validate(request)
   }catch(e){scene.close();throw e}
-  let canvas,renderer,deadline=null,origin,start,handle,frame=false
+  let canvas,renderer,deadline=null,origin,start,anchor,handle,frame=false
   let playing=false,hidden=false,lost=false,closed=false,draws=0
   const samples=[],times=[],drawUs=[]
   const running=()=>playing&&!hidden&&!lost&&!closed
   function sample(){
     if(!running())return q.sample
-    const t=origin+BigInt(Math.floor((performance.now()-start)*hz/1000))
+    const t=origin+BigInt(Math.floor(Math.max(0,performance.now()-start)*hz/1000))
     return t>last?last:t
   }
   function cancel(){
     if(handle!==undefined){
-      if(frame)cancelAnimationFrame(handle)
-      else clearTimeout(handle)
+      if(frame)clock.cancelAnimationFrame(handle)
+      else clock.clearTimeout(handle)
       handle=undefined
     }
   }
@@ -61,8 +67,8 @@ export async function session({source,request,limits,work,trace,sent},fail,signa
     if(!running()||deadline===null)return
     const remaining=Number(deadline-origin)*1000/hz-(performance.now()-start)
     const delay=wakeDelay(remaining,early,hold)
-    frame=!delay&&typeof requestAnimationFrame==='function'
-    handle=frame?requestAnimationFrame(()=>tick(false)):setTimeout(()=>tick(delay>25),delay||1)
+    frame=!delay&&typeof clock.requestAnimationFrame==='function'
+    handle=frame?clock.requestAnimationFrame(()=>tick(false)):clock.setTimeout(()=>tick(delay>25),delay||1)
   }
   function tick(long){
     handle=undefined
@@ -86,7 +92,7 @@ export async function session({source,request,limits,work,trace,sent},fail,signa
   function resume(){
     if(!running())return
     origin=q.sample
-    start=performance.now()
+    start=Math.max(anchor??0,performance.now())
     schedule()
   }
   function lose(event){
@@ -123,13 +129,36 @@ export async function session({source,request,limits,work,trace,sent},fail,signa
       if(op==='set'){
         const next=validate(value)
         cancel()
+        anchor=undefined
         q=next
         if(q.sample===last)playing=false
         if(!lost){paint();resume()}
+      }else if(op==='playAt'){
+        if(!Number.isFinite(value)||value<0||value>Number.MAX_SAFE_INTEGER)
+          throw RangeError('Invalid playback start')
+        if(playing)throw Error('Already playing')
+        if(q.sample!==last){
+          const now=performance.now()
+          const target=value-performance.timeOrigin
+          anchor=target>now?target:undefined
+          playing=true
+          if(running()){
+            origin=q.sample
+            start=target
+            if(start<=now){
+              const t=sample()
+              q={...q,sample:t}
+              if(deadline!==null&&t>=deadline)paint()
+              if(t===last)playing=false
+            }
+            schedule()
+          }
+        }
       }else if(op==='play'){
         if(!playing&&q.sample!==last){playing=true;resume()}
       }else if(op==='pause'){
         if(running())freeze()
+        anchor=undefined
         playing=false
       }else if(op==='hidden'){
         if(value!==hidden){
