@@ -48,7 +48,7 @@ export function playback(work,player){
   }
   // Held poses allow a sleeping host. Schedule at the earliest possible new
   // pose. Never derive the actual pixel choice, phase or event from this hint.
-  function frame(now,waiting){
+  function frame(now,waiting,description=work.alt){
     const state=clocks.map(c=>c.read(now))
     const phases=player.phasesAt(state.map(([time])=>time))
     let delay=Infinity
@@ -63,7 +63,15 @@ export function playback(work,player){
       }
       delay=Math.min(delay,tick+(ticks-1)*1000/rate)
     })
-    return {state,phases,delay,ink,events:player.eventsAtPhases(phases),
+    // Describe the sample that produced the pixels. A recording may replace
+    // the default values, and even linked controls can have different events.
+    const events=player.eventsAtPhases(phases)
+    const words=tracks.map(({eventText,values,unit},i)=>{
+      if(values)return phases[i][0]+' '+unit+'.'
+      if(eventText)return events.filter(id=>Object.hasOwn(eventText,id)).map(id=>eventText[id]).join(' ')
+    })
+    const alt=[description,work.ink?.alt?.[ink],...words].filter(Boolean).join(' ')
+    return {state,phases,delay,ink,events,words,alt,
       pixels:player.drawPhases(phases,ink?palette:undefined)}
   }
   function apply(now,view){

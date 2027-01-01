@@ -1,0 +1,576 @@
+{
+  "project": "d15c265f4e8805791374e087c933ff3bf97a85dba42daf48ccf7ff48c6a08d24",
+  "editor": "d5a2824d4bc187082b760f15d298afaa22aaaab2a649a169998bd92118f9f039",
+  "platform": "linux",
+  "screens": [
+    {
+      "width": 320,
+      "id": "watch",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            24
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 4,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            118
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "first",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            18
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            112
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "last",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            14
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            114
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "evidence",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            15
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 4,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            140
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "watch",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            23
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            119
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "first",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            18
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            112
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "last",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            14
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            114
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "evidence",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            15
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 4,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            140
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "watch",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            23
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            119
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "first",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            17
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            112
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "last",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            14
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            114
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "evidence",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            15
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 4,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            140
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    }
+  ],
+  "print": [
+    {
+      "id": "watch",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            24
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            121
+          ]
+        ]
+      }
+    },
+    {
+      "id": "first",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            18
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            114
+          ]
+        ]
+      }
+    },
+    {
+      "id": "last",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            14
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            116
+          ]
+        ]
+      }
+    },
+    {
+      "id": "evidence",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            15
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            143
+          ]
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "format": "A4",
+      "id": "watch",
+      "art": "7779ebfde8d4ad5e893698cba6faa91e3889224e77654578af57a1402cf43415",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line."
+    },
+    {
+      "format": "A4",
+      "id": "first",
+      "art": "65dd45ae42c43536a8bb796f24f5e7f159a035e48c60142df2606485b089b06d",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds B1. The lower window holds orange B8."
+    },
+    {
+      "format": "A4",
+      "id": "last",
+      "art": "1fcdbe5be39d902af54a86c8e6df3d0fe9d4c5fdf427887ccd94e496c0bafc7d",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds orange B8. The lower window holds B7."
+    },
+    {
+      "format": "A4",
+      "id": "evidence",
+      "art": "e178048783e4987b023b118584706afdbfa478c773f19fc6c35b283ec7b87472",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds orange B8. The lower window holds orange B8."
+    },
+    {
+      "format": "Letter",
+      "id": "watch",
+      "art": "7779ebfde8d4ad5e893698cba6faa91e3889224e77654578af57a1402cf43415",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line."
+    },
+    {
+      "format": "Letter",
+      "id": "first",
+      "art": "65dd45ae42c43536a8bb796f24f5e7f159a035e48c60142df2606485b089b06d",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds B1. The lower window holds orange B8."
+    },
+    {
+      "format": "Letter",
+      "id": "last",
+      "art": "1fcdbe5be39d902af54a86c8e6df3d0fe9d4c5fdf427887ccd94e496c0bafc7d",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds orange B8. The lower window holds B7."
+    },
+    {
+      "format": "Letter",
+      "id": "evidence",
+      "art": "e178048783e4987b023b118584706afdbfa478c773f19fc6c35b283ec7b87472",
+      "ppi": [
+        34,
+        34
+      ],
+      "description": "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds orange B8. The lower window holds orange B8."
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "descriptions": [
+    "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line.",
+    "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds B1. The lower window holds orange B8.",
+    "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds orange B8. The lower window holds B7.",
+    "Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line. The upper window holds orange B8. The lower window holds orange B8."
+  ],
+  "fonts": {
+    "A4": [
+      "LiberationSans-Bold",
+      "LiberationSans"
+    ],
+    "Letter": [
+      "LiberationSans-Bold",
+      "LiberationSans"
+    ]
+  }
+}

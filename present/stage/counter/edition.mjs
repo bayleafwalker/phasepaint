@@ -7,6 +7,7 @@ import sharp from 'sharp'
 import {archive} from '../../archive.mjs'
 import {publish,hash} from '../build.mjs'
 import {library} from '../media.mjs'
+import {playback} from '../time.mjs'
 import {standalone,website} from '../publish.mjs'
 import {readProject,writeProject} from '../project.mjs'
 import {exercise} from '../../../experiments/materials/event/posix/study.mjs'
@@ -36,7 +37,7 @@ Extract Closing-time.zip. Open Closing-time.phasepaint.json in the
 Harbour edition of Present. Try Before.queue.json and After.queue.json
 in that editor or in the queue kit's Drawing-desk.html. At 10.4 seconds,
 compare Waiting with Delayed. The rack can show only Waiting.
-https://github.com/bayleafwalker/phasepaint/releases/tag/present-harbour-2027-01-01
+https://github.com/bayleafwalker/phasepaint/releases/tag/present-readings-2027-01-01
 https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01
 
 How to read the picture
@@ -66,13 +67,13 @@ export async function makeEdition(out){
   // The same frame as the project page. One lossless still travels in
   // the HTML so the transcript also works when scripts are unavailable.
   const player=await library(book).open('counter')
-  const view=score.slides.find(s=>s.id==='first').vector.map(([at],i)=>[at,book.works[0].tracks[i].denominator])
-  const pixels=player.drawPhases(view)
+  const session=playback(book.works[0],player)
+  session.apply(0,score.slides.find(s=>s.id==='first'))
+  const {pixels,alt}=session.frame(0)
   const raw={width:player.width,height:player.height,channels:4}
   const webp=await sharp(pixels,{raw}).webp({lossless:true,effort:6}).toBuffer()
   assert.ok((await sharp(webp).ensureAlpha().raw().toBuffer()).equals(Buffer.from(pixels)))
-  book.export.still={work:'counter',webp:webp.toString('base64'),
-    alt:'First pickup on each belt. The upper belt took white envelope 1. The lower belt took orange envelope 8.'}
+  book.export.still={work:'counter',webp:webp.toString('base64'),alt}
   const project=writeProject(book)
   assert.equal(readProject(Buffer.from(project),book.slides,book.works).length,4)
   const set={

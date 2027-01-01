@@ -57,8 +57,9 @@ function stop() {
 worker.onerror = stop
 worker.onmessage = ({data}) => {
   if (data.error || !ctx) return stop()
-  const {rgba, sample, view} = data
+  const {rgba, sample, view, alt} = data
   ctx.putImageData(new ImageData(rgba, work.width, work.height), 0, 0)
+  canvas.setAttribute('aria-label', alt)
   const rack = work.tracks[0]
   count.value = (sample / rack.rate).toFixed(1) + ' s · ' + rack.values[sample] + ' waiting'
   document.querySelector('#visit').href = './#post/p' + view
@@ -75,6 +76,10 @@ worker.postMessage({at: 0, book: {engine: sheet.engine, works: [work]}})
 
 The example holds the other clocks at zero so you can compare two
 observations. Advancing one sample changes 57 waiting letters to 49.
+The worker returns a picture description with those same letters. Use
+`alt` for the whole picture and `detail` for a reading or event on the
+first clock when it has one. Keep animated descriptions outside live
+regions so a change of pose need not interrupt the reader.
 The link opens the slide at that exact view. A script or network failure
 leaves the link available.
 

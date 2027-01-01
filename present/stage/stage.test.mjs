@@ -52,6 +52,35 @@ const inline=structuredClone(book)
 for(const file of [inline.engine,...inline.works.map(w=>w.program)])file.data=(await load(file.path)).toString('base64')
 await rm(tmp,{recursive:true})
 
+test('the same frame describes the selected crop, ink, recording and independent events',()=>{
+  const [boat,office,sorting]=book.works.map((w,i)=>playback(w,players[i]))
+  boat.set(0,[0],287,false)
+  assert.doesNotMatch(boat.frame(0).alt,/eastern turn/)
+  boat.set(0,[0],288,false)
+  assert.match(boat.frame(0).alt,/traveller.*lights are on.*eastern turn/)
+  boat.apply(0,{ink:1})
+  const detail=boat.frame(0,undefined,book.slides[1].alt)
+  assert.match(detail.alt,/windows.*lights are off.*eastern turn/)
+  assert.doesNotMatch(detail.alt,/traveller|lights are on/)
+  boat.set(0,[0],360,false)
+  assert.doesNotMatch(boat.frame(0).alt,/eastern turn/)
+  office.apply(0,book.works[1].start)
+  assert.match(office.frame(0).alt,/57 waiting\.$/)
+  const replacement=Array(111).fill(0)
+  assert.match(office.frame(0,replacement).alt,/0 waiting\.$/)
+  assert.match(office.frame(0).alt,/57 waiting\.$/)
+  sorting.set(0,[0,1],20,false)
+  const original=sorting.frame(0).alt
+  assert.equal(original,book.works[2].alt)
+  sorting.set(0,[1],21,false)
+  assert.match(sorting.frame(0).alt,/lower run/)
+  assert.doesNotMatch(sorting.frame(0).alt,/upper run/)
+  sorting.set(0,[0],21,false)
+  assert.match(sorting.frame(0).alt,/upper run.*lower run/)
+  sorting.set(0,[0,1],20,false)
+  assert.equal(sorting.frame(0).alt,original)
+})
+
 test('the publisher copies every program and engine byte for byte',async()=>{
   const credit=book.slides.at(-1).body
   for(const size of [wasm.length,original[0].length])assert.ok(credit.includes(size.toLocaleString('en-US')))
@@ -81,6 +110,22 @@ test('media failures are recoverable and a corrupted file or expanded size canno
   await assert.rejects(media.open('ferry'),/Incomplete/)
   asset.raw--
   assert.deepEqual((await media.open('ferry')).draw(100),players[0].draw(100))
+})
+
+test('reject empty, malformed and unbounded event, palette and crop descriptions',()=>{
+  const b=structuredClone(book),boat=b.works[0],track=boat.tracks[0]
+  for(const text of ['  ',17,'X'.repeat(421)]){
+    track.eventText={'east-turn':text}
+    assert.throws(()=>checkSlides(b),/event description/)
+  }
+  delete track.eventText
+  boat.ink.alt=['only the first state']
+  assert.throws(()=>checkSlides(b),/ink description/)
+  delete boat.ink.alt
+  b.slides[1].alt=''
+  assert.throws(()=>checkSlides(b),/view description/)
+  delete b.slides[1].alt
+  checkSlides(b)
 })
 
 test('reject dangling slides, out-of-bounds views and invalid clock controls before publishing',()=>{

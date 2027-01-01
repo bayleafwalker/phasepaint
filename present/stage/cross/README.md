@@ -2,7 +2,7 @@
 
 ## Carry the same project between computers
 
-Extract the [multilingual edition](https://github.com/bayleafwalker/phasepaint/releases/download/present-harbour-2027-01-01/Phasepaint-Present.zip).
+Extract the [multilingual edition](https://github.com/bayleafwalker/phasepaint/releases/download/present-readings-2027-01-01/Phasepaint-Present.zip).
 It includes [Harbour.phasepaint.json](Harbour.phasepaint.json) beside
 `Editor.html`. The project contains text and cues for two existing
 paintings. It has no executable code, fonts or extra artwork. Open it
@@ -11,7 +11,7 @@ checklist](../../ASSESSMENT.md#how-portable-is-the-print) on each host.
 No developer tools are needed to play, edit or print the project.
 
 For a repeatable Chromium run, use Node 24, the project dependencies
-and Poppler's `pdfimages`, `pdffonts` and `pdftotext`. Supply the path
+and Poppler's `pdfimages`, `pdfinfo`, `pdffonts` and `pdftotext`. Supply the path
 to the extracted editor and a fresh output directory.
 
 ```sh
@@ -43,7 +43,7 @@ when reproducing this check.
 
 ### The two belts
 
-The [diagram kit](https://github.com/bayleafwalker/phasepaint/releases/tag/present-evening-post-2027-01-01.2)
+The [diagram kit](https://github.com/bayleafwalker/phasepaint/releases/tag/present-readings-2027-01-01)
 contains `Which-letter.phasepaint.json` next to `Editor.html`.
 Extract both to the same directory. To repeat the four-sheet test
 with this drawing, add `counter` after the browser name.
@@ -60,7 +60,8 @@ four pictures on each paper size. A test with the two last pictures
 swapped would still count four orange envelopes in the windows across
 the four sheets. Their positions matter.
 
-On Linux, [Chromium](../proof/belts-field.json),
+In the [first hosted edition](https://github.com/bayleafwalker/phasepaint/releases/tag/present-evening-post-2027-01-01.2),
+[Chromium](../proof/belts-field.json),
 [Firefox](../proof/belts-firefox.json), [WebKitGTK](../proof/belts-webkit.json)
 and [embedded WebKitGTK](../proof/belts-embed.json) opened the same
 published editor and project. The 48 measured layouts fit without
@@ -70,6 +71,48 @@ images. Both browsers embedded Liberation Sans. Only Firefox tagged
 the pictures in this trial. Every picture in those PDFs used the same
 general description of the artwork, even when different envelopes
 reached the windows. Matching pixels and captions missed that difference.
+
+### Can the picture explain the held position?
+
+The [next edition](https://github.com/bayleafwalker/phasepaint/releases/tag/present-readings-2027-01-01)
+uses the active events, the palette and the actual recording sample
+from each frame. It keeps both earlier projects. A sheet uses the view
+authored on that slide, even if a reader just scrubbed to a different
+pickup. The descriptions in these examples are English.
+
+| Linux browser | [Harbour](Harbour.phasepaint.json) | [The evening post](../counter/) |
+| --- | --- | --- |
+| Chromium 159 | [Layouts and PDFs](../proof/readings/harbour-field.json) | [Layouts and PDFs](../proof/readings/counter-field.json) |
+| Firefox 162 | [Layouts and PDFs](../proof/readings/harbour-firefox.json) | [Layouts and PDFs](../proof/readings/counter-firefox.json) |
+| WebKitGTK 2.54 | [Layouts](../proof/readings/harbour-webkit.json) | [Layouts](../proof/readings/counter-webkit.json) |
+| Embedded WebKitGTK | [Layouts](../proof/readings/harbour-embed.json) | [Layouts](../proof/readings/counter-embed.json) |
+
+Both print engines preserved the pictures, accessible descriptions,
+captions and headings of both projects on A4 and US Letter. Chromium's
+print call requests tags explicitly. The [paper check](paper.mjs)
+uses `pdfinfo -struct-text` to compare each figure's own text with the
+handout. It also checks all 32 extracted pictures against the editable
+sources and requires embedded fonts. WebKitGTK provided screen views
+only. This does not establish a particular screen reader's behavior
+or conformance with PDF/UA.
+
+### Compare another host
+
+The [Kotona browser test](https://github.com/bayleafwalker/kotona.app/blob/main/tests/browser/phasepaint-handout.spec.mjs)
+downloads the same project in a browser and opens it in the served
+editor. Keep `harbour.json`, `harbour-A4.pdf` and `harbour-Letter.pdf`
+together. The [host check](host.mjs) compares the project, website
+entry and picture digests before inspecting the captured PDFs. Use
+the matching local website export and the first host's `field.json`.
+
+```sh
+node present/stage/cross/host.mjs "$capture" "$website" "$first/field.json" "$out/other"
+```
+
+Different glyph choices, wrapping and file sizes can be legitimate.
+Missing text, a reversed paragraph, broken line breaks, a changed frame
+or a scaled comparison fail the check. Browser reports alone do not
+identify the machine that made them. Keep the corresponding build record.
 
 ### Other browser drivers
 

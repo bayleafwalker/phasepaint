@@ -19,9 +19,9 @@ self.onmessage=async({data})=>{
     const session=await ready
     const {at,position,play}=data
     if(position!=null||play!=null)session.set(at,[0],position,!!play)
-    const {pixels,delay}=session.frame(at)
+    const {pixels,delay,alt,words}=session.frame(at)
     const rgba=pixels.slice()
     const view=session.current(at),[sample,running]=view.vector[0]
-    self.postMessage({rgba,delay,sample,running,view:encodeView(view)},[rgba.buffer])
+    self.postMessage({rgba,delay,sample,running,alt,detail:words[0],view:encodeView(view)},[rgba.buffer])
   }catch{self.postMessage({error:true})}
 }

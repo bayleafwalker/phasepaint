@@ -34,6 +34,9 @@ for(const name of (await readdir(site)).sort())files[name]=await readFile(join(s
 const unpack=html=>JSON.parse(String(html).match(/id="book">(.+?)<\/script>/)[1])
 const book=unpack(files['index.html'])
 const {engine,works:[work]}=book
+// The first hosted edition had a single general description. Only that
+// exact historical export is exempt from the per-view check.
+const legacy=hash(files['index.html'])==='54f9a2f0d1b8951be6c0ed6338318b67450068134b6ed0c1487db5925b5ed0fb'
 assert.deepEqual(Object.keys(files),['index.html','stage.css',engine.path,work.program.path,'license.txt','play.js'].sort())
 assert.deepEqual(book.slides,score.slides)
 assert.ok(!book.export&&!book.templates&&!book.poster&&!book.initial)
@@ -71,9 +74,20 @@ const grab=async (page,selector='main canvas')=>Buffer.from(await page.locator(s
   for(let i=0;i<data.length;i+=4096)binary+=String.fromCharCode(...data.subarray(i,i+4096))
   return btoa(binary)
 }),'base64')
-const match=async(page,pair,selector)=>{
+function checkWords(alt,[a,b]){
+  assert.ok(alt.startsWith(work.alt))
+  const upper=a%stride<dock?null:1+Math.floor(a/stride)
+  const lower=b%stride<dock?null:Math.floor(b/stride)||8
+  for(const [name,n] of [['upper',upper],['lower',lower]]){
+    const word=alt.match(new RegExp(name+' window holds (orange )?B([1-8])\\.'))
+    assert.equal(word&&+word[2],n,alt)
+    assert.equal(Boolean(word?.[1]),n===8)
+  }
+}
+const match=async(page,pair,selector='main canvas')=>{
   const actual=await grab(page,selector)
   assert.ok(actual.equals(expected(...pair)),'Wrong pixels at '+pair.join(', '))
+  if(!legacy)checkWords(await page.locator(selector).getAttribute('aria-label'),pair)
   return hash(actual)
 }
 async function tab(offline=false,motion='reduce'){
@@ -107,6 +121,7 @@ async function reading(where,url,width,blocked=false,slides=score.slides){
     assert.equal(await page.locator('main canvas:visible,button:visible,nav:visible').count(),0)
     const still=page.locator('main img:visible')
     assert.equal(await still.count(),1)
+    if(!legacy)checkWords(await still.getAttribute('alt'),[dock,dock])
     const frame=await still.evaluate(async img=>{
       await img.decode()
       const c=document.createElement('canvas'),g=c.getContext('2d')
@@ -134,6 +149,15 @@ async function inspect(page,where){
     await page.locator('#count').filter({hasText:(i+1)+' / 4'}).waitFor()
     assert.equal(await page.title(),score.slides[i].title+' · Phasepaint Present')
     evidence.frames[where+'-'+names[i]]=await match(page,pair)
+    if(!legacy){
+      const words=await page.locator('main canvas').getAttribute('aria-label')
+      const sliders=await page.locator('#actions input').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-valuetext')))
+      assert.equal(sliders.length,score.slides[i].controls.length)
+      const active=words.slice(work.alt.length).trim()
+      assert.deepEqual(sliders.join(' ').match(/(?:upper|lower) window holds (?:orange )?B\d/g),
+        active.match(/(?:upper|lower) window holds (?:orange )?B\d/g))
+      ;(evidence.descriptions??={})[where+'-'+names[i]]=words
+    }
     if(i===1){
       assert.deepEqual(await page.locator('.reading').allTextContents(),['B1 first','B8 first'])
       await page.locator('#inside').click()
@@ -145,8 +169,11 @@ async function inspect(page,where){
   await page.locator('#inside').click()
   await button(page,'Handout').click()
   await page.waitForSelector('#handout article:nth-of-type(4)')
-  for(const [i,pair] of states.entries())
-    await match(page,pair,'#handout article:nth-of-type('+(i+1)+') canvas')
+  for(const [i,pair] of states.entries()){
+    const selector='#handout article:nth-of-type('+(i+1)+') canvas'
+    await match(page,pair,selector)
+    if(!legacy)assert.equal(await page.locator(selector).getAttribute('aria-label'),evidence.descriptions[where+'-'+names[i]])
+  }
   await button(page,'Back to talk').click()
   await match(page,states[3])
 }

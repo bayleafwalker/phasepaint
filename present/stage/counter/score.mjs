@@ -11,10 +11,12 @@ export const title='Which letter went first?'
 export const description='Follow the orange envelope through two real queue runs. Both produced identical counter files. Can you spot the difference?'
 export const works=[{
   id:'counter',title:'The evening post',src:'counter/which-letter.qfp.gz',
-  alt:'Two belts carry letters 1 to 8 from right to left beside a river at sunset. Orange letter 8 starts at the back of each line.',
+  alt:'Two belts carry eight letters to the left beside a river at sunset. The orange envelope starts at the back of each line.',
   tracks:runs.map(({clock,order},i)=>({
     name:i?'lower belt':'upper belt',rate:hz,max:poses-1,denominator:poses,finite:true,
     marks:order.map((_,k)=>[k*stride,'Pick '+(k+1)+' of 8']),
+    eventText:Object.fromEntries(order.map(n=>[clock+'-b'+n,
+      'The '+(i?'lower':'upper')+' window holds '+(n===8?'orange ':'')+'B'+n+'.'])),
     event:clock+'-b'+order[0],result:'B'+order[0]+' first'
   }))
 }]

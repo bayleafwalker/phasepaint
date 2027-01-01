@@ -34,6 +34,36 @@ The [print comparison](cross/#the-two-belts) exposed a separate gap.
 The captions and images survived the trip to paper, but Firefox gave
 all four pictures the same description.
 
+## Can an event describe a picture?
+
+The [revised edition](https://github.com/bayleafwalker/phasepaint/releases/tag/present-readings-2027-01-01)
+uses the same 11,970-byte engine and four unchanged drawings. The
+portable player now takes 19,667 bytes before compression. In the
+[local six-file website](counter/readings.json), descriptions and the
+link changes below took 292 additional body bytes. The browser fetched
+36,170 in total. The [seven-slide version](proof/readings/loopback.json)
+fetched 46,122 body bytes for its first view and 86,116 after visiting
+all three paintings. These are local gzip results without headers.
+
+1. An event active in the drawing can supply a phrase to the host.
+   At the last pickup a reader gets B8 above and B7 below. Rewind just
+   the lower belt and it can say B8 above and B8 below. The same
+   [416 pairs of positions](counter/counter.test.mjs) now check text,
+   event membership and pixels. [Two print engines](cross/#can-the-picture-explain-the-held-position)
+   also preserved the descriptions on paper.
+2. Comparing descriptions exposed a stale link. After returning to the
+   rack at 49 letters and jumping to 57, a direct read of the link
+   could still open 49. An ordinary click refreshed it, which hid the
+   error. Explicit changes now refresh the link immediately. The test
+   follows the destination to Player and back and compares all pixels.
+3. A delayed animation callback exposed the opposite error. We advanced
+   the browser clock two seconds inside a single task without drawing.
+   Copying the ferry link used to select samples (288, 48, 288) on the
+   three clocks while the displayed samples were still (0, 0, 0).
+   The [projector](projector.mjs) now records when the last picture
+   was drawn and uses that instant when sharing, editing and saving.
+   A running clock advances again once the recipient opens the link.
+
 ## The harbour in four languages
 
 The [source](https://github.com/bayleafwalker/phasepaint/tree/91b59151e034393b46784fa2d73382149e7c5a4f/present/stage)
