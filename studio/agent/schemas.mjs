@@ -35,6 +35,15 @@ const checks={...list({oneOf:[
   schema({kind:choice('object'),target:string,cue:string,ms:{type:'number'},state:stateSchema,snapshot:string,
     field:choice('text','visible','from','to','description','value'),value:atom},['kind','target','field','value'])
 ]}),minItems:1,maxItems:16}
+const protect=list({oneOf:[string,list(integer)]})
+const plate=schema({png:string,id:string,clocks:{...list(string),minItems:1,maxItems:8},
+  colors:integer,size:pair},['png','id','clocks'])
+const selection=schema({rect:{...list(integer),minItems:4,maxItems:4},coverage:string},['rect'])
+const lift=schema({...selection.properties,id:string,clock:string,path:{...list(pair),minItems:2,maxItems:384},
+  protect,checks,requestDigest:pin,png:string},['rect','id','clock','path'])
+const motion=schema({id:string,slots:integer,selection,observations:{
+  ...list(schema({phases,png:string},['phases','png'])),minItems:1,maxItems:768
+},protect,checks},['id','slots','observations'])
 const operation={oneOf:[
   ...drawingOperations,
   schema({op:choice('useMaterial'),material:object,id:string,at:list(integer),before:string,clock:string,
@@ -52,11 +61,11 @@ export const schemas={
   discover:schema({preview:choice('frame','loop'),query:string,compatibleWith:list(string),editable:{type:'boolean'},
     scope:choice('examples','saved','all')},[]),
   open:schema({project,bundle:object,example:choice('harbour','station','mail','blank','platform','night-train','last-reach','timing'),kind:choice('painting','diagram'),source:object}),
-  generate:schema({...base,recipe:choice('station','platform','night-train','mask'),brief:string,light:string,flakes:integer,
+  generate:schema({...base,recipe:choice('station','platform','night-train','mask','plate','translation','lift'),brief:string,light:string,flakes:integer,plate,motion,lift,
     action:choice('queue','pull','status','cancel','retry','finish'),job:string,mask:maskSchema,result:resultSchema},['project','recipe']),
   inspect:schema({...select,...view,detail:choice('full','focus'),target:string,pixel:list(integer),pixels:list(list(integer)),
     nextChange:{type:'boolean'},clock:string,region:list(integer),over:choice('full-cycle'),budget:integer}),
-  edit:schema({...base,mode:choice('restricted','structure'),intent:string,operations:list(operation),protect:list({oneOf:[string,list(integer)]}),cue:string,checks},
+  edit:schema({...base,mode:choice('restricted','structure'),intent:string,operations:list(operation),protect,cue:string,checks},
     ['project','revision','digest','intent','operations']),
   render:schema({...select,...view,mode:choice('frame','sheet','diff','heatmap','loop','ownership'),target:string,before:integer,crop:list(integer),scale:integer,
     moments:list(view.phases),delay:integer}),
@@ -91,7 +100,17 @@ export function check(tool,args) {
     const missing=s.required.filter(k=>!Object.hasOwn(args??{},k))
     throw Error('Invalid '+tool+' arguments: '+[...invalid,...missing].join(', '))
   }
-  if(tool==='generate' && args.recipe!=='mask' &&
-    (args.brief===undefined||Object.keys(args).some(k=>!['project','recipe','brief','light','flakes'].includes(k))))
+  if(tool!=='generate'||args.recipe==='mask') return
+  if(['plate','translation','lift'].includes(args.recipe)) {
+    const required=['project','recipe','brief',...(args.recipe==='plate'?['plate']:
+      ['revision','digest',args.recipe==='translation'?'motion':'lift'])]
+    if(Object.keys(args).length!==required.length || required.some(k=>!Object.hasOwn(args,k)) ||
+        !args.brief.trim() || args.brief.length>1024)
+      throw Error(args.recipe+' requires only '+required.join(', ')+' with a brief of 1–1024 characters')
+    if(args.recipe==='lift' && (Object.hasOwn(args.lift,'png')!==Object.hasOwn(args.lift,'requestDigest')))
+      throw Error('A replacement needs both png and requestDigest')
+    return
+  }
+  if(args.brief===undefined||Object.keys(args).some(k=>!['project','recipe','brief','light','flakes'].includes(k)))
     throw Error('Painting recipes require a brief and accept only light and flakes')
 }

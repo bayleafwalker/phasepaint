@@ -74,6 +74,22 @@ export function generators() {
     output:recipe==='station'?'Living v2':'phasepaint.composition/1',
     license:'MIT',cost:'local CPU, no service fees'
   })).concat({
+    recipe:'plate',inputs:['brief','plate.png (base64 RGB or opaque RGBA PNG)','plate.id','plate.clocks',
+      'optional plate.size [maxWidth,maxHeight] and plate.colors (2..64)'],
+    output:'New Living v2 painting with editable inks, preview and error report. Exact by default.',
+    license:'MIT adapter, supply artwork you can use',cost:'local CPU, max 4 MiB PNG, 262144 output pixels'
+  },{
+    recipe:'translation',inputs:['clean painting revision and digest','brief','motion.id','motion.slots (2..384)',
+      'motion.observations [{phases,png}] (base64 opaque PNGs)','optional motion.selection (first-frame rect and coverage), motion.protect and motion.checks'],
+    output:'Proposed moving stencil, next phase to observe, or reason an exact translation is unsupported',
+    license:'MIT adapter, supply observations you can use',cost:'local CPU, 4 MiB PNGs and 16 million sample pixels total'
+  },{
+    recipe:'lift',inputs:['static painting revision and digest','brief','lift.id','lift.clock','lift.path (starts at zero)',
+      'lift.rect and optional binary lift.coverage','optional lift.protect and lift.checks',
+      'on completion, same inputs with lift.requestDigest and lift.png (full opaque replacement)'],
+    output:'PNG mask of writable backing pixels in white, then a proposal with one moving layer per ink',
+    license:'MIT adapter, supply artwork you can use',cost:'local CPU, 4 MiB PNG, 262144 pixels and 16 million pose visits'
+  },{
     recipe:'mask',inputs:['a painting revision and digest','provider','box','phases','points or alternate phases'],
     providers:['connected','difference','sam2'],output:'reviewable mask layer or coverage proposal',
     license:'MIT adapter, SAM 2 weights require separate local setup',cost:'local worker, up to 65536 pixels'

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-GALLERY_SCRIPT'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
 <title>Phasepaint Studio · Four studies in motion</title>
 <style>
 *{box-sizing:border-box}
@@ -44,6 +44,16 @@ body:has(#motion:checked) .loop{display:block}
 .launch span{color:var(--accent);margin-left:.5em}
 .links{margin-top:1.25rem;gap:8px 18px}
 .experiment h2{font-size:clamp(2rem,3.25vw,2.7rem)}
+.scope{min-width:0;margin:0}
+.window{overflow:hidden;aspect-ratio:2}
+.window img{width:800%;max-width:none;transform:translate(var(--x,0%),var(--y,0%))}
+.scope figcaption{font-size:.875rem;min-height:3.1em;color:var(--muted);padding-top:8px}
+.scope label{display:grid;grid-template-columns:55px 1fr 54px;gap:12px;padding:3px 0}
+.scope label:has(input:disabled){opacity:.5}
+.scope input{width:100%;min-width:0}
+.scope output{text-align:right;font-variant-numeric:tabular-nums}
+.scope select{width:100%;background:transparent;color:inherit;font:inherit;font-weight:600;
+  padding:10px 0;border:none;border-top:1px solid var(--rule);margin-top:9px}
 details{padding-top:0}
 summary{cursor:pointer;padding:23px 0}
 details p{max-width:76ch}
@@ -127,6 +137,26 @@ footer span{font-weight:400;letter-spacing:.045em}
       <div class="links"><a href="lamps.png">Inspect both views</a><a download href="lamps.bundle.json">15 pending proposals</a><a href="lamps.json">Comparison report</a></div>
     </div>
   </section>
+  <section class="experiment" aria-labelledby="skiff">
+    <figure class="scope">
+      <div class="window painting"><img id="poses" width="416" height="364" src="skiff-sheet.png" alt="The rower and the skiff above the waterfall."></div>
+      <figcaption id="status" aria-live="polite"></figcaption>
+      <label>Boat <input id="boat" type="range" min="0" max="7" value="0" step="1"><output for="boat"></output></label>
+      <label>Water <input id="water" type="range" min="0" max="11" value="0" step="1"><output for="water"></output></label>
+      <select aria-label="Skiff experiment" id="method">
+        <option value="fit">Recovered from nine observations</option>
+        <option value="lift">Lifted from one still</option>
+        <option value="mask">Requested paint behind the boat</option>
+      </select>
+    </figure>
+    <div>
+      <p class="kicker">Reconstruction study</p>
+      <h2 id="skiff">One boat, two ways</h2>
+      <p>Move the water and the boat separately. Eight views left the driving clock in doubt. A ninth held the boat still. All 87 unseen combinations matched the original.</p>
+      <p>Switch to the still to see the same crossing on quiet water. The white mask shows exactly where Studio needed paint behind the boat.</p>
+      <div class="links"><a download href="observed.bundle.json">Fitted source</a><a download href="lifted.bundle.json">Lifted source</a><a href="skiff-mask.png">Full mask</a><a href="skiff.json">Results</a></div>
+    </div>
+  </section>
   <details id="edit">
     <summary>Edit a copy in Studio</summary>
     <p>Keep this folder together. Open the players directly in a modern browser. Each source file contains a full Studio project, including its recorded decisions.</p>
@@ -134,9 +164,31 @@ footer span{font-weight:400;letter-spacing:.045em}
     <pre>export PHASEPAINT_HOME="$PWD/studio-examples/projects"
 node studio/agent/cli.mjs open - &lt; ./studio-examples/reach.bundle.json
 node studio/agent/http.mjs reach edit</pre>
-    <p>Use the private link printed in the terminal. Keep the same <code>PHASEPAINT_HOME</code> to resume later. Replace <code>reach</code> in both commands with <code>aava</code>, <code>timing</code>, <code>retry</code> or <code>lamps</code> to edit another study.</p>
+    <p>Use the private link printed in the terminal. Keep the same <code>PHASEPAINT_HOME</code> to resume later. Replace <code>reach</code> in both commands with <code>aava</code>, <code>timing</code>, <code>retry</code>, <code>lamps</code>, <code>observed</code> or <code>lifted</code> to edit another study.</p>
   </details>
 </main>
 <footer>Phasepaint Studio <span>Offline edition &nbsp; / &nbsp; Art, source and review</span></footer>
+<script>
+const get=id=>document.getElementById(id)
+const boat=get('boat'),water=get('water'),method=get('method'),frame=get('poses')
+function show() {
+  const lift=method.value==='lift',mask=method.value==='mask'
+  const x=mask?0:Number(boat.value),y=mask?13:lift?12:Number(water.value)
+  boat.disabled=mask
+  water.disabled=mask||lift
+  boat.nextElementSibling.value=mask?'—':(x+1)+' / 8'
+  water.nextElementSibling.value=water.disabled?'—':(y+1)+' / 12'
+  frame.style.setProperty('--x',(-100*x/8)+'%')
+  frame.style.setProperty('--y',(-100*y/14)+'%')
+  frame.alt=mask?'White pixels mark the exposed water behind the boat.':'The rower above the falls at boat position '+(x+1)+(lift?' on still water.':', water position '+(y+1)+'.')
+  get('status').textContent=mask?'White pixels can receive new paint. Black pixels stay locked.':
+    lift?'Still water · This pose matches the original with the current held.':
+    x===0&&y===1?'Ninth observation · Only the water moved.':
+    y===Math.floor(12*x/8)?'One of eight synchronized observations.':
+    'Held out of the fit · An exact match to the original.'
+}
+for(const control of [boat,water,method]) control.addEventListener('input',show)
+show()
+</script>
 </body>
 </html>

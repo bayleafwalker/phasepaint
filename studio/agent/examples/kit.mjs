@@ -3,11 +3,13 @@
 import assert from 'node:assert/strict'
 import {mkdirSync,mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
+import {createHash} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {run} from '../index.mjs'
 import {makeLampStudy} from './lamps.mjs'
 import {archive} from '../rehearsal/replay.mjs'
 import {makeRetryStudy} from './retry.mjs'
+import {fitSkiff,liftSkiff,skiffSheet,compareSkiff} from './skiff.mjs'
 
 const destination=process.argv[2]
 if(!destination) throw Error('Supply a new output directory')
@@ -123,9 +125,25 @@ async function reach() {
   return save(project)
 }
 
+async function skiff() {
+  const {image,...raised}=await liftSkiff()
+  const fitted=await fitSkiff()
+  const mask=Buffer.from(image.data,'base64')
+  write('skiff-mask.png',mask)
+  write('skiff-sheet.png',await skiffSheet(mask))
+  json('skiff',{raised,fitted})
+  const entries=[]
+  for(const {head:{project}} of [raised,fitted]) {
+    const saved=await run('export',{project,format:'bundle'})
+    json(project+'.bundle',{project,bundle:saved.bundle})
+    entries.push(saved)
+  }
+  return entries
+}
+
 try {
   process.env.PHASEPAINT_HOME=join(folder,'studio')
-  const archives=[await train(),await diagram(),await reach(),await retries(),await choose()]
+  const archives=[await train(),await diagram(),await reach(),await retries(),await choose(),...await skiff()]
   process.env.PHASEPAINT_HOME=join(folder,'reopened')
   for(const {project,digest} of archives) {
     const request=JSON.parse(readFileSync(join(out,project+'.bundle.json'),'utf8'))
@@ -133,6 +151,7 @@ try {
     assert.equal(restored.project,project)
     assert.equal(restored.digest,digest)
     if(['aava','retry'].includes(project)) assert.ok((await run('review',{project})).review.verification.ok)
+    if(['lifted','observed'].includes(project)) await compareSkiff({project},project==='observed')
     if(project==='lamps') {
       const {proposals}=await run('history',{project,detail:'summary'})
       assert.equal(proposals.length,15)
@@ -146,7 +165,8 @@ try {
     assert.match(name,/^[a-z-]+(?:\.bundle)?\.(?:html|json|png|webp)$/)
     assert.ok(readFileSync(join(out,name)).length,name)
   }
-  write('index.html',index)
+  const script=index.match(/<script>([\s\S]*?)<\/script>/)[1]
+  write('index.html',index.replace('GALLERY_SCRIPT',createHash('sha256').update(script).digest('base64')))
   console.log('Open '+join(out,'index.html'))
 } finally {
   rmSync(folder,{recursive:true,force:true})

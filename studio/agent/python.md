@@ -125,3 +125,7 @@ print(scene.export("living")["version"])
 ```
 
 `scene.bundle()` retains the editable composition and decisions. For a provider proposal use [queue_mask and mask_job](jobs/).
+
+## Images from another tool
+
+Read [From a PNG to a moving painting](inputs.md) for a runnable example. `studio.import_plate` takes PNG bytes or a local `pathlib.Path`. It returns a project and a report including preview bytes. `project.lift` first returns a writable mask. Supplying the request digest and a replacement produces a pending proposal. `project.fit_motion` takes phase and PNG pairs over a clean background and can request an additional phase in `next`. Keep the clean plate, pose count and all previous observations fixed between calls. When either method returns `status == "fit"`, review `result["proposal"]` before deciding.

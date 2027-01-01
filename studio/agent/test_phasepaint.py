@@ -22,6 +22,71 @@ class Client(unittest.TestCase):
         self.addCleanup(env.stop)
         self.studio = Studio()
 
+    def test_import_reference_frames_replay_the_fit_and_reject_a_stale_request(self):
+        backdrop = {"id": "lake", "kind": "plate", "color": "#2e597a", "rect": [0, 0, 12, 8]}
+        light = {"id": "light", "kind": "pose", "clock": "signal", "color": "#ffc290",
+                 "rect": [2, 1, 2, 2], "path": [[0, 0], [3, 0]]}
+        source = {"version": 2, "id": "dock", "width": 12, "height": 8, "events": [],
+                  "clocks": [{"id": "eddy"}, {"id": "signal"}], "layers": [backdrop]}
+        plate = self.studio.open("still", kind="painting", source=source).render()
+        source["layers"].append(light)
+        reference = self.studio.open("moving", kind="painting", source=source)
+        page = self.studio.home / "clean.png"
+        page.write_bytes(plate)
+        project, report = self.studio.import_plate("copy", page, "The empty dock",
+                                                   scene_id="copy", clocks=["eddy", "signal"])
+        self.assertEqual(report["image"], plate)
+        self.assertFalse(report["processed"])
+        self.assertNotIn(str(page), str(project.bundle()))
+        obs = []
+        for i in [0, 1]:
+            phases = {"eddy": [i, 2], "signal": [i, 2]}
+            obs.append((phases, reference.render(phases=phases)))
+        options = dict(layer="lamp", slots=2, observations=obs, protect=[[0, 4, 12, 4]],
+                       checks=[{"kind": "driver", "target": "lamp", "clock": "signal"}])
+        first = project.fit_motion("Add a light", **options)
+        self.assertEqual(first["status"], "ambiguous")
+        self.assertNotIn("proposal", first)
+        page.write_bytes(reference.render(phases=first["next"]))
+        obs.append((first["next"], page))
+        result = project.fit_motion("Add a light", **options)
+        self.assertEqual(result["status"], "fit")
+        proposal = result["proposal"]
+        self.assertTrue(proposal.verify()["ok"])
+        self.assertEqual(proposal.render(phases=first["next"]), page.read_bytes())
+        accepted = proposal.accept()
+        restored = self.studio.open("new", bundle=accepted.bundle())
+        self.assertEqual(restored.digest, accepted.digest)
+        with self.assertRaisesRegex(StudioError, "Stale"):
+            project.fit_motion("Old request", **options)
+        for invalid in [str(page), "https://example.invalid/a.png", bytes(4 * 1024 * 1024 + 1)]:
+            with self.assertRaises(ValueError):
+                self.studio.import_plate("invalid", invalid, "Old dock", scene_id="bad", clocks=["eddy"])
+
+    def test_move_marked_ink_and_request_only_the_exposed_background(self):
+        water = {"id": "water", "kind": "plate", "color": "#2e597a", "rect": [0, 0, 12, 8]}
+        boat = {"id": "boat", "kind": "plate", "color": "#ffc290", "rect": [2, 1, 2, 2]}
+        source = {"version": 2, "id": "dock", "width": 12, "height": 8, "events": [],
+                  "clocks": [{"id": "tide"}], "layers": [water]}
+        clean = self.studio.open("water", kind="painting", source=source).render()
+        source["layers"].append(boat)
+        original = self.studio.open("still", kind="painting", source=source)
+        spec = dict(brief="Lift the boat", layer="skiff", clock="tide", path=[[0, 0], [1, 0]], rect=boat["rect"])
+        req = original.lift(**spec)
+        self.assertEqual(req["status"], "needs-backing")
+        self.assertTrue(req["image"].startswith(b"\x89PNG"))
+        self.assertEqual(req["report"]["writablePixels"], 2)
+        with self.assertRaises(ValueError):
+            original.lift(**spec, replacement=clean)
+        with self.assertRaisesRegex(StudioError, "Stale lift"):
+            original.lift(**spec, protect=["water"], replacement=clean, request_digest=req["requestDigest"])
+        result = original.lift(**spec, replacement=clean, request_digest=req["requestDigest"])
+        self.assertEqual(result["status"], "fit")
+        p = result["proposal"]
+        self.assertEqual(p.render(), original.render())
+        self.assertNotEqual(p.render(phases={"tide": [1, 2]}), original.render())
+        self.assertEqual(p.accept().revision, 2)
+
     def test_questions_about_a_hidden_lamp_and_an_unaccepted_alternative(self):
         dock = self.studio.open("quay", example="harbour")
         fix = dock.propose("Drive from watch", CLOCK)
