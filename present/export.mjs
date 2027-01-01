@@ -155,6 +155,18 @@ export async function exportsPanel({content,panel,row,notify,reader,data,example
   const figureRow=row('Animated figure','Just the diagram, caption, play button and timeline.',()=>save(name+'-figure.html',small,'text/html'));
   row('Illustrated guide','Pick a frame per step to save or print. The current frame option pins this step. No notes.',
     async()=>save(name+'-guide.html',await illustrated(data,pin.checked?state:null),'text/html'),'HTML');
+  if(!document.getElementById('offline-shows')){
+    row('Walkthrough recorder','Open the download to record a tour from this pose. The full public drawing travels without notes.',async()=>{
+      const res=await fetch('./walk.html',{mode:'same-origin'});
+      if(!res.ok)throw Error('Could not load the walkthrough recorder.');
+      const page=await res.text();
+      const tag='<script type="application/json" id="performance">';
+      const start=page.indexOf(tag),end=page.indexOf('</script>',start);
+      if(start<0||end<0||start!==page.lastIndexOf(tag))throw Error('Unexpected recorder template.');
+      const pose=[Math.floor(state.ms),Math.floor(state.air),+state.labels];
+      save(name+'-recorder.html',page.slice(0,start+tag.length)+safe([audience(data,false),null,pose])+page.slice(end),'text/html');
+    },'HTML');
+  }
   content.append(flags,document.createElement('hr'));
   const refresh=async()=>{
     const k=++version;

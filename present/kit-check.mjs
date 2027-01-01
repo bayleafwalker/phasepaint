@@ -33,6 +33,50 @@ try{
   const workshopFile=pathToFileURL(join(temp,'workshop.html'));
   writeFileSync(workshopFile,await workshop(url=>readFileSync(url,'utf8')));
   const json=(name,buffer)=>({name:name+'.json',mimeType:'application/json',buffer});
+  async function tour(name,source,run){
+    const p=await c.newPage(),requests=[];
+    p.on('request',req=>requests.push(req.url()));
+    const recorder=new URL('walk.html',import.meta.url).href;
+    await p.goto(recorder);
+    await p.locator('#file').setInputFiles(source);
+    const ids=bound.map(o=>o.id);
+    await p.locator('[data-id="'+ids[0]+'"]').waitFor({state:'attached'});
+    // Visit the actual reading boundaries in reverse order, then go back
+    // to the saved sample. Keep the tour clock independent of diagram time.
+    const times=[];
+    for(let ms=run.durationMs;ms>=0;ms-=run.step)times.push(ms);
+    times.push(run.atMs);
+    await p.evaluate(times=>{
+      let t=1000;
+      performance.now=()=>t;
+      const input=document.querySelector('#time');
+      function seek(ms){input.value=ms;input.dispatchEvent(new Event('input'))}
+      seek(times[0]);document.querySelector('#record').click();
+      for(const ms of times.slice(1)){t+=50;seek(ms)}
+      t+=50;document.querySelector('#finish').click();
+    },times);
+    const [download]=await Promise.all([p.waitForEvent('download'),p.locator('#save').click()]);
+    const path=join(temp,name+'-walkthrough.html');
+    await download.saveAs(path);
+    const url=pathToFileURL(path).href;
+    await p.goto(url);
+    const labels=await p.evaluate(({ids,count})=>{
+      const slider=document.querySelector('#time');
+      return Array.from({length:count},(_,i)=>{
+        slider.value=i*50+49;
+        slider.dispatchEvent(new Event('input'));
+        return ids.map(id=>document.querySelector('[data-id="'+id+'"]').textContent);
+      });
+    },{ids,count:times.length});
+    for(const [i,ms] of times.entries()){
+      const row=run.at(ms);
+      for(const [j,{binding:{signal}}] of bound.entries())
+        assert.ok(labels[i][j].endsWith(row[signal].value+' '+signal),name+' tour '+ms+' '+signal);
+    }
+    assert.deepEqual(requests,[recorder,url]);
+    console.log(name,'walkthrough replayed',times.length*bound.length,'bound values after an offline save');
+    await p.close();
+  }
   async function guide(name,data,recording,run){
     const p=await c.newPage(),requests=[];
     p.on('request',req=>requests.push(req.url()));
@@ -44,6 +88,14 @@ try{
     await picker.setFiles(files);
     if(recording)await p.getByText('Play the recording',{exact:true}).click();
     await p.locator('#panel').waitFor({state:'hidden'});
+    if(run){
+      await p.locator('#export').click();
+      const [source]=await Promise.all([p.waitForEvent('download'),p.getByText('Editable source',{exact:true}).click()]);
+      const path=join(temp,name+'.show.json');
+      await source.saveAs(path);
+      assert.deepEqual(JSON.parse(readFileSync(path)),data);
+      await tour(name,path,run);
+    }
     await p.locator('#export').click();
     const [save]=await Promise.all([p.waitForEvent('download'),p.getByText('Illustrated guide',{exact:true}).click()]);
     const dest=join(temp,name+'-guide.html');

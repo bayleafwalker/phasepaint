@@ -98,6 +98,7 @@ any help required and any control that behaved unexpectedly.
 | Drawing | Question | Check the explanation against the drawing |
 | --- | --- | --- |
 | [North Mole](https://bayleafwalker.github.io/phasepaint/present/?show=mole) | Can you hold a wave and keep the beam turning? | The mint track controls the water. The lantern can hold the brief passing light. |
+| [Walkthrough](https://bayleafwalker.github.io/phasepaint/present/walk.html) | Can you leave the tour, move the lamp and come back to the caught flash? | Twelve seconds into the tour the diagram holds at 17.014 seconds. The sea keeps moving. Back to tour recovers both clocks. |
 | [Canal guide](https://bayleafwalker.github.io/phasepaint/present/guide.html) | Can you save the boat halfway up and show somebody else how it moves? | The gauge reads 2 m. The saved guide reopens there and can replay the lift. The printed step shows that same position. |
 | [Letter 357](https://bayleafwalker.github.io/phasepaint/present/?show=post&at=6888) | What happens one millisecond later? | The delivery succeeds at 6.889 seconds. |
 | [Sorting office](https://bayleafwalker.github.io/phasepaint/present/tick.html) | Did every letter take longer in the second run? | 220 finished later, 559 at the same tick and one sooner. Letter 261 finished 2.6 seconds sooner. |
@@ -127,6 +128,15 @@ Keep participant work local unless they consent to sharing. Record help,
 unintended changes, recovery, failed handovers and the participant's
 description of each clock. Report observations separately from automated
 replay. A scripted run cannot measure whether a control is discoverable.
+
+For a handover, have one artist record a tour that jumps back across a
+delivery. Ask the second to find the instant that changed, take control,
+and record a different explanation. Confirm that the first tour remains
+available in its original file. The [automated round trip](kit-check.mjs)
+uses the original and revised queue kits. It opens the exported show in
+the recorder, visits all 171 sample times backwards, then returns to the
+saved observation. Across seven bound objects, both recordings matched
+2,408 displayed values per kit after the tours were saved and reopened.
 
 ## How portable is the print?
 

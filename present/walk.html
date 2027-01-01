@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-i5tC/yZsUGsNo1k7XFPNoWl3zXQ4NUbCIP/4jo9vWm8='; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Phasepaint · Walkthrough</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{color-scheme:dark;--paper:#0a1422;--line:#30435c;--soft:#bbcee3;--mint:#73f2d3;--gold:#ffce77;background:var(--paper);color:#f4f8ff;font:500 16px/1.45 system-ui,sans-serif}
+body{margin:0}
+main{width:min(94%,max(820px,calc((100svh - 284px) * 2)),1200px);margin:auto;padding:17px 0 24px}
+header,nav,.brand,.controls,.modes,.tools,.hint,details>div{display:flex;align-items:center;gap:12px}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:15px;margin-bottom:17px}
+.brand{font-size:20px;letter-spacing:-.03em;font-weight:710}
+.brand small{border-left:1px solid var(--line);padding-left:16px;font-weight:510;color:var(--soft);letter-spacing:0;font-size:15px}
+button,input,summary{font:inherit;cursor:pointer}
+button{color:inherit;min-height:42px;padding:8px 15px;border:1px solid var(--line);border-radius:8px;background:#12243a;font-size:15px;font-weight:630;line-height:1.2}
+button:not(:disabled):hover{background:#243a55}
+button:disabled{opacity:.5;cursor:default}
+.primary{color:#092237;background:var(--mint);border-color:transparent}
+.primary:not(:disabled):hover{background:#b3ffea}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+svg{display:block}
+.stage{isolation:isolate;position:relative;container-type:inline-size}
+.picture{position:relative;aspect-ratio:2;overflow:hidden;border-radius:12px 12px 0 0}
+.plate{position:absolute;inset:0;overflow:hidden;border-radius:12px 12px 0 0;background:#101f36}
+.words{position:absolute;top:4.7%;left:3.75%;width:57%;transform-origin:top left;pointer-events:none;color:white;text-shadow:0 2px 6px #101e4388;overflow-wrap:anywhere}
+h1{font-size:3.65cqw;line-height:1.08;letter-spacing:-.042em;margin:0;font-weight:720;text-wrap:balance}
+.words p{font-size:1.67cqw;line-height:1.36;letter-spacing:-.012em;font-weight:500;max-width:94%;margin:.8cqw 0 0;text-wrap:pretty}
+#spot{position:absolute;border-radius:50%;width:clamp(23px,3.8cqw,46px);aspect-ratio:1;border:3px solid #fff;background:#ffb94138;outline:2px solid #19294399;box-shadow:0 0 0 8px #ffcd7a38;transform:translate(-50%,-50%);pointer-events:none}
+#spot:after{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:6px;aspect-ratio:1;border-radius:50%;background:#fff;box-shadow:0 0 4px #0e1e33}
+.areas [data-inspect] rect{stroke-opacity:.9;stroke-dasharray:6 6;fill-opacity:.09}
+.recording{touch-action:none;user-select:none;cursor:crosshair}
+.controls{padding:14px 17px;background:#11243c;border-radius:0 0 12px 12px;border-top:1px solid #2c435f}
+.controls input{accent-color:var(--mint);flex:1;min-width:40px;height:36px;margin:0}
+.controls button{min-width:9em}
+output,#elapsed,.numbers{font-variant-numeric:tabular-nums}
+output{font-size:15px;color:#d4e4f6;white-space:nowrap;min-width:9em;text-align:right}
+.modes{margin:16px 0 0;justify-content:space-between;align-items:flex-start}
+.hint{color:var(--soft);font-size:15px;max-width:65ch;min-height:42px;overflow-wrap:anywhere}
+.hint p{margin:0}
+.tools{flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.tools button[aria-pressed=true]{color:var(--mint);background:#173737;border-color:#427369}
+#record,#finish{display:inline-flex;align-items:center;gap:9px}
+#record:before,#finish:before{content:'';display:block;width:11px;height:11px;border-radius:50%;background:#ff826e}
+#finish{background:#fbad9b;color:#281622;border-color:transparent}
+#finish:hover{background:#ffcdbe}
+#finish:before{background:#571c19;border-radius:2px}
+#elapsed{color:#ffd2c5}
+details{margin-top:16px;border-top:1px solid var(--line);color:var(--soft);font-size:15px}
+summary{padding:13px 0;width:fit-content;color:var(--mint)}
+details>div{align-items:flex-start;gap:28px}
+details p{flex:1;margin:0}
+details b{color:#eff5ff}
+#notice{margin:12px 0 0;color:var(--gold);font-size:15px;overflow-wrap:anywhere}
+@container(max-width:670px){
+ .words{position:static;width:auto;padding:14px;background:#101f36}
+ h1{font-size:clamp(21px,5cqw,28px)}.words p{font-size:16px;max-width:100%;margin-top:6px;color:#d1dff2}
+}
+@media(max-width:920px){
+ .modes{flex-wrap:wrap;gap:10px}.tools{justify-content:flex-start}.hint{min-height:0;max-width:none;flex-basis:100%}
+}
+@media(max-width:620px){
+ main{padding-top:10px}.brand{gap:7px}.brand small{display:none}.brand svg{width:24px}
+ header{gap:6px;padding-bottom:10px;margin-bottom:12px}
+ button{padding:7px 10px;font-size:14px}
+ nav,.controls{gap:7px}.controls{padding:9px;flex-wrap:wrap}.controls button{min-width:6em}
+ .controls input{order:3;flex:0 0 100%;height:28px}output{margin-left:auto;font-size:14px}
+ details>div{display:block}details p+p{margin-top:10px}
+}
+@media(max-width:395px){
+ .brand{font-size:16px}.brand svg{display:none}header button{padding-inline:7px}
+}
+@media screen and (orientation:landscape) and (min-width:540px) and (max-height:520px){
+ main{width:96%;padding:7px 0;display:grid;column-gap:14px;grid-template-columns:minmax(0,min(60%,calc(200svh - 246px))) minmax(0,1fr)}
+ header,details,#notice{grid-column:1/-1}
+ header{padding-bottom:6px;margin-bottom:8px}
+ .stage{display:contents}
+ .picture{grid-column:1;grid-row:2/4}
+ .words{position:static;width:auto;grid-column:2;grid-row:2}
+ h1{font-size:clamp(17px,2.7vw,23px)}
+ .words p{font-size:14px;margin-top:5px;max-width:100%}
+ .controls{grid-column:1;grid-row:4;align-self:start;flex-wrap:nowrap;gap:6px;padding:5px 7px}
+ .controls button{min-width:6em}output{font-size:14px;min-width:0}
+ .controls input{order:0;flex:1}
+ .modes{grid-column:2;grid-row:3/5;display:block;margin-top:10px}
+ .hint{display:none}
+ .tools{justify-content:flex-start;gap:6px}
+ button{min-height:36px;font-size:14px;padding:6px 9px}
+ details{margin-top:12px}
+}
+@media print{
+ *{print-color-adjust:exact}main{width:100%}
+ header,details,.controls,.tools,#notice{display:none!important}
+}
+</style></head>
+<body><main>
+<header>
+ <div class="brand"><svg width="32" height="27" viewBox="0 0 34 27" aria-hidden="true" fill="#73f2d3"><path d="M1 14Q8 8 17 13T33 12V16Q25 21 17 17T1 18ZM1 22Q8 16 17 21T33 20V24Q25 29 17 25T1 26ZM2 9Q16-9 32 8Q25 12 17 9T2 9Z"/></svg>Phasepaint<small>Walkthrough</small></div>
+ <nav><input id="file" type="file" accept=".json,application/json" hidden><button id="open">Open show</button><button id="save">Save offline</button></nav>
+</header>
+<noscript>Enable JavaScript to play or record a walkthrough.</noscript>
+<section class="stage">
+ <div class="picture"><div class="plate"></div><span id="spot" hidden aria-hidden="true"></span></div>
+ <div class="words" dir="auto"><h1></h1><p></p></div>
+</section>
+<div class="controls">
+ <button class="primary" id="play">Play tour</button>
+ <input id="time" type="range" min="0" step="1" value="0" aria-label="Walkthrough time">
+ <output for="time" aria-live="off"></output>
+</div>
+<div class="modes">
+ <div class="hint"><p id="help"></p></div>
+ <div class="tools">
+  <button id="try">Take control</button>
+  <button id="back" hidden>Back to tour</button>
+  <button id="ambient" hidden>Ambient</button>
+  <button id="areas" hidden>Explore</button>
+  <button id="labels" hidden>Labels</button>
+  <button id="record">Record</button>
+  <span id="elapsed" hidden></span><button id="finish" hidden>Finish</button><button id="cancel" hidden>Cancel</button>
+ </div>
+</div>
+<p id="notice" role="status" hidden></p>
+<details><summary>How to make a walkthrough</summary>
+ <div>
+  <p><b>Choose a starting point.</b> Take control of this diagram or open an editable .show.json file. Drag the timeline to your first pose. The arrow keys move between cues. Comma and period step by a millisecond.</p>
+  <p><b>Record the explanation.</b> Press Record, then play, rewind or press on the drawing to point. Explore reveals interactive areas. Finish to watch your tour. Cancel keeps the previous one.</p>
+  <p><b>Save offline.</b> One HTML file contains the public drawing, the tour and its player. The full diagram travels with it, including bound values. No speaker notes, microphone or screen recording. Files stay on this device.</p>
+ </div>
+</details>
+</main>
+<script type="application/json" id="performance">[{"format":"phasepaint.show/1","title":"Two clocks at North Mole","duration":20000,"palette":{"ground":["#172344","#101e37","#0f1a30"],"panel":"#0f1b33","white":"#f7f8ff","gold":"#ffce77","mint":"#71f0d7","soft":"#b2c3dd","rail":"#344563","base":"#243757","ink-e69346":"#e69346","ink-fff5be":"#fff5be","ink-2d2137":"#2d2137","ink-d07872":"#d07872","ink-fdac75":"#fdac75","ink-343959":"#343959","ink-b96c6c":"#b96c6c","ink-ffc579":"#ffc579","ink-303965":"#303965","ink-191b38":"#191b38","ink-302942":"#302942","ink-595180":"#595180","ink-8c5874":"#8c5874","ink-945976":"#945976","ink-ffa966":"#ffa966","ink-d77d59":"#d77d59","ink-ffd482":"#ffd482","ink-ae6a78":"#ae6a78"},"tracks":{"lamp-0":{"curve":"step","keys":[0,0,500,1,1000,0,4500,1,5000,0,5500,1,6000,0,9500,1,10000,0,10500,1,11000,0,14500,1,15000,0,15500,1,16000,0,19500,1,20000,0]},"lamp-1":{"curve":"step","keys":[0,0,1000,1,1500,0,4000,1,4500,0,6000,1,6500,0,9000,1,9500,0,11000,1,11500,0,14000,1,14500,0,16000,1,16500,0,19000,1,19500,0]},"lamp-2":{"curve":"step","keys":[0,0,1500,1,2000,0,3500,1,4000,0,6500,1,7000,0,8500,1,9000,0,11500,1,12000,0,13500,1,14000,0,16500,1,17000,0,18500,1,19000,0]},"lamp-3":{"curve":"step","keys":[0,0,2000,1,2500,0,3000,1,3500,0,7000,1,7500,0,8000,1,8500,0,12000,1,12500,0,13000,1,13500,0,17000,1,17500,0,18000,1,18500,0]},"lamp-4":{"curve":"step","keys":[0,0,2500,1,3000,0,7500,1,8000,0,12500,1,13000,0,17500,1,18000,0]},"signal-0":{"curve":"step","keys":[0,0,1667,1,4167,0,6667,1,9167,0,11667,1,14167,0,16667,1,19167,0]},"glints-0":{"curve":"step","keys":[0,0,84,1,167,0,1417,1,1500,0,2750,1,2834,0],"period":4000},"glints-1":{"curve":"step","keys":[0,0,167,1,250,0,1500,1,1584,0,2834,1,2917,0],"period":4000},"glints-2":{"curve":"step","keys":[0,0,250,1,334,0,1584,1,1667,0,2917,1,3000,0],"period":4000},"glints-3":{"curve":"step","keys":[0,0,334,1,417,0,1667,1,1750,0,3000,1,3084,0],"period":4000},"glints-4":{"curve":"step","keys":[0,0,417,1,500,0,1750,1,1834,0,3084,1,3167,0],"period":4000},"glints-5":{"curve":"step","keys":[0,0,500,1,584,0,1834,1,1917,0,3167,1,3250,0],"period":4000},"glints-6":{"curve":"step","keys":[0,0,584,1,667,0,1917,1,2000,0,3250,1,3334,0],"period":4000},"glints-7":{"curve":"step","keys":[0,0,667,1,750,0,2000,1,2084,0,3334,1,3417,0],"period":4000},"glints-8":{"curve":"step","keys":[0,0,750,1,834,0,2084,1,2167,0,3417,1,3500,0],"period":4000},"glints-9":{"curve":"step","keys":[0,0,834,1,917,0,2167,1,2250,0,3500,1,3584,0],"period":4000},"glints-10":{"curve":"step","keys":[0,0,917,1,1000,0,2250,1,2334,0,3584,1,3667,0],"period":4000},"glints-11":{"curve":"step","keys":[0,0,1000,1,1084,0,2334,1,2417,0,3667,1,3750,0],"period":4000},"glints-12":{"curve":"step","keys":[0,0,1084,1,1167,0,2417,1,2500,0,3750,1,3834,0],"period":4000},"glints-13":{"curve":"step","keys":[0,0,1167,1,1250,0,2500,1,2584,0,3834,1,3917,0],"period":4000},"glints-14":{"curve":"step","keys":[0,0,1250,1,1334,0,2584,1,2667,0,3917,1,4000,0],"period":4000},"passing":{"curve":"step","keys":[0,0,2000,1,2084,0,7000,1,7084,0,12000,1,12084,0,17000,1,17084,0]},"time":{"keys":[0,0,20000,1]},"wave":{"keys":[0,0,4000,1],"period":4000}},"art":[{"path":"M0 0H1200V600H0Z","fill":"ground"},{"path":"M824 22h350v556h-350Z","fill":"panel"},{"id":"painting","x":40,"y":164,"sx":8,"sy":8,"crisp":true,"group":[{"path":"M0 0h96v1h-96ZM0 1h96v1h-96ZM0 2h71v1h-71ZM74 2h22v1h-22ZM0 3h71v1h-71ZM74 3h22v1h-22ZM0 4h71v1h-71ZM74 4h22v1h-22ZM0 5h68v1h-68ZM77 5h19v1h-19ZM0 6h65v1h-65ZM80 6h16v1h-16ZM0 7h65v1h-65ZM80 7h16v1h-16ZM0 8h67v1h-67ZM78 8h18v1h-18Z","fill":"ink-303965"},{"path":"M71 2h3v1h-3ZM71 3h3v1h-3ZM71 4h3v1h-3ZM68 5h9v1h-9ZM65 6h15v1h-15ZM65 7h15v1h-15ZM70 8h1v1h-1ZM74 8h1v1h-1ZM70 9h1v1h-1ZM74 9h1v1h-1ZM70 10h1v1h-1ZM74 10h1v1h-1ZM70 11h1v1h-1ZM74 11h1v1h-1ZM64 12h17v1h-17ZM64 13h17v1h-17ZM71 24h3v1h-3ZM71 25h3v1h-3ZM65 26h2v1h-2ZM71 26h3v1h-3ZM78 26h2v1h-2ZM65 27h2v1h-2ZM71 27h3v1h-3ZM78 27h2v1h-2ZM65 28h2v1h-2ZM71 28h3v1h-3ZM78 28h2v1h-2ZM60 29h2v1h-2ZM65 29h15v1h-15ZM58 30h4v1h-4ZM65 30h15v1h-15ZM55 31h7v1h-7ZM53 32h7v1h-7ZM52 33h44v1h-44ZM52 34h44v1h-44ZM59 35h6v1h-6ZM66 35h6v1h-6ZM73 35h6v1h-6ZM80 35h6v1h-6ZM87 35h6v1h-6ZM59 36h6v1h-6ZM66 36h6v1h-6ZM87 36h6v1h-6ZM87 37h6v1h-6Z","fill":"ink-191b38"},{"path":"M67 8h1v1h-1ZM77 8h1v1h-1ZM67 9h1v1h-1ZM77 9h1v1h-1ZM67 10h1v1h-1ZM77 10h1v1h-1ZM67 11h1v1h-1ZM77 11h1v1h-1ZM70 14h8v1h-8ZM70 15h8v1h-8ZM70 16h8v1h-8ZM70 17h2v1h-2ZM73 17h5v1h-5ZM70 18h2v1h-2ZM73 18h5v1h-5ZM70 19h8v1h-8ZM70 20h8v1h-8ZM70 21h8v1h-8ZM70 22h8v1h-8ZM70 23h8v1h-8ZM70 24h1v1h-1ZM74 24h4v1h-4ZM70 25h1v1h-1ZM74 25h4v1h-4ZM70 26h1v1h-1ZM74 26h4v1h-4ZM67 27h4v1h-4ZM74 27h4v1h-4ZM67 28h4v1h-4ZM74 28h4v1h-4ZM62 30h3v1h-3ZM80 30h16v1h-16ZM62 31h34v1h-34ZM60 32h36v1h-36Z","fill":"ink-302942"},{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-fff5be"},{"path":"M71 8h3v1h-3ZM75 8h2v1h-2ZM71 9h3v1h-3ZM75 9h2v1h-2ZM71 10h3v1h-3ZM75 10h2v1h-2ZM71 11h3v1h-3ZM75 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M0 9h67v1h-67ZM78 9h18v1h-18ZM0 10h67v1h-67ZM78 10h18v1h-18ZM0 11h67v1h-67ZM78 11h18v1h-18ZM0 12h11v1h-11ZM27 12h37v1h-37ZM95 12h1v1h-1ZM0 13h5v1h-5ZM21 13h43v1h-43ZM81 13h15v1h-15Z","fill":"ink-595180"},{"path":"M11 12h16v1h-16ZM81 12h14v1h-14ZM5 13h16v1h-16ZM42 17h18v1h-18ZM38 21h8v1h-8Z","fill":"ink-8c5874"},{"path":"M0 14h67v1h-67ZM78 14h18v1h-18ZM0 15h67v1h-67ZM78 15h18v1h-18ZM0 16h67v1h-67ZM78 16h18v1h-18ZM0 17h25v1h-25ZM33 17h9v1h-9ZM60 17h7v1h-7ZM78 17h18v1h-18ZM0 18h25v1h-25ZM33 18h34v1h-34ZM78 18h18v1h-18Z","fill":"ink-945976"},{"path":"M67 14h1v1h-1ZM67 15h1v1h-1ZM67 16h1v1h-1ZM67 17h1v1h-1ZM67 18h1v1h-1ZM67 19h1v1h-1ZM67 20h1v1h-1ZM67 21h1v1h-1ZM67 22h1v1h-1ZM67 23h1v1h-1ZM67 24h1v1h-1ZM67 25h1v1h-1ZM67 26h1v1h-1Z","fill":"ink-ffa966"},{"path":"M68 14h2v1h-2ZM68 15h2v1h-2ZM68 16h2v1h-2ZM68 17h2v1h-2ZM68 18h2v1h-2ZM68 19h2v1h-2ZM68 20h2v1h-2ZM68 21h2v1h-2ZM68 22h2v1h-2ZM68 23h2v1h-2ZM68 24h2v1h-2ZM68 25h2v1h-2ZM68 26h2v1h-2Z","fill":"ink-d77d59"},{"path":"M25 17h8v1h-8ZM72 17h1v1h-1ZM25 18h8v1h-8ZM72 18h1v1h-1ZM24 19h10v1h-10ZM24 20h10v1h-10ZM24 21h10v1h-10ZM24 22h10v1h-10ZM24 23h10v1h-10ZM24 24h10v1h-10ZM25 25h8v1h-8ZM25 26h8v1h-8Z","fill":"ink-ffd482"},{"path":"M0 19h24v1h-24ZM34 19h33v1h-33ZM78 19h18v1h-18ZM0 20h24v1h-24ZM34 20h33v1h-33ZM78 20h18v1h-18ZM0 21h24v1h-24ZM34 21h4v1h-4ZM46 21h21v1h-21ZM78 21h18v1h-18ZM0 22h24v1h-24ZM34 22h23v1h-23ZM58 22h9v1h-9ZM78 22h18v1h-18ZM0 23h24v1h-24ZM34 23h23v1h-23ZM64 23h3v1h-3ZM78 23h18v1h-18Z","fill":"ink-d07872"},{"path":"M57 22h1v1h-1ZM57 23h7v1h-7ZM57 24h1v1h-1ZM59 24h4v1h-4ZM57 25h1v1h-1ZM59 25h2v1h-2ZM57 26h1v1h-1ZM57 27h1v1h-1ZM57 28h1v1h-1ZM57 29h1v1h-1ZM57 30h1v1h-1Z","fill":"ink-2d2137"},{"path":"M0 24h24v1h-24ZM34 24h23v1h-23ZM58 24h1v1h-1ZM63 24h4v1h-4ZM78 24h18v1h-18ZM0 25h25v1h-25ZM33 25h24v1h-24ZM58 25h1v1h-1ZM61 25h6v1h-6ZM78 25h18v1h-18ZM0 26h25v1h-25ZM33 26h24v1h-24ZM58 26h7v1h-7ZM80 26h16v1h-16ZM0 27h57v1h-57ZM58 27h7v1h-7ZM80 27h16v1h-16ZM0 28h57v1h-57ZM58 28h7v1h-7ZM80 28h16v1h-16Z","fill":"ink-fdac75"},{"path":"M0 29h57v1h-57ZM58 29h2v1h-2ZM62 29h3v1h-3ZM80 29h16v1h-16Z","fill":"ink-ae6a78"},{"path":"M0 30h24v1h-24ZM26 30h3v1h-3ZM31 30h26v1h-26ZM0 31h55v1h-55ZM0 32h27v1h-27ZM30 32h23v1h-23ZM0 33h52v1h-52ZM0 34h25v1h-25ZM28 34h5v1h-5ZM36 34h16v1h-16ZM0 35h59v1h-59ZM65 35h1v1h-1ZM72 35h1v1h-1ZM79 35h1v1h-1ZM86 35h1v1h-1ZM93 35h3v1h-3ZM0 36h25v1h-25ZM30 36h6v1h-6ZM37 36h22v1h-22ZM65 36h1v1h-1ZM72 36h15v1h-15ZM93 36h3v1h-3ZM0 37h87v1h-87ZM93 37h3v1h-3ZM0 38h21v1h-21ZM26 38h6v1h-6ZM37 38h59v1h-59ZM0 39h96v1h-96ZM0 40h25v1h-25ZM29 40h5v1h-5ZM37 40h59v1h-59ZM0 41h96v1h-96ZM0 42h21v1h-21ZM25 42h7v1h-7ZM38 42h58v1h-58ZM0 43h96v1h-96ZM0 44h96v1h-96ZM0 45h96v1h-96ZM0 46h96v1h-96ZM0 47h96v1h-96Z","fill":"ink-343959"},{"path":"M24 30h2v1h-2ZM29 30h2v1h-2ZM27 32h3v1h-3ZM25 34h3v1h-3ZM33 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M25 36h5v1h-5ZM36 36h1v1h-1ZM21 38h5v1h-5ZM32 38h5v1h-5ZM25 40h4v1h-4ZM34 40h3v1h-3ZM21 42h4v1h-4ZM32 42h6v1h-6Z","fill":"ink-b96c6c"},{"id":"lamp","group":[{"opacity":"lamp-0","group":[{"path":"M68 8h1v1h-1ZM68 9h1v1h-1ZM68 10h1v1h-1ZM68 11h1v1h-1Z","fill":"ink-e69346"}]},{"opacity":"lamp-1","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M71 8h1v1h-1ZM71 9h1v1h-1ZM71 10h1v1h-1ZM71 11h1v1h-1Z","fill":"ink-fff5be"}]},{"opacity":"lamp-2","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M72 8h2v1h-2ZM72 9h2v1h-2ZM72 10h2v1h-2ZM72 11h2v1h-2Z","fill":"ink-fff5be"}]},{"opacity":"lamp-3","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M75 8h1v1h-1ZM75 9h1v1h-1ZM75 10h1v1h-1ZM75 11h1v1h-1Z","fill":"ink-fff5be"}]},{"opacity":"lamp-4","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M75 8h2v1h-2ZM75 9h2v1h-2ZM75 10h2v1h-2ZM75 11h2v1h-2Z","fill":"ink-fff5be"}]}]},{"id":"signal","group":[{"opacity":"signal-0","group":[{"path":"M57 17h1v1h-1ZM57 18h2v1h-2ZM57 19h2v1h-2ZM57 20h3v1h-3ZM57 21h3v1h-3Z","fill":"ink-2d2137"},{"path":"M58 23h6v1h-6Z","fill":"ink-d07872"},{"path":"M59 24h4v1h-4ZM59 25h2v1h-2Z","fill":"ink-fdac75"}]}]},{"id":"glints","group":[{"opacity":"glints-0","group":[{"path":"M25 36h1v1h-1ZM21 38h1v1h-1ZM34 40h1v1h-1ZM21 42h1v1h-1ZM32 42h1v1h-1Z","fill":"ink-343959"},{"path":"M37 40h1v1h-1ZM25 42h2v1h-2ZM38 42h1v1h-1Z","fill":"ink-b96c6c"}]},{"opacity":"glints-1","group":[{"path":"M31 30h1v1h-1ZM23 32h1v1h-1ZM30 32h1v1h-1ZM28 34h1v1h-1Z","fill":"ink-ffc579"},{"path":"M27 32h1v1h-1ZM25 36h2v1h-2ZM36 36h1v1h-1ZM21 38h2v1h-2ZM32 38h1v1h-1ZM34 40h1v1h-1ZM21 42h2v1h-2ZM32 42h3v1h-3Z","fill":"ink-343959"},{"path":"M30 36h1v1h-1ZM26 38h1v1h-1ZM19 40h1v1h-1ZM37 40h2v1h-2ZM25 42h3v1h-3ZM38 42h1v1h-1Z","fill":"ink-b96c6c"}]},{"opacity":"glints-2","group":[{"path":"M26 30h1v1h-1ZM31 30h1v1h-1ZM23 32h1v1h-1ZM30 32h2v1h-2ZM28 34h1v1h-1Z","fill":"ink-ffc579"},{"path":"M27 32h2v1h-2ZM25 34h1v1h-1ZM25 36h3v1h-3ZM36 36h1v1h-1ZM21 38h3v1h-3ZM32 38h2v1h-2ZM25 40h1v1h-1ZM34 40h1v1h-1ZM21 42h2v1h-2ZM32 42h4v1h-4Z","fill":"ink-343959"},{"path":"M21 36h1v1h-1ZM30 36h2v1h-2ZM26 38h3v1h-3ZM37 38h1v1h-1ZM19 40h2v1h-2ZM37 40h2v1h-2ZM25 42h4v1h-4ZM38 42h2v1h-2Z","fill":"ink-b96c6c"}]},{"opacity":"glints-3","group":[{"path":"M24 30h1v1h-1ZM29 30h1v1h-1ZM27 32h2v1h-2ZM25 34h2v1h-2ZM33 34h1v1h-1ZM25 36h3v1h-3ZM36 36h1v1h-1ZM21 38h3v1h-3ZM32 38h3v1h-3ZM25 40h2v1h-2ZM34 40h1v1h-1ZM21 42h2v1h-2ZM32 42h4v1h-4Z","fill":"ink-343959"},{"path":"M26 30h1v1h-1ZM31 30h1v1h-1ZM23 32h1v1h-1ZM30 32h2v1h-2ZM28 34h2v1h-2Z","fill":"ink-ffc579"},{"path":"M21 36h1v1h-1ZM30 36h3v1h-3ZM26 38h3v1h-3ZM37 38h1v1h-1ZM19 40h3v1h-3ZM29 40h1v1h-1ZM37 40h2v1h-2ZM25 42h4v1h-4ZM38 42h2v1h-2Z","fill":"ink-b96c6c"}]},{"opacity":"glints-4","group":[{"path":"M24 30h1v1h-1ZM29 30h1v1h-1ZM27 32h2v1h-2ZM25 34h2v1h-2ZM33 34h2v1h-2ZM25 36h3v1h-3ZM36 36h1v1h-1ZM21 38h3v1h-3ZM32 38h3v1h-3ZM25 40h3v1h-3ZM34 40h2v1h-2ZM21 42h3v1h-3ZM32 42h5v1h-5Z","fill":"ink-343959"},{"path":"M26 30h2v1h-2ZM31 30h1v1h-1ZM23 32h2v1h-2ZM30 32h3v1h-3ZM22 34h1v1h-1ZM28 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M21 36h1v1h-1ZM30 36h3v1h-3ZM26 38h3v1h-3ZM37 38h1v1h-1ZM19 40h3v1h-3ZM29 40h2v1h-2ZM37 40h2v1h-2ZM25 42h4v1h-4ZM38 42h2v1h-2Z","fill":"ink-b96c6c"}]},{"opacity":"glints-5","group":[{"path":"M24 30h2v1h-2ZM29 30h2v1h-2ZM27 32h2v1h-2ZM25 34h2v1h-2ZM33 34h3v1h-3ZM25 36h4v1h-4ZM36 36h1v1h-1ZM21 38h4v1h-4ZM32 38h4v1h-4ZM25 40h3v1h-3ZM34 40h3v1h-3ZM21 42h4v1h-4ZM32 42h5v1h-5Z","fill":"ink-343959"},{"path":"M26 30h2v1h-2ZM31 30h2v1h-2ZM23 32h2v1h-2ZM30 32h3v1h-3ZM22 34h1v1h-1ZM28 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M21 36h2v1h-2ZM30 36h4v1h-4ZM26 38h3v1h-3ZM37 38h1v1h-1ZM19 40h3v1h-3ZM29 40h3v1h-3ZM37 40h2v1h-2ZM18 42h1v1h-1ZM26 42h4v1h-4ZM38 42h2v1h-2Z","fill":"ink-b96c6c"}]},{"opacity":"glints-6","group":[{"path":"M24 30h2v1h-2ZM29 30h2v1h-2ZM27 32h3v1h-3ZM25 34h3v1h-3ZM33 34h3v1h-3ZM25 36h5v1h-5ZM36 36h1v1h-1ZM21 38h5v1h-5ZM32 38h4v1h-4ZM25 40h3v1h-3ZM34 40h3v1h-3ZM21 42h4v1h-4ZM32 42h6v1h-6Z","fill":"ink-343959"},{"path":"M26 30h2v1h-2ZM31 30h2v1h-2ZM23 32h3v1h-3ZM30 32h3v1h-3ZM22 34h1v1h-1ZM28 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M21 36h3v1h-3ZM30 36h4v1h-4ZM20 38h1v1h-1ZM26 38h4v1h-4ZM37 38h1v1h-1ZM19 40h4v1h-4ZM29 40h3v1h-3ZM38 40h1v1h-1ZM18 42h2v1h-2ZM27 42h4v1h-4ZM38 42h2v1h-2Z","fill":"ink-b96c6c"}]},{"opacity":"glints-7","group":[{"path":"M24 30h2v1h-2ZM29 30h2v1h-2ZM27 32h3v1h-3ZM25 34h3v1h-3ZM33 34h3v1h-3ZM25 36h5v1h-5ZM36 36h1v1h-1ZM21 38h5v1h-5ZM32 38h5v1h-5ZM25 40h3v1h-3ZM34 40h3v1h-3ZM21 42h4v1h-4ZM33 42h5v1h-5Z","fill":"ink-343959"},{"path":"M26 30h2v1h-2ZM31 30h3v1h-3ZM23 32h4v1h-4ZM31 32h3v1h-3ZM22 34h2v1h-2ZM28 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M21 36h4v1h-4ZM31 36h4v1h-4ZM20 38h1v1h-1ZM27 38h4v1h-4ZM37 38h1v1h-1ZM20 40h3v1h-3ZM29 40h4v1h-4ZM38 40h1v1h-1ZM18 42h2v1h-2ZM27 42h5v1h-5Z","fill":"ink-b96c6c"}]},{"opacity":"glints-8","group":[{"path":"M24 30h2v1h-2ZM29 30h2v1h-2ZM27 32h3v1h-3ZM25 34h3v1h-3ZM33 34h3v1h-3ZM26 36h4v1h-4ZM36 36h1v1h-1ZM22 38h4v1h-4ZM32 38h5v1h-5ZM25 40h4v1h-4ZM34 40h3v1h-3ZM21 42h4v1h-4ZM33 42h5v1h-5Z","fill":"ink-343959"},{"path":"M26 30h2v1h-2ZM31 30h3v1h-3ZM23 32h4v1h-4ZM32 32h3v1h-3ZM22 34h3v1h-3ZM29 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M21 36h4v1h-4ZM32 36h4v1h-4ZM20 38h1v1h-1ZM28 38h4v1h-4ZM21 40h4v1h-4ZM29 40h4v1h-4ZM38 40h1v1h-1ZM18 42h2v1h-2ZM27 42h5v1h-5Z","fill":"ink-b96c6c"}]},{"opacity":"glints-9","group":[{"path":"M24 30h2v1h-2ZM29 30h2v1h-2ZM27 32h3v1h-3ZM25 34h3v1h-3ZM33 34h3v1h-3ZM26 36h4v1h-4ZM22 38h4v1h-4ZM33 38h4v1h-4ZM25 40h4v1h-4ZM34 40h3v1h-3ZM21 42h4v1h-4ZM34 42h4v1h-4Z","fill":"ink-343959"},{"path":"M27 30h2v1h-2ZM32 30h2v1h-2ZM24 32h3v1h-3ZM32 32h3v1h-3ZM22 34h3v1h-3ZM30 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M21 36h4v1h-4ZM32 36h4v1h-4ZM20 38h1v1h-1ZM28 38h4v1h-4ZM21 40h4v1h-4ZM31 40h3v1h-3ZM18 42h3v1h-3ZM28 42h4v1h-4Z","fill":"ink-b96c6c"}]},{"opacity":"glints-10","group":[{"path":"M24 30h2v1h-2ZM30 30h1v1h-1ZM27 32h3v1h-3ZM26 34h2v1h-2ZM34 34h2v1h-2ZM26 36h4v1h-4ZM22 38h4v1h-4ZM33 38h4v1h-4ZM26 40h3v1h-3ZM35 40h2v1h-2ZM22 42h3v1h-3ZM34 42h4v1h-4Z","fill":"ink-343959"},{"path":"M27 30h2v1h-2ZM32 30h2v1h-2ZM24 32h3v1h-3ZM32 32h3v1h-3ZM22 34h3v1h-3ZM30 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M22 36h3v1h-3ZM32 36h4v1h-4ZM20 38h1v1h-1ZM28 38h4v1h-4ZM21 40h4v1h-4ZM31 40h3v1h-3ZM18 42h3v1h-3ZM29 42h3v1h-3Z","fill":"ink-b96c6c"}]},{"opacity":"glints-11","group":[{"path":"M24 30h2v1h-2ZM30 30h1v1h-1ZM28 32h2v1h-2ZM26 34h2v1h-2ZM34 34h2v1h-2ZM27 36h3v1h-3ZM23 38h3v1h-3ZM33 38h4v1h-4ZM26 40h3v1h-3ZM36 40h1v1h-1ZM23 42h2v1h-2ZM35 42h3v1h-3Z","fill":"ink-343959"},{"path":"M27 30h2v1h-2ZM33 30h1v1h-1ZM25 32h2v1h-2ZM32 32h3v1h-3ZM22 34h3v1h-3ZM30 34h3v1h-3Z","fill":"ink-ffc579"},{"path":"M23 36h2v1h-2ZM33 36h3v1h-3ZM20 38h1v1h-1ZM29 38h3v1h-3ZM22 40h3v1h-3ZM31 40h3v1h-3ZM18 42h3v1h-3ZM30 42h2v1h-2Z","fill":"ink-b96c6c"}]},{"opacity":"glints-12","group":[{"path":"M25 30h1v1h-1ZM30 30h1v1h-1ZM29 32h1v1h-1ZM26 34h2v1h-2ZM34 34h2v1h-2ZM28 36h2v1h-2ZM25 38h1v1h-1ZM34 38h3v1h-3ZM26 40h3v1h-3ZM36 40h1v1h-1ZM24 42h1v1h-1ZM36 42h2v1h-2Z","fill":"ink-343959"},{"path":"M28 30h1v1h-1ZM33 30h1v1h-1ZM26 32h1v1h-1ZM33 32h2v1h-2ZM23 34h2v1h-2ZM31 34h2v1h-2Z","fill":"ink-ffc579"},{"path":"M24 36h1v1h-1ZM34 36h2v1h-2ZM20 38h1v1h-1ZM30 38h2v1h-2ZM23 40h2v1h-2ZM31 40h3v1h-3ZM18 42h3v1h-3ZM31 42h1v1h-1Z","fill":"ink-b96c6c"}]},{"opacity":"glints-13","group":[{"path":"M25 30h1v1h-1ZM30 30h1v1h-1ZM27 34h1v1h-1ZM34 34h2v1h-2ZM29 36h1v1h-1ZM25 38h1v1h-1ZM35 38h2v1h-2ZM27 40h2v1h-2ZM36 40h1v1h-1ZM24 42h1v1h-1ZM37 42h1v1h-1Z","fill":"ink-343959"},{"path":"M28 30h1v1h-1ZM33 30h1v1h-1ZM26 32h1v1h-1ZM34 32h1v1h-1ZM24 34h1v1h-1ZM31 34h2v1h-2Z","fill":"ink-ffc579"},{"path":"M24 36h1v1h-1ZM20 38h1v1h-1ZM31 38h1v1h-1ZM24 40h1v1h-1ZM32 40h2v1h-2ZM19 42h2v1h-2Z","fill":"ink-b96c6c"}]},{"opacity":"glints-14","group":[{"path":"M28 30h1v1h-1ZM33 30h1v1h-1ZM26 32h1v1h-1ZM34 32h1v1h-1ZM24 34h1v1h-1ZM32 34h1v1h-1Z","fill":"ink-ffc579"},{"path":"M30 30h1v1h-1ZM35 34h1v1h-1ZM25 38h1v1h-1ZM36 38h1v1h-1ZM28 40h1v1h-1ZM36 40h1v1h-1Z","fill":"ink-343959"},{"path":"M20 38h1v1h-1ZM24 40h1v1h-1ZM33 40h1v1h-1ZM19 42h2v1h-2Z","fill":"ink-b96c6c"}]}]}]},{"note":true,"group":[{"path":"M565 211h110v60h-110Z","fill":"none","stroke":"gold","width":2},{"path":"M675 241H740L796 178H840","fill":"none","stroke":"gold","width":2,"dash":[5,6]},{"text":"NORTH MOLE","x":40,"y":579,"size":16,"fill":"soft","weight":700},{"text":"96 × 48 pixels","x":808,"y":579,"size":17,"fill":"soft","weight":600,"align":"end"}]},{"id":"detail","crisp":true,"x":856,"y":90,"group":[{"sx":22,"sy":22,"group":[{"x":-66,"y":-6,"group":[{"path":"M66 6h13v1h-13ZM66 7h13v1h-13ZM70 8h1v1h-1ZM74 8h1v1h-1ZM70 9h1v1h-1ZM74 9h1v1h-1ZM70 10h1v1h-1ZM74 10h1v1h-1ZM70 11h1v1h-1ZM74 11h1v1h-1ZM66 12h13v1h-13Z","fill":"ink-191b38"},{"path":"M66 8h1v1h-1ZM78 8h1v1h-1Z","fill":"ink-303965"},{"path":"M67 8h1v1h-1ZM77 8h1v1h-1ZM67 9h1v1h-1ZM77 9h1v1h-1ZM67 10h1v1h-1ZM77 10h1v1h-1ZM67 11h1v1h-1ZM77 11h1v1h-1Z","fill":"ink-302942"},{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-fff5be"},{"path":"M71 8h3v1h-3ZM75 8h2v1h-2ZM71 9h3v1h-3ZM75 9h2v1h-2ZM71 10h3v1h-3ZM75 10h2v1h-2ZM71 11h3v1h-3ZM75 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M66 9h1v1h-1ZM78 9h1v1h-1ZM66 10h1v1h-1ZM78 10h1v1h-1ZM66 11h1v1h-1ZM78 11h1v1h-1Z","fill":"ink-595180"},{"group":[{"opacity":"lamp-0","group":[{"path":"M68 8h1v1h-1ZM68 9h1v1h-1ZM68 10h1v1h-1ZM68 11h1v1h-1Z","fill":"ink-e69346"}]},{"opacity":"lamp-1","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M71 8h1v1h-1ZM71 9h1v1h-1ZM71 10h1v1h-1ZM71 11h1v1h-1Z","fill":"ink-fff5be"}]},{"opacity":"lamp-2","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M72 8h2v1h-2ZM72 9h2v1h-2ZM72 10h2v1h-2ZM72 11h2v1h-2Z","fill":"ink-fff5be"}]},{"opacity":"lamp-3","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M75 8h1v1h-1ZM75 9h1v1h-1ZM75 10h1v1h-1ZM75 11h1v1h-1Z","fill":"ink-fff5be"}]},{"opacity":"lamp-4","group":[{"path":"M68 8h2v1h-2ZM68 9h2v1h-2ZM68 10h2v1h-2ZM68 11h2v1h-2Z","fill":"ink-e69346"},{"path":"M75 8h2v1h-2ZM75 9h2v1h-2ZM75 10h2v1h-2ZM75 11h2v1h-2Z","fill":"ink-fff5be"}]}]}]}]}]},{"text":"Lantern room","x":848,"y":64,"size":23,"fill":"white","weight":600},{"text":"× 2.75","x":1144,"y":64,"size":18,"fill":"soft","weight":600,"align":"end"},{"id":"window","x":849,"y":277,"group":[{"path":"M0 -7h13v13H0Z","fill":"rail"},{"text":"Passing light","x":26,"y":6,"size":19,"fill":"soft","weight":600},{"opacity":"passing","group":[{"path":"M-5 -12h23v23H-5Z","fill":"gold","opacity":0.32},{"path":"M0 -7h13v13H0Z","fill":"gold"},{"text":"Passing light","x":26,"y":6,"size":19,"fill":"gold","weight":600}]},{"text":"83 ms","x":295,"y":6,"size":18,"fill":"soft","weight":600,"align":"end"}]},{"path":"M849 310H1145","fill":"none","stroke":"base","width":1.5},{"id":"lamp-control","group":[{"text":"Beam \u0026 flag","x":849,"y":362,"size":22,"fill":"white","weight":600},{"text":"4 turns","x":1145,"y":362,"size":18,"fill":"gold","weight":600,"align":"end"},{"path":"M849 397h296","fill":"none","stroke":"rail","width":7},{"path":"M923 390v14M997 390v14M1071 390v14","fill":"none","stroke":"soft","width":2},{"path":"M0 0h296","fill":"none","stroke":"gold","width":6,"x":849,"y":397,"sx":"time"},{"path":"M-10 0a10 10 0 1 1 20 0a10 10 0 1 1 -20 0Z","fill":"gold","x":["time",296,849],"y":397,"stroke":"panel","width":3}]},{"id":"sea-control","group":[{"text":"Water","x":849,"y":473,"size":22,"fill":"white","weight":600},{"text":"3 ripples","x":1145,"y":473,"size":18,"fill":"mint","weight":600,"align":"end"},{"path":"M849 508h296","fill":"none","stroke":"rail","width":7},{"path":"M947.6666666666666 501v14M1046.3333333333333 501v14","fill":"none","stroke":"soft","width":2},{"path":"M0 0h296","fill":"none","stroke":"mint","width":6,"x":849,"y":508,"sx":"wave"},{"path":"M-10 0a10 10 0 1 1 20 0a10 10 0 1 1 -20 0Z","fill":"mint","x":["wave",296,849],"y":508,"stroke":"panel","width":3}]},{"text":"Drag either track","x":997,"y":554,"size":17,"fill":"soft","weight":600,"align":"middle","note":true}],"areas":[{"label":"Inspect the passing light","at":17014,"rect":[838,76,320,221]},{"label":"See the light in the lantern","at":2014,"rect":[559,207,122,70]},{"label":"Inspect the folded flag","at":11800,"rect":[448,288,109,91]},{"label":"Drag the beam and flag","at":0,"end":20000,"axis":"x","rect":[849,367,296,60]},{"label":"Drag the water separately","at":0,"end":3999,"period":4000,"axis":"x","rect":[849,478,296,60]}],"cues":[{"id":"pair","at":0,"label":"Two clocks","title":"Two clocks at North Mole","body":"The beam turns once in five seconds. The sea repeats in just over a second. Watch where they meet."},{"id":"hold","at":5000,"label":"Hold a wave","title":"Hold the sea still","body":"Drag the mint track. The glints stop wherever you leave them. The beam keeps its own time."},{"id":"turn","at":10000,"label":"Flag \u0026 lamp","title":"One turn, two movements","body":"The flag folds as the lamp sweeps past. They share a clock, even though each has a different rhythm."},{"id":"blink","at":15000,"label":"Light signal","title":"Catch a passing light","body":"The signal lasts only a twelfth of a second. Select the lantern to land inside that moment."}]},{"end":16000,"changes":[[0,0,0],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,17],[17,17,17],[16,16,16],[17,17,-3983,611032],[17,17,32,611034],[16,16,30,611037],[17,17,32,611039],[17,17,32,611041],[16,16,30,611044],[17,17,32,611046],[17,17,32,611048],[16,16,30,611051],[17,17,32,611053],[17,17,32,611055],[16,16,30,611057],[17,17,32,611060],[17,17,32,611062],[16,16,30,611064],[17,17,32,611067],[17,17,32,611069],[16,16,30,611071],[17,17,32,611074],[17,17,32,611076],[16,16,30,611078],[17,17,32,611081],[17,17,32,611083],[16,16,30,611085],[17,17,32,611088],[17,17,32,611090],[16,16,30,611092],[17,17,32,611095],[17,17,32,611097],[16,16,30,611099],[17,17,32,611102],[17,17,32,611104],[16,16,30,611106],[17,17,32,611109],[17,17,32,611111],[16,16,30,611113],[17,17,32,611116],[17,17,32,611118],[16,16,30,611120],[17,17,32,611122],[17,17,32,611125],[16,16,30,611127],[17,17,32,611129],[17,17,32,611132],[16,16,30,611134],[17,17,32,611136],[17,17,32,611139],[16,16,30,611141],[17,17,32,611143],[17,17,32,611146],[16,16,30,611148],[17,17,32,611150],[17,17,32,611153],[16,16,30,611155],[17,17,32,611157],[17,17,32,611160],[16,16,30,611162],[17,17,32,611164],[17,17,32,611167],[16,16,30,611169],[17,17,32,611171],[17,17,32,611174],[16,16,30,611176],[17,17,32,611178],[17,17,32,611180],[16,16,30,611183],[17,17,32,611185],[17,17,32,611187],[16,16,30,611190],[17,17,32,611192],[17,17,32,611194],[16,16,30,611197],[17,17,32,611199],[17,17,32,611201],[16,16,30,611204],[17,17,32,611206],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,17,0],[17,17,0],[16,16,0],[17,2817,0,396824],[800,0,0,0],[700,0,0,477822],[17,65,0,477823],[16,60,0],[17,65,0,477824],[17,65,0,477825],[16,60,0,477826],[17,65,0,477827],[17,65,0,477828],[16,60,0,477829],[17,65,0,477830],[17,65,0,477831],[16,60,0,477832],[17,65,0,477833],[17,65,0,477834],[16,60,0,477835],[17,65,0,477836],[17,65,0,477837],[16,60,0,477838],[17,65,0,477839],[17,65,0],[16,60,0,477840],[17,65,0,477841],[17,65,0,477842],[16,60,0,477843],[17,65,0,477844],[17,65,0,477845],[16,60,0,477846],[17,65,0,477847],[17,65,0,477848],[16,60,0,477849],[17,65,0,477850],[17,65,0,477851],[16,60,0,477852],[17,65,0,477853],[17,65,0,477854],[16,60,0],[17,65,0,477855],[17,65,0,477856],[16,60,0,477857],[17,65,0,477858],[17,65,0,477859],[16,60,0,477860],[17,65,0,477861],[17,65,0,477862],[16,60,0,477863],[17,65,0,477864],[17,65,0,477865],[16,60,0,477866],[17,65,0,477867],[17,65,0,477868],[16,60,0],[17,65,0,477869],[17,65,0,477870],[16,60,0,477871],[17,65,0,477872],[17,65,0,477873],[16,60,0,477874],[17,65,0,477875],[17,65,0,477876],[16,60,0,477877],[17,65,0,0],[500,1414,0,219593],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17,0],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17],[17,0,17],[16,0,16],[17,0,17]]}]</script>
+<script type="module">/* MIT License
+
+Copyright (c) 2026 bayleafwalker
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE. */
+function createShow(data) {
+  function check(ok, message) {
+    if (!ok) throw new Error(message || 'Malformed presentation');
+  }
+  function record(o, allowed) {
+    check(o && typeof o === 'object' && !Array.isArray(o));
+    if (allowed) for (const k of Object.keys(o))
+      check(allowed.includes(k), 'Unexpected property ' + k);
+  }
+  const name = s => typeof s === 'string' && /^[a-z][a-z0-9-]{0,47}$/.test(s);
+  const text = (s,max) => typeof s === 'string' && s.length <= max;
+  const number = (v,lo=-1e6,hi=1e6) => Number.isFinite(v) && v >= lo && v <= hi;
+  const time = (v,max) => Number.isInteger(v) && v >= 0 && v <= max;
+  const hex = s => typeof s === 'string' && /^#[a-f0-9]{6}$/i.test(s);
+  record(data,['format','title','duration','palette','tracks','cues','art','areas']);
+  check(data.format === 'phasepaint.show/1','Expected a Phasepaint show, version 1');
+  check(new TextEncoder().encode(JSON.stringify(data)).length <= 524288,'Show exceeds 512 KiB');
+  const {title,duration,palette,tracks,cues,art} = data;
+  check(text(title,80) && title.trim() && time(duration,3600000) && duration > 0,'Invalid title or duration');
+  check(Array.isArray(cues) && cues.length && cues.length <= 24,'Expected 1–24 cues');
+  if(data.areas!==undefined){
+    check(Array.isArray(data.areas) && data.areas.length<=32,'Too many interactive areas');
+    for(const a of data.areas){
+      record(a,['label','rect','at','end','axis','smooth','period']);
+      const limit=a.period===undefined?duration:a.period-1;
+      if(a.period!==undefined)check(time(a.period,3600000) && a.period>0,'Invalid ambient area period');
+      check(text(a.label,100) && a.label.trim() && Array.isArray(a.rect) && a.rect.length===4 &&
+        time(a.at,limit),'Invalid interactive area');
+      const [x,y,w,h]=a.rect;
+      check(number(x,0,1200) && number(y,0,600) && number(w,1,1200-x) && number(h,1,600-y),
+        'Interactive area outside the stage');
+      if(a.end===undefined)check(a.axis===undefined && a.smooth===undefined);
+      else check(time(a.end,limit) && a.end!==a.at && ['x','y'].includes(a.axis) &&
+        (a.smooth===undefined || typeof a.smooth==='boolean'),'Invalid scrub range');
+    }
+  }
+  const ids = new Set();
+  function identify(id) {
+    check(name(id) && !ids.has(id),'Invalid or duplicate ID ' + id);
+    ids.add(id);
+  }
+  cues.forEach((c,i)=>{
+    record(c,['id','at','title','body','notes','label']);
+    identify(c.id);
+    check(time(c.at,duration-1) && (i ? c.at > cues[i-1].at : c.at === 0),'Invalid cue time');
+    check((c.label===undefined || text(c.label,24)) && text(c.title,60) && text(c.body,180) && (c.notes===undefined || text(c.notes,2000)),
+      'Check title, caption and notes in ' + c.id);
+  });
+  record(palette);
+  record(tracks);
+  check(Object.keys(palette).length <= 256 && Object.keys(tracks).length <= 256,'Too many colours or tracks');
+  for (const [k,v] of Object.entries(palette)) {
+    check(k!=='none' && name(k) && (hex(v) || (Array.isArray(v) && v.length>=2 && v.length<=8 && v.every(hex))),
+      'Invalid colour ' + k);
+  }
+  let pairs=0, count=0, chars=0;
+  let ambient=false;
+  for (const [k,t] of Object.entries(tracks)) {
+    record(t,['keys','period','curve']);
+    const {keys,period,curve}=t;
+    check(name(k) && [undefined,'step','smooth','linear'].includes(curve),'Invalid track ' + k);
+    if (period!==undefined) {
+      check(time(period,3600000) && period>0,'Invalid period in ' + k);
+      ambient=true;
+    }
+    check(Array.isArray(keys) && keys.length>=2 && !(keys.length%2) &&
+      (pairs+=keys.length/2)<=12000,'Invalid key count');
+    for(let i=0;i<keys.length;i+=2)
+      check(time(keys[i],period??duration) && (!i || keys[i]>keys[i-2]) && number(keys[i+1]),
+        'Invalid key in ' + k);
+  }
+  const slot = v => number(v) || (name(v) && Object.hasOwn(tracks,v)) ||
+    (Array.isArray(v) && v.length===3 && name(v[0]) && Object.hasOwn(tracks,v[0]) &&
+      number(v[1]) && number(v[2]));
+  const colour = c => hex(c) || c==='none' || (name(c) && Object.hasOwn(palette,c));
+  function path(s) {
+    check(text(s,24000) && /^[Mm]/.test(s) && (chars+=s.length)<=180000,'Invalid path or path budget exceeded');
+    const parts=/[MmZzLlHhVvCcSsQqTtAa]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?|[ \t\r\n]+|,/y;
+    const arity={M:2,L:2,H:1,V:1,C:6,S:4,Q:4,T:2,A:7,Z:0};
+    let cmd,n=0,comma=false;
+    const complete=()=>check(!comma && (!arity[cmd] || (n && !(n%arity[cmd]))),'Incomplete path');
+    while(parts.lastIndex<s.length){
+      const token=parts.exec(s)?.[0];
+      check(token,'Unknown path token');
+      if(/^\s/.test(token))continue;
+      if(token===','){
+        check(n && !comma,'Unexpected comma');
+        comma=true;
+      } else if(Object.hasOwn(arity,token.toUpperCase())){
+        complete();
+        cmd=token.toUpperCase();
+        n=0;
+      } else {
+        check(arity[cmd] && number(+token),'Invalid path coordinate');
+        if(cmd==='A' && (n%7===3 || n%7===4))check(token==='0'||token==='1','Invalid arc flag');
+        n++;
+        comma=false;
+      }
+    }
+    complete();
+  }
+  const pose = ['x','y','turn','sx','sy','opacity'];
+  const common = ['id','note','clip',...pose];
+  function inspect(list,depth) {
+    check(Array.isArray(list) && depth<=12 && (count+=list.length)<=1600,'Too many diagram objects');
+    for (const o of list) {
+      record(o);
+      if (o.id!==undefined) identify(o.id);
+      if (o.clip!==undefined) path(o.clip);
+      check(o.note===undefined || typeof o.note==='boolean');
+      for(const k of pose) if (o[k]!==undefined) check(slot(o[k]),'Invalid '+k+' in '+(o.id||'object'));
+      if (o.group!==undefined) {
+        record(o,[...common,'group','crisp']);
+        check(o.crisp===undefined || typeof o.crisp==='boolean','Invalid pixel alignment');
+        inspect(o.group,depth+1);
+      } else if (o.path!==undefined) {
+        record(o,[...common,'path','fill','stroke','width','dash','offset']);
+        path(o.path);
+        check((o.fill===undefined || colour(o.fill)) && (o.stroke===undefined || colour(o.stroke)) &&
+          (o.width===undefined || number(o.width,.01,1000)) && (o.offset===undefined || slot(o.offset)) &&
+          (o.dash===undefined || (Array.isArray(o.dash) && o.dash.length && o.dash.length<=16 &&
+            o.dash.every(v=>number(v,.01,10000)))),'Invalid path style');
+      } else {
+        record(o,[...common,'text','fill','size','weight','align','value']);
+        check(text(o.text,256) && !/[\n\r\u2028\u2029]/.test(o.text) && (o.fill===undefined || colour(o.fill)) &&
+          (o.size===undefined || number(o.size,1,400)) &&
+          [undefined,400,500,600,700,800].includes(o.weight) &&
+          [undefined,'start','middle','end'].includes(o.align) &&
+          (o.value===undefined || slot(o.value)),'Invalid diagram label');
+      }
+    }
+  }
+  inspect(art,1);
+  function sample(key,ms,air=ms) {
+    const {keys:a,curve,period}=tracks[key];
+    const t=period ? air%period : ms;
+    let lo=0, hi=a.length/2-1;
+    if(t<=a[0])return a[1];
+    if(t>=a[hi*2])return a[hi*2+1];
+    while(hi-lo>1) {
+      const mid=(hi+lo)>>1;
+      if(a[mid*2]<=t)lo=mid;
+      else hi=mid;
+    }
+    const i=lo*2;
+    if(curve==='step')return a[i+1];
+    let u=(t-a[i])/(a[i+2]-a[i]);
+    if(curve==='smooth')u=u*u*(3-2*u);
+    return a[i+1]+(a[i+3]-a[i+1])*u;
+  }
+  function cueAt(ms) {
+    let i=cues.length-1;
+    while(i && cues[i].at>ms)i--;
+    return i;
+  }
+  function mount(root) {
+    const uid='pp'+(createShow.uid=(createShow.uid||0)+1)+'-';
+    const make=(tag,attrs,parent)=>{
+      const el=document.createElementNS('http://www.w3.org/2000/svg',tag);
+      for(const [k,v] of Object.entries(attrs))el.setAttribute(k,v);
+      if(parent)parent.append(el);
+      return el;
+    };
+    const svg=make('svg',{viewBox:'0 0 1200 600',width:'100%',height:'100%',
+      display:'block',role:'img','aria-label':title,'stroke-linecap':'round','stroke-linejoin':'round',
+      'font-family':'system-ui, sans-serif'});
+    const defs=make('defs',{},svg);
+    const colors=new Map();
+    for(const [k,v] of Object.entries(palette)){
+      if(hex(v)){colors.set(k,v);continue}
+      const id=uid+'g-'+k, gradient=make('linearGradient',{id,x1:0,x2:0,y1:0,y2:1},defs);
+      v.forEach((c,i)=>make('stop',{offset:i/(v.length-1),'stop-color':c},gradient));
+      colors.set(k,'url(#'+id+')');
+    }
+    const paint=c=>colors.get(c)??c;
+    const values=Object.create(null), updates=[], notes=[];
+    const get=v=>typeof v==='number'?v:typeof v==='string'?values[v]:values[v[0]]*v[1]+v[2];
+    let clips=0;
+    function bind(el,key,fn,moving) {
+      let last;
+      function update(){
+        const v=fn();
+        if(v===last)return;
+        if(key)el.setAttribute(key,v);
+        else el.textContent=v;
+        last=v;
+      }
+      if(moving)updates.push(update);
+      else update();
+    }
+    function draw(o,parent) {
+      const el=o.group?make('g',{},parent):o.path?make('path',{d:o.path,fill:paint(o.fill??'none')},parent):
+        make('text',{fill:paint(o.fill??'#ffffff'),'font-size':o.size??20,'font-weight':o.weight??400,
+          'text-anchor':o.align??'start'},parent);
+      if(o.crisp)el.setAttribute('shape-rendering','crispEdges');
+      if(o.id)el.setAttribute('data-id',o.id);
+      if(o.note){notes.push(el);el.setAttribute('data-note','')}
+      if(o.clip){
+        const id=uid+'c'+clips++;
+        make('path',{d:o.clip},make('clipPath',{id},defs));
+        el.setAttribute('clip-path','url(#'+id+')');
+      }
+      const {x=0,y=0,turn=0,sx=1,sy=1,opacity=1}=o;
+      if(x||y||turn||sx!==1||sy!==1)
+        bind(el,'transform',()=> 'translate('+get(x)+' '+get(y)+')'+
+          (turn?' rotate('+get(turn)+')':'')+(sx!==1||sy!==1?' scale('+get(sx)+' '+get(sy)+')':''),
+          [x,y,turn,sx,sy].some(v=>typeof v!=='number'));
+      if(opacity!==1)bind(el,'opacity',()=>get(opacity),typeof opacity!=='number');
+      if(o.group)for(const child of o.group)draw(child,el);
+      else if(o.path) {
+        if(o.stroke)el.setAttribute('stroke',paint(o.stroke));
+        if(o.width!==undefined)el.setAttribute('stroke-width',o.width);
+        if(o.dash)el.setAttribute('stroke-dasharray',o.dash.join(' '));
+        if(o.offset!==undefined)bind(el,'stroke-dashoffset',()=>get(o.offset),typeof o.offset!=='number');
+      } else bind(el,null,()=>o.value===undefined?o.text:o.text.replace('{}',Math.round(get(o.value))),o.value!==undefined);
+    }
+    for(const item of art)draw(item,svg);
+    const names=Object.keys(tracks);
+    let labeled=true;
+    function seek(ms,air=ms,labels=true) {
+      check(number(ms,0,duration) && number(air,0,Number.MAX_SAFE_INTEGER),'Invalid presentation time');
+      for(const k of names)values[k]=sample(k,ms,air);
+      for(const update of updates)update();
+      if(labeled!==labels)for(const el of notes)el.setAttribute('display',labels?'inline':'none');
+      labeled=labels;
+      return cueAt(ms);
+    }
+    seek(0);
+    root.replaceChildren(svg);
+    return {svg,seek};
+  }
+  return {mount,sample,cueAt,ambient};
+}
+function inspect(svg,areas,move){
+  if(!areas?.length)return ()=>{};
+  svg.setAttribute('role','group');
+  const layer=document.createElementNS(svg.namespaceURI,'g');
+  layer.setAttribute('data-inspect','');
+  svg.append(layer);
+  const pct=(area,ms)=>Math.max(0,Math.min(1,(ms-area.at)/(area.end-area.at)));
+  const sliders=[];
+  for(const area of areas){
+    const {rect:[x,y,w,h],at,end,axis,label}=area;
+    const seek=t=>move(t,area.period!==undefined);
+    const target=document.createElementNS(svg.namespaceURI,'rect');
+    const range=end!==undefined;
+    const attrs={x,y,width:w,height:h,rx:Math.min(10,h/3),fill:'#68efcf','fill-opacity':0,
+      stroke:'#afffee','stroke-width':2,'stroke-opacity':0,tabindex:0,
+      role:range?'slider':'button','aria-label':label};
+    if(range){
+      Object.assign(attrs,{'aria-valuemin':0,'aria-valuemax':100,'aria-orientation':axis==='y'?'vertical':'horizontal'});
+      sliders.push([target,area]);
+    }
+    for(const [k,v] of Object.entries(attrs))target.setAttribute(k,v);
+    target.style.cursor=!range?'pointer':axis==='y'?'ns-resize':'ew-resize';
+    if(range)target.style.touchAction='none';
+    const title=document.createElementNS(svg.namespaceURI,'title');
+    title.textContent=label;
+    target.append(title);
+    layer.append(target);
+    function hover(on){
+      target.setAttribute('fill-opacity',on ? .09:0);
+      target.setAttribute('stroke-opacity',on ? .85:0);
+    }
+    target.onfocus=target.onpointerenter=()=>hover(true);
+    target.onblur=target.onpointerleave=()=>hover(false);
+    const instant=f=>Math.round(at+(end-at)*(area.smooth ? .5-Math.sin(Math.asin(1-2*f)/3):f));
+    function point(e){
+      const b=target.getBoundingClientRect();
+      let f=axis==='y'?(e.clientY-b.top)/b.height:(e.clientX-b.left)/b.width;
+      f=Math.max(0,Math.min(1,f));
+      // Inverse smoothstep maps a linear scale to eased movement.
+      seek(instant(f));
+    }
+    if(range){
+      // SVG geometry can lose capture to scrolling despite touch-action.
+      // Claim only a single finger that starts on this slider.
+      target.addEventListener('touchstart',e=>{
+        if(e.touches.length===1&&e.cancelable)e.preventDefault();
+      },{passive:false});
+      target.onpointerdown=e=>{
+        if(e.button!==0)return;
+        target.setPointerCapture(e.pointerId);
+        point(e);
+      };
+      target.onpointermove=e=>{if(target.hasPointerCapture(e.pointerId))point(e)};
+    }else target.onclick=()=>seek(at);
+    target.onkeydown=e=>{
+      if(!range&&['Enter',' '].includes(e.key))seek(at);
+      else if(range && ['Home','End','ArrowRight','ArrowLeft','ArrowUp','ArrowDown'].includes(e.key)){
+        let f=+target.getAttribute('aria-valuenow');
+        if(e.key==='Home')f=0;
+        else if(e.key==='End')f=100;
+        else f+=['ArrowUp','ArrowRight'].includes(e.key)?5:-5;
+        f=Math.min(100,Math.max(0,f))/100;
+        seek(instant(end>at?f:1-f));
+      }else return;
+      e.preventDefault();
+    };
+  }
+  return (ms,air)=>{
+    for(const [target,area] of sliders){
+      const t=pct(area,area.period?air%area.period:ms);
+      const f=area.smooth?t*t*(3-2*t):t;
+      const value=String(Math.round(100*(area.end>area.at?f:1-f)));
+      if(target.getAttribute('aria-valuenow')!==value)target.setAttribute('aria-valuenow',value);
+    }
+  };
+}
+function walkTrace(duration) {
+  const maxMs=180000, maxRows=20000;
+  const whole=(n,max)=>Number.isInteger(n) && n>=0 && n<=max;
+  function check(t,ms,air,point,labels){
+    if(!whole(t,maxMs)||!whole(ms,duration)||!whole(air,1e12)||
+       !whole(point,1201*601)||!whole(labels,1))throw Error('Invalid walkthrough position');
+  }
+  function record(){
+    const poses=[];
+    function add(t,ms,air,point,labels){
+      check(t,ms,air,point,labels);
+      const old=poses.at(-1);
+      if(old?t<old[0]:t!==0)throw Error('Invalid walkthrough time');
+      // When several events land on the same millisecond the last is visible.
+      if(old && t===old[0])poses.pop();
+      const last=poses.at(-1);
+      if(last && ms===last[1] && air===last[2] && point===last[3] && labels===last[4])return true;
+      if(poses.length>=maxRows)return false;
+      poses.push([t,ms,air,point,labels]);
+      return true;
+    }
+    function finish(end){
+      if(!poses.length || !whole(end,maxMs) || end<poses.at(-1)[0] || !end)
+        throw Error('Invalid walkthrough duration');
+      const changes=poses.map(([t,ms,air,point,labels],i)=>{
+        const [p,m,a,h,l]=poses[i-1]??[0,0,0,0,1];
+        const diff=[t-p,ms-m,air-a];
+        if(point!==h||labels!==l)diff.push(point);
+        if(labels!==l)diff.push(labels);
+        return diff;
+      });
+      return {end,changes};
+    }
+    return {add,finish};
+  }
+  function open({end,changes}){
+    if(!whole(end,maxMs)||!end||!Array.isArray(changes)||!changes.length||changes.length>maxRows)
+      throw Error('Invalid walkthrough duration or length');
+    let t=0,ms=0,air=0,point=0,labels=1;
+    const poses=changes.map((row,i)=>{
+      if(!Array.isArray(row)||row.length<3||row.length>5||!row.every(Number.isSafeInteger)||
+        (i===0?row[0]!==0:row[0]<=0) || t+row[0]>end)throw Error('Invalid walkthrough change');
+      t+=row[0];ms+=row[1];air+=row[2];
+      if(row.length>=4)point=row[3];
+      if(row.length===5)labels=row[4];
+      check(t,ms,air,point,labels);
+      return {t,ms,air,point,labels};
+    });
+    function at(t){
+      if(!whole(t,end))throw Error('Outside the walkthrough');
+      let lo=0,hi=poses.length;
+      while(hi-lo>1){
+        const mid=(lo+hi)>>1;
+        if(poses[mid].t>t)hi=mid;
+        else lo=mid;
+      }
+      return poses[lo];
+    }
+    return {end,at};
+  }
+  return {record,open,maxMs};
+}
+function walk(){
+  const el=q=>document.querySelector(q);
+  const plate=el('.plate'),words=el('.words'),spot=el('#spot'),time=el('#time');
+  const play=el('#play'),save=el('#save'),ambient=el('#ambient'),labels=el('#labels');
+  const initial=el('#performance').textContent;
+  const page='<!doctype html>\n'+document.documentElement.outerHTML;
+  const format=t=>(t/1000).toFixed(3)+' s';
+  const notice=text=>{el('#notice').textContent=text;el('#notice').hidden=!text};
+  let data,show,view,mark,trace,route,tour,recording,started,alarm;
+  let live,dirty=false,playing=false,flow=false,visible=true,active=-1;
+  let ms=0,air=0,pointer=0,marked=1,position=0,handle=0,last,origin,slot,finger,drawn;
+  const hidden=()=>document.hidden||!visible;
+  const elapsed=()=>Math.min(trace.maxMs,Math.max(0,Math.floor(performance.now()-started)));
+  function fit(){
+    words.style.removeProperty('scale');
+    if(words.offsetHeight && getComputedStyle(words).position==='absolute')
+      words.style.scale=Math.min(1,plate.clientHeight*.188/words.offsetHeight);
+  }
+  function controls(){
+    plate.classList.toggle('recording',!!recording);
+    const end=live?data.duration:tour.end;
+    time.max=end;
+    time.setAttribute('aria-label',live?'Diagram time':'Walkthrough time');
+    el('#try').hidden=live;
+    el('#back').hidden=!live||!tour||!!recording;
+    ambient.hidden=!live||!show.ambient;
+    el('#areas').hidden=!live||!data.areas?.length;
+    el('#areas').setAttribute('aria-pressed',plate.classList.contains('areas'));
+    labels.hidden=!live||!view.svg.querySelector('[data-note]');
+    el('#record').hidden=!!recording;
+    for(const id of ['finish','cancel','elapsed'])el('#'+id).hidden=!recording;
+    el('#open').disabled=!!recording;
+    save.disabled=!tour||!!recording;
+    save.textContent=dirty?'Save tour':'Save offline';
+    el('#help').textContent=recording?'Recording the drawing. Press and drag to point. Finish within three minutes.':
+      live?'You have control. Find a starting pose, then press Record.':
+      'Watch the tour or take control at any point. Return to the same moment when you’re ready.';
+  }
+  function paint(){
+    if(!live){
+      const pose=tour.at(Math.floor(position));
+      ms=pose.ms;air=pose.air;pointer=pose.point;marked=pose.labels;
+    }
+    const a=Math.floor(ms),b=show.ambient?Math.floor(air):0;
+    // A held drawing needs no work while the tour cursor or pointer moves.
+    if(!drawn||drawn.ms!==a||drawn.air!==b||drawn.labels!==marked){
+      drawn={ms:a,air:b,labels:marked};
+      const i=view.seek(a,b,!!marked);
+      mark(a,b);
+      if(active!==i){
+        active=i;
+        el('h1').textContent=data.cues[i].title;
+        el('.words p').textContent=data.cues[i].body;
+        fit();
+      }
+    }
+    spot.hidden=!pointer;
+    if(pointer){
+      spot.style.left=((pointer-1)%1201)/12+'%';
+      spot.style.top=Math.floor((pointer-1)/1201)/6+'%';
+    }
+    const t=live?a:Math.floor(position);
+    const shown=(live?'Diagram ':'Tour ')+format(t);
+    if(time.value!==String(t))time.value=t;
+    if(el('output').value!==shown){
+      el('output').value=shown;
+      time.setAttribute('aria-valuetext',shown);
+    }
+    const title=playing?'Pause':(t===+time.max?'Replay':live?'Play diagram':t?'Resume tour':'Play tour');
+    if(play.textContent!==title)play.textContent=title;
+    ambient.setAttribute('aria-pressed',flow);
+    labels.setAttribute('aria-pressed',!!marked);
+    if(recording){
+      const t=elapsed();
+      if(!recording.add(t,a,b,pointer,marked)||t===trace.maxMs)
+        finish('Reached the recording limit. Your tour is ready.');
+    }
+  }
+  function stop(){
+    cancelAnimationFrame(handle);
+    handle=0;last=origin=slot=undefined;
+  }
+  function schedule(){
+    if(hidden()||!(playing||flow))stop();
+    else if(!handle)handle=requestAnimationFrame(frame);
+  }
+  function frame(t){
+    handle=0;
+    if(hidden())return;
+    const dt=Math.max(0,t-(last??t));
+    last=t;origin??=t;
+    const moving=playing;
+    if(live){
+      if(playing){
+        ms=Math.min(data.duration,ms+dt);
+        if(ms===data.duration)playing=false;
+      }
+      if(flow)air+=dt;
+    }else{
+      position=Math.min(tour.end,position+dt);
+      if(position===tour.end)playing=false;
+    }
+    const next=Math.floor((t-origin+.5)*.06);
+    if(next!==slot || moving!==playing){slot=next;paint()}
+    schedule();
+  }
+  function refresh(){paint();schedule()}
+  function control(){
+    if(live)return;
+    stop();live=true;playing=flow=false;pointer=0;
+    controls();paint();
+  }
+  function resume(){
+    stop();live=false;playing=flow=false;finger=null;
+    plate.classList.remove('areas');
+    controls();paint();
+  }
+  function counted(){
+    const t=elapsed();
+    el('#elapsed').textContent=Math.floor(t/60000)+':'+String(Math.floor(t/1000)%60).padStart(2,'0');
+    if(t===trace.maxMs)finish('Three minutes recorded. Your tour is ready.');
+    else alarm=setTimeout(counted,1000-t%1000);
+  }
+  function finish(msg){
+    const end=Math.max(1,elapsed());
+    route=recording.finish(end);
+    tour=trace.open(route);
+    recording=null;clearTimeout(alarm);dirty=true;position=0;
+    resume();
+    notice(msg||'Play your tour to check it, then save an offline copy.');
+  }
+  function cancel(){
+    recording=null;clearTimeout(alarm);
+    playing=flow=false;pointer=0;finger=null;stop();
+    if(tour)resume();
+    else{controls();paint()}
+    notice('Recording cancelled.');
+  }
+  function interrupt(){
+    if(recording)finish('Recording stopped when the drawing left view. Review the tour before saving.');
+    stop();playing=flow=false;paint();
+  }
+  function open(source,record,pose=[0,0,1]){
+    const model=createShow(source),timeline=walkTrace(source.duration);
+    const replay=record?timeline.open(record):null;
+    if(dirty&&!confirm('Discard the unsaved walkthrough?'))return;
+    stop();playing=flow=dirty=false;
+    data={...source,cues:source.cues.map(({notes,...cue})=>cue)};
+    show=model;view=show.mount(plate);trace=timeline;route=record;tour=replay;
+    document.title=data.title+' · Walkthrough';
+    plate.classList.remove('areas');
+    active=-1;live=!tour;position=pointer=0;finger=drawn=null;
+    [ms,air,marked]=pose;
+    mark=inspect(view.svg,data.areas,(at,other)=>{
+      control();
+      if(other){air=at;flow=false}
+      else{ms=at;playing=false}
+      refresh();
+    });
+    controls();paint();notice('');
+  }
+  el('#try').onclick=control;
+  el('#back').onclick=resume;
+  play.onclick=()=>{
+    if(!visible)plate.scrollIntoView({block:'center'});
+    if(!playing){
+      if(live&&ms===data.duration)ms=0;
+      if(!live&&position===tour.end)position=0;
+    }
+    playing=!playing;refresh();
+  };
+  time.oninput=()=>{
+    if(live)ms=+time.value;
+    else position=+time.value;
+    playing=false;refresh();
+  };
+  ambient.onclick=()=>{flow=!flow;refresh()};
+  labels.onclick=()=>{marked=1-marked;paint()};
+  el('#areas').onclick=()=>{plate.classList.toggle('areas');controls()};
+  el('#record').onclick=()=>{
+    if(!visible){plate.scrollIntoView({block:'center'});notice('Keep the drawing in view and press Record.');return}
+    if(dirty&&!confirm('Replace the unsaved walkthrough if you finish a new recording?'))return;
+    pending++;
+    control();stop();playing=flow=false;pointer=0;finger=null;
+    recording=trace.record();started=performance.now();
+    recording.add(0,Math.floor(ms),show.ambient?Math.floor(air):0,0,marked);
+    notice('');controls();paint();counted();
+  };
+  el('#finish').onclick=()=>finish();
+  el('#cancel').onclick=cancel;
+  // Only a deliberate press on the drawing is a pointer. Native interactive
+  // areas keep pointer capture, so the very same drag can also operate a rail.
+  function point(e){
+    if(finger!==e.pointerId||!recording)return;
+    const box=plate.getBoundingClientRect();
+    const x=Math.round(1200*(e.clientX-box.left)/box.width);
+    const y=Math.round(600*(e.clientY-box.top)/box.height);
+    pointer=x<0||x>1200||y<0||y>600?0:1+x+y*1201;
+    paint();
+  }
+  plate.addEventListener('pointerdown',e=>{
+    if(!recording||!e.isPrimary||e.button!==0)return;
+    finger=e.pointerId;
+    if(!e.target.closest('[data-inspect]'))plate.setPointerCapture(finger);
+    point(e);
+  },true);
+  plate.addEventListener('pointermove',point);
+  function release(e){
+    if(e.pointerId===finger){pointer=0;finger=null;paint()}
+  }
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(name,release);
+  document.addEventListener('keydown',e=>{
+    if(e.defaultPrevented||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(e.key==='Escape'&&recording){cancel();return}
+    if(e.key===' '&&!e.target.matches('button,summary')){e.preventDefault();play.click();return}
+    if(!live||e.target===time&&e.key.startsWith('Arrow'))return;
+    const dest={ArrowLeft:data.cues[active-1]?.at,ArrowRight:data.cues[active+1]?.at,
+      Home:0,End:data.duration,',':Math.floor(ms)-1,'.':Math.floor(ms)+1}[e.key];
+    if(!Number.isFinite(dest))return;
+    e.preventDefault();ms=Math.max(0,Math.min(data.duration,dest));playing=false;refresh();
+  });
+  const input=el('#file');
+  el('#open').onclick=()=>{interrupt();input.click()};
+  let pending=0;
+  async function load(files){
+    if(!files.length||recording)return;
+    const key=++pending;
+    try{
+      if(files.length!==1||files[0].size>524288)throw Error('Choose one .show.json file up to 512 KiB.');
+      const bytes=await files[0].arrayBuffer();
+      if(key===pending&&!recording)open(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),null);
+    }catch(error){if(key===pending)notice('Could not open this show. '+error.message)}
+  }
+  input.onchange=()=>{load([...input.files]);input.value=''};
+  document.addEventListener('dragover',e=>e.preventDefault());
+  document.addEventListener('drop',e=>{e.preventDefault();load([...e.dataTransfer.files])});
+  save.onclick=()=>{
+    const payload=JSON.stringify([data,route]).replaceAll('<','\\u003c').replaceAll('&','\\u0026');
+    const tag='id="performance">';
+    const html=page.replace(tag+initial,()=>tag+payload);
+    const a=document.createElement('a');
+    a.download=(data.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'phasepaint')+'-walkthrough.html';
+    a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    dirty=false;controls();notice('Offline copy prepared. It includes the full public drawing and tour.');
+  };
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)interrupt()});
+  window.addEventListener('beforeprint',interrupt);
+  window.addEventListener('beforeunload',e=>{if(dirty||recording){e.preventDefault();e.returnValue=true}});
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change',e=>{if(e.matches)interrupt()});
+  new IntersectionObserver(([entry])=>{
+    visible=entry.isIntersecting;
+    if(visible)schedule();
+    else interrupt();
+  }).observe(plate);
+  new ResizeObserver(fit).observe(plate);
+  open(...JSON.parse(initial));
+}
+walk();</script>
+</body></html>

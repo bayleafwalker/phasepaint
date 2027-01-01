@@ -14,6 +14,35 @@ export function checkArticle(){
 }
 export const readings=[3,'Passing light','4.0 m rise','0','1',0];
 
+export function checkWalk(){
+  const $=q=>document.querySelector(q);
+  const seek=t=>{
+    $('#time').value=t;
+    $('#time').dispatchEvent(new Event('input'));
+  };
+  const water=()=>$('[data-id=sea-control] path:last-child').getAttribute('transform');
+  const beam=()=>$('[data-id=lamp-control] path:last-child').getAttribute('transform');
+  seek(6800);
+  const a=water(),b=beam();
+  seek(8400);
+  const held=a===water()&&b!==beam();
+  seek(12300);
+  const c=water(),d=beam();
+  seek(15100);
+  const signal=c!==water()&&d===beam()&&$('[data-id=window] g').getAttribute('opacity')==='1';
+  $('#try').click();
+  const at=+$('#time').value;
+  seek(6889);
+  $('#back').click();
+  const back=+$('#time').value;
+  $('#record').click();
+  seek(11800);
+  $('#cancel').click();
+  return [held,signal,at,back,+$('#time').value,$('h1').textContent,
+    performance.getEntriesByType('resource').length];
+}
+export const walkReadings=[true,true,17014,15100,15100,'Catch a passing light',0];
+
 export async function checkDevice(){
   const $=q=>document.querySelector(q);
   const wait=async ready=>{
