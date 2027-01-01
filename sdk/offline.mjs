@@ -1,5 +1,6 @@
 // Bundle the fixed SDK module graph. No input from a painting enters source code.
 import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
+import {makeTransfer} from '../experiments/living/lifeblood/program.mjs'
 import {openEdition} from './request.mjs'
 import {posix,dirname,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -68,7 +69,9 @@ async function shelf(entries,life,indexed,directory,regional){
 </fieldset><output id="collectionStatus" role="status"></output>
 <script type="application/octet-stream" id="manifest">${manifest}</script>${blocks.join('\n')}`
 }
-export async function offline(painting,view,{spatial=false,collection,directory,regions}={}){
+export async function offline(painting,view,{spatial=false,compact=false,collection,directory,regions}={}){
+  if(compact&&(!painting||spatial||collection||regions))throw Error('Compact export requires a single Blood painting')
+  let profile
   if(regions){
     if(collection||painting||spatial)throw Error('Use one region source')
     const {openRegions,collectRegions}=await import('./panorama/regions.mjs')
@@ -82,7 +85,7 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   if(view&&!painting)throw Error('A saved view requires its painting')
   let archive,opening
   if(painting&&['PI01','PS01'].includes(Buffer.from(painting.subarray(0,4)).toString())){
-    if(collection||spatial)throw Error('Supply only a shared archive')
+    if(collection||spatial||compact)throw Error('Supply only a shared archive')
     const {openRegions}=await import('./panorama/regions.mjs')
     archive=Buffer.from(painting)
     const book=await openRegions({length:archive.length,read:(at,n)=>archive.subarray(at,at+n)})
@@ -100,6 +103,8 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   if(painting){
     const scene=await openEdition(painting,{life:wasm,indexed,backend:spatial?()=>{throw Error("Browser required")}:undefined})
     try{
+      profile=scene.info.profile
+      if(compact&&!['layers','indexed'].includes(profile))throw Error('Compact export requires a layered or indexed painting')
       if(view){
         const initial=scene.restore(view)
         scene.preflight?.(initial)
@@ -114,9 +119,12 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   const imports={},sources={}
   const common=['request','probe','media/index','media/record','panorama/index',
     ...(collection||archive?['panorama/coverage']:[]),...(archive?['panorama/regions']:[])]
-  for(const name of [...common,'core','indexed','program']){
+  const names=compact?['request','probe','media/index','media/record','core','program',
+    ...(profile==='indexed'?['indexed']:[])]:[...common,'core','indexed','program']
+  for(const name of names){
     const source=moduleSource(name)
-    if(archive&&common.includes(name))sources['pp/'+name]=source
+    if(compact||archive&&common.includes(name))sources['pp/'+name]=source
+    if(compact)continue
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')
   }
   if(spatial){
@@ -146,19 +154,39 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   }
   const source=read('offline.html').toString()
   const render=parts=>source.replace(/@@(\w+)@@/g,(_,key)=>parts[key])
-  if(archive){
-    // Build the reader from fixed SDK sources. Never serialize the live
-    // planner DOM, the original directory or any unselected pages.
-    sources['pp/core']=moduleSource('panorama/reader')
-    const page=render({...embedded,plannerStyles:'',planner:'',library:read('offline-archive.js').toString(),
-      fileVisibility:' hidden',life:'',indexed:'',modules:'',
-      shelf:archiveShelf('@@selection@@','@@opening@@')})
+  function bundle(options,wasm){
+    const page=render({...embedded,plannerStyles:'',planner:'',fileVisibility:' hidden',
+      life:'',indexed:'',modules:'',...options})
     const [markup,code]=page.split('<script type=importmap></script>\n<script type=module>')
     if(!code?.endsWith('</script>\n</html>\n'))throw Error('Invalid offline reader entry')
     const entry=code.slice(0,code.lastIndexOf('</script>'))
     const runtime=gzipSync(JSON.stringify({sources,entry}),{level:9}).toString('base64')
     const bootstrap=read('offline-bootstrap.js').toString().replace('@@runtime@@',runtime)
-    const reader=markup.replace("'wasm-unsafe-eval' ",'')+'<script>'+bootstrap+'</script>\n</html>\n'
+    const head=wasm?markup:markup.replace("'wasm-unsafe-eval' ",'')
+    return head+'<script>'+bootstrap+'</script>\n</html>\n'
+  }
+  if(compact){
+    // Identical runtime bytes for every painting in a profile. No media
+    // enters the executable module graph, including titles and clocks.
+    const layers=profile==='layers'
+    if(!layers)sources['pp/program']=`export const transfer=(${makeTransfer})()
+export function openProgram(){throw RangeError('This reader supports indexed media only')}`
+    const decoder=gzipSync(layers?wasm:indexed,{level:9}).toString('base64')
+    return bundle({
+      painting:'',view:'',
+      shelf:`<script type="application/octet-stream" id="decoder" data-profile="${profile}">${decoder}</script>
+<section><button id="recover">Save painting</button></section>
+<script type="application/octet-stream" id="payload">${embedded.painting}</script>
+<script type="application/octet-stream" id="opening">${embedded.view}</script>`,
+      library:read('offline-single.js').toString()
+    },true)
+  }
+  if(archive){
+    // Build the reader from fixed SDK sources. Never serialize the live
+    // planner DOM, the original directory or any unselected pages.
+    sources['pp/core']=moduleSource('panorama/reader')
+    const reader=bundle({library:read('offline-archive.js').toString(),
+      shelf:archiveShelf('@@selection@@','@@opening@@')},false)
     const parts=reader.split(/@@(?:selection|opening)@@/)
     if(parts.length!==3)throw Error('Invalid reader template')
     if(opening)return parts[0]+archive.toString('base64')+parts[1]+opening.toString('base64')+parts[2]
@@ -204,7 +232,8 @@ if(import.meta.main&&['--regions','--archive'].includes(process.argv[2])){
   writeFileSync(out,await offline(null,null,{collection,directory}))
 }else if(import.meta.main){
   const spatial=process.argv[2]==='--spatial'
-  const [out,painting,view,...extra]=process.argv.slice(spatial?3:2)
-  if(!out||extra.length)throw Error('Usage: node sdk/offline.mjs [--spatial] reader.html [painting.pp [view.pr]]')
-  writeFileSync(out,await offline(painting&&readFileSync(painting),view&&readFileSync(view),{spatial}))
+  const compact=process.argv[2]==='--compact'
+  const [out,painting,view,...extra]=process.argv.slice(spatial||compact?3:2)
+  if(!out||extra.length)throw Error('Usage: node sdk/offline.mjs [--spatial|--compact] reader.html [painting.pp [view.pr]]')
+  writeFileSync(out,await offline(painting&&readFileSync(painting),view&&readFileSync(view),{spatial,compact}))
 }

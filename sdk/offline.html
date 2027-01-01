@@ -389,7 +389,7 @@ function lock(busy){
   if(library)$('shelf').disabled=busy
   if($('planning'))$('planning').disabled=busy
   busy=busy||suspended
-  $('editions').hidden=scene?.info.profile!=='layers'
+  $('editions').hidden=scene?.info.profile!=='layers'||!!$('recover')
   $('transfer').disabled=$('sameBudget').disabled=busy||lost||$('editions').hidden
   $('view').disabled=$('controls').disabled=busy||lost||!scene
   $('seconds').disabled=$('timed').disabled=$('probe').disabled=busy||lost||!scene||still

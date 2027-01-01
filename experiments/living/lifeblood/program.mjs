@@ -37,40 +37,44 @@ function encode(ratios,clocks){
 }
 
 // One bounded horizontal map per realm. It carries no scene or frame data.
-const columns=new Uint16Array(3440)
-let mappedWidth=0,mappedOutput=0
+// The indexed reader packages this same closure without the layer adapter.
+export function makeTransfer(){
+  const columns=new Uint16Array(3440)
+  let mappedWidth=0,mappedOutput=0
 
-// Copy a checked source rectangle with integer pixel-centre sampling.
-export function transfer(src,stride,{x,y,width,height,w,h},dst){
-  if(!x&&!y&&width===w&&height===h&&stride===w){Uint8Array.prototype.set.call(dst,src.length===w*h*4?src:src.subarray(0,w*h*4));return}
-  if(w>columns.length||width>65535)throw RangeError('Invalid transfer width')
-  const packed=(src.byteOffset|dst.byteOffset)%4===0
-  const input=packed?new Uint32Array(src.buffer,src.byteOffset,Math.floor(src.byteLength/4)):null
-  const output=packed?new Uint32Array(dst.buffer,dst.byteOffset,w*h):null
-  if(mappedWidth!==width||mappedOutput!==w){
-    for(let i=0;i<w;i++)columns[i]=Math.floor((2*i+1)*width/(2*w))
-    mappedWidth=width
-    mappedOutput=w
-  }
-  let previous=-1
-  for(let j=0;j<h;j++){
-    const row=(y+Math.floor((2*j+1)*height/(2*h)))*stride+x
-    const base=j*w
-    if(row===previous){
-      Uint8Array.prototype.copyWithin.call(dst,base*4,(base-w)*4,base*4)
-      continue
+  // Copy a checked source rectangle with integer pixel-centre sampling.
+  return function transfer(src,stride,{x,y,width,height,w,h},dst){
+    if(!x&&!y&&width===w&&height===h&&stride===w){Uint8Array.prototype.set.call(dst,src.length===w*h*4?src:src.subarray(0,w*h*4));return}
+    if(w>columns.length||width>65535)throw RangeError('Invalid transfer width')
+    const packed=(src.byteOffset|dst.byteOffset)%4===0
+    const input=packed?new Uint32Array(src.buffer,src.byteOffset,Math.floor(src.byteLength/4)):null
+    const output=packed?new Uint32Array(dst.buffer,dst.byteOffset,w*h):null
+    if(mappedWidth!==width||mappedOutput!==w){
+      for(let i=0;i<w;i++)columns[i]=Math.floor((2*i+1)*width/(2*w))
+      mappedWidth=width
+      mappedOutput=w
     }
-    previous=row
-    if(packed){
-      for(let i=0;i<w;i++)output[base+i]=input[row+columns[i]]
-    }else{
-      for(let i=0;i<w;i++){
-        const a=4*(row+columns[i]),b=4*(base+i)
-        for(let k=0;k<4;k++)dst[b+k]=src[a+k]
+    let previous=-1
+    for(let j=0;j<h;j++){
+      const row=(y+Math.floor((2*j+1)*height/(2*h)))*stride+x
+      const base=j*w
+      if(row===previous){
+        Uint8Array.prototype.copyWithin.call(dst,base*4,(base-w)*4,base*4)
+        continue
+      }
+      previous=row
+      if(packed){
+        for(let i=0;i<w;i++)output[base+i]=input[row+columns[i]]
+      }else{
+        for(let i=0;i<w;i++){
+          const a=4*(row+columns[i]),b=4*(base+i)
+          for(let k=0;k<4;k++)dst[b+k]=src[a+k]
+        }
       }
     }
   }
 }
+export const transfer=makeTransfer()
 
 // Keep metadata independent of the Wasm instance after the renderer closes.
 function memoryInfo(stats,details){

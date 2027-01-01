@@ -596,6 +596,53 @@ of an application. The compiler validates an optional request against the
 included painting before writing. No server, site cache or external module
 is needed. The browser needs import maps, WebAssembly and gzip decompression.
 
+### Compact Blood reader
+
+Choose this export for sending one painting. Use the general reader above
+for switching media and transferring views between editions.
+
+```sh
+node sdk/offline.mjs --compact north.html experiments/living/lifeblood/programs/north-mole.qfp.gz
+node sdk/offline.mjs --compact window.html harbour.pp window.pr
+```
+
+The Node API is `offline(bytes, optionalView, {compact:true})`. The
+builder validates the actual media profile and any opening PR01. Each
+HTML file carries one gzip-compressed Blood Wasm decoder, the necessary
+JavaScript modules, and separate base64 data blocks for the original
+media and opening view. **Save painting** recovers the original bytes,
+including any outer compression. **Save view** exports the current PR01.
+The reader needs a browser with gzip streams, Wasm and import maps.
+A damaged opening record falls back to the overview with a warning.
+A mismatched record at build time fails the export.
+
+Measured file sizes in bytes with the native package fixtures at sample 288
+
+| Input | Media | PR01 | Fixed player | Complete HTML |
+| --- | ---: | ---: | ---: | ---: |
+| LFB1 | 2,236 | 160 | 70,650 | 73,850 |
+| LFD1 | 1,489 | 160 | 70,650 | 72,854 |
+| QFP1 | 4,950 | 48 | 69,563 | 76,227 |
+| QFP2 | 890,961 | 48 | 69,563 | 1,257,575 |
+
+The general reader has 295,793 fixed bytes in this build. The compact
+module and Wasm payloads occupy 63,548 and 62,460 bytes respectively
+for layered and indexed media after gzip and base64. The fixed player
+also includes the bootstrap, markup, styles and licences. Both complete
+players exceed 64 KB before adding a painting. Each binary contributes
+four characters per started group of three bytes to the standalone file.
+These are local file sizes. A static host can serve the original binary
+more efficiently when a shared runtime is already present.
+
+Run `node sdk/check-compact.mjs` with the native reader built. Set
+`FIREFOX=firefox` for the additional stock Firefox check and
+`PP_ARM_READER` to an ARM64 phasepaint-render executable for QEMU.
+Chromium and Firefox 162.0.2 matched all four native opening frames and
+event lists. Chromium restored released renderers, sought to the last
+u64 sample, changed the camera and recovered both binary inputs. Native
+Linux x86-64 and emulated ARM64 reproduced the changed camera pixels.
+Physical ARM64 and mobile power tests remain open.
+
 ### Offline spatial playback
 
 Use `--spatial` to include the reviewed WebGL2 renderer, shader and
