@@ -47,7 +47,7 @@ const names = {'north-mole':'North Mole','reed-light':'Reed Light','last-ferry':
 async function loadPainter(id, node, signal) {
   if (!Object.hasOwn(names,id)) throw Error('Unknown painting');
   const [wasm,compressed,collection,manifest] = await Promise.all([
-    fetchBounded('../../living/lifeblood/life.wasm',MAX_WASM_BYTES,'Lifeblood Wasm',signal),
+    fetchBounded('../../living/lifeblood/life.wasm',MAX_WASM_BYTES,'drawing engine',signal),
     fetchBounded('../../living/'+locationFor(id),MAX_PACK_GZIP,names[id],signal),
     fetchBounded('../../living/paintings.living',1024*1024,'Painting collection',signal),
     fetchBounded('../../living/programs.json',4096,'Program registry',signal),
@@ -157,7 +157,7 @@ export async function mountPlayer(root, { node = false } = {}) {
     }
     const label=root.querySelector('[data-clocks]');
     if(label)label.textContent='Clocks · '+clocks.map(c=>c.id).join(', ');
-    status.textContent=names[id]+' · '+painter.width+' × '+painter.height+' · '+painter.hz+' Hz · local Lifeblood';
+    status.textContent=names[id]+' · '+painter.width+' × '+painter.height+' · '+painter.hz+' Hz · local player';
     canvas.setAttribute('aria-label',names[id]+' animated painting');
     const params=new URLSearchParams({scene:id});
     if(phases)params.set('phase',phases);

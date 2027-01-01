@@ -42,7 +42,7 @@ export const slides=[
    body:'The windows and their reflections share a path through the painting. Change two ink colours and watch what happens below the hull.',
    crop:[28,22,92,46],switchInk:true,controls:[{tracks:[0]}]},
   {id:'clocks',work:'ferry',chapter:'Time',title:'Three clocks at sea.',
-   body:'The ferry makes a round trip every eight seconds. Wind repeats every three, water every 1⅔. Lifeblood picks a pose for each layer.',
+   body:'The ferry makes a round trip every eight seconds. Wind repeats every three, water every 1⅔. Hold two clocks and see which details still move.',
    ink:0,controls:[{tracks:[0]},{tracks:[1]},{tracks:[2]}]},
   {id:'post',work:'station',chapter:'Recorded data',title:'A pause for questions.',
    body:'At ten seconds, 57 letters are waiting. Each envelope stands for one. Rewind this recorded simulation, or leave the queue here while the lighthouse keeps turning.',
@@ -55,9 +55,9 @@ export const slides=[
    body:'Service returns at tick 19,820 in the upper run. The letter gets through. In the lower run, recovery comes 1/3,600 of a second later. The office has already given up.',
    vector:[[31,false],[31,false]],controls:[{tracks:[0]},{tracks:[1]}]},
   {id:'carry',work:'ferry',chapter:'Delivery',title:'Take the ferry home.',
-   body:`This painting travels in ${bytes(works[0].src)} bytes. The same ${bytes('../../experiments/living/lifeblood/life.wasm')}-byte Blood program draws all three works. Your browser adds the controls. Try the painting on its own or keep the whole talk.`,
+   body:`The ferry travels in ${bytes(works[0].src)} bytes. All three works share one ${bytes('../../experiments/living/lifeblood/life.wasm')}-byte drawing engine. Open the painting on its own, or take the whole talk with its player.`,
    ink:0,finish:true,controls:[]}
 ]
 
-export const title='Phasepaint'
+export const title='Phasepaint Present'
 export const description='Hold a ferry still, watch the water move and follow a letter through two histories. A short interactive talk about the Phasepaint engine.'

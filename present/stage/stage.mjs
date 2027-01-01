@@ -170,7 +170,7 @@ $('chapters').onclick=()=>{
 function inside(){
   const format=n=>n.toLocaleString('en-US')+' B'
   const files=node('dl')
-  const entries=[{title:'Lifeblood · WebAssembly',program:book.engine},...book.works]
+  const entries=[{title:'Drawing engine · WebAssembly',program:book.engine},...book.works]
   for(const item of entries){
     const asset=item.program
     const name=asset.path&&!asset.data?link(item.title,asset.path):node('span',item.title)
@@ -209,7 +209,7 @@ function inside(){
     a.rel='noopener'
   }
   modal('Inside the talk',
-    node('p','Phasepaint stores the shapes, colours and poses. Lifeblood is the small player written in Blood. Each slide tells it which clocks to run and where to look.'),
+    node('p','Phasepaint Present directs the same scenes you can open in Phasepaint Player. A slide chooses where to look and which clocks to run. The drawing stays the same.'),
     files,node('p','These are file sizes for the engine and compressed paintings. The slide text, controls and browser code add to the download.'),
     node('p',book.export?book.engine.data?'You can edit, print and publish from this file while disconnected. Save a project to keep your changes.':
       'Save offline keeps the talk and player in one HTML file. Make a copy to edit here, or take the editor with you.':

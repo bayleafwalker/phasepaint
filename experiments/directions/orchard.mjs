@@ -11,7 +11,7 @@ function paint(){
   ctx.putImageData(image,0,0)
   $('time').textContent=[Math.floor(minute/60),Math.floor(minute%60)].map(n=>String(n).padStart(2,'0')).join(':')
   $('hour').value=Math.floor(minute)
-  const status='Blood · '+width+' × '+height+' · day '+(day+1)+' · '+sky
+  const status=width+' × '+height+' · day '+(day+1)+' · '+sky
   if($('report').textContent!==status)$('report').textContent=status
 }
 async function load(){

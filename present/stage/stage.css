@@ -58,6 +58,8 @@ header {min-height:clamp(70px,10svh,112px);gap:clamp(.25em,1.5vw,2em)}
 #brand,.link,#painting {text-decoration:none}
 #brand {color:var(--paper);font-weight:730;font-size:1.28em;letter-spacing:-.04em;gap:.55em}
 #brand svg {width:1.6em;color:var(--brass)}
+#brand span {font-weight:500;color:var(--fog);margin-left:-.29em}
+@media(max-width:900px){#brand span {display:none}}
 .tools {margin-left:auto;gap:.4em}
 .tools button,.quiet,.link {color:var(--fog);font-size:.875em;font-weight:500;padding:.55em .7em}
 #pause:not(.paused) svg+svg,#pause.paused svg:first-child {display:none}

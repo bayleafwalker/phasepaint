@@ -86,7 +86,7 @@ async function painting(blob,canvas,gpu){
       const gl=canvas.getContext('webgl2',{alpha:false,antialias:false,depth:false})
       if(gl){
         const pass=scanout(gl,words(base),words(keys),words(paths),words(lookup),4096*data[4])
-        return {name:'GPU · Blood + WebGL2',gl,draw(t){
+        return {name:'GPU · WebGL2',gl,draw(t){
           e.inks(...pack,...table,...lookup,BigInt(t))
           pass()
         }}
@@ -96,7 +96,7 @@ async function painting(blob,canvas,gpu){
   const pixels=alloc(N),ctx=canvas.getContext('2d',{alpha:false})
   const image=new ImageData(new Uint8ClampedArray(e.memory.buffer,pixels[0],N*4),WIDTH)
   let last=-2
-  return {name:'CPU · Blood Wasm',ctx,draw(t,composeOnly=false){
+  return {name:'CPU · WebAssembly',ctx,draw(t,composeOnly=false){
     e.frame(...base,...pixels,...pack,...table,BigInt(t),last+1===t?1:0)
     if(!composeOnly)ctx.putImageData(image,0,0)
     last=t
