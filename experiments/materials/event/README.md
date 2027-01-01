@@ -74,6 +74,10 @@ queue simulation.
 
 ## Independent policy replay
 
+The [Linux two-queue experiment](posix/) records five concurrent workers.
+Changing a single priority reordered eight pickups. In the saved pair, all
+171 sampled rows stayed identical. [Step through the pickups](https://kotona.app/which-letter/).
+
 The Node verifier checks every decoded event against [a separate scheduler](policy-oracle.mjs)
 before rebuilding the two byte streams with the queue model. The independent
 scheduler keeps a sorted agenda and a single waiting list. It selects the

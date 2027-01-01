@@ -1,5 +1,15 @@
 # Research log
 
+## 1 January 2027 · The order behind a count
+
+The [two-queue recorder](event/posix/) gave one of 18 letters higher
+priority. The kernel moved B8 ahead of B1. All 171 samples across eight
+columns matched the original recording. Checking event 21 revealed the
+difference. In a separate pair, a retry spent just 12,990 ns back on the
+rack. The [living diagram](../../present/stage/counter/) follows the
+pickup order. [Closing time](event/posix/examples/) lets an author compare
+the rack and the delayed count in the two published offline editors.
+
 ## 1 January 2027 · The slide and the painting
 
 [The last crossing](https://kotona.app/phasepaint/) takes two different
