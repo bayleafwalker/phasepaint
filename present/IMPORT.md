@@ -38,8 +38,10 @@ Review the labels and counts before sharing.
 
 Shared objects keep their IDs and persist
 through cue changes. Local items appear only on their own cue. Connector
-marks follow the independent animation clock. Elbow turns round to the
-nearest millisecond, and moving marks require whole-millisecond periods.
+marks follow the independent animation clock. Arrowhead angles use
+thousandths of a degree to avoid last-bit differences in trigonometry
+between hosts. Elbow turns round to the nearest millisecond, and moving
+marks require whole-millisecond periods.
 The drawing sits below the host’s heading on a 960 × 540 sheet.
 
 The conversion uses the handout geometry and the desk’s six ink colours.

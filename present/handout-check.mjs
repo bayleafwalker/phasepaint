@@ -1,9 +1,13 @@
-// Print locally with network disabled. Poppler checks the resulting PDF,
-// including figure text that is distinct from the current on-screen view.
+// Check the article's saved handout or print both paper sizes offline.
 import assert from 'node:assert/strict';
 import {writeFileSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {check} from './print-proof.mjs';
 import {chromium} from 'playwright';
+if(process.argv[2]==='--verify'){
+  const {readFileSync}=await import('node:fs');
+  check(readFileSync(0),'Saved handout');
+  process.exit(0);
+}
 const browser=await chromium.launch({executablePath:process.env.CHROME||process.env.TEST_CHROME});
 try{
   const page=await browser.newPage({offline:true,reducedMotion:'reduce'});
@@ -19,15 +23,7 @@ try{
   let a4;
   for(const format of ['A4','Letter']){
     const pdf=await page.pdf({format,tagged:true,printBackground:true});
-    const body=execFileSync('pdftotext',['-layout','-','-'],{input:pdf,encoding:'utf8'});
-    const pages=body.split('\f').filter(s=>s.trim()).map(s=>s.replace(/\s+/g,' '));
-    assert.equal(pages.length,3,format);
-    for(const [index,parts] of [
-      ['Hold the sea still.','17.014 s','Lantern room','83 ms'],
-      ['What lifts the boat?','2.0 m rise','Upper canal','Drain valve'],
-      ['The last millisecond','6.889 s','Delivered','37','13']
-    ].entries())for(const part of parts)assert(pages[index].includes(part),format+' page '+(index+1)+' is missing '+part);
-    assert.doesNotMatch(body,/Catch the flash|Hold water|Drag either track|Start low/);
+    check(pdf,format);
     await page.waitForFunction(()=>document.querySelector('#post .value').textContent==='10.000 s');
     assert.deepEqual(await values(),expected);
     if(format==='A4')a4=pdf;

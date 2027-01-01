@@ -25,7 +25,7 @@ A small landscape player for the browser and Wayland. Paint one indexed PNG, pic
 
 ## Try it
 
-[Present a moving diagram](https://bayleafwalker.github.io/phasepaint/present/) · [Hold the sea still](https://bayleafwalker.github.io/phasepaint/present/read.html) · [Embed a figure](present/) · [Compare a 34-second walkthrough to H.264](present/VIDEO.md)
+[Present a moving diagram](https://bayleafwalker.github.io/phasepaint/present/) · [Hold the sea still](https://bayleafwalker.github.io/phasepaint/present/read.html) · [220 letters took longer](https://bayleafwalker.github.io/phasepaint/present/tick.html) · [Print a canal lock guide](https://bayleafwalker.github.io/phasepaint/present/guide.html) · [Embed a figure](present/) · [Compare a 34-second walkthrough to H.264](present/VIDEO.md)
 
 [Plant a light in The Orchard of Tides](https://bayleafwalker.github.io/phasepaint/experiments/tidebook/) · [How the orchard remembers](experiments/tidebook/)
 

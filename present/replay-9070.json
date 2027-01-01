@@ -1,0 +1,762 @@
+{
+  "display": true,
+  "count": 18,
+  "complete": true,
+  "sha256": "5bbb18ffdb4a2cc1d86874cff71de926a56c26b5f473d78ca9aa2d7a66bae535",
+  "device": "AMD Radeon RX 9070 XT",
+  "meter": {
+    "method": "AMDGPU power1_average, trapezoidal estimate",
+    "pciId": 30032,
+    "revision": 192,
+    "samplePeriodMs": 100
+  },
+  "browser": "159.0.8154.112",
+  "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (radeonsi gfx1201 ACO), OpenGL ES 3.2)",
+  "width": 1200,
+  "height": 600,
+  "svgElements": 389,
+  "duration": 34000,
+  "windows": [
+    {
+      "mode": "held",
+      "ms": 10001.29019199987,
+      "estimatedJoules": 376.33755913499505,
+      "estimatedWatts": 37.628901062787996,
+      "intervals": 100,
+      "maxSampleGapMs": 101.03067599993665,
+      "presentations": 4,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 6.945999999996275,
+      "p95Ms": 270.88300000003073,
+      "maxMs": 270.88300000003073,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 3419.79,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 6,
+        "nodes": 673,
+        "jsEventListeners": 77,
+        "usedSize": 3278504
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 1,
+      "elapsed": 33996.80000000005,
+      "updates": 2040,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 33999.610750999884,
+      "estimatedJoules": 1290.4847604219942,
+      "estimatedWatts": 37.95586866782122,
+      "intervals": 341,
+      "maxSampleGapMs": 101.1630174999591,
+      "presentations": 2040,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.892000000108965,
+      "p95Ms": 20.838999999919906,
+      "maxMs": 36.72500000009313,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 28652.569,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 644,
+        "jsEventListeners": 77,
+        "usedSize": 2856928
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 2,
+      "elapsed": 34002.29999999993,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34012.679710000055,
+      "estimatedJoules": 1287.1779527322533,
+      "estimatedWatts": 37.844061794219954,
+      "intervals": 340,
+      "maxSampleGapMs": 101.55866900004912,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.838999999919906,
+      "maxMs": 34.72900000005029,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 58687.898,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 644,
+        "jsEventListeners": 77,
+        "usedSize": 2877616
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 3,
+      "elapsed": 34006.40000000002,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34013.23176449991,
+      "estimatedJoules": 1286.369695415995,
+      "estimatedWatts": 37.81968453696297,
+      "intervals": 341,
+      "maxSampleGapMs": 102.13976299995556,
+      "presentations": 2042,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.83800000010524,
+      "maxMs": 27.785000000032596,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 32238.43,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 644,
+        "jsEventListeners": 77,
+        "usedSize": 2763660
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 4,
+      "elapsed": 34005.90000000002,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34012.753573500086,
+      "estimatedJoules": 1275.1028075725083,
+      "estimatedWatts": 37.48896145138812,
+      "intervals": 341,
+      "maxSampleGapMs": 101.17595950001851,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.83800000010524,
+      "maxMs": 27.78599999996368,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 25771.71,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 651,
+        "jsEventListeners": 77,
+        "usedSize": 3112432
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 5,
+      "elapsed": 34004.09999999998,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34013.68489750009,
+      "estimatedJoules": 1274.9483690432496,
+      "estimatedWatts": 37.48339448916794,
+      "intervals": 340,
+      "maxSampleGapMs": 101.02998649980873,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89200000022538,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 27.783000000054017,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 21314.094,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 647,
+        "jsEventListeners": 77,
+        "usedSize": 3557656
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 6,
+      "elapsed": 34002.10000000009,
+      "updates": 2042,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34012.78746899986,
+      "estimatedJoules": 1273.611105129987,
+      "estimatedWatts": 37.445066985197535,
+      "intervals": 341,
+      "maxSampleGapMs": 101.01233150018379,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 20.84000000008382,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 21373.235,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 646,
+        "jsEventListeners": 77,
+        "usedSize": 3244632
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 7,
+      "elapsed": 34001.40000000014,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34013.61916,
+      "estimatedJoules": 1275.5114735807572,
+      "estimatedWatts": 37.500022199365304,
+      "intervals": 341,
+      "maxSampleGapMs": 101.54723300016485,
+      "presentations": 2042,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 27.7839999999851,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 22680.539,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 2849940
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 8,
+      "elapsed": 34007.299999999814,
+      "updates": 2040,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34026.90744900005,
+      "estimatedJoules": 1270.9100079317448,
+      "estimatedWatts": 37.35014737488561,
+      "intervals": 341,
+      "maxSampleGapMs": 103.85126250004396,
+      "presentations": 2040,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89200000022538,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 48.62000000011176,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 44597.844,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 644,
+        "jsEventListeners": 77,
+        "usedSize": 2613580
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 9,
+      "elapsed": 34011.80000000005,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34027.27720700018,
+      "estimatedJoules": 1281.5681068442445,
+      "estimatedWatts": 37.66296371725555,
+      "intervals": 341,
+      "maxSampleGapMs": 101.07588849985041,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.838000000221655,
+      "maxMs": 41.67299999995157,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 53008.83,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 651,
+        "jsEventListeners": 77,
+        "usedSize": 2992092
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 10,
+      "elapsed": 34001.40000000014,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34027.63283249969,
+      "estimatedJoules": 1281.1450453995055,
+      "estimatedWatts": 37.65013721953318,
+      "intervals": 340,
+      "maxSampleGapMs": 101.46558100031689,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.838000000221655,
+      "maxMs": 27.78500000014901,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 22771.703,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 649,
+        "jsEventListeners": 77,
+        "usedSize": 2755256
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 11,
+      "elapsed": 34004.39999999991,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34026.501453999896,
+      "estimatedJoules": 1286.603630156502,
+      "estimatedWatts": 37.811810652818636,
+      "intervals": 341,
+      "maxSampleGapMs": 101.03660400002263,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.892999999923632,
+      "p95Ms": 20.838000000221655,
+      "maxMs": 27.781999999890104,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 19561.347,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 647,
+        "jsEventListeners": 77,
+        "usedSize": 3407184
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 12,
+      "elapsed": 34005.30000000005,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34034.005588500295,
+      "estimatedJoules": 1293.2281719297655,
+      "estimatedWatts": 37.998118339815186,
+      "intervals": 341,
+      "maxSampleGapMs": 101.11485099978745,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.838000000221655,
+      "maxMs": 34.72900000005029,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 21845.953,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 3134564
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 13,
+      "elapsed": 34006.90000000014,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34034.1821645,
+      "estimatedJoules": 1292.1308047765083,
+      "estimatedWatts": 37.96567810947107,
+      "intervals": 341,
+      "maxSampleGapMs": 101.09193299990147,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 27.783000000054017,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 22514.213,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 2896084
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 14,
+      "elapsed": 34001.19999999995,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34034.07150599989,
+      "estimatedJoules": 1289.704961574264,
+      "estimatedWatts": 37.89452464853936,
+      "intervals": 341,
+      "maxSampleGapMs": 102.8100169999525,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 41.675000000046566,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 46077.053,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 644,
+        "jsEventListeners": 77,
+        "usedSize": 2604964
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 15,
+      "elapsed": 34001.69999999995,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34027.0460059999,
+      "estimatedJoules": 1288.3601839692667,
+      "estimatedWatts": 37.862827814735766,
+      "intervals": 341,
+      "maxSampleGapMs": 101.03016099985689,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 27.7839999999851,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 47104.602,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 651,
+        "jsEventListeners": 77,
+        "usedSize": 3026456
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 16,
+      "elapsed": 34003.39999999991,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34033.90045149997,
+      "estimatedJoules": 1285.3302969334907,
+      "estimatedWatts": 37.766176661565765,
+      "intervals": 341,
+      "maxSampleGapMs": 101.03414799971506,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 34.72900000005029,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 21474.179,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 649,
+        "jsEventListeners": 77,
+        "usedSize": 2802888
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 17,
+      "elapsed": 34002.40000000014,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34040.71584650013,
+      "estimatedJoules": 1286.7904026890396,
+      "estimatedWatts": 37.80150830233907,
+      "intervals": 341,
+      "maxSampleGapMs": 101.04606300010346,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 41.67299999995157,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 21517.44,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 647,
+        "jsEventListeners": 77,
+        "usedSize": 3258588
+      }
+    },
+    {
+      "mode": "replay",
+      "index": 18,
+      "elapsed": 34001.5,
+      "updates": 2041,
+      "slots": 816,
+      "cues": 6,
+      "elements": 496,
+      "end": "34000",
+      "ms": 34034.49139999994,
+      "estimatedJoules": 1288.917031895496,
+      "estimatedWatts": 37.8709062153195,
+      "intervals": 341,
+      "maxSampleGapMs": 101.38715749979019,
+      "presentations": 2041,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 34.72800000011921,
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 23520.503,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 645,
+        "jsEventListeners": 77,
+        "usedSize": 3075380
+      }
+    },
+    {
+      "mode": "held",
+      "ms": 10000.938121999847,
+      "estimatedJoules": 362.753434501756,
+      "estimatedWatts": 36.271940699620856,
+      "intervals": 101,
+      "maxSampleGapMs": 100.6857294999063,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": [],
+      "group": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 2379.211,
+        "throttledMs": 0
+      },
+      "memory": {
+        "documents": 2,
+        "nodes": 653,
+        "jsEventListeners": 77,
+        "usedSize": 3083592
+      }
+    }
+  ],
+  "networkRequests": 0,
+  "errors": []
+}

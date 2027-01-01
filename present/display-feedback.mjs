@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 // Scope is the one temporary Chromium process. Timestamps on either side
-// come from CLOCK_MONOTONIC, including the two NVML samples.
+// come from CLOCK_MONOTONIC, including the meter samples.
 export function feedback(trace,a,b,active){
   assert(trace.includes('.clock_id(1)'),'Expected CLOCK_MONOTONIC');
   assert(a.device===b.device && b.mJ>a.mJ && b.ms>a.ms,'Expected increasing same-board counters');
@@ -20,7 +20,13 @@ export function feedback(trace,a,b,active){
     assert(Number.isInteger(period)&&period>0,'Missing display refresh period');
   }
   const nth=q=>gaps[Math.floor(q*gaps.length)];
-  return {ms:b.ms-a.ms,joules:(b.mJ-a.mJ)/1000,watts:(b.mJ-a.mJ)/(b.ms-a.ms),
+  const ms=b.ms-a.ms,joules=(b.mJ-a.mJ)/1000,watts=(b.mJ-a.mJ)/ms;
+  const sampled=a.intervals!==undefined||b.intervals!==undefined;
+  if(sampled)assert(Number.isInteger(a.intervals)&&Number.isInteger(b.intervals)&&b.intervals>a.intervals&&
+    b.maxSampleGapMs>0&&b.maxSampleGapMs<=500,'Invalid sampled meter window');
+  const energy=sampled?{estimatedJoules:joules,estimatedWatts:watts,
+    intervals:b.intervals-a.intervals,maxSampleGapMs:b.maxSampleGapMs}:{joules,watts};
+  return {ms,...energy,
     presentations:times.length,refreshNs:[...refresh],flags:[...flags],medianMs:nth(.5),p95Ms:nth(.95),maxMs:gaps.at(-1)};
 }
 

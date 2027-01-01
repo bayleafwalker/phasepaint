@@ -51,6 +51,7 @@ test('straight and reversed elbow marks use independent elapsed time and origina
   drawing.items.find(o=>o.id==='deliver').moving=false;
   const show=fromDrawing(drawing), player=createShow(show);
   assert.equal(find(show,'deliver').group.length,2);
+  assert.equal(find(show,'reject').group[1].turn,29.47);
   const mark=find(show,'take').group.at(-1);
   assert.equal(player.sample(mark.x,8800,0),265);
   assert.equal(player.sample(mark.x,0,800),322.5);

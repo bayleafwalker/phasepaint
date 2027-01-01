@@ -94,6 +94,10 @@ async function load(id){
   if(!res.ok)throw Error('Could not load '+id+' ('+res.status+').');
   return res.json();
 }
+// The web catalogue can add studies without growing the offline workshop.
+if(!shelf){
+  examples.tick=['220 letters took longer','Follow the same letter across two runs, one tick apart.'];
+}
 async function choose(){
   dialog('Presentations');
   for(const [id,[title,body]] of Object.entries(examples)){
@@ -105,7 +109,7 @@ async function choose(){
     mini.className='mini';mini.setAttribute('aria-hidden','true');
     b.prepend(mini);
     const file=load(id);
-    file.then(data=>createShow(data).mount(mini).seek(id==='lock'?12600:id==='mole'?2014:11000)).catch(()=>{mini.remove()});
+    file.then(data=>createShow(data).mount(mini).seek({lock:12600,mole:2014,post:11000,tick:38460}[id])).catch(()=>{mini.remove()});
   }
   content.append(document.createElement('hr'));
   row('New presentation','Start with an editable flow diagram.',async()=>{
@@ -119,10 +123,13 @@ async function choose(){
     input.click();
   });
   if(!shelf){
-    row('Hold the sea still','Read all three diagrams together in a new tab.',()=>{
+    row('Hold the sea still','Read the lighthouse, lock and letter diagrams together.',()=>{
       window.open(new URL('read.html',location.href),'_blank','noopener');
     },'Article');
-    const button=row('Save offline workshop','Take the editor and all three examples. Save your edits separately as source.',async()=>{
+    row('Inspect the sorting office','Select any of 780 envelopes to compare its two timelines.',()=>{
+      window.open(new URL('tick.html',location.href),'_blank','noopener');
+    },'Article');
+    const button=row('Save offline workshop','Take the editor, boat, lighthouse and #357. Export other shows as editable source.',async()=>{
       button.disabled=true;
       button.querySelector('em').textContent='Packing…';
       try{

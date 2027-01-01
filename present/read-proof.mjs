@@ -13,3 +13,36 @@ export function checkArticle(){
     before,result(),performance.getEntriesByType('resource').length];
 }
 export const readings=[3,'Passing light','4.0 m rise','0','1',0];
+
+export function checkSteps(){
+  const input=document.querySelector('#step-fill input');
+  input.value=12250;
+  input.dispatchEvent(new Event('input'));
+  return Array.from(document.querySelectorAll('section input'),i=>+i.value);
+}
+export const stepReadings=[2750,7000,12250,17700,22100,29450];
+
+export function checkMail(){
+  const $=q=>document.querySelector(q);
+  const state=()=>[+$('.transport input').value,$('.cue h2').textContent,
+    $('[data-id=letter]').textContent,+$('[data-id=count-later]').textContent,
+    +$('[data-id=count-sooner]').textContent,$('#receipt strong').textContent];
+  const result=[state()];
+  $('[data-tick="14400"]').click();
+  result.push(state());
+  $('#forward').click();
+  result.push(state());
+  $('.envelopes').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowDown'}));
+  $('#jump').click();
+  result.push(state());
+  $('.envelopes').dispatchEvent(new KeyboardEvent('keydown',{key:'End'}));
+  result.push(state());
+  return result;
+}
+export const mailReadings=[
+  [38460,'The same finish','Letter 201',220,1,'Delivered 15,780 ticks later'],
+  [14400,'The first difference','Letter 201',1,0,'Delivered 15,780 ticks later'],
+  [14401,'One tick later','Letter 201',1,0,'Delivered 15,780 ticks later'],
+  [19800,'A lucky letter','Letter 261',1,1,'Delivered 9,360 ticks sooner'],
+  [19800,'A lucky letter','Letter B180',1,1,'Delivered at the same tick'],
+];

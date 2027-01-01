@@ -4,15 +4,17 @@ The [byte comparison](VIDEO.md) answers how much travels. This check asks how th
 
 ## Reproduce
 
-Use the repository dependencies on Node 24, a Wayland session with presentation feedback, Python 3, GNU grep, Bash and an NVIDIA GPU with NVML cumulative energy counters. Use Chromium with H.264 playback, FFmpeg with libx264 and ffprobe. The benchmark opens one visible browser for about three and a half minutes. Leave it visible on one output. Run from `present/`.
+Use the repository dependencies on Node 24, a Wayland session with presentation feedback, Python 3, GNU grep, Bash and one of the GPU meters below. Use Chromium with H.264 playback, FFmpeg with libx264 and ffprobe. The benchmark opens one visible browser for about three and a half minutes. Leave it visible on one output. Run from `present/`.
 
 ```sh
 export CHROME="$(command -v chromium)"
 # Set PP_NVML to the full libnvidia-ml.so.1 path if needed.
+# On AMD set PP_AMDGPU to the DRM card name, for example card1.
+# Set PP_AMDGPU_IDS if amdgpu.ids is outside /usr/share/libdrm/.
 out="$(mktemp -d)"
 node measure-video.mjs "$out/lock.mp4" > "$out/encode.json"
 node measure-display.mjs "$out/lock.mp4" "$out/encode.json" > "$out/display.json"
-node --test --test-isolation=none display-feedback.test.mjs
+node --test --test-isolation=none display-feedback.test.mjs display-meter.test.mjs
 ```
 
 The optional MP4 destination must be new. The device run checks the encoded video, artwork and renderer against the digests from that encode. The browser has networking disabled. Both versions use a 1200 × 600 stage with diagram labels. The viewport includes another 104 pixels for the controls in the last playback.
@@ -25,7 +27,12 @@ A **slot** is one of 816 distinct 24 Hz intervals. The SVG counter observes time
 
 The [feedback reader](display-feedback.mjs) counts compositor reports for the temporary Chromium process in each CLOCK_MONOTONIC window. It rejects missing or mixed refresh periods during playback. These reports cannot identify the exact image shown at the panel. The interval percentiles describe browser surface presentations. Optical response, monitor power and CPU energy are outside the measurement.
 
-[The meter](../experiments/materials/harbour/meter.py) reads cumulative energy on device zero. The test checks the WebGL renderer's GPU name against that device. The entire board, other applications and both display outputs contribute to the readings. The interval includes meter call overhead. Compare surrounding holds before attributing a power difference to the tested player.
+### Energy and power
+
+Both runs include other work using the GPU. Compare surrounding holds before attributing a difference to the player. The [measurement code](display-meter.mjs) runs only on the test host and is absent from the reader and exports.
+
+- On NVIDIA the default [NVML meter](../experiments/materials/harbour/meter.py) reads cumulative board energy on device zero. The test checks the WebGL renderer's GPU name against that device. The interval includes meter call overhead.
+- On AMD choose the card explicitly with `PP_AMDGPU`. The test matches its PCI ID and revision to the model in libdrm's `amdgpu.ids`, requires a unique matching PCI device in Chromium and checks the ANGLE renderer name. A machine can list its integrated GPU first. [Linux AMDGPU hwmon](https://docs.kernel.org/gpu/amdgpu/thermal.html#hwmon-interfaces) exposes `power1_average` in microwatts. The test samples this average every 100 ms and at each boundary. It estimates energy by trapezoidal integration over the observed monotonic intervals. It rejects missing readings, nonpositive power, reversed time or a gap over 500 ms. The report retains the sample interval count and largest gap for each window. These estimates depend on driver averaging and quantisation. Keep them separate from cumulative board energy.
 
 ## Workstation observations on 30 December 2026
 
@@ -76,7 +83,7 @@ The first updated pass reached 58.6 surface presentations per second. It still m
 
 ## Repeated playback of the exported HTML
 
-Run from `present/` after `node pack.mjs`. The first run is headless. Only the second opens a visible window, calls NVML and reads Wayland presentation reports. Each replay takes about 34 seconds of real time. An optional copy of the file supplied as the first argument must match the generated talk byte for byte.
+Run from `present/` after `node pack.mjs`. The first run is headless. Only the second opens a visible window, uses the selected meter and reads Wayland presentation reports. Each replay takes about 34 seconds of real time. An optional copy of the file supplied as the first argument must match the generated talk byte for byte.
 
 ```sh
 node sustain.mjs out/lock.html 18 > "$out/replay.json"
@@ -109,3 +116,51 @@ Over 272 seconds of content, the talk reached 6,296 of 6,528 sampled intervals. 
 [The 18-pass run](replay-headless.json) used Chromium 159.0.8154.112 and [the article release](https://github.com/bayleafwalker/phasepaint/tree/786d0b359d465caf8c9ce3209573267016f993c1/present) with networking disabled. The SHA-256 digest matches both the packed and installed offline talk. The active windows totalled 612.79 seconds for 612 seconds of content. All 108 cue visits completed. Every finish contained 496 live elements. Chromium reported 77 event listeners at each sample. Heap use varied from 2,498,772 to 3,370,336 bytes.
 
 The reader visited 12,613 of 14,688 timeline bins. The shared CPU group hit its limit in 5,349 of 6,130 periods. Other test jobs ran concurrently. This checks offline continuity and recovery of the final pose under load. A headless window provides no evidence of display presentation or energy consumption.
+
+### Completed physical run on 1 January 2027
+
+[Eighteen replays](replay-9070.json) of the installed offline talk ran for 612 seconds of content on an AMD Radeon RX 9070 XT. The file's SHA-256 matches the headless run. Chromium 159.0.8154.112 used ANGLE with Mesa 26.3.3 on Linux 6.18.71. The two outputs ran at 3440 × 1440 at 143.975 Hz and 2560 × 1440 at 59.951 Hz, both scale 1. Every active window reported 6,945,650 ns and flags 7. The CPU group had no quota. Other workstation activity continued throughout.
+
+| What the test observed | Result |
+| --- | ---: |
+| Active measurement time, including between-pass inspection | 612.425 s |
+| Playhead time summed over 18 runs | 612.066 s |
+| Cue visits | 108 / 108 |
+| Distinct 24 Hz positions visited | 14,688 / 14,688 |
+| Wayland surface presentations | 36,738 (59.99/s) |
+| Median / p95 interval in each run, rounded | 13.89 / 20.84 ms |
+| Longest presentation interval | 48.62 ms |
+| Live elements / event listeners at each finish | 496 / 77 |
+| JS heap samples, bytes | 2,604,964–3,557,656 |
+| Network requests / browser errors | 0 / 0 |
+
+The position count shows what the reader visited. Wayland reports apply to the surface and cannot establish which of those images reached the panel. The first ten-second hold produced four presentations, the last hold zero. All 18 passes finished in the same page.
+
+The AMD power estimate averaged 37.73 W over the active windows, about 23.11 kJ from 6,135 sampling intervals. The longest sample gap was 103.86 ms rounded up. Individual active windows ranged from 37.35 to 38.00 W. The two holds averaged 37.63 and 36.27 W. This drift is larger than the difference between playback and the first hold. These data establish sustained playback on this desktop. They do not isolate the cost of the talk, predict mobile battery life or establish an energy saving.
+
+### Hardware video decoding on two outputs
+
+The [new encode](encode-9070.json) used the same scene, reader, dimensions and codec settings as the December video. This time the process had all 16 logical CPUs available. The file was 2,088,287 bytes and the six sampled RGB scores matched to two decimals. Both comparisons below used that exact MP4. Chromium identified `VaapiVideoDecoder` and reported platform decoding with zero dropped frames in all four video windows.
+
+The [first comparison](display-9070.json) ran on the 143.975 Hz output. For the [second comparison](reverse-9070.json) the order was reversed with the command below. Its first hold included both display periods. Every active window in that comparison used the 59.951 Hz output. Treat the two runs separately because output and order changed together.
+
+```sh
+node measure-display.mjs "$out/lock.mp4" "$out/encode.json" --reverse > "$out/reverse.json"
+```
+
+| Output | Mode in playback order | 24 Hz positions | Presentations | Median / p95 gap (ms) | Estimated energy (J) | Estimated mean (W) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 144 Hz | SVG | 816 | 817 | 41.67 / 41.68 | 1,299 | 38.20 |
+| | H.264 | 816 | 818 | 41.67 / 41.68 | 1,167 | 34.31 |
+| | H.264 | 815 | 822 | 41.67 / 41.68 | 1,150 | 33.81 |
+| | SVG | 816 | 815 | 41.67 / 41.68 | 1,215 | 35.74 |
+| | Interactive talk | 816 | 2,044 | 13.89 / 20.84 | 1,271 | 37.37 |
+| 60 Hz | H.264 | 815 | 814 | 33.37 / 50.05 | 1,199 | 35.26 |
+| | SVG | 816 | 815 | 33.37 / 50.05 | 1,259 | 37.02 |
+| | SVG | 816 | 815 | 33.37 / 50.05 | 1,259 | 37.02 |
+| | H.264 | 815 | 814 | 33.37 / 50.05 | 1,327 | 39.04 |
+| | Interactive talk | 816 | 2,036 | 16.68 / 16.69 | 1,274 | 37.47 |
+
+On the first output the two SVG windows averaged 36.97 W and the video windows 34.06 W. The three holds averaged 37.93, 36.00 and 36.88 W. On the second output the averages were 37.02 W for SVG and 37.15 W for video, with holds of 36.80, 32.06 and 36.43 W. The sign of the difference changed. Video callbacks sometimes missed a position even with no decoder drops. The clock, callback, compositor and power sensor each see different parts of playback.
+
+For a repeatable comparison, keep a fixed display throughout, alternate both orders on that display and run on an otherwise idle machine. Separate hardware and software decoder results. Record system energy with an external meter or a device energy log alongside the GPU trace. Test battery-powered hosts separately.

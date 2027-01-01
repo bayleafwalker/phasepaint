@@ -67,8 +67,18 @@ export function retime(data,index,span){
   const delta=span-(to-from);
   if(data.duration+delta>3600000)throw Error('The whole show must fit within one hour.');
   const shift=t=>t<=from?t:t>=to?t+delta:from+Math.round((t-from)*span/(to-from));
+  if(!delta)return shift;
   for(const t of Object.values(data.tracks)){
     if(t.period)continue;
+    // A linear leg can cross either boundary without a key there. Preserve
+    // its value on both sides before stretching the middle of the leg.
+    // A step only needs its existing keys. Smooth segments ease as a whole.
+    if(!t.curve||t.curve==='linear')for(const at of [from,to]){
+      const k=t.keys,i=k.findIndex((ms,j)=>!(j%2)&&ms>=at);
+      if(i<=0||k[i]===at||k[i+1]===k[i-1])continue;
+      const u=(at-k[i-2])/(k[i]-k[i-2]);
+      k.splice(i,0,at,k[i-1]+u*(k[i+1]-k[i-1]));
+    }
     for(let i=0;i<t.keys.length;i+=2){
       t.keys[i]=shift(t.keys[i]);
       if(i && t.keys[i]<=t.keys[i-2])throw Error('Two motion keys would coincide. Use a longer duration.');

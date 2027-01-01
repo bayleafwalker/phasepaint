@@ -10,12 +10,12 @@ const digest=value=>createHash('sha256').update(value).digest('hex');
 const browser=await chromium.launch({executablePath:process.env.CHROME||process.env.TEST_CHROME});
 const result={base:base.href,browser:browser.version(),editions:[]};
 try{
-  const views=['lock','post','mole'].flatMap(id=>[[id,'workshop'],[id,'figure']]);
-  for(const [name,kind] of [...views,['read','article']]){
-    const fig=kind==='figure',article=kind==='article',url=new URL(article?'read.html':fig?'figure.html':'./',base);
+  const views=['lock','post','mole','tick'].flatMap(id=>[[id,'workshop'],[id,'figure']]);
+  for(const [name,kind] of [...views,['read','article'],['tick','article'],['guide','article']]){
+    const fig=kind==='figure',article=kind==='article',url=new URL(article?name+'.html':fig?'figure.html':'./',base);
     if(!article)url.searchParams.set('show',name);
     const expected=fig?['figure.html','embed.mjs','figure.mjs']:['index.html','present.css','app.mjs','player.mjs'];
-    if(article)expected.splice(0,expected.length,'read.html');
+    if(article)expected.splice(0,expected.length,name+'.html');
     else expected.push('inspect.mjs','show.mjs','examples/'+name+'.json');
     const page=await browser.newPage({reducedMotion:'reduce',viewport:{width:1366,height:768}});
     page.setDefaultTimeout(18000);
@@ -30,7 +30,7 @@ try{
     page.on('response',response=>responses.set(relative(response.url()),response));
     const ok=await page.goto(url.href);
     assert.ok(ok.ok(),kind+' '+name+' '+ok.status());
-    await page.locator(article?'.plate svg':fig?'.picture svg':'.art svg').first().waitFor();
+    await page.locator(article?'.plate svg, #plate>svg':fig?'.picture svg':'.art svg').first().waitFor();
     await page.waitForLoadState('networkidle');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests.sort(),expected.sort());

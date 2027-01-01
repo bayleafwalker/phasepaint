@@ -6,7 +6,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {openMeter} from './display-meter.mjs';
 import assert from 'node:assert/strict';
 import {cpu,pressure,feedback} from './display-feedback.mjs';
 import {createShow} from './show.mjs';
@@ -15,8 +15,14 @@ import {player} from './player.mjs';
 import {figure} from './figure.mjs';
 
 const [path,report,mode]=process.argv.slice(2);
-if(mode && !['--hosts','--pair'].includes(mode))throw Error('Expected --hosts or --pair');
-const order=mode==='--pair'?['held','before','talk','talk','before','held']:mode?['held','talk','held','figure','held']:['held','svg','video','video','svg','held','talk','held'];
+const orders={
+  '--pair':['held','before','talk','talk','before','held'],
+  '--hosts':['held','talk','held','figure','held'],
+  '--reverse':['held','video','svg','svg','video','held','talk','held'],
+  '--default':['held','svg','video','video','svg','held','talk','held'],
+};
+const order=orders[mode??'--default'];
+if(!Array.isArray(order))throw Error('Expected --hosts, --pair or --reverse');
 if(!path||!report)throw Error('Use node measure-display.mjs video.mp4 encode.json');
 const read=file=>readFileSync(new URL(file,import.meta.url));
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
@@ -27,8 +33,8 @@ assert.equal(encode.reader.sha256,sha(read('show.mjs')),'Changed reader');
 const data=JSON.parse(spec);
 assert.equal(data.duration,34000);
 assert.equal(encode.info.nb_frames,'816');
-const meter=()=>JSON.parse(execFileSync('python3',[fileURLToPath(new URL('../experiments/materials/harbour/meter.py',import.meta.url))]));
-const {device}=meter();
+const meter=openMeter();
+const {device}=meter;
 // The pair compares the earlier host, pinned to a specific reviewed commit.
 // The same scene and hit testing run in both. The measured release in
 // DISPLAY.md differed only in clock policy. Later controls can also change.
@@ -37,7 +43,7 @@ const old=mode!=='--pair'?'':execFileSync('git',['show',first+':present/player.m
 const previous=old.replace(/^import .*$/gm,'').replace('export function player(','function before(');
 const dir=mkdtempSync(join(tmpdir(),'phasepaint-lock-display-'));
 const trace=join(dir,'feedback'),wrapper=join(dir,'launch');
-const result={sha256:{video:sha(video),spec:sha(spec),reader:encode.reader.sha256,player:sha(read('player.mjs')),figure:sha(read('figure.mjs')),inspect:sha(read('inspect.mjs'))},device,decoder:{},windows:[]};
+const result={sha256:{video:sha(video),spec:sha(spec),reader:encode.reader.sha256,player:sha(read('player.mjs')),figure:sha(read('figure.mjs')),inspect:sha(read('inspect.mjs'))},device,meter:meter.meta,decoder:{},windows:[]};
 if(old)result.sha256.before=sha(old);
 let browser;
 try{
@@ -55,7 +61,7 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
     }
   });
   await cdp.send('Media.enable');
-  await page.setContent('<title>Phasepaint · Canal lock playback measurement</title><style>body{margin:0;color:#ddd;background:#0a1422}main{width:1200px;height:600px}</style><main></main><video width="1200" height="600" muted playsinline hidden></video><article hidden></article>');
+  await page.setContent('<title>Phasepaint · Canal lock playback measurement · close window to stop</title><style>body{margin:0;color:#ddd;background:#0a1422}main{width:1200px;height:600px}</style><body inert><main></main><video width="1200" height="600" muted playsinline hidden></video><article hidden></article>');
   await page.addScriptTag({content:[createShow,inspect,player,figure,previous].join('\n')});
   result.renderer=await page.evaluate(async({data,mp4})=>{
     const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl');
@@ -141,7 +147,7 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
     };
     return renderer;
   },{data,mp4:video.toString('base64')});
-  assert(result.renderer.includes(device),'Unexpected graphics device');
+  await meter.verify(browser,result.renderer);
   const run=(mode,d)=>page.evaluate(([m,ms])=>window.run(m,ms),[mode,d]);
   const prepare=async mode=>{
     await page.evaluate(m=>window.prepare(m),mode);
@@ -150,17 +156,18 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
   await prepare('svg');await run('svg',1500);
   for(const mode of order){
     await prepare(mode);
-    const a=meter(),baseline=cpu();
+    const a=meter.read(),baseline=cpu();
     const counts=await run(mode,mode==='held'?10000:34000);
-    const groupCpu=pressure(baseline,cpu()),b=meter();
+    const groupCpu=pressure(baseline,cpu()),b=meter.read();
     await page.waitForTimeout(100);
     const row={mode,...counts,groupCpu,...feedback(readFileSync(trace,'utf8'),a,b,mode!=='held')};
     if(mode!=='held')assert(row.slots>0 && counts.elapsed>=33000,'Incomplete playback');
     result.windows.push(row);
-    console.error(mode,row.slots,row.presentations,row.watts.toFixed(2),row.p95Ms,groupCpu?.throttled);
+    console.error(mode,row.slots,row.presentations,(row.watts??row.estimatedWatts).toFixed(2),row.p95Ms,groupCpu?.throttled);
   }
-  console.log(JSON.stringify(result,null,2));
 }finally{
+  meter.close();
+  console.log(JSON.stringify({...result,complete:result.windows.length===order.length},null,2));
   await browser?.close();
   rmSync(dir,{recursive:true,force:true});
 }

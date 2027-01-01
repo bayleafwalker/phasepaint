@@ -18,6 +18,31 @@ test('change one cue duration while keeping external clocks and preserving the f
     assert.equal(a.sample('route-x',ms),b.sample('route-x',shift(ms)));
   assert.throws(()=>retime(d,1,1),/coincide/);
 });
+test('stretch a cue inside linear motion without moving either neighbouring pose',()=>{
+  const d=starter();
+  d.tracks.travel={keys:[300,40,8900,-12]};
+  d.tracks.all={curve:'linear',keys:[0,0,4500,22,9000,9]};
+  d.tracks.until={keys:[0,5,3000,6,5500,8]};
+  d.tracks.flat={keys:[0,1,9000,1]};
+  const original=structuredClone(d);
+  retime(d,1,3000);
+  assert.deepEqual(d,original);
+  const before=createShow(original);
+  const shift=retime(d,1,6000);
+  const after=createShow(d);
+  for(const name of ['travel','all','until','flat','dash','visible']){
+    for(let t=0;t<=9000;t+=5){
+      assert(Math.abs(before.sample(name,t,17)-after.sample(name,shift(t),17))<1e-10,name+' at '+t);
+    }
+  }
+  assert.deepEqual(d.tracks.flat.keys,[0,1,12000,1]);
+  assert.deepEqual(d.tracks.dash,original.tracks.dash);
+  assert.equal(d.tracks.visible.keys.length,original.tracks.visible.keys.length);
+  const revised=structuredClone(d.tracks);
+  retime(d,1,3000);
+  retime(d,1,6000);
+  assert.deepEqual(d.tracks,revised);
+});
 test('fork a shared trajectory without changing siblings or creating unused position tracks',()=>{
   const d=starter();
   const path=structuredClone(d.tracks['route-x']);

@@ -1,0 +1,238 @@
+{
+  "sha256": {
+    "video": "fdb210ef6897b2ba90e3fadc8fcc490c9bc95947d008594603669983d17abcf6",
+    "spec": "b2de0a48d30c9eca990d41759e2fa8a95bb260f0ae7a5cc723b6de36245cec5e",
+    "reader": "47aedb39949ba5749b92dccd0e3380cf06c66d887e2c190c3bff52624e8fd53d",
+    "player": "c945dcf62ae07fb8bb14e32b6f984852ae2df62e2ad264a0eaaaa2495d92fa19",
+    "figure": "20bdcb4c1bbd7c4ba3f59dc0121d5c1d00f7cba6d337aa07ce2663d1e4c0745f",
+    "inspect": "603676c2ac0bb35d30e1e5a72a5e8c364f4a51a477325b62123a09fd8bbd647d"
+  },
+  "device": "AMD Radeon RX 9070 XT",
+  "meter": {
+    "method": "AMDGPU power1_average, trapezoidal estimate",
+    "pciId": 30032,
+    "revision": 192,
+    "samplePeriodMs": 100
+  },
+  "decoder": {
+    "kVideoDecoderName": "VaapiVideoDecoder",
+    "kIsPlatformVideoDecoder": "true"
+  },
+  "windows": [
+    {
+      "mode": "held",
+      "elapsed": 10000.200000000186,
+      "frames": 0,
+      "slots": 0,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 8739.333,
+        "throttledMs": 0
+      },
+      "ms": 10002.570703500183,
+      "estimatedJoules": 379.35953043500626,
+      "estimatedWatts": 37.926203341132855,
+      "intervals": 100,
+      "maxSampleGapMs": 101.1366024997551,
+      "presentations": 4,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 138.9110000000801,
+      "p95Ms": 569.5519999999087,
+      "maxMs": 569.5519999999087
+    },
+    {
+      "mode": "svg",
+      "elapsed": 34004.09999999986,
+      "frames": 816,
+      "slots": 816,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 16227.757,
+        "throttledMs": 0
+      },
+      "ms": 34005.90582099999,
+      "estimatedJoules": 1298.93199994325,
+      "estimatedWatts": 38.197247465794845,
+      "intervals": 341,
+      "maxSampleGapMs": 101.34690999984741,
+      "presentations": 817,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 41.674000000115484,
+      "p95Ms": 41.67700000014156,
+      "maxMs": 48.623000000137836
+    },
+    {
+      "mode": "video",
+      "elapsed": 34008.19999999995,
+      "frames": 816,
+      "slots": 816,
+      "dropped": 0,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 10167.622,
+        "throttledMs": 0
+      },
+      "ms": 34009.83118700003,
+      "estimatedJoules": 1167.0155677232472,
+      "estimatedWatts": 34.31406528619669,
+      "intervals": 341,
+      "maxSampleGapMs": 101.04405400017276,
+      "presentations": 818,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 41.674000000115484,
+      "p95Ms": 41.67599999997765,
+      "maxMs": 55.84600000013597
+    },
+    {
+      "mode": "video",
+      "elapsed": 34000.299999999814,
+      "frames": 815,
+      "slots": 815,
+      "dropped": 0,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 8268.997,
+        "throttledMs": 0
+      },
+      "ms": 34001.50502849999,
+      "estimatedJoules": 1149.7365758117494,
+      "estimatedWatts": 33.81428483380493,
+      "intervals": 341,
+      "maxSampleGapMs": 101.4650224999059,
+      "presentations": 822,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 41.674000000115484,
+      "p95Ms": 41.67599999997765,
+      "maxMs": 56.31400000001304
+    },
+    {
+      "mode": "svg",
+      "elapsed": 34003.60000000009,
+      "frames": 816,
+      "slots": 816,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 11530.886,
+        "throttledMs": 0
+      },
+      "ms": 34005.13032350014,
+      "estimatedJoules": 1215.3269899785091,
+      "estimatedWatts": 35.739518667235494,
+      "intervals": 340,
+      "maxSampleGapMs": 101.04522949992679,
+      "presentations": 815,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 41.674000000115484,
+      "p95Ms": 41.67599999997765,
+      "maxMs": 55.847000000067055
+    },
+    {
+      "mode": "held",
+      "elapsed": 10000.100000000093,
+      "frames": 0,
+      "slots": 0,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 3138.95,
+        "throttledMs": 0
+      },
+      "ms": 10001.760301500093,
+      "estimatedJoules": 360.0633708540034,
+      "estimatedWatts": 36,
+      "intervals": 101,
+      "maxSampleGapMs": 101.0375144998543,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "talk",
+      "elapsed": 34011.10000000009,
+      "frames": 2041,
+      "slots": 816,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 54571.565,
+        "throttledMs": 0
+      },
+      "ms": 34012.69211349962,
+      "estimatedJoules": 1271.211827981742,
+      "estimatedWatts": 37.374631321147284,
+      "intervals": 341,
+      "maxSampleGapMs": 101.03897150000557,
+      "presentations": 2044,
+      "refreshNs": [
+        6945650
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 13.89199999999255,
+      "p95Ms": 20.837999999988824,
+      "maxMs": 27.78499999991618
+    },
+    {
+      "mode": "held",
+      "elapsed": 10000.100000000093,
+      "frames": 0,
+      "slots": 0,
+      "groupCpu": {
+        "limit": "max 100000",
+        "periods": 0,
+        "throttled": 0,
+        "usageMs": 11022.119,
+        "throttledMs": 0
+      },
+      "ms": 10001.753121500136,
+      "estimatedJoules": 368.82531893725786,
+      "estimatedWatts": 36.8760670711235,
+      "intervals": 101,
+      "maxSampleGapMs": 101.00894299987704,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "renderer": "ANGLE (AMD, AMD Radeon RX 9070 XT (radeonsi gfx1201 ACO), OpenGL ES 3.2)",
+  "complete": true
+}

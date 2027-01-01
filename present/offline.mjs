@@ -2,7 +2,7 @@
 // optional, author-side module never reads an open document or a local file.
 const desk='../experiments/materials/';
 const sources=[
-  'show.mjs','inspect.mjs','player.mjs','figure.mjs','archive.mjs','export.mjs',
+  'show.mjs','inspect.mjs','player.mjs','figure.mjs','archive.mjs','guide.mjs','export.mjs',
   'timeline.mjs','areas.mjs','studio.mjs',desk+'recording/trace.mjs',desk+'host/signals.mjs',
   desk+'host/capture.mjs',desk+'studio/reader.mjs',desk+'native-host/scene.mjs',
   'import-drawing.mjs','speaker.mjs','app.mjs'
@@ -37,6 +37,8 @@ function scripts(files){
     };
     let src=files[path];
     if(path==='app.mjs'){
+      // Remove the hosted catalogue entries with the remote loader. The
+      // local picker must only list shows present in its embedded shelf.
       const a=src.indexOf('  if(!shelf){'),b=src.indexOf('\n}\nasync function openFiles',a);
       const c=src.indexOf('  const res=await fetch('),d=src.indexOf('\n}\nasync function choose',c);
       if(!(c>=0 && d>c && a>d && b>a))throw Error('Unexpected workshop loader');
