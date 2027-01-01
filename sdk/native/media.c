@@ -496,3 +496,81 @@ pp_result pp_take_next(const pp_take *t, const pp_scene *s, uint64_t us, int eve
     *next=wake;
     return PP_OK;
 }
+
+// Blood bounds every record, checks ZIP32 fields and matches central records
+// against local headers. No pathname is ever passed to the filesystem.
+static int backup_part(const uint8_t *header, const char *name, const uint8_t **data, size_t *size) {
+    size_t len=word(header+26);
+    if (strlen(name)!=len || memcmp(name,header+30,len)) return 0;
+    *data=header+30+len;
+    *size=word(header+18);
+    return word(header+14)==crc32(0,*data,*size);
+}
+
+static pp_result backup_index(const uint8_t *b, size_t n, const pp_limits *limits,
+    pp_backup_member *out, size_t capacity, size_t *count, uint32_t *directory) {
+    uint32_t offsets[257];
+    if (!b || !count || !out || n>PP_BACKUP_BYTES) return PP_INVALID;
+    *directory=pp_internal_archive(b,n,offsets);
+    if (!*directory) return PP_INVALID;
+    const uint8_t *position;
+    size_t length;
+    if (!backup_part(b,"position.tg",&position,&length) ||
+        !gallery_offset(position,length,NULL,0)) return PP_INVALID;
+    size_t members=word(position+4);
+    if (members>capacity) return PP_LIMIT;
+    pp_backup_member items[128];
+    for (unsigned i=0;i<members;i++) {
+        const uint8_t *header=b+offsets[1+2*i];
+        size_t len=word(header+26);
+        if (len<8 || len>71) return PP_INVALID;
+        pp_backup_member *item=&items[i];
+        *item=(pp_backup_member){0};
+        memcpy(item->key,header+34,len-7);
+        for (unsigned k=0;k<i;k++) if (!strcmp(items[k].key,item->key)) return PP_INVALID;
+        char name[80];
+        snprintf(name,sizeof name,"%03u-%s.pp",i,item->key);
+        if (!backup_part(header,name,&item->painting,&item->painting_size)) return PP_INVALID;
+        snprintf(name,sizeof name,"%03u-%s.tk",i,item->key);
+        if (!backup_part(b+offsets[2+2*i],name,&item->recording,&item->recording_size)) return PP_INVALID;
+        uint8_t mark[PP_TAKE_MARK_BYTES];
+        if (pp_gallery_mark_find(position,length,item->key,item->painting,item->painting_size,mark))
+            return PP_INVALID;
+        pp_scene *scene=NULL;
+        pp_edition edition;
+        pp_take recording;
+        pp_scene_info info;
+        pp_result rc=pp_open_edition(item->painting,item->painting_size,item->painting_size,limits,NULL,&edition,&scene);
+        if (rc) return rc;
+        rc=pp_describe(scene,&info);
+        if (!rc) rc=pp_open_take(&edition,info.hz,item->recording,item->recording_size,&recording);
+        if (!rc) rc=pp_restore_take_mark(&recording,mark,sizeof mark,&item->us);
+        pp_close(scene);
+        if (rc) return rc;
+    }
+    memcpy(out,items,members*sizeof *items);
+    *count=members;
+    return PP_OK;
+}
+
+pp_result pp_backup_open(const uint8_t *b, size_t n, const pp_limits *limits,
+    pp_backup_member *out, size_t capacity, size_t *count) {
+    uint32_t directory;
+    return backup_index(b,n,limits,out,capacity,count,&directory);
+}
+
+pp_result pp_backup_advance(uint8_t *b, size_t n, const pp_limits *limits, uint64_t elapsed) {
+    uint32_t directory;
+    size_t count;
+    pp_backup_member items[128];
+    pp_result rc=backup_index(b,n,limits,items,128,&count,&directory);
+    if (rc) return rc;
+    // The first local header always names position.tg (11 bytes).
+    size_t length=12+144*count;
+    rc=pp_gallery_mark_advance(b+41,length,elapsed);
+    if (rc) return rc;
+    uint32_t crc=crc32(0,b+41,length);
+    put(b+14,crc);
+    put(b+directory+16,crc);
+    return PP_OK;
+}

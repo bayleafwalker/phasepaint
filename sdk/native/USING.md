@@ -440,6 +440,51 @@ specified key and exact painting bytes. Feed it to pp_restore_take_mark
 on the matching validated take. pp_gallery_mark_advance modifies a
 caller-owned TG01 buffer in place after validating the whole table.
 
+## Play a browser gallery ZIP
+
+A wall download contains its own paintings, recordings and positions.
+The native reader accepts the original stored ZIP without extraction.
+Use the first command to find the member keys and saved microseconds in
+display order. Substitute a listed key for `harbour`.
+
+```sh
+bin/phasepaint-render --backup wall.zip
+bin/phasepaint-render --backup wall.zip harbour > harbour.rgba
+bin/phasepaint-render --backup wall.zip harbour 1500000 > later.rgba
+bin/phasepaint-render --advance-backup wall.zip 1500000 > later.zip
+```
+
+The two frames use the saved instant and 1.5 seconds after it. Active
+event names go to stderr. The last command advances all recordings and
+writes a new browser-readable ZIP. Use a separate output file. The
+original archive must remain readable until the command finishes.
+
+For continued playback run
+`bin/phasepaint-render --backup-stream wall.zip harbour MAX_PIXELS`.
+This uses the retained recording protocol below with **time zero at
+the member's saved position**. Send an elapsed microsecond count for
+each view. A nonzero wake uses the same elapsed clock. You can drive
+several members with the same input even when their saved positions
+differ. Repeated inputs can retain the frame. A backward seek to zero
+returns to the saved instant. All additions saturate at the maximum
+unsigned 64-bit time.
+
+In C supply an array of up to 128 `pp_backup_member` to `pp_backup_open`
+from request.h. The call checks every pair and leaves outputs untouched
+on failure. A successful entry exposes the key, borrowed painting and
+recording spans, and the saved microseconds. Use `pp_open_edition`,
+`pp_open_take` and `pp_take_at` on a selected entry. Keep the ZIP
+unchanged until all borrowed views have been released. To advance the
+entire ZIP in place, use `pp_backup_advance` on writable memory and
+reopen the index afterwards.
+
+The host holds the complete archive. Validation opens and releases one
+scene at a time, then the command reopens the selected one for playback.
+Startup work scales with the entire gallery. The archive limit is 64 MiB
+of pair data plus 80 KiB of overhead. Decoder limits apply per scene.
+The stock browser wall accepts at most five pairs. Keep the original ZIP
+encoding when moving between players.
+
 ## Play a recording over one connection
 
 Run `bin/phasepaint-render harbour.pp --take-stream route.tk MAX_PIXELS`.

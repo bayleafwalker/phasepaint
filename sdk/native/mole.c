@@ -244,7 +244,7 @@ static size_t runs(const pp_target *dst, uint32_t h, const uint32_t *cells, int 
 // A host sends length-prefixed PR01 records, or absolute u64 microseconds
 // against a resident validated take. Both paths use the same retained view.
 static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t limit, int delta,
-                        uint32_t grid, uint32_t passes, const pp_take *take) {
+                        uint32_t grid, uint32_t passes, const pp_take *take, uint64_t origin) {
     pp_scene_info info;
     pp_renderer *r;
     if (pp_describe(scene, &info)) return 1;
@@ -278,12 +278,14 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
         if (take) {
             uint64_t us=0;
             for (int i=7;i>=0;i--) us=us*256+header[i];
+            us=us>UINT64_MAX-origin?UINT64_MAX:origin+us;
             size_t length;
             if (pp_take_at(take,us,storage,&q) ||
                 pp_save_request(edition,&q,record,sizeof record,&length)) { status=2; break; }
             n=(uint32_t)length;
             if ((uint64_t)q.output_width*q.output_height>limit ||
                 pp_take_next(take,scene,us,1,&wake)) { status=2; break; }
+            if (wake) wake-=origin;
         } else {
             n=header[0] | header[1]<<8 | header[2]<<16 | (uint32_t)header[3]<<24;
             if (n < 48 || n > sizeof record || (n-48)%56) { status = 2; break; }
@@ -544,12 +546,76 @@ static int edit_collection(shelf *book, const uint8_t *wire, size_t length) {
     pp_close(scene);
     return rc;
 }
+
+static int backup_view(const pp_backup_member *m, uint64_t delta, uint32_t stream_limit) {
+    slot v={0};
+    pp_take take;
+    pp_target dst={0};
+    uint64_t events=0;
+    uint64_t us=delta>UINT64_MAX-m->us?UINT64_MAX:m->us+delta;
+    int status=1;
+    if (pp_open_edition(m->painting,m->painting_size,m->painting_size,NULL,NULL,&v.edition,&v.scene) ||
+        pp_describe(v.scene,&v.info) ||
+        pp_open_take(&v.edition,v.info.hz,m->recording,m->recording_size,&take)) goto done;
+    if (stream_limit) {
+        status=stream_views(&v.edition,v.scene,stream_limit,1,0,0,&take,m->us);
+        goto done;
+    }
+    if (pp_take_at(&take,us,v.storage,&v.q) || for_grid(v.scene,&v.q,&v.renderer)) goto done;
+    dst.stride=4*v.q.output_width;
+    dst.capacity=dst.stride*v.q.output_height;
+    dst.rgba=malloc(dst.capacity);
+    if (!dst.rgba || pp_render(v.renderer,&v.q,&dst,&events)) goto done;
+    for (uint32_t i=0;i<v.info.events;i++) if ((events>>i)&1) {
+        char name[49];
+        if (pp_event_name(v.scene,i,name)) goto done;
+        fprintf(stderr,"%s\n",name);
+    }
+    status=fwrite(dst.rgba,1,dst.capacity,stdout)!=dst.capacity || fflush(stdout);
+done:
+    discard_target(&dst);
+    release_slot(&v);
+    return status;
+}
+
+static int backup_command(int argc, char **argv) {
+    uint64_t delta=0;
+    int advance=!strcmp(argv[1],"--advance-backup");
+    int stream=!strcmp(argv[1],"--backup-stream");
+    if (stream && argc!=5) return 2;
+    if (argc<3 || argc>5 || (advance && argc!=4) ||
+        ((advance || argc==5) && !decimal(argv[argc-1],UINT64_MAX,&delta))) return 2;
+    if (stream && (!delta || delta>3440*1440)) return 2;
+    uint8_t *wire=NULL;
+    size_t n=0,count=0;
+    int status=bounded_file(argv[2],1,&wire,&n,PP_BACKUP_BYTES);
+    if (status) return status;
+    pp_backup_member items[128];
+    if (advance) {
+        if (pp_backup_advance(wire,n,NULL,delta)) status=2;
+        else status=fwrite(wire,1,n,stdout)!=n || fflush(stdout);
+    } else if (pp_backup_open(wire,n,NULL,items,128,&count)) status=2;
+    else if (argc==3) {
+        for (size_t i=0;i<count;i++) printf("%s\t%" PRIu64 "\n",items[i].key,items[i].us);
+        status=fflush(stdout)!=0;
+    } else {
+        status=2;
+        for (size_t i=0;i<count;i++) if (!strcmp(items[i].key,argv[3])) {
+            status=backup_view(&items[i],delta,stream?(uint32_t)delta:0);
+            break;
+        }
+    }
+    free(wire);
+    return status;
+}
 #endif
 
 int main(int argc, char **argv) {
     int replay = 0, play = 0;
     uint64_t count = 1, step = 1, cells = 0, passes = 0;
 #ifndef PP_DECODED_ONLY
+    if (argc>=2 && (!strcmp(argv[1],"--backup") || !strcmp(argv[1],"--backup-stream") || !strcmp(argv[1],"--advance-backup")))
+        return backup_command(argc,argv);
     if (argc>=2 && !strcmp(argv[1],"--advance-gallery")) {
         uint64_t delta;
         if (argc!=4 || !decimal(argv[3],UINT64_MAX,&delta)) return 2;
@@ -736,7 +802,7 @@ int main(int argc, char **argv) {
             if (status==3 || (!status && pp_open_take(&edition,info.hz,wire,length,&take))) status=2;
             if (status) { free(wire); pp_close(s); return status; }
         }
-        status = stream_views(&edition, s, (uint32_t)limit, delta, cells, passes,timeline?&take:NULL);
+        status = stream_views(&edition, s, (uint32_t)limit, delta, cells, passes,timeline?&take:NULL,0);
         free(wire);
         pp_close(s);
         return status;

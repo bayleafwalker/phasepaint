@@ -33,7 +33,7 @@ done <"$d/paths"
 cc=${CLANG:-clang}
 orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc
 if [[ -f $orig ]]; then cc=$(cat "$orig")/bin/clang; fi
-hosts=(check-media check-request check-panorama check-take mole)
+hosts=(check-media check-request check-panorama check-take check-backup mole)
 for f in phasepaint media panorama "${hosts[@]}"; do
     "$cc" --target=aarch64-unknown-linux-gnu -I"$d/package" -isystem "$headers" -isystem "$zh" \
         -std=c11 -O2 -Wall -Wextra -Werror -fPIC -ffp-contract=off -fno-math-errno \
@@ -62,6 +62,8 @@ p = Path(sys.argv[1])
 p.with_suffix(".lfd").write_bytes(transform(p.read_bytes()))
 ' "$d/north-mole.lfb"
 export PP_CHECK_DIR="$d"
+(cd ../.. && PLAYER="$d/mole" PP_BACKUP_CHECK="$d/check-backup" node sdk/check-gallery-archive.mjs)
+if [[ ${1:-} == --backup ]]; then exit 0; fi
 echo 'ARM64 timed requests, deadlines and malformed takes under QEMU'
 (cd ../.. && PLAYER="$d/mole" node sdk/check-take.mjs)
 for suite in media request independent indexed indexed-time compact panorama; do

@@ -420,10 +420,11 @@ across five CPU formats. Run without flags for Chromium or use
 `--firefox` for direct paired-file import in Firefox.
 
 Use `node sdk/check-wall.mjs --relay` to route the Chromium download
-through the [standalone Python reader](independent/README.md#open-a-browser-gallery-directly)
-before Firefox opens it. The reader advanced the archive by 123.456789
-seconds. Its output matched the JavaScript encoder byte for byte. Firefox
-opened that position and resumed again after server shutdown.
+through both the [native reader](native/USING.md#play-a-browser-gallery-zip)
+and the [standalone Python reader](independent/README.md#open-a-browser-gallery-directly)
+before Firefox opens it. Both readers advance every member by 123.456789
+seconds. The test compares each ZIP against the JavaScript encoder byte
+for byte, imports native output into Firefox and restarts after shutdown.
 
 The stock build measured 313,658 bytes across 26 files before HTTP
 compression, excluding paintings and recordings. Explicit storage clearing

@@ -38,6 +38,22 @@ pp_result pp_gallery_mark_find(const uint8_t *, size_t, const char *key,
 /* Advance all rows in place, saturating each independently at UINT64_MAX.
    No painting data required. Invalid input remains unchanged. */
 pp_result pp_gallery_mark_advance(uint8_t *, size_t, uint64_t elapsed_us);
+/* Canonical stored gallery ZIP. Caller owns the archive and output array.
+   On success, *count entries borrow immutable archive bytes in display order.
+   Limits apply per decoded scene. Only one is opened at a time. Failure
+   leaves the outputs unchanged. Supply separate, non-overlapping buffers. */
+#define PP_BACKUP_BYTES ((64u << 20) + (80u << 10))
+typedef struct {
+    char key[65];
+    const uint8_t *painting, *recording;
+    size_t painting_size, recording_size;
+    uint64_t us;
+} pp_backup_member;
+pp_result pp_backup_open(const uint8_t *, size_t, const pp_limits *,
+    pp_backup_member *, size_t capacity, size_t *count);
+/* Validate all members before advancing in place. Discard old views first.
+   Failure leaves the archive unchanged. */
+pp_result pp_backup_advance(uint8_t *, size_t, const pp_limits *, uint64_t elapsed_us);
 /* Absolute microseconds. Zero means no later key or reachable deadline. */
 pp_result pp_take_next(const pp_take *, const pp_scene *, uint64_t us, int include_events, uint64_t *next);
 /* Decode and register an indexed, layered or panoramic edition. Panoramas

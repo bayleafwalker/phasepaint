@@ -165,3 +165,55 @@ pub fn tg_find(b:[u8], key:[u8]) -> u32 {
     }
     found
 }
+
+// Stored gallery ZIP. Check both indexes in lockstep. Only return a
+// directory offset after accounting for every byte. The host checks
+// filenames, CRCs, identities and the embedded media before use.
+@export("tg_archive")
+pub fn tg_archive(b:[u8], mut offsets:[u32]) -> u32 {
+    if b.len()<22 || b.len()>67190784 { return 0 }
+    let end=b.len()-22
+    let count=tc_index(b,end+8)
+    let directory=qword(b,end+16)
+    if qword(b,end)!=0x06054b50 || qword(b,end+4)!=0 || tc_index(b,end+20)!=0 { return 0 }
+    if count<3 || count>257 || count%2==0 || count>offsets.len() || tc_index(b,end+10)!=count { return 0 }
+    if directory+qword(b,end+12)!=end { return 0 }
+    let pos:u64=0
+    let central=directory
+    let total:u64=0
+    let i:u64=0
+    while i<count {
+        if pos+30>directory || central+46>end { return 0 }
+        if qword(b,pos)!=0x04034b50 || qword(b,central)!=0x02014b50 || tc_index(b,central+4)!=20 { return 0 }
+        if qword(b,pos+4)!=10 || qword(b,pos+8)!=0 || tc_index(b,pos+12)!=33 || tc_index(b,pos+28)!=0 { return 0 }
+        let size=qword(b,pos+18)
+        let name=tc_index(b,pos+26)
+        if name==0 || name>71 || size==0 || qword(b,pos+22)!=size { return 0 }
+        if pos+30+name+size>directory || central+46+name>end { return 0 }
+        if i==0 {
+            if size!=12+144*((count-1)/2) { return 0 }
+        } else {
+            if i%2==1 && size>37748736 { return 0 }
+            if i%2==0 && (size<80 || size>8388608) { return 0 }
+            total=total+size
+            if total>67108864 { return 0 }
+        }
+        let j:u64=0
+        while j<26 {
+            if b[pos+4+j]!=b[central+6+j] { return 0 }
+            j=j+1
+        }
+        if qword(b,central+32)!=0 || qword(b,central+36)!=0 || tc_index(b,central+40)!=0 || qword(b,central+42)!=pos { return 0 }
+        j=0
+        while j<name {
+            if b[pos+30+j]!=b[central+46+j] { return 0 }
+            j=j+1
+        }
+        offsets[i]=pos.to_u32()
+        pos=pos+30+name+size
+        central=central+46+name
+        i=i+1
+    }
+    if pos!=directory || central!=end { return 0 }
+    directory.to_u32()
+}

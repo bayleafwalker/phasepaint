@@ -1804,3 +1804,27 @@ Concurrent builds and emulation caused substantial contention, particularly
 in the second boat run. Full-width workloads show no convincing speedup.
 These are computational costs only. Neither display timing nor power was
 measured here.
+
+## Browser archive interoperability
+
+See [native ZIP playback](USING.md#play-a-browser-gallery-zip) for commands
+and the borrowed byte spans in request.h. The Blood function `tg_archive`
+bounds local and central records and checks common fields byte for byte.
+The C adapter verifies names, CRCs, painting and recording identities
+and opens each pair through the normal decoders before exposing an index.
+This is the stored wall backup profile only.
+
+From the repository root, `node sdk/check-gallery-archive.mjs` uses the
+built reader and compares direct ZIP playback with unpacked files and
+the standalone Python reader. On each of Linux x86-64 and QEMU AArch64
+the mixed fixture exercised five formats at two instants and six stream
+requests per member. Stream comparison includes actual payload bytes,
+events and the next wake translated to elapsed gallery time. The fixture
+includes a saturated position and an event turning on. The test also
+compares the full advanced archive with the JavaScript and Python outputs.
+
+The default native check builds and runs check-backup.c for capacity,
+resource limits, malformed records and unchanged destinations on failure.
+It uses five and 128 members. Run `sdk/native/check-arm64.sh --backup` to
+target these checks under emulation. These are functional results only.
+They do not measure physical ARM timing or power.
