@@ -77,13 +77,14 @@ def frost_tracks(rgb, where, seed, epoch, period, density):
     used = freeze < OPEN
     late = int((used & (thaw == OPEN)).sum())
     lane, fb = freeze % LANES, freeze // LANES
-    tb = np.clip(np.rint((np.minimum(thaw, HALF-1) + HALF - lane) / LANES), HALF//LANES, BANKS - 1).astype(int)
+    tb = np.clip((np.minimum(thaw, HALF-1) + HALF - lane + LANES//2) // LANES, HALF//LANES, BANKS - 1)
 
-    light = rgb @ np.array([.299, .587, .114])
+    # Integers throughout, so grow.mjs reproduces every key.
+    light = rgb.astype(np.int64) @ np.array([299, 587, 114])
     grain = (mix(99, np.arange(light.size, dtype=np.uint32)) & 31).reshape(light.shape)
-    shade = np.clip((light*1.15 + grain) // 16, 0, SHADES-1).astype(int)
-    level = np.arange(SHADES) / (SHADES-1)
-    ink = np.stack([96+148*level, 122+128*level, 158+96*level, 150+80*level], -1).round().astype(np.uint8)
+    shade = np.minimum((light*115 + grain*100000) // 1600000, SHADES-1)
+    level = np.arange(SHADES)[:, None]
+    ink = (np.array([96, 122, 158, 150]) + (np.array([148, 128, 96, 80])*level*2 + SHADES-1) // (2*SHADES-2)).astype(np.uint8)
 
     pair = fb*(BANKS-HALF//LANES+1) + tb - HALF//LANES
     pairs = HALF//LANES*(BANKS-HALF//LANES+1)
@@ -108,6 +109,14 @@ def frost_tracks(rgb, where, seed, epoch, period, density):
                         frozenBy=int(freeze[used].max()), thawedBy=int(np.minimum(thaw, HALF)[used].max())+HALF)
 
 
+def growth_file(where, sea, seed, period, density):
+    """GR01: settings and the land as runs, then the painting without frost. See README.md."""
+    edge = np.flatnonzero(np.diff(np.r_[0, where.ravel().astype(np.int8), 0]))
+    start, stop = edge[::2], edge[1::2]
+    runs = np.stack([np.diff(start, prepend=0), stop-start], -1).astype('<u4')
+    return b'GR01' + paint.words(seed, period, density, len(runs)) + runs.tobytes() + sea
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('output', type=Path)
@@ -115,6 +124,7 @@ def main():
     p.add_argument('--epoch', type=int, default=0)
     p.add_argument('--period', type=int, default=1536, help='ticks per season at 12 per second')
     p.add_argument('--density', type=int, default=3, help='seeds per 1,024 cells')
+    p.add_argument('--growth', type=Path, help='also write every season as one GR01 file')
     a = p.parse_args()
     rgb = paint.read(ROOT / 'demo.png', 'RGB')
     where = land(rgb)
@@ -127,9 +137,12 @@ def main():
         if free.any():
             kept.append((pos[free], keys[free], *rest))
     payload = paint.pack(rgb, kept + frost)
+    bare = paint.pack(rgb, kept)
+    if a.growth:
+        a.growth.write_bytes(growth_file(where, bare, a.seed, a.period, a.density))
     a.output.parent.mkdir(parents=True, exist_ok=True)
     a.output.write_bytes(payload)
-    print(json.dumps(dict(facts, bytes=len(payload), withoutFrost=len(paint.pack(rgb, kept)),
+    print(json.dumps(dict(facts, bytes=len(payload), withoutFrost=len(bare),
                           tracks=len(kept)+len(frost))))
 
 
