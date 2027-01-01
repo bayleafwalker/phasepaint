@@ -4,14 +4,15 @@ import {$,node,link,button,modal,notify,connect,parts,cover,showArt,status} from
 const book=JSON.parse($('book').textContent)
 const canvas=document.querySelector('canvas')
 let index=-1,target=-1,updates=[],currentView,lastFrame
-const stage=projector(book,canvas,(work,frame,view,paused)=>{
+const stage=projector(book,canvas,(work,frame,view,paused,refresh)=>{
   lastFrame=frame
-  showArt(canvas,work,paused,frame.state)
+  showArt(canvas,work,paused,frame)
   if(currentView!==view){
     currentView=view
     setup(work,view)
   }
   for(const update of updates)update(frame,paused)
+  if(refresh)paintingLink()
 })
 const fragment=()=>currentView.id+'/'+stage.position()
 const group=()=>node('div',null,'group')
@@ -37,7 +38,7 @@ function control(work,item){
   row.append(toggle,value)
   block.append(row,range)
   if(item.cue!=null)block.append(button(item.cueLabel,()=>stage.set(tracks,item.cue,false),'jump'))
-  updates.push(({state,events,phases},paused)=>{
+  updates.push(({state,events,phases,words},paused)=>{
     const [at,running]=state[tracks[0]]
     playing=running&&!paused
     let verb=playing?'Hold':at===track.max&&track.finite?'Replay':'Run'
@@ -59,14 +60,17 @@ function control(work,item){
     }
     if(value.textContent!==text)value.textContent=text
     if(+range.value!==at)range.value=at
-    range.setAttribute('aria-valuetext',text)
+    const spoken=track.values?text:[text,...tracks.map(i=>words[i])].filter(Boolean).join(' ')
+    if(range.getAttribute('aria-valuetext')!==spoken)range.setAttribute('aria-valuetext',spoken)
   })
   return block
 }
 
 function paintingLink(){
-  return 'painting/#'+currentView.work+'/'+stage.position()+'/'+currentView.id
+  const a=$('painting')
+  if(a&&currentView)a.href='painting/#'+currentView.work+'/'+stage.position()+'/'+currentView.id
 }
+for(const name of ['focus','pointerdown','contextmenu','click'])$('painting')?.addEventListener(name,paintingLink)
 
 async function save(studio=false){
   if(!AUTHORING||!book.export||!currentView)return
@@ -99,12 +103,6 @@ function setup(work,slide){
   if(slide.finish){
     if(AUTHORING&&book.export)$('actions').append(button('Save offline',()=>save(),'primary'))
     $('actions').append(button('Inside the talk',inside,'jump'))
-  }
-  if($('painting')){
-    const update=()=>$('painting').href=paintingLink()
-    update()
-    $('painting').onclick=update
-    $('painting').oncontextmenu=update
   }
   $('count').textContent=(index+1)+' / '+book.slides.length
   $('prev').disabled=index===0

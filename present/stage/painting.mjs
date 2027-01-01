@@ -3,8 +3,9 @@ import {$,connect,parts,cover,showArt,status} from './common.mjs'
 
 const book=JSON.parse($('book').textContent)
 const canvas=document.querySelector('canvas')
-const stage=projector(book,canvas,(work,frame,view,paused)=>{
-  showArt(canvas,work,paused,frame.state)
+const stage=projector(book,canvas,(work,frame,view,paused,refresh)=>{
+  showArt(canvas,work,paused,frame)
+  if(refresh)back()
 },new URL('../',document.baseURI))
 const select=$('works')
 for(const work of book.works)select.add(new Option(work.title,work.id))
@@ -29,7 +30,6 @@ async function go(){
     if(await stage.show({work:work.id},saved)){
       select.value=work.id
       document.title=work.title+' · Phasepaint Player'
-      back()
       status(false)
     }
   }catch{status(false,true)}
@@ -38,7 +38,7 @@ select.onchange=()=>location.hash=select.value
 $('replay').onclick=()=>{
   if(stage.active)stage.set(stage.active.work.tracks.map((_,i)=>i),0,true)
 }
-$('return').addEventListener('click',back)
+for(const name of ['focus','pointerdown','contextmenu','click'])$('return').addEventListener(name,back)
 $('retry').onclick=go
 window.addEventListener('hashchange',go)
 connect(stage,fragment)

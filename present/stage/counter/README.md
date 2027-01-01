@@ -1,6 +1,6 @@
 # Which letter went first?
 
-[Watch both belts](https://kotona.app/which-letter/) · [Hold the first pickup](https://kotona.app/which-letter/#first) · [Line up B8](https://kotona.app/which-letter/#evidence) · [Take the editor and website](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01.2/Which-letter.zip)
+[Watch both belts](https://kotona.app/which-letter/) · [Hold the first pickup](https://kotona.app/which-letter/#first) · [Line up B8](https://kotona.app/which-letter/#evidence) · [Take the editor and website](https://github.com/bayleafwalker/phasepaint/releases/download/present-readings-2027-01-01/Which-letter.zip)
 
 Eight envelopes come into a sorting office beside a river. The orange one
 arrives last. Watch it on the lower belt. Now hold that belt and run the
@@ -36,9 +36,9 @@ for the separate Harbour editor and the queue drawing desk.
 | --- | ---: | --- |
 | `counter-da79a28bffacb608.qfp.gz` | 12,721 | The scene, both motions and all 16 pickup windows |
 | `life-b5edf1ea6727109d.wasm` | 11,970 | Phaseblood, shared with the ferry, windmill and river paintings |
-| `play.js` | 19,172 | The unmodified browser player from the Harbour website export |
+| `play.js` | 19,667 | The same portable player as the ferry website |
 | `stage.css` | 12,843 | Presentation, small-screen controls, reading and handout styles |
-| `index.html` | 11,558 | Four views, captions, controls, a still and media hashes |
+| `index.html` | 12,350 | Four views, captions, controls, a still, event descriptions and media hashes |
 | `license.txt` | 2,135 | Project and language notices |
 
 Serve the six files together. Send `.wasm` as `application/wasm` and
@@ -46,13 +46,13 @@ the `.gz` payload as a file, with no `Content-Encoding`. The HTML has
 a readable transcript with JavaScript off. Playback needs a modern
 browser with WebAssembly and gzip decompression. No font service,
 queue simulator or installation is required. The site uses the ordinary
-[Present exporter](../publish.mjs). [Local browser measurements](loopback.json)
-give 35,878 encoded body bytes for five requests. The notices are only
-fetched when requested. The [website archive](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01.2/Website.zip)
-is 33,512 bytes. Extracted, the six files total 70,399 bytes. The
-single-file reader is 78,149 bytes on disk with all resources included.
+[Present exporter](../publish.mjs). [Local browser measurements](readings.json)
+give 36,170 encoded body bytes for five requests. The notices are only
+fetched when requested. The [website archive](https://github.com/bayleafwalker/phasepaint/releases/download/present-readings-2027-01-01/Website.zip)
+is 33,804 bytes. Extracted, the six files total 71,686 bytes. The
+single-file reader is 79,436 bytes on disk with all resources included.
 
-The [hosted copy](hosted.json) used 37,200 encoded body bytes. The
+The [first hosted copy](hosted.json) used 37,200 encoded body bytes. The
 [project illustration](https://kotona.app/projects/phasepaint/#evening-post)
 passes both positions into the talk. See the [transfer and print checks](../FINDINGS.md#can-an-illustration-open-a-talk-in-the-middle).
 
@@ -72,6 +72,21 @@ also compares every pixel at 14/176 on both belts with scripting disabled,
 then again with the player script blocked. It repeats the check on a
 local reader, the editor and a revised five-slide copy. A slide edit
 still changes only the HTML. The program and player stay byte-identical.
+
+### Can a reader tell which letter the window holds?
+
+At pickup one, the upper window holds B1 and the lower window holds
+orange B8. At pickup eight, they hold B8 and B7. Each event in the
+[score](score.mjs) has a sentence. The active sentences describe the
+picture and the slider values. The still, the live view and the printed
+sheet use the same event selection. A seek out of the pickup removes
+the sentence even when the other belt stays still.
+
+These descriptions and the change to share the last drawn picture
+cost 292 encoded body bytes over the [previous local edition](loopback.json).
+Compare the [A4 handout](https://github.com/bayleafwalker/phasepaint/releases/download/present-readings-2027-01-01/Which-letter-A4.pdf)
+and [US Letter handout](https://github.com/bayleafwalker/phasepaint/releases/download/present-readings-2027-01-01/Which-letter-Letter.pdf)
+with the [four views online](https://kotona.app/which-letter/).
 
 ## What the engine had to do
 

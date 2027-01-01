@@ -2,11 +2,18 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {embeddedFonts,pictures} from './field-views.mjs'
+import {embeddedFonts,pictures,taggedFigures} from './field-views.mjs'
+import {checkHost} from './host.mjs'
 
 const read=path=>readFileSync(new URL(path,import.meta.url))
 const proof=name=>JSON.parse(read('../proof/harbour-'+name+'.json'))
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
+
+test('only tagged pictures can supply the alternative text for a PDF',()=>{
+  assert.deepEqual(taggedFigures('  P ["Caption"]\n    Figure ["Upper"]\n  Figure ["Lower"]'),['Upper','Lower'])
+  assert.throws(()=>taggedFigures('Figure\n   P ["Caption"]'),/Missing picture/)
+  assert.throws(()=>taggedFigures('Figure ["  "]'),/Missing picture/)
+})
 
 test('a PDF needs embedded fonts, even when several object IDs share a face',()=>{
   const header='name type encoding emb sub uni object ID\n----------\n'
@@ -73,6 +80,61 @@ function checkViews(load,ids,project,work){
     }
   }
 }
+
+const readings=(study,name)=>JSON.parse(read('../proof/readings/'+study+'-'+name+'.json'))
+
+test('both revised editors carry the same four frame descriptions into each print job',()=>{
+  const books=[
+    ['harbour','26a1e1f9e244b15db74d94718c2a2df2096876316f30d9dedf1cdcc6d387b375',
+      JSON.parse(read('Harbour.phasepaint.json')).slides.map(s=>s.id),sha(read('Harbour.phasepaint.json'))],
+    ['counter','d5a2824d4bc187082b760f15d298afaa22aaaab2a649a169998bd92118f9f039',
+      ['watch','first','last','evidence'],'d15c265f4e8805791374e087c933ff3bf97a85dba42daf48ccf7ff48c6a08d24']
+  ]
+  for(const [study,editor,ids,project] of books){
+    const load=name=>readings(study,name)
+    const first=load('field')
+    assert.equal(first.editor,editor)
+    checkViews(load,ids,project,study)
+    assert.equal(new Set(first.descriptions).size,4)
+    if(study==='counter'){
+      const {descriptions,frames,body}=JSON.parse(read('../counter/readings.json'))
+      assert.equal(body,36170)
+      assert.deepEqual(frames,JSON.parse(read('../counter/loopback.json')).frames)
+      for(const where of ['site','offline'])assert.deepEqual(ids.map(id=>descriptions[where+'-'+id]),first.descriptions)
+    }
+    for(const name of ['field','firefox','webkit','embed']){
+      const sample=load(name)
+      assert.deepEqual(sample.descriptions,first.descriptions)
+      for(const page of sample.pages)assert.equal(page.description,first.descriptions[ids.indexOf(page.id)])
+    }
+  }
+})
+
+test('a different host must supply its own layout, matching text and the full comparison',()=>{
+  const project=read('Harbour.phasepaint.json'),index=Buffer.from('test host')
+  const {slides}=JSON.parse(project)
+  const data=readings('harbour','field')
+  const reference=pictures()
+  data.index=sha(index)
+  data.art=reference.map(sha)
+  for(const s of [...data.screens,...data.print]){
+    const slide=slides.find(v=>v.id===s.id)
+    s.heading.text=slide.title
+    s.caption.text=slide.body
+  }
+  const check=sample=>checkHost(sample,project,index,data.descriptions,reference)
+  assert.deepEqual(check(data),slides)
+  for(const damage of [
+    r=>r.index='',r=>r.project='',r=>r.art.reverse(),r=>r.screens.pop(),
+    r=>r.print[2].caption.direction='ltr',r=>r.print[2].heading.fonts=[],
+    r=>r.screens[0].caption.breaks=[],r=>r.screens[3].caption.clipped=true,
+    r=>r.descriptions[2]=r.descriptions[3],r=>r.print[1].heading.text='missing'
+  ]){
+    const bad=structuredClone(data)
+    damage(bad)
+    assert.throws(()=>check(bad),assert.AssertionError)
+  }
+})
 
 test('the deployed, local and browser reports refer to the same public harbour publication',()=>{
   const {hashes,matches,insertions}=proof('kotona')

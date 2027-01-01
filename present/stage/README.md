@@ -22,7 +22,7 @@ Two new works ask harder questions of the same player.
 [Which letter went first?](https://kotona.app/which-letter/) follows eight
 envelopes on two belts. The counters matched at every sample. The orange
 envelope still went from last to first. [See how the diagram works](counter/)
-or [download the editor, recording exercise and six-file website](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01.2/Which-letter.zip).
+or [download the editor, recording exercise and six-file website](https://github.com/bayleafwalker/phasepaint/releases/download/present-readings-2027-01-01/Which-letter.zip).
 Try turning scripting off. The first pickup and four captions still
 tell the story. [See the cost of the reading view](counter/#what-if-the-player-script-never-arrives).
 
@@ -34,14 +34,14 @@ global pause. Press F for fullscreen where the browser allows it. The
 slide list includes **Inside the talk** on small screens. With reduced
 motion on, press Play to start.
 
-**Copy link** saves the current integer position of each clock, its hold
-state, the palette and the slide. A running clock starts moving again on
+**Copy link** saves the last picture drawn, including the integer position
+and hold state of each clock, the palette and the slide. Running clocks restart on
 open. Pause first for an exact still. **Open painting** takes the artwork
 out of the slide. On return the slide restores its crop.
 
 ## Make a version of your own
 
-[Download the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/present-harbour-2027-01-01/Phasepaint-Present.zip)
+[Download the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/present-readings-2027-01-01/Phasepaint-Present.zip)
 to work offline, or follow these steps directly in the hosted talk.
 The [download exercise](#package-the-talk-for-offline-use) includes a
 second project that changes how many attempts each letter gets.
@@ -99,6 +99,28 @@ The water drives two sets of layers, one with six poses and one with eight.
 Close the panel, let the water move
 and open it again. The values come from the last frame drawn when you opened
 the panel. Reading them does not advance a clock or deliver an event.
+
+## What does the picture say?
+
+On the [first pickup](https://kotona.app/which-letter/#first), use the
+upper slider to move to the end. Its accessible value identifies the
+envelope in the window. The lower belt still holds B8. In the handout
+the second sheet keeps the original B1 and B8 comparison. Save a new
+view first if you want to print the changed picture.
+
+A [work](counter/score.mjs) can give a track an `eventText` dictionary
+that pairs event names with sentences. The [player](time.mjs) reads the
+active names for the frame being drawn. It uses a view's `alt` for a
+crop, selects the description for the current palette and reads bound
+values after applying the slide's recording. When a pickup ends, its
+sentence disappears. The handout asks for the same information at each
+authored cue. These descriptions belong to the edition. Existing
+paintings and editable project files work without any changes.
+
+These are author-written descriptions of selected features. They do
+not describe every intermediate movement or translate a new caption.
+The canvas is outside the live region. An animation should not read a
+new sentence aloud at every change of pose.
 
 ## What is shared?
 
@@ -173,7 +195,8 @@ For a figure, send the [worker](figure.mjs) a book containing the engine
 descriptor and a one-element works list from `edition.json`, with `at: 0`.
 Send subsequent `{at}` times in visible milliseconds. Use `position` and
 `play` to scrub or run the first clock. Each reply includes the pixel
-buffer, current view and delay to the next possible pose. Keep one
+buffer, current view, picture description in `alt`, optional first-clock
+`detail` and delay to the next possible pose. Keep one
 outstanding draw, coalesce scrubs and stop requesting frames off screen.
 See [Kotona's figure](https://github.com/bayleafwalker/kotona.app/blob/main/src/components/PhasepaintFigure.astro).
 
@@ -181,7 +204,7 @@ See [Kotona's figure](https://github.com/bayleafwalker/kotona.app/blob/main/src/
 
 Use a local Playwright-compatible Chromium and Python 3. Set `PLAYER` to
 include native comparisons. The proof directory also requires Poppler's
-`pdfimages` and `pdftotext`.
+`pdfimages`, `pdfinfo` and `pdftotext`.
 
 ```sh
 export CHROME="$(command -v chromium)"

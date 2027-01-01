@@ -1,7 +1,6 @@
 // Rehearse a small, editable project against an extracted offline editor.
 // This is an author's check. Nothing here is loaded by a reader.
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
@@ -11,7 +10,8 @@ import {chromium} from 'playwright'
 import sharp from 'sharp'
 
 import {firefox,webkit} from './drivers.mjs'
-import {embeddedFonts,measureText,pictures,visit} from './field-views.mjs'
+import {paper} from './paper.mjs'
+import {measureText,pictures,visit} from './field-views.mjs'
 
 const [editor,out,engine='chromium',study='harbour']=process.argv.slice(2)
 assert.ok(['chromium','firefox','webkit','webkit-embed'].includes(engine),'Use chromium, firefox, webkit or webkit-embed')
@@ -25,7 +25,9 @@ const {slides}=JSON.parse(project)
 const digest=data=>createHash('sha256').update(data).digest('hex')
 const report={project:digest(project),editor:digest(await readFile(editor)),platform:process.platform,
   screens:[],print:[],pages:[]}
-const normalized=text=>text.normalize('NFKC').replace(/[\s\p{Bidi_Control}]/gu,'')
+const original=report.editor===(counter?
+  'cb62c0b381d0805e77442cd044f61ed24431be975a5098509bbea6c276147d3a':
+  '917250bceabc5b6ed89e9d530d0e3bf792b1c5ade834555cb4e95b28854bc597')
 await mkdir(out)
 const address=pathToFileURL(resolve(editor)).href
 const reference=pictures(study)
@@ -64,6 +66,25 @@ async function play({evaluate,size,capture,print,fonts,printStyles,opened=false}
   }
   const painted=await step('handout')
   assert.equal(painted.length,slides.length)
+  const labels=await evaluate('[...document.querySelectorAll("#handout canvas")].map(c=>c.getAttribute("aria-label"))')
+  assert.equal(labels.length,4)
+  if(original)assert.equal(new Set(labels).size,counter?1:2)
+  else{
+    assert.equal(new Set(labels).size,4,'The four drawings need distinct descriptions')
+    if(counter){
+      assert.doesNotMatch(labels[0],/window holds/)
+      assert.match(labels[1],/upper window holds B1.*lower window holds orange B8/)
+      assert.match(labels[2],/upper window holds orange B8.*lower window holds B7/)
+      assert.match(labels[3],/upper window holds orange B8.*lower window holds orange B8/)
+    }else{
+      assert.match(labels[0],/traveller.*lights are on.*eastern turn/)
+      assert.match(labels[1],/windows.*lights are on.*eastern turn/)
+      assert.doesNotMatch(labels[1],/traveller/)
+      assert.match(labels[2],/57 waiting\.$/)
+      assert.match(labels[3],/49 waiting\.$/)
+    }
+  }
+  report.descriptions=labels
   const rgb=src=>sharp(src).removeAlpha().raw().toBuffer()
   if(printStyles)await printStyles()
   else report.handout=[]
@@ -76,33 +97,7 @@ async function play({evaluate,size,capture,print,fonts,printStyles,opened=false}
     if(printStyles)report.print.push({id:slide.id,heading,caption})
     else report.handout.push({id:slide.id,heading,caption,art:digest(source)})
   }
-  if(print)for(const format of ['A4','Letter']){
-    const pdf=join(out,format+'.pdf'),prefix=join(out,format+'-art')
-    await writeFile(pdf,await print(format))
-    const text=execFileSync('pdftotext',['-layout',pdf,'-'],{encoding:'utf8'})
-    await writeFile(join(out,format+'.txt'),text)
-    const pages=text.split('\f').filter(p=>p.trim())
-    assert.equal(pages.length,slides.length,'One sheet per slide')
-    const images=execFileSync('pdfimages',['-list',pdf],{encoding:'utf8'}).split('\n')
-      .map(row=>row.trim().split(/\s+/)).filter(row=>row[2]==='image')
-    assert.deepEqual(images.map(row=>Number(row[0])),[1,2,3,4])
-    const resolution=images.map(row=>row.slice(12,14).map(Number))
-    assert.ok(resolution.every(pair=>pair.length===2&&pair.every(ppi=>ppi>0)))
-    for(const scale of resolution.slice(counter?1:3))
-      assert.deepEqual(scale,resolution[2],format+' printed the comparison at different scales')
-    execFileSync('pdfimages',['-png',pdf,prefix])
-    const fonts=execFileSync('pdffonts',[pdf],{encoding:'utf8'})
-    await writeFile(join(out,format+'-fonts.txt'),fonts)
-    report.fonts??={}
-    report.fonts[format]=embeddedFonts(fonts)
-    for(const [i,slide] of slides.entries()){
-      for(const field of ['title','body'])
-        assert.ok(normalized(pages[i]).includes(normalized(slide[field])),format+' missing '+slide.id+' '+field)
-      const image=await rgb(prefix+'-'+String(i).padStart(3,'0')+'.png')
-      assert.ok(reference[i].equals(image),format+' changed printed painting '+slide.id)
-      report.pages.push({format,id:slide.id,art:digest(image),ppi:resolution[i]})
-    }
-  }
+  if(print)await paper({slides,counter,labels,reference,report,print,out})
   assert.deepEqual(await step('resources'),[])
 }
 
@@ -132,7 +127,7 @@ async function chromiumRun(){
       size:(width,height)=>page.setViewportSize({width,height}),
       capture:()=>page.screenshot({fullPage:true}),
       printStyles:()=>page.emulateMedia({media:'print'}),
-      print:format=>page.pdf({format,landscape:true,printBackground:format==='A4'}),
+      print:format=>page.pdf({format,landscape:true,tagged:true,printBackground:format==='A4'}),
       async fonts(selector){
         const {root}=await client.send('DOM.getDocument')
         const {nodeId}=await client.send('DOM.querySelector',{nodeId:root.nodeId,selector})

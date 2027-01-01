@@ -22,12 +22,21 @@ function check(value,msg){if(!value)throw Error('Invalid '+msg)}
 
 export function checkSlides(book){
   const used=new Set()
+  const phrase=s=>typeof s==='string'&&s.trim().length>0&&s.length<=420
+  for(const w of book.works){
+    if(w.ink?.alt)check(Array.isArray(w.ink.alt)&&w.ink.alt.length===2&&w.ink.alt.every(phrase),'ink description')
+    for(const {eventText} of w.tracks)if(eventText!==undefined){
+      check(eventText&&typeof eventText==='object'&&!Array.isArray(eventText)&&
+        Object.entries(eventText).every(([id,text])=>id&&phrase(text)),'event description')
+    }
+  }
   check(book.slides.length&&book.slides.length<=64,'slide count')
   for(const s of book.slides){
     const w=book.works.find(w=>w.id===s.work)
     check(w&&safe.test(s.id)&&!used.has(s.id),'slide reference')
     used.add(s.id)
     check(['title','body','chapter'].every(k=>typeof s[k]==='string'&&s[k].length<=420),'slide text')
+    if(s.alt!==undefined)check(phrase(s.alt),'view description')
     if(s.crop){
       const [x,y,width,height]=s.crop
       check(s.crop.length===4&&width>0&&height>0&&s.crop.every(n=>integer(n,4096))&&

@@ -13,9 +13,10 @@ steps.push([letter.splitPose,'Tick '+letter.decisionTick.toLocaleString('en-US')
 
 export const works=[
   {id:'ferry',title:'Last Ferry',src:'../../experiments/living/ferry/last-ferry.qfp.gz',
-   alt:'A red-coated traveller on a pier faces a lit ferry. A full moon throws a path across the water.',
-   tracks:[{name:'Ferry'},{name:'Water'},{name:'Wind'}],
+   alt:'A red-coated traveller on a pier faces a ferry. A full moon throws a path across the water.',
+   tracks:[{name:'Ferry',eventText:{'east-turn':'The ferry is at its eastern turn.'}},{name:'Water'},{name:'Wind'}],
    ink:{name:'Cabin lights',on:'Turn the lights out',off:'Light the cabin',
+     alt:['The cabin lights are on.','The cabin lights are off.'],
      changes:Object.fromEntries(['saloon','lamplight'].map((id,i)=>{
        const index=ferry().layers.findIndex(layer=>layer.id===id)
        if(index<0)throw Error('Missing layer '+id)
@@ -30,7 +31,8 @@ export const works=[
    alt:'A conveyor takes a letter to a fork. The upper chute leads to a green check. The lower one leads to a red cross.',
    tracks:branch.map(({recoveryTick},i)=>({name:'Recovery at '+recoveryTick.toLocaleString('en-US'),rate:4,
      max:letter.poses-1,denominator:letter.poses,finite:true,marks:steps,
-     result:i?'Set aside':'Delivered',event:i?'dead':'ack'}))},
+     result:i?'Set aside':'Delivered',event:i?'dead':'ack',
+     eventText:i?{dead:'In the lower run the letter is set aside.'}:{ack:'In the upper run the letter goes to delivery.'}}))},
 ]
 
 const bytes=src=>statSync(new URL(src,import.meta.url)).size.toLocaleString('en-US')
@@ -39,6 +41,7 @@ export const slides=[
    body:'In Phasepaint, a boat can have its own clock. Hold it in place and watch the moonlight on the water. Can you spot the traveller’s scarf moving too?',
    controls:[{tracks:[0]}]},
   {id:'light',work:'ferry',chapter:'Layers',title:'Where does the light go?',
+   alt:'Close view of the cabin windows and their reflection in the waves.',
    body:'Pause all motion, then turn the cabin lights out. Watch what happens to the windows and their reflection. The boat hasn’t moved.',
    crop:[28,22,92,46],switchInk:true,controls:[{tracks:[0]}]},
   {id:'clocks',work:'ferry',chapter:'Time',title:'Three clocks at sea.',

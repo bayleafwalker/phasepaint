@@ -17,21 +17,25 @@ export function projector(book,canvas,render,root=document.baseURI){
     cancelAnimationFrame(animation)
     timer=animation=0
   }
-  function draw(){
+  const advance=()=>draw(false)
+  function draw(directed=true){
     cancel()
     if(!active||lost)return
     const {work,player,session,view}=active
     const at=now()
-    const frame=session.frame(at,view.waiting)
+    const frame=session.frame(at,view.waiting,view.alt)
     paint(canvas,player,frame.pixels,view.crop)
-    render(work,frame,view,paused)
+    active.drawnAt=at
+    // Refresh link destinations on a gesture, a restored view or a
+    // natural stop. A running animation need not rewrite the link each tick.
+    render(work,frame,view,paused,directed||!Number.isFinite(frame.delay))
     if(!sleeping()&&Number.isFinite(frame.delay)){
       // Do not rasterise the same pose on every refresh of a fast screen.
       const deadline=at+frame.delay
       function wake(){
         const remaining=deadline-now()
         if(remaining>0)timer=setTimeout(wake,Math.ceil(remaining))
-        else animation=requestAnimationFrame(draw)
+        else animation=requestAnimationFrame(advance)
       }
       wake()
     }
@@ -83,7 +87,9 @@ export function projector(book,canvas,render,root=document.baseURI){
     get loaded(){return [...scenes.keys()]},
     current(){return active.session.current(now())},
     position(){
-      const state=this.current()
+      // Share the sample already on screen even when the next animation
+      // callback is late. Do not advance to an unseen pose on a click.
+      const state=active.session.current(active.drawnAt??now())
       return (paused?'p':'')+encodeView(state)
     },
     set(indices,t,play){

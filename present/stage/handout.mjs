@@ -35,9 +35,10 @@ export async function handout(book,stage){
     const article=node('article')
     if(compact.has(view(slide)))article.className='dense'
     const canvas=node('canvas')
-    paint(canvas,player,session.frame(0,slide.waiting).pixels,slide.crop)
+    const frame=session.frame(0,slide.waiting,slide.alt)
+    paint(canvas,player,frame.pixels,slide.crop)
     canvas.setAttribute('role','img')
-    canvas.setAttribute('aria-label',work.alt)
+    canvas.setAttribute('aria-label',frame.alt)
     const top=node('div',null,'group')
     top.append(node('b',book.title+' · '+slide.chapter),node('span',(i+1)+' / '+book.slides.length))
     const caption=node('div')

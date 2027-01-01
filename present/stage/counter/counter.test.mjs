@@ -73,6 +73,25 @@ test('independent source painting, active events and Wasm agree at every positio
   }
 })
 
+test('descriptions follow each active pickup through all pairs and disappear at the boundary',()=>{
+  const work=score.works[0],session=playback(work,p)
+  for(const [a,b] of pairs){
+    session.apply(0,{vector:[[a,false],[b,false]]})
+    const frame=session.frame(0)
+    const wanted=expected(a,b).map(id=>Number(id.at(-1)))
+    assert.deepEqual([...frame.alt.matchAll(/\bB([1-8])\b/g)].map(m=>Number(m[1])),wanted)
+    assert.equal(frame.alt.includes('upper window'),a%stride>=dock)
+    assert.equal(frame.alt.includes('lower window'),b%stride>=dock)
+    assert.equal(frame.alt.includes('orange B8'),wanted.includes(8))
+  }
+  session.apply(0,score.slides[3])
+  assert.match(session.frame(0).alt,/upper window holds orange B8.*lower window holds orange B8/)
+  session.set(0,[0],7*stride+dock-1,false)
+  const next=session.frame(0)
+  assert.doesNotMatch(next.alt,/upper window/)
+  assert.match(next.alt,/lower window holds orange B8/)
+})
+
 test('the title comes from the work and the presentation holds the requested pickups',()=>{
   const book={...score,engine:{}}
   assert.ok(page(book).includes('<title>Which letter went first? · Phasepaint Present</title>'))

@@ -1,0 +1,628 @@
+{
+  "project": "6ac227d4831d102430ac8d13bc4743cfecd24473e20eda2a99c47e421a41d8f3",
+  "editor": "26a1e1f9e244b15db74d94718c2a2df2096876316f30d9dedf1cdcc6d387b375",
+  "platform": "linux",
+  "screens": [
+    {
+      "width": 320,
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            16
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 4,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            93
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "akari",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            11
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            47
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "rasail",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "DejaVu Sans",
+            13
+          ],
+          [
+            "Liberation Sans",
+            2
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            19
+          ],
+          [
+            "DejaVu Sans",
+            90
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 320,
+      "id": "departures",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            26
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 6,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            196
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            16
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            94
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "akari",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            11
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            47
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "rasail",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "DejaVu Sans",
+            13
+          ],
+          [
+            "Liberation Sans",
+            2
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            19
+          ],
+          [
+            "DejaVu Sans",
+            90
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 960,
+      "id": "departures",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            26
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 6,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            196
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            16
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            94
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "akari",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            11
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            47
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "rasail",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "DejaVu Sans",
+            13
+          ],
+          [
+            "Liberation Sans",
+            1
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 3,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            19
+          ],
+          [
+            "DejaVu Sans",
+            90
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    },
+    {
+      "width": 1440,
+      "id": "departures",
+      "heading": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            26
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 6,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            196
+          ]
+        ]
+      },
+      "overflow": false,
+      "scroll": 0
+    }
+  ],
+  "print": [
+    {
+      "id": "laituri",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            16
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            95
+          ]
+        ]
+      }
+    },
+    {
+      "id": "akari",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            11
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Noto Sans CJK KR",
+            47
+          ]
+        ]
+      }
+    },
+    {
+      "id": "rasail",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "DejaVu Sans",
+            13
+          ],
+          [
+            "Liberation Sans",
+            2
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "rtl",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            21
+          ],
+          [
+            "DejaVu Sans",
+            90
+          ]
+        ]
+      }
+    },
+    {
+      "id": "departures",
+      "heading": {
+        "lines": 1,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [],
+        "fonts": [
+          [
+            "Liberation Sans",
+            27
+          ]
+        ]
+      },
+      "caption": {
+        "lines": 2,
+        "clipped": false,
+        "direction": "ltr",
+        "breaks": [
+          true
+        ],
+        "fonts": [
+          [
+            "Liberation Sans",
+            200
+          ]
+        ]
+      }
+    }
+  ],
+  "pages": [
+    {
+      "format": "A4",
+      "id": "laituri",
+      "art": "f3fbbee4d01f2e4c7c76c55cf232327eed9adb00152e1a281310946e34a805f1",
+      "ppi": [
+        20,
+        20
+      ],
+      "description": "A red-coated traveller on a pier faces a ferry. A full moon throws a path across the water. The cabin lights are on. The ferry is at its eastern turn."
+    },
+    {
+      "format": "A4",
+      "id": "akari",
+      "art": "cdbc2128c12b23f7ba7b9029404860cff062d9e828399f7ad08ab8859bb09117",
+      "ppi": [
+        11,
+        11
+      ],
+      "description": "Close view of the cabin windows and their reflection in the waves. The cabin lights are on. The ferry is at its eastern turn."
+    },
+    {
+      "format": "A4",
+      "id": "rasail",
+      "art": "cf650073c5458f4b679186fb8b13bcacfeaeb0aee42d18e9759e5b7465044261",
+      "ppi": [
+        45,
+        45
+      ],
+      "description": "A wooden rack with six rows of ten mail slots beside a window overlooking a striped lighthouse at sunset. 57 waiting."
+    },
+    {
+      "format": "A4",
+      "id": "departures",
+      "art": "7fdeb069c35ae1ffdb40e1f613a0b12affa3dfda3c649d077a0cf151f88fa230",
+      "ppi": [
+        45,
+        45
+      ],
+      "description": "A wooden rack with six rows of ten mail slots beside a window overlooking a striped lighthouse at sunset. 49 waiting."
+    },
+    {
+      "format": "Letter",
+      "id": "laituri",
+      "art": "f3fbbee4d01f2e4c7c76c55cf232327eed9adb00152e1a281310946e34a805f1",
+      "ppi": [
+        20,
+        20
+      ],
+      "description": "A red-coated traveller on a pier faces a ferry. A full moon throws a path across the water. The cabin lights are on. The ferry is at its eastern turn."
+    },
+    {
+      "format": "Letter",
+      "id": "akari",
+      "art": "cdbc2128c12b23f7ba7b9029404860cff062d9e828399f7ad08ab8859bb09117",
+      "ppi": [
+        11,
+        11
+      ],
+      "description": "Close view of the cabin windows and their reflection in the waves. The cabin lights are on. The ferry is at its eastern turn."
+    },
+    {
+      "format": "Letter",
+      "id": "rasail",
+      "art": "cf650073c5458f4b679186fb8b13bcacfeaeb0aee42d18e9759e5b7465044261",
+      "ppi": [
+        45,
+        45
+      ],
+      "description": "A wooden rack with six rows of ten mail slots beside a window overlooking a striped lighthouse at sunset. 57 waiting."
+    },
+    {
+      "format": "Letter",
+      "id": "departures",
+      "art": "7fdeb069c35ae1ffdb40e1f613a0b12affa3dfda3c649d077a0cf151f88fa230",
+      "ppi": [
+        45,
+        45
+      ],
+      "description": "A wooden rack with six rows of ten mail slots beside a window overlooking a striped lighthouse at sunset. 49 waiting."
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "descriptions": [
+    "A red-coated traveller on a pier faces a ferry. A full moon throws a path across the water. The cabin lights are on. The ferry is at its eastern turn.",
+    "Close view of the cabin windows and their reflection in the waves. The cabin lights are on. The ferry is at its eastern turn.",
+    "A wooden rack with six rows of ten mail slots beside a window overlooking a striped lighthouse at sunset. 57 waiting.",
+    "A wooden rack with six rows of ten mail slots beside a window overlooking a striped lighthouse at sunset. 49 waiting."
+  ],
+  "fonts": {
+    "A4": [
+      "LiberationSans-Bold",
+      "LiberationSans",
+      "NotoSansCJKkr-Thin",
+      "DejaVuSans"
+    ],
+    "Letter": [
+      "LiberationSans-Bold",
+      "LiberationSans",
+      "NotoSansCJKkr-Thin",
+      "DejaVuSans"
+    ]
+  }
+}

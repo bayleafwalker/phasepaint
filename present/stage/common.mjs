@@ -38,10 +38,10 @@ export function cover(work,base=''){
   }
   $('credit').textContent=work.title
 }
-export function showArt(canvas,work,paused,state){
+export function showArt(canvas,work,paused,{state,alt}){
+  if(canvas.getAttribute('aria-label')!==alt)canvas.setAttribute('aria-label',alt)
   if(canvas.hidden||canvas.dataset.work!==work.id){
     $('poster').hidden=true
-    canvas.setAttribute('aria-label',work.alt)
     canvas.hidden=false
     canvas.dataset.work=work.id
     $('credit').textContent=work.title+'  ·  '+work.width+' × '+work.height

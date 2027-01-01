@@ -14,6 +14,7 @@ import {parseArgs} from 'node:util'
 import {publish,hash} from './build.mjs'
 import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 import {works} from './talk.mjs'
+import {taggedFigures} from './cross/field-views.mjs'
 import {makeKit} from './kit.mjs'
 
 const {values}=parseArgs({options:{out:{type:'string'},url:{type:'string'},folder:{type:'string'},kit:{type:'string'}}})
@@ -158,11 +159,13 @@ async function guideExamples(rack){
     const snapshot=n=>Buffer.from(rack.drawPhases([[n,61],[0,1],[0,1]]))
     assert.ok((await pixels(page)).equals(snapshot(57)))
     assert.equal(await page.locator('#count').textContent(),'10.0 s · 57 waiting')
+    assert.match(await page.locator('canvas').getAttribute('aria-label'),/57 waiting\.$/)
     assert.equal(paths.filter(path=>path.endsWith('.wasm')).length,1)
     assert.equal(paths.filter(path=>path.endsWith('.gz')).length,1)
     assert.ok(!paths.includes(edition.entry.stage))
     await page.locator('#step').click()
     await page.waitForSelector('#count:has-text("49 waiting")')
+    assert.match(await page.locator('canvas').getAttribute('aria-label'),/49 waiting\.$/)
     const selected=await pixels(page)
     assert.ok(selected.equals(snapshot(49)))
     assert.ok(!selected.equals(snapshot(57)))
@@ -205,6 +208,25 @@ async function verify(){
   const writes=await page.evaluate(()=>window.writes)
   await page.waitForTimeout(340)
   assert.equal(await page.evaluate(()=>window.writes),writes,'motion despite reduced motion')
+  // Hold back the next animation callback while the clock advances two
+  // seconds in the same task. A copied link must still name the last paint.
+  const delayed=await page.evaluate(()=>{
+    const time=performance.now()
+    let extra=0
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>time+extra})
+    try{
+      document.querySelector('#pause').click()
+      const before=window.writes
+      extra=2000
+      document.querySelector('#share').click()
+      return [window.copied,window.writes-before]
+    }finally{
+      extra=0
+      document.querySelector('#pause').click()
+      delete performance.now
+    }
+  })
+  assert.deepEqual(delayed,[root+'#ferry/0.0.0.0',0])
   report.open=await transfer(page)
   assert.equal(report.open.files.filter(f=>f.name.endsWith('.gz')).length,1)
   assert.equal(report.open.files.filter(f=>f.name.endsWith('.wasm')).length,1)
@@ -231,6 +253,8 @@ async function verify(){
   }
   const turns=expected[0].phasesAt([288,120,0])
   const active=expected[0].eventsAtPhases(turns)
+  const picture=page=>page.locator('main canvas').getAttribute('aria-label')
+  assert.match(await picture(page),/traveller.*lights are on.*eastern turn/)
   await inspectFrame(turns,active,'On')
   await page.keyboard.press('ArrowRight')
   await page.waitForSelector('#actions .switch')
@@ -240,7 +264,10 @@ async function verify(){
     return Buffer.from(held.subarray(start,start+92*4))
   }))
   assert.ok(lit.equals(crop),'slide crop did not preserve the ferry')
+  assert.match(await picture(page),/windows.*lights are on.*eastern turn/)
+  assert.doesNotMatch(await picture(page),/traveller/)
   await page.locator('#actions .switch').click()
+  assert.match(await picture(page),/lights are off/)
   assert.notDeepEqual(hash(await pixels(page)),hash(lit))
   await inspectFrame(turns,active,'Off')
   await page.locator('#actions .switch').click()
@@ -257,6 +284,7 @@ async function verify(){
   await second.goto(shared)
   await ready(second,'station')
   assert.ok((await pixels(second)).equals(Buffer.from(station)),'shared view changed')
+  assert.match(await picture(second),/57 waiting\.$/)
   report.link=await transfer(second)
   assert.equal(report.link.files.filter(f=>f.name.endsWith('.gz')).length,1)
   assert.equal(report.link.files.find(f=>f.name.endsWith('.gz')).name,edition.works[1].program.path)
@@ -278,6 +306,7 @@ async function verify(){
   await second.waitForFunction(()=>document.querySelector('.reading').textContent.includes('0 waiting'))
   await cold.close()
   await page.locator('input[type=range]').fill('101')
+  assert.match(await picture(page),/49 waiting\.$/)
   assert.ok((await pixels(page)).equals(Buffer.from(expected[1].drawPhases([[49,61],[0,1],[0,1]]))))
   const queue=expected[1].phasesAt([101,0,0])
   queue[0]=[49,61]
@@ -286,21 +315,34 @@ async function verify(){
   await ready(page,'sorter')
   assert.ok((await pixels(page)).equals(Buffer.from(expected[2].drawPhases([[20,32],[20,32]]))))
   await page.locator('input[type=range]').fill('21')
+  assert.match(await picture(page),/upper run.*lower run/)
   assert.ok((await pixels(page)).equals(Buffer.from(expected[2].drawPhases([[21,32],[21,32]]))))
   assert.deepEqual((await Promise.all(bodies)).sort(),[baseline,...source].map(hash).sort())
   report.complete=await transfer(page)
   await page.goto(root+'#tick')
   await page.waitForFunction(()=>document.querySelectorAll('input[type=range]').length===2)
   await page.locator('input[type=range]').first().fill('20')
+  assert.match(await picture(page),/lower run/)
+  assert.doesNotMatch(await picture(page),/upper run/)
   assert.ok((await pixels(page)).equals(Buffer.from(expected[2].drawPhases([[20,32],[31,32]]))))
   await page.goto(root+'#post')
   await ready(page,'station')
+  assert.match(await page.locator('#painting').getAttribute('href'),/#station\/p0\.101h\.0\.0\/post$/)
   await page.locator('.jump').first().click()
+  assert.match(await page.locator('#painting').getAttribute('href'),/#station\/p0\.100h\.0\.0\/post$/)
   const wall=await surface(ctx)
   await wall.goto(await page.locator('#painting').evaluate(a=>a.href))
   await ready(wall,'station')
+  assert.ok((await pixels(wall)).equals(station))
+  assert.equal(await picture(wall),await picture(page))
   report.wall=await transfer(wall)
   if(!values.url)assert.equal(report.wall.files.filter(f=>/\.(wasm|gz)$/.test(f.name)&&!f.cached).length,0)
+  const back=await wall.locator('#return').evaluate(a=>a.href)
+  assert.equal(back,root+'#post/p0.100h.0.0')
+  await wall.goto(back)
+  await ready(wall,'station')
+  assert.ok((await pixels(wall)).equals(station))
+  assert.equal(await picture(wall),await picture(page))
   await wall.close()
   await page.locator('#inside').click()
   const offline=await download(page,'Save offline','copy.html')
@@ -358,7 +400,14 @@ async function verify(){
     await print.waitForSelector('#handout article:nth-of-type(7)')
     for(const format of ['A4','Letter']){
       const path=join(tmp,format+'.pdf')
-      await print.pdf({path,format,landscape:true,printBackground:format==='A4'})
+      await print.pdf({path,format,landscape:true,tagged:true,printBackground:format==='A4'})
+      const tags=taggedFigures(execFileSync('pdfinfo',['-struct-text',path],{encoding:'utf8'}))
+      assert.equal(tags.length,7)
+      assert.deepEqual(tags,await print.locator('#handout canvas').evaluateAll(nodes=>nodes.map(c=>c.getAttribute('aria-label'))))
+      assert.match(tags[1],/windows.*lights are on/)
+      assert.match(tags[3],/57 waiting\.$/)
+      assert.doesNotMatch(tags[4],/upper run|lower run/)
+      assert.match(tags[5],/upper run.*lower run/)
       const pages=execFileSync('pdftotext',['-layout',path,'-'],{encoding:'utf8'}).split('\f').filter(s=>s.trim())
       assert.equal(pages.length,7,format)
       const titles=await print.locator('#handout h2').allTextContents()
@@ -397,14 +446,18 @@ async function verify(){
         worker.onerror=()=>reject(Error('Figure worker failed'))
         worker.onmessage=({data})=>{
           if(data.error)reject(Error('Dropped initial controls'))
-          else if(frames.push([data.sample,data.running,data.view])===2)resolve(frames)
+          else if(frames.push([data.sample,data.running,data.view,data.alt,data.detail])===2)resolve(frames)
         }
         worker.postMessage({book,at:0})
-        worker.postMessage({position:71,play:false,at:2})
+        worker.postMessage({position:288,play:false,at:2})
       })
     }finally{worker.terminate()}
   },{entry:edition.entry.figure,book:{engine:edition.engine,works:[edition.works[0]]}})
-  assert.deepEqual(views,[[0,true,'0.0.0.0'],[71,false,'0.71h.0.0']])
+  assert.deepEqual(views.map(view=>view.slice(0,3)),[[0,true,'0.0.0.0'],[288,false,'0.288h.0.0']])
+  assert.doesNotMatch(views[0][3],/eastern turn/)
+  assert.match(views[1][3],/lights are on.*eastern turn/)
+  assert.equal(views[0][4],'')
+  assert.equal(views[1][4],'The ferry is at its eastern turn.')
 
   // A download can finish after a subsequent preview. Only the downloaded
   // snapshot should reflect the first edit.

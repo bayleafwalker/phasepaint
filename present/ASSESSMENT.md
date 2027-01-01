@@ -5,7 +5,7 @@ screen size, device scale and the source commit or kit digest. Keep the
 results for each device separate. No example needs an account, fonts
 from the network or permission to upload a local drawing.
 
-Download [the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/tag/present-harbour-2027-01-01)
+Download [the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/tag/present-readings-2027-01-01)
 and the [original queue kit](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01).
 Compare each ZIP with its release's `SHA256SUMS` before extracting.
 Record whether the reader
@@ -45,7 +45,7 @@ cannot establish that the intended image was presented.
 ## Can a reader turn a diagram into an explanation?
 
 Start at the [two belts](https://kotona.app/projects/phasepaint/#evening-post)
-with a fresh browser. Give the author the [diagram kit](https://github.com/bayleafwalker/phasepaint/releases/tag/present-evening-post-2027-01-01.2)
+with a fresh browser. Give the author the [diagram kit](https://github.com/bayleafwalker/phasepaint/releases/tag/present-readings-2027-01-01)
 and give the recipient only what the author chooses to send. Keep the
 observations below out of the brief.
 

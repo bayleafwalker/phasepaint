@@ -4,6 +4,16 @@ import {harbour} from '../post/scene.mjs'
 import {painting} from '../counter/scene.mjs'
 import {bind} from '../counter/bind.mjs'
 
+// Poppler prints the alternative text of tagged pictures separately from
+// text drawn on the sheet. Do not count the caption as a picture label.
+export function taggedFigures(structure){
+  return structure.split('\n').filter(row=>/^\s*Figure\b/.test(row)).map(row=>{
+    const alt=row.match(/\["(.+)"\]\s*$/)?.[1]
+    if(!alt?.trim())throw Error('Missing picture description')
+    return alt
+  })
+}
+
 // Render the four intended pictures independently of the editor and its
 // compiled programs. These cues and the crop also identify swapped sheets.
 export function pictures(work='harbour'){

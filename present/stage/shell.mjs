@@ -45,12 +45,12 @@ ${stylesheet}
   <figure>
     <div class="mat">
       <img id="poster" ${poster} />
-      ${book.poster?'<noscript><img alt="'+escape(book.works[0].alt)+'" width="'+book.works[0].width+'" height="'+book.works[0].height+'" src="'+back+book.poster+'"></noscript>':''}
+${book.poster?'      <noscript><img alt="'+escape(book.works[0].alt)+'" width="'+book.works[0].width+'" height="'+book.works[0].height+'" src="'+back+book.poster+'"></noscript>':''}
       <canvas hidden role="img"></canvas>
     </div>
     <figcaption>
       <span id="credit">${escape(book.works[0].title)}</span>
-      ${wall?'<button id="replay">Replay</button><select id="works" aria-label="Choose a painting"></select>':!offline?'<a id="painting" href="painting/">Open painting '+open+'</a>':''}
+${wall?'      <button id="replay">Replay</button><select id="works" aria-label="Choose a painting"></select>':!offline?'      <a id="painting" href="painting/">Open painting '+open+'</a>':''}
     </figcaption>
   </figure>
   ${wall?'':`<section class="story" aria-labelledby="heading">
