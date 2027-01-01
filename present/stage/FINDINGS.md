@@ -8,12 +8,12 @@ then [out to a wall](https://kotona.app/phasepaint/painting/#station).
 The same player draws the same envelope positions from the same file.
 Leave the rack held during a question. The light keeps turning.
 
-The [source edition](https://github.com/bayleafwalker/phasepaint/tree/e077ffdc238c5c982cfc8ab575257f6add61b0d9/present/stage)
-uses the LFB1 format and the shipping Blood Wasm. Its index SHA-256 is
+The [edition measured on the physical display](https://github.com/bayleafwalker/phasepaint/tree/e077ffdc238c5c982cfc8ab575257f6add61b0d9/present/stage)
+uses the LFB1 format and the Phaseblood engine. Its index SHA-256 is
 `1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547`.
 No opcode, slide primitive or parallel painting renderer was added.
 The shared [program API](../../experiments/living/lifeblood/program.mjs)
-now exposes the Blood phase calculation for separate samples. The
+now exposes Lifeblood's phase calculation for separate samples. The
 [wallpaper and dashboard](../../experiments/applications/hosts/shared-player.mjs)
 use the same call. Ordinary host code keeps time and handles the user
 interface. The talk needs no queue simulator.
@@ -42,7 +42,7 @@ entry script and a poster. Its program and engine came from cache.
 
 | Media | Grid | File bytes | Bytes after unpacking |
 | --- | --- | ---: | ---: |
-| Lifeblood Wasm | — | 11,970 | 11,970 |
+| Phaseblood Wasm, including Lifeblood | — | 11,970 | 11,970 |
 | Last Ferry | 160 × 80 | 20,673 | 69,048 |
 | The Last Collection | 256 × 128 | 25,477 | 73,728 |
 | Night Shift | 160 × 80 | 14,517 | 55,180 |
@@ -54,6 +54,12 @@ and export code. A saved HTML file at the rack took 139,252 bytes.
 An edited website ZIP took 82,586 bytes. Titles, view settings and the
 set of selected works change export sizes. A single file gives up shared
 cache entries for a disconnected cold start.
+
+For a fixed loop, a different medium can cost less. [The video
+comparison](VIDEO.md) found that a four-second lossless WebP of the
+57-letter rack took 10,324 bytes. The two-minute ferry took 548,606
+bytes in the same format. The scene earns its keep when you need
+multiple readings, different clock holds or a long combined cycle.
 
 ## Can an edit leave the machine?
 

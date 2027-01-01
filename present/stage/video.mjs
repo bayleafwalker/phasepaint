@@ -131,6 +131,34 @@ export function holds(starts,hz){
   return delays
 }
 
+// The WebP writer used here replaces holds of 10 ms or less by 100 ms.
+// Measure that output first, then set the 24-bit duration of each ANMF
+// explicitly. Encoded image chunks stay untouched. Reject other changes.
+export function writeTiming(bytes,delay){
+  assert.equal(bytes.toString('ascii',0,4),'RIFF')
+  assert.equal(bytes.readUInt32LE(4)+8,bytes.length)
+  assert.equal(bytes.toString('ascii',8,12),'WEBP')
+  let page=0,writerMs=0,restored=0
+  for(let at=12;at<bytes.length;){
+    const n=bytes.readUInt32LE(at+4)
+    const next=at+8+n+(n&1)
+    assert.ok(next<=bytes.length,'Truncated WebP')
+    if(bytes.toString('ascii',at,at+4)==='ANMF'){
+      assert.ok(n>=16&&page<delay.length,'Unexpected WebP frame')
+      const actual=bytes.readUIntLE(at+20,3),target=delay[page++]
+      writerMs+=actual
+      if(actual!==target){
+        assert.ok(target<=10&&actual===100,'Unexpected WebP timing')
+        bytes.writeUIntLE(target,at+20,3)
+        restored++
+      }
+    }
+    at=next
+  }
+  assert.equal(page,delay.length,'WebP frame count')
+  return {writerMs,restored}
+}
+
 // Give the alternative a second pass with every distinct change at its
 // original time. Round the boundaries once so short holds cannot add up
 // to an extra frame over a long clip.
@@ -140,7 +168,8 @@ async function animate(work,rgb,starts){
   const delay=starts?holds(starts,work.hz):holds(Array.from({length:n+1},(_,i)=>i),fps)
   assert.equal(delay.length,n)
   const raw={width,height:height*n,pageHeight:height,channels:3}
-  const bytes=await sharp(rgb,{raw}).webp({lossless:true,minSize:true,effort:6,quality:100,loop:0,delay}).toBuffer()
+  const bytes=await sharp(rgb,{raw}).webp({lossless:true,minSize:true,effort:6,quality:90,loop:0,delay}).toBuffer()
+  const timing=starts?writeTiming(bytes,delay):null
   const image=sharp(bytes,{animated:true})
   const info=await image.metadata()
   assert.deepEqual([info.width,info.pageHeight,info.pages],[width,height,info.delay.length])
@@ -151,7 +180,7 @@ async function animate(work,rgb,starts){
   const edges=starts.map(t=>t*1000/work.hz)
   const drift=Math.max(...edges.map(ms=>Math.abs(ms-Math.round(ms))))
   return {bytes:bytes.length,pages:n,ms:delay.reduce((a,b)=>a+b),edgeMs:+drift.toFixed(3),
-    shortestMs:Math.min(...delay)}
+    shortestMs:Math.min(...delay),...timing}
 }
 
 export async function study(folder){
