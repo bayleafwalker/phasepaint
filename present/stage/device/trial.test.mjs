@@ -1,0 +1,97 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {gunzipSync} from 'node:zlib'
+import {readFileSync as file,writeFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {openProgram} from '../../../experiments/living/lifeblood/program.mjs'
+import {probe} from './probe.mjs'
+import {browserMs,order,verify,edition,digest,endGaps} from './trial.mjs'
+
+const read=path=>file(new URL(path,import.meta.url))
+const wasm=read('../../../experiments/living/lifeblood/life.wasm')
+const frame=({width,height},data)=>({width,height,data})
+
+test('the measurement sees a wrong hold and reads actual submitted lamp and water pixels',async()=>{
+  const {landmarks:inspect}=probe()
+  const ferry=await openProgram(wasm,gunzipSync(read('../../../experiments/living/ferry/last-ferry.qfp.gz')))
+  const post=await openProgram(wasm,gunzipSync(read('../post/last-collection.qfp.gz')))
+  assert.throws(()=>inspect(frame(ferry,ferry.draw(0)),'moored'),/eastern hold/)
+  assert.throws(()=>inspect(frame(post,post.draw(0)),'post'),/57-letter/)
+  for(const [scene,mode] of [[post,'post'],[ferry,'moored'],[ferry,'sailing']]){
+    const water=new Set(),lamps=new Set()
+    for(let i=0;i<120;i++){
+      const phases=scene.phasesAt(i*9)
+      if(mode==='post')phases[0]=[57,61]
+      if(mode==='moored')phases[0]=[1,4]
+      const v=inspect(frame(scene,scene.drawPhases(phases)),mode)
+      water.add(v.water)
+      lamps.add(v.light)
+    }
+    assert.ok(water.size>1)
+    if(mode==='moored')assert.equal(lamps.size,1)
+    else assert.ok(lamps.size>1)
+  }
+})
+
+test('the observer detects actual changes in a reused pixel buffer',()=>{
+  const {tracker}=probe()
+  const image={data:new Uint8ClampedArray(128)}
+  const changed=tracker(image)
+  assert.equal(changed(image),false)
+  image.data[127]=1
+  assert.equal(changed(image),true)
+  assert.equal(changed(image),false)
+  image.data[127]=0
+  assert.equal(changed(image),true)
+  assert.throws(()=>changed({data:new Uint8ClampedArray(4)}),/size/)
+})
+
+test('stalled, mismatched and partial windows cannot be credited',()=>{
+  const row={mode:'post',duration:4000,elapsedMs:4001,ms:4012,writes:200,updates:80,presentations:60,maxMs:130,edgeMs:23,water:12,lamps:4,writeMaxMs:88}
+  verify(row)
+  for(const bad of [{mode:'moored'},{mode:'still'},{water:1},{lamps:1},{writeMaxMs:3100},{maxMs:3000},{edgeMs:3500},{writes:0},{updates:0},{updates:201},{presentations:0},
+    {elapsedMs:0},{ms:2500},{ms:8000}]){
+    assert.throws(()=>verify({...row,...bad}))
+  }
+  assert.equal(order(false).find(([mode])=>mode==='post').slice(1).reduce((a,b)=>a*b),600000)
+})
+
+test('CPU accounting omits processes that enter or leave and rejects reset counters',()=>{
+  const p=(id,cpuTime)=>({id,type:'renderer',cpuTime})
+  assert.deepEqual(browserMs([p(1,1),p(2,7)],[p(1,1.5),p(3,10)]),{browserCpuMs:500,processes:1,churn:2})
+  assert.throws(()=>browserMs([p(1,5)],[p(1,4)]),/Bad CPU/)
+  assert.throws(()=>browserMs([p(1,1)],[p(2,9)]),/Missing/)
+})
+
+test('a different build or program cannot silently replace the measured bytes',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'phasepaint-verify-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const manifest={files:{},engine:{path:'engine.wasm'},works:[
+    {id:'ferry',program:{path:'boat.qfp.gz'}},{id:'station',program:{path:'post.qfp.gz'}}]}
+  const add=(name,body)=>{
+    writeFileSync(join(dir,name),body)
+    manifest.files[name]={bytes:body.length,sha256:digest(body)}
+  }
+  const save=()=>writeFileSync(join(dir,'edition.json'),JSON.stringify(manifest))
+  add('index.html','test')
+  add('engine.wasm',wasm)
+  add('boat.qfp.gz',read('../../../experiments/living/ferry/last-ferry.qfp.gz'))
+  add('post.qfp.gz',read('../post/last-collection.qfp.gz'))
+  save()
+  assert.equal(edition(dir).data.size,4)
+  writeFileSync(join(dir,'index.html'),'edit')
+  assert.throws(()=>edition(dir),/Changed asset/)
+  add('index.html','test')
+  add('engine.wasm','changed')
+  save()
+  assert.throws(()=>edition(dir),/Wrong public media/)
+})
+
+test('both ends of a moving window must have presentation feedback',()=>{
+  const visible=s=>'wp_presentation_feedback#44.presented(0, '+s+', 0, 16680288, 0, 12, 7)'
+  const trace=[0,1,2,7,10].map(visible).join('\n')
+  assert.equal(endGaps(trace,1000,10000),3000)
+  assert.equal(endGaps(trace,3000,8500),4000)
+  assert.equal(endGaps('wp_presentation_feedback#3.discarded()',200,500),300)
+})
