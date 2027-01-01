@@ -13,7 +13,7 @@ before the frame inspector was added. That edition uses LFB1 and the Phaseblood 
 `1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547`.
 No opcode, slide primitive or parallel painting renderer was added.
 The shared [program API](../../experiments/living/lifeblood/program.mjs)
-now exposes the Blood phase calculation for separate samples. The
+now exposes Lifeblood's phase calculation for separate samples. The
 [wallpaper and dashboard](../../experiments/applications/hosts/shared-player.mjs)
 use the same call. Ordinary host code keeps time and handles the user
 interface. The talk needs no queue simulator.
@@ -55,6 +55,12 @@ An edited website ZIP took 82,586 bytes. Titles, view settings and the
 set of selected works change export sizes. A single file gives up shared
 cache entries for a disconnected cold start.
 
+For a fixed loop, a different medium can cost less. [The video
+comparison](VIDEO.md) found that a four-second lossless WebP of the
+57-letter rack took 10,324 bytes. The two-minute ferry took 548,606
+bytes in the same format. The scene earns its keep when you need
+multiple readings, different clock holds or a long combined cycle.
+
 ## Can an edit leave the machine?
 
 An eight-slide project with both queue policies took 2,395 bytes. The
@@ -66,6 +72,62 @@ checked the revised heading and envelope pixels. Reducing the project to
 just the two rack slides produced a 46,042-byte ZIP. Its six files are
 the painting, engine, HTML, JavaScript, stylesheet and licence. Neither
 the editor nor unused paintings went along.
+
+## What did the host change?
+
+On 1 January 2027 the [Kotona publication](https://github.com/bayleafwalker/kotona.app/commit/a66cae17f54a07d90e5c8eef543a717494954f8e)
+served the ordinary static directory under `/phasepaint/`. The project
+page and the queue note both link to it. Each figure uses a same-origin
+module worker, keeping the site's normal document security policy.
+The [static headers](https://github.com/bayleafwalker/kotona.app/blob/a66cae17f54a07d90e5c8eef543a717494954f8e/public/_headers)
+permit the Wasm engine on this path and long-lived caching only on
+fingerprinted assets. The release needed no new binding or frame service.
+
+[The HTTPS inspection](proof/kotona.json) compared all 27 response bodies
+after HTTP decompression. The manifest and all 24 non-HTML assets matched
+byte for byte. Each HTML page acquired the same 458 bytes immediately
+before the icon. These are four [Search for Agents metadata elements](https://developers.cloudflare.com/ai-search/how-to/search-for-agents/).
+Removing precisely that insertion yielded the published source in both
+cases. There was no change to executable code, the slide descriptions
+or the paintings. The comparison records both received HTML digests.
+It would be wrong to report identical HTML or to infer measured billing
+from the asset layout.
+
+Chromium also made a separate request to `/cdn-cgi/speculation` on
+the same origin. It added 151 body bytes per navigation in [the
+hosted run](proof/hosted.json). The totals below include it. Compression
+varied slightly between requests. The Wasm response on the first slide
+was 5,365 bytes, expanding to 11,970.
+
+| Published path | Transfers | Body bytes |
+| --- | ---: | ---: |
+| First slide, cold | 11 | 46,152 |
+| Direct to the rack, cold | 11 | 51,470 |
+| All three works in one talk, cumulative | 13 | 86,146 |
+| Open the rack alone after the talk, additional | 4 | 6,811 |
+| From an already open article to the 49-letter slide | 6 | 14,476 |
+| From that slide to the standalone painting | 3 | 4,150 |
+
+At 360 CSS pixels, entering from the article reused both the program
+and engine. The test read the original 57 slots, advanced one sample,
+followed the link at 49 and compared the whole RGBA image at every
+stop, including the trip back from the wall. It passed. The cost of
+the surrounding article is outside the last two rows.
+
+## What did a physical display do?
+
+On a 143.975 Hz Wayland output the rack held 57 letters across 9,584
+canvas writes in 601.838 seconds. Ten measured minutes contained
+8,655 changes to the pixels, 9,571 compositor presentations and
+16.91 browser CPU seconds. The longest interval between presentations
+was 201.4 ms. Complete pauses produced zero writes or presentations.
+The [separate display and offscreen reports](device/RESULTS.md)
+explain those different counts and why a hidden window failed the trial.
+
+The Radeon board averaged 50.31 W during the hold and 49.81 W in
+the pauses. The estimated 30.19 kJ for the ten samples includes other
+GPU activity. Neither software counters nor this shared board meter
+establish optical timing, whole-machine energy or a power advantage.
 
 ## What could have gone wrong?
 
@@ -97,9 +159,13 @@ the editor nor unused paintings went along.
 * **A browser result stands in for a platform.** [Firefox and WebKitGTK](cross/)
   ran under Xvfb on Linux with software rendering. They exercised seven
   slides at six window sizes each, cold links, independent motion, mixed
-  scripts, saved edits and direct-file playback. Firefox reached 320 CSS
-  pixels. GTK's minimum was about 429. These tests leave Safari, mobile
-  browser file handling and other operating systems open.
+  scripts, saved edits and direct-file playback. In both, a
+  [second trial](proof/browsers.json) reopened the offline editor with
+  the one-attempt recording, a revised Japanese title and caption and
+  no external files. All 14 additional Firefox print images matched.
+  Firefox reached 320 CSS pixels. GTK's minimum was about 429.
+  Safari, mobile browser file handling and other operating systems
+  remain open.
 
 ## Where the boundary lies
 
@@ -118,7 +184,8 @@ diagram. The [independent policy replay](../../experiments/materials/event/READM
 is separate from diagram playback. Likewise byte counts cannot establish
 energy, smoothness or visible presentation. See the [display protocol](device/).
 
-The next decision is whether an artist can replace the source drawing,
+The [authoring trial](../ASSESSMENT.md#can-one-painting-move-between-hosts)
+asks whether an artist can replace the source drawing,
 revise a binding and inspect a changed result without assistance.
 The scripted edit and undo cases establish mechanical behavior. A trial
 with another artist must include their own artwork and a second revision.

@@ -1,0 +1,42 @@
+{
+  "complete": true,
+  "display": false,
+  "smoke": false,
+  "sha256": {"manifest":"8947c4fd02aae1f87795f3678486d95650b5766a89d19b5629ac30b49911f433","index":"1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547","wasm":"b5edf1ea6727109d742f1483c7891cdecf383373302d6b1e1e2f62bad01da98b"},
+  "windows": [
+    {"mode":"still","duration":10000,"elapsedMs":10000.2,"writes":0,"updates":0,"lamps":1,"water":1,"writeP95Ms":10000.2,"writeMaxMs":10000.2,"canvasCss":[531.922,265.953],"browserCpuMs":10,"processes":7,"churn":0,"memory":{"nodes":220,"jsEventListeners":48,"usedSize":3166060}},
+    {"mode":"sailing","duration":20000,"elapsedMs":20000.2,"writes":283,"updates":268,"lamps":16,"water":55,"writeP95Ms":139.8,"writeMaxMs":208.6,"canvasCss":[531.922,265.953],"browserCpuMs":710,"processes":7,"churn":0,"memory":{"nodes":196,"jsEventListeners":46,"usedSize":2672272}},
+    {"mode":"moored","duration":20000,"elapsedMs":20084.8,"writes":234,"updates":224,"lamps":1,"water":12,"writeP95Ms":187.4,"writeMaxMs":208.5,"canvasCss":[531.922,265.953],"browserCpuMs":410,"processes":7,"churn":0,"memory":{"nodes":407,"jsEventListeners":94,"usedSize":4747268}},
+    {"mode":"still","duration":10000,"elapsedMs":10000.1,"writes":0,"updates":0,"lamps":1,"water":1,"writeP95Ms":10000.1,"writeMaxMs":10000.1,"canvasCss":[531.922,265.953],"browserCpuMs":40,"processes":7,"churn":0,"memory":{"nodes":184,"jsEventListeners":46,"usedSize":3351772}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.2,"writes":942,"updates":857,"lamps":10,"water":12,"writeP95Ms":125.5,"writeMaxMs":198.4,"canvasCss":[531.922,265.953],"browserCpuMs":1810,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4279676}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.1,"writes":953,"updates":865,"lamps":10,"water":12,"writeP95Ms":125.5,"writeMaxMs":191.3,"canvasCss":[531.922,265.953],"browserCpuMs":1480,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4057092}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.1,"writes":889,"updates":809,"lamps":10,"water":12,"writeP95Ms":154.6,"writeMaxMs":190.6,"canvasCss":[531.922,265.953],"browserCpuMs":1410,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4345428}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.2,"writes":926,"updates":840,"lamps":10,"water":12,"writeP95Ms":124.7,"writeMaxMs":193.7,"canvasCss":[531.922,265.953],"browserCpuMs":1370,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4718172}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.2,"writes":950,"updates":860,"lamps":10,"water":12,"writeP95Ms":125.4,"writeMaxMs":190.8,"canvasCss":[531.922,265.953],"browserCpuMs":1350,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4267500}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.1,"writes":960,"updates":870,"lamps":10,"water":12,"writeP95Ms":125.4,"writeMaxMs":125.8,"canvasCss":[531.922,265.953],"browserCpuMs":1290,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4027236}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.1,"writes":960,"updates":870,"lamps":10,"water":12,"writeP95Ms":125.3,"writeMaxMs":182.7,"canvasCss":[531.922,265.953],"browserCpuMs":1180,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":3838436}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.1,"writes":960,"updates":870,"lamps":10,"water":12,"writeP95Ms":125.4,"writeMaxMs":125.7,"canvasCss":[531.922,265.953],"browserCpuMs":1190,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4379020}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.2,"writes":960,"updates":870,"lamps":10,"water":12,"writeP95Ms":125.5,"writeMaxMs":125.9,"canvasCss":[531.922,265.953],"browserCpuMs":1450,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":4192620}},
+    {"mode":"post","duration":60000,"elapsedMs":60000.1,"writes":960,"updates":870,"lamps":10,"water":12,"writeP95Ms":125.4,"writeMaxMs":165.9,"canvasCss":[531.922,265.953],"browserCpuMs":1230,"processes":7,"churn":0,"memory":{"nodes":186,"jsEventListeners":47,"usedSize":3783808}},
+    {"mode":"still","duration":10000,"elapsedMs":10000.1,"writes":0,"updates":0,"lamps":1,"water":1,"writeP95Ms":10000.1,"writeMaxMs":10000.1,"canvasCss":[531.922,265.953],"browserCpuMs":10,"processes":7,"churn":0,"memory":{"nodes":184,"jsEventListeners":46,"usedSize":2111384}},
+    {"mode":"moored","duration":20000,"elapsedMs":20000.1,"writes":244,"updates":231,"lamps":1,"water":12,"writeP95Ms":166.4,"writeMaxMs":209.4,"canvasCss":[531.922,265.953],"browserCpuMs":300,"processes":7,"churn":0,"memory":{"nodes":184,"jsEventListeners":46,"usedSize":2718764}},
+    {"mode":"sailing","duration":20000,"elapsedMs":20000.1,"writes":285,"updates":270,"lamps":16,"water":55,"writeP95Ms":146.4,"writeMaxMs":208.5,"canvasCss":[531.922,265.953],"browserCpuMs":530,"processes":7,"churn":0,"memory":{"nodes":194,"jsEventListeners":46,"usedSize":3152364}},
+    {"mode":"still","duration":10000,"elapsedMs":10000.1,"writes":0,"updates":0,"lamps":1,"water":1,"writeP95Ms":10000.1,"writeMaxMs":10000.1,"canvasCss":[531.922,265.953],"browserCpuMs":20,"processes":7,"churn":0,"memory":{"nodes":184,"jsEventListeners":46,"usedSize":3373232}}
+  ],
+  "browser": "159.0.8154.112",
+  "continuous": {"elapsedMs":600044.4,"writes":9461,"maxGapMs":198.4},
+  "requested": [
+    "/assets/ferry-157a0e918a826a13.qfp.gz",
+    "/assets/ferry-75002c5596aad446.png",
+    "/assets/life-b5edf1ea6727109d.wasm",
+    "/assets/part-3NG5B7Z3.js",
+    "/assets/part-QWRCJNPJ.js",
+    "/assets/part-YH73CN5H.js",
+    "/assets/part-YJO3P3JT.js",
+    "/assets/stage-XPK3L3TC.js",
+    "/assets/stage-a4f0ae3a6bb753ef.css",
+    "/assets/station-92c7da1ff6666ed9.png",
+    "/assets/station-d9d1c6cd1b9c5742.qfp.gz",
+    "/index.html"
+  ]
+}

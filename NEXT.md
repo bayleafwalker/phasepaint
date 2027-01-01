@@ -16,9 +16,11 @@ Keep going while the work looks productive and serves the artistic or engineerin
 
 ## Who owns what
 
+**Phasepaint** is the interactive visual medium. A person embedding a living diagram uses it just as much as the artist who made the scene. See the [terms for works, performances and editions](ARCHITECTURE.md#what-do-you-make).
+
 **Phasepaint Studio** brings the scene editor, maps, lighting and performance tools together. Keep expensive generation and model inference offline. Let artists inspect and revise individual maps in [Rillpaint](https://github.com/bayleafwalker/rillpaint) or a familiar image editor.
 
-**Phasepaint Player** opens a work. **Phasepaint Present** carries it through slides and figures. The **Phasepaint SDK** covers the interfaces for other hosts. Each host controls time, input devices, delivery of events, local history and display output.
+**Phasepaint Player** opens a work. **Phasepaint Present** carries it through slides and figures. The [Phasepaint SDK](EMBED.md) covers the interfaces for other hosts. Each host controls time, input devices, delivery of events, local history and display output.
 
 **Phaseblood** validates playback data, manages rendering resources and composes pixels. Its **Lifeblood** core resolves exact turns, chooses held poses and tests event membership. Both ship together in the native and WebAssembly builds. [Follow one frame](ARCHITECTURE.md#one-frame-of-last-ferry) to see how changing an ink can affect the picture without moving any clock.
 

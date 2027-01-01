@@ -62,6 +62,9 @@ test('CPU accounting omits processes that enter or leave and rejects reset count
   assert.deepEqual(browserMs([p(1,1),p(2,7)],[p(1,1.5),p(3,10)]),{browserCpuMs:500,processes:1,churn:2})
   assert.throws(()=>browserMs([p(1,5)],[p(1,4)]),/Bad CPU/)
   assert.throws(()=>browserMs([p(1,1)],[p(2,9)]),/Missing/)
+  assert.throws(()=>browserMs([p(1,2)],[p(1,2)]),/Missing/)
+  assert.throws(()=>browserMs([p(1,0)],[p(1,0)],true),/Missing/)
+  assert.equal(browserMs([p(1,2)],[p(1,2)],true).browserCpuMs,0)
 })
 
 test('a different build or program cannot silently replace the measured bytes',t=>{
@@ -94,4 +97,72 @@ test('both ends of a moving window must have presentation feedback',()=>{
   assert.equal(endGaps(trace,1000,10000),3000)
   assert.equal(endGaps(trace,3000,8500),4000)
   assert.equal(endGaps('wp_presentation_feedback#3.discarded()',200,500),300)
+})
+
+test('headless observations are separate from physical measurements',()=>{
+  const moving={mode:'post',duration:60000,elapsedMs:60000,writes:810,updates:768,lamps:10,water:12,writeMaxMs:187}
+  verify(moving,false)
+  assert.throws(()=>verify(moving,true),/Misaligned/)
+  for(const field of ['presentations','ms','joules','estimatedJoules','watts','estimatedWatts','refreshNs','flags','p95Ms'])
+    assert.throws(()=>verify({...moving,[field]:1},false),/Headless/)
+  assert.throws(()=>verify({...moving,updates:0},false),/Stalled/)
+})
+
+test('the retained report binds every window and the entire continuous hold to the same edition',async()=>{
+  const {summary}=await import('./report.mjs')
+  const files=['/assets/life-a.wasm','/assets/ferry-b.qfp.gz','/assets/station-c.qfp.gz','/assets/ferry-d.png']
+  const publication={data:new Map(files.map(f=>[f,true])),required:files.slice(0,3),hashes:{manifest:'v1'}}
+  const windows=order(false).flatMap(([mode,duration,n=1])=>Array.from({length:n},()=>({
+    mode,duration,elapsedMs:duration,
+    writes:mode==='still'?0:40,updates:mode==='still'?0:35,
+    lamps:mode==='moored'?1:10,water:12,writeMaxMs:121,
+    processes:3,churn:0,browserCpuMs:100,memory:{nodes:10,jsEventListeners:8,usedSize:3000000}
+  })))
+  const report={complete:true,smoke:false,display:false,sha256:publication.hashes,requested:files,windows,
+    continuous:{elapsedMs:600010,writes:401,maxGapMs:188}}
+  assert.equal(summary(report,publication).at(-1).writes,400)
+  for(const patch of [{smoke:true},{complete:false},{display:true},{sha256:{manifest:'v2'}},
+    {windows:windows.slice(1)},{requested:files.filter(f=>!f.includes('ferry-b'))},
+    {continuous:{...report.continuous,writes:399}},{continuous:{...report.continuous,maxGapMs:8000}},
+    {continuous:{...report.continuous,elapsedMs:580000}}]){
+    assert.throws(()=>summary({...report,...patch},publication))
+  }
+  const physical={...report,display:true,meter:{method:'sampled'},windows:windows.map(r=>({
+    ...r,ms:r.duration,estimatedJoules:r.duration/100,estimatedWatts:10,intervals:r.duration/100,
+    maxSampleGapMs:111,presentations:r.mode==='still'?0:40,maxMs:200,edgeMs:100,
+    refreshNs:r.mode==='still'?[]:[16680288]
+  }))}
+  assert.equal(summary(physical,publication).at(-1).boardWatts,10)
+  for(const patch of [{refreshNs:[6944444]},{estimatedWatts:1},{maxSampleGapMs:800},{intervals:0}]){
+    const changed=structuredClone(physical)
+    Object.assign(changed.windows[1],patch)
+    assert.throws(()=>summary(changed,publication))
+  }
+})
+
+test('64 possible changes of pose yield 58 actual image changes in the four-second hold',async()=>{
+  const p=await openProgram(wasm,gunzipSync(read('../post/last-collection.qfp.gz')))
+  assert.equal(p.hz,144)
+  assert.deepEqual(p.schedule.slice(1),[[576,1,0],[288,1,0]])
+  const moving=p.layers.filter(l=>l.clock>0)
+  const edges=[],states=[],poses=[]
+  for(let t=0;t<=576;t++){
+    const turns=p.phasesAt(t)
+    turns[0]=[57,61]
+    const pose=moving.map(({clock,poses})=>{
+      const [n,d]=turns[clock]
+      return Math.floor(n*poses/d)
+    }).join(',')
+    if(pose!==poses.at(-1))poses.push(pose)
+    const sha=digest(p.drawPhases(turns))
+    if(sha!==states.at(-1)){states.push(sha);edges.push(t)}
+  }
+  assert.equal(states.at(-1),states[0])
+  assert.equal(edges.at(-1),576)
+  assert.equal(poses.length-1,64)
+  assert.equal(states.length-1,58)
+  assert.equal(new Set(states).size,57)
+  const holds=edges.slice(1).map((tick,i)=>tick-edges[i])
+  assert.equal(Math.min(...holds),3)
+  assert.equal(Math.max(...holds),24)
 })

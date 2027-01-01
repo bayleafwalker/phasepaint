@@ -16,6 +16,8 @@ Start with the [current source boundaries](ARCHITECTURE.md#what-runs-today). Kee
 
 Use the [implementation queue](NEXT.md#separate-temporal-evaluation-from-drawing) to separate these responsibilities within the existing builds. Preserve the format and host interfaces while changing the internal code.
 
+Keep a working scene when a replacement fails. Each new render path should document its supported inputs and compare them with the reference at identical phases.
+
 ## Priorities
 
 1. **One scene description.** Give each asset a version, dimensions, timebase, allowed operations, bounded counts, named materials and a few observable events. Compile to the current native commands and a browser reader. Preserve old packs as interoperability fixtures. Let users select, seek, pause and switch scenes at runtime without losing their current work. Reject unsupported features before allocation. Keep procedural shaders as separately reviewed code.

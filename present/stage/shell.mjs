@@ -26,7 +26,7 @@ ${stylesheet}
 <body${wall?' class="wall"':''}>
 <div class="page">
 <header>
-  <a id="brand" href="${offline?'#'+book.slides[0].id:back}" aria-label="Phasepaint Present, start of the talk">${ferry}Phasepaint</a>
+  <a id="brand" href="${offline?'#'+book.slides[0].id:back}" aria-label="Phasepaint ${wall?'Player':'Present'}, start of the talk">${ferry}Phasepaint<span>${wall?'Player':'Present'}</span></a>
   ${wall?'<a id="return" class="link" href="../">Back to the talk</a>':'<button type="button" class="quiet" id="inside" title="Inside this talk">Inside the talk</button>'}
   <div class="tools">
     <button id="pause" aria-label="Pause all motion" title="Pause all motion (space)">${both}${play}<span>Pause all</span></button>

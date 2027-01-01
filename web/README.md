@@ -1,4 +1,8 @@
-# Phasepaint Player · One pack on three render paths
+# Phasepaint Player · open a QFP painting
+
+This browser host opens supported palette packs. For a living painting
+with independent layer clocks, try the [standalone viewer](https://kotona.app/phasepaint/painting/).
+Both are ways to use Phasepaint Player. [Engine and format boundaries](../ARCHITECTURE.md).
 
 [Open the player](https://bayleafwalker.github.io/phasepaint/web/?gpu). Open QFP reads a local gzip in the browser. The CPU path runs the Phaseblood compositor written in Blood and compiled for Wasm. JavaScript handles transport, scheduling and presentation. WebGL2 uses Blood-generated indices and colours for dense draws. Unsupported layers such as ordered sprites fall back to the CPU. The panorama has a separate procedural shader. For layered LFB1 scenes use the [program reader](../experiments/living/lifeblood/#drive-a-compiled-painting). The [architecture guide](../ARCHITECTURE.md#compatibility) explains the formats.
 

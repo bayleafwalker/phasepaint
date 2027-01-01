@@ -49,7 +49,7 @@ The tool rebuilds the exact LFB1 program, traces the layer stack and checks
 all recorded pixels and events against native Blood streams, Wasm and the
 source. It reports a digest of the concatenated RGBA frames. The check
 processes each recorded sample once, with a 2 GB output work limit.
-For a host that already knows clock order, **Save Blood inputs** downloads
+For a host that already knows clock order, **Save phase inputs** downloads
 the raw vector stream for [the native reader](../../blood-native/life/).
 The filename includes its frame count. Keep the JSON for timing and
 revision checks. [Artist backups](../applications/collection/#keep-a-separate-artist-backup)

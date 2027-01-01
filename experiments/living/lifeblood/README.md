@@ -1,4 +1,4 @@
-# Lifeblood
+# Lifeblood · the temporal core of Phaseblood
 
 [Phase input design and next release](../../../NEXT.md#q1--let-the-host-supply-the-phases)
 
@@ -8,7 +8,7 @@ Lifeblood is the temporal core of [Phaseblood](../../../ARCHITECTURE.md), the Ph
 It selects a pose for each layer and finds active events. Phaseblood validates
 the program and draws the layers. Both parts currently ship in the same native
 build and in the same `life.wasm` module, written in Blood. The paths in this
-directory predate the split.
+directory predate the naming distinction.
 
 A turn lasts a rational
 number of seconds. The artist decides how many poses to hold during that turn.

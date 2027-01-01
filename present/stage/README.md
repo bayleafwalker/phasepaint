@@ -82,16 +82,16 @@ and the event list includes `east-turn`. Close the panel, let the water move
 and open it again. The values come from the last frame drawn when you opened
 the panel. Reading them does not advance a clock or deliver an event.
 
-Phasepaint Present supplies the view and controls. Phasepaint Player uses
-[Phaseblood](../../ARCHITECTURE.md) to draw the work. Its Lifeblood core
-selects poses and checks events. Both ship in one WebAssembly module.
-
 ## What is shared?
 
-The [native Blood compiler](../../blood-native/life/) emits ordinary LFB1
-programs. A host can read these on their own. The [common reader](../../experiments/living/lifeblood/program.mjs)
-calls the same Blood phase, event and paint functions for each host. Each
-open work gets private memory. A document fetches the Wasm bytes once.
+The [native compiler](../../blood-native/life/) emits ordinary LFB1
+programs. Phasepaint Present and Phasepaint Player call the same
+[Phaseblood engine](../../ARCHITECTURE.md) through the
+[common reader](../../experiments/living/lifeblood/program.mjs).
+Lifeblood selects poses and events. Phaseblood also composes the pixels.
+One WebAssembly module carries both functions.
+Each open work gets private memory. A document fetches the Wasm bytes once.
+[Embed a living diagram](../../EMBED.md) without the presentation controls.
 
 | Part | Responsibility |
 | --- | --- |
@@ -170,10 +170,21 @@ export CHROME="$(command -v chromium)"
 export PLAYER="$(nix build .#blood --no-link --print-out-paths)/bin/phasepaint"
 npm run test:stage
 node present/stage/check.mjs --out "$dir/proof"
+node present/stage/verify-site.mjs --folder "$dir/site" --url https://kotona.app/phasepaint/ --kotona-search
 node present/stage/check.mjs --url https://kotona.app/phasepaint/ --out "$dir/served"
 ```
 
-The last command expects the same edition on the server. Compare
-`edition.json` first. The [other browser checks](cross/) and [physical
+The last two commands expect the same edition on the server. The first
+checks every asset, cache behavior and MIME types. Omit `--kotona-search`
+for a strict byte comparison. The switch permits only the [specific
+metadata insertion we observed](FINDINGS.md#what-did-the-host-change)
+at that origin. Any further difference fails. The last command opens
+the talk in Chromium. On Kotona it also follows the article figure to
+the slide, the painting and back, checking the cache and the pixels.
+The [other browser checks](cross/) and [physical
 display trial](device/) are separate so a headless run can never stand in
 for a reading from the compositor or power meter.
+
+The [motion study](VIDEO.md) compares these paintings with H.264 and
+lossless animated WebP. It measures the bytes a publisher could save
+by choosing a fixed loop, then checks which poses survive the choice.

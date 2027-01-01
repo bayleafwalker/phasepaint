@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Phasepaint Player · Open a QFP painting</title>
+<title>Phasepaint Player</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d101c;color:#ffe5a7;display:grid;place-items:center;min-height:100dvh;font:15px system-ui}
 canvas{display:block;width:min(100vw,238.89dvh);height:auto;image-rendering:pixelated}
@@ -13,7 +13,7 @@ output{position:fixed;bottom:1rem;font:14px monospace;max-width:95vw}
 <main></main>
 <nav><button id="play" disabled>Play</button><button id="swap" disabled>Switch renderer</button>
 <label>Open QFP<input type="file" accept=".gz,.qfp.gz"></label><button id="jump" disabled>Skip 1 hour</button></nav>
-<output aria-live="off">Loading Phasepaint Player…</output>
+<output aria-live="off">Loading painting…</output>
 <script src="runtime.js"></script>
 <script>
 const main=document.querySelector('main'),note=document.querySelector('output')
@@ -59,7 +59,7 @@ async function load(file,accelerated){
     swap.textContent=gpu?'Switch to CPU':'Switch to GPU'
     c.onwebglcontextlost=()=>{if(main.contains(c))load(source,false)}
     schedule()
-    if(accelerated&&!gpu)note.textContent='CPU · Phaseblood Wasm · GPU unavailable for this pack or device'
+    if(accelerated&&!gpu)note.textContent='CPU · WebAssembly · GPU unavailable for this painting or device'
   }catch(error){
     if(revision!==generation)return
     schedule()

@@ -180,14 +180,15 @@ function inspectFrame(work,{phases,events,ink}){
   if(work.ink)rows.append(node('dt',work.ink.name),node('dd',ink?'Off':'On'))
   detail.append(node('summary','Inspect this frame · '+work.title),
     node('p','When you opened this panel, each clock was this far through its turn. Lifeblood uses those fractions to choose poses and check which events are active.'),
-    rows,node('p','Phaseblood draws the layers in order. Change a slider and reopen this panel to compare frames.'))
+    rows,node('h3','Phaseblood · WebAssembly'),
+    node('p','Phaseblood draws the layers in order using the selected inks. Change a slider and reopen this panel to compare frames.'))
   return detail
 }
 
 function inside(){
   const format=n=>n.toLocaleString('en-US')+' B'
   const files=node('dl')
-  const entries=[{title:'Phaseblood · WebAssembly',program:book.engine},...book.works]
+  const entries=[{title:'Drawing engine · WebAssembly',program:book.engine},...book.works]
   for(const item of entries){
     const asset=item.program
     const name=asset.path&&!asset.data?link(item.title,asset.path):node('span',item.title)
@@ -227,7 +228,7 @@ function inside(){
     a.rel='noopener'
   }
   modal('Inside the talk',
-    node('p','Phasepaint Present sets the view and the controls for each slide. Phasepaint Player runs the painting. Its engine, Phaseblood, includes Lifeblood for timing and a renderer for the pixels. Both are written in Blood.'),
+    node('p','Phasepaint Present directs the same scenes you can open in Phasepaint Player. A slide chooses where to look and which clocks to run. The drawing stays the same.'),
     ...(stage.active&&lastFrame?[inspectFrame(stage.active.work,lastFrame)]:[]),
     files,node('p','These are file sizes for the engine and compressed paintings. The slide text, controls and browser code add to the download.'),
     node('p',book.export?book.engine.data?'You can edit, print and publish from this file while disconnected. Save a project to keep your changes.':

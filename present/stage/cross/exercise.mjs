@@ -51,7 +51,7 @@ async function layout(negative=false){
 }
 
 // Poll semantic landmarks rather than assume that a timer hit a pose.
-async function observe(action){
+async function observe(action,payload){
   const $=s=>document.querySelector(s)
   const wait=async ready=>{
     for(let i=0;i<200;i++){
@@ -131,15 +131,36 @@ async function observe(action){
     await wait(()=>ready('station'))
     return {engineLoads,stayed,bow,before,after,drain,fork,outcome,separate,restored:[sample(),rack()]}
   }
-  if(action==='capture'||action==='edit'){
+  if(action==='reopenProject'){
+    await wait(()=>ready('station'))
+    $('#inside').click()
+    const buttons=()=>[...document.querySelectorAll('#panelBody button')]
+    buttons().find(b=>b.textContent==='Open project').click()
+    await wait(()=>$('#panelBody input[type=file]'))
+    const picker=$('#panelBody input[type=file]')
+    const transfer=new DataTransfer()
+    transfer.items.add(new File([payload],'Example.phasepaint.json',{type:'application/json'}))
+    picker.files=transfer.files
+    picker.dispatchEvent(new Event('change'))
+    await wait(()=>buttons().some(b=>b.textContent==='Open 7 slides'))
+    buttons().find(b=>b.textContent==='Open 7 slides').click()
+    await wait(()=>ready('ferry'))
+    location.hash='post'
+    await wait(()=>ready('station'))
+    return {heading:$('#heading').textContent,body:$('#body').textContent,count:rack(),saved:picture(),
+      dependencies:performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length}
+  }
+  if(['capture','edit','editor','project'].includes(action)){
     await wait(()=>ready('station'))
     if(action==='edit'&&$('#pause').classList.contains('paused'))$('#pause').click()
     // Read exactly the URL handed to the clipboard, without touching a real clipboard.
     let copied
-    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:s=>{copied=s}}})
-    $('#share').click()
-    await wait(()=>copied)
-    delete navigator.clipboard
+    if(action!=='project'){
+      Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:s=>{copied=s}}})
+      $('#share').click()
+      await wait(()=>copied)
+      delete navigator.clipboard
+    }
     const saved=picture()
     const original=HTMLAnchorElement.prototype.click,create=URL.createObjectURL
     const blobs=new Map()
@@ -156,14 +177,26 @@ async function observe(action){
     try{
       $('#inside').click()
       const click=label=>[...$('#panelBody').querySelectorAll('button')].find(b=>label.test(b.textContent)).click()
-      if(action==='edit'){
+      if(action==='editor'){
+        click(/Get offline editor/i)
+      }else if(action==='project'){
+        click(/Make a copy/i)
+        await wait(()=>$('#panelBody textarea'))
+        $('#panelBody summary').click()
+        click(/Try one attempt/i)
+        await wait(()=>$('#panelBody summary').textContent.includes('0 at 10 s'))
+        $('#panelBody input:not([type])').value=payload.slice(0,80)
+        $('#panelBody textarea').value=payload
+        click(/Save project/i)
+      }else if(action==='edit'){
         click(/Make a copy/i)
         await wait(()=>$('#panelBody textarea'))
         $('#panelBody textarea').value='Satama · ساعي البريد · 郵便局 · <3'
         click(/Offline HTML/i)
       }else click(/Save offline/i)
       await wait(()=>download)
-      return {copied,saved,html:await blobs.get(download).text()}
+      return {copied,saved,html:await blobs.get(download).text(),
+        dependencies:performance.getEntriesByType('resource').filter(e=>!e.name.startsWith('data:')).length}
     }finally{HTMLAnchorElement.prototype.click=original;URL.createObjectURL=create}
   }
   if(action==='offline'){
@@ -226,17 +259,21 @@ const sorter=painting(record).scene
 const sorting=n=>reference(sorter,{early:[n,32],late:[n,32]})
 const pixels=(actual,expected,name)=>assert.ok(actual===expected,name+' differs from the editable scene')
 
-async function proof(print,dir,handout){
+async function proof(print,dir,handout,longText){
   for(const [name,width,height,bg] of [['A4',21,29.7,true],['letter',21.59,27.94,false]]){
-    const pdf=join(process.env.PP_STAGE_PROOFS,name+'.pdf')
+    const pdf=join(process.env.PP_STAGE_PROOFS,(longText?'dense-':'')+name+'.pdf')
     await writeFile(pdf,await print({width,height},bg),{flag:'wx'})
     const pages=execFileSync('pdftotext',['-layout',pdf,'-'],{encoding:'utf8'}).split('\f').filter(p=>p.trim())
     assert.equal(pages.length,handout.length,name+' page count')
-    assert.match(pages[3],/Satama.*ساعي البريد.*郵便局.*<3/u)
+    if(longText){
+      const text=pages[3].replace(/\s+/gu,'')
+      assert.ok(text.includes(longText.slice(0,80)+longText),name+' missing long text')
+      assert.ok(text.includes('TheLastCollection'),name+' missing credit')
+    }else assert.match(pages[3],/Satama.*ساعي البريد.*郵便局.*<3/u)
     const prefix=join(dir,name)
     execFileSync('pdfimages',[pdf,prefix])
     for(const [i,[title,w,h,image]] of handout.entries()){
-      assert.ok(pages[i].replace(/\s+/g,' ').includes(title),name+' missing '+title)
+      assert.ok(pages[i].replace(/\s+/g,'').includes(title.replace(/\s+/g,'')),name+' missing '+title)
       const ppm=await readFile(prefix+'-'+String(i).padStart(3,'0')+'.ppm')
       const expected=Buffer.concat([Buffer.from('P6\n'+w+' '+h+'\n255\n'),Buffer.from(image,'base64')])
       assert.ok(ppm.equals(expected),name+' printed pixels differ for '+title)
@@ -245,7 +282,7 @@ async function proof(print,dir,handout){
 }
 
 export async function exercise({go,size,evaluate,print},root,dir,save){
-  const inspect=action=>evaluate('('+observe+')('+JSON.stringify(action)+')')
+  const inspect=(action,payload)=>evaluate('('+observe+')('+JSON.stringify(action)+','+JSON.stringify(payload)+')')
   await size(1280,800)
   await go(root+'#ferry')
   const report=await inspect('run')
@@ -293,6 +330,23 @@ export async function exercise({go,size,evaluate,print},root,dir,save){
   if(print&&process.env.PP_STAGE_PROOFS)await proof(print,dir,handout)
   const result={engineLoads:report.engineLoads,held:report.before,firstDrain:report.drain,
     copyBytes:Buffer.byteLength(html),mixedTextRuns:widths,layouts:[]}
+  await go(root+'?studio#post/p0.100h.0h.0h')
+  const editor=await inspect('editor')
+  const localEditor=await save(editor.html,'offline-editor')
+  await go(localEditor)
+  const longText='郵便局の明かりが水面を照らし、手紙を待つ人が岸辺に立つ。'.repeat(18).slice(0,420)
+  const project=await inspect('project',longText)
+  assert.equal(project.dependencies,0,'offline editing requested a sidecar')
+  assert.equal(JSON.parse(project.html).slides[3].waiting[100],0)
+  await go('about:blank')
+  await go(localEditor)
+  const revised=await inspect('reopenProject',project.html)
+  assert.deepEqual([revised.heading,revised.body,revised.count,revised.dependencies],[longText.slice(0,80),longText,0,0])
+  pixels(revised.saved,reference(harbour(),{mail:[0,61],lamp:still,water:still}),'edited recording')
+  const dense=await inspect('handout')
+  if(print&&process.env.PP_STAGE_PROOFS)await proof(print,dir,dense,longText)
+  result.editorBytes=Buffer.byteLength(editor.html)
+  result.projectBytes=Buffer.byteLength(project.html)
   await go(root+'#post')
   const control=await evaluate('('+layout+')(true)')
   assert.ok(control.views[0][4].includes('body'),'missing text must fail layout')

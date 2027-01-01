@@ -2,7 +2,32 @@
 
 [Make a scene](studio/WORKSHOP.md) · [Play the talk](https://kotona.app/phasepaint/) · [Engineering direction](DIRECTION.md) · [Implementation queue](NEXT.md#implementation-queue)
 
-**Phasepaint** is the family of tools for making, sharing and playing a scene. **Phaseblood** is the playback engine. Inside it, **Lifeblood** answers two questions for a given instant. Which pose does each layer hold? Which events are active?
+*Pictures you can keep directing after they're drawn.*
+
+**Phasepaint** is an interactive visual medium and the family of tools for
+working in it. A reader who pauses [a sorting office](https://kotona.app/phasepaint/#post)
+and a writer who embeds that diagram both use Phasepaint. Neither needs
+to have painted an envelope.
+
+**Phaseblood** is the engine that runs a scene. Its temporal core,
+**Lifeblood**, answers two questions for a given instant. Which pose
+does each layer hold? Which events are active?
+
+## What do you make?
+
+| Term | What to keep | Example |
+| --- | --- | --- |
+| **Phasepaint scene** | An authored description of the artwork, its layers, inputs and behaviour. Keep the editable source and its assets. | [The Last Collection](present/stage/post/scene.mjs) |
+| **Living painting** | A work you can watch, pause or direct. | [Last Ferry](https://kotona.app/phasepaint/painting/#ferry) |
+| **Living diagram** | A work that explains a relationship you can explore. | [One letter, two endings](https://kotona.app/phasepaint/#split) |
+| **Phasepaint presentation** | A sequence of directed views and explanations. Each can refer to an existing scene. | [The last crossing](https://kotona.app/phasepaint/) |
+| **Performance** | A recording of inputs and changes over time. Preserve their order, timebase and relationship to the scene. The editor calls a recording a take. | [Record and redirect a performance](experiments/living/) |
+| **Edition** | A self-contained publication for a particular audience, with everything needed to play it. It can be a file or a directory. | [Publish a reader or website](present/stage/#make-a-version-of-your-own) |
+
+A painting and a diagram describe what someone sees. The same scene can
+serve both purposes. A performance can change without altering a scene.
+An edition can contain multiple scenes and performances. Keep the source
+and project when you publish. A reader may contain only the selected views.
 
 ## One frame of Last Ferry
 
@@ -25,6 +50,35 @@ The distinction matters when diagnosing a frozen picture. If the crossing advanc
 - **Phasepaint Player** is the viewing application. The [native player](blood-native/) and browser hosts each support specific formats. An [offline edition](experiments/applications/collection/) can include its own viewer.
 - **Phasepaint SDK** names the integration interfaces for another host. Start with [`openProgram`](experiments/living/lifeblood/program.mjs) in JavaScript or the [native phase and membership streams](blood-native/life/#stream-performances). These interfaces live in this repository. No separate SDK installation is required.
 
+## How a scene runs
+
+```mermaid
+flowchart TD
+    R["Rillpaint and other art tools"] -->|Artwork| S["Phasepaint Studio"]
+    S --> A["Phasepaint scene"]
+    A -->|Compile| C["Compiled scene"]
+    P["Phasepaint Present"] -->|Views and explanations| D["Edition"]
+    C --> D
+    D --> V["Phasepaint Player or SDK host"]
+    H["Performance, controls or data"] -->|Input binding| V
+    V -->|Program| L
+    V -->|Phases| T
+    subgraph Engine["Phaseblood"]
+      L["Load and validate resources"] --> T["Lifeblood"]
+      T -->|Selected poses| X["Render and composite"]
+      L -->|Art and ink| X
+      X --> B["Surface updates"]
+    end
+    T -->|Active events| V
+    B -->|Pixels| V
+```
+
+This diagram describes responsibilities. Native and WebAssembly are
+build targets. CPU and GPU describe where work runs. A WebAssembly host
+can use the CPU alone or hand some work to a GPU. The two choices are
+independent. A palette painting can also go straight from Rillpaint to a
+compatible Player.
+
 ## What runs today
 
 **Blood** is the implementation language. Phaseblood and Lifeblood name responsibilities within the existing builds. The [native build](blood-native/default.nix) combines the Blood source units. The [WebAssembly build](experiments/living/lifeblood/build.sh) includes the clock kernel, portable reader, event tests and span painter in one `life.wasm`. The size of that module includes all of them.
@@ -40,7 +94,11 @@ The current `life_choose` writes pose indices into the same table that the rende
 
 ### Exact inputs and outputs
 
-For a fixed program a sample number or an ordered vector of absolute turns determines the pose indices and active events. The renderer also needs the paint and any ink overrides. A host may ask for events without drawing and may render the same poses with different inks.
+```text
+evaluate(scene, phases) → visual state + events
+```
+
+Visual state here means a pose selection for the layers. A fixed program and its clock inputs determine those poses and the active events. A host can query events without drawing. It can also ask Phaseblood to render the same poses with different inks.
 
 - **Sample input.** For each clock, take `n = ((sample % d) * step + offset) % d` from its schedule. A layer with `k` held poses selects `floor(n * k / d)`. A static layer always uses pose zero.
 - **Supplied turns.** Provide one pair per clock in scene order, including unused clocks. At the binary boundary each pair contains two unsigned 32-bit integers with `0 <= n < d`. These turns already include any desired offset. Keep the clock names and order with the matching program revision, since LFB1 stores the slots without their names.
@@ -85,3 +143,26 @@ JS
 ```
 
 The [native and Wasm checks](NEXT.md#current-baseline) also cover bad input, distant seeks, independent reference pixels and event delivery. Keep both builds on the same source revision when comparing them.
+
+## Embedding a scene
+
+Begin with [the SDK examples](EMBED.md). For a website, the page can
+serve the artwork, a small module worker and the Wasm engine beside the
+article. An application can supply phases and read events without taking
+on the presentation controls. A game can use [the same event data](experiments/applications/game/).
+These interfaces can be used directly today. A separately versioned
+engine distribution and a common backend for every format remain open
+engineering questions.
+
+## How to decide whether to extend the medium
+
+Start with a scene a person wants to direct. Use it in two contexts and
+check the same inputs, events and pixels in both. Measure the cold visit,
+cache reuse, sustained presentation and cost of revising the work. Compare
+with a simpler fixed asset where that serves the audience. A new capability
+belongs in Phaseblood when it also helps another host. Keep a slide title,
+print pagination and speaker controls in Present.
+
+[The shared-player study](present/stage/FINDINGS.md) supports illustrated
+talks and living diagrams. [The engineering direction](DIRECTION.md) and
+[roadmap](ROADMAP.md) describe what still has to be proved.

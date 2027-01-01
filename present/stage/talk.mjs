@@ -39,10 +39,10 @@ export const slides=[
    body:'In Phasepaint, a boat can have its own clock. Hold it in place and watch the moonlight on the water. Can you spot the traveller’s scarf moving too?',
    controls:[{tracks:[0]}]},
   {id:'light',work:'ferry',chapter:'Layers',title:'Where does the light go?',
-   body:'Pause all motion, then turn the cabin lights out. Phaseblood draws the windows and their reflection in different colours. The boat hasn’t moved.',
+   body:'Pause all motion, then turn the cabin lights out. Watch what happens to the windows and their reflection. The boat hasn’t moved.',
    crop:[28,22,92,46],switchInk:true,controls:[{tracks:[0]}]},
   {id:'clocks',work:'ferry',chapter:'Time',title:'Three clocks at sea.',
-   body:'Hold the ferry and drag the water. Lifeblood uses each clock’s position to pick the poses. Phaseblood draws those layers in order.',
+   body:'The ferry makes a round trip every eight seconds. Wind repeats every three, water every 1⅔. Hold two clocks and see which details still move.',
    ink:0,controls:[{tracks:[0]},{tracks:[1]},{tracks:[2]}]},
   {id:'post',work:'station',chapter:'Recorded data',title:'A pause for questions.',
    body:'At ten seconds, 57 letters are waiting. Each envelope stands for one. Rewind this recorded simulation, or leave the queue here while the lighthouse keeps turning.',
@@ -55,9 +55,9 @@ export const slides=[
    body:'Service returns at tick 19,820 in the upper run. The letter gets through. In the lower run, recovery comes 1/3,600 of a second later. The office has already given up.',
    vector:[[31,false],[31,false]],controls:[{tracks:[0]},{tracks:[1]}]},
   {id:'carry',work:'ferry',chapter:'Delivery',title:'Take the ferry home.',
-   body:`Last Ferry travels in ${bytes(works[0].src)} bytes. Phasepaint Player uses the same ${bytes('../../experiments/living/lifeblood/life.wasm')}-byte Phaseblood module for all three works. Open the painting on its own or keep the whole talk.`,
+   body:`The ferry travels in ${bytes(works[0].src)} bytes. All three works share one ${bytes('../../experiments/living/lifeblood/life.wasm')}-byte drawing engine. Open the painting on its own, or take the whole talk with its player.`,
    ink:0,finish:true,controls:[]}
 ]
 
-export const title='Phasepaint'
+export const title='Phasepaint Present'
 export const description='Hold a ferry still, watch the water move and follow a letter through two histories. An interactive talk made with Phasepaint Present.'

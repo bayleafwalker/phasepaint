@@ -31,7 +31,7 @@
 <p id="source"></p></section>
 <section><h2>Record a take</h2>
 <div class="row"><button id="record">Record</button><button id="replay" disabled>Replay</button>
-<button id="download" disabled>Save take</button><button hidden id="swap">Previous take</button><button id="binary" disabled>Save Blood inputs</button><label class="file">Open take<input id="take" type="file" accept=".json"></label></div>
+<button id="download" disabled>Save take</button><button hidden id="swap">Previous take</button><button id="binary" disabled>Save phase inputs</button><label class="file">Open take<input id="take" type="file" accept=".json"></label></div>
 <input type="range" id="cue" min="0" max="0" value="0" aria-label="Take time in milliseconds" disabled>
 <output id="take-info">Local only · records phases, no media</output>
 <details id="mapping"><summary>Adapt a performance</summary>
@@ -443,12 +443,12 @@ function show(){
     }
     paint=life&&profile.exact?compilePainting(scene,life.module):null
     prepared=prepare(scene)
-    $('runtime').textContent=paint?'Phaseblood · Wasm':life&&profile.exact?'Lifeblood · clocks only':'BigInt reference'
+    $('runtime').textContent=paint?'WebAssembly':life&&profile.exact?'WebAssembly · clocks only':'BigInt reference'
   }
   const fits=Object.values(phases).every(([,d])=>d<=0xffffffffn)
   const program=(!solo&&!$('onion').checked&&fits)?builtins.get(scene):null
   const vector=program?scene.clocks.map(c=>phases[c.id]):null
-  $('runtime').textContent=program?'Phaseblood · LFB1':paint&&fits?'Phaseblood · Wasm':life&&profile.exact&&fits?'Lifeblood · clocks only':'BigInt reference'
+  $('runtime').textContent=program?'Compiled scene · LFB1':paint&&fits?'WebAssembly':life&&profile.exact&&fits?'WebAssembly · clocks only':'BigInt reference'
   const pixels=program?program.drawPhases(vector):$('onion').checked?renderOnion(scene,phases,solo,
     manual&&canStep?adjacentPose(scene,phases,key,-1):control.at(phasesAtTick((playCursor??t)-1))):paint&&fits?paint(phases,solo):renderValidated(scene,phases,solo,profile.exact&&fits?life?.slot:undefined)
   ctx.putImageData(new ImageData(pixels,scene.width,scene.height),0,0)
