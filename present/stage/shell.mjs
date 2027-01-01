@@ -12,8 +12,14 @@ const both=icon('M9 5v14m6-14v14')
 const play=icon('M6 4v16l13-8z')
 const close=icon('m6 6 12 12M6 18 18 6')
 
-export function page(book,{wall=false,stylesheet,script,offline=false}={}){
+export function page(book,{wall=false,stylesheet,script,offline=false,still}={}){
   const title=escape(book.slides[0].title),back=wall?'../':'./'
+  // A publisher may supply one rendered still for the opening work.
+  // Keep the bytes out of the viewer's JSON and out of the project format.
+  const showStill=still&&still.work===book.slides[0].work
+  if(showStill&&(typeof still.webp!=='string'||still.webp.length>65536||
+    !/^[a-zA-Z0-9+/]+={0,2}$/.test(still.webp)||still.webp.length%4))throw Error('Invalid cover')
+  const poster=showStill?'src="data:image/webp;base64,'+still.webp+'" alt="'+escape(still.alt)+'"':'alt="" hidden'
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -38,7 +44,7 @@ ${stylesheet}
 <main>
   <figure>
     <div class="mat">
-      <img id="poster" alt="" hidden />
+      <img id="poster" ${poster} />
       ${book.poster?'<noscript><img alt="'+escape(book.works[0].alt)+'" width="'+book.works[0].width+'" height="'+book.works[0].height+'" src="'+back+book.poster+'"></noscript>':''}
       <canvas hidden role="img"></canvas>
     </div>
@@ -56,8 +62,10 @@ ${stylesheet}
     <div id="actions"></div>
   </section>`}
   <p id="fail" role="alert" hidden>The painting couldn’t open. Check the connection or try a browser with WebAssembly and gzip support. <button id="retry">Try again</button></p>
-  <noscript><p>Turn on JavaScript to play the paintings. The slide text is available below.</p>
-    ${book.slides.map(s=>'<h2 dir="auto">'+escape(s.title)+'</h2><p dir="auto">'+escape(s.body)+'</p>').join('')}</noscript>
+  <div class="transcript">
+    <p>Reading view · Enable JavaScript for motion and controls.</p>
+    ${book.slides.slice(wall?0:1).map(s=>'<h2 dir="auto">'+escape(s.title)+'</h2><p dir="auto">'+escape(s.body)+'</p>').join('')}
+  </div>
 </main>
 ${wall?'':`<nav aria-label="Slide navigation">
   <button id="prev" title="Previous slide (left arrow)" aria-label="Previous slide">${previous}</button>

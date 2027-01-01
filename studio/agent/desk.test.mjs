@@ -265,6 +265,21 @@ test('diagram desk shares a route, stages a bounded edit and rejects it',async t
   assert.ok(!calls.includes('phasepaint_render'),'the embedded diagram should render in the local browser')
 })
 
+test('a transferred route shows both endpoints and the receiving cue before a decision',async t=>{
+  const {project,page,preview,revision,digest}=await open(t,'mail')
+  const {material}=await run('export',{project,target:'hold',format:'material'})
+  const {proposal}=await run('edit',{project,revision,digest,mode:'structure',
+    intent:'Trace a delivered letter back to review',operations:[{op:'useMaterial',material,
+      ids:{hold:'turn'},ports:{worker:'delivered',shelf:'review'},cue:'drain'}]})
+  await page.reload()
+  await page.locator('#reject').waitFor()
+  assert.equal(await page.locator('#work').inputValue(),proposal)
+  const changes=await page.locator('#changes').innerText()
+  for(const label of ['hold → turn','worker → delivered','shelf → review','drain']) assert.ok(changes.includes(label),changes)
+  await preview.locator('[data-id="turn"]').waitFor()
+  assert.equal((await run('history',{project})).revision,1)
+})
+
 test('trace an occluded lamp from a visible pixel and share the hidden material with the proposal form',async t=>{
   const {project,page,preview}=await open(t,'harbour')
   const frame=preview.locator('#frame')

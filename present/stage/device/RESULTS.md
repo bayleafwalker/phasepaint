@@ -31,6 +31,13 @@ alone cannot distinguish a busy browser thread from a scheduling delay
 or explain the rest of the pause. This extra observer changes the work
 in the browser, so the results stay separate.
 
+The [next ordinary run](rejected-headless-91b5915-third.json), with the
+extra timer removed, passed the first five minutes. The sixth recorded
+639 writes, 603 changes and a gap of 2,388.4 ms. Its process group
+reached the CPU limit in 486 of 608 periods. All three ordinary trials
+crossed the two-second limit. None of their windows count towards a
+combined ten-minute result.
+
 ## What happened when we added the frame inspector?
 
 The [frame inspector edition](https://github.com/bayleafwalker/phasepaint/tree/c966c3f519019bae1ee80baccdfb0337c915d2ea/present/stage)

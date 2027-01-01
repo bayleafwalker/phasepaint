@@ -39,11 +39,12 @@ class Studio:
 
     def capture(self, entry):
         """Read a saved material or opened example at its advertised revision."""
-        if entry.get("kind") != "painting" or "capture" not in entry:
-            raise StudioError("Expected a painting material from discover")
+        if entry.get("kind") not in ("painting", "diagram") or "capture" not in entry:
+            raise StudioError("Expected a reusable material from discover")
         request = entry["capture"]
+        options = {"include": request["include"]} if "include" in request else {}
         result = self._call("export", project=request["project"], revision=request["revision"],
-                            target=entry["id"], format="material")
+                            target=entry["id"], format="material", **options)
         if result["digest"] != entry["sourceDigest"]:
             raise StudioError("Material source digest changed")
         return result["material"]
@@ -174,10 +175,11 @@ class Project(_View):
         """Queue a bounded mask job against this revision. A worker must pull it."""
         return self._write("generate", recipe="mask", action="queue", brief=brief, mask=mask)
 
-    def remember(self, target, name, description):
+    def remember(self, target, name, description, *, include=None):
         """Save a material in the local library at this exact accepted revision."""
+        options = {"include": include} if include is not None else {}
         return self._write("history", action="remember", target=target,
-                           name=name, description=description)["saved"]
+                           name=name, description=description, **options)["saved"]
 
     def forget(self, name):
         """Remove a library entry. Neither revision history nor copied materials change."""

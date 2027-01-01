@@ -1,9 +1,23 @@
 import {digest} from './store.mjs'
+import {describeDrawing} from './drawing-material.mjs'
 
 // A portable material carries one authored footprint and its own control.
 // Surrounding objects are inputs in the receiving work, never extra copies
 // of the original project or references to a live provider.
 const format='phasepaint.material/1'
+const referenceFormat='phasepaint.material-reference/1'
+
+// Pin the selection too. A saved name can be reused for a different set of
+// items from the very same revision, with the very same source digest.
+export function withReference(card) {
+  const {key,sourceDigest,capture}=card
+  if(!capture) return card
+  return {...card,reference:{format:referenceFormat,key,digest:digest({key,sourceDigest,capture})}}
+}
+
+export const isReference=value=>value?.format===referenceFormat
+export const isSavedReference=value=>isReference(value)&&typeof value.key==='string'&&value.key.startsWith('saved/')
+
 function requireThat(ok,message) {
   if(!ok) throw Error(message)
 }
@@ -80,13 +94,12 @@ export function describe(source,target,view) {
   // opacity, and this conservative bound fits the existing indexed reader.
   if(scene.width*scene.height*scene.layers.length<=16_777_216&&scene.layers.some(l=>
     l.kind==='plate'&&l.rect[2]===scene.width&&l.rect[3]===scene.height)) capabilities.push('indexed')
-  return {id:target,kind:'painting',editable:true,fields,dependencies,capabilities,inputs,
+  return {id:target,kind:'painting',editable:true,fields,dependencies,capabilities,inputs,rect:layer.rect,
     cost:{rgbaBytesPerFrame:scene.width*scene.height*4},sourceDigest,
     preview:{...view,mode:'frame'},inspect:{...view,target},capture:{...view,target,format:'material'}}
 }
 
-export function remember(db,row,{name,target,description,action}) {
-  requireThat(row.kind==='painting','Only painting layers can be saved as materials')
+export function remember(db,row,{name,target,include,description,action}) {
   requireThat(name,'Provide a local material name')
   const {project,revision}=row
   const key='saved/'+project+'/'+name
@@ -95,7 +108,10 @@ export function remember(db,row,{name,target,description,action}) {
     return {forgotten:key}
   }
   requireThat(description?.trim()&&description.length<=240,'Describe the material in 1–240 characters')
-  const entry={key,description,...describe(row.source,target,{project,revision})}
+  requireThat(!include||row.kind==='diagram','Include is for drawing materials')
+  const view={project,revision}
+  const details=row.kind==='diagram'?describeDrawing(row.source,target,include,view):describe(row.source,target,view)
+  const entry={key,description,...details}
   requireThat(db.saveMaterial(project,name,entry),'Material name already saved')
-  return {saved:entry}
+  return {saved:withReference(entry)}
 }

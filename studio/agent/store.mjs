@@ -91,6 +91,10 @@ export function transaction(write,fn) {
       materials() {
         return db.prepare('SELECT entry FROM materials ORDER BY project,name').all().map(row=>JSON.parse(row.entry))
       },
+      material(project,name) {
+        const row=db.prepare('SELECT entry FROM materials WHERE project=? AND name=?').get(project,name)
+        return row&&JSON.parse(row.entry)
+      },
       history(project,corpus=false) {
         const rows=table=>db.prepare('SELECT '+(corpus?'*':table==='versions'?'revision,digest,note':'proposal,revision,digest,details,decision')+
           ' FROM '+table+' WHERE project=? ORDER BY rowid').all(project).map(row=>{

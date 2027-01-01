@@ -89,7 +89,44 @@ async function save(page,label,name){
   await (await done).saveAs(path)
   return path
 }
+async function reading(where,url,width,blocked=false,slides=score.slides){
+  const offline=url.startsWith('file:')
+  const page=await browser.newPage({offline,javaScriptEnabled:blocked,viewport:{width,height:700}})
+  const calls=[]
+  page.on('request',req=>{if(/^https?:/.test(req.url()))calls.push(req.url())})
+  if(blocked)await page.route('**/play.js',route=>route.abort())
+  try{
+    await page.goto(url)
+    const titles=page.locator('main :is(h1,h2)')
+    const bodies=page.locator('#body,.transcript h2+p')
+    assert.deepEqual(await titles.allTextContents(),slides.map(s=>s.title))
+    assert.deepEqual(await bodies.allTextContents(),slides.map(s=>s.body))
+    for(const text of [...await titles.all(),...await bodies.all()])assert(await text.isVisible())
+    assert.equal(await page.locator('main canvas:visible,button:visible,nav:visible').count(),0)
+    const still=page.locator('main img:visible')
+    assert.equal(await still.count(),1)
+    const frame=await still.evaluate(async img=>{
+      await img.decode()
+      const c=document.createElement('canvas'),g=c.getContext('2d')
+      c.width=img.naturalWidth
+      c.height=img.naturalHeight
+      g.drawImage(img,0,0)
+      const data=g.getImageData(0,0,c.width,c.height).data
+      let bytes=''
+      for(let i=0;i<data.length;i+=4096)bytes+=String.fromCharCode(...data.subarray(i,i+4096))
+      return btoa(bytes)
+    })
+    assert.ok(Buffer.from(frame,'base64').equals(expected(dock,dock)),'Cover differs from the first pickup')
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)
+    if(offline)assert.deepEqual(calls,[])
+    assert.ok(!calls.some(path=>/\.(?:wasm|qfp\.gz)$/.test(path)))
+    if(!blocked)assert.ok(!calls.some(path=>path.endsWith('.js')))
+    await page.screenshot({path:join(tmp,where+'.png'),fullPage:true})
+    return {width,captions:slides.length,blocked,poster:hash(Buffer.from(frame,'base64'))}
+  }finally{await page.close()}
+}
 async function inspect(page,where){
+  assert.equal(await page.locator('.transcript').isVisible(),false)
   for(const [i,pair] of states.entries()){
     if(i)await page.locator('#next').click()
     await page.locator('#count').filter({hasText:(i+1)+' / 4'}).waitFor()
@@ -207,6 +244,14 @@ try{
   await match(reopen,[dock,7])
   assert.equal(await reopen.locator('h1').textContent(),revised)
   await reopen.context().close()
+  evidence.reading={
+    phone:await reading('reading-320',root,320),
+    scriptUnavailable:await reading('reading-blocked',root,1366,true),
+    reader:await reading('reading-file',file('Which-letter.html'),390),
+    editor:await reading('reading-editor',file('Editor.html'),768),
+    revision:await reading('reading-revision',pathToFileURL(revisedTalk).href,360,false,
+      unpack(await readFile(revisedTalk)).slides)
+  }
   assert.deepEqual(errors,[])
   assert.deepEqual(network,[])
   evidence.revision={slides:5,changedWebFiles:['index.html'],offlineNetworkRequests:network.length}

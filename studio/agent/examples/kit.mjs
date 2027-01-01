@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os'
 import {run} from '../index.mjs'
 import {edit,example} from '../painting.mjs'
 import {archive} from '../rehearsal/replay.mjs'
+import {makeRetryStudy} from './retry.mjs'
 
 const destination=process.argv[2]
 if(!destination) throw Error('Supply a new output directory')
@@ -19,9 +20,9 @@ const binary=(name,{data})=>write(name,Buffer.from(data,'base64'))
 const render=async(name,args)=>binary(name,(await run('render',args)).image)
 const base=({project,revision,digest})=>({project,revision,digest})
 
-async function save(project) {
+async function save(project,options={}) {
   const bundle=await run('export',{project,format:'bundle'})
-  const result=await run('export',{project,format:'player'})
+  const result=await run('export',{project,format:'player',...options})
   binary(project+'.html',result)
   // A file can be piped straight into the CLI's open command.
   json(project+'.bundle',{project,bundle:bundle.bundle})
@@ -85,6 +86,14 @@ async function diagram() {
   return save(project)
 }
 
+async function retries() {
+  const project='retry'
+  json('retry-checks',await makeRetryStudy(project))
+  const view={cue:'again',snapshot:'retries'}
+  await render('retry.png',{project,...view,ms:600})
+  return save(project,view)
+}
+
 async function choose() {
   const project='compare'
   const initial=example(), fixed=edit(initial,[{op:'set',id:'lamp',field:'clock',value:'watch'}])
@@ -122,7 +131,7 @@ async function reach() {
 
 try {
   process.env.PHASEPAINT_HOME=join(folder,'studio')
-  const archives=[await train(),await diagram(),await reach()]
+  const archives=[await train(),await diagram(),await reach(),await retries()]
   await choose()
   process.env.PHASEPAINT_HOME=join(folder,'reopened')
   for(const {project,digest} of archives) {
@@ -130,7 +139,7 @@ try {
     const restored=await run('open',request)
     assert.equal(restored.project,project)
     assert.equal(restored.digest,digest)
-    if(project==='aava') assert.ok((await run('review',{project})).review.verification.ok)
+    if(['aava','retry'].includes(project)) assert.ok((await run('review',{project})).review.verification.ok)
     console.log(project+' reopened at revision '+restored.revision+' with digest '+digest)
   }
   const index=readFileSync(new URL('gallery.template.html',import.meta.url),'utf8')

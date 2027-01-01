@@ -1,6 +1,6 @@
 # Which letter went first?
 
-[Watch both belts](https://kotona.app/which-letter/) · [Hold the first pickup](https://kotona.app/which-letter/#first) · [Line up B8](https://kotona.app/which-letter/#evidence) · [Take the editor and website](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01/Which-letter.zip)
+[Watch both belts](https://kotona.app/which-letter/) · [Hold the first pickup](https://kotona.app/which-letter/#first) · [Line up B8](https://kotona.app/which-letter/#evidence) · [Take the editor and website](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01.2/Which-letter.zip)
 
 Eight envelopes come into a sorting office beside a river. The orange one
 arrives last. Watch it on the lower belt. Now hold that belt and run the
@@ -37,8 +37,8 @@ for the separate Harbour editor and the queue drawing desk.
 | `counter-da79a28bffacb608.qfp.gz` | 12,721 | The scene, both motions and all 16 pickup windows |
 | `life-b5edf1ea6727109d.wasm` | 11,970 | Phaseblood, shared with the ferry, windmill and river paintings |
 | `play.js` | 19,172 | The unmodified browser player from the Harbour website export |
-| `stage.css` | 12,125 | Presentation, small-screen controls and handout styles |
-| `index.html` | 8,552 | Four views, captions, controls, transcript and media hashes |
+| `stage.css` | 12,843 | Presentation, small-screen controls, reading and handout styles |
+| `index.html` | 11,558 | Four views, captions, controls, a still and media hashes |
 | `license.txt` | 2,135 | Project and language notices |
 
 Serve the six files together. Send `.wasm` as `application/wasm` and
@@ -47,9 +47,27 @@ a readable transcript with JavaScript off. Playback needs a modern
 browser with WebAssembly and gzip decompression. No font service,
 queue simulator or installation is required. The site uses the ordinary
 [Present exporter](../publish.mjs). [Local browser measurements](loopback.json)
-give 33,067 encoded body bytes for five requests. The notices are only
-fetched when requested. The website archive is 30,704 bytes. The
-single-file reader is 74,425 bytes on disk with all resources included.
+give 35,878 encoded body bytes for five requests. The notices are only
+fetched when requested. The [website archive](https://github.com/bayleafwalker/phasepaint/releases/download/present-evening-post-2027-01-01.2/Website.zip)
+is 33,512 bytes. Extracted, the six files total 70,399 bytes. The
+single-file reader is 78,149 bytes on disk with all resources included.
+
+### What if the player script never arrives?
+
+In the [first edition](https://github.com/bayleafwalker/phasepaint/blob/c8c558cc143819191f91cda5e19849126cd2990a/present/stage/counter/loopback.json)
+the transcript sat below an empty frame and controls that could never
+start. That edition cost 33,067 body bytes locally. Spending another
+2,811 bytes gives the page a reading view. The heading and first
+caption now serve both views. The remaining captions stay visible until
+the player starts. The controls only appear when the script runs.
+
+The [publisher](edition.mjs) asks the scene for the first two pickups,
+then encodes that frame as one 2,296-byte lossless WebP in the HTML.
+It checks the decoded pixels before packaging. The [browser check](check.mjs)
+also compares every pixel at 14/176 on both belts with scripting disabled,
+then again with the player script blocked. It repeats the check on a
+local reader, the editor and a revised five-slide copy. A slide edit
+still changes only the HTML. The program and player stay byte-identical.
 
 ## What the engine had to do
 

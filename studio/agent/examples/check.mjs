@@ -47,23 +47,33 @@ async function checkPages(browser) {
   assert.equal(await page.locator('img.loop:visible').count(),0)
   await page.locator('#motion').check()
   assert.equal(await page.locator('img.loop:visible').count(),2)
-  for(const project of ['reach','aava','timing']) {
+  for(const project of ['reach','aava','timing','retry']) {
     await page.locator('#'+project+' .launch').click()
     assert.equal(page.url(),local(project+'.html'))
-    await page.locator(project==='timing'?'svg':'canvas').first().waitFor()
-    if(project!=='timing') {
+    const painting=['reach','aava'].includes(project)
+    await page.locator(painting?'canvas':'svg').first().waitFor()
+    if(painting) {
       const {width,height}=await page.locator('canvas').evaluate(canvas=>({width:canvas.width,height:canvas.height}))
       assert.deepEqual([width,height],project==='reach'?[224,126]:[160,90])
       await page.locator('#toggle').click()
       assert.equal(await page.locator('#toggle').textContent(),'Pause')
       await page.locator('#toggle').click()
+    } else if(project==='retry') {
+      const inbox=page.locator('#view [data-id="line"]')
+      assert.match(await inbox.textContent(),/57/)
+      await page.locator('#snapshot').selectOption('valid')
+      assert.match(await inbox.textContent(),/0/)
+      await page.locator('#snapshot').selectOption('missing')
+      assert.match(await inbox.textContent(),/Unavailable/)
+      await page.getByRole('button',{name:'First attempt'}).click()
+      assert.equal(await page.locator('#view [data-id="return"]').count(),0)
     }
     await page.goto(local('index.html'))
     const restored=call('open',read(project+'.bundle.json'))
     const review=call('review',JSON.stringify({project}))
     assert.equal(review.digest,restored.digest)
     assert.equal(review.revision,project==='timing'?1:2)
-    if(project==='aava') assert.ok(review.review.verification.ok)
+    if(['aava','retry'].includes(project)) assert.ok(review.review.verification.ok)
     console.log(project+' opened offline and resumed at r'+restored.revision+' · '+restored.digest)
   }
   assert.deepEqual(errors,[])

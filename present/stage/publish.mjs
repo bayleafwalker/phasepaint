@@ -31,10 +31,10 @@ export async function standalone(book,initial,root,templates){
     ])
     copy.templates=templates
     copy.changed=book.changed
-    copy.export={style,license,script,examples:Object.fromEntries(examples)}
+    copy.export={style,license,script,examples:Object.fromEntries(examples),still:book.export.still}
   }
   if(/<\/script/i.test(script)||/<\/style/i.test(css))throw Error('Invalid offline resources')
-  return page(copy,{offline:true,stylesheet:'<style>'+css+'</style>',
+  return page(copy,{offline:true,still:book.export.still,stylesheet:'<style>'+css+'</style>',
     script:'<script type="module">'+script+'</script>\n<!--\n'+license+'\n-->'})
 }
 
@@ -55,7 +55,7 @@ export async function website(book,root){
     copy(book.export.style,'stage.css'),copy(book.export.script,'play.js'),copy(book.export.license)
   ])
   const compact={title:book.title,description:book.description,slides:book.slides,works,engine}
-  files['index.html']=page(compact,{offline:true,stylesheet:'<link rel="stylesheet" href="stage.css">',
+  files['index.html']=page(compact,{offline:true,still:book.export.still,stylesheet:'<link rel="stylesheet" href="stage.css">',
     script:'<script type="module" src="play.js"></script>'})
   return archive(Object.fromEntries(Object.keys(files).sort().map(name=>[name,files[name]])))
 }

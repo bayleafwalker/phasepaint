@@ -22,6 +22,23 @@ const generated=await publish(tmp)
 const book=JSON.parse((await readFile(join(tmp,'index.html'),'utf8')).match(/id="book">(.+?)<\/script>/)[1])
 const load=async file=>readFile(join(tmp,file))
 const talkPage=await load('index.html'),wallPage=await load('painting/index.html')
+test('reading view shares the first caption, escapes later ones and keeps a cover with its work',()=>{
+  const [first,second]=book.slides
+  const model={...book,poster:undefined,slides:[{...first,title:'First heading',body:'Only once'},
+    {...second,title:'<i>Later</i>',body:'<script>run()</script>'}]}
+  const still={work:first.work,webp:'AA==',alt:'A "held" moment'}
+  const text=page(model,{offline:true,still})
+  assert.equal(text.match(/Only once/g).length,2) // visible text and the book
+  assert.match(text,/class="transcript"/)
+  assert.match(text,/<h2 dir="auto">&lt;i&gt;Later&lt;\/i&gt;<\/h2>/)
+  assert.doesNotMatch(text,/<script>run\(\)<\/script>/)
+  assert.match(text,/alt="A &quot;held&quot; moment"/)
+  assert.equal(text.match(/data:image\/webp;base64,AA==/g).length,1)
+  assert.doesNotMatch(page(model,{still:{...still,work:'other'}}),/data:image\/webp/)
+  assert.throws(()=>page(model,{still:{...still,webp:'" onerror="bad'}}),/Invalid cover/)
+  assert.throws(()=>page(model,{still:{...still,webp:'A'.repeat(65540)}}),/Invalid cover/)
+})
+
 test('Present and Player use public names while the media identifiers remain unchanged',()=>{
   assert.ok(talkPage.includes('Phasepaint Present'),'Missing Present title')
   assert.ok(wallPage.includes('Phasepaint Player'),'Missing Player title')
