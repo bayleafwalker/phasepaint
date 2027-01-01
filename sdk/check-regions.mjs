@@ -90,7 +90,7 @@ try{
   const media=Uint8Array.from(snapshots.media),cut=await openEdition(media)
   writeFileSync(path('water.pn'),media)
   const files=[path('water.pn'),path('water.pr')]
-  const clients=[['sdk/native/out/mole']]
+  const clients=[['sdk/native/out/mole'],['python3','-B','sdk/independent/regions.py']]
   if(process.env.PP_COLLECTION_LINUX)clients.push([process.env.PP_COLLECTION_LINUX])
   if(process.env.PP_COLLECTION_ARM)clients.push(['qemu-aarch64',process.env.PP_COLLECTION_ARM])
   const coords=['23920','18360','10240','5600']
@@ -138,7 +138,7 @@ try{
   }
   const good=raw(()=>{})
   writeFileSync(tinyFile,good)
-  assert.ok(execFileSync(clients[0][0],tinyArgs).equals(await load(good)))
+  for(const [cmd,...args] of clients)assert.ok(execFileSync(cmd,[...args,...tinyArgs]).equals(await load(good)))
   for(const mutate of [
     g=>g[1]=5,g=>g[3].pop(),g=>g[3]=Array(130).fill(0),
     (_,rows)=>rows.push(rows[0]),(_,rows)=>rows[0][0]=1,(_,rows)=>rows[0][2][0]=9,
@@ -148,9 +148,11 @@ try{
     const invalid=raw(mutate)
     writeFileSync(tinyFile,invalid)
     await assert.rejects(load(invalid))
-    const failure=spawnSync(clients[0][0],tinyArgs)
-    assert.equal(failure.status,3)
-    assert.equal(failure.stdout.length,0)
+    for(const [cmd,...args] of clients){
+      const failure=spawnSync(cmd,[...args,...tinyArgs])
+      assert.equal(failure.status,3)
+      assert.equal(failure.stdout.length,0)
+    }
   }
   for(const {record,rgba} of snapshots.frames){
     const view=Uint8Array.from(record)
@@ -169,7 +171,7 @@ try{
   }
   assert.notDeepEqual(snapshots.frames[0].rgba,snapshots.frames[1].rgba)
   cut.close();oracle.close();full.close()
-  console.log(whole.length,'whole-file reads and',clients.length,'native readers')
+  console.log(whole.length,'whole-file reads and',clients.length,'offline readers')
   console.log('Offline reflection, clock holds and maximum sample matched',stats,'PI01',data.length,'PP01',readFileSync(path('fjord.pp')).length)
 }finally{
   server?.close()

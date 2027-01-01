@@ -331,6 +331,22 @@ all 3,958 held samples without any pixel or event discrepancies.
 This is project-local evidence on one run. The unit tests deliberately
 suppress an event while the image stays still and require rejection.
 
+## Regional playback
+
+Use a seekable PI01 file and the exact world rectangle from the saved
+view. The standard-library reader can emit a cut or render directly.
+
+```sh
+python3 -B sdk/independent/regions.py --region regional.pi 23920 18360 10240 5600 --max-read 25791 > water.pn
+python3 -B sdk/independent/regions.py --region regional.pi 23920 18360 10240 5600 --request held.pr > held.rgba
+```
+
+The [regional cases](../corpus/#regional-reconstruction) include both
+inputs. Run `python3 -B sdk/independent/test-regions.py EXTRACTED_DIR`
+to compare the byte ranges actually requested against the browser
+reader and check that a short budget stops before page reads. The
+budget counts source bytes, excluding filesystem caching and read-ahead.
+
 ## Decoder-free distribution
 
 Build the [portable playback corpus](../corpus/) from the repository root
@@ -338,7 +354,7 @@ with the native reader in `sdk/native/out/mole`. Use a new output name
 for each build. The builder refuses to replace an archive.
 
 ```sh
-kit=sdk/native/out/phasepaint-cameras-v2.zip
+kit=sdk/native/out/phasepaint-regions-v2.zip
 python3 -B sdk/corpus/build.py --browser "$kit"
 python3 -B sdk/corpus/test-kit.py "$kit"
 ```

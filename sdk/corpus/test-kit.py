@@ -31,6 +31,23 @@ with tempfile.TemporaryDirectory() as work:
         archive.extractall(work)
     root = Path(work)/"phasepaint-v2"
     run(root)
+    regions = root/"regions.json"
+    if regions.exists():
+        subprocess.run([sys.executable, "-B", "sdk/independent/test-regions.py", root], check=True)
+        cmd = [sys.executable, "-B", root/"check-regions.py", "sdk/native/out/mole"]
+        subprocess.run(cmd, check=True)
+        original = regions.read_bytes()
+        for field in ("cut256", "rgba256", "request256"):
+            doc = json.loads(original)
+            doc["cases"][0][field] = "0"*64
+            regions.write_text(json.dumps(doc))
+            failure = subprocess.run(cmd, capture_output=True, text=True)
+            reason = {"cut256":"water cut failed", "rgba256":"water pixels failed",
+                      "request256":"damaged regional request"}[field]
+            if failure.returncode != 1 or reason not in failure.stderr:
+                raise RuntimeError(f"expected {reason}, got {failure.stderr}")
+            print("Detected", reason)
+        regions.write_bytes(original)
     cameras = root/"cameras.json"
     if cameras.exists():
         run(root, mode="cameras")

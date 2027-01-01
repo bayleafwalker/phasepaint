@@ -744,7 +744,7 @@ An ordinary PN01 renderer cannot identify missing pages. Ask the book for
 another region before panning beyond this rectangle. A new cut can have
 a different media identity. The native CLI consumes the pair directly
 with `phasepaint-render water.pn --request water.pr`. The [standalone Linux reader](../native/USING.md#read-a-panorama-region)
-also reads PI01 directly. Python consumes the assembled pair.
+also reads PI01 directly. The [standalone Python reader](../independent/regions.py) accepts the same regional arguments.
 
 ### Regional reads and limits
 
@@ -800,6 +800,37 @@ values. The directory is the triple `[base,groups,pages]`.
 The reader checks the bounds of fetched pages. The issuer is responsible
 for the completeness of the index. CRCs detect accidental damage and
 cannot prove an unfetched page was indexed correctly.
+
+#### Recovering the exact PN01 bytes
+
+Limit the file to 8 MiB and the decoded directory to 3 MiB. Stored
+lengths are positive and cannot exceed their decoded lengths. Verify
+the directory CRC before expansion and each selected page CRC before
+use. CRC32 uses the same convention as PR01. Require exact decoded
+lengths, compact JSON with no whitespace outside strings and no trailing
+file data. Validate the base and up to 2,048 group headers using PN01
+rules even when a group contributes no shapes.
+
+For a valid PN01 crop (x,y,w,h), take pages satisfying all four strict
+inequalities right > x, left < x+w, bottom > y and top < y+h. Additionally,
+if the mirror has line L and amplitude A and y+h > L, include side 6 pages
+intersecting the reflected rectangle by the same test. Its vertical
+interval runs from 2L−y−h to 2L−max(L,y), and its horizontal interval
+extends the original by ceil(3A/2) on each side. Include each page once.
+Count the header, stored directory and selected stored pages against
+the caller's read budget before fetching any page.
+
+Require box coordinates in [−8000000,8000000] with left ≤ right and
+top ≤ bottom. Recompute each selected box as the union of the exact
+coordinate extrema of each shape plus the corresponding extrema of its
+group translation path. A clock of −1 uses only the first translation.
+Check group membership and side, and reject duplicate ordinals or
+values outside 0…19999 among selected rows. Keep every shape on selected
+pages. Omit empty groups and remove the side field when inserting groups
+into base[6] and base[8]. Preserve world coordinates. Validate the result
+as PN01. Prefix the compact UTF-8 JSON with ASCII PN01. PR01 binds to
+these exact bytes. For a regional replay also require its crop to equal
+the rectangle used for selection.
 
 ### Serve regions as static files
 

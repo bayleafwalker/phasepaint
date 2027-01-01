@@ -90,3 +90,27 @@ Report the implementation, operating system, CPU architecture, kit digest,
 formats attempted and exact results. Describe any reference code consulted.
 A matching run covers only these finite cases. Additional readers, paintings
 and hardware need separate evidence.
+
+## Regional reconstruction
+
+Use PI01.md, PN01.md and PR01.md to reconstruct a view directly from
+regional.pi. No cut or rendering code is included. Each regions.json
+case names a saved request (name plus .pr), world crop and reference
+reads as [byte offset, byte count] pairs. Adjacent reads may be split
+or combined. The sum is the cold read budget including the directory.
+The input256, request256, cut256 and rgba256 fields are lowercase
+SHA-256 digests of the index file, request, exact PN01 bytes and packed
+pixels respectively. Pixel witnesses come from the full painting.
+
+```sh
+python3 check-regions.py ./my-reader
+```
+
+The driver appends `--region FILE X Y W H --max-read N` to the supplied
+command. Return the cut on stdout or packed pixels when also given
+`--request FILE`. Use the same error exits as above. The driver tests
+a one-byte shortfall, an unrelated request and corruption inside and
+outside the dependency set. Instrument the reader separately to check
+actual reads. Three water views show the same reflection at sample zero,
+with a boat hold and at the maximum unsigned 64-bit sample with a tide
+hold. A far corner and the full overview exercise both spatial extremes.

@@ -129,10 +129,14 @@ def build(output, browser):
         cameras(root)
         print('cameras', check(root, ['sdk/native/out/mole', '{painting}', '--request', '{request}'],
                                compare='cameras'))
-        for file in ('README.md', 'check.py', 'LICENSE'):
+        subprocess.run(['node', 'sdk/corpus/regions.mjs', root], check=True)
+        for file in ('README.md', 'check.py', 'check-regions.py', 'LICENSE'):
             path = Path(file) if file == 'LICENSE' else Path('sdk/corpus')/file
             (root/file).write_bytes(path.read_bytes())
+        for reader in (['sdk/native/out/mole'], [sys.executable, '-B', 'sdk/independent/regions.py']):
+            subprocess.run([sys.executable, '-B', root/'check-regions.py', *reader], check=True)
         docs = {
+            'PI01': spec('sdk/panorama/README.md', '### PI01 directory and pages', '### Serve regions'),
             'PLAYBACK': spec('sdk/media/PLAYBACK.md'),
             'PP01': spec('sdk/media/README.md', '## PP01 binary layout', 'Run `node sdk/media'),
             'PR01': spec('sdk/media/PR01.md', '## Wire contract', 'Run `sdk/native'),
