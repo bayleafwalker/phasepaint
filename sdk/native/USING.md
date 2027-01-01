@@ -418,6 +418,28 @@ with Popen(["phasepaint-render", "harbour.pp", "--stream", "131072"],
         raise RuntimeError("Playback failed")
 ```
 
+## Resume a synchronised gallery
+
+A TG01 file carries positions for 1–128 named members. The host chooses
+the painting and take files. This command checks the complete position
+table and both identities for the selected member before producing RGBA.
+
+```sh
+bin/phasepaint-render harbour.pp --resume-gallery route.tk wall.tg harbour > harbour.rgba
+bin/phasepaint-render --advance-gallery wall.tg 1500000 > later.tg
+bin/phasepaint-render train.pp --resume-gallery train.tk later.tg train > train.rgba
+```
+
+Append an elapsed microsecond count to a resume command to sample later
+without writing a new table. Advancing the table requires no media. It
+adds the interval to all rows, clamping each independently at the final
+unsigned 64-bit time. Always write to a separate destination.
+
+The C API provides pp_gallery_mark_find to extract a TM01 for the
+specified key and exact painting bytes. Feed it to pp_restore_take_mark
+on the matching validated take. pp_gallery_mark_advance modifies a
+caller-owned TG01 buffer in place after validating the whole table.
+
 ## Play a recording over one connection
 
 Run `bin/phasepaint-render harbour.pp --take-stream route.tk MAX_PIXELS`.

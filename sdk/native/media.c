@@ -407,6 +407,48 @@ pp_result pp_restore_take_mark(const pp_take *t, const uint8_t *src, size_t leng
     return PP_OK;
 }
 
+static uint32_t gallery_offset(const uint8_t *b, size_t n, const uint8_t *key, size_t len) {
+    if (!b || n<156 || n>PP_GALLERY_MARK_MAX || word(b+n-4)!=crc32(0,b,n-4)) return 0;
+    if (!key) {
+        key=b+8;
+        while (len<64 && key[len]) ++len;
+    }
+    uint32_t offset=pp_internal_gallery_find(b,n,key,len);
+    if (!offset) return 0;
+    for (size_t i=8+96;i<n-4;i+=144)
+        if (word(b+i+44)!=crc32(0,b+i,44)) return 0;
+    return offset;
+}
+
+pp_result pp_gallery_mark_advance(uint8_t *bytes, size_t n, uint64_t elapsed) {
+    if (!gallery_offset(bytes,n,NULL,0)) return PP_INVALID;
+    for (size_t i=8+96;i<n-4;i+=144) {
+        uint8_t *m=bytes+i;
+        uint64_t us=word(m+4) | ((uint64_t)word(m+8)<<32);
+        us=pp_internal_take_sample(us,elapsed,1000000);
+        put(m+4,(uint32_t)us);
+        put(m+8,(uint32_t)(us>>32));
+        put(m+44,crc32(0,m,44));
+    }
+    put(bytes+n-4,crc32(0,bytes,n-4));
+    return PP_OK;
+}
+
+pp_result pp_gallery_mark_find(const uint8_t *b, size_t n, const char *key,
+    const uint8_t *painting, size_t size, uint8_t mark[PP_TAKE_MARK_BYTES]) {
+    if (!key || !painting || !mark || !size || size>36u*1024*1024) return PP_INVALID;
+    size_t len=0;
+    while (len<=64 && key[len]) ++len;
+    if (!len || len>64) return PP_INVALID;
+    uint32_t offset=gallery_offset(b,n,(const uint8_t *)key,len);
+    if (!offset) return PP_INVALID;
+    uint8_t digest[32];
+    file_digest(painting,size,digest);
+    if (memcmp(b+offset+64,digest,32)) return PP_INVALID;
+    memcpy(mark,b+offset+96,PP_TAKE_MARK_BYTES);
+    return PP_OK;
+}
+
 pp_result pp_take_at(const pp_take *t, uint64_t us, pp_phase storage[64], pp_request *out) {
     if (!t || !t->bytes || !t->edition || !t->count || !storage || !out) return PP_INVALID;
     uint32_t i=pp_internal_take_find(t->bytes,t->size,t->count,us);

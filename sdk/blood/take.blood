@@ -129,3 +129,39 @@ pub fn tk_deadline(us:u64, origin:u64, delta:u64, rate:u32) -> u64 {
     if partial>remain-seconds*1000000 { return 0 }
     us+seconds*1000000+partial
 }
+
+// TG01. Require canonical order and padding even after finding the key.
+// Return its row offset or zero. The host checks CRC and media identities.
+@export("tg_find")
+pub fn tg_find(b:[u8], key:[u8]) -> u32 {
+    if b.len()<12 || key.len()==0 || key.len()>64 || qword(b,0)!=0x31304754 { return 0 }
+    let count=qword(b,4)
+    if count==0 || count>128 || b.len()!=12+144*count { return 0 }
+    let found:u32=0
+    let pos:u64=8
+    while pos<b.len()-4 {
+        if b[pos]==0 || qword(b,pos+96)!=0x31304d54 { return 0 }
+        let sorted=pos==8
+        let same=true
+        let pad=false
+        let i:u64=0
+        while i<64 {
+            let c=b[pos+i]
+            if c==0 { pad=true }
+            else if pad || !(c==45 || c==46 || c==95 || (c>=48 && c<=57) || (c>=65 && c<=90) || (c>=97 && c<=122)) { return 0 }
+            if !sorted {
+                let prior=b[pos+i-144]
+                if c<prior { return 0 }
+                if c>prior { sorted=true }
+            }
+            if i<key.len() {
+                if c==0 || c!=key[i] { same=false }
+            } else if c!=0 { same=false }
+            i=i+1
+        }
+        if !sorted { return 0 }
+        if same { found=pos.to_u32() }
+        pos=pos+144
+    }
+    found
+}

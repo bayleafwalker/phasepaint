@@ -550,6 +550,17 @@ int main(int argc, char **argv) {
     int replay = 0, play = 0;
     uint64_t count = 1, step = 1, cells = 0, passes = 0;
 #ifndef PP_DECODED_ONLY
+    if (argc>=2 && !strcmp(argv[1],"--advance-gallery")) {
+        uint64_t delta;
+        if (argc!=4 || !decimal(argv[3],UINT64_MAX,&delta)) return 2;
+        uint8_t *data=NULL;
+        size_t length=0;
+        int rc=bounded_file(argv[2],1,&data,&length,PP_GALLERY_MARK_MAX);
+        if (rc==3 || (!rc && pp_gallery_mark_advance(data,length,delta))) rc=2;
+        if (!rc && (fwrite(data,1,length,stdout)!=length || fflush(stdout))) rc=1;
+        free(data);
+        return rc;
+    }
     if (argc==8 && strcmp(argv[1],"--collection") && strcmp(argv[1],"--region") &&
         (!strcmp(argv[2],"--request") || !strcmp(argv[2],"--stream") || !strcmp(argv[2],"--stream-delta")) &&
         !strcmp(argv[4],"--grid-pixels") &&
@@ -629,10 +640,13 @@ int main(int argc, char **argv) {
     uint64_t us=0;
     int mark=!collection && !regional && argc==5 && !strcmp(argv[2],"--mark-take");
     int resume_take=!collection && !regional && (argc==5 || argc==6) && !strcmp(argv[2],"--resume-take");
-    int timed=mark || resume_take || (!collection && !regional && argc==5 && !strcmp(argv[2],"--take"));
+    int gallery_take=!collection && !regional && (argc==6 || argc==7) && !strcmp(argv[2],"--resume-gallery");
+    uint8_t gallery_mark[PP_TAKE_MARK_BYTES];
+    int timed=gallery_take || mark || resume_take || (!collection && !regional && argc==5 && !strcmp(argv[2],"--take"));
     uint64_t elapsed=0;
-    if (timed && !resume_take && !decimal(argv[4],UINT64_MAX,&us)) return 2;
+    if (timed && !gallery_take && !resume_take && !decimal(argv[4],UINT64_MAX,&us)) return 2;
     if (resume_take && argc==6 && !decimal(argv[5],UINT64_MAX,&elapsed)) return 2;
+    if (gallery_take && argc==7 && !decimal(argv[6],UINT64_MAX,&elapsed)) return 2;
     replay = timed || collection || stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;
@@ -688,6 +702,14 @@ int main(int argc, char **argv) {
     if (pp_open(bytes,n,NULL,&s)) return 1;
 #else
     pp_edition edition;
+    if (gallery_take) {
+        uint8_t *data=NULL;
+        size_t length=0;
+        status=bounded_file(argv[4],1,&data,&length,PP_GALLERY_MARK_MAX);
+        if (status==3 || (!status && pp_gallery_mark_find(data,length,argv[5],bytes,n,gallery_mark))) status=2;
+        free(data);
+        if (status) { free(bytes); return status; }
+    }
     if (replay) {
         pp_result rc = pp_open_edition(bytes,n,n,NULL,NULL,&edition,&s);
         if (rc != PP_OK) {
@@ -740,6 +762,10 @@ int main(int argc, char **argv) {
                 free(wire);
                 pp_close(s);
                 return status;
+            }
+            if (!status && gallery_take) {
+                if (pp_restore_take_mark(&take,gallery_mark,sizeof gallery_mark,&us)) status=2;
+                else us=elapsed>UINT64_MAX-us ? UINT64_MAX : us+elapsed;
             }
             if (!status && resume_take) {
                 uint8_t *data=NULL;

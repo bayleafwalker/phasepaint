@@ -1,0 +1,164 @@
+// One shared elapsed interval, independent recording origins. The host
+// supplies the assets. A TG01 contains no URLs or executable extensions.
+import {crc} from './media/index.mjs'
+import {playback} from './playback.mjs'
+import {saveTakeMark} from './take.mjs'
+
+const max=2n**64n-1n
+const validKey=s=>typeof s==='string'&&/^[A-Za-z0-9._-]{1,64}$/.test(s)
+const equal=(a,b)=>a.every((x,i)=>x===b[i])
+const check=ok=>{if(!ok)throw RangeError('Invalid recording gallery')}
+const digest=async data=>new Uint8Array(await crypto.subtle.digest('SHA-256',data))
+const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength)
+const add=(a,b)=>a>max-b?max:a+b
+function decode(input){
+  check(input instanceof Uint8Array&&input.length>=156&&input.length<=18444)
+  const b=new Uint8Array(input),v=view(b),count=v.getUint32(4,true)
+  check(v.getUint32(0,true)===0x31304754&&count<=128&&b.length===12+144*count&&
+    v.getUint32(b.length-4,true)===crc(b.subarray(0,-4)))
+  const rows=new Map()
+  let previous=''
+  for(let i=8;i<b.length-4;i+=144){
+    const key=String.fromCharCode(...b.subarray(i,i+64)).replace(/\0+$/,'')
+    const mark=b.subarray(i+96,i+144)
+    check(validKey(key)&&key>previous&&v.getUint32(i+96,true)===0x31304d54&&
+      v.getUint32(i+140,true)===crc(mark.subarray(0,44)))
+    previous=key
+    rows.set(key,{painting:b.subarray(i+64,i+96),mark,timeUs:v.getBigUint64(i+100,true)})
+  }
+  return rows
+}
+function encode(rows){
+  const b=new Uint8Array(12+144*rows.size),v=view(b)
+  v.setUint32(0,0x31304754,true)
+  v.setUint32(4,rows.size,true)
+  let i=8
+  for(const key of [...rows.keys()].sort()){
+    const {painting,mark,timeUs}=rows.get(key)
+    b.set(new TextEncoder().encode(key),i)
+    b.set(painting,i+64)
+    b.set(mark,i+96)
+    v.setBigUint64(i+100,timeUs,true)
+    v.setUint32(i+140,crc(b.subarray(i+96,i+140)),true)
+    i+=144
+  }
+  v.setUint32(i,crc(b.subarray(0,i)),true)
+  return b
+}
+
+// Bind all supplied bytes before opening any canvases. Snapshot inputs
+// synchronously so a caller cannot change later members during hashing.
+async function bind(entries,{position,allowMissing=false,maxBytes=64*1024*1024,signal}){
+  check(Array.isArray(entries)&&entries.length>=1&&entries.length<=128&&
+    Number.isSafeInteger(maxBytes)&&maxBytes>0&&typeof allowMissing==='boolean')
+  const rows=position===undefined?new Map():decode(position)
+  const seen=new Set()
+  const members=entries.map(({key,source,take,timeUs,canvas,options})=>{
+    check(validKey(key)&&!seen.has(key)&&source instanceof Uint8Array&&source.length>0&&
+      source.length<=36*1024*1024&&take instanceof Uint8Array&&take.length>=80&&take.length<=8*1024*1024)
+    seen.add(key)
+    maxBytes-=source.length+take.length
+    if(maxBytes<0)throw RangeError('Gallery asset budget exceeded')
+    if(position!==undefined){
+      check(timeUs===undefined&&rows.has(key))
+      timeUs=rows.get(key).timeUs
+    }
+    return {key,source:new Uint8Array(source),take:new Uint8Array(take),timeUs:timeUs??0n,canvas,options}
+  })
+  const missing=[...rows.keys()].filter(k=>!seen.has(k))
+  if(missing.length&&!allowMissing)throw Error('Missing recording '+missing[0])
+  for(const member of members){
+    signal?.throwIfAborted()
+    const {key,source,take,timeUs}=member
+    const painting=await digest(source),mark=await saveTakeMark(take,timeUs)
+    const old=rows.get(key)
+    if(old&&(!equal(old.painting,painting)||!equal(old.mark,mark)))
+      throw Error('Gallery member changed '+key)
+    rows.set(key,{painting,mark,timeUs:BigInt(timeUs)})
+  }
+  signal?.throwIfAborted()
+  return {rows,members,missing}
+}
+
+export function advanceGalleryMark(input,elapsedUs){
+  check((typeof elapsedUs==='bigint'||Number.isSafeInteger(elapsedUs))&&elapsedUs>=0&&elapsedUs<=max)
+  const rows=decode(input)
+  for(const row of rows.values())row.timeUs=add(row.timeUs,BigInt(elapsedUs))
+  return encode(rows)
+}
+
+export async function saveGalleryMark(entries,options={}){
+  return encode((await bind(entries,options)).rows)
+}
+export async function restoreGalleryMark(entries,position,options={}){
+  check(position!==undefined)
+  const {members,missing}=await bind(entries,{...options,position})
+  return {times:new Map(members.map(m=>[m.key,m.timeUs])),missing}
+}
+
+export async function recordingGallery(entries,options={}){
+  const {signal,pool,onError=console.error}=options
+  const {rows,members,missing}=await bind(entries,options)
+  const active=new Map(),canvases=new Set()
+  let started,closed,busy=false
+  function close(){
+    if(!closed){
+      signal?.removeEventListener('abort',close)
+      closed=Promise.all([...active.values()].map(v=>v.close()))
+    }
+    return closed
+  }
+  function failed(error){
+    if(!closed){close();onError(error)}
+  }
+  try{
+    for(const {canvas} of members){
+      check(canvas&&!canvases.has(canvas))
+      canvases.add(canvas)
+    }
+    for(const {key,canvas,source,take,timeUs,options:settings} of members){
+      const params={...settings,take,timeUs,signal,onError:failed}
+      const player=await (pool?pool.open(canvas,source,params):playback(canvas,source,params))
+      if(closed){await player.close();throw Error('Gallery closed during admission')}
+      active.set(key,player)
+    }
+    signal?.throwIfAborted()
+    signal?.addEventListener('abort',close,{once:true})
+  }catch(error){await close();throw error}
+
+  async function exclusive(operation){
+    if(closed||busy)throw Error(closed?'Gallery closed':'Gallery busy')
+    busy=true
+    try{return await operation()}
+    catch(error){await close();throw error}
+    finally{busy=false}
+  }
+  async function pause(){
+    if(started===undefined)return
+    const stop=performance.now()
+    const elapsed=BigInt(Math.round(stop*1000))-BigInt(Math.round(started*1000))
+    await Promise.all([...active].map(async([key,player])=>{
+      const {timeUs}=rows.get(key)
+      if(timeUs===max)return
+      const state=await player.pauseAt(stop)
+      if(state.timeUs!==add(timeUs,elapsed))throw Error('Gallery lost synchronisation')
+    }))
+    for(const row of rows.values())row.timeUs=add(row.timeUs,elapsed)
+    started=undefined
+  }
+  return Object.freeze({
+    missing:Object.freeze(missing),
+    play:()=>exclusive(async()=>{
+      if(started!==undefined)return
+      started=performance.now()
+      await Promise.all([...active.values()].map(v=>v.playAt(started,{follow:true})))
+    }),
+    pause:()=>exclusive(pause),
+    save:()=>exclusive(async()=>{await pause();return encode(rows)}),
+    snapshot(key,options){
+      if(closed||busy||!active.has(key))throw Error('Gallery member unavailable')
+      return active.get(key).snapshot(options)
+    },
+    close
+  })
+}

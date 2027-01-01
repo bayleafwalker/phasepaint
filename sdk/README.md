@@ -201,6 +201,58 @@ Chromium and a built native reader to compare frames, event membership,
 bookmark restoration and downloads. Set `CHROME` to a system Chromium
 if needed. Omitting `FIREFOX` runs the Chromium checks alone.
 
+### Resuming a synchronised gallery
+
+A [TG01 position](media/TK01.md#tg01-synchronised-gallery-positions) keeps
+separate times for up to 128 recordings. Five members take 732 bytes.
+The site supplies the original assets and a fresh canvas per view.
+
+```js
+import {recordingGallery} from './recording-gallery.mjs'
+import {playbackPool} from './playback.mjs'
+
+const pool = playbackPool({
+  workers: 2, maxDecodedBytes: 80 * 1048576,
+  maxBytes: 72 * 1048576, maxPixels: 2 * 3440 * 1440, maxTakeBytes: 16 * 1048576
+})
+const gallery = await recordingGallery([
+  {key: 'harbour', canvas: left, source: harbourBytes, take: harbourTake},
+  {key: 'train', canvas: right, source: trainBytes, take: trainTake}
+], {pool, position: savedBytes})
+await gallery.play()
+// On a user action, before leaving the page
+const position = await gallery.save()
+await gallery.close()
+pool.close()
+```
+
+All assets and positions are Uint8Arrays. For the first opening omit
+`position` and optionally give each entry an initial `timeUs`. The host
+may supply per-entry playback settings under `options`. The default
+aggregate asset limit is 64 MiB, configurable with `maxBytes`. Pool
+limits separately bound resident views. Without a pool the normal
+playback worker selection applies.
+
+Await one command before the next. The gallery starts paused. `play()`
+sets a shared page clock, including across hidden intervals. `pause()`
+freezes every view at one logical instant. `save()` also pauses.
+`snapshot(key, {pixels: true})` inspects one active view. A command
+failure closes the group to avoid continuing out of sync. Call
+`close()` to release views. The host owns the pool and persistence.
+
+The default restore requires all rows. Pass `allowMissing: true` to
+open a subset and inspect `gallery.missing`. The next save includes
+the absent recordings with elapsed time applied. Even in this mode
+a supplied revision mismatch fails before any canvas transfers. A later
+decoder or device failure can consume canvases, so retry with fresh ones.
+
+For storage-only work, `saveGalleryMark(entries)` binds asset bytes and
+times without decoding them. `restoreGalleryMark(entries, position)`
+returns a Map named `times` and an array named `missing`.
+`advanceGalleryMark(position, elapsedUs)` returns a new file.
+Run `node sdk/check-recording-gallery.mjs` after building the native
+reader to compare fresh Chromium processes with native and Python playback.
+
 ### Sharing workers across paintings
 
 Use `playbackPool` for several visible canvases. Each view retains its
