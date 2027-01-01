@@ -1,0 +1,125 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {openEdition} from '../request.mjs'
+import {painting} from './painting.mjs'
+import {openRegions,packRegions,rangeSource} from './regions.mjs'
+
+const source=painting(),bytes=await packRegions(source)
+const water={viewport:{x:23920,y:18360,width:10240,height:5600},outputWidth:256,outputHeight:140}
+const whole={viewport:{x:0,y:0,width:68800,height:28800},outputWidth:430,outputHeight:180}
+const local=data=>({length:data.length,read:(start,n)=>data.subarray(start,start+n)})
+const last=(1n<<64n)-1n
+
+test('offline subsets preserve ordering, off-view sources and unrestricted clock changes',async()=>{
+  const provider=local(bytes)
+  const log=[]
+  let online=true
+  const reader=await openRegions({...provider,read(start,n){
+    assert.ok(online)
+    assert.ok(start>=0&&start+n<=bytes.length)
+    log.push([start,n])
+    return provider.read(start,n)
+  }})
+  const scene=await openEdition(source),full=await scene.createRenderer()
+  const queries=[water,whole]
+  for(let i=1;i<=16;i++)queries.push({viewport:{x:i*4519%61000,y:i*7177%23600,width:6325,height:5139},
+    outputWidth:131,outputHeight:81})
+  for(const q of queries){
+    const saved=await reader.region({...q,sample:last,phases:{tide:[1,3]}})
+    online=false
+    const copy=await reader.region(q)
+    assert.equal(copy.stats.reads,0)
+    assert.deepEqual(copy.media,saved.media)
+    if(q===water){
+      assert.ok(saved.stats.reads<saved.stats.pages)
+      assert.ok(saved.stats.bytes+reader.initial<bytes.length/3)
+      console.log('reflection',reader.initial,saved.stats,'total',bytes.length)
+    }
+    if(q===whole)assert.ok(Buffer.from(saved.media).equals(source))
+    const cut=await openEdition(saved.media),r=await cut.createRenderer()
+    const requests=[cut.restore(saved.record),q,{...q,sample:553n,phases:{boat:[1,2]}},
+      {...q,sample:1n<<57n,outputWidth:93,outputHeight:53}]
+    for(const request of requests){
+      const expected=full.draw(request)
+      assert.ok(Buffer.from(expected).equals(Buffer.from(r.draw(request))))
+      assert.equal(r.nextChange(request),full.nextChange(request))
+    }
+    cut.close();r.close()
+    online=true
+  }
+  assert.equal(log.reduce((n,[,size])=>n+size,0),bytes.length)
+  reader.clear()
+  assert.ok((await reader.region(water)).stats.reads>0)
+  full.close();scene.close()
+})
+
+test('budgets, exact lengths, damaged pages, retries and simultaneous requests',async()=>{
+  const {stats}=await (await openRegions(local(bytes))).region(water)
+  const bad=bytes.slice()
+  bad[16]^=1
+  await assert.rejects(openRegions(local(bad)),/Damaged/)
+  await assert.rejects(openRegions(local(bytes.subarray(0,-1))),/index/)
+  await assert.rejects(openRegions({...local(bytes),read:()=>bytes}),/oversized/)
+  for(const policy of [{maxReadBytes:stats.bytes-1},{maxDecodedBytes:stats.expanded-1}]){
+    let reads=0
+    const book=await openRegions({length:bytes.length,read(i,n){reads++;return bytes.slice(i,i+n)}},policy)
+    await assert.rejects(book.region(water),/budget/)
+    await assert.rejects(book.region({...water,phases:{boat:[1,0]}}),/PR01/)
+    await assert.rejects(book.region(water,{maxPixels:10}),/budget/)
+    assert.equal(reads,2)
+  }
+  let broken=false
+  const book=await openRegions({length:bytes.length,read(i,n){
+    const b=bytes.slice(i,i+n)
+    if(broken)b[0]^=1
+    return b
+  }},{maxCacheBytes:0})
+  broken=true
+  await assert.rejects(book.region(water),/Damaged/)
+  broken=false
+  const q=structuredClone(water)
+  const pending=book.region(q)
+  q.viewport.x=0
+  await assert.rejects(book.region(water),/progress/)
+  assert.throws(()=>book.clear(),/progress/)
+  const got=await pending
+  assert.deepEqual(got.viewport,water.viewport)
+  assert.equal(got.stats.cached,0)
+  assert.equal((await book.region(water)).stats.transferred,stats.bytes)
+})
+
+test('range sources require an exact partial response',async()=>{
+  for(const [status,range,size,headers] of [
+    [200,'bytes 0-15/80',16,{}],[206,'bytes 1-16/80',16,{}],
+    [206,'bytes 0-15/80',16,{'content-length':'80'}],
+    [206,'bytes 0-15/80',16,{'content-encoding':'gzip'}],
+    [206,'bytes 0-15/80',15,{}],[206,'bytes 0-15/80',17,{}]
+  ]){
+    const src=rangeSource(80,()=>new Response(new Uint8Array(size),{status,headers:{'content-range':range,...headers}}))
+    await assert.rejects(src.read(0,16),/range response/)
+  }
+})
+
+test('a source can reach reflected water only after both motion and ripple displacements',async()=>{
+  const noise=Array.from({length:64},(_,i)=>[0,0,i+100,1,i+101,2])
+  const data=['edge',200,100,24,[['wind',2],['wave',2]],[[0xffffff,0xffffff,0,0,255,-1,0]],
+    [[0,0,[0,0,10,0],[[0,0,20,20,21,21]]]],[50,1,6,1],[[-1,0,[0,0],noise]]]
+  const original=new TextEncoder().encode('PN01'+JSON.stringify(data))
+  const reader=await openRegions(local(await packRegions(original,{pageShapes:16})))
+  const full=await openEdition(original),r=await full.createRenderer()
+  for(const x of [21,39]){
+    const q={viewport:{x,y:79,width:1,height:1}}
+    const saved=await reader.region(q)
+    const cut=await openEdition(saved.media),draw=await cut.createRenderer()
+    const colors=new Set()
+    for(const wind of [0,1])for(const wave of [0,1]){
+      const request={...q,phases:{wind:[wind,2],wave:[wave,2]}}
+      const pixel=draw.draw(request)
+      assert.deepEqual(pixel,r.draw(request))
+      colors.add(pixel[0])
+    }
+    assert.equal(colors.size,2)
+    draw.close();cut.close()
+  }
+  r.close();full.close()
+})

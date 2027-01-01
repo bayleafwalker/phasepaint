@@ -1,6 +1,7 @@
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {gzipSync} from 'node:zlib'
 import {join} from 'node:path'
+import {packRegions} from './panorama/regions.mjs'
 import {painting} from './panorama/painting.mjs'
 import {basicMole} from './edition.mjs'
 import {packMedia,spatialMedia} from './media/index.mjs'
@@ -24,7 +25,8 @@ export async function build(out){
   buildLayers(out)
   const put=(name,data)=>writeFileSync(join(out,name),data)
   mkdirSync(join(out,'panorama'),{recursive:true})
-  for(const name of ['index','parallel','worker','quality'])put('panorama/'+name+'.mjs',read('panorama/'+name+'.mjs'))
+  for(const name of ['index','parallel','worker','quality','regions'])put('panorama/'+name+'.mjs',read('panorama/'+name+'.mjs'))
+  put('fjord.pi',await packRegions(painting()))
   put('fjord.pp',await packMedia(gzipSync(painting(),{level:9})))
   put('bench-parallel.html',read('bench-parallel.html'))
   put('fjord.html',read('fjord.html'))

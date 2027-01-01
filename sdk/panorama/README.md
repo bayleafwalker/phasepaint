@@ -696,3 +696,107 @@ The separated case used two uploads, together taking a median 0.2 ms
 in both runs versus 1.2 ms for the earlier single upload. Boat motion
 used one narrower upload. Full-width motion saw no reduction in area
 and the all-clock timing difference changed sign across runs.
+
+## Load a region before disconnecting
+
+Use [PI01](regions.mjs) when the first view covers a small part of a
+panorama. The SDK build writes both `fjord.pp` for whole-file playback
+and `fjord.pi` for host-managed reads. A host that lacks HTTP byte ranges
+can use the ordinary PP01 file. No change to a PN01 renderer is required.
+
+```js
+import {openRegions, rangeSource} from './panorama/regions.mjs'
+import {openEdition} from './request.mjs'
+
+// Supply the byte length of this exact build from the host's catalogue.
+async function water(length) {
+  const source = rangeSource(length, range =>
+    fetch('./fjord.pi', {headers: {Range: range}}))
+  const book = await openRegions(source, {maxCacheBytes: 262144})
+  const cut = await book.region({
+    viewport: {x: 23920, y: 18360, width: 10240, height: 5600},
+    outputWidth: 256, outputHeight: 140, sample: 0n
+  })
+  const scene = await openEdition(cut.media)
+  const renderer = await scene.createRenderer()
+  try {
+    const view = scene.restore(cut.record)
+    return renderer.draw({...view, phases: {boat: [1, 2]}}).slice()
+  } finally {
+    renderer.close()
+    scene.close()
+  }
+}
+```
+
+For local bytes supply `{length: bytes.length, read: (i,n) => bytes.subarray(i,i+n)}`.
+For a File or Blob use `length: file.size` and return a Uint8Array
+from `file.slice(i,i+n).arrayBuffer()`. The function can be asynchronous.
+The HTTP adapter expects 206 with an exact Content-Range and identity
+encoding. It cancels ignored ranges, oversized responses and invalid
+headers. A host controls cancellation and retries through its callback.
+
+Keep the resulting `media` (PN01) and `record` (PR01) **together**.
+Use the saved world rectangle or a rectangle within it. Output size,
+time and independent phases can change offline. The cut preserves world
+coordinates and can contain partial geometry outside the selected area.
+An ordinary PN01 renderer cannot identify missing pages. Ask the book for
+another region before panning beyond this rectangle. A new cut can have
+a different media identity. The native CLI consumes the pair directly
+with `phasepaint-render water.pn --request water.pr`. The current range
+reader runs in JavaScript. Other readers receive the assembled cut.
+
+### Regional reads and limits
+
+The planner includes a shape's entire translation path. For reflected
+rows at or below line L it also includes pre-mirror sources at
+`2L - 1 - y` within a horizontal margin of ceil(1.5 × amplitude).
+Overlay shapes have no reflected pass. The reader restores paint order
+and runs normal PN01 validation and playback preflight on the cut.
+
+The file ceiling is 8 MiB. The directory can expand to 3 MiB. Opening
+checks directory size and each region checks its full page selection
+against `maxReadBytes` and `maxDecodedBytes` separately, even on a cache
+hit. Defaults are 8 MiB each. These limits count section bytes. JSON
+objects, temporary copies and the renderer add memory. The compressed
+page cache defaults to 1 MiB and accepts zero. Use `clear()` between
+loads to release cached pages. Only one load per reader may be in flight.
+Pass ordinary SDK scene limits as the second argument to `region`.
+
+In a local Chromium HTTP run the reflection-only view above took 6,270
+directory and header bytes plus 19,521 payload bytes. Nine contiguous
+payload reads covered 23 of 192 pages. Reopening the same region offline
+required zero reads. The complete PI01 occupied 166,927 bytes versus
+130,530 for PP01. The regional read saved about 80% of the PP01 body
+for that view, but a full overview cost about 28% more. These are body
+bytes excluding headers and runtime. Request latency was not measured.
+
+Run `node sdk/panorama/regions.test.mjs` for 18 cameras, extreme ripple
+reach, invalid input and recovery. Run `node sdk/check-regions.mjs`
+after building the native reader for HTTP, offline Chromium, native and
+Python comparisons. Set PP_COLLECTION_LINUX and PP_COLLECTION_ARM to the
+standalone executables to include x86-64 and QEMU ARM64.
+
+### PI01 directory and pages
+
+The 16-byte header starts with ASCII PI01 and three little-endian u32s
+giving stored directory length, decoded directory length and CRC32 of
+the stored directory. Directory and pages each use raw UTF-8 compact
+JSON or gzip when smaller. Producers use JSON.stringify with integer
+values. The directory is the triple `[base,groups,pages]`.
+
+- Base is the nine-element PN01 array with both group lists empty.
+- Groups in original order contain `[side,clock,offset,path]`. Side 6
+  precedes reflection and 8 follows it.
+- Each page descriptor is `[side,left,top,right,bottom,stored,decoded,crc]`.
+  Its box encloses every shape on the page over the full group path.
+  Stored bytes follow the directory in page order with no gaps. Each CRC
+  covers stored bytes. At most 4,096 pages of up to 512 KiB decoded each
+  are allowed, with at most 8 MiB decoded across pages.
+- A page contains 1–256 triples `[groupIndex,paintOrdinal,shape]`.
+  Both indices start at zero. The ordinal is unique across both passes.
+  Restore the original group order and sort by ordinal inside each group.
+
+The reader checks the bounds of fetched pages. The issuer is responsible
+for the completeness of the index. CRCs detect accidental damage and
+cannot prove an unfetched page was indexed correctly.

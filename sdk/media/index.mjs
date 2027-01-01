@@ -142,6 +142,12 @@ async function inflate(bytes,max,openStream,openLayer){
   return result.finish?result.finish():result
 }
 
+// Independently bounded raw or gzip sections for regional readers.
+export async function decodeSection(bytes,maximum){
+  check(bytes instanceof Uint8Array&&Number.isSafeInteger(maximum)&&maximum>0&&maximum<=35*MiB,"Invalid section limit")
+  return (await inflate(bytes,maximum)).bytes
+}
+
 export function indexedBlockLength(kind,n,used,max){
   check(kind<=6&&n>0&&used+n<=Math.min(max,32*MiB)/4,'Invalid QFP2 expansion')
   if(kind===3||kind===4)check(n%kind===0&&n/kind<=2048,'Invalid QFP2 table')

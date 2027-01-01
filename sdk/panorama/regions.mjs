@@ -1,0 +1,254 @@
+// PI01 carries independently retrievable subsets of PN01. A host owns I/O.
+// Filtering is conservative over every sample and every valid clock override.
+import {openPanorama} from './index.mjs'
+import {crc,decodeSection} from '../media/index.mjs'
+import {requestCodec} from '../media/record.mjs'
+import {openEdition} from '../request.mjs'
+
+const encode=s=>new TextEncoder().encode(s)
+const decode=b=>new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(b)
+const check=(ok,msg='Invalid panorama index')=>{if(!ok)throw RangeError(msg)}
+const integer=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max
+const MiB=1048576,headerSize=16,maximum=8*MiB
+const program=o=>encode('PN01'+JSON.stringify(o))
+const view=b=>new DataView(b.buffer,b.byteOffset,b.byteLength)
+const list=(v,n)=>Array.isArray(v)&&v.length===n
+function extent(points){
+  let x=Infinity,y=Infinity,r=-Infinity,b=-Infinity
+  for(let i=0;i<points.length;i+=2){
+    x=Math.min(x,points[i]);y=Math.min(y,points[i+1])
+    r=Math.max(r,points[i]);b=Math.max(b,points[i+1])
+  }
+  return [x,y,r,b]
+}
+function bounds(group,item){
+  const [clock,,path]=group
+  const p=extent(clock<0?path.slice(0,2):path),s=extent(item.slice(2))
+  return p.map((x,i)=>x+s[i])
+}
+function union(items){
+  return extent(items.flatMap(item=>item.box))
+}
+async function compact(bytes){
+  const data=new Blob([bytes]).stream().pipeThrough(new CompressionStream('gzip'))
+  const compressed=new Uint8Array(await new Response(data).arrayBuffer())
+  return compressed.length<bytes.length?compressed:bytes
+}
+
+export async function packRegions(input,{pageShapes=64}={}){
+  check(integer(pageShapes,16,256),'Invalid page size')
+  openPanorama(input).close()
+  const base=JSON.parse(decode(new Uint8Array(input).subarray(4)))
+  const groups=[],pages=[],payload=[]
+  let order=0
+  async function split(side,items){
+    if(!items.length)return
+    const box=union(items)
+    if(items.length>pageShapes){
+      const axis=box[2]-box[0]>=box[3]-box[1]?0:1
+      const center=item=>item.box[axis]+item.box[axis+2]
+      items.sort((a,b)=>center(a)-center(b))
+      const half=items.length>>1
+      await split(side,items.slice(0,half))
+      await split(side,items.slice(half))
+      return
+    }
+    const raw=encode(JSON.stringify(items.map(item=>item.row)))
+    const bytes=await compact(raw)
+    pages.push([side,...box,bytes.length,raw.length,crc(bytes)])
+    payload.push(bytes)
+  }
+  for(const side of [6,8]){
+    const items=[]
+    for(const [clock,offset,path,shapes] of base[side]){
+      const group=[clock,offset,path],id=groups.push([side,...group])-1
+      for(const shape of shapes)items.push({box:bounds(group,shape),row:[id,order++,shape]})
+    }
+    base[side]=[]
+    await split(side,items)
+  }
+  const raw=encode(JSON.stringify([base,groups,pages])),directory=await compact(raw)
+  const size=payload.reduce((n,b)=>n+b.length,headerSize+directory.length)
+  check(size<=maximum&&raw.length<=3*MiB)
+  const result=new Uint8Array(size),v=view(result)
+  result.set(encode('PI01'))
+  for(const [i,n] of [directory.length,raw.length,crc(directory)].entries())v.setUint32(4+4*i,n,true)
+  let cursor=headerSize
+  for(const part of [directory,...payload]){result.set(part,cursor);cursor+=part.length}
+  return result
+}
+
+async function unpack(data,size,sum){
+  check(crc(data)===sum,'Damaged panorama section')
+  const bytes=await decodeSection(data,size)
+  check(bytes.length===size,'Wrong panorama section size')
+  const source=decode(bytes),value=JSON.parse(source)
+  check(JSON.stringify(value)===source,'Noncanonical panorama section')
+  return value
+}
+function validate(base,groups,pages,offset,length){
+  check(list(base,9)&&list(base[6],0)&&list(base[8],0)&&Array.isArray(groups)&&groups.length<=2048)
+  const probe=base.slice()
+  probe[6]=[];probe[8]=[]
+  for(const g of groups){
+    check(list(g,4)&&(g[0]===6||g[0]===8))
+    probe[g[0]].push([...g.slice(1),[[0,0,0,0,1,1]]])
+  }
+  openPanorama(program(probe)).close()
+  check(Array.isArray(pages)&&pages.length<=4096)
+  let total=0
+  const entries=pages.map(row=>{
+    check(list(row,8))
+    const [side,x,y,r,b,n,size,sum]=row
+    check((side===6||side===8)&&[x,y,r,b].every(v=>integer(v,-8000000,8000000))&&
+      x<=r&&y<=b&&integer(n,1,512*1024)&&integer(size,n,512*1024)&&integer(sum,0,0xffffffff))
+    total+=size
+    const start=offset
+    offset+=n
+    return {side,x,y,r,b,n,size,sum,start}
+  })
+  check(offset===length&&total<=maximum)
+  return entries
+}
+
+function intersects(page,v,mirror){
+  const {x,y,width:w,height:h}=v
+  const hit=(top,bottom,margin)=>page.r>x-margin&&page.x<x+w+margin&&page.b>top&&page.y<bottom
+  if(hit(y,y+h,0))return true
+  if(page.side===8||!mirror||y+h<=mirror[0])return false
+  const [line,,amplitude]=mirror
+  return hit(2*line-y-h,2*line-Math.max(line,y),Math.ceil(amplitude*1.5))
+}
+
+export async function openRegions({length,read},{maxReadBytes=maximum,maxDecodedBytes=maximum,maxCacheBytes=MiB}={}){
+  check(typeof read==='function'&&integer(length,headerSize,maximum)&&integer(maxReadBytes,headerSize,maximum)&&
+    integer(maxDecodedBytes,1,maximum)&&integer(maxCacheBytes,0,maximum))
+  async function fetchAt(start,n){
+    const data=await read(start,n)
+    check(data instanceof Uint8Array&&data.length===n,'Short or oversized panorama read')
+    return new Uint8Array(data)
+  }
+  const head=await fetchAt(0,headerSize)
+  check(decode(head.subarray(0,4))==='PI01')
+  const [n,size,sum]=[4,8,12].map(i=>view(head).getUint32(i,true))
+  const initial=headerSize+n
+  check(integer(size,n,3*MiB)&&n>0&&initial<=length&&initial<=maxReadBytes&&size<=maxDecodedBytes,'Directory budget exceeded')
+  const index=await unpack(await fetchAt(headerSize,n),size,sum)
+  check(list(index,3))
+  const [base,groups,pages]=index
+  const entries=validate(base,groups,pages,initial,length)
+  const codec=requestCodec({id:0,size:0,width:base[1],height:base[2],clocks:base[4].map(c=>c[0])},crc)
+  const cache=new Map()
+  let cached=0,busy=false
+  function plan({x,y,width,height}={}){
+    check(integer(x,0,base[1]-1)&&integer(y,0,base[2]-1)&&integer(width,1,base[1]-x)&&integer(height,1,base[2]-y),'Invalid region')
+    const viewport={x,y,width,height}
+    const selected=entries.filter(p=>intersects(p,viewport,base[7]))
+    let bytes=0,expanded=0
+    for(const p of selected){bytes+=p.n;expanded+=p.size}
+    check(bytes<=maxReadBytes&&expanded<=maxDecodedBytes,'Region budget exceeded')
+    return {viewport,selected,bytes,expanded}
+  }
+  // Merge contiguous misses only. Never fetch an unselected page to fill
+  // a gap. Snapshot cache hits before inserting new entries into the LRU.
+  async function gather(selected){
+    const hits=new Map(),ranges=[]
+    for(const p of selected){
+      if(cache.has(p)){hits.set(p,cache.get(p));continue}
+      const tail=ranges.at(-1)
+      if(tail&&tail.start+tail.n===p.start&&tail.n+p.n<=512*1024){
+        tail.n+=p.n
+        tail.pages.push(p)
+      }else ranges.push({start:p.start,n:p.n,pages:[p]})
+    }
+    let transferred=0
+    for(const range of ranges){
+      const data=await fetchAt(range.start,range.n)
+      transferred+=data.length
+      for(const p of range.pages){
+        const offset=p.start-range.start
+        hits.set(p,data.slice(offset,offset+p.n))
+      }
+    }
+    return {hits,reads:ranges.length,transferred}
+  }
+  async function region(request,limits={}){
+    check(!busy,'Region load in progress')
+    busy=true
+    try{
+      const snapshot=codec.restore(codec.save(request))
+      const {viewport,selected,bytes,expanded}=plan(snapshot.viewport)
+      check(snapshot.outputWidth*snapshot.outputHeight<=(limits.maxPixels??3440*1440),'Output budget exceeded')
+      const rows=groups.map(()=>[]),seen=new Set()
+      const {hits,reads,transferred}=await gather(selected)
+      for(const p of selected){
+        const data=hits.get(p)
+        const items=await unpack(data,p.size,p.sum)
+        check(Array.isArray(items)&&integer(items.length,1,256))
+        const boxes=[]
+        for(const row of items){
+          check(list(row,3))
+          const [id,order,shape]=row
+          check(integer(id,0,groups.length-1)&&groups[id][0]===p.side&&integer(order,0,19999)&&!seen.has(order)&&
+            Array.isArray(shape)&&integer(shape.length,6,130)&&shape.every(Number.isSafeInteger))
+          seen.add(order)
+          boxes.push({box:bounds(groups[id].slice(1),shape)})
+          rows[id].push([order,shape])
+        }
+        check(union(boxes).every((v,i)=>v===[p.x,p.y,p.r,p.b][i]),'Incorrect panorama bounds')
+        if(data.length<=maxCacheBytes){
+          if(cache.delete(p))cached-=data.length
+          while(cached+data.length>maxCacheBytes){
+            const first=cache.keys().next().value
+            cached-=cache.get(first).length;cache.delete(first)
+          }
+          cache.set(p,data);cached+=data.length
+        }
+      }
+      const result=base.slice()
+      result[6]=[];result[8]=[]
+      for(const [id,items] of rows.entries())if(items.length){
+        const [side,...transform]=groups[id]
+        result[side].push([...transform,items.sort((a,b)=>a[0]-b[0]).map(pair=>pair[1])])
+      }
+      const media=program(result)
+      const scene=await openEdition(media,{limits})
+      try{
+        const record=scene.save(snapshot)
+        scene.preflightPlayback(scene.restore(record))
+        return {media,record,viewport,stats:{pages:selected.length,bytes,expanded,reads,transferred,cached}}
+      }finally{scene.close()}
+    }finally{busy=false}
+  }
+  return Object.freeze({width:base[1],height:base[2],initial,pages:entries.length,region,
+    clear(){check(!busy,'Region load in progress');cache.clear();cached=0}})
+}
+
+// Host adapter for a range-capable static origin. Never accept a silent
+// full-file fallback, content coding, or more bytes than were requested.
+export function rangeSource(length,request){
+  check(integer(length,headerSize,maximum)&&typeof request==='function')
+  return {length,async read(start,n){
+    check(integer(start,0,length-1)&&integer(n,1,length-start))
+    const end=start+n-1,response=await request('bytes='+start+'-'+end)
+    const body=response.body?.getReader()
+    check(body,'Missing range body')
+    try{
+      const h=response.headers
+      check(response.status===206&&h.get('content-range')==='bytes '+start+'-'+end+'/'+length&&
+        (!h.has('content-length')||h.get('content-length')===String(n))&&
+        (!h.has('content-encoding')||h.get('content-encoding')==='identity'),'Invalid range response')
+      const data=new Uint8Array(n)
+      let at=0
+      for(;;){
+        const {value,done}=await body.read()
+        if(done)break
+        check(value instanceof Uint8Array&&value.length<=n-at,'Oversized range response')
+        data.set(value,at)
+        at+=value.length
+      }
+      check(at===n,'Truncated range response')
+      return data
+    }finally{await body.cancel().catch(()=>{})}
+  }}
+}
