@@ -30,6 +30,14 @@ pp_result pp_take_at(const pp_take *, uint64_t us, pp_phase storage[64], pp_requ
 #define PP_TAKE_MARK_BYTES 48u
 pp_result pp_save_take_mark(const pp_take *, uint64_t us, uint8_t *, size_t capacity);
 pp_result pp_restore_take_mark(const pp_take *, const uint8_t *, size_t length, uint64_t *us);
+/* TG01. Extract a TM01 for the named member and exact painting bytes.
+   Use pp_restore_take_mark with the validated recording before seeking. */
+#define PP_GALLERY_MARK_MAX (12u + 128u * 144u)
+pp_result pp_gallery_mark_find(const uint8_t *, size_t, const char *key,
+    const uint8_t *painting, size_t painting_size, uint8_t mark[PP_TAKE_MARK_BYTES]);
+/* Advance all rows in place, saturating each independently at UINT64_MAX.
+   No painting data required. Invalid input remains unchanged. */
+pp_result pp_gallery_mark_advance(uint8_t *, size_t, uint64_t elapsed_us);
 /* Absolute microseconds. Zero means no later key or reachable deadline. */
 pp_result pp_take_next(const pp_take *, const pp_scene *, uint64_t us, int include_events, uint64_t *next);
 /* Decode and register an indexed, layered or panoramic edition. Panoramas

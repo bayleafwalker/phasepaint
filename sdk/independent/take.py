@@ -1,5 +1,6 @@
 """TK01 timed views, TD01 dense holds and TC01 sparse clock columns."""
 import argparse
+import re
 from hashlib import sha256
 from array import array
 from bisect import bisect_right
@@ -137,18 +138,45 @@ class Take:
                                  size=q.size, holds=dict(q.holds))
 
 
+def gallery_mark(data, name, painting):
+    require(156 <= len(data) <= 18444 and data[:4] == b'TG01', 'invalid gallery')
+    count, = LENGTH.unpack_from(data, 4)
+    require(len(data) == 12+144*count and zlib.crc32(data[:-4]) == CRC.unpack(data[-4:])[0],
+            'invalid gallery length or checksum')
+    previous, selected = b'', None
+    for raw, digest, mark in Struct('<64s32s48s').iter_unpack(data[8:-4]):
+        key = raw.rstrip(b'\0')
+        require(key > previous and re.fullmatch(rb'[A-Za-z0-9._-]{1,64}', key), 'invalid member key')
+        require(mark[:4] == b'TM01' and zlib.crc32(mark[:44]) == CRC.unpack(mark[44:])[0],
+                'invalid member position')
+        previous = key
+        if key.decode('ascii') == name:
+            require(sha256(painting).digest() == digest, 'painting changed')
+            selected = mark
+    require(selected is not None, 'missing member')
+    return selected
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('painting')
     parser.add_argument('take')
     parser.add_argument('us', type=int, nargs='?')
-    parser.add_argument('--resume')
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--resume')
+    group.add_argument('--gallery', nargs=2, metavar=('FILE', 'KEY'))
     parser.add_argument('--mark', action='store_true')
     args = parser.parse_args()
     with open(args.painting, 'rb') as f:
-        scene = request.decode(f.read(request.WIRE+1))
+        painting = f.read(request.WIRE+1)
+        scene = request.decode(painting)
     with open(args.take, 'rb') as f:
         take = Take(scene, f.read(LIMIT+1))
+    if args.gallery is not None:
+        if args.us is not None or args.mark:
+            parser.error('gallery requires a file and member key')
+        with open(args.gallery[0], 'rb') as f:
+            args.us = take.restore(gallery_mark(f.read(18445), args.gallery[1], painting))
     if args.resume is not None:
         if args.us is not None or args.mark:
             parser.error('resume requires only a position file')

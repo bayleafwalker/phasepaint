@@ -17,7 +17,7 @@ export function buildLayers(out){
   mkdirSync(join(out,'media'),{recursive:true})
   const put=(name,data)=>writeFileSync(join(out,name),data)
   const life='../experiments/living/lifeblood/'
-  for(const name of ['core.mjs','probe.mjs','playback.mjs','playback-pool.mjs','playback-worker.mjs','playback-session.mjs','playback-core.mjs','inflate-worker.mjs','upgrade-worker.mjs','request.mjs','take.mjs','media/index.mjs','media/record.mjs','host.mjs','element.mjs','collection.mjs'])
+  for(const name of ['core.mjs','probe.mjs','playback.mjs','recording-gallery.mjs','playback-pool.mjs','playback-worker.mjs','playback-session.mjs','playback-core.mjs','inflate-worker.mjs','upgrade-worker.mjs','request.mjs','take.mjs','media/index.mjs','media/record.mjs','host.mjs','element.mjs','collection.mjs'])
     put(name,read(name))
   for(const name of ['program.mjs','life.wasm'])put(name,read(life+name))
   for(const name of ['LICENSE','BLOOD-LICENSE.txt'])put(name,read('../'+name))
