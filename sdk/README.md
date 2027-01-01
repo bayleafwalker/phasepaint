@@ -1878,6 +1878,91 @@ matched, and the Python scan agreed on all 3,958 held slots. This run
 did not exercise the retry, so it provides no estimate of real-world
 speedup.
 
+### Recovering a held pose after a late callback
+
+The offline player and the timed probe schedule from the original sample
+clock. Suppose a pose starts every 80 ms. A timer due at 80 ms returns
+at 143 ms, leaving 17 ms before the next change. Waiting for the next
+animation callback can be too early, and waiting for another can skip
+the start of the next pose.
+
+After drawing, the reader checks the distance between the last requested
+deadline and the new one. If it exceeds 25 ms and at least two sample
+steps remain from the selected sample, the reader can schedule the
+remaining wait of more than 1 ms through 25 ms with one rounded-up timer.
+It checks elapsed time again on wake. The 1 ms early retry remains
+reserved for long timers. Continuous one-step playback stays on its
+existing path. Pausing, editing or hiding the reader cancels a pending
+recovery. The reader never queues draws for elapsed samples.
+
+The stall case in `node sdk/bench-wakes.mjs` adds 65 ms to every fifth
+long timer. All other inputs match the callback model above, with a
+4 ms minimum short timer. The control replaces only the recovery wait
+with an animation callback. Across eight 30-second offsets per rate,
+neither policy missed a complete pose.
+
+| Simulated refresh | Delayed poses, frame → timer | Stale display slots, frame → timer | Callbacks, frame → timer |
+| --- | ---: | ---: | ---: |
+| 30 Hz | 900 → 487 | 1,380 → 920 | 3,188 → 2,893 |
+| 60 Hz | 720 → 484 | 2,580 → 2,184 | 3,368 → 2,896 |
+| 90 Hz | 660 → 483 | 3,360 → 3,004 | 3,668 → 2,900 |
+| 120 Hz | 600 → 482 | 4,320 → 3,874 | 3,908 → 2,905 |
+| 144 Hz | 480 → 480 | 5,160 → 4,788 | 4,088 → 2,909 |
+| 240 Hz | 480 → 480 | 8,460 → 8,117 | 4,868 → 2,922 |
+
+For the browser comparison, build the native reader and run
+`node sdk/bench-recovery.mjs`, then repeat with `--reverse`. Each command
+runs four 30-second offline Chromium measurements, two without injected
+load and two with 65 ms of synchronous main-thread work before every
+fifth long timer callback. The frame control substitutes a real animation
+callback for each requested recovery timer. The total callback count
+includes both kinds. The injected workload is deliberately artificial.
+The native reader checks witnesses and the Python decoder independently
+scans all 4,320 samples per run.
+
+Local Chromium results below show the frame control first in each
+pair of numbers. The reverse run executed the timer policy first.
+All eight runs passed 31 native witness checks each and agreed with
+the Python pose scans.
+
+| Order | Injected stall | Stalls | Callbacks | Poses missed | Poses delayed | Stale samples |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Forward | None | 0 / 0 | 361 / 361 | 0 / 0 | 4 / 8 | 17 / 29 |
+| Forward | 65 ms | 59 / 60 | 397 / 363 | 30 / 0 | 89 / 62 | 834 / 546 |
+| Reverse | None | 0 / 0 | 368 / 361 | 4 / 0 | 60 / 5 | 285 / 7 |
+| Reverse | 65 ms | 50 / 49 | 401 / 310 | 41 / 61 | 192 / 148 | 1,511 / 1,543 |
+
+The browser runs disagree about missed poses under load. In the
+reverse stalled pair, 1,505 / 1,543 slots expired after submission,
+and 6 / 0 by submission end. Each policy influenced the number of
+long timers, and the host was shared. Neither the load nor the
+injected work was identical. Fewer callbacks in this benchmark do
+not establish improved presentation or energy use. The control and recovery runs therefore need a shared workload.
+
+### Replaying the same blocked intervals
+
+The `fixed` rows in `node sdk/bench-wakes.mjs` use a common clock for
+both policies. Callbacks are unavailable during 72 windows starting
+at 79 ms and recurring every 413 ms, irrespective of how many callbacks
+the reader requests. When a wake lands inside a window it waits until
+the window ends. This models callback availability, with a constant
+0.2 ms submission cost. It does not simulate preemption during a draw.
+
+Totals below cover 48 runs per policy and window duration, eight display
+offsets at each of the six refresh rates. Frame control precedes timer
+recovery. Only the ideal display model supplies the stale slot counts.
+
+| Window | Complete poses missed | Delayed poses | Stale display slots | Callbacks |
+| --- | ---: | ---: | ---: | ---: |
+| 35 ms | 0 / 0 | 1,312 / 1,312 | 4,545 / 4,545 | 17,366 / 17,366 |
+| 65 ms | 0 / 0 | 2,544 / 2,464 | 11,980 / 11,776 | 17,959 / 17,366 |
+| 110 ms | 1,200 / 1,200 | 3,520 / 3,280 | 29,409 / 28,809 | 17,580 / 16,267 |
+
+At 65 and 110 ms the recovery reduced callback counts and stale
+display slots at every tested refresh rate. It recovered no complete
+poses lost to the blocked intervals. A host that needs to draw while
+its main thread is blocked needs a separate execution context.
+
 ### Count skipped poses in a timed report
 
 Run either verifier on a trusted timed report from a CPU edition.

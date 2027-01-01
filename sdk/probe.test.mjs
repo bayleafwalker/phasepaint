@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {packReport,unpackReport,witnessGrid,timedProbe,timedSummary,checkpoints,wakeDelay} from './probe.mjs'
 
 const max=(1n<<64n)-1n
-async function simulate({sample=0n,hz=10,change=null,cost=0,early=0,seconds}={}){
+async function simulate({sample=0n,hz=10,change=null,aligned=false,cost=0,early=0,seconds}={}){
   const scene={info:{hz,format:'PN01'},save:()=>[1]}
   const q={sample,outputWidth:1,outputHeight:1}
   const waits=[]
@@ -11,7 +11,11 @@ async function simulate({sample=0n,hz=10,change=null,cost=0,early=0,seconds}={})
   const renderer={
     draw:r=>{painted=r.sample;now+=cost},
     events:r=>[String(r.sample)],
-    nextChange:r=>change===null||r.sample+change>max?null:r.sample+change
+    nextChange:r=>{
+      if(change===null)return null
+      const next=r.sample+change-(aligned?(r.sample-sample)%change:0n)
+      return next>max?null:next
+    }
   }
   const canvas={getContext:()=>({getImageData(){
     reads++
@@ -190,4 +194,23 @@ test('timer stalls and slow draws give different overdue splits',async()=>{
   assert.equal(stalled.expiredAfterSubmit,3)
   const idle=await simulate({change:null,cost:35000})
   assert.equal(idle.expiredBySubmit+idle.expiredAfterSubmit,0)
+})
+
+test('late wake in a held sequence recovers the next deadline without an extra frame',async()=>{
+  // At 100 Hz each pose lasts 80 ms. The timer returns 63 ms late,
+  // leaving 17 ms before the next change, inside the usual frame path.
+  const r=await simulate({sample:max-31n,hz:100,change:8n,early:-63,aligned:true})
+  assert.deepEqual(r.waits.slice(0,4),[0,80,17,80])
+  assert.deepEqual(r.report.rows.map(row=>row.offset),[0,14,16,30])
+  assert.equal(wakeDelay(17,false,80),17)
+  assert.equal(wakeDelay(17,false,20),0)
+  assert.equal(wakeDelay(-1,false,80),0)
+  assert.equal(wakeDelay(0.1,false,80),0)
+})
+
+test('residual waits never consume the retry slot or spin after a missed deadline',()=>{
+  for(const ms of [-1,0,0.5,1,1.01,2,12.2,24.99,25,25.01]){
+    assert.equal(wakeDelay(ms,false,25),ms>25?26:0)
+    assert.equal(wakeDelay(ms,false,25.01),ms>1?Math.ceil(ms):0)
+  }
 })

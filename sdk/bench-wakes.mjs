@@ -30,23 +30,34 @@ const reference={
   draw:r=>frames[Number(r.sample-q.sample)],
   events:r=>events[Number(r.sample-q.sample)]
 }
-async function trial(refresh,earlyMs,legacy,clamp,phase){
+async function trial(refresh,earlyMs,legacy,clamp,phase,stall=0,busy){
+  let long=0
   let now=0,callbacks=0,short=0,started=false,pixels
   const period=1000/refresh
+  let interval=0
   const wait=delay=>{
     // The initial callback defines the time origin. After the measured
     // window the probe repaints its witnesses, outside the wake counts.
     if(!started){started=true;return}
     if(now>=30000)return
     callbacks++
-    // A one-ms wait can only be the new retry. Substitute the former
-    // next-frame wait here to compare the two policies with identical input.
+    // Change only one decision in each control. The stall comparison
+    // preserves 1 ms early retries and substitutes a frame callback
+    // only for a remaining timer of 2–25 ms.
+    if(stall&&delay>25&&++long%5===0)now+=stall
+    if((stall||busy)&&legacy&&delay>1&&delay<=25)delay=0
     if(delay===1){
-      if(legacy)delay=0
+      if(legacy&&!stall&&!busy)delay=0
       else short++
     }
     if(delay)now+=delay>25?delay-earlyMs:Math.max(delay,clamp)
     else now=(Math.floor(now/period-phase+1e-8)+1+phase)*period
+    if(busy){
+      // These windows belong to the host clock. A later wake can
+      // bypass a window without moving it for any subsequent wake.
+      while(interval<busy.length&&now>=busy[interval][1])interval++
+      if(interval<busy.length&&now>=busy[interval][0])now=busy[interval][1]
+    }
   }
   const timed={
     draw:r=>{pixels=renderer.draw(r);now+=0.2},
@@ -68,26 +79,58 @@ async function trial(refresh,earlyMs,legacy,clamp,phase){
     if(!frames[expected].equals(frames[report.rows[row].offset]))staleSlots++
   }
   assert.equal(poses.runs,run+1)
-  if(!legacy)assert.equal(report.wakes.retries,short)
+  if(!legacy||stall||busy)assert.equal(report.wakes.retries,short)
   return [overdue,poses.missed,poses.delayed,staleSlots,callbacks,short]
 }
 try{
   console.log('Eight offsets per cell. Totals [overdue, missed, delayed, stale display slots, callbacks, retries]')
-  for(const [caseName,early,clamp] of [['on time',0,1],['early',0.8,1],['clamped',0.8,4],['late',-8,4]]){
+  for(const [caseName,early,clamp,stall] of [['on time',0,1],['early',0.8,1],['clamped',0.8,4],['late',-8,4],['stall',0,4,65]]){
     for(const refresh of [30,60,90,120,144,240]){
       const results=[]
       for(const legacy of [true,false]){
         const totals=Array(6).fill(0)
         for(let i=0;i<8;i++){
-          const values=await trial(refresh,early,legacy,clamp,(i+.5)/8)
+          const values=await trial(refresh,early,legacy,clamp,(i+.5)/8,stall)
           values.forEach((value,k)=>totals[k]+=value)
         }
         results.push(totals)
       }
       const [old,current]=results
-      if(early<=0)assert.deepEqual(current,old)
+      if(stall){
+        assert.equal(current[1],0)
+        assert.ok(current[2]<=old[2])
+        assert.ok(current[3]<old[3])
+        assert.ok(current[4]<old[4])
+      }
+      if(!stall&&early<=0)assert.deepEqual(current,old)
       if(early>0&&refresh<=90)assert.ok(current[2]<old[2])
       console.log(caseName,refresh,old.join(','),'->',current.join(','))
+    }
+  }
+  // Drift across the 12 Hz pose sequence instead of aligning injected
+  // work to callbacks. Use exactly the same 72 intervals per trial.
+  for(const duration of [35,65,110]){
+    const busy=Array.from({length:72},(_,i)=>{
+      const start=79+i*413
+      return [start,start+duration]
+    })
+    for(const refresh of [30,60,90,120,144,240]){
+      const sums=[Array(6).fill(0),Array(6).fill(0)]
+      for(let i=0;i<8;i++){
+        for(const [index,legacy] of [true,false].entries()){
+          const values=await trial(refresh,0,legacy,4,(i+.5)/8,0,busy)
+          values.forEach((value,k)=>sums[index][k]+=value)
+        }
+      }
+      const [control,recovery]=sums
+      if(duration===35)assert.deepEqual(recovery,control)
+      else{
+        assert.equal(recovery[1],control[1])
+        assert.equal(recovery[1]>0,duration===110)
+        assert.ok(recovery[2]<=control[2])
+        assert.ok(recovery[3]<control[3]&&recovery[4]<control[4])
+      }
+      console.log('fixed',duration,refresh,sums[0].join(','),'->',sums[1].join(','))
     }
   }
 }finally{renderer.close();scene.close()}

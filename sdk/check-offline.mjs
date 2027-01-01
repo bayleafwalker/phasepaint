@@ -55,6 +55,47 @@ try{
   }
   await page.goto(pathToFileURL(path('reader.html')).href)
   assert.deepEqual(errors,[])
+  // Start sample 288 at a pose boundary. Delay its first timer until
+  // sample 309, with 17.67 ms left before sample 312. Pausing must
+  // cancel the recovery and save the actual sample, even mid-hold.
+  await load('painting','lfb.pp')
+  await load('view','lfb-1.resume')
+  const recovery=await page.evaluate(()=>{
+    const play=document.getElementById('play')
+    document.getElementById('step').click()
+    const original=window.setTimeout,clear=window.clearTimeout
+    let now=0,cancelled=false
+    const queue=[]
+    Object.defineProperty(performance,'now',{configurable:true,value:()=>now})
+    window.setTimeout=(fn,ms,...args)=>{
+      if(ms>100)return original(fn,ms,...args)
+      queue.push({ms,run:()=>fn(...args)})
+      return -queue.length
+    }
+    window.clearTimeout=id=>{
+      if(id===-2)cancelled=true
+      else clear(id)
+    }
+    try{
+      play.click()
+      now=149
+      queue[0].run()
+      now=156
+      play.click()
+      return [queue.map(entry=>entry.ms),cancelled,document.getElementById('sample').value]
+    }finally{
+      delete performance.now
+      window.setTimeout=original
+      window.clearTimeout=clear
+    }
+  })
+  assert.deepEqual(recovery,[[84,18],true,'310'])
+  const recovered=await save()
+  assert.equal(recovered.readBigUInt64LE(12),310n)
+  writeFileSync(path('recovered.pr'),recovered)
+  assert.deepEqual(await pixels(),execFileSync('sdk/native/out/mole',
+    [path('lfb.pp'),'--request',path('recovered.pr')]))
+  assert.deepEqual(errors,[])
   for(const name of ['qfp1','qfp2','pn','lfd','lfb']){
     await load('painting',name+'.pp')
     assert.equal(await page.textContent('#error'),'')

@@ -114,7 +114,11 @@ export function summary({rows}){
 
 // Use the same wake policy as ordinary offline playback. A long hold can
 // outlast the entire measurement, so the caller caps the final timer.
-export function wakeDelay(ms,early=false){
+export function wakeDelay(ms,early=false,holdMs=0){
+  // A delayed callback can leave only part of a long pose. Keep its
+  // next wake on the timer path once, then return to normal sampling.
+  // Reserve 1 ms for the bounded early-timer retry.
+  if(holdMs>25&&ms>1&&ms<=25)return Math.ceil(ms)
   if(ms>25)return Math.min(Math.ceil(ms),2147483646)
   // A fractional early wake after a long hold would otherwise cost
   // a whole display interval. Only long timers qualify for a retry.
@@ -167,17 +171,20 @@ export async function timedProbe(scene,renderer,q,canvas,wait,clock,seconds=30,r
     const offset=Math.floor(atMs*hz/1000)
     if(offset>=samples)break
     const early=longTimer&&offset<due
+    let holdMs=0
     if(offset>=due){
       const request={...q,sample:q.sample+BigInt(offset)}
       run.draw(request)
       const next=renderer.nextChange(request)
       const submitMs=clock()-start-atMs
+      const previousDue=due
       due=next===null? samples : Math.min(samples,Number(next-q.sample))
+      if(due<samples&&due>offset+1)holdMs=(due-previousDue)*1000/hz
       if(due<=offset)throw Error('Non-advancing playback deadline')
       rows.push({offset,atMs,submitMs,next:due===samples?null:due})
     }
     const remaining=due*1000/hz-(clock()-start)
-    const delay=wakeDelay(remaining,early)
+    const delay=wakeDelay(remaining,early,holdMs)
     if(delay===1)retries++
     longTimer=delay>25
     if(delay)timers++
