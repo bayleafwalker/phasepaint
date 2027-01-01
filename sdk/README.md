@@ -2188,7 +2188,7 @@ and output on each axis to get the sampled columns and rows. One full
 sampled row must fit. Each pass covers floor(cells / columns) rows.
 With multiple passes enabled, `scene.preflightPlayback(q).gridStrips`
 reports the required count. The span budget covers the scene's single
-pass bound times the configured maximum because each pass revisits
+pass bound times the configured maximum because each pass can revisit
 displacement spans. Output storage, scene data and fixed overhead are
 separate. Explicit patches compare final colours in 8 × 8 cells.
 Adaptive presentation submits a full frame for multi-pass draws.
@@ -2208,6 +2208,39 @@ queries matched at all 36 samples per pair.
 The overview saves about 96% of grid storage at over twice the draw
 time here. The magnified view still needs 19,814,400 output bytes.
 These timings exclude presentation, energy and device-specific costs.
+
+### Skipping displacement groups
+
+Blood stores up to 128 inclusive row ranges in 1,024 extra bytes per
+SDK index. Each group covers consecutive displacement commands in file
+order. Draws test the first and last sampled source rows of each strip.
+Wake queries use the full camera. The ranges describe destinations.
+A retained command can still read from any validated source position.
+Scattered commands can defeat pruning, so the portable span limit
+still covers an exhaustive scan. The legacy device layout stays unchanged.
+
+Reproduce the comparison with the previous direct scanner from the
+repository root.
+
+```sh
+git show 738b433:web/runtime-fast.wasm > /tmp/phasepaint-direct.wasm
+node sdk/bench-grid-ranges.mjs /tmp/phasepaint-direct.wasm
+```
+
+On the 8,299-run demo, Node 24 alternated order for ten warmup and
+100 timed requests per route. All 330 RGBA results and next-change
+samples agreed. Median draw times exclude presentation and startup.
+
+| Output | Passes | Direct ms | Indexed ms |
+|---|---:|---:|---:|
+| 501 × 213 overview | 1 | 1.063 | 0.848 |
+| 501 × 213 overview | 24 | 1.828 | 1.219 |
+| 128 × 64 moving crop | 64 | 0.996 | 0.143 |
+
+The moving crop deliberately spends only one sampled row per pass.
+Its median wake query went from 0.009 to 0.001 ms. The overview with
+24 passes measured 0.006 ms in both builds. These local timings do
+not establish a mobile battery or display frame rate result.
 
 ### Retaining indexed output
 

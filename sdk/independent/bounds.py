@@ -82,6 +82,14 @@ def choose(edition, record, playback, resize, limits):
     spatial = isinstance(p, panorama.Panorama)
     fixed = {} if spatial else scene_counts(p)
     caps = dict(writes=320000000, edges=12000000) if spatial else {}
+    limits = limits.copy()
+    compact = 'maxGridPixels' in limits or 'maxGridStrips' in limits
+    cells = limits.pop('maxGridPixels', 0)
+    passes = limits.pop('maxGridStrips', 1)
+    if compact:
+        require(isinstance(p, indexed.Indexed) and uint(cells, 32) and 1 <= cells <= 131072
+                and uint(passes, 32) and 1 <= passes <= 64, "invalid indexed grid policy")
+        fixed['maxSpans'] *= passes
     for key, value in limits.items():
         require((key == 'outputBytes' or key in fixed or key in caps) and uint(value, 64),
                 "invalid work limit")
@@ -98,6 +106,13 @@ def choose(edition, record, playback, resize, limits):
         area = 4*size[0]*size[1]
         if area > caps.get('outputBytes', area):
             continue
+        if compact:
+            cols, rows = (min(a, b) for a, b in zip(q.crop[2:], size))
+            lines = cells // cols
+            if lines * passes < rows:
+                continue
+            if passes > 1:
+                fixed['gridStrips'] = (rows+lines-1)//lines
         counts = panorama_counts(p, q, size, playback) if spatial else fixed
         result = dict(counts, outputBytes=area, scope=('playback' if playback else 'request') if spatial else 'scene')
         if all(result[key] <= value for key, value in caps.items()):
@@ -105,8 +120,9 @@ def choose(edition, record, playback, resize, limits):
     raise ValueError("work budget exceeded")
 
 
-def work(edition, record, *, playback=True):
-    return choose(edition, record, playback, False, {})[0]
+def work(edition, record, *, playback=True, **policy):
+    require(set(policy) <= {'maxGridPixels', 'maxGridStrips'}, "limits require --fit")
+    return choose(edition, record, playback, False, policy)[0]
 
 
 def fit(edition, record, **limits):
@@ -129,7 +145,8 @@ def main():
     mode.add_argument("--frame", action="store_true")
     mode.add_argument("--fit", action="store_true")
     parser.add_argument("--from-base")
-    options = {"output-bytes":"outputBytes", "writes":"writes", "edges":"edges",
+    options = {"grid-pixels":"maxGridPixels", "grid-strips":"maxGridStrips",
+               "output-bytes":"outputBytes", "writes":"writes", "edges":"edges",
                "spans":"maxSpans", "source-writes":"maxSourceWrites",
                "wake-edges":"maxWakeEdges", "wake-spans":"maxWakeSpans"}
     for option, name in options.items():
@@ -157,8 +174,7 @@ def main():
         if args.fit:
             sys.stdout.buffer.write(fit(edition, record, **limits))
         else:
-            require(not limits, "limits require --fit")
-            print(json.dumps(work(edition, record, playback=not args.frame)))
+            print(json.dumps(work(edition, record, playback=not args.frame, **limits)))
     except ValueError as exc:
         parser.error(str(exc))
 

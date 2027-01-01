@@ -107,7 +107,18 @@ pub fn q_index(data:[u32], mut table:[u64], mut cost:[u64]) -> u32 {
     if lift!=0 {
         let span=lift+3+PERIOD*data[lift+1].to_u64()
         cost[0]=data[lift+2].to_u64()
-        for i in 0..cost[0] { writes+=data[span+3*i+1].to_u64() }
+        let batch=q_batch(cost[0])
+        for block in 0..((cost[0]+batch-1)/batch) {
+            let low=HEIGHT
+            let high=0u64
+            for i in (block*batch)..std.num.min(cost[0],(block+1)*batch) {
+                writes+=data[span+3*i+1].to_u64()
+                let row=data[span+3*i].to_u64()/WIDTH
+                low=std.num.min(low,row)
+                high=std.num.max(high,row)
+            }
+            if table.len()==Q_STORAGE { table[Q_RANGES+block]=(high<<32)|low }
+        }
     }
     if cost.len()==4 {
         let groups=if lift==0 { 0u64 } else { data[lift+1].to_u64() }
@@ -147,7 +158,21 @@ pub fn q_draw(data:[u32], mut table:[u64], mut source:[u32], mut pixels:[u32], t
 // the original plate, so overwritten tracks need no evaluation.
 priv const Q_MAP: u64 = Q_TABLE
 priv const Q_BANK: u64 = Q_MAP+1
-priv const Q_STORAGE: u64 = Q_BANK+64
+// Group consecutive commands without changing the order of overlapping writes.
+// Each range stores its inclusive destination row bounds in one word.
+priv const Q_RANGES: u64 = Q_BANK+64
+priv const Q_GROUPS: u64 = 128
+priv const Q_STORAGE: u64 = Q_RANGES+Q_GROUPS
+
+priv fn q_batch(count:u64) -> u64 {
+    std.num.max(16u64,(count+Q_GROUPS-1)/Q_GROUPS)
+}
+
+priv fn q_outside(table:[u64],block:u64,top:u64,bottom:u64) -> bool {
+    if table.len()!=Q_STORAGE { return false }
+    let bounds=table[Q_RANGES+block]
+    (bounds>>32)<top || (bounds&4294967295)>=bottom
+}
 
 priv fn q_ink(data:[u32], table:[u64], banks:[u64], base:u64, code:u32, pos:u64) -> u32 {
     if code==0 { return data[6+pos] }
@@ -352,21 +377,28 @@ priv fn q_project(data:[u32],table:[u64],compact:bool,keys:[u32],mut pixels:[u32
     if lift!=0 {
         let curves=lift+3
         let runs=curves+PERIOD*data[lift+1].to_u64()
-        for k in 0..data[lift+2].to_u64() {
-            let span=runs+3*k
-            let start=data[span].to_u64()
-            let row=start/WIDTH
-            if row<y || row>=y+h { continue }
-            let j=q_edge(row.to_i64(),y,h,oh)
-            if j<begin || j>=stop || y+q_center(j,h,oh)!=row { continue }
-            let delta=signed(data[curves+PERIOD*data[span+2].to_u64()+tick])
-            if delta==0 { continue }
-            let a=q_edge((start%WIDTH).to_i64(),x,w,ow)
-            let b=q_edge((start%WIDTH).to_i64()+data[span+1].to_i64(),x,w,ow)
-            for i in a..b {
-                let from=(row*WIDTH+x+q_center(i,w,ow)).to_i64()+delta
-                let pos=from.to_u64()
-                pixels[(j-begin)*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,table,Q_BANK,keys[pos],pos) }
+        let count=data[lift+2].to_u64()
+        let batch=q_batch(count)
+        let top=y+q_center(begin,h,oh)
+        let bottom=y+q_center(stop-1,h,oh)+1
+        for block in 0..((count+batch-1)/batch) {
+            if q_outside(table,block,top,bottom) { continue }
+            for k in (block*batch)..std.num.min(count,(block+1)*batch) {
+                let span=runs+3*k
+                let start=data[span].to_u64()
+                let row=start/WIDTH
+                if row<y || row>=y+h { continue }
+                let j=q_edge(row.to_i64(),y,h,oh)
+                if j<begin || j>=stop || y+q_center(j,h,oh)!=row { continue }
+                let delta=signed(data[curves+PERIOD*data[span+2].to_u64()+tick])
+                if delta==0 { continue }
+                let a=q_edge((start%WIDTH).to_i64(),x,w,ow)
+                let b=q_edge((start%WIDTH).to_i64()+data[span+1].to_i64(),x,w,ow)
+                for i in a..b {
+                    let from=(row*WIDTH+x+q_center(i,w,ow)).to_i64()+delta
+                    let pos=from.to_u64()
+                    pixels[(j-begin)*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,table,Q_BANK,keys[pos],pos) }
+                }
             }
         }
     }
@@ -443,39 +475,46 @@ priv fn q_hit(table:[u64], at:u64, mask:u64, first:u64, end:u64) -> bool {
 // intersecting LIFT run, include its current source tiles until the next
 // shift. A zero shift leaves earlier writes intact, so union all sources.
 // Each group is scanned at most once even when many runs share a curve.
-priv fn q_sources(data:[u32], lift:u64, mut scratch:[u64], tick:u64,
+priv fn q_sources(data:[u32], table:[u64], lift:u64, mut scratch:[u64], tick:u64,
                   x:u64,y:u64,w:u64,h:u64,limit:u64) -> u64 {
     for i in BANDS..(BANDS+64) { scratch[i]=0 }
     let curves=lift+3
     let spans=curves+data[lift+1].to_u64()*PERIOD
     let best=limit
-    for i in 0..data[lift+2].to_u64() {
-        let at=spans+3*i
-        let start=data[at].to_u64()
-        let row=start/WIDTH
-        if row<y || row>=y+h { continue }
-        let a=std.num.max(start,row*WIDTH+x)
-        let b=std.num.min(start+data[at+1].to_u64(),row*WIDTH+x+w)
-        if a>=b { continue }
-        let group=data[at+2].to_u64()
-        let curve=curves+group*PERIOD
-        let shift=data[curve+tick]
-        let index=BANDS+group/64
-        let bit=1u64<<(group%64)
-        if (scratch[index]&bit)==0 {
-            scratch[index]=scratch[index]|bit
-            for dt in 1..best {
-                if data[curve+(tick+dt)%PERIOD]!=shift {
-                    if dt==1 { return 1 }
-                    best=dt
-                    break
+    let count=data[lift+2].to_u64()
+    let batch=q_batch(count)
+    let top=y
+    let bottom=y+h
+    for block in 0..((count+batch-1)/batch) {
+        if q_outside(table,block,top,bottom) { continue }
+        for i in (block*batch)..std.num.min(count,(block+1)*batch) {
+            let at=spans+3*i
+            let start=data[at].to_u64()
+            let row=start/WIDTH
+            if row<y || row>=y+h { continue }
+            let a=std.num.max(start,row*WIDTH+x)
+            let b=std.num.min(start+data[at+1].to_u64(),row*WIDTH+x+w)
+            if a>=b { continue }
+            let group=data[at+2].to_u64()
+            let curve=curves+group*PERIOD
+            let shift=data[curve+tick]
+            let index=BANDS+group/64
+            let bit=1u64<<(group%64)
+            if (scratch[index]&bit)==0 {
+                scratch[index]=scratch[index]|bit
+                for dt in 1..best {
+                    if data[curve+(tick+dt)%PERIOD]!=shift {
+                        if dt==1 { return 1 }
+                        best=dt
+                        break
+                    }
                 }
             }
-        }
-        if shift!=0 {
-            let src=(a.to_i64()+signed(shift)).to_u64()
-            let band=src/(WIDTH*24)
-            scratch[band]=scratch[band]|columns(src%WIDTH,src%WIDTH+(b-a))
+            if shift!=0 {
+                let src=(a.to_i64()+signed(shift)).to_u64()
+                let band=src/(WIDTH*24)
+                scratch[band]=scratch[band]|columns(src%WIDTH,src%WIDTH+(b-a))
+            }
         }
     }
     best
@@ -508,7 +547,7 @@ pub fn q_wake(data:[u32], table:[u64], mut scratch:[u64], t:u64, left:u32, top:u
             scratch[row]=if row>=first && row<end { mask } else { 0u64 }
         }
         let limit=if best==0 { PERIOD } else { best }
-        let dt=q_sources(data,lift,mut scratch,t%PERIOD,left.to_u64(),top.to_u64(),
+        let dt=q_sources(data,table,lift,mut scratch,t%PERIOD,left.to_u64(),top.to_u64(),
                          width.to_u64(),height.to_u64(),limit)
         if dt<limit && dt<=remain { best=dt }
     }

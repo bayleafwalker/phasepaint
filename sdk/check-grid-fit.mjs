@@ -49,6 +49,9 @@ try{
     writeFileSync(file('original.pr'),original)
     const result=native('--fit','--from',file('original.pr'),'--output-bytes',String(bytes),
       ...index?strips:['--grid-pixels','4608'])
+    const standalone=execFileSync('python3',['-B','sdk/independent/bounds.py',src,file('original.pr'),
+      '--fit','--output-bytes',String(bytes),...index?strips:['--grid-pixels','4608']])
+    assert.deepEqual(standalone,result)
     const observed=await page.evaluate(async({index,original,result,bytes})=>{
       const el=document.querySelectorAll('phase-paint')[index]
       const before=String(el.saveView())

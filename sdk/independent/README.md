@@ -163,6 +163,12 @@ The first two commands return JSON for the requested frame and for
 continuous playback respectively. The third writes a complete PR01.
 Fitting also accepts `--writes` and `--edges` on PN01. Indexed and layered
 files take `--spans`, `--source-writes`, `--wake-edges` and `--wake-spans`.
+For QFP, add `--grid-pixels 4608 --grid-strips 2` to a report or fit.
+The Python tool checks the receiving player's compact policy. Its own
+pixel reader retains a separate projection plan. Run `node sdk/check-grid-fit.mjs`
+from the repository root to compare exact fitted records against native
+Blood and Chromium.
+
 To transfer a layered view across compatible editions, use
 
 ```sh

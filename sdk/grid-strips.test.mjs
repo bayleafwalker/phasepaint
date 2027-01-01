@@ -84,3 +84,34 @@ test('global strip centres match full Blood across off-camera reads, sprite edge
   assert.equal(r.memory.linearBytes,initial)
   for(const item of [peer,r,scene,full,ref])item.close()
 })
+
+test('range pruning keeps inclusive row edges, command order and last partial batch deadlines',async()=>{
+  // 127 complete batches of 17 and a final one-command batch.
+  const plate=Uint32Array.from({length:1720*720},(_,i)=>0xff000000+i)
+  const runs=[]
+  for(let i=0;i<2159;i++){
+    const row=i===0?719:i===1?0:i===2?358:10+(i%300)
+    runs.push(row*1720+9,1,0)
+  }
+  runs.push(358*1720+9,1,1)
+  const wire=Buffer.concat([words(0x31504651,1720,720,384,0,0),Buffer.from(plate.buffer),
+    words(...Array(384).fill(0),0x5446494c,2,runs.length/3,...Array(384).fill(1),
+      ...Array.from({length:384},(_,i)=>i<7?-2:0),...runs)])
+  const scene=await openEdition(wire,{indexed,limits:{maxGridPixels:1,maxGridStrips:4}})
+  const r=await scene.createRenderer()
+  for(const [y,height] of [[0,1],[719,1],[355,4],[358,4],[360,1]]){
+    for(const sample of [0n,6n,7n,383n]){
+      const q={viewport:{x:9,y,width:1,height},outputWidth:1,outputHeight:height,sample}
+      const pixels=Buffer.from(r.draw(q))
+      for(let j=0;j<height;j++){
+        const row=y+j
+        const shift=row===358&&sample<7n?-2:[0,358,719].includes(row)?1:0
+        assert.equal(pixels.readUInt32LE(4*j),plate[row*1720+9+shift])
+      }
+      const moving=y<=358&&358<y+height
+      assert.equal(r.nextChange(q),moving?(sample<7n?7n:384n):null)
+    }
+  }
+  r.close()
+  scene.close()
+})

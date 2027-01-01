@@ -28,6 +28,23 @@ displacement sections give G and R equal to zero.
 * maxWakeEdges equals (T + G + 1) × 384.
 * maxWakeSpans equals (T + 384) × 30 + R.
 
+### Optional compact QFP policy
+
+The receiving host may specify maxGridPixels (1 through 131072) and,
+only with that limit, maxGridStrips (1 through 64, default 1). Both
+are integers. Neither travels in PR01. For each candidate take the
+minimum of crop and output on each axis to obtain columns and rows.
+Set lines = floor(maxGridPixels / columns). Reject the candidate when
+lines × maxGridStrips < rows. Partial rows cannot span passes.
+
+For maxGridStrips > 1 include gridStrips = ceil(rows / lines) in the
+policy-specific estimate and charge maxSpans = R × maxGridStrips
+even when this particular view fits in one pass. Each pass may inspect
+all runs. Output pixels belong to one pass each and wake queries operate
+on the entire camera once. Leave the other counts unchanged. A reader
+may skip irrelevant groups without reducing the portable upper bound.
+Always sample with the original camera and global pixel centres.
+
 ## Panoramic bounds
 
 For PN01 report writes and edges as described in PN01.md. A frame
