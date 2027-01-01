@@ -198,3 +198,5 @@ node studio/agent/cli.mjs review '{"project":"night","target":"headlamp"}'
 Inspect the occluders and active events. A heatmap shows variation from phase zero. A diff compares revisions. Use the latter to test unintended movement after a repair. See studio/agent/README.md for the edit and review calls.
 
 When recovering a moving mark from aligned motion and clean plates, check `studio/agent/fitting/README.md`. A synchronized clip can fit two clocks equally well. Ask for the distinguishing phase vector before committing a driver. For a returning highlight, use the pixel and light intervention in `studio/agent/lights.md`. Render specific independent poses with `moments` in a loop or sheet. The loop's `delay` is milliseconds per frame.
+
+For exact PNG frames use `generate` recipe `translation` on a clean painting. Supply known slots and complete phase vectors. A selection in the first frame supports several inks moving as one. If `next` is returned, obtain that view and append it to the earlier observations. A failed match needs diagnosis before staging. See `studio/agent/inputs.md` for the skiff and its 87 held-out views.

@@ -20,6 +20,8 @@ import {canPlayInPreview} from './performance.mjs'
 import {resolveCandidates,summarizeHistory} from './candidates.mjs'
 import {verifyPlayback} from './parity.mjs'
 import {maskJob} from './jobs/mask.mjs'
+import {plateSource,observeMotion} from './inputs.mjs'
+import {liftPaint,verifyInput} from './lift-input.mjs'
 export {schemas} from './schemas.mjs'
 
 const adapters={painting:composition,diagram}
@@ -115,7 +117,7 @@ function prepareChange(row,a) {
   return {source:next,details}
 }
 
-function change(a) {
+function change(a,fit) {
   const {row,operations}=transaction(false,db=>{
     const row=db.read(a.project)
     requireBase(row,a)
@@ -126,6 +128,7 @@ function change(a) {
     return {row,operations}
   })
   const {source,details}=prepareChange(row,{...a,operations})
+  if(fit) details.fit=verifyInput(row,{source,details},fit)
   // Another session may accept a revision while we enumerate phases. Keep
   // expensive rendering outside the write lock and check again at commit.
   return transaction(true,db=>{
@@ -135,24 +138,25 @@ function change(a) {
   })
 }
 
-const commitment=p=>digest([p.details.candidateDigest,p.details.checks])
+const commitment=p=>digest([p.details.candidateDigest,p.details.checks,p.details.fit])
 
 // Keep rendering out of the SQLite write transaction. Confirm the result
 // still belongs to the same candidate and expectations in that transaction.
 function checkAcceptance(a) {
-  const {kind,p}=transaction(false,db=>{
+  const {row,p}=transaction(false,db=>{
     const row=db.read(a.project)
     requireBase(row,a)
     if(!a.proposal) throw Error('Expected proposal')
     const p=db.proposal(row.project,a.proposal)
     if(p.decision) throw Error('Already decided')
     requireBase(row,p)
-    return {kind:row.kind,p}
+    return {row,p}
   })
-  const {checks}=p.details
+  const {checks,fit}=p.details
+  if(fit!==undefined) verifyInput(row,p,fit)
   if(checks!==undefined) {
     check('review',{project:a.project,checks})
-    const result=verify(kind,p.source,checks)
+    const result=verify(row.kind,p.source,checks)
     if(!result.ok) throw Error('Proposal checks failed. Review the observations or reject this proposal.')
   }
   return commitment(p)
@@ -227,6 +231,22 @@ export async function run(tool,args={}) {
     return transaction(true,unpackBundle(a.bundle,a.project,adapters,prepareChange))
   }
   if(tool==='generate'&&a.recipe==='mask') return maskJob(a,prepareChange)
+  if(tool==='generate'&&a.recipe==='plate') {
+    const {source,note,report,image}=await plateSource(a)
+    const created=transaction(true,db=>db.append(a.project,'painting',1,source,note))
+    return {...created,report,image}
+  }
+  if(tool==='generate'&&['translation','lift'].includes(a.recipe)) {
+    const row=transaction(false,db=>db.read(a.project))
+    requireBase(row,a)
+    const result=a.lift?await liftPaint(row,a):await observeMotion(row,a.motion)
+    if(result.status!=='fit') return {...handle(row),...result}
+    const {project,revision,digest,brief:intent}=a
+    const {checks,protect=[]}=a.lift??a.motion
+    const edit={project,revision,digest,intent,mode:'structure',operations:result.operations,protect,...(checks&&{checks})}
+    check('edit',edit)
+    return {status:'fit',...(result.report&&{report:result.report}),...change(edit,result.fit)}
+  }
   if(tool==='generate'||(tool==='open'&&(a.example||a.kind||a.source)))
     return transaction(true,db=>create(db,a,tool==='generate'))
   if(tool==='edit') return change(a)

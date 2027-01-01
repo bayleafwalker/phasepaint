@@ -1,5 +1,7 @@
 # Recover one independently moving light
 
+Use the [shared PNG workflow](../inputs.md) for projects and proposals. It can also recover multiple inks from one marked frame. The lantern experiment below uses only unmarked RGB pairs.
+
 A lantern moves over rippling water. Both clocks advance together during ordinary playback. Can a reviewer tell whether the lantern follows the water or its own signal?
 
 Run the [experiment](experiment.mjs) and [tests](translation.test.mjs) from the repository root with Node 24 and Studio dependencies.

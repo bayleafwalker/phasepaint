@@ -8,6 +8,18 @@ from pathlib import Path
 import subprocess
 
 _CLI = Path(__file__).with_name("cli.mjs").resolve()
+_LIMIT = 4 * 1024 * 1024
+
+
+def _png(value, remaining=_LIMIT):
+    if isinstance(value, Path):
+        with value.open("rb") as src:
+            value = src.read(remaining + 1)
+    if not isinstance(value, bytes):
+        raise ValueError("Supply PNG bytes or a local pathlib.Path")
+    if len(value) > remaining:
+        raise ValueError("Supply at most 4 MiB of PNGs in total")
+    return base64.b64encode(value).decode("ascii"), remaining - len(value)
 
 
 class StudioError(RuntimeError):
@@ -54,8 +66,20 @@ class Studio:
         return Project(self, **self._call("open", project=project, **options))
 
     def generate(self, project, brief, *, recipe="station", **options):
+        if recipe in ("mask", "plate", "translation", "lift"):
+            raise ValueError("Use queue_mask, import_plate, lift or fit_motion for supplied assets")
         return Project(self, **self._call("generate", project=project, brief=brief,
                                          recipe=recipe, **options))
+
+    def import_plate(self, project, png, brief, *, scene_id, clocks, colors=None, size=None):
+        """Create an editable painting and return (project, report including PNG preview bytes)."""
+        options = {"colors": colors, "size": size}
+        plate = {"id": scene_id, "png": _png(png)[0], "clocks": clocks,
+                 **{k: v for k, v in options.items() if v is not None}}
+        result = self._call("generate", project=project, brief=brief, recipe="plate", plate=plate)
+        report = result.pop("report")
+        report["image"] = base64.b64decode(result.pop("image")["data"], validate=True)
+        return Project(self, **result), report
 
 
 class _View:
@@ -185,6 +209,46 @@ class Project(_View):
     def queue_mask(self, brief, **mask):
         """Queue a bounded mask job against this revision. A worker must pull it."""
         return self._write("generate", recipe="mask", action="queue", brief=brief, mask=mask)
+
+    def fit_motion(self, brief, *, layer, slots, observations, selection=None, protect=(), checks=None):
+        """Match (phases, PNG bytes or Path) pairs against this clean painting."""
+        self._painting()
+        samples, remaining = [], _LIMIT
+        for phases, png in observations:
+            if len(samples) >= 768:
+                raise ValueError("Supply at most 768 observations")
+            data, remaining = _png(png, remaining)
+            samples.append({"phases": phases, "png": data})
+        motion = {"id": layer, "slots": slots, "observations": samples, "protect": protect}
+        if selection is not None:
+            motion["selection"] = selection
+        if checks is not None:
+            motion["checks"] = checks
+        return self._generated_change("translation", brief, motion=motion)
+
+    def lift(self, brief, *, layer, clock, path, rect, coverage=None, protect=(), checks=None,
+             request_digest=None, replacement=None):
+        """Request a backing mask. Repeat with its digest and a full-size replacement PNG."""
+        self._painting()
+        if (request_digest is None) != (replacement is None):
+            raise ValueError("Supply both request_digest and replacement")
+        spec = {"id": layer, "clock": clock, "path": path, "rect": rect, "protect": protect}
+        if coverage is not None:
+            spec["coverage"] = coverage
+        if checks is not None:
+            spec["checks"] = checks
+        if replacement is not None:
+            spec.update(requestDigest=request_digest, png=_png(replacement)[0])
+        return self._generated_change("lift", brief, lift=spec)
+
+    def _generated_change(self, recipe, brief, **inputs):
+        result = self._write("generate", recipe=recipe, brief=brief, **inputs)
+        if "image" in result:
+            result["image"] = base64.b64decode(result["image"]["data"], validate=True)
+        if result["status"] == "fit":
+            result["proposal"] = Proposal(self, result["proposal"], result["candidateDigest"],
+                                          result["evidence"])
+        return result
 
     def remember(self, target, name, description, *, include=None):
         """Save a material in the local library at this exact accepted revision."""

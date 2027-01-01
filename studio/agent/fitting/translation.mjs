@@ -1,7 +1,9 @@
-// Reconstruct one opaque, constant-colour stencil translating on a named
-// held-pose clock. Input is tightly packed row-major RGB8, never scene data.
+// Reconstruct a translating stencil on one named held-pose clock. Input
+// is tightly packed RGB8, with optional coverage in the first frame.
 import {phaseIndex} from '../../../experiments/living/phases.mjs'
 import {validate} from '../../../experiments/living/validate.mjs'
+import {trackSelection} from './selection.mjs'
+import {poseLayers} from '../plates/lift.mjs'
 
 const colorAt=(rgb,i)=>(rgb[3*i]<<16)|(rgb[3*i+1]<<8)|rgb[3*i+2]
 const same=([x,y],[u,v])=>x===u&&y===v
@@ -9,8 +11,6 @@ const decline=reason=>({status:'unsupported',reason})
 
 function extract(width,height,{rgb,background}) {
   const size=width*height
-  if(![rgb,background].every(b=>b instanceof Uint8Array && b.length===3*size))
-    throw Error('Expected tightly packed RGB8 observations and clean plates')
   let left=width,top=height,right=-1,bottom=-1,ink
   for(let i=0;i<size;i++) {
     const color=colorAt(rgb,i)
@@ -43,7 +43,7 @@ function observeClock(clock,slots,observations) {
   return {clock,table}
 }
 
-export function fitTranslation({width,height,id,clocks,slots,observations}) {
+export function fitTranslation({width,height,id,clocks,slots,observations,selection,baseLayers}) {
   if(!Array.isArray(clocks)||!clocks.length||clocks.length>8) throw Error('Expected 1–8 clock names')
   if(!Number.isInteger(slots)||slots<2||slots>384) throw Error('Expected 2–384 pose slots')
   const canvas={version:2,id:'observation',width,height,clocks:clocks.map(id=>({id})),layers:[],events:[]}
@@ -60,6 +60,9 @@ export function fitTranslation({width,height,id,clocks,slots,observations}) {
         return !Object.hasOwn(phases,clock)||!Array.isArray(turn)||turn.length!==2||
           !turn.every(Number.isSafeInteger)||turn[0]<0||turn[0]>=turn[1]
       })) throw Error('Expected a complete vector of exact phase fractions in [0,1)')
+    if(![row.rgb,row.background].every(b=>b instanceof Uint8Array && b.length===3*width*height))
+      throw Error('Expected tightly packed RGB8 observations and clean plates')
+    if(selection!==undefined) continue
     const frame=extract(width,height,row)
     if(frame.reason) return frame
     template??=frame
@@ -67,6 +70,11 @@ export function fitTranslation({width,height,id,clocks,slots,observations}) {
     if(template.w!==frame.w||template.h!==frame.h||!template.mask.equals(frame.mask))
       return decline('changing-mask')
     measured.push({phases,position:frame.position})
+  }
+  if(selection!==undefined) {
+    const tracked=trackSelection({width,height,selection,observations})
+    if(tracked.reason) return tracked
+    measured.push(...tracked.measured)
   }
   const axes=clocks.map(clock=>observeClock(clock,slots,measured)).filter(Boolean)
   if(!axes.length) return decline('no-single-driver')
@@ -89,6 +97,12 @@ export function fitTranslation({width,height,id,clocks,slots,observations}) {
   }
   if(!different) return decline('static')
   const [{clock,table}]=axes
+  if(selection!==undefined) {
+    const path=Array.from({length:slots},(_,i)=>table.get(i))
+    const layers=poseLayers({rgb:observations[0].rgb,width,height,id,clock,...selection,path,baseLayers})
+    validate({...canvas,layers})
+    return {status:'fit',layers,operations:layers.map(layer=>({op:'addLayer',layer}))}
+  }
   const [x,y]=table.get(0)
   const path=Array.from({length:slots},(_,i)=>[table.get(i)[0]-x,table.get(i)[1]-y])
   const layer={id,kind:'pose',rect:[x,y,template.w,template.h],clock,path,

@@ -24,7 +24,7 @@ const descriptions = {
   review: 'Compare up to 15 paintings at distinguishing phases. Candidates accept same-project revision or proposal handles from history, or source objects. Supply checks to find matching candidates. Set estimate to count cells without drawing. Optional directions enable experimental pose repair suggestions.',
   history: 'Inspect history. Use detail summary for compact views to pass to review. Decide on a proposal, restore a revision or remember a named material locally.',
   export: 'Retrieve source, a player, a replayable project bundle or an editable material. For a drawing target, include can name up to 31 more items in one view.',
-  generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
+  generate: 'Create a painting from a brief and recipe, import an opaque PNG (plate), or propose a change to a revision. Translation fits PNG observations at independent phases, optionally using a selection in the first frame. Follow next to disambiguate. Lift returns a white-on-black missing paint mask. Repeat with lift.png and lift.requestDigest. Mask queues a local job.'
 }
 const tools = Object.entries(schemas).map(([key, inputSchema]) => ({
   name: 'phasepaint_' + key, description: descriptions[key], inputSchema,
@@ -71,6 +71,12 @@ function textFallback(data,args) {
     if(concise.length<=16384) return concise
   }
   const { project, revision, digest, candidateDigest, proposal, kind, mimeType } = data
+  if(data.status==='fit') {
+    const layers=data.operations.map(op=>op.layer.id)
+    return JSON.stringify({project,revision,digest,candidateDigest,proposal,kind,status:data.status,
+      layers,clock:data.operations.at(-1).layer.clock,checksPassed:data.evidence.verification?.ok,
+      message:'Staged for review. Full receipt and operations in structuredContent.'})
+  }
   if(data.versions&&data.proposals&&data.kind&&args.format!=='corpus') {
     const log=args.detail==='summary'?data:summarizeHistory(data)
     const summary={project,revision,digest,kind,total:log.proposals.length,

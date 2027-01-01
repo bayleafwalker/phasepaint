@@ -4,6 +4,8 @@ import {check} from './schemas.mjs'
 import {validateProvider} from './jobs/mask.mjs'
 import {living} from './composition.mjs'
 import {gridWork} from './painting.mjs'
+import {checkPlate} from './inputs.mjs'
+import {verifyInput} from './lift-input.mjs'
 
 const format='phasepaint.studio/1'
 const maxBytes=64*1024*1024
@@ -36,6 +38,18 @@ function replayBudget() {
       const passes=details.protect?.some(Array.isArray)?2:1
       work+=passes*(gridWork(living(before),frames)+gridWork(living(source),frames))
       work+=details.evidence.verification?.layerPixels??0
+      if(details.fit?.type==='lift') {
+        // Verify the source, static repair and up to two complete cuts.
+        const path=details.fit.selection?.path
+        requireThat(Array.isArray(path)&&path.length<=384,'lift path')
+        work+=gridWork(living(before),1)+gridWork(living(source),1)+
+          2*Math.min(16_000_000,before.width*before.height*path.length)
+      } else if(details.fit!==undefined) {
+        const n=details.fit?.observations?.length
+        requireThat(Array.isArray(details.fit?.observations)&&n>=1&&n<=768,'motion receipt')
+        work+=gridWork(living(before),n)+gridWork(living(source),n)
+        if(details.fit.selection!==undefined) work+=16_000_000
+      }
       requireThat(work<=512_000_000,'replay work')
     }
   }
@@ -64,16 +78,19 @@ function decision(note,allowed) {
     (note.reason===undefined||typeof note.reason==='string'), 'decision')
 }
 
-function initial(note) {
+function initial(note,source) {
   if(note.action==='branch') {
     fields(note,'action actor reason from to')
     decision(note,['branch'])
     check('open',{project:note.from})
     requireThat(Number.isSafeInteger(note.to)&&note.to>0,'branch revision')
+  } else if(note.plate!==undefined) {
+    fields(note,'plate')
+    checkPlate(note.plate,source)
   } else if(note.generator) {
     fields(note,'generator')
     check('generate',note.generator)
-    requireThat(note.generator.recipe!=='mask','mask jobs require a source revision')
+    requireThat(!['mask','plate','translation','lift'].includes(note.generator.recipe),'expected a built-in painting recipe')
   } else {
     fields(note,'example')
     if(note.example!==undefined) check('open',{project:'source',example:note.example})
@@ -121,7 +138,6 @@ export function unpackBundle(bundle,project,adapters,prepareChange) {
     requireThat(revision===index+1,'noncontiguous revision')
     let source
     if(index===0) {
-      initial(note)
       source=body.source
     } else if(note.action==='accept') {
       fields(note,'action actor reason proposal')
@@ -132,6 +148,7 @@ export function unpackBundle(bundle,project,adapters,prepareChange) {
       approved.delete(index)
     } else source=restored(replayed,note,kind)
     adapters[kind].validate(source)
+    if(index===0) initial(note,source)
     requireThat(digest(source)===entry.digest,'source digest at revision '+revision)
     charge(source)
     const row={...entry,kind,project,source}
@@ -142,14 +159,17 @@ export function unpackBundle(bundle,project,adapters,prepareChange) {
       requireThat(typeof p.proposal==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(p.proposal)
         && !pending.has(p.proposal),'proposal ID')
       requireThat(p.digest===row.digest,'proposal base')
-      fields(p.details,'intent cue mode operations protect candidateDigest provider checks')
-      const {candidateDigest,provider,...edit}=p.details
+      fields(p.details,'intent cue mode operations protect candidateDigest provider checks fit')
+      const {candidateDigest,provider,fit,...edit}=p.details
+      requireThat(provider===undefined||fit===undefined,'multiple generators for one proposal')
       const args={project,revision,digest:p.digest,...edit}
       check('edit',args)
       const candidate=prepareChange(row,args)
       if(provider!==undefined) candidate.details.provider=validateProvider(provider,edit.operations,p.digest,row.source)
+      if(fit!==undefined) candidate.details.fit=fit
       requireThat(candidate.details.candidateDigest===candidateDigest,'candidate digest')
       charge(candidate.source,candidate.details,row.source)
+      if(fit!==undefined) verifyInput(row,candidate,fit)
       const result={...p,...candidate}
       pending.set(p.proposal,result)
       if(p.decision!==null) {

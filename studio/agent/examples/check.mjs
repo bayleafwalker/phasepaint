@@ -7,6 +7,7 @@ import {join,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
 import sharp from 'sharp'
+import {compareSkiff,skiffSheet} from './skiff.mjs'
 
 if(!process.argv[2]) throw Error('Supply the directory containing index.html')
 const folder=resolve(process.argv[2])
@@ -14,6 +15,7 @@ const cli=fileURLToPath(new URL('../cli.mjs',import.meta.url))
 const local=name=>pathToFileURL(join(folder,name)).href
 const read=name=>readFileSync(join(folder,name),'utf8')
 const home=mkdtempSync(join(tmpdir(),'phasepaint-reopen-'))
+process.env.PHASEPAINT_HOME=home
 function call(action,input) {
   const bytes=execFileSync(process.execPath,[cli,action,'-'],{
     input,env:{...process.env,PHASEPAINT_HOME:home},maxBuffer:8*1024*1024
@@ -46,6 +48,22 @@ async function checkPages(browser) {
       await page.screenshot({path:join(process.env.STUDIO_SHOTS,width+'.png'),fullPage:true})
   }
   assert.equal(await page.locator('img.loop:visible').count(),0)
+  const trial=page.locator('#method')
+  const caption=()=>page.locator('#status').textContent()
+  assert.match(await caption(),/synchronized/)
+  await page.locator('#water').press('ArrowRight')
+  assert.match(await caption(),/Ninth/)
+  await page.locator('#boat').press('End')
+  assert.match(await caption(),/Held out/)
+  await trial.selectOption('lift')
+  assert.match(await caption(),/Still water/)
+  assert.ok(await page.locator('#water').isDisabled())
+  await trial.selectOption('mask')
+  assert.match(await caption(),/White pixels/)
+  assert.ok(await page.locator('#boat').isDisabled())
+  await trial.selectOption('fit')
+  assert.match(await caption(),/Held out/)
+  assert.equal(await page.locator('#poses').evaluate(img=>img.style.getPropertyValue('--x')),'-87.5%')
   await page.locator('#motion').check()
   assert.equal(await page.locator('img.loop:visible').count(),2)
   for(const project of ['reach','aava','timing','retry']) {
@@ -102,6 +120,24 @@ async function checkPages(browser) {
     }
   }
   console.log('The 15 pending lamp proposals reopened and regenerated the same two views.')
+  for(const project of ['observed','lifted']) {
+    const restored=call('open',read(project+'.bundle.json'))
+    assert.equal(restored.revision,2)
+    const count=await compareSkiff({project},project==='observed')
+    console.log(project+' matched all '+count+' complete frames after recovery.')
+  }
+  const mask=readFileSync(join(folder,'skiff-mask.png'))
+  const sheet=await decode(await skiffSheet(mask))
+  const stored=await decode(readFileSync(join(folder,'skiff-sheet.png')))
+  assert.ok(stored.data.equals(sheet.data),'Reopened skiff observations')
+  const requested=call('history',JSON.stringify({project:'lifted'}))
+  const {fit,checks,intent,protect}=requested.proposals[0].details
+  const original=call('history',JSON.stringify({project:'lifted',action:'branch',
+    revision:2,digest:requested.digest,to:1,destination:'still'}))
+  const maskCopy=call('generate',JSON.stringify({project:'still',revision:1,digest:original.digest,
+    recipe:'lift',brief:intent,lift:{...fit.selection,checks,protect}}))
+  assert.equal(maskCopy.requestDigest,fit.requestDigest)
+  assert.ok((await decode(mask)).data.equals((await decode(Buffer.from(maskCopy.image.data,'base64'))).data))
   assert.deepEqual(errors,[])
 }
 

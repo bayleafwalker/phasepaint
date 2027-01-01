@@ -6,6 +6,8 @@ Use Node 24, run `npm ci` in the repository root and install Chromium with `npx 
 
 To direct a work in the browser, create or open a project with the CLI or SDK, then run `node studio/agent/http.mjs PROJECT edit` in an interactive terminal. Use the private link locally. [The desk](desk.md) shares pending work with SDK and MCP clients in the same project directory.
 
+Starting from artwork or frames? [Import a PNG, request the missing paint or fit a moving mark](inputs.md). The same calls work from JS, Python, the CLI and MCP.
+
 ## Generate an offline demonstration
 
 ![Last train at Aava, with the lamp reaching the snow before the carriage](examples/aava.webp)
@@ -35,6 +37,8 @@ node studio/agent/http.mjs reach edit
 | [The Last Reach](rehearsal/) · `reach.html` | Hold the skiff and scrub the current. The water carries a reflection made from the station's train headlamp. Examine the accepted structural proposal in `reach-review.png`. |
 
 ![The Last Reach, an agent-authored painting of two weirs, a beacon and a skiff](examples/reach.webp)
+
+In **One boat, two ways**, use the two sliders to distinguish the nine observed views from the 87 held out of the fit. Switch to the lift to inspect the requested backing mask. The [exercise](inputs.md) saves both outcomes as editable projects, `observed` and `lifted`.
 
 See [how to direct the crossing](night-train.md), [what still shines after lights out](lights.md) and [how a local worker proposes a mask](jobs/). To run a more controlled study, start with the [authoring benchmark](benchmark.md) and [pixel diagnosis results](diagnosis/).
 
@@ -114,7 +118,7 @@ MCP names add the prefix `phasepaint_`. Render returns an inline image. In an Ap
 | render | Use frame, ownership, heatmap, sheet, loop or diff for paintings. Supply proposal or before for diff. Optional crop uses native pixels before nearest-neighbour scale. Target isolates a layer. Heatmap counts changes against phase zero. Diff counts changes against the old source. Both aggregate all cells unless phases are supplied. Sheet and loop normally sample the first second at 8 Hz. Aava plays an eight-second visit at 4 Hz. The Last Reach plays three seconds at 8 Hz. Supply 1–64 moments for a custom sequence and delay in milliseconds for a loop. |
 | history | List returns versions and proposals. Use detail summary for compact selectors you can pass directly to review. Mutations require the latest revision and digest. Accept or reject by proposal, undo the last revision, restore by to, or branch to destination. Actor defaults to agent. Include reason for the correction record. Use remember or forget to manage the [local library](library.md). |
 | export | Default source returns editable JSON. Use material with a target to copy [a layer and its behaviour](library.md) or supply include for [a group of linked diagram items](drawing-material.md). Use player for standalone HTML and living to lower a composition to Living v2. Use format portable for standalone diagram HTML or a native diagnostic pack with exact drivers at 144 Hz, subject to [compiler limits](../../experiments/living/native.mjs). Format corpus includes the whole local project and alternatives. Format bundle transfers the edit history for recovery. |
-| generate | The station, platform and night-train recipes use light and flakes. They preserve the brief as provenance. No language model interprets prose. The mask recipe queues a bounded [local worker job](jobs/). |
+| generate | The station, platform and night-train recipes use light and flakes. They preserve the brief as provenance. No language model interprets prose. [Plate, lift and translation](inputs.md) import supplied images, isolate exposed paint and stage motion from references. The mask recipe queues a bounded [local worker job](jobs/). |
 
 Pass revision or proposal to inspect, render, review and export a specific version. Proposal responses retain the base digest and identify candidateDigest separately. A SHA-256 digest covers the serialized source, including key order. A stale base requires a new proposal. SQLite serializes writes in `$PHASEPAINT_HOME/studio.sqlite`, defaulting to `~/.phasepaint`. Projects are host-persistent. Use source to start a new project from one revision. Trusted stdio clients can read and modify every project in the directory. Use a separate directory per trust boundary. No HTTP listener or provider credentials are required.
 

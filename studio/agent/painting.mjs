@@ -236,7 +236,7 @@ export function estimate(scenes,target) {
     limits:{cells:MAX_CELLS,layerPixels:MAX_GRID_WORK,maskBytes:MAX_MASK_BYTES,bakePixels:MAX_BAKE_PIXELS}}
 }
 
-function batchReaders(scenes,frames,coverageTarget) {
+export function batchReaders(scenes,frames,coverageTarget) {
   const plans=batchPlans(scenes,frames,coverageTarget)
   checkBatch(scenes,frames,plans)
   return scenes.map((scene,i)=>{
