@@ -146,6 +146,24 @@ output takes precedence over automatic quality and width selection.
 The host reads up to 3,632 bytes for the view. A mismatched or invalid
 record triggers the element's error and poster fallback.
 
+For an indexed or layered painting, add `quality="auto"` and give the
+portable element a layout width to start with a smaller output grid.
+
+```html
+<phase-paint portable quality="auto" render-width="800" src="/paint/light.pp"
+  style="display:block;width:100%;aspect-ratio:1720/720"></phase-paint>
+```
+
+At opening the host multiplies the element's CSS width by device pixel
+ratio and caps it at the authored width and `render-width`. It rounds
+the proportional height to the nearest pixel. Without a layout width
+it uses the window width. The camera still covers the full picture.
+The host retains that grid when parked and restored. A later CSS resize
+doesn't change the recorded output. Use `setView` for another grid
+within the admitted budget. Source-sized layered patches fall back to
+drawing when the destination is smaller. Explicit playback limits still
+apply. Omitting automatic quality keeps the original default.
+
 Use `portable` without `view-src` to start from the default view and
 enable saving. Both forms use the portable reader for LFB1, LFD1,
 QFP1, QFP2 and PN01. Indexed playback uses Blood software projection.
@@ -1243,6 +1261,32 @@ multiple chunk calls (median of trial averages). These instrumented
 times exclude canvas presentation and time spent waiting in the queue.
 The unpacking figure covers only `q_chunk`, which layered programs
 do not use.
+
+#### Rendering at gallery size
+
+With `PP_STAGES=1 PP_REPEATS=5 node sdk/bench-restore-gallery.mjs`,
+compare the default run against the same command with `PP_FIT=1`.
+Both use 335 CSS pixel cards. These are medians from a separate local
+Chromium series, in milliseconds. The last write is measured from reveal.
+
+| Painting | Output | Slowest first Blood draw | Live gap | Last write |
+| --- | --- | ---: | ---: | ---: |
+| Indexed | 1720 × 720 | 10.2 | 26.3 | 272.4 |
+| Indexed | 335 × 140 | 1.7 | 22.5 | 203.5 |
+| Layered | 640 × 360 | 0.5 | 22.3 | 101.3 |
+| Layered | 335 × 188 | 0.1 | 22.0 | 100.5 |
+
+The fitted indexed output uses compact Blood sampling. The reduction
+in draw time barely changed the layered restore time. Both editions
+still decode their complete motion data. The check compares all four
+restored canvases against native replay and independently samples
+pixel centres from a full native frame. Browser CSS filtering may
+look different. No perceptual or energy comparison was made.
+
+Add `PP_DENSE=1 PP_FIT=1` for twice the device pixel ratio, alternating
+503-pixel caps and mixed update policies. Set `FIREFOX=firefox` for a
+separate capped native pixel comparison on stock Firefox over loopback.
+The timed offline series always uses Chromium.
 
 For comparison set `PP_SCHEDULE` to `yield`, `timer`, `background`
 or `frame` in the harness. A five-run series with `scheduler.yield()`

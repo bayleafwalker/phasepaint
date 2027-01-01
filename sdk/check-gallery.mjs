@@ -21,7 +21,7 @@ try{
     body{margin:0;height:2500px}main{margin-top:${measure?1200:0}px;display:grid;grid-template-columns:repeat(5,180px)}
     phase-paint{display:block;width:170px;height:110px}</style>
     <script type=module src="./element.mjs"></script><main ${process.argv.includes('--budget')?'data-phase-budget="100000000"':''}>`+
-    names.map((name,i)=>`<phase-paint src="${name}.pp" view-src="${name}-97.resume"
+    names.map((name,i)=>`<phase-paint src="${name}.pp" view-src="${name}-97.resume" quality="auto" render-width="65"
       updates="${i%2?'full':'auto'}" suspend-after="30" stats></phase-paint>`).join('')+'</main>')
   browser=await chromium.launch({executablePath:process.env.CHROME,args:['--js-flags=--expose-gc']})
   if(!measure&&process.argv.includes('--budget')){
@@ -202,6 +202,8 @@ try{
     scrollTo(0,1200)
   })
   await page.waitForFunction(()=>log.filter(e=>e.state==='suspended').length===10)
+  assert.ok(await page.evaluate(()=>inspections.every(({request:q})=>
+    q.outputWidth===137&&q.outputHeight===55)),'Saved grid overrides automatic sizing')
   const idle=await memory()
   if(sample)console.log({offscreen:await sample()})
   assert.deepEqual(idle,{instances:0,bytes:0})

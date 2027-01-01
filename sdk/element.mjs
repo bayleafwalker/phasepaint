@@ -463,7 +463,13 @@ export class PhasePaint extends HTMLElement {
       const cap=Number(this.getAttribute('render-width')??(workers?3440:1720))
       if(!Number.isInteger(cap)||cap<1||cap>3440)throw RangeError('Expected render-width from 1 to 3440')
       const {width:vw,height:vh}=coverage??scene.info
-      const scale=profile==='spatial'?Math.min(1,Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/vw,(id==='panorama'?cap:3440)/vw,1440/vh):1
+      // Choose the initial output grid once. Explicit PR01 views retain
+      // their recorded dimensions across suspension and camera transfers.
+      const fit=portable&&this.getAttribute('quality')==='auto'&&
+        (profile==='layers'||profile==='indexed')
+      const scale=profile==='spatial'||fit?Math.min(1,
+        Math.max(1,this.clientWidth||innerWidth)*devicePixelRatio/vw,
+        (fit||id==='panorama'?cap:3440)/vw,1440/vh):1
       let outputWidth=saved?.outputWidth??Math.max(1,Math.round(vw*scale))
       let outputHeight=saved?.outputHeight??Math.max(1,Math.round(vh*scale))
       if(!saved&&coverage){
@@ -563,7 +569,7 @@ export class PhasePaint extends HTMLElement {
         }
         if(view!==renderer){direct=0;fullUploads=0}
         if(direct&&wide&&!widespread(view,q))direct=0
-        if(!retained||direct||patches===true&&q.viewport){
+        if(!retained||direct||patches===true&&(q.viewport||canvas.width!==width||canvas.height!==height)){
           if(direct)direct--
           updateMode='draw'
           return view.draw(q)
