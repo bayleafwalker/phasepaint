@@ -1,32 +1,42 @@
 // The caller owns a fresh HTML canvas. Transfer it only after admission.
 import {session} from './playback-session.mjs'
+import {channels} from './playback-pool.mjs'
 
-export async function playback(canvas,source,{request={},thread='auto',limits,work,trace=0,
-  signal,onError=console.error}={}){
+export function playbackPool(options){
+  const pool=channels(options)
+  return Object.freeze({stats:pool.stats,close:pool.close,
+    open:(canvas,source,settings={})=>open(canvas,source,{...settings,thread:'worker'},pool)})
+}
+
+export function playback(canvas,source,options){return open(canvas,source,options)}
+
+async function open(canvas,source,{request={},thread='auto',limits,work,demand,trace=0,
+  signal,onError=console.error}={},pool){
   if(!['auto','worker','main'].includes(thread)||!Number.isInteger(trace)||trace<0||trace>65536)
     throw RangeError('Invalid playback options')
   signal?.throwIfAborted()
   if(source instanceof Uint8Array&&source.byteLength>Math.min(limits?.maxBytes??Infinity,36*1024*1024))
     throw RangeError('Oversized asset')
-  const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
-    request,limits,work,trace}
-  let worker,local,info,closed=false,ready=false,serial=0
+  limits={...limits}
+  work=work===undefined?undefined:structuredClone(work)
+  let worker,local,info,released,closed=false,ready=false,serial=0
   const pending=new Map()
   function close(reason=Error('Playback closed')){
-    if(closed)return
+    if(closed)return released
     closed=true
     signal?.removeEventListener('abort',abort)
     document.removeEventListener('visibilitychange',visibility)
-    worker?.terminate()
+    released=worker?.terminate()
     local?.close()
     for(const job of pending.values())job.reject(reason)
     pending.clear()
+    return released
   }
   function abort(){close(signal.reason)}
   function fail(error){
     if(closed)return
     close(error)
-    if(ready)onError(error)
+    if(ready)queueMicrotask(()=>onError(error))
   }
   function call(op,value){
     return new Promise((resolve,reject)=>{
@@ -35,16 +45,20 @@ export async function playback(canvas,source,{request={},thread='auto',limits,wo
       if(pending.size>=32)throw Error('Playback queue full')
       const id=++serial
       const transfers=op==='attach'?[value]:op==='open'&&value.source instanceof Uint8Array?[value.source.buffer]:[]
-      worker.postMessage({id,op,value,hidden:document.hidden},transfers)
-      pending.set(id,{resolve,reject})
+      const timed=!!trace&&(op==='pause'||op==='pauseAt')
+      const sent=timed?performance.now():undefined
+      worker.postMessage({id,op,value,hidden:document.hidden,timed},transfers)
+      pending.set(id,{resolve,reject,sent})
     })
   }
   function visibility(){call('hidden',document.hidden).catch(fail)}
   try{
     if(thread!=='main'&&canvas.transferControlToOffscreen&&typeof Worker==='function'){
-      try{worker=new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
+      try{worker=pool?pool.reserve(limits,close,demand):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
       catch(e){if(thread==='worker')throw e}
     }
+    const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
+      request:structuredClone(request),limits,work,trace}
     if(worker){
       signal?.addEventListener('abort',abort,{once:true})
       // A browser may accept the constructor and later refuse the
@@ -67,7 +81,14 @@ export async function playback(canvas,source,{request={},thread='auto',limits,wo
         if(!job)return
         pending.delete(data.id)
         if(data.error)job.reject(Object.assign(Error(data.error),{code:data.code}))
-        else job.resolve(data.result)
+        else{
+          if(job.sent!==undefined){
+            const {received,serviceMs}=data.result.timing
+            const dispatchMs=Math.max(0,received-(performance.timeOrigin+job.sent))
+            data.result.timing={dispatchMs,serviceMs,roundTripMs:performance.now()-job.sent}
+          }
+          job.resolve(data.result)
+        }
       }
       try{await startup}
       catch(error){
@@ -77,6 +98,7 @@ export async function playback(canvas,source,{request={},thread='auto',limits,wo
       }
     }
     if(worker){
+      if(trace)input.sent=performance.timeOrigin+performance.now()
       info=await call('open',input)
       await call('attach',canvas.transferControlToOffscreen())
     }else{
@@ -91,8 +113,18 @@ export async function playback(canvas,source,{request={},thread='auto',limits,wo
     document.addEventListener('visibilitychange',visibility)
     await call('hidden',document.hidden)
     ready=true
-    return Object.freeze({info,thread:worker?'worker':'main',play:()=>call('play'),
+    return Object.freeze({info,lane:pool?worker.lane:undefined,thread:worker?'worker':'main',play:()=>call('play'),
+      playAt:async (at,{follow=false}={})=>{
+        if(!Number.isFinite(at)||at<0)throw RangeError('Invalid playback start')
+        if(typeof follow!=='boolean')throw TypeError('Invalid playback follow option')
+        const epoch=performance.timeOrigin+at
+        return follow?call('followAt',{epoch,page:at}):call('playAt',epoch)
+      },
+      pauseAt:async at=>{
+        if(!Number.isFinite(at)||at<0||at>performance.now())throw RangeError('Invalid playback pause')
+        return call('pauseAt',at)
+      },
       pause:()=>call('pause'),set:next=>call('set',next),
       snapshot:({pixels=false}={})=>call('snapshot',pixels),close:()=>close()})
-  }catch(error){close();throw error}
+  }catch(error){await close();throw error}
 }

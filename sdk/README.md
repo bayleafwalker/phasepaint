@@ -92,6 +92,256 @@ maximum sample requests. The harness injects document visibility and
 worker context events and checks the restored pixels. The context test
 clears the worker canvas. It does not force a physical GPU reset.
 
+### Sharing workers across paintings
+
+Use `playbackPool` for several visible canvases. Each view retains its
+own scene, decoder memory, clock and command queue. The pool assigns a
+new view to a fresh worker until the worker limit is reached, then to
+the worker with the smallest total pixel reservation by default. A busy view can
+delay others on that worker. The existing element and dedicated playback
+API keep their own scheduling policies.
+
+```js
+import {playbackPool} from '/paint/playback.mjs'
+
+const pool = playbackPool({
+  workers: 2, maxViews: 16, maxPixels: 16 * 137 * 55,
+  maxBytes: 16 * 4096, maxDecodedBytes: 16 * 8192
+})
+const limits = {maxPixels: 137 * 55, maxBytes: 4096, maxDecodedBytes: 8192}
+const views = await Promise.all([...document.querySelectorAll('canvas')].map(
+  (canvas, i) => pool.open(canvas, '/paint/north-mole.pp', {
+    limits, request: {sample: BigInt(i * 35), outputWidth: 137, outputHeight: 55}
+  })
+))
+await Promise.all(views.map(view => view.play()))
+```
+
+Per-view limits reserve their whole amounts at admission. Use explicit
+limits to fit more than one view. Unspecified per-view limits reserve
+3,440 × 1,440 output pixels, 36 MiB of wire data and 35 MiB of decoded
+data. Pool defaults are two workers, 16 views, 3,440 × 1,440 aggregate
+pixels, 36 MiB wire and 70 MiB decoded. A request over any limit rejects
+before fetching or transferring its canvas. A pool requires workers.
+`pool.stats()` returns current worker and view counts plus the totals
+reserved under each limit. These counts exclude Wasm arenas, canvas
+copies, runtime modules and JS overhead. Measure peak process memory
+separately. A pixel reservation alone cannot predict drawing time.
+
+The pool reserves four bytes per declared view pixel for each pending
+`snapshot({pixels:true})`, even when the current output is smaller.
+This covers resizes queued before a snapshot. The aggregate
+`maxReadbackBytes` defaults to four times the pool pixel limit. Set it
+to zero to disable pixel copies while retaining state and control calls.
+Excess requests reject before dispatch. Check `pool.stats().readbackBytes`
+for outstanding reservations. A reply or session release returns credit.
+The caller owns delivered arrays and must budget for any it retains.
+
+Use `await view.close()` before spending its budget again. An opening
+view accepts an abort signal. A sibling can keep playing while the
+worker aborts the fetch, releases the decoder and acknowledges closure.
+Closing the last view terminates the worker. A worker crash closes its
+own views and leaves the other workers running. `pool.close()` ends
+every session, rejects pending commands and prevents new admissions.
+
+A worker shares in-flight and completed downloads of SDK runtime bytes
+(up to 1 MiB per runtime). Its last waiting consumer can cancel a download.
+A failed download is retried on the next request. Painting inputs and
+pixel buffers remain separate. In the Chromium check, 16 simultaneous
+32 × 32 views used two workers across all five portable CPU formats.
+Enabling runtime sharing reduced Lifeblood module requests from 13 to
+two. Both workers also loaded one indexed module each. These counts
+come from intercepted browser requests with caching disabled. They
+are not wire-byte savings for a site with a warm HTTP cache.
+
+Run `node --test sdk/playback-pool.test.mjs` for budget boundaries,
+crash isolation and cancellation races. `node sdk/check-playback.mjs`
+compares each view against native output and exercises a stalled
+download, rejected edits, view replacement and shutdown with work
+in flight.
+
+### Ten paintings in a browser
+
+Run `node sdk/bench-playback-pool.mjs` with Linux Chromium and
+`sdk/native/out/mole` built. Each fresh browser opens two 256 × 140
+views of each portable CPU format. The panorama views show water and
+the overview. Arguments select worker counts, with zero giving each
+view its own worker. The default sequence is `2 0 0 2`. Set `PP_SECONDS`
+to change the five-second observation window. JSON lines include each
+view's ready time, missed poses and late submissions.
+
+| Workers | First / all ready ms | Page peak MiB | Browser PSS MiB | Play through pause ms | Missed poses of 605 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2 | 11300 / 13520 | 225.3 | 356.5 | 5004 | 41 |
+| 10 | 788 / 1395 | 310.8 | 567.7 | 5004 | 105 |
+| 10 | 1487 / 2488 | 313.1 | 595.7 | 19398 | 309 |
+| 2 | 6800 / 9787 | 225.3 | 354.6 | 5420 | 221 |
+
+The original process ended after three complete rows. The last row
+ran separately with the readback budget enabled. Snapshot copying
+occurs after timing. All 40 paused pixel digests and event lists agreed
+with fresh native processes. Setting `PP_BAD_PIXEL=1` caused a mismatch
+as expected. There were four intercepted Wasm requests per pooled run
+and eight per dedicated run, with no new requests during playback.
+
+Ready time starts after importing the SDK. Page peak is the renderer
+process Linux VmHWM through pause. PSS apportions shared pages across
+processes and is sampled across Chromium once when all views are ready.
+The two pooled runs used less memory and opened more slowly here.
+Heavy workstation contention delayed even the pause timer. Compare
+only the first five seconds of each view's sample timeline for missed
+poses. Replay counts runs of pixels and events skipped in the submission
+trace. Display presentation, portable device power and a reliable speed
+ranking remain open.
+
+### Placement by expected drawing time
+
+A host can supply `demand: {drawUs: 1500, drawHz: 24}` in the last
+argument of `pool.open`. Use a representative draw duration in
+microseconds and expected draws per second, including any held poses
+in the rate estimate. Both must be positive finite numbers. The pool
+sums the products rounded up to whole microseconds per second and
+chooses the least loaded worker. Unknown views use the current
+gallery's estimated work per reserved pixel. Ties use pixel count,
+then view count. Open demanding views early. A view keeps its original
+estimate and worker until release. Estimates affect placement alone.
+Every memory and playback work check still runs.
+
+For diagnostics, `view.lane` identifies the worker within its pool.
+Set `trace` to a positive sample capacity to receive `drawUs` alongside
+`samples` in snapshots. Durations include resizing, drawing and the
+next-change query. They end before physical presentation.
+`startup.dispatchMs` measures open-message transit and scheduling after
+worker startup, `sourceMs` covers acquiring input and loading the reader,
+and `decodeMs` includes runtime acquisition and opening the edition.
+These elapsed intervals can include time spent waiting on unrelated work.
+
+Run `PP_BALANCE=1 PP_SECONDS=3 node sdk/bench-playback-pool.mjs 2 2`
+to place both panoramas on one worker by pixel count, then feed the
+first run's measured means and replayed pose rates into a fresh pool.
+The mean excludes the cold draw when later submissions exist.
+
+| Placement | Panorama workers | Missed poses / 365 | Slowest pause reply |
+| --- | --- | ---: | ---: |
+| Pixels | 1 and 1 | 2 | 4.3 ms |
+| Timing hints | 1 and 2 | 19 | 2.9 ms |
+
+All 20 paused frames and event lists matched native playback.
+The overview draw averaged 5.62 ms then 18.24 ms on this busy host.
+These two runs do not establish a playback improvement. The fixed
+replay in `playback-pool.test.mjs` applies each set of draw costs to
+both placements. Summing mean time times requested pose count on the
+busiest worker gives 595 vs 420 ms with the first costs and 1742 vs
+1318 ms with the second. This estimates work distribution only.
+The model omits queueing, simultaneous deadlines and interference
+between workers.
+
+### Starting several views together
+
+After opening paused views, choose a start on the page's monotonic clock.
+The same call works for main-thread, dedicated and pooled CPU playback.
+
+```js
+const start = performance.now() + 100
+await Promise.all(views.map(view => view.playAt(start)))
+```
+
+Each view begins from its own current sample at its own rate. For an
+independent gallery try `view.playAt(start + 4 * index)` to spread work.
+Keep the same timestamp for coordinated views of one painting.
+The promise acknowledges the command. A future start holds the current
+pose. A delayed command catches up directly to the elapsed sample.
+Convert between page and worker clocks using their time origins.
+Pass a finite nonnegative time in milliseconds. Calling `playAt` again
+while playing rejects. Pause cancels the start. Setting a new request
+while playing starts it immediately. Visibility and context suspension
+freeze the position. A start still in the future survives restoration.
+If it passed during suspension, playback resumes from the frozen sample.
+
+For a shared exhibit, use `await view.playAt(start, {follow: true})`.
+Give each late arrival the same start timestamp and its original request
+at that timestamp. A follower keeps its time origin through visibility
+changes and canvas loss. On return it evaluates the elapsed sample
+directly, including any fractional interval left before suspension.
+The browser's monotonic clock drives this mode. A reload needs a new
+mapping from the host's clock to page time. A saved PR01 contains the
+requested sample and holds, without the host's clock policy.
+
+Hidden views defer the initial draw, edits and canvas restoration until
+visible. An explicit pixel snapshot can materialize a pending frame.
+Pause while hidden retains the suspended position. Both pause and
+`set` detach a follower from the common clock. A later `play()` resumes
+locally. Program events give membership at the evaluated sample. No
+event history is emitted for skipped samples.
+
+To stop several followers together, capture the page timestamp once.
+
+```js
+const stop = performance.now()
+const states = await Promise.all(views.map(view => view.pauseAt(stop)))
+```
+
+Choose a time between the shared start and now. Each worker rounds
+the two page timestamps to integer microseconds, subtracts them, and
+adds `floor(elapsedUs × hz / 1000000)` to its starting sample with
+integer arithmetic, saturating at the last unsigned 64-bit sample.
+Even a worker that drew past that instant can return to it. A suspended
+follower updates its saved request and draws when visible. Use ordinary
+`pause()` to stop at the worker's local handling time instead.
+
+With tracing enabled, a worker's `pause()` or `pauseAt()` reply includes
+`timing.dispatchMs` from sending to worker receipt, `serviceMs` for
+command handling including a final draw if due, and `roundTripMs`
+through receipt by the page. Dispatch includes message transport and
+queueing. Clock precision can round short intervals to zero. The
+ten-view benchmark records these fields under each row's `command`.
+
+Run `FIREFOX=$(which firefox) node sdk/check-playback.mjs` with Chromium
+and the native reader available. Chromium and Firefox 162.0.2 each
+opened five CPU formats on two workers. Three views followed through
+a simulated visibility change, one joined while hidden and one joined
+late. Draw counts remained fixed between hidden snapshots. Ordinary
+pauses fell within the send and reply interval allowing one sample and
+5 ms for clock precision. A second pass rewound every view to exactly
+250 ms from its start, with command delivery deliberately staggered.
+Fresh native processes matched all 20 pixel buffers and event lists.
+
+In one loaded Linux run the longest ordinary pause round trip was
+7.4 ms in Chromium and 2206 ms in Firefox. The longest shared pause
+round trips were 9.5 ms and 382 ms respectively. The two passes do
+different work and load varied sharply. The selected sample survived
+that delay. Input responsiveness under contention, physical scanout
+and real OS suspension need separate measurement.
+
+### Controlled deadline replay
+
+`PP_REPORT=1 node --test sdk/gallery-clock.test.mjs` runs the session
+scheduler with a virtual clock per worker and fixed draw durations from
+the second ten-view run. Each worker services callbacks in due-time
+order. A three-second window uses two 24 Hz views, six 12 Hz views
+and two stills. Initial painting finishes before playback. Staggered
+starts and pause requests are four milliseconds apart. An expired pose
+has no completed draw within its interval. Queue time ends when the
+worker begins handling pause. Reply time includes the final draw if due.
+The table reports the worst pause for each condition.
+
+| Draw cost | Starts | Placement | Expired poses / 362 | Queue ms | Reply ms |
+| --- | --- | --- | ---: | ---: | ---: |
+| Recorded | Together | Pixels | 0 | 23.50 | 24.90 |
+| Recorded | Together | Timing | 0 | 14.15 | 18.36 |
+| Recorded | Staggered | Pixels | 0 | 10.24 | 18.24 |
+| Recorded | Staggered | Timing | 0 | 1.05 | 18.24 |
+| Double | Together | Pixels | 82 | 47.00 | 49.80 |
+| Double | Together | Timing | 0 | 28.29 | 36.72 |
+| Double | Staggered | Pixels | 85 | 40.30 | 48.30 |
+| Double | Staggered | Timing | 0 | 6.09 | 36.49 |
+
+The replay also checks 1.5× draw cost. These are simulated periods,
+with ideal timers and a 60 Hz frame callback. The live paintings had
+365 observed pose runs. Real interrupts, browser message transport,
+shared hardware and compositor scheduling remain outside this model.
+The default stays pixel-based while measured costs vary across devices.
+
 ### Paired worker timing
 
 Add `--bench` and repeat with `--bench --reverse` to change startup

@@ -1,0 +1,104 @@
+import {createServer} from 'node:http'
+import {once} from 'node:events'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {withFirefox} from '../assurance/firefox.mjs'
+
+// Shared verbatim between the Chromium and stock Firefox drivers.
+async function gallery(){
+  const {playbackPool}=await import('./playback.mjs')
+  const names=['lfb','pn','lfd','qfp1','qfp2']
+  const pool=playbackPool({workers:2,maxDecodedBytes:80*1048576})
+  try{
+    const views=await Promise.all(names.map((name,i)=>pool.open(
+      document.body.appendChild(document.createElement('canvas')),name+'.pp',{
+        trace:128,request:{sample:BigInt(100+i),outputWidth:64,outputHeight:32},
+        limits:{maxPixels:2048,maxBytes:1048576,maxDecodedBytes:16*1048576}
+      })))
+    const at=performance.now()+50
+    const wait=ms=>new Promise(done=>setTimeout(done,ms))
+    const hide=hidden=>{
+      Object.defineProperty(document,'hidden',{value:hidden,configurable:true})
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
+    await Promise.all(views.slice(0,3).map(view=>view.playAt(at,{follow:true})))
+    await wait(Math.max(0,at+100-performance.now()))
+    hide(true)
+    await views[3].playAt(at,{follow:true})
+    const snapshots=()=>Promise.all(views.map(v=>v.snapshot()))
+    const before=await snapshots()
+    await wait(400)
+    const after=await snapshots()
+    if(after.some((s,i)=>!s.hidden||s.running||s.draws!==before[i].draws))
+      throw Error('A hidden view kept drawing')
+    hide(false)
+    await views[4].playAt(at,{follow:true})
+    await wait(100)
+    const stop=performance.now()
+    const shots=await Promise.all(views.map(async(view,i)=>{
+      const state=await view.pause()
+      const upper=performance.now()
+      const sample=Number(new DataView(state.record.buffer,state.record.byteOffset).getBigUint64(12,true))
+      const elapsed=(sample-100-i)*1000/view.info.hz
+      if(elapsed<stop-at-1000/view.info.hz-5||elapsed>upper-at+5)
+        throw Error(names[i]+' outside the shared clock interval '+[elapsed,stop-at,upper-at])
+      const {record,pixels,events}=await view.snapshot({pixels:true})
+      return [names[i],[[...record],btoa(String.fromCharCode(...pixels)),events],state.timing]
+    }))
+    // A second pass deliberately rewinds past the last draw. Hold the
+    // requested instant fixed while varying each command delivery time.
+    const exact=await Promise.all(views.map(async(view,i)=>{
+      const start=BigInt(100+i)
+      await view.set({sample:start,outputWidth:64,outputHeight:32})
+      await view.playAt(at,{follow:true})
+      await wait(10*i)
+      const state=await view.pauseAt(at+250)
+      const sample=new DataView(state.record.buffer,state.record.byteOffset).getBigUint64(12,true)
+      if(sample!==start+BigInt(view.info.hz)/4n||state.playing)
+        throw Error(names[i]+' missed shared pause')
+      const {record,pixels,events}=await view.snapshot({pixels:true})
+      return [names[i],[[...record],btoa(String.fromCharCode(...pixels)),events],state.timing]
+    }))
+    return JSON.stringify({shots,exact})
+  }finally{delete document.hidden;pool.close()}
+}
+
+export async function checkClock(page,path,compare){
+  function verify(json){
+    const result=JSON.parse(json)
+    for(const shots of [result.shots,result.exact]){
+      assert.deepEqual(shots.map(([name])=>name),['lfb','pn','lfd','qfp1','qfp2'])
+      for(const [name,shot,timing] of shots){
+        compare(name,shot)
+        for(const field of ['dispatchMs','serviceMs','roundTripMs'])
+          assert.ok(Number.isFinite(timing[field])&&timing[field]>=0)
+      }
+      console.log(JSON.stringify(shots.map(([name,,timing])=>({name,...timing}))))
+    }
+  }
+  verify(await page.evaluate(gallery))
+  console.log('Chromium shared clock matched native playback')
+  if(!process.env.FIREFOX)return
+  const server=createServer((req,res)=>{
+    if(req.url==='/')return res.writeHead(200,{'Content-Type':'text/html'}).end('<!doctype html><body>')
+    if(!/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.(?:mjs|pp|wasm)$/.test(req.url))
+      return res.writeHead(404).end()
+    try{
+      const data=readFileSync(path(req.url.slice(1)))
+      const type=req.url.endsWith('.mjs')?'text/javascript':req.url.endsWith('.wasm')?'application/wasm':'application/octet-stream'
+      res.writeHead(200,{'Content-Type':type}).end(data)
+    }catch{res.writeHead(404).end()}
+  })
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  try{
+    await withFirefox(async({send,context,capabilities})=>{
+      const url='http://127.0.0.1:'+server.address().port+'/'
+      await send('browsingContext.navigate',{context,url,wait:'complete'})
+      const result=await send('script.evaluate',{target:{context},awaitPromise:true,expression:'('+gallery+')()'})
+      assert.equal(result.type,'success',result.exceptionDetails?.text)
+      verify(result.result.value)
+      console.log('Firefox',capabilities.browserVersion,'shared clock matched native playback')
+    },90000)
+  }finally{server.close()}
+}
