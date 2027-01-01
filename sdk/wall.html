@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Phasepaint · Offline gallery</title>
+<link rel="stylesheet" href="./wall.css">
+<main>
+<header><h1>Offline gallery</h1><button id="install" disabled>Keep player offline</button></header>
+<p id="network" role="status">Checking player storage…</p>
+<div id="paintings"></div>
+<div class="tools">
+<button id="play" disabled>Play</button>
+<button id="save" disabled>Save position</button>
+<button id="forget" disabled>Remove gallery</button>
+</div>
+<p role="status" id="status">Opening gallery…</p>
+<section id="picker" hidden>
+<h2>Keep a gallery on this device</h2>
+<p>Select up to five painting and recording pairs. Use matching names such as
+<code>north-mole.pp</code> and <code>north-mole.tk</code>.
+The files stay in this browser. Keep the originals in case browser storage is cleared.</p>
+<label>Local files <input id="files" type="file" multiple accept=".pp,.tk"></label>
+</section>
+</main>
+<script type="module" src="./wall.mjs"></script>
+</html>

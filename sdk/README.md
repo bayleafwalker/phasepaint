@@ -357,6 +357,62 @@ a save, injects a quota failure and retries. This tests browser-process
 loss on one system. It provides no evidence about physical power loss
 or a particular device's eviction policy.
 
+### Starting a gallery without a connection
+
+The static wall player keeps its own browser runtime as well as paintings
+and recordings. Build it into an empty, dedicated directory. Use a second
+directory for the North Mole example so only the player goes on the server.
+
+```sh
+node sdk/build-wall.mjs /tmp/phasepaint-wall
+node sdk/build.mjs /tmp/phasepaint-examples
+python3 -m http.server 8787 --bind 127.0.0.1 --directory /tmp/phasepaint-wall
+```
+
+1. Open `http://127.0.0.1:8787/` in a browser with service workers,
+   IndexedDB and Web Crypto. Choose **Keep player offline** and wait
+   for confirmation.
+2. Select both `north-mole.pp` and `north-mole.tk` from the examples
+   directory in one file selection. The wall accepts up to five pairs
+   totalling 64 MiB. Matching basenames become TG01 keys. The player
+   reads the files locally and starts paused.
+3. Play and pause, or use **Save position** while playing. Wait for
+   confirmation before closing. Stop the server, exit the browser,
+   restart it and open the same address with the same profile.
+4. **Remove gallery** clears this directory's saved recordings, paintings
+   and positions after confirmation. The shared player remains installed.
+   Browser site data controls can remove both.
+
+For deployment use HTTPS, serve `index.html` at the directory URL,
+and serve JavaScript modules with a JavaScript MIME type. Keep service
+worker scope dedicated to the player. Use the directory URL including
+the trailing slash, without a query string. A new hostname, port, path
+or browser profile selects different storage. The host can also call
+`buildWall(directory, hostFiles)` with a trusted map of root-level
+filenames to bytes, including `index.html`. A custom page handles its
+own registration of `./wall-worker.js` and storage controls.
+
+The build lists every cached file and its SHA-256 integrity value.
+Installation adds one verified batch to a versioned cache. A new release
+waits for old clients to close before retiring their cache. A bad update
+leaves the previous release in service. The worker serves only the listed
+GETs and the directory navigation. It leaves range requests and unrelated
+paths alone. The availability check verifies cache membership. A missing
+file can be restored online if the same release is still served. Clearing
+or evicting the player cache can prevent an offline launch. Keep the
+original media independently of browser storage.
+
+Run `node sdk/check-wall.mjs` with Playwright, Chromium and the built
+native reader. The test serves a dedicated loopback directory, rejects a
+corrupt initial install, repairs a missing file and rejects a corrupt
+upgrade. It shuts the server down and starts two fresh offline Chromium
+processes with the same profile. The five CPU formats produced 25
+displayed frames matching native RGBA, including a save between
+disconnected restarts. The stock build measured 307,996 bytes across
+25 files before HTTP compression, excluding all paintings and recordings.
+This is one desktop browser qualification. Mobile eviction, energy,
+other browsers and operating system restarts remain separate checks.
+
 ### Sharing workers across paintings
 
 Use `playbackPool` for several visible canvases. Each view retains its
