@@ -136,7 +136,7 @@ These byte counts use the [pack script](pack.mjs) and gzip level 9 on Node 24. A
 | Complete illustrated article, three figures | 129,625 | 37,679 |
 | North Mole walkthrough with recorder | 68,766 | 19,181 |
 | Standalone playback and print check | 122,005 | 40,045 |
-| Offline workshop with editor and examples | 253,081 | 79,304 |
+| Offline workshop with editor and examples | 253,243 | 79,345 |
 
 The hosted workshop loads seven resources on first opening a show. The small figure uses six, and the article uses one. The [delivery check](delivery-check.mjs) opens a fresh browser context for each edition, verifies response bytes against source and reports actual encoded body sizes separately from local compression estimates. Server headers and TLS costs are outside the counts.
 

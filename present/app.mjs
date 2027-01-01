@@ -50,6 +50,7 @@ function selectCue(i){
 }
 function display(data,options={}){
   createShow(data);
+  const opening=!reader;
   reader?.destroy();
   current=data;
   document.title=data.title+' · Phasepaint';
@@ -69,6 +70,7 @@ function display(data,options={}){
     editor?.tick(s);
     consoleView?.update(data,s);
   }});
+  if(opening)for(const button of document.querySelectorAll('.actions button'))button.disabled=false;
   if(consoleView)reader.notes(false);
 }
 function replace(data,id,options={}){

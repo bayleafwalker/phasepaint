@@ -186,8 +186,20 @@ try{
 
   const editor=await browser.newPage({reducedMotion:'reduce',acceptDownloads:true});
   editor.setDefaultTimeout(7500);
-  await editor.goto(new URL('?show=mole&at=17014&air=1555&labels=0',base).href);
+  // On a cold connection the toolbar can paint before the first scene arrives.
+  const gate=Promise.withResolvers();
+  await editor.route('**/examples/mole.json',async route=>{
+    await gate.promise;await route.continue();
+  },{times:1});
+  try{
+    await Promise.all([editor.waitForRequest('**/examples/mole.json'),
+      editor.goto(new URL('?show=mole&at=17014&air=1555&labels=0',base).href)]);
+    assert.equal(await editor.locator('.art svg').count(),0);
+    assert.equal(await editor.locator('#choose').isEnabled(),true);
+    assert.equal(await editor.locator('.actions button:disabled').count(),4,'drawing commands while opening');
+  }finally{gate.resolve()}
   await editor.locator('#export').click();
+  assert.equal(await editor.locator('.actions button:disabled').count(),0);
   const prepared=await save(editor,'button.row:has-text("Walkthrough recorder")');
   assert.deepEqual(prepared.args[2],[17014,1555,0]);
   const fresh=await open(prepared.url);
@@ -201,6 +213,18 @@ try{
   await opened.waitForLoadState('domcontentloaded');
   assert.equal(opened.url(),path.href);
   assert.equal(await opened.evaluate(()=>window.opener),null);
+  await opened.close();
+  // An unavailable example must still leave a route to the user's own work.
+  await editor.route('**/examples/mole.json',route=>route.fulfill({status:503,body:'Unavailable'}),{times:1});
+  await editor.goto(new URL('?show=mole',base).href);
+  await editor.locator('#player p').filter({hasText:'Could not open'}).waitFor();
+  assert.equal(await editor.locator('.actions button:disabled').count(),4);
+  await editor.locator('#choose').click();
+  const [picker]=await Promise.all([editor.waitForEvent('filechooser'),editor.getByText('Open local files',{exact:true}).click()]);
+  await picker.setFiles({name:'post.show.json',mimeType:'application/json',buffer:file('examples/post.json')});
+  await editor.locator('#player [data-id=retry-result]').waitFor({state:'attached'});
+  await editor.locator('#panel').waitFor({state:'hidden'});
+  assert.equal(await editor.locator('.actions button:disabled').count(),0);
   await editor.close();
   assert.deepEqual(errors,[]);
   console.log('Walkthrough passed. 44 layouts, both clocks, pointer and touch, two offline revisions, cancellation, time limit, hidden page, one-millisecond reversal and pinned workshop export.');
