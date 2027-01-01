@@ -110,14 +110,16 @@ test('the recorded display and offscreen failures remain reproducible and earn n
 
 test('the rejected Harbour runs fail the same continuity check with or without the timer',async()=>{
   const {summary}=await import('./report.mjs')
+  // The checked-in reader can evolve. Compare all three digests with the
+  // independent HTTPS measurement of the edition used for these trials.
+  const {hashes}=JSON.parse(read('../proof/harbour-kotona.json'))
+  assert.equal(hashes.manifest,'f4f7bdf0cd3b9ddfcedcfd44afe189846db1569151477675cb760c97fd9378a9')
+  assert.equal(hashes.index,'10542c8e9020ec7a643ff1a5afd3360f12117fd9d0fe29ef6beacf34c29f083b')
+  assert.equal(hashes.wasm,'b5edf1ea6727109d742f1483c7891cdecf383373302d6b1e1e2f62bad01da98b')
   const runs=[['headless-91b5915',7],['headless-91b5915-second',1],['timer-91b5915',0],['headless-91b5915-third',5]]
   for(const [name,minutes] of runs){
     const report=JSON.parse(read('rejected-'+name+'.json'))
-    assert.deepEqual(report.sha256,{
-      manifest:'f4f7bdf0cd3b9ddfcedcfd44afe189846db1569151477675cb760c97fd9378a9',
-      index:'10542c8e9020ec7a643ff1a5afd3360f12117fd9d0fe29ef6beacf34c29f083b',
-      wasm:digest(wasm)
-    })
+    assert.deepEqual(report.sha256,hashes)
     assert.equal(report.display,false)
     const timer=name.startsWith('timer')
     assert.equal(report.diagnosticTimerMs,timer?100:undefined)
