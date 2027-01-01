@@ -82,7 +82,7 @@ export async function checkWorker({url,upgrade,requests,path}){
     await playing.waitForFunction(prior=>document.querySelector('#sample').value!==prior,prior)
     await playing.evaluate(()=>window.resumeValidation())
     await playing.waitForFunction(()=>document.querySelector('#detailStatus').textContent==='Detail active')
-    assert.equal(await playing.evaluate(()=>window.checkpoints),4)
+    assert.equal(await playing.evaluate(()=>window.checkpoints),7)
     await playing.click('#play')
     const record=playing.waitForEvent('download')
     await playing.click('#save')

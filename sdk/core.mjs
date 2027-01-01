@@ -234,7 +234,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
     const mode=patches==='auto'?'view':patches
     if(mode==='view'&&limits.maxPixels===undefined)throw RangeError('Projected patches require an explicit maxPixels')
     const options={patches:mode,maxPixels,privateRenderer}
-    const first=await openProgram(module,size,ground,{...options,summarize:true,readInto})
+    const first=await openProgram(module,size,ground,{...options,summarize:true,readInto,yieldValidation})
     const reopen=(_,check,snapshot)=>openProgram(module,size,snapshot?.data??ground,{
       ...options,groundRevision:snapshot?.revision??0,readInto:dst=>replay(dst,check)})
     return {first,reopen}
@@ -266,7 +266,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   const runtime=layers?life:cpuIndexed?indexed:null
   const wasm=!first&&(layers||cpuIndexed)?await decoder(runtime):null
   // Share the first renderer's immutable layer bounds across all views.
-  if(layers&&!first)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels,privateRenderer})
+  if(layers&&!first)first=await openProgram(wasm,bytes,ground,{patches,summarize:true,maxPixels,privateRenderer,yieldValidation})
   let create=reopen??(layers?(_,check,snapshot)=>openProgram(wasm,bytes,snapshot?.data??ground,
     {patches,maxPixels,privateRenderer,groundRevision:snapshot?.revision??0}):cpuIndexed?
     async()=> (await import('./indexed.mjs')).openIndexed(wasm,bytes,capacity,dynamic):null)

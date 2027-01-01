@@ -71,7 +71,15 @@ async function rebuild(base,patch,limits,signal,onFallback){
   }
 }
 
-export async function load(url,{signal,limits,reserveSource,runtimes,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
+function cooperate(signal){
+  return async()=>{
+    signal?.throwIfAborted()
+    await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)))
+    signal?.throwIfAborted()
+  }
+}
+
+export async function load(url,{signal,limits,reserveSource,runtimes,cooperative=false,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
     if(runtimes?.has(name))return runtimes.get(name)
@@ -94,7 +102,7 @@ export async function load(url,{signal,limits,reserveSource,runtimes,prepared=fa
   }
   // Portable views use the same CPU projection as the offline reader.
   const decode=portable?(await import('./request.mjs')).openEdition:open
-  const options={patches,privateRenderer,indexedScratch:privateRenderer?'adaptive':'fixed',life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
+  const options={patches,privateRenderer,yieldValidation:cooperative?cooperate(signal):undefined,indexedScratch:privateRenderer?'adaptive':'fixed',life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
     indexedScanout:portable||limits?.maxGridPixels!==undefined?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
   signal?.throwIfAborted()
   reserveSource?.(data.byteLength)
@@ -141,11 +149,7 @@ export async function load(url,{signal,limits,reserveSource,runtimes,prepared=fa
         try{
           const wire=await upgradeBytes(detail)
           active.throwIfAborted()
-          const next=await decode(wire,{...options,async yieldValidation(){
-            active.throwIfAborted()
-            await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)))
-            active.throwIfAborted()
-          }})
+          const next=await decode(wire,{...options,yieldValidation:cooperate(active)})
           if(active.aborted){next.close();active.throwIfAborted()}
           return next
         }finally{busy=false}

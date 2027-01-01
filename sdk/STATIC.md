@@ -106,7 +106,7 @@ for the worker policy and decoder budgets.
 
 Run `FIREFOX=firefox node sdk/check-static-upgrade.mjs` with the native
 reader built. Set `PP_ARM_READER` for additional QEMU checks. The local
-North Mole fixture opened with a 2,073-byte base and a 51,140-byte reader.
+North Mole fixture opened with a 2,073-byte base and a 51,308-byte reader.
 The test fetched the patch and decoder only after the viewer requested detail.
 
 | Upgrade comparison | Bytes |
@@ -237,9 +237,15 @@ left in that PP01 section. The core accepts an optional
 keeps verification independent of browser scheduling. The callback
 receives no data. Throwing or rejecting stops validation. The private
 snapshot stays fixed and both section checks must pass before decoding.
-Raw files, gzip expansion and program indexing have no such checkpoints.
+For large layered upgrades the same host callback now runs between
+gzip chunks after approximately each MiB of decoded output, after the
+program copy, after Blood indexing and after the admission summary.
+The latter three checkpoints apply from 1 MiB of program data.
+Individual Blood calls run to completion. Renderer restoration keeps
+its own cancellation protocol. See [concurrent detail upgrades](README.md#concurrent-detail-upgrades)
+for the shared web component queue.
 
-The earlier worker interval split into 6.9 ms for the directory and
+At 3dd90dd the earlier worker interval split into 6.9 ms for the directory and
 section checks, 0.1 ms for identity and 0.2 ms for preparation (medians
 of three instrumented runs). With scheduling, section checks took
 7.5 ms including waits across four checkpoints (median of five).
@@ -268,12 +274,12 @@ compression was enabled. Each reader is fetched once per browser.
 
 | Page | HTML | Reader transferred | Painting transferred | Total bytes |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 5,105 | 51,140 | 2,236 | 58,481 |
+| LFB1 | 5,105 | 51,308 | 2,236 | 58,649 |
 | LFD1 | 5,105 | 0 | 1,489 | 6,594 |
-| QFP1 | 4,954 | 50,298 | 4,950 | 60,202 |
+| QFP1 | 4,954 | 50,368 | 4,950 | 60,272 |
 | QFP2 | 4,956 | 0 | 890,961 | 895,917 |
 | LFB1 again, default camera | 4,893 | 0 | 0 | 4,893 |
-| PI01 full panorama | 5,030 | 40,411 | 166,927 | 212,368 |
+| PI01 full panorama | 5,030 | 40,481 | 166,927 | 212,438 |
 | PS01 selected region | 5,029 | 0 | 25,823 | 30,852 |
 
 The six saved views matched native RGBA in Chromium and Firefox 162.0.2.

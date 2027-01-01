@@ -5,16 +5,23 @@ const max=(1n<<64n)-1n
 // A cancelled decoder occupies its slot until it has actually unwound.
 // A queued cancellation never instantiates the module.
 const decoders=new Set()
-let activeDecoders=0
+let activeDecoders=0,upgrading=false
 function pump(){
   while(activeDecoders<2&&decoders.size){
-    const job=decoders.values().next().value
+    // Leave one lane available for initial loads and restores even
+    // while a detail download is stalled.
+    let job
+    for(const run of decoders){
+      if(!upgrading||!run.detail){job=run;break}
+    }
+    if(!job)return
+    if(job.detail)upgrading=true
     decoders.delete(job)
     activeDecoders++
     job()
   }
 }
-function enqueue(signal,decode){
+function enqueue(signal,decode,detail=false){
   return new Promise((resolve,reject)=>{
     const cancel=()=>{
       if(decoders.delete(run))reject(signal.reason)
@@ -22,10 +29,11 @@ function enqueue(signal,decode){
     function run(){
       signal.removeEventListener('abort',cancel)
       Promise.resolve().then(()=>{signal.throwIfAborted();return decode()})
-        .then(resolve,reject).finally(()=>{activeDecoders--;pump()})
+        .then(resolve,reject).finally(()=>{activeDecoders--;if(detail)upgrading=false;pump()})
     }
     signal.throwIfAborted()
     signal.addEventListener('abort',cancel,{once:true})
+    run.detail=detail
     decoders.add(run)
     pump()
   })
@@ -862,10 +870,12 @@ export class PhasePaint extends HTMLElement {
         const more=document.createElement('button')
         more.textContent='Load detail'
         this.append(more)
-        more.onclick=async()=>{
-          more.disabled=true
+        // Wait before starting a fetch or worker. Keep the slot until the
+        // new frame is visible or the failed candidate has been released.
+        const upgrade=async()=>{
           let edition,candidate
           try{
+            if(document.hidden||!this.#visible)throw Error('Painting hidden before upgrade')
             // Hints only decline a download. The decoder enforces the real costs.
             if(policy!==null&&this.hasAttribute('detail-work')){
               const hint=readLimits(this.getAttribute('detail-work'),layerCosts)
@@ -882,7 +892,7 @@ export class PhasePaint extends HTMLElement {
                 if(signal.aborted)return
               }
             }
-            edition??=await load(detail,{signal,portable,privateRenderer,patches,limits,expected:patch?.fullPin})
+            edition??=await load(detail,{signal,cooperative:true,portable,privateRenderer,patches,limits,expected:patch?.fullPin})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||
               info.clocks.join(',')!==scene.info.clocks.join(','))throw Error('Incompatible edition')
@@ -915,6 +925,12 @@ export class PhasePaint extends HTMLElement {
               this.dispatchEvent(new CustomEvent('detailerror',{detail:error}))
             }
           }finally{candidate?.close();edition?.close()}
+        }
+        more.onclick=async()=>{
+          if(more.disabled)return
+          more.disabled=true
+          try{await enqueue(signal,upgrade,true)}
+          catch(error){if(!signal.aborted)fail(error)}
         }
       }
       sync()

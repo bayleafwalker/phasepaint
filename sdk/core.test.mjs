@@ -1326,3 +1326,29 @@ test('decoder ceilings fail closed on unknown memory layouts and unsupported con
   assert.ok(scene.info.memory.linearBytes<=limits.maxLinearBytes)
   scene.close()
 })
+
+test('large layered decode yields across gzip, indexing and admission without changing playback',async()=>{
+  const {pattern}=await import('./layer-fixture.mjs')
+  const {gzipSync}=await import('node:zlib')
+  const raw=pattern(2),gzip=gzipSync(raw)
+  const ref=await open(raw,{life})
+  const expected=(await ref.createRenderer()).draw({sample:987654321n}).slice()
+  ref.close()
+  for(const [input,privateRenderer] of [[raw,true],[gzip,true],[gzip,false]]){
+    let visits=0
+    const scene=await open(input,{life,privateRenderer,yieldValidation:async()=>{visits++}})
+    if(input===raw)assert.equal(visits,3)
+    else assert.ok(visits>3,'gzip should yield during expansion')
+    const view=await scene.createRenderer()
+    assert.deepEqual(view.draw({sample:987654321n}),expected)
+    scene.close()
+    // Stop in the decoder and verify that no later continuation ran.
+    for(const stop of new Set([1,visits-2,visits-1,visits])){
+      let calls=0
+      await assert.rejects(open(input,{life,privateRenderer,yieldValidation:async()=>{
+        if(++calls===stop)throw Error('host cancelled')
+      }}),/host cancelled/)
+      assert.equal(calls,stop)
+    }
+  }
+})

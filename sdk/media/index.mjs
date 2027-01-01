@@ -52,7 +52,7 @@ function copy(source,limit){
 
 // Feed a private snapshot through a bounded cursor. consume(null,n) skips
 // bytes without retaining them. An early return still cancels the stream.
-async function withGzip(bytes,size,visit,checkpoint){
+async function withGzip(bytes,size,visit,checkpoint,yieldValidation){
   let cursor=0
   const stream=new ReadableStream({
     pull(controller){
@@ -63,11 +63,16 @@ async function withGzip(bytes,size,visit,checkpoint){
     }
   })
   const reader=stream.pipeThrough(new DecompressionStream('gzip')).getReader()
-  let chunk,at=0,used=0,checksum=-1
+  const interval=MiB
+  let chunk,at=0,used=0,checksum=-1,next=interval
   async function consume(dst,n=dst.length){
     check(n<=size-used,'Truncated gzip output')
     for(let i=0;i<n;){
       if(!chunk||at===chunk.length){
+        if(yieldValidation&&used>=next){
+          await yieldValidation()
+          next=used+interval
+        }
         const {done,value}=await reader.read()
         checkpoint?.()
         check(!done,'Invalid gzip trailer')
@@ -106,7 +111,7 @@ function layerReplay(bytes,size){
   return (dst,checkpoint)=>withGzip(bytes,size,consume=>consume(dst),checkpoint)
 }
 
-async function inflate(bytes,max,openStream,openLayer){
+async function inflate(bytes,max,openStream,openLayer,yieldValidation){
   if(bytes[0]!==31||bytes[1]!==139){
     check(bytes.length<=max,'Decoded size exceeds limit')
     return {bytes}
@@ -135,7 +140,7 @@ async function inflate(bytes,max,openStream,openLayer){
     out.set(prefix)
     await consume(out.subarray(4))
     return {bytes:out}
-  })
+  },undefined,yieldValidation)
   const hint=wordHint(bytes,max)
   let result
   try{result=await attempt(hint)}catch(error){
@@ -368,7 +373,7 @@ export async function prepareMedia(input,limits,panoramaLimits,identity,openStre
     identity.id=packaged&&data.length>=4096?packageCRC(wire,data,read(wire,44)):crc(wire)
     identity.size=wire.length
   }
-  const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream,openLayer)
+  const {bytes,first,reopen,descriptor}=await inflate(data,policy.maxDecodedBytes,openStream,openLayer,yieldValidation)
   const panoramic=bytes&&['PN01','PV01'].includes(tag(bytes))
   const panorama=panoramic?(await import('../panorama/index.mjs')).openPanorama(bytes,panoramaLimits):null
   const info=descriptor??panorama?.info??describe(bytes,policy.maxDecodedBytes)

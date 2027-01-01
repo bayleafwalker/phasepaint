@@ -89,7 +89,7 @@ function eventNames(data,clocks,eventCount){
   })
 }
 
-export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0,privateRenderer=false,readInto}={}){
+export async function openProgram(wasmBytes,decoded,ground,{patches=false,summarize=false,maxPixels=3440*1440,groundRevision=0,privateRenderer=false,readInto,yieldValidation}={}){
   // The trusted stream reader fills the final program region before indexing.
   const length=readInto?decoded:decoded?.length
   if((!readInto&&!(decoded instanceof Uint8Array))||!Number.isInteger(length)||length<32||length%4||length>33554432)
@@ -112,7 +112,12 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
   const destination=new Uint8Array(e.memory.buffer,base,length)
   if(readInto)await readInto(destination)
   else destination.set(decoded)
+  // Yield only around complete Blood calls. The program and its index
+  // are private until validation, admission and the final handoff finish.
+  const cooperate=length>=1048576&&yieldValidation
+  if(cooperate)await cooperate()
   if(!e.program_index(base,words,table,129))throw Error('Invalid LFB1 program')
+  if(cooperate)await cooperate()
   const data=new Uint32Array(e.memory.buffer,base,words)
   const [,width,height,hz,clocks,,eventCount]=data
   const names=eventNames(data,clocks,eventCount)
@@ -210,6 +215,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
         boxes:poses===1?null:coords.slice(0,4*poses)}
     })
     summary={bounds,prelude:header.slice(0,addresses[1]),programBytes:header.byteLength}
+    if(cooperate)await cooperate()
   }
   const moving=layers.findIndex(layer=>layer.clock!==null)
   const fixed=moving<0?layers.length:moving

@@ -625,13 +625,13 @@ Measured file sizes in bytes with the native package fixtures at sample 288
 
 | Input | Media | PR01 | Fixed player | Complete HTML |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 2,236 | 160 | 69,946 | 73,146 |
-| LFD1 | 1,489 | 160 | 69,946 | 72,150 |
-| QFP1 | 4,950 | 48 | 68,843 | 75,507 |
-| QFP2 | 890,961 | 48 | 68,843 | 1,256,855 |
+| LFB1 | 2,236 | 160 | 70,170 | 73,370 |
+| LFD1 | 1,489 | 160 | 70,170 | 72,374 |
+| QFP1 | 4,950 | 48 | 68,935 | 75,599 |
+| QFP2 | 890,961 | 48 | 68,935 | 1,256,947 |
 
-The general reader has 296,509 fixed bytes in this build. The compact
-module and Wasm payloads occupy 62,844 and 61,740 bytes respectively
+The general reader has 297,261 fixed bytes in this build. The compact
+module and Wasm payloads occupy 63,068 and 61,832 bytes respectively
 for layered and indexed media after gzip and base64. The fixed player
 also includes the bootstrap, markup, styles and licences. Both complete
 players exceed 64 KB before adding a painting. Each binary contributes
@@ -1142,12 +1142,13 @@ also forgo workspace sharing between views of the same scene.
 
 The scene, canvas and last submitted request stay available. Visible time
 pauses through restoration. Only the latest pending seek is presented.
-Initial loads and restores share two slots per element module in arrival
-order. A load takes a slot before fetching the camera or scene. Leaving
+Initial loads and restores for these elements share two slots per element
+module with all [detail upgrades](#concurrent-detail-upgrades). The
+oldest eligible job starts first. A load takes a slot before fetching the camera or scene. Leaving
 the viewport or hiding the document during startup aborts that attempt
 immediately. Returning starts a fresh load. Cancelled work keeps its slot
-until it unwinds. Posters, optional detail upgrades and elements without
-`suspend-after` are outside this queue. Listen
+until it unwinds. Posters and initial loads without `suspend-after` are
+outside this queue. Listen
 for `residencychange` and read `detail.state` (queued, restoring, resident,
 cancelled or suspended). Suspended and resident events include arena
 `detail.bytes`. A `restoreerror` leaves the retry button available.
@@ -1183,6 +1184,42 @@ Each run sampled startup 21–29 times. Sampling can miss transient peaks
 and adds overhead. Browser caches, retained scenes and canvases are all
 included. PSS does not identify which allocations account for the remainder.
 A limit on concurrent work still allows ten fully resident views.
+
+### Concurrent detail upgrades
+
+A request for detail occupies at most one of the two shared decoder
+slots from fetch through first presentation. A waiting upgrade does
+not fetch any bytes or start a worker. Removing it cancels its place.
+An upgrade that has gone offscreen before it reaches the front can be
+retried when visible. An opening or restore may pass a waiting upgrade
+while another upgrade is active. The current view plays while it waits.
+One stalled upgrade delays other detail requests, including on unrelated
+paintings in this module. The second slot remains available for initial
+loads and restores. These are concurrency limits, not memory ceilings.
+
+`PP_REPEATS=5 node sdk/bench-detail-gallery.mjs` runs four visible
+640 × 360 paintings together in a fresh headless Chromium process for
+each run. Playwright serves local files with distinct detail URLs.
+Each row reports medians of the longest gap across all four canvases
+and the time to the last upgraded view. Gaps cover the last write
+before the click through observation of completion. They measure
+`putImageData` calls rather than physical display times.
+
+| Scheduling | Runs | Raw gap ms | Raw finish ms | Gzip gap ms | Gzip finish ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Previously unrestricted | 3 | 34.3 | 207.9 | 84.1 | 209.8 |
+| Two upgrades, cooperative decode | 5 | 26.3 | 230.9 | 42.3 | 213.9 |
+| One upgrade, cooperative decode | 5 | 26.0 | 284.1 | 37.0 | 266.8 |
+
+The one-upgrade policy trades later completion for a free opening
+slot and smaller observed gaps. Reducing the gzip checkpoint spacing
+from 1 MiB to 256 KiB with two upgrades gave 42.6 ms and 211.5 ms.
+The reader keeps the 1 MiB interval. None of these configurations
+sustained a 16.7 ms worst gap. Each final view is replayed with native
+Blood and compared by RGBA digest. A separate forced stall verifies
+that an unrelated opening completes before release and that removing
+a queued view prevents its detail download.
+
 
 ### Sharing a gallery byte budget
 
