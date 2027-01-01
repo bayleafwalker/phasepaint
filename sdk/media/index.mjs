@@ -37,8 +37,12 @@ function crcStep(bytes,n){
   return n
 }
 export function checkGrid(info,width,height,w,h){
-  if(info.maxGridPixels!==undefined&&Math.min(width,w)*Math.min(height,h)>info.maxGridPixels)
+  if(info.maxGridPixels===undefined)return 1
+  const lines=Math.floor(info.maxGridPixels/Math.min(width,w))
+  const passes=Math.ceil(Math.min(height,h)/lines)
+  if(passes>(info.maxGridStrips??1))
     throw Object.assign(RangeError('View exceeds the indexed grid budget'),{code:'PP_WORK_LIMIT'})
+  return passes
 }
 export function crc(bytes){
   return ~crcStep(bytes,-1)>>>0

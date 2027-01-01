@@ -204,8 +204,8 @@ pub fn q_view(data:[u32], mut table:[u64], mut keys:[u32], mut pixels:[u32], t:u
         at=steps+PERIOD
     }
     table[Q_MAP]=1
-    let tick=q_project(data,table,false,keys,mut pixels,t,x,y,w,h,ow,oh)
-    return q_sprites(data,table,mut pixels,tick,x,y,w,h,ow,oh)
+    let tick=q_project(data,table,false,keys,mut pixels,t,x,y,w,h,ow,oh,0,oh)
+    return q_sprites(data,table,mut pixels,tick,x,y,w,h,ow,oh,0,oh)
 }
 
 // Locate a surviving centre sample in the previous compact view. LIFT
@@ -277,14 +277,27 @@ priv fn q_lookup(data:[u32],table:[u64],mut scratch:[u64],pos:u64) -> u32 {
 @export("q_compact")
 pub fn q_compact(data:[u32], table:[u64], mut scratch:[u64], mut keys:[u32], mut pixels:[u32],
                  t:u64, left:u32, top:u32, width:u32, height:u32, cols:u32, rows:u32) -> u32 {
+    q_strip(data,table,mut scratch,mut keys,mut pixels,t,left,top,width,height,cols,rows,0,rows)
+}
+
+// Clip writes in sample-grid coordinates. Every strip retains the full
+// camera and centre denominator, including displaced reads and sprites.
+@export("q_strip")
+pub fn q_strip(data:[u32], table:[u64], mut scratch:[u64], mut keys:[u32], mut pixels:[u32],
+               t:u64, left:u32, top:u32, width:u32, height:u32, cols:u32, rows:u32,
+               first:u32, length:u32) -> u32 {
+    let begin=first.to_u64()
+    let end=begin+length.to_u64()
     let x=left.to_u64()
     let y=top.to_u64()
     let w=width.to_u64()
     let h=height.to_u64()
     let ow=cols.to_u64()
     let oh=rows.to_u64()
-    if x+w>WIDTH || y+h>HEIGHT || ow==0 || oh==0 || ow>w || oh>h || ow*oh>131072 ||
-       table.len()!=Q_STORAGE || scratch.len()<128 || keys.len()<2*ow*oh || pixels.len()<ow*oh { return 0 }
+    if x+w>WIDTH || y+h>HEIGHT || ow==0 || length==0 || end>oh || ow>w || oh>h { return 0 }
+    let count=ow*length.to_u64()
+    if count>131072 || table.len()!=Q_STORAGE || scratch.len()<128 ||
+       keys.len()<2*count || pixels.len()<count { return 0 }
     let at=6+SIZE
     for track in 0..data[4].to_u64() {
         scratch[track]=at
@@ -296,10 +309,9 @@ pub fn q_compact(data:[u32], table:[u64], mut scratch:[u64], mut keys:[u32], mut
         scratch[64+track]=((ramps+words*(p>>4))<<4) | (p&15)
         at=steps+PERIOD
     }
-    let tick=q_project(data,table,true,keys,mut pixels,t,x,y,w,h,ow,oh)
+    let tick=q_project(data,table,true,keys,mut pixels,t,x,y,w,h,ow,oh,begin,end)
     // Resolve only the final address after all overlapping LIFT writes.
-    let count=ow*oh
-    let pivot=(oh/2)*ow+ow/2
+    let pivot=(length.to_u64()/2)*ow+ow/2
     let anchor=q_anchor(keys,pixels,pivot,count)
     // Read ahead when panning right or down, behind in reverse.
     // Never overwrite a matching neighbour before visiting it.
@@ -323,16 +335,16 @@ pub fn q_compact(data:[u32], table:[u64], mut scratch:[u64], mut keys:[u32], mut
         }
         pixels[i]=q_ink(data,table,scratch,64,keys[2*i+1],address.to_u64())
     }
-    return q_sprites(data,table,mut pixels,tick,x,y,w,h,ow,oh)
+    return q_sprites(data,table,mut pixels,tick,x,y,w,h,ow,oh,begin,end)
 }
 
 priv fn q_project(data:[u32],table:[u64],compact:bool,keys:[u32],mut pixels:[u32],
-                  t:u64,x:u64,y:u64,w:u64,h:u64,ow:u64,oh:u64) -> u64 {
-    for j in 0..oh {
+                  t:u64,x:u64,y:u64,w:u64,h:u64,ow:u64,oh:u64,begin:u64,stop:u64) -> u64 {
+    for j in begin..stop {
         let start=(y+q_center(j,h,oh))*WIDTH+x
         for i in 0..ow {
             let pos=start+q_center(i,w,ow)
-            pixels[j*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,table,Q_BANK,keys[pos],pos) }
+            pixels[(j-begin)*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,table,Q_BANK,keys[pos],pos) }
         }
     }
     let tick=t%PERIOD
@@ -346,7 +358,7 @@ priv fn q_project(data:[u32],table:[u64],compact:bool,keys:[u32],mut pixels:[u32
             let row=start/WIDTH
             if row<y || row>=y+h { continue }
             let j=q_edge(row.to_i64(),y,h,oh)
-            if j>=oh || y+q_center(j,h,oh)!=row { continue }
+            if j<begin || j>=stop || y+q_center(j,h,oh)!=row { continue }
             let delta=signed(data[curves+PERIOD*data[span+2].to_u64()+tick])
             if delta==0 { continue }
             let a=q_edge((start%WIDTH).to_i64(),x,w,ow)
@@ -354,7 +366,7 @@ priv fn q_project(data:[u32],table:[u64],compact:bool,keys:[u32],mut pixels:[u32
             for i in a..b {
                 let from=(row*WIDTH+x+q_center(i,w,ow)).to_i64()+delta
                 let pos=from.to_u64()
-                pixels[j*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,table,Q_BANK,keys[pos],pos) }
+                pixels[(j-begin)*ow+i]=if compact { pos.to_u32() } else { q_ink(data,table,table,Q_BANK,keys[pos],pos) }
             }
         }
     }
@@ -362,7 +374,7 @@ priv fn q_project(data:[u32],table:[u64],compact:bool,keys:[u32],mut pixels:[u32
 }
 
 priv fn q_sprites(data:[u32],table:[u64],mut pixels:[u32],tick:u64,
-                  x:u64,y:u64,w:u64,h:u64,ow:u64,oh:u64) -> u32 {
+                  x:u64,y:u64,w:u64,h:u64,ow:u64,oh:u64,begin:u64,stop:u64) -> u32 {
     let list=table[128+tick]
     for k in 0..data[list].to_u64() {
         let command=list+1+4*k
@@ -375,14 +387,15 @@ priv fn q_sprites(data:[u32],table:[u64],mut pixels:[u32],tick:u64,
         let a=q_edge(sx,x,w,ow)
         let b=q_edge(sx+sw.to_i64(),x,w,ow)
         if a==b { continue }
-        let first=q_edge(sy,y,h,oh)
-        let end=q_edge(sy+data[sprite+1].to_i64(),y,h,oh)
+        let first=std.num.max(begin,q_edge(sy,y,h,oh))
+        let end=std.num.min(stop,q_edge(sy+data[sprite+1].to_i64(),y,h,oh))
+        if first>=end { continue }
         for j in first..end {
             let src=sprite+2+((y+q_center(j,h,oh)).to_i64()-sy).to_u64()*sw
             for i in a..b {
                 let rgba=data[src+((x+q_center(i,w,ow)).to_i64()-sx).to_u64()]
                 let alpha=((rgba>>24)*opacity+127)/255
-                let pos=j*ow+i
+                let pos=(j-begin)*ow+i
                 if alpha==255 { pixels[pos]=rgba }
                 else if alpha!=0 { pixels[pos]=tint(rgba,pixels[pos],alpha) }
             }

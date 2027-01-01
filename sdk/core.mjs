@@ -15,8 +15,8 @@ function checkedView(info,r,canvas,limit){
   if(![x,y,width,height,w,h].every(Number.isSafeInteger)||x<0||y<0||width<1||height<1||
       x+width>info.width||y+height>info.height||w<1||h<1||w>3440||h>1440||w*h>limit||
       (canvas&&(canvas.width!==w||canvas.height!==h)))throw RangeError('Invalid viewport or output')
-  checkGrid(info,width,height,w,h)
-  return {x,y,width,height,w,h}
+  const strips=checkGrid(info,width,height,w,h)
+  return {x,y,width,height,w,h,strips}
 }
 function visibility(clocks,r){
   let hidden=0n
@@ -207,11 +207,13 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   }
   const maxPixels=limits.maxPixels??3440*1440
   if(!Number.isSafeInteger(maxPixels)||maxPixels<1)throw RangeError('Invalid output budget')
-  const {maxPixels:_,maxLinearBytes,maxGridPixels,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxSpanCacheBytes,maxWakeEdges,maxWakeSpans,...policy}=limits
+  const {maxPixels:_,maxLinearBytes,maxGridPixels,maxGridStrips,maxSpans=64000000,maxSourceWrites=66000000,maxEdges,maxSpanCacheBytes,maxWakeEdges,maxWakeSpans,...policy}=limits
   if(![maxSpans,maxSourceWrites].every(n=>Number.isSafeInteger(n)&&n>=0))throw RangeError('Invalid work budget')
   if(maxGridPixels!==undefined&&(!Number.isSafeInteger(maxGridPixels)||maxGridPixels<1||
       maxGridPixels>131072||indexedScanout||indexed===undefined))
     throw RangeError('Grid budget requires indexed CPU and 1..131072 cells')
+  if(maxGridStrips!==undefined&&(maxGridPixels===undefined||!Number.isInteger(maxGridStrips)||
+    maxGridStrips<1||maxGridStrips>64))throw RangeError('Expected compact grid and 1..64 strips')
   if(!['fixed','adaptive'].includes(indexedScratch))throw RangeError('Unknown indexed scratch policy')
   if(maxLinearBytes!==undefined){
     if(!privateRenderer||indexedScanout)throw RangeError('Linear budget requires private CPU playback')
@@ -283,8 +285,10 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   }
   if(first?.another&&!privateRenderer){media=null;bytes=null;create=first.another}
   const index=layers?inspect(first):null
-  const info=Object.freeze({...details,...(privateRenderer&&(cpuIndexed||layers)?{retainedSourceBytes:wireBytes}:{}),...(maxGridPixels===undefined?{}:{maxGridPixels:capacity}),...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
-    cost:index?.cost??first?.cost??null})
+  if(maxGridStrips>1&&!first.strips)throw RangeError('Missing Blood strip support')
+  const cost=index?.cost??first?.cost??null
+  const info=Object.freeze({...details,...(privateRenderer&&(cpuIndexed||layers)?{retainedSourceBytes:wireBytes}:{}),...(maxGridPixels===undefined?{}:{maxGridPixels:capacity,...(maxGridStrips===undefined?{}:{maxGridStrips})}),...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,
+    cost:maxGridStrips>1?Object.freeze({...cost,maxSpans:cost.maxSpans*maxGridStrips}):cost})
   if(!create&&!backend)throw Error('Missing backend for '+info.profile)
   if(info.cost&&(info.cost.maxWakeEdges>maxWakeEdges||info.cost.maxWakeSpans>maxWakeSpans))
     throw Object.assign(RangeError('Exceeds wake budget'),{code:'PP_WORK_LIMIT'})
@@ -489,7 +493,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
           // A packed Blood grid can be submitted synchronously before any
           // growth detaches its memory. Keep ordinary borrowed results intact.
           const presentOnly=indexedCanvasOnly&&cpuIndexed&&context&&!target
-          if(presentOnly&&full&&typeof ImageData==='function'){
+          if(presentOnly&&full&&v.strips===1&&typeof ImageData==='function'){
             const src=p.draw(t,v)
             borrowed=src.buffer
             context.putImageData(new ImageData(src,v.w,v.h),0,0)
@@ -497,7 +501,10 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
           }
           if(context&&(!image||image.width!==v.w||image.height!==v.h))image=context.createImageData(v.w,v.h)
           let dst=target??image?.data
-          if(layers&&(p.memory?.shared||p.memory?.projected)){
+          if(v.strips>1){
+            dst??=new Uint8ClampedArray(v.w*v.h*4)
+            p.strips(t,v,dst)
+          }else if(layers&&(p.memory?.shared||p.memory?.projected)){
             if(!dst&&full){
               frame??=new Uint8ClampedArray(v.w*v.h*4)
               dst=frame

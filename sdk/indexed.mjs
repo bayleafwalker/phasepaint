@@ -271,9 +271,61 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic,pause)
       if(!e.q_draw(data,words,table,count,source,area,frame,area,t))throw Error('Indexed draw failed')
       return rgba
     }
+    // Expand the sampled rows into the caller's destination using global
+    // output centres. No complete source or intermediate grid is needed.
+    function strips(t,v,dst,blocks){
+      const {x,y,width,height,w,h}=v
+      const cols=Math.min(width,w),rows=Math.min(height,h)
+      const lines=Math.floor(limit/cols)
+      if(!lines||Math.ceil(rows/lines)>64)throw RangeError('Invalid strip length')
+      const src=new Uint32Array(e.memory.buffer,frame,limit)
+      const bytes=new Uint8Array(src.buffer,src.byteOffset,src.byteLength)
+      const out=blocks&&new DataView(dst.buffer,dst.byteOffset,dst.byteLength)
+      let row=0
+      for(let j=0;j<rows;j+=lines){
+        const n=Math.min(lines,rows-j)
+        if(!e.q_strip(data,words,table,count,start,128,source,2*limit,frame,limit,
+            t,x,y,width,height,cols,rows,j,n))throw Error('Indexed strip failed')
+        if(!blocks&&w===cols&&h===rows){
+          dst.set(bytes.subarray(0,n*cols*4),4*j*cols)
+          continue
+        }
+        let previous=-1
+        for(;row<h;row++){
+          const local=Math.floor((2*row+1)*rows/(2*h))-j
+          if(local>=n)break
+          // Expand a sampled row once, even when it fills many display rows.
+          if(!blocks){
+            const at=4*row*w
+            if(local===previous)dst.copyWithin(at,at-4*w,at)
+            else transfer(bytes,cols,{x:0,y:local,width:cols,height:1,w,h:1},dst.subarray(at,at+4*w))
+            previous=local
+            continue
+          }
+          for(let i=0;i<w;i++){
+            const ink=src[local*cols+Math.floor((2*i+1)*cols/(2*w))]
+            const offset=4*(row*w+i)
+            if(out.getUint32(offset,true)!==ink)
+              blocks[(row>>3)*Math.ceil(w/8)+(i>>3)]=1
+            out.setUint32(offset,ink,true)
+          }
+        }
+      }
+    }
     let history,camera
     function invalidate(){history=camera=undefined}
     function patch(t,v,adaptive=false){
+      if(v.strips>1){
+        const {w:width,h:height}=v,columns=Math.ceil(width/8),rows=Math.ceil(height/8)
+        const reset=history?.width!==width||history.height!==height||!history.rgba.byteLength
+        const rgba=reset?new Uint8ClampedArray(width*height*4):history.rgba
+        const blocks=adaptive?null:new Uint32Array(columns*rows)
+        if(reset)blocks?.fill(1)
+        strips(t,v,rgba,reset?null:blocks)
+        camera=undefined
+        history={width,height,columns,rows,rgba,blocks}
+        return history
+      }
       const next=adaptive?{x:v.x,y:v.y,width:v.width,height:v.height}:undefined
       if(adaptive&&e.q_dense&&probe===undefined){
         probe=probes.pop()??alloc(1024)
@@ -293,7 +345,7 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic,pause)
       camera=next
       return history
     }
-    return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,reserveView:growable?reserveView:undefined,trim:growable?trim:undefined,another:compact?create:null,
+    return {hz,tracks,memory,cost,next,display,draw,patch,invalidate,strips:compact&&e.q_strip?strips:undefined,reserveView:growable?reserveView:undefined,trim:growable?trim:undefined,another:compact?create:null,
       get scratchBytes(){return growable?stats.linearBytes-start:0},
       close(){
         if(compact&&start!==undefined)free.push(start)

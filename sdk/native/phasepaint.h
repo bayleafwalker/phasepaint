@@ -60,6 +60,12 @@ pp_result pp_create_indexed_grid(const pp_scene *, uint32_t max_output_pixels,
    unchanged. The request and out may alias. */
 pp_result pp_fit_indexed_grid(const pp_scene *, const pp_request *, uint64_t max_output_bytes,
                               uint32_t max_grid_pixels, pp_request *out);
+/* Opt into 1..64 passes. Each pass must fit at least one sampled row.
+   The same per-pass grid and pass limit apply at fit and render. */
+pp_result pp_create_indexed_strips(const pp_scene *, uint32_t max_output_pixels,
+    uint32_t max_grid_pixels, uint32_t max_strips, pp_renderer **);
+pp_result pp_fit_indexed_strips(const pp_scene *, const pp_request *, uint64_t max_output_bytes,
+    uint32_t max_grid_pixels, uint32_t max_strips, pp_request *out);
 /* Copies opaque source-sized RGBA rows. NULL restores the flat background.
    Invalid input leaves the previous ground intact. */
 pp_result pp_set_ground(pp_renderer *, const pp_target *);

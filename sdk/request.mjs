@@ -30,12 +30,13 @@ function portable(scene,codec,planner,maxPixels){
     const q=codec.restore(codec.save(request))
     const pixels=q.outputWidth*q.outputHeight
     if(pixels>maxPixels)throw exceeded('View exceeds the resident pixel budget')
-    checkGrid(scene.info,q.viewport.width,q.viewport.height,q.outputWidth,q.outputHeight)
+    const passes=checkGrid(scene.info,q.viewport.width,q.viewport.height,q.outputWidth,q.outputHeight)
     const outputBytes=4*pixels
     const {maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}=scene.info.cost
     const work=planner?{scope:playback?'playback':'request',outputBytes,
       ...(playback?planner.playback(q):planner.estimate(q))}:
       {scope:'scene',outputBytes,maxSpans,maxSourceWrites,maxWakeEdges,maxWakeSpans}
+    if(scene.info.maxGridStrips>1)work.gridStrips=passes
     if(!limits||![null,Object.prototype].includes(Object.getPrototypeOf(limits)))
       throw RangeError('Invalid work limits')
     for(const [name,value] of Object.entries(limits)){

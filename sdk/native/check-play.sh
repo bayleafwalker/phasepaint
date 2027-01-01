@@ -65,6 +65,10 @@ if json.load(open("snapshot"))["work"] != json.load(open(sys.argv[1])):
         cmp "$base.fit-$bytes" fitted
     done
     if [[ $id == qfp* ]]; then
+        "$@" "$id.pp" --fit --from "$record" --grid-pixels 7534 --grid-strips 2 > fitted
+        cmp "$record" fitted
+        "$@" "$id.pp" --request fitted --grid-pixels 7534 --grid-strips 2 > pixels
+        cmp "$base.rgba" pixels
         for cells in 7534 1; do
             "$@" "$id.pp" --fit --from "$record" --output-bytes 30140 --grid-pixels "$cells" > fitted
             cmp "$base.grid-$cells" fitted
@@ -131,6 +135,9 @@ python3 -c 'import json
 if json.load(open("snapshot"))["work"]["writes"] != 3440*1440: raise SystemExit("held work")'
 echo "Playback bounds matched SDK estimates and caught an offscreen crossing"
 
+reject "$@" qfp2.pp --fit --grid-strips 2
+reject "$@" qfp1.pp --fit --grid-pixels 32 --grid-strips 65
+reject "$@" qfp1.pp --fit --grid-pixels 32 --grid-strips 0
 for cells in 0 131073 -1; do reject "$@" qfp2.pp --fit --grid-pixels "$cells"; done
 reject "$@" qfp1.pp --fit --grid-pixels 1 --output-bytes 3
 reject "$@" qfp1.pp --fit --grid-pixels 1 --edges 1
@@ -158,4 +165,4 @@ cmp expected fitted
 "$@" crossing.bin --fit "${camera[@]}" --output-bytes 4 > fitted
 "$@" crossing.bin --save --view 0 0 64 64 1 1 > expected
 cmp expected fitted
-echo "Native playback fitting matched 52 SDK records, future crossings and the minimum grid"
+echo "Native playback fitting matched 56 SDK records, future crossings and the minimum grid"

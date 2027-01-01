@@ -2161,7 +2161,7 @@ counts packed bytes. Grid cells count sampled source positions.
 Run `node sdk/check-grid-fit.mjs` after building the native reader.
 Chromium receives a native record at the last unsigned 64-bit sample,
 fits it offline, returns its own record for native rendering, seeks away
-and restores the independently fitted native result. Six cases compare
+and restores the independently fitted native result. Seven cases compare
 PR01 bytes and RGBA hashes, including two mixed-axis crops, a one-pixel
 output and a layered camera with a held clock. The Linux package suite
 also checks QFP1 and QFP2 fitting under emulated ARM64.
@@ -2171,6 +2171,43 @@ crop can fill 3440 × 1440. A 97 × 48 crop exceeds the cap until one axis
 falls below the crop size. The first passing proportional grid is 108 × 45.
 This preserves the entire crop but loses detail. Allow 4,656 cells to
 retain full magnification for both cameras.
+
+### Bounded indexed strips
+
+A host can spend more work to keep the same output under a fixed scratch
+limit. For QFP CPU playback set the element's
+`playback-limits='{"maxGridPixels":4608,"maxGridStrips":2}'` or pass
+those two fields in `openEdition`'s `limits`. The 97 × 48 crop above now
+fills 3440 × 1440. Blood samples 47 rows and then one row using the
+original camera throughout. Displaced reads can reach outside the strip.
+Overlapping sprites keep their original order. PR01 carries the view.
+Each receiving host chooses its own limits.
+
+The default is one pass. Allow 1–64. Take the smaller of source crop
+and output on each axis to get the sampled columns and rows. One full
+sampled row must fit. Each pass covers floor(cells / columns) rows.
+With multiple passes enabled, `scene.preflightPlayback(q).gridStrips`
+reports the required count. The span budget covers the scene's single
+pass bound times the configured maximum because each pass revisits
+displacement spans. Output storage, scene data and fixed overhead are
+separate. Explicit patches compare final colours in 8 × 8 cells.
+Adaptive presentation submits a full frame for multi-pass draws.
+
+Run `node sdk/bench-grid-strips.mjs` for the long-form lighthouse.
+One Node 24 run alternated draw order, warmed six times and measured
+30 draws per case into caller-owned buffers. RGBA and next-change
+queries matched at all 36 samples per pair.
+
+| Crop → output | Passes | Grid bytes | Median draw ms | p95 ms |
+|---|---:|---:|---:|---:|
+| 97 × 48 → 3440 × 1440 | 1 | 55,872 | 0.476 | 0.702 |
+| Same | 2 | 55,296 | 0.487 | 0.683 |
+| 1720 × 720 → 501 × 213 | 1 | 1,280,556 | 0.977 | 1.293 |
+| Same | 24 | 55,296 | 2.227 | 3.195 |
+
+The overview saves about 96% of grid storage at over twice the draw
+time here. The magnified view still needs 19,814,400 output bytes.
+These timings exclude presentation, energy and device-specific costs.
 
 ### Retaining indexed output
 

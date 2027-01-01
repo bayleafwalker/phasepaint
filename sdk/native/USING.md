@@ -117,6 +117,19 @@ applies to the output. `pp_create_indexed_grid` takes the corresponding
 output limit in pixels. The fit accepts in-place operation and leaves
 the request unchanged on failure.
 
+To preserve a magnified view when the grid can hold only part of the
+sampled rows, allow up to 64 passes. Supply the policy again on replay.
+For example, the following commands allow two passes.
+
+```sh
+bin/phasepaint-render harbour.pp --fit --from window.pr --grid-pixels 4608 --grid-strips 2 > display.pr
+bin/phasepaint-render harbour.pp --request display.pr --grid-pixels 4608 --grid-strips 2 > display.rgba
+```
+
+The C equivalents are `pp_fit_indexed_strips(scene, &input, bytes, 4608, 2, &out)`
+and `pp_create_indexed_strips(scene, pixels, 4608, 2, &renderer)`.
+Allow enough work for both scans of the displacement list.
+
 Blood tries the requested dimensions, then 15/16, 14/16 and so on down
 to 1/16, then halves the scale until both sides are one pixel. Round
 each side to the nearest pixel with ties upward and a minimum of one.

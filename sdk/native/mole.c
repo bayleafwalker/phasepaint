@@ -346,7 +346,7 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     const pp_media_info *m = &edition->media;
     pp_phase holds[64] = {0};
     int fit = !strcmp(argv[2], "--fit");
-    uint64_t capacity = UINT64_MAX, grid_pixels = 0;
+    uint64_t capacity = UINT64_MAX, grid_pixels = 0, strips = 0;
     pp_panorama_work cost = {UINT64_MAX, UINT64_MAX};
     int spatial_limit = 0;
     pp_work limits = {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
@@ -382,6 +382,8 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
         const char *opt = argv[i++];
         if (fit && !strcmp(opt, "--output-bytes")) {
             if (i == argc || !decimal(argv[i++], UINT64_MAX, &capacity)) return 2;
+        } else if (fit && !strcmp(opt, "--grid-strips")) {
+            if (i == argc || !decimal(argv[i++], 64, &strips) || !strips) return 2;
         } else if (fit && !strcmp(opt, "--grid-pixels")) {
             if (i == argc || !decimal(argv[i++], 131072, &grid_pixels) || !grid_pixels) return 2;
         } else if (fit && (!strcmp(opt, "--writes") || !strcmp(opt, "--edges"))) {
@@ -420,12 +422,13 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     if (scene_limit) {
         pp_work actual;
         if (pp_scene_panorama(scene) || pp_describe_work(scene,&actual) ||
-            actual.max_spans > limits.max_spans || actual.max_source_writes > limits.max_source_writes ||
+            actual.max_spans > limits.max_spans/(strips?strips:1) || actual.max_source_writes > limits.max_source_writes ||
             actual.max_wake_edges > limits.max_wake_edges || actual.max_wake_spans > limits.max_wake_spans)
             return 2;
     }
+    if (strips && !grid_pixels) return 2;
     if (grid_pixels) {
-        if (spatial_limit || pp_fit_indexed_grid(scene,&q,capacity,grid_pixels,&q)) return 2;
+        if (spatial_limit || pp_fit_indexed_strips(scene,&q,capacity,grid_pixels,strips?strips:1,&q)) return 2;
     } else if (fit && pp_fit_playback(scene, &q, capacity, spatial_limit ? &cost : NULL, &q)) return 2;
     uint8_t record[PP_REQUEST_BYTES];
     size_t length;
@@ -511,8 +514,13 @@ static int edit_collection(shelf *book, const uint8_t *wire, size_t length) {
 
 int main(int argc, char **argv) {
     int replay = 0, play = 0;
-    uint64_t count = 1, step = 1;
+    uint64_t count = 1, step = 1, cells = 0, passes = 0;
 #ifndef PP_DECODED_ONLY
+    if (argc==8 && !strcmp(argv[2],"--request") && !strcmp(argv[4],"--grid-pixels") &&
+        !strcmp(argv[6],"--grid-strips")) {
+        if (!decimal(argv[5],131072,&cells) || !cells || !decimal(argv[7],64,&passes) || !passes) return 2;
+        argc=4;
+    }
     int regional=argc>=2 && !strcmp(argv[1],"--region");
     pp_rect64 rect={0};
     uint64_t max_read=(8u<<20)+2064;
@@ -706,7 +714,7 @@ int main(int argc, char **argv) {
         return 2;
     }
 #endif
-    pp_result result=for_grid(s,&req,&r);
+    pp_result result=cells?pp_create_indexed_strips(s,w*h,cells,passes,&r):for_grid(s,&req,&r);
     if (result != PP_OK) {
         pp_close(s);
         return 1;

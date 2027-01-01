@@ -17,6 +17,7 @@ struct pp_scene {
     pp_panorama *world;
     uint64_t *indexed;
     uint32_t indexed_hz;
+    uint64_t span_limit;
     size_t words;
     uint64_t index[INDEX];
     bounds extents[64];
@@ -29,7 +30,7 @@ struct pp_renderer {
     uint32_t *strip;
     size_t strip_capacity;
     uint32_t *ground;
-    uint32_t max_view, max_grid;
+    uint32_t max_view, max_grid, max_strips;
     uint64_t *indexed;
     uint64_t hidden;
     bounds edits;
@@ -54,6 +55,7 @@ static pp_result finish_indexed(pp_scene *s, const pp_work *budget, pp_scene **o
         pp_close(s);
         return PP_INVALID;
     }
+    s->span_limit=budget?budget->max_spans:64000000;
     s->work = (pp_work){cost[0], cost[1], cost[2], cost[3]};
     if (cost[1] > 66000000 ||
         (budget && (cost[0] > budget->max_spans || cost[1] > budget->max_source_writes ||
@@ -335,10 +337,16 @@ pp_result pp_create_indexed_view(const pp_scene *s, uint32_t max_pixels, pp_rend
 
 pp_result pp_create_indexed_grid(const pp_scene *s, uint32_t max_pixels,
                                  uint32_t grid, pp_renderer **out) {
+    return pp_create_indexed_strips(s,max_pixels,grid,1,out);
+}
+
+pp_result pp_create_indexed_strips(const pp_scene *s,uint32_t max_pixels,uint32_t grid,
+                                   uint32_t strips,pp_renderer **out) {
     if (!out) return PP_INVALID;
     *out=NULL;
-    if (!s || !max_pixels || !grid) return PP_INVALID;
+    if (!s || !max_pixels || !grid || !strips) return PP_INVALID;
     if (!s->indexed) return PP_UNSUPPORTED;
+    if (strips>64 || s->work.max_spans>s->span_limit/strips) return PP_LIMIT;
     if (grid>131072 || max_pixels>3440*1440) return PP_LIMIT;
     if (grid>max_pixels) grid=max_pixels;
     // The existing per-renderer layer index supplies 128 u64 scratch words.
@@ -348,6 +356,7 @@ pp_result pp_create_indexed_grid(const pp_scene *s, uint32_t max_pixels,
     r->scene=s;
     r->max_view=max_pixels;
     r->max_grid=grid;
+    r->max_strips=strips;
     *out=r;
     return PP_OK;
 }
@@ -395,12 +404,17 @@ static int valid(const pp_scene *s, const pp_request *q) {
 
 pp_result pp_fit_indexed_grid(const pp_scene *s,const pp_request *q,uint64_t bytes,
                               uint32_t cells,pp_request *out) {
-    if (!s || !q || !out || !cells) return PP_INVALID;
+    return pp_fit_indexed_strips(s,q,bytes,cells,1,out);
+}
+
+pp_result pp_fit_indexed_strips(const pp_scene *s,const pp_request *q,uint64_t bytes,
+                                uint32_t cells,uint32_t strips,pp_request *out) {
+    if (!s || !q || !out || !cells || !strips) return PP_INVALID;
     if (!s->indexed) return PP_UNSUPPORTED;
     if (!pp_view_fits(q,PITCH,720) || q->phase_count) return PP_INVALID;
-    if (cells>131072) return PP_LIMIT;
+    if (cells>131072 || strips>64 || s->work.max_spans>s->span_limit/strips) return PP_LIMIT;
     uint32_t grid=life_fit_indexed(q->output_width,q->output_height,
-                                   q->world.width,q->world.height,bytes,cells);
+                                   q->world.width,q->world.height,bytes,cells,strips);
     if (!grid) return PP_LIMIT;
     *out=*q;
     out->output_width=grid>>16;
@@ -514,7 +528,7 @@ static int over_capacity(const pp_renderer *r,const pp_request *q) {
     if (!r->scene->indexed) return 0;
     if (w>q->world.width) w=q->world.width;
     if (h>q->world.height) h=q->world.height;
-    return w*h>r->max_grid;
+    return !w || h>(r->max_grid/w)*r->max_strips;
 }
 
 pp_result pp_render_filtered(pp_renderer *r, const pp_request *q, const pp_target *target, uint64_t *bits, uint64_t hidden) {
@@ -547,6 +561,40 @@ static pp_result patch_output(pp_renderer *r,const pp_request *q,const pp_target
         uint32_t rows=v.height<q->output_height?v.height:q->output_height;
         size_t pitch=PITCH;
         if(over_capacity(r,q))return PP_LIMIT;
+        if(r->max_view && cols*rows>r->max_grid){
+            // Global row centres can repeat across output rows. Select the
+            // strip in sampled coordinates, never by rounding a subcamera.
+            uint32_t step=r->max_grid/cols, row=0;
+            uint16_t column[3440];
+            for(uint32_t x=0;x<w;x++)column[x]=(2*x+1)*cols/(2*w);
+            if(prior && !state)memset(cells,0,count_cells*sizeof(*cells));
+            for(uint32_t first=0;first<rows;first+=step){
+                uint32_t n=rows-first<step?rows-first:step;
+                if(!q_strip(s->data,s->words,s->indexed,q_layout(),r->index,INDEX,
+                    r->frame+r->max_grid,2*r->max_grid,r->frame,r->max_grid,
+                    q->sample,v.x,v.y,v.width,v.height,cols,rows,first,n))return PP_INTERNAL;
+                for(;row<h;row++){
+                    uint32_t line=(2*row+1)*rows/(2*h)-first;
+                    if(line>=n)break;
+                    const uint32_t *src=r->frame+line*cols;
+                    for(uint32_t x=0;x<w;x++){
+                        uint32_t ink=src[column[x]];
+                        if(prior){
+                            size_t pos=row*w+x;
+                            if(!state && (reset || prior[pos]!=ink))cells[(row/8)*((w+7)/8)+x/8]=1;
+                            prior[pos]=ink;
+                        }else memcpy(target->rgba+row*target->stride+4*x,&ink,4);
+                    }
+                }
+            }
+            if(state){
+                state->full=1;
+                state->layout=(pp_patch_layout){w,h,cols,rows};
+                state->camera=v;
+            }
+            if(bits)*bits=0;
+            return PP_OK;
+        }
         if(prior || cols*rows<=131072){
             if(r->max_view){
                 if(!q_compact(s->data,s->words,s->indexed,q_layout(),r->index,INDEX,

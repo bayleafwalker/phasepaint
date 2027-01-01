@@ -376,7 +376,7 @@ export class PhasePaint extends HTMLElement {
     }
     try{
       const policy=this.getAttribute('playback-limits')
-      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxLinearBytes','maxBytes','maxDecodedBytes','maxPixels','maxGridPixels','maxEdges'])
+      const limits=policy===null?{}:readLimits(policy,[...layerCosts,'maxLinearBytes','maxBytes','maxDecodedBytes','maxPixels','maxGridPixels','maxGridStrips','maxEdges'])
       const bounded=policy!==null||this.hasAttribute('bounded-playback')
       const delay=this.getAttribute('suspend-after')
       if(delay!==null&&(!/^\d+$/.test(delay)||Number(delay)>2147483647))

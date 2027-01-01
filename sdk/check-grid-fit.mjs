@@ -25,9 +25,10 @@ try{
     <script type=module src="./element.mjs"></script>
     <style>phase-paint{display:block;width:200px;height:120px}canvas{width:100%}</style>
     <phase-paint quality="auto" playback-limits='{"maxGridPixels":4608}' src="light.pp"></phase-paint>
-    <phase-paint portable src="north-mole.pp"></phase-paint>`)
+    <phase-paint portable src="north-mole.pp"></phase-paint>
+    <phase-paint quality="auto" playback-limits='{"maxGridPixels":4608,"maxGridStrips":2}' src="light.pp"></phase-paint>`)
   await page.goto('https://grid.test/fit.html')
-  await page.waitForFunction(()=>document.querySelectorAll('canvas').length===2)
+  await page.waitForFunction(()=>document.querySelectorAll('canvas').length===3)
   await page.context().setOffline(true)
   const count=traffic.length
   const cases=[
@@ -36,16 +37,18 @@ try{
     [0,[50,19,1600,9,1333,997],600000],
     [0,[80,96,5,600,3440,1440],800000],
     [0,[0,0,1720,720,3440,1440],4],
+    [2,[1600,650,97,48,3440,1440],19814400],
     [1,[7,4,73,41,999,481],50000]
   ]
   for(const [index,view,bytes] of cases){
-    const src=file(index?'north-mole.pp':'light.pp')
+    const strips=index===2?['--grid-pixels','4608','--grid-strips','2']:[]
+    const src=file(index===1?'north-mole.pp':'light.pp')
     const native=(...args)=>execFileSync('sdk/native/out/mole',[src,...args],{maxBuffer:24*1024*1024,stdio:['ignore','pipe','pipe']})
     const original=native('--save','--view',...view.map(String),'--sample','18446744073709551615',
-      ...index?['--hold','turn','2','5']:[])
+      ...index===1?['--hold','turn','2','5']:[])
     writeFileSync(file('original.pr'),original)
     const result=native('--fit','--from',file('original.pr'),'--output-bytes',String(bytes),
-      ...index?[]:['--grid-pixels','4608'])
+      ...index?strips:['--grid-pixels','4608'])
     const observed=await page.evaluate(async({index,original,result,bytes})=>{
       const el=document.querySelectorAll('phase-paint')[index]
       const before=String(el.saveView())
@@ -70,6 +73,11 @@ try{
     assert.deepEqual(Buffer.from(observed.record),result)
     writeFileSync(file('return.pr'),Buffer.from(observed.record))
     const rgba=native('--request',file('return.pr'))
+    if(index===2){
+      assert.deepEqual(observed.dimensions,[3440,1440])
+      assert.ok(native('--request',file('return.pr'),...strips).equals(rgba))
+      assert.throws(()=>native('--request',file('return.pr'),...strips.slice(0,-1),'1'))
+    }
     assert.deepEqual(observed.hash,Array.from(createHash('sha256').update(rgba).digest()))
     console.log(view.join(','),bytes,observed.dimensions)
   }
