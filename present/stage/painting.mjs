@@ -28,7 +28,7 @@ async function go(){
   try{
     if(await stage.show({work:work.id},saved)){
       select.value=work.id
-      document.title=work.title+' · Phasepaint'
+      document.title=work.title+' · Phasepaint Player'
       back()
       status(false)
     }

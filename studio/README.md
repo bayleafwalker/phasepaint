@@ -1,4 +1,10 @@
-# The Passing Light · offline studio
+# Phasepaint Studio
+
+[Direct a scene](../experiments/living/) · [Build the workshop](WORKSHOP.md) · [Edit maps](maps/) · [Adjust lighting](light/) · [Direct the camera](spatial/)
+
+Studio is the set of authoring tools in this repository. Use the scene editor to change a clock, [Rillpaint](https://github.com/bayleafwalker/rillpaint) to correct individual pixels in a map, and [Phasepaint Player](../blood-native/) to check the compiled result. Keep the editable scene and maps alongside your export.
+
+## The Passing Light · offline study
 
 Extract editable masks and inspect **compiled Blood frames** alongside the [full native review](../assurance/Review.md). This is a demo-specific experiment. Nothing here is loaded by the player. Run from the repository root with Python 3.12. The commands leave outputs under the ignored `studio/out/` directory.
 

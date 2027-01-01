@@ -1,10 +1,20 @@
 # A portable painting and its playback contract
 
-[Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md)
+[Architecture](ARCHITECTURE.md) · [Delivery sequence](NEXT.md) · [Feature roadmap](ROADMAP.md)
 
 **Aim for the best version of the feature we can deliver now.** Start from the experience an artist or viewer wants. Follow it through real use, fix friction and carry useful research into the working tools. Let the experience evolve as the work reveals better options. Keep progress visible in the painting and the product.
 
-An independent artist should be able to add a painting to the collection, revise it and play it on both hosts without changing either player or its build. The [Blood author](author/) supports up to 64 independent palette tracks. The [map compiler](studio/maps/) produces portable weather and motion layers. The Night Mail still uses a separate shader. The next opportunity is to bring these capabilities together in the artist's workflow.
+An independent artist should be able to add a painting to the collection, revise it and play it on both hosts without changing either player or its build. The [palette compiler written in Blood](author/) supports up to 64 independent palette tracks. The [map compiler](studio/maps/) produces portable weather and motion layers. The Night Mail still uses a separate shader. The next opportunity is to bring these capabilities together in the artist's workflow.
+
+## Where a change belongs
+
+Start with the [current source boundaries](ARCHITECTURE.md#what-runs-today). Keep the temporal result reproducible even when the host pauses, the renderer changes or a presentation revisits an earlier slide.
+
+- **Lifeblood** resolves the validated timing description and a sample or absolute turns into pose choices and active events. Seeking to the same inputs must give the same answer in either direction. A change to sampling or event windows needs exact boundary cases.
+- **Phaseblood** owns program validation, indexing, paint, resource limits and rendering backends. It can reuse previous work when drawing. A different sequence of redraws must still yield the same pixels for the same program, turns and inks.
+- **Hosts** own input filtering, scheduling, presentation and event delivery. Keep journals outside evaluation. A slide change can preserve the crossing while changing the crop. A player can skip a draw and still need to process an event entry.
+
+Use the [implementation queue](NEXT.md#separate-temporal-evaluation-from-drawing) to separate these responsibilities within the existing builds. Preserve the format and host interfaces while changing the internal code.
 
 ## Priorities
 

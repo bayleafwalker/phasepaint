@@ -18,15 +18,15 @@ export function page(book,{wall=false,stylesheet,script,offline=false}={}){
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111831">
-<title>${title} · ${wall?'Paintings':'The last crossing'}</title>
-<meta name="description" content="${escape(book.description)}">
+<title>${wall?'Phasepaint Player':title+' · The last crossing'}</title>
+<meta name="description" content="${wall?'Open a living painting in Phasepaint Player. Hold a clock or replay a recorded scene.':escape(book.description)}">
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ferry.replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" ').replace('currentColor','#ffda88'))}">
 ${stylesheet}
 </head>
 <body${wall?' class="wall"':''}>
 <div class="page">
 <header>
-  <a id="brand" href="${offline?'#'+book.slides[0].id:back}" aria-label="Phasepaint, start of the talk">${ferry}Phasepaint</a>
+  <a id="brand" href="${offline?'#'+book.slides[0].id:back}" aria-label="Phasepaint Present, start of the talk">${ferry}Phasepaint</a>
   ${wall?'<a id="return" class="link" href="../">Back to the talk</a>':'<button type="button" class="quiet" id="inside" title="Inside this talk">Inside the talk</button>'}
   <div class="tools">
     <button id="pause" aria-label="Pause all motion" title="Pause all motion (space)">${both}${play}<span>Pause all</span></button>

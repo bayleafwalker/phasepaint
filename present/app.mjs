@@ -53,7 +53,7 @@ function display(data,options={}){
   const opening=!reader;
   reader?.destroy();
   current=data;
-  document.title=data.title+' · Phasepaint';
+  document.title=data.title+' · Phasepaint Present';
   $('#choose span').textContent=data.title;
   chapters.replaceChildren();
   for(const [i,c] of data.cues.entries()){

@@ -1,6 +1,10 @@
 # The Blood scene compiler
 
-[Lifeblood roadmap and implementation queue](../../NEXT.md#implementation-queue)
+[Phaseblood and Lifeblood](../../ARCHITECTURE.md) · [Implementation queue](../../NEXT.md#implementation-queue)
+
+The compiler turns editable scenes into programs for Phasepaint Player. In the
+Phaseblood engine, Lifeblood evaluates the timing and event windows in each
+validated program. The renderer uses the selected poses to compose a frame.
 
 [Try the applications](../../experiments/applications/) · [Open the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/)
 

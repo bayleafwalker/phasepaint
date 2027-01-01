@@ -1,7 +1,9 @@
 # Phasepaint Present
 
 [Play The last crossing](https://kotona.app/phasepaint/) to see the same
-Blood programs on a slide, in an article and in a standalone painting.
+Phasepaint scenes on a slide, in an article and in a standalone painting.
+Present controls the view, captions and clock inputs. The [Phaseblood engine](../ARCHITECTURE.md)
+uses Lifeblood to select poses and events, then draws each scene.
 [The shared player experiment](stage/) includes a browser editor and
 exports to one offline file or a static website. The SVG workshop below
 is a separate study of drawing, presenting and rehearsal.

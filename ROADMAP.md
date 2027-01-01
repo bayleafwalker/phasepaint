@@ -1,12 +1,12 @@
-# Phasepaint and Lifeblood · feature roadmap
+# Phasepaint · feature roadmap
 
-[The year ahead](NEXT.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
+[Architecture](ARCHITECTURE.md) · [The year ahead](NEXT.md) · [Engineering direction](DIRECTION.md) · [Current scene tools](experiments/living/)
 
 These twelve features describe what we want people to be able to do. The examples give us something concrete to build and use. The best implementation may combine features, follow a different route or grow beyond the examples. The [delivery sequence](NEXT.md#delivery-sequence) can move with the work.
 
 ## Where to work today
 
-The tools below cover different parts of a painting. Keep the editable sources alongside exports. A player file may contain only the decisions needed to draw the result.
+The Phasepaint Studio tools below cover different parts of a painting and its delivery. Keep the editable sources alongside exports. A player file may contain only the decisions needed to draw the result.
 
 [Build the integrated workshop](studio/WORKSHOP.md) to follow a corrected joint, a recorded gesture, an independently controlled camera and an artist backup through delivery.
 
@@ -14,7 +14,7 @@ The tools below cover different parts of a painting. Keep the editable sources a
 | --- | --- | --- |
 | 1 · Inspect | [Trace a delivered pack](experiments/living/) by rebuilding its source and comparing native pixels and events. | Requires the editable scene and correct compiler. |
 | 2 · Maps | [Compare depth proposals](studio/maps/) around edges and retain protected corrections. | Artists still resolve ambiguous occlusions. |
-| 3 · Phases | [Map named signals](experiments/living/performance.mjs) across paintings and [stream exact inputs](blood-native/life/) into Blood. | Free clocks in adapted takes use 60 Hz fills between source samples. |
+| 3 · Phases | [Map named signals](experiments/living/performance.mjs) across paintings and [stream exact inputs](blood-native/life/) to the native player. | Free clocks in adapted takes use 60 Hz fills between source samples. |
 | 4 · Attachment | [Reconcile rigs by ID](experiments/living/rig/) and [repair missing pins](experiments/predict/) in parent coordinates. | Four [transfer repairs](experiments/predict/#transfer-beyond-the-willow) reproduced their edited sources, with up to 1 px RMS error against hidden original pins. |
 | 5 · Weather | [Export Map room geometry](studio/maps/) and named material responses to the light desk. | A pack carries a selected weather geometry. |
 | 6 · Depth | [Direct the camera](studio/spatial/) in a self-contained Blood viewer. | Finite viewpoints and cropped zoom. |
@@ -24,6 +24,16 @@ The tools below cover different parts of a painting. Keep the editable sources a
 | 10 · Repair | [Seek a change witness](experiments/applications/change/) and step through departing and arriving owners. | Peak links cover the three registered paintings at 144 Hz. |
 | 11 · Navigation | [Measure Night Mail](experiments/limits/) on hardware through a virtual Wayland output. | Measured whole-board GPU energy and [native presentation feedback](assurance/display/). Optical response and whole-machine power remain open. |
 | 12 · Delivery | [Recover an artist archive](experiments/applications/collection/) and [drive two hosts](experiments/applications/hosts/) by UTC or external inputs. | Source recovery covers rig and take files. The [paired LED validator](experiments/applications/hosts/) and [blinded review](experiments/applications/tasks/STUDY.md) await external observations. |
+
+## What the engine split should make possible
+
+Use the [Phaseblood and Lifeblood work](NEXT.md#separate-temporal-evaluation-from-drawing) to improve three of the twelve features.
+
+| Feature | What someone should be able to check |
+| --- | --- |
+| 3 · Phases | In Studio, scrub a named clock. Ask Lifeblood which pose and events it selects, even for a layer fully hidden behind another. |
+| 10 · Repair | Freeze every clock and change a colour. Compare the pixels Phaseblood repairs with a full repaint. The pose choices and active events should stay identical. |
+| 12 · Delivery | In Phasepaint Present, hold a subject across slides. Reopen that state in the Player and reproduce it through the SDK with the same program, turns and inks. Check that inspecting it leaves the event journal alone. |
 
 ## Author a painting
 
@@ -99,12 +109,12 @@ can tell us when to trust an outside choice.
 
 Make the editing loop usable offline. Solo a layer, step to its next change, compare before and after, undo, save, reopen and inspect the delivered frame. Show a defect at the pixel, layer and phase where it occurs. Link that detail to its surrounding gesture and whole composition. Keep keyboard controls and readable state descriptions available alongside the canvas.
 
-Connect Rillpaint, the [scene lab](experiments/living/) and [native review](assurance/Review.md) through the same editable assets. Provide typed examples and repair guidance for agents. Rank suspicious regions with optional models and retain exact checks for locks, contacts, occlusion and order. Learn from corrections on unfamiliar paintings and from deliberate accents that a detector misreads.
+Connect [Rillpaint](https://github.com/bayleafwalker/rillpaint), the [Studio scene editor](experiments/living/) and [native review](assurance/Review.md) through the same editable assets. Provide typed examples and repair guidance for agents. Rank suspicious regions with optional models and retain exact checks for locks, contacts, occlusion and order. Learn from corrections on unfamiliar paintings and from deliberate accents that a detector misreads.
 
 ### 11. Navigate large paintings smoothly
 
-[Blood desktop playback](blood-native/) sleeps until the next pose or
-event boundary and clips sparse repairs to affected rows. Extend the
+The [native Phasepaint Player](blood-native/) can sleep until the next pose
+or event boundary. Phaseblood clips sparse repairs to affected rows. Extend the
 [paired measurements](assurance/VALIDATION.md) to panning viewports and
 hardware uploads where the cost of each extra rectangle can dominate.
 

@@ -3,8 +3,9 @@ import {$,node,link,button,modal,notify,connect,parts,cover,showArt,status} from
 
 const book=JSON.parse($('book').textContent)
 const canvas=document.querySelector('canvas')
-let index=-1,target=-1,updates=[],currentView
+let index=-1,target=-1,updates=[],currentView,lastFrame
 const stage=projector(book,canvas,(work,frame,view,paused)=>{
+  lastFrame=frame
   showArt(canvas,work,paused,frame.state)
   if(currentView!==view){
     currentView=view
@@ -125,7 +126,7 @@ function describe(slide){
   $('chapter').textContent=slide.chapter
   $('heading').textContent=slide.title
   $('body').textContent=slide.body
-  document.title=slide.title+' · '+book.title
+  document.title=slide.title+' · Phasepaint Present'
 }
 async function show(i,saved){
   const slide=book.slides[i]
@@ -167,10 +168,26 @@ $('chapters').onclick=()=>{
   }),button('Inside the talk',inside,'jump'))
 }
 
+// The exact inputs of the frame on screen when the dialog opened. Reading
+// the host clock again here could land on a different sample.
+function inspectFrame(work,{phases,events,ink}){
+  const detail=node('details',null,'snapshot')
+  const rows=node('dl')
+  for(const [i,[n,d]] of phases.entries()){
+    rows.append(node('dt',work.tracks[i].name),node('dd',n+' / '+d))
+  }
+  rows.append(node('dt','Active events'),node('dd',events.join(', ')||'None'))
+  if(work.ink)rows.append(node('dt',work.ink.name),node('dd',ink?'Off':'On'))
+  detail.append(node('summary','Inspect this frame · '+work.title),
+    node('p','When you opened this panel, each clock was this far through its turn. Lifeblood uses those fractions to choose poses and check which events are active.'),
+    rows,node('p','Phaseblood draws the layers in order. Change a slider and reopen this panel to compare frames.'))
+  return detail
+}
+
 function inside(){
   const format=n=>n.toLocaleString('en-US')+' B'
   const files=node('dl')
-  const entries=[{title:'Lifeblood · WebAssembly',program:book.engine},...book.works]
+  const entries=[{title:'Phaseblood · WebAssembly',program:book.engine},...book.works]
   for(const item of entries){
     const asset=item.program
     const name=asset.path&&!asset.data?link(item.title,asset.path):node('span',item.title)
@@ -202,14 +219,16 @@ function inside(){
     if(book.export.workshop)actions.append(button('Get offline editor',()=>{$('panel').close();save(true)},'jump'))
   }
   const sources=node('p')
-  sources.append(link('Source and measurements','https://github.com/bayleafwalker/phasepaint/tree/main/present/stage/'),
+  sources.append(link('Engine architecture','https://github.com/bayleafwalker/phasepaint/blob/main/ARCHITECTURE.md'),
+    ' · ',link('Source and measurements','https://github.com/bayleafwalker/phasepaint/tree/main/present/stage/'),
     ' · ',link('The queue study','https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/'))
   if(book.changed)for(const a of sources.querySelectorAll('a')){
     a.target='_blank'
     a.rel='noopener'
   }
   modal('Inside the talk',
-    node('p','Phasepaint stores the shapes, colours and poses. Lifeblood is the small player written in Blood. Each slide tells it which clocks to run and where to look.'),
+    node('p','Phasepaint Present sets the view and the controls for each slide. Phasepaint Player runs the painting. Its engine, Phaseblood, includes Lifeblood for timing and a renderer for the pixels. Both are written in Blood.'),
+    ...(stage.active&&lastFrame?[inspectFrame(stage.active.work,lastFrame)]:[]),
     files,node('p','These are file sizes for the engine and compressed paintings. The slide text, controls and browser code add to the download.'),
     node('p',book.export?book.engine.data?'You can edit, print and publish from this file while disconnected. Save a project to keep your changes.':
       'Save offline keeps the talk and player in one HTML file. Make a copy to edit here, or take the editor with you.':

@@ -8,8 +8,8 @@ then [out to a wall](https://kotona.app/phasepaint/painting/#station).
 The same player draws the same envelope positions from the same file.
 Leave the rack held during a question. The light keeps turning.
 
-The [source edition](https://github.com/bayleafwalker/phasepaint/tree/e077ffdc238c5c982cfc8ab575257f6add61b0d9/present/stage)
-uses the LFB1 format and the shipping Blood Wasm. Its index SHA-256 is
+The measurements below describe the [source edition](https://github.com/bayleafwalker/phasepaint/tree/e077ffdc238c5c982cfc8ab575257f6add61b0d9/present/stage)
+before the frame inspector was added. That edition uses LFB1 and the Phaseblood WebAssembly module, including Lifeblood. Its index SHA-256 is
 `1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547`.
 No opcode, slide primitive or parallel painting renderer was added.
 The shared [program API](../../experiments/living/lifeblood/program.mjs)
@@ -42,7 +42,7 @@ entry script and a poster. Its program and engine came from cache.
 
 | Media | Grid | File bytes | Bytes after unpacking |
 | --- | --- | ---: | ---: |
-| Lifeblood Wasm | — | 11,970 | 11,970 |
+| Phaseblood Wasm | — | 11,970 | 11,970 |
 | Last Ferry | 160 × 80 | 20,673 | 69,048 |
 | The Last Collection | 256 × 128 | 25,477 | 73,728 |
 | Night Shift | 160 × 80 | 14,517 | 55,180 |

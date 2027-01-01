@@ -1,4 +1,4 @@
-# The last crossing
+# Phasepaint Present · The last crossing
 
 [Play the seven slides](https://kotona.app/phasepaint/) · [Open a painting](https://kotona.app/phasepaint/painting/) · [Read the experiment](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/#sorting-office) · [Results and limits](FINDINGS.md)
 
@@ -73,6 +73,18 @@ The [editable project](project.mjs) references the built-in views and the
 SHA-256 of each painting it needs. It can select positions, holds and ink
 variants. It cannot change a path or supply programs. Keep the matching
 offline editor with the project to carry both to an unconnected computer.
+
+## Inspect one frame
+
+[Hold the ferry at a quarter turn](https://kotona.app/phasepaint/#clocks/0.288h.0.0).
+Open **Inside the talk → Inspect this frame**. The first clock reads 288 / 1152
+and the event list includes `east-turn`. Close the panel, let the water move
+and open it again. The values come from the last frame drawn when you opened
+the panel. Reading them does not advance a clock or deliver an event.
+
+Phasepaint Present supplies the view and controls. Phasepaint Player uses
+[Phaseblood](../../ARCHITECTURE.md) to draw the work. Its Lifeblood core
+selects poses and checks events. Both ship in one WebAssembly module.
 
 ## What is shared?
 

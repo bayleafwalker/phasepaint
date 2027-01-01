@@ -189,6 +189,24 @@ test('static programs and all 64 wrapped events accept complete vectors',{skip:!
   }
 })
 
+test('Lifeblood keeps the turn and events fixed when Phaseblood changes ink',async()=>{
+  const p=await openProgram(wasm,gunzipSync(file('../ferry/last-ferry.qfp.gz')))
+  const turns=p.phasesAt([288,384,384])
+  assert.deepEqual(turns,[[288,1152],[144,240],[384,432]])
+  assert.deepEqual(p.eventsAtPhases(turns),['east-turn'])
+  const lit=p.drawPhases(turns).slice()
+  const inks=[...p.palette],layers=ferry().layers
+  for(const [id,ink] of [['saloon',0xff513721],['lamplight',0xff75552b]]){
+    const index=layers.findIndex(layer=>layer.id===id)
+    assert.ok(index>=0)
+    inks[index+1]=ink
+  }
+  assert.notDeepEqual(p.drawPhases(turns,inks),lit)
+  assert.deepEqual(p.eventsAtPhases(turns),['east-turn'])
+  assert.deepEqual(p.drawPhases(turns),lit)
+  assert.deepEqual(p.eventsAtPhases(p.phasesAt([360,384,384])),[])
+})
+
 test('Last Ferry compiles with authored defaults and accepts a pinned crossing',{skip:!player},async()=>{
   const scene=ferry()
   const bytes=compilePack(JSON.stringify(scene))

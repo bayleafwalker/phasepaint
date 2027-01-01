@@ -130,6 +130,8 @@ dialog p {color:var(--fog);margin:.9em 0;font-size:.96em;line-height:1.5}
 dialog p:last-child {margin-bottom:0}
 dl {display:grid;grid-template-columns:1fr auto;gap:.45em;font-size:.92em;margin:1.2em 0}
 dd {text-align:right;font-variant-numeric:tabular-nums}
+.snapshot dl {grid-template-columns:1fr 1fr;color:var(--brass)}
+.snapshot :is(summary,dt,dd) {overflow-wrap:anywhere}
 .list {width:100%;text-align:left;justify-content:flex-start;line-height:1.22;gap:1em}
 .list strong {font-weight:550;overflow-wrap:anywhere}
 .list span {color:var(--dim);font-variant-numeric:tabular-nums}

@@ -1,12 +1,11 @@
-# A painting from repair to replay
+# Phasepaint Studio · A painting from repair to replay
 
 Build four paintings, a viewer-controlled winter scene and an editable artist
 backup from the repository. No third-party footage, remote services or
-downloaded model weights are used. Playback uses native Blood and its Wasm
-build. Python and Node run the authoring and verification steps.
+downloaded model weights are used. Playback uses the native and WebAssembly builds of [Phaseblood](../ARCHITECTURE.md). Python and Node run the authoring and verification steps.
 
 Use Node 24, the studio [Python packages](requirements.txt), CPU PyTorch
-(tested with 2.8), Git and the Blood player. Set `PY` to the Python executable
+(tested with 2.8), Git and Phasepaint Player. Set `PY` to the Python executable
 with these packages. With Playwright installed, set `CHROME` to Chromium for
 the additional 300-view camera test. From the repository root run
 

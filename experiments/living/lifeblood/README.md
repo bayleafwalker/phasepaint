@@ -4,7 +4,13 @@
 
 [Try the scene lab](https://bayleafwalker.github.io/phasepaint/experiments/living/) · [Reed Light](packs/reed-light.qfp.gz) · [North Mole](packs/north-mole.qfp.gz)
 
-Lifeblood is the exact phase runtime in Phasepaint. A turn lasts a rational
+Lifeblood is the temporal core of [Phaseblood](../../../ARCHITECTURE.md), the Phasepaint playback engine.
+It selects a pose for each layer and finds active events. Phaseblood validates
+the program and draws the layers. Both parts currently ship in the same native
+build and in the same `life.wasm` module, written in Blood. The paths in this
+directory predate the split.
+
+A turn lasts a rational
 number of seconds. The artist decides how many poses to hold during that turn.
 The player can seek to any supported sample without stepping through earlier
 frames. Change the sample rate in the lab, scrub a second input independently,
@@ -51,7 +57,7 @@ surface and can open the original editable collection.
 
 ## Drive a compiled painting
 
-Use the program's own Blood clocks when a host needs to pause or seek just
+Use the program's own clocks when a host needs to pause or seek just
 one part of a painting. `p.phasesAt(t)` resolves the usual sample. Pass an
 array of unsigned sample numbers in clock order to give each clock its own
 time. Both forms return fresh integer pairs for drawing and querying events.
@@ -107,8 +113,8 @@ Both return 1 on success or 0 for an invalid vector without writing output.
 
 The native player and the Wasm module share integer phase and
 pose functions, the LFB1 validator, the event predicate and the span painter. The browser prepares each layer's held masks once
-as runs of opaque ink. Blood chooses a pose per layer and paints the runs
-in order. Adjacent runs can overlap across layers. Solo mode clears the
+as runs of opaque ink. Lifeblood chooses a pose per layer. Phaseblood paints
+the selected runs in order. Adjacent runs can overlap across layers. Solo mode clears the
 other layers. Rebuilding masks, drawing the onion overlay, scheduling
 samples, storing event deliveries and hosting the editor remain in JavaScript.
 The browser samples every elapsed event boundary on its sample grid, draws
