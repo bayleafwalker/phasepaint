@@ -127,13 +127,54 @@ function readLimits(raw,keys){
   return values
 }
 
+const collections=new WeakMap()
+function closeCollection(){collections.delete(this)}
+export async function prepareCollection(entries,{signal,maxBytes=64*1024*1024,expectedId,limits={}}={}){
+  signal?.throwIfAborted()
+  if(!Array.isArray(entries)||!entries.length||entries.length>128)throw RangeError('Expected 1–128 scenes')
+  if(!Number.isSafeInteger(maxBytes)||maxBytes<1)throw RangeError('Invalid collection budget')
+  const keys=new Set()
+  let left=maxBytes
+  const snapshot=(value,cap)=>{
+    if(typeof value==='string'&&value.length)return new URL(value,document.baseURI).href
+    if(!(value instanceof Uint8Array)||!value.length||value.length>cap)throw RangeError('Invalid asset')
+    left-=value.length
+    if(left<0)throw RangeError('Collection budget exceeded')
+    return new Uint8Array(value)
+  }
+  const list=Array.from(entries,({key,src,view=null})=>{
+    if(typeof key!=='string'||!key.length||key.length>128||keys.has(key))throw RangeError('Invalid collection key')
+    keys.add(key)
+    return {key,src:snapshot(src,36*1024*1024),view:view===null?null:snapshot(view,3632)}
+  })
+  const options={signal,maxBytes,expectedId,limits:{...limits}}
+  const {prepare}=await import('./collection.mjs')
+  const state=await prepare(list,options)
+  const book=Object.freeze({id:state.id,bytes:state.bytes,keys:Object.freeze([...keys]),close:closeCollection})
+  collections.set(book,state)
+  return book
+}
+
 export class PhasePaint extends HTMLElement {
   static observedAttributes=['src','view-src','suspend-after','portable','bounded-playback','playback-limits','detail-work','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
   #candidate
   #runtimes=new Map()
-  async selectScene(src,{view=null,signal}={}){
+  async selectFrom(book,key,{signal}={}){
+    const state=collections.get(book)
+    if(!state)throw Error('Unknown or closed collection')
+    const entry=state.records.get(key)
+    if(!entry)throw RangeError('Unknown collection key')
+    signal?.throwIfAborted()
+    for(const [name,data] of state.runtimes)this.#runtimes.set(name,data)
+    return this.#select(entry.data,{view:entry.camera,signal},true)
+  }
+  async selectScene(src,options){
     this.#ready()
+    return this.#select(src,options,false)
+  }
+  async #select(src,{view=null,signal}={},prepared){
+    if(this.#session)this.#ready()
     signal?.throwIfAborted()
     if(document.hidden||!this.#visible)throw new DOMException('Painting hidden','AbortError')
     if(this.hasAttribute('detail-src')||this.hasAttribute('detail-patch'))
@@ -149,6 +190,7 @@ export class PhasePaint extends HTMLElement {
     const record=view===null?null:snapshot(view,3632)
     this.#candidate?.abort()
     const session=this.#candidate=new AbortController()
+    session.prepared=prepared
     const cancel=()=>session.abort(signal?.reason)
     const hide=()=>{if(document.hidden)session.abort()}
     signal?.addEventListener('abort',cancel,{once:true})
@@ -166,7 +208,7 @@ export class PhasePaint extends HTMLElement {
           signal?.removeEventListener('abort',cancel)
           document.removeEventListener('visibilitychange',hide)
           this.replaceChildren(canvas,button)
-          previous.abort()
+          previous?.abort()
           resolve(sample)
         }
         this.#start(session,input,record).catch(error=>session.abort(error))
@@ -302,7 +344,7 @@ export class PhasePaint extends HTMLElement {
       if(patches&&record)limits.maxPixels=Math.min(limits.maxPixels??Infinity,
         (await import('./request.mjs')).outputLimit(record))
       const setting=this.getAttribute('workers')
-      const workers=setting==='auto'?setting:Number(setting)
+      const workers=session.prepared?0:setting==='auto'?setting:Number(setting)
       if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
       const patchURL=this.getAttribute('detail-patch')
       const patch=patchURL&&{url:patchURL,worker:this.hasAttribute('detail-worker'),
@@ -310,7 +352,7 @@ export class PhasePaint extends HTMLElement {
       const pool=privateRenderer&&this.closest('[data-phase-sources]')
       if(pool&&(patch||this.hasAttribute('detail-src')))throw Error('Source budget requires a single CPU edition')
       const reserveSource=pool?bytes=>{source=budgetFor(pool,sources)(bytes)}:undefined
-      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,reserveSource,runtimes:this.#runtimes,onFallback:error=>{
+      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,reserveSource,prepared:session.prepared,runtimes:this.#runtimes,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
@@ -529,7 +571,8 @@ export class PhasePaint extends HTMLElement {
             if(jump){sync();return}
             if(grid&&playing&&!target)grid.observe(selected+lag-Number(sample-origin)*1000/hz+submitMs,submitMs)
             if(session.commit){
-              playing=this.#session.isPlaying()&&id!=='field'
+              const intent=this.#session?.isPlaying()??(this.hasAttribute('autoplay')&&!motion.matches)
+              playing=intent&&id!=='field'
               stamp=playing?performance.now():null
               button.textContent=playing?'Pause':'Play'
               session.commit(canvas,button,sample)

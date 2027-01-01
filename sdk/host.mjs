@@ -71,10 +71,11 @@ async function rebuild(base,patch,limits,signal,onFallback){
   }
 }
 
-export async function load(url,{signal,limits,reserveSource,runtimes,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
+export async function load(url,{signal,limits,reserveSource,runtimes,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
     if(runtimes?.has(name))return runtimes.get(name)
+    if(prepared)throw Error('Missing prepared runtime')
     if(!cache.has(name))cache.set(name,get(new URL(name,import.meta.url),signal).then(bytes=>{
       if(!signal?.aborted)runtimes?.set(name,bytes)
       return bytes

@@ -217,6 +217,55 @@ failure at first draw, bad media, mismatched records, cancellation, stale
 responses and both gallery limits. Offline switches across all five portable
 formats compare saved camera bytes and canvas pixels with native replay.
 
+## Preparing a collection before disconnecting
+
+A host can prepare up to 128 paintings without displaying any. Use a
+secure context with Web Crypto, the full SDK build and a visible element
+with a layout size. The element can start empty.
+
+```html
+<phase-paint portable style="display:block;min-height:180px"></phase-paint>
+<script type="module">
+  import {prepareCollection} from './element.mjs'
+  const book = await prepareCollection([
+    {key:'mole', src:'north-mole.pp'},
+    {key:'fjord', src:'fjord.pp'}
+  ], {maxBytes: 8000000})
+  await document.querySelector('phase-paint').selectFrom(book, 'fjord')
+</script>
+```
+
+Each entry needs a unique string `key`, a scene `src` and optionally a
+PR01 `view`. Use URL strings from a trusted host or Uint8Array inputs.
+Byte inputs are copied before the first await. The loader opens one scene
+at a time, validates supplied cameras and prepares the CPU decoder assets.
+It returns a handle only after the whole collection succeeds. Missing
+assets, invalid cameras, exceeded limits and failed identity checks reject
+the promise. An optional `signal` cancels preparation. Pass `limits` for
+per-scene decoder limits. Each element still enforces its own playback
+and gallery budgets at selection time.
+
+`book.bytes` charges every scene and camera plus each required Wasm asset
+once. The default `maxBytes` is 64 MiB. This excludes SDK scripts, transient
+decoder allocations and the active element's own copy. `book.keys` preserves
+order. `book.id` is the lowercase SHA-256 digest of the UTF-8 JSON string
+produced by `JSON.stringify(["Phasepaint collection 1", rows])`. Each row is
+`[key, sceneDigest, cameraDigestOrNull]` with lowercase SHA-256 digests of
+the original bytes. URLs and runtime versions are outside the identity.
+Pass a previously recorded `expectedId` to enforce the same content and order.
+
+Use `element.selectFrom(book, key, {signal})` for any first visit or switch.
+The five CPU formats are supported. Prepared panoramas use serial rendering
+to avoid fetching worker scripts offline. A handle can serve multiple
+elements in this page. `book.close()` retires the handle and leaves the
+current paintings running. The collection lives in memory until closed
+or discarded. A page reload requires preparation again.
+
+Run `node sdk/check-collection.mjs` to prepare all five formats, disconnect
+before first display and compare each view with native Blood output.
+The check also exercises a second host, missing media and Wasm, a one-byte
+shortfall, mutated caller buffers, wrong cameras and reordered entries.
+
 ## Seeking in an embedded painting
 
 After `viewready`, a host can control a `portable` or `view-src` element
