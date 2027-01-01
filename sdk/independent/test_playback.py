@@ -41,7 +41,14 @@ class Playback(unittest.TestCase):
         del data["rows"][6:8]
         del data["rows"][2]
         del data["rows"][-2:]
-        audit = playback.verify(self.edition, data, scan_poses=True)["poses"]
+        # Exactly sample 2 and the final two samples have closed by
+        # submission end. Both skipped middle samples close afterward.
+        data["rows"][1]["submitMs"] = 2000
+        data["rows"][-1]["submitMs"] = 3000
+        report = playback.verify(self.edition, data, scan_poses=True)
+        self.assertEqual(report["expiredBySubmit"], 3)
+        self.assertEqual(report["expiredAfterSubmit"], 2)
+        audit = report["poses"]
         self.assertEqual(audit["runs"], 15)
         self.assertEqual(audit["missed"], 2)
         self.assertEqual(audit["delayed"], 1)

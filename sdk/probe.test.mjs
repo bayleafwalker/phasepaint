@@ -165,3 +165,29 @@ test('panorama work counts measured submissions only, including a cold first fra
   assert.ok(calls>3)
   assert.deepEqual(unpackReport(packReport(report)).panorama,{mode:'retained',pixelsDrawn:8})
 })
+
+test('overdue samples split at the end of submission, including the final gap',()=>{
+  const report={hz:10,samples:12,rows:[
+    {offset:0,atMs:0,submitMs:300,next:2},
+    {offset:5,atMs:515,submitMs:284.99,next:7},
+    {offset:8,atMs:800,submitMs:800,next:10}
+  ]}
+  // Sample 2 ends as the first submission returns. Samples 3, 4 and
+  // 7 expire later. The final submission runs past the sample window.
+  const result=timedSummary(report)
+  assert.equal(result.overdue,6)
+  assert.equal(result.expiredBySubmit,3)
+  assert.equal(result.expiredAfterSubmit,3)
+  assert.equal(result.held,3)
+})
+
+test('timer stalls and slow draws give different overdue splits',async()=>{
+  const slow=await simulate({sample:max-9n,change:2n,cost:300})
+  assert.equal(slow.expiredBySubmit,3)
+  assert.equal(slow.expiredAfterSubmit,0)
+  const stalled=await simulate({sample:max-9n,change:2n,early:-150})
+  assert.equal(stalled.expiredBySubmit,0)
+  assert.equal(stalled.expiredAfterSubmit,3)
+  const idle=await simulate({change:null,cost:35000})
+  assert.equal(idle.expiredBySubmit+idle.expiredAfterSubmit,0)
+})

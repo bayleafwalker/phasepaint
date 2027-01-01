@@ -19,7 +19,7 @@ Path(sys.argv[1]).write_bytes(transform(gzip.decompress(Path('experiments/living
   execFileSync(process.execPath,['sdk/native/check-package.mjs',root])
 }
 
-export async function portableCheck(root,reader='sdk/native/out/mole'){
+export async function portableCheck(root,reader='sdk/native/out/mole',armReader=process.env.PP_ARM_READER){
   const files=[]
   for(const name of ['qfp1','qfp2','pn','lfd','lfb']){
     const path=ext=>join(root,name+ext)
@@ -49,6 +49,13 @@ export async function portableCheck(root,reader='sdk/native/out/mole'){
       if(error)throw error
       assert.equal(status,0,stderr.toString())
       assert.equal(stdout.length,width*height*4,'Native frame length')
+      if(armReader){
+        const arm=spawnSync('qemu-aarch64',[armReader,path('.pp'),'--request',record])
+        if(arm.error)throw arm.error
+        assert.equal(arm.status,0,arm.stderr.toString())
+        assert.ok(arm.stdout.equals(stdout),'ARM64 pixel mismatch '+name+suffix)
+        assert.ok(arm.stderr.equals(stderr),'ARM64 event mismatch '+name+suffix)
+      }
       const reference=spawnSync('python3',['-B','sdk/independent/request.py',path('.pp'),record,'--with-events'])
       if(reference.error)throw reference.error
       assert.equal(reference.status,0,reference.stderr.toString())

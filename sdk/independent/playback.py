@@ -141,6 +141,7 @@ def verify(edition, report, *, scan_holds=False, scan_poses=False):
         bucket = -1
         if scan_poses:
             previous = None
+            by_submit = after_submit = 0
             runs = missed = delayed = longest = stale = stale_events = 0
             submitted = True
         for i, row in enumerate(rows):
@@ -180,6 +181,10 @@ def verify(edition, report, *, scan_holds=False, scan_poses=False):
                     elif offset < due:
                         require(pixels == displayed and events == active, f"missed change at {offset}")
                         scanned += 1
+                    elif earliest * hz >= (offset + 1) * 1000:
+                        by_submit += 1
+                    else:
+                        after_submit += 1
                     stale += pixels != displayed
                     stale_events += events != active
             elif check or scan_holds and due > start + 1:
@@ -193,6 +198,7 @@ def verify(edition, report, *, scan_holds=False, scan_poses=False):
                         scanned += 1
     audit = {"format": edition.format, "witnesses": checks, "heldSamplesChecked": scanned}
     if scan_poses:
+        audit.update(expiredBySubmit=by_submit, expiredAfterSubmit=after_submit)
         audit["poses"] = dict(runs=runs, missed=missed + (not submitted), delayed=delayed,
                               maxDelaySamples=longest, staleSamples=stale, staleEventSamples=stale_events)
     return audit

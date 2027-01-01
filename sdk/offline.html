@@ -465,9 +465,10 @@ async function measure(timed){
       return work?' · '+work.mode+' · '+percent(work.pixelsDrawn)+' repainted':''
     }
     if(timed){
-      const {samples,draws,late,overdue,held,p95Ms}=timedSummary(runReport)
+      const {samples,draws,late,overdue,expiredBySubmit,expiredAfterSubmit,held,p95Ms}=timedSummary(runReport)
       $('result').textContent=[samples+' samples',draws+' drawn',late+' late',held+' held',
-        overdue+' past deadline',runReport.wakes.timers+' timers ('+runReport.wakes.retries+' retries)',runReport.wakes.frames+' frame callbacks','p95 submission '+p95Ms.toFixed(2)+' ms'].join(' · ')+area(draws)
+        overdue+' past deadline ('+expiredBySubmit+' by submission end, '+expiredAfterSubmit+' after)',
+        runReport.wakes.timers+' timers ('+runReport.wakes.retries+' retries)',runReport.wakes.frames+' frame callbacks','p95 submission '+p95Ms.toFixed(2)+' ms'].join(' · ')+area(draws)
       $('download').hidden=false
       return
     }

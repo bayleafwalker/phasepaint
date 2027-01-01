@@ -413,6 +413,9 @@ try{
       await assert.rejects(verifyProbe(path('lfb.pp'),{...timed,seconds:3600}),/Unsupported measurement/)
       const measured=await verifyProbe(path('lfb.pp'),packed,undefined,{scan:seconds===30,replayDamage:true})
       assert.equal(measured.samples,seconds*timed.hz)
+      assert.equal(measured.expiredBySubmit+measured.expiredAfterSubmit,measured.overdue)
+      assert.ok((await page.textContent('#result')).includes(
+        measured.expiredBySubmit+' by submission end, '+measured.expiredAfterSubmit+' after'))
       assert.ok(measured.nativeChecks>=2)
       assert.equal(measured.draws+measured.held+measured.overdue,measured.samples)
       assert.ok((await pixels()).equals(before))
@@ -420,6 +423,8 @@ try{
       assert.equal(audit.witnesses,measured.nativeChecks)
       if(seconds===30){
         assert.equal(audit.heldSamplesChecked,measured.held)
+        assert.equal(audit.expiredBySubmit,measured.expiredBySubmit)
+        assert.equal(audit.expiredAfterSubmit,measured.expiredAfterSubmit)
         assert.deepEqual(audit.poses,measured.poses)
       }
       console.log('Timed playback',measured,audit)

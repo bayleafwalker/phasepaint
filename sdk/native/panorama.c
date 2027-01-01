@@ -686,6 +686,11 @@ static int outside(const run_bounds *run,const view *v,int reach,
 static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out, int playback,
                              uint32_t *intervals, damage *dirty) {
     pp_panorama_work work = {v->w * v->h, 0};
+    // A walk either marks damage or paints one request. The last
+    // animated ink therefore has a single change flag or base colour
+    // throughout the walk, including reflections. Gradients stay per row.
+    const pn_ink *last_ink = NULL;
+    int last_value = 0;
     if (!out && !playback) memset(v->cover,0,v->h*sizeof *v->cover);
     for (int pass = 0; pass < 3; pass++) {
         int mirror = pass == 1;
@@ -760,9 +765,15 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                         for (int j=0; j<end-first; j++) v->cover[top+j] = order;
                     if (dirty) {
                         int c = a->c;
-                        int color_change = c >= 0 && dirty->old->steps[c] != (uint32_t)v->step[c] &&
-                            tint(a,dirty->old->steps[c]+a->offset,p->period[c]) !=
-                            tint(a,v->step[c]+a->offset,p->period[c]);
+                        int color_change = 0;
+                        if (!moved && c >= 0 && dirty->old->steps[c] != (uint32_t)v->step[c]) {
+                            if (last_ink != a) {
+                                last_ink = a;
+                                last_value = tint(a,dirty->old->steps[c]+a->offset,p->period[c]) !=
+                                             phase_color(p,v,a);
+                            }
+                            color_change = last_value;
+                        }
                         if (moved || color_change)
                             mark(dirty,v,mirror,first,end,s,dx,reach);
                         else if (covers)
@@ -807,7 +818,14 @@ static pp_panorama_work walk(const pp_panorama *p, view *v, const pp_target *out
                         ++k;
                     }
                 }
-                int color = phase_color(p,v,a);
+                int color = a->a;
+                if (a->c >= 0) {
+                    if (last_ink != a) {
+                        last_ink = a;
+                        last_value = phase_color(p,v,a);
+                    }
+                    color = last_value;
+                }
                 if (s->type == 2 && end-first>1) {
                     int edges[64];
                     uint8_t active[64];

@@ -1216,8 +1216,8 @@ Clipping, row origin, gradient, opaque coverage and paint stay local to
 each destination row. The additional scratch array holds 64 byte-sized
 edge indices for the duration of one call. No renderer or scene owns it.
 
-A single-row polygon takes the original scan path. Where every edge
-crosses, the renderer walks the vertices directly. These two cases
+A single-row polygon takes the original scan path. In the initial
+implementation, fully active contours walked the vertices directly. These two cases
 limit the benefit of filtering. The existing per-row edge charge still
 applies for admission and scheduling. There is no file or ABI change.
 
@@ -1245,6 +1245,34 @@ The conformance fixture covers a self-intersection, horizontal shelves,
 degenerate edges, opaque bands and reflected gradients at four output
 heights. Delaying edge membership until strictly after the vertex
 failed at sample zero, byte 488.
+
+### Carrying edge order between rows
+
+Blood now inserts each fresh crossing into the processed prefix of the
+active edge list, moving the edge ID with its x coordinate. The next
+distinct row starts in the previous order. Crossing edges still swap,
+and the next vertex height rebuilds membership. This uses the same
+64 edge IDs and 64 coordinates. The native walk also remembers the
+last animated ink by identity. The estimate pass reuses its change
+flag and the draw pass reuses its base colour. Neither survives a
+walk, so a held clock or a different view cannot inherit stale ink.
+
+Median thread CPU for retained draws on Linux x86-64, compared with
+`7b2acde`. The two columns of numbers in each cell are runs in opposite
+library orders using the procedure above. Wake queries are separate.
+
+| Workload | Previous | With edge order and ink reuse |
+| --- | ---: | ---: |
+| 64 active edges, 512 × 280 | 582 / 593 µs | 372 / 412 µs |
+| 4,096 triangles, 512 × 280 | 556 / 500 µs | 380 / 354 µs |
+| Hestvik water, 512 × 280 | 832 / 748 µs | 754 / 749 µs |
+| Hestvik overview, 3440 × 1440 | 21.40 / 21.35 ms | 21.29 / 21.40 ms |
+
+Both stress cases also beat the pre-batching `8d76726` library in a
+separate paired run. The ordinary overview showed no clear difference.
+The new tests reverse polygon winding and alternate inks whose shared
+clock produces different rounded changes. Deliberately losing an edge
+ID during an insertion produced a mismatch at sample zero, byte 16.
 
 ### Blood scanline rendering
 

@@ -143,4 +143,17 @@ qemu-aarch64 "$arm/bin/phasepaint-render" pn.pp --request lfb-288.pr > bad 2> er
 [[ $status == 2 && ! -s bad ]]
 grep -q 'mismatched edition' error
 echo "Both standalone readers and both ARM64 SDK links matched $count saved requests"
+# Run the complete browser qualification sequence against both
+# installed readers, including the reflection and single-pixel views.
+# This writes extra PR01 files, so run after the fixed ten-record loop.
+(
+    client=$PWD
+    cd "$src/../.."
+    node --input-type=module - "$client" "$arm/bin/phasepaint-render" <<'JS'
+import {portableCheck} from './sdk/portable-check.mjs'
+const [client,arm]=process.argv.slice(2)
+await portableCheck(client,client+'/x86/bin/phasepaint-render',arm)
+console.log('Packaged ARM64 and x86 readers matched the offline kit and Python decoder')
+JS
+)
 if [[ -n ${PP_GUEST_KERNEL:-} ]]; then "$src/check-guest.sh" "$arm/bin/phasepaint-render"; fi

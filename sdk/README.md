@@ -849,11 +849,12 @@ standalone Python decoder before embedding it. Headless Chromium and
 Firefox 162.0.2 on Linux passed 24 views across QFP1, QFP2, PN01, LFD1
 and LFB1. Both rejected a deliberately incorrect reflection width.
 Building the same page with the packaged Linux ARM64 reader under
-QEMU produced byte-identical HTML to the x86-64 build. To repeat it,
-pass an executable wrapper as the second argument to
-`portableCheck(root, reader)`. The wrapper runs
-`exec qemu-aarch64 /path/to/bin/phasepaint-render "$@"` after a shell
-shebang. Use the same checkout and fixture inputs for both builds. The Chromium suite also flips one
+QEMU produced byte-identical HTML to the x86-64 build. The ARM64
+package check now compares every request in the kit across both installed
+readers and the Python decoder. Set `PP_ARM_READER` to the ARM64 executable
+to repeat that comparison with the local x86-64 reader when building the
+page. This requires `qemu-aarch64` only on the build host.
+The Chromium suite also flips one
 readback byte and requires the page to report failure. This tests the
 portable CPU profiles on two browser engines. Both use the same Blood
 implementation. Physical display timing, external reproduction and GPU
@@ -1792,6 +1793,27 @@ ways the host spends the sample slots.
 - **Past deadline** counts unsampled slots on or after the scheduled
   wake. A conservative deadline can precede a visible change, so this
   count does not establish how many distinct images a viewer missed.
+
+The timed reader splits past-deadline slots by when their sample
+window ended. `expiredBySubmit` counts windows already closed when
+the previous draw and deadline query returned. `expiredAfterSubmit`
+counts the rest, including any final gap before the end of the run.
+For instance, if a 10 Hz reader was due at sample 2, the previous draw
+returned at 300 ms and the next draw started at 515 ms, sample 2 had
+already expired. Samples 3 and 4 expired afterward. These figures come
+from existing timestamps, so older traces support the same analysis.
+They cannot isolate browser scheduling, compositor load or hardware
+presentation latency.
+
+Two 30-second local Chromium runs of North Mole starting at sample
+287 illustrate why both counts matter. With other builds active the
+first recorded 230 slots expired by submission end and 322 afterward.
+It missed 34 of 361 poses. A second run recorded zero and 144,
+respectively. It submitted all 361 poses with 38 delayed. The Python
+pose scan independently classified each expired slot in the second
+trace and matched the JavaScript totals. Both runs matched 31 native
+witnesses. Host load varied, so these runs cannot establish a policy
+improvement.
 
 The verifier checks offsets against elapsed times, timing order and every
 reported deadline against the SDK. It compares pixels and events at the

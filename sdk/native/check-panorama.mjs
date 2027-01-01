@@ -152,6 +152,20 @@ try{
   const dense=structuredClone(base)
   dense[6][0][3]=[[0,2,...Array.from({length:64},(_,i)=>[(i*17)%24,i%2?7:0]).flat()]]
   await check(encoded(dense),[[0,0,0,24,16,24,16],[47,0,0,24,16,17,29]])
+  // Edge order at the first row is a poor predictor of the last.
+  // Permute the endpoints of 64 long edges, then reverse winding.
+  // Vary the destination so rows can repeat or skip several crossings.
+  const braid=structuredClone(base)
+  braid[1]=1024
+  braid[2]=512
+  braid[7]=[256,2,4,1]
+  const points=Array.from({length:64},(_,i)=>[8+16*((i*17)%64),i%2?255:0])
+  for(const path of [points,points.slice().reverse()]){
+    braid[6]=[[0,0,[0,0,9,-3],[[0,2,...path.flat()]]]]
+    await check(encoded(braid),[
+      [0,0,0,1024,512,513,131],[last,0,0,1024,512,277,547],
+      [3,211,256,413,255,201,97],[0,0,0,1024,512,513,131]])
+  }
   // Crossing order changes between vertex heights. Left and right
   // edges also start and stop together at a horizontal shelf. Repeated
   // source rows, reflected offsets and occluded stripes share no paint.
@@ -165,6 +179,14 @@ try{
   bow[8]=[[-1,0,[0,0],[[2,0,0,12,24,13]]]]
   await check(encoded(bow),[3,16,257,1440].flatMap(h=>
     [0,1,25,48,last,0].map(t=>[t,0,0,24,16,37,h])))
+  // One clock can drive multiple inks. A tiny colour difference can
+  // round away on one while the other changes on the same step.
+  const inks=structuredClone(base)
+  inks[5].push([0x808080,0x818181,0,0,255,1,1],[0x101010,0xfefefe,0,0,241,1,200])
+  inks[6]=[[-1,0,[0,0],[1,1,2,2,0,0,1,2].map((ink,i)=>
+    [ink,2,i*3,0,i*3+3,0,i*3+2,8])]]
+  await check(encoded(inks),[0,2,3,4,255,256,257,511,last,0].map(t=>
+    [t,0,0,24,16,96,64,[[0,0],[0,0],[0,1]]]))
   // Nested tints on flat rows, interrupted by a moving opaque bar.
   // Lower rows also read through the displaced reflection pass.
   const nested=structuredClone(base)

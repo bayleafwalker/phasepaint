@@ -159,18 +159,12 @@ pub fn pn_damage_bands(mut flags:[u8],y:u64,height:u64,line:u64,pitch:u64,
     1
 }
 
-priv fn pn_insert(z:[i32],k:u64,i:u64,y:i64,n:u64,mut edges:[i32]) {
-    let ay=z[k+1].to_i64()
-    let by=z[i+1].to_i64()
-    let tx=z[k].to_i64()
-    let num=(z[i].to_i64()-tx)*(y-ay)
+// The half-open crossing test excludes horizontal edges. Round to
+// the same integer column for either direction of traversal.
+priv fn crossing_x(tx:i64,bx:i64,ay:i64,by:i64,y:i64) -> i32 {
+    let num=(bx-tx)*(y-ay)
     let x=if by>ay { tx-floor_ratio(-num,by-ay) } else { tx-floor_ratio(num,ay-by) }
-    let at=n
-    while at>0 && edges[at-1].to_i64()>x {
-        edges[at]=edges[at-1]
-        at=at-1
-    }
-    edges[at]=x.to_i32()
+    x.to_i32()
 }
 
 // Even-odd fill. Upward and downward crossings use the same half-open
@@ -184,7 +178,13 @@ priv fn pn_crossings(z:[i32],y:i64,mut edges:[i32]) -> u32 {
         let ay=z[k+1].to_i64()
         let by=z[i+1].to_i64()
         if (ay<=y)!=(by<=y) {
-            pn_insert(z,k,i,y,n,mut edges)
+            let x=crossing_x(z[k].to_i64(),z[i].to_i64(),ay,by,y)
+            let at=n
+            while at>0 && edges[at-1]>x {
+                edges[at]=edges[at-1]
+                at=at-1
+            }
+            edges[at]=x
             n+=1
         }
         k=i
@@ -260,14 +260,23 @@ pub fn pn_polygon(mut pixels:[u8],z:[i32],mut active:[u8],mut edges:[i32],
                 }
             }
             if y!=previous {
-                if count*2==z.len() {
-                    count=pn_crossings(z,y,mut edges).to_u64()
-                } else {
-                    for n in 0..count {
-                        let i=active[n].to_u64()
-                        let k=if i==0 { z.len()-2 } else { i-2 }
-                        pn_insert(z,k,i,y,n,mut edges)
+                // Carry the edge order forward, never the positions.
+                // Insert only into the visited prefix so an edge that
+                // crosses several neighbours cannot erase an unread one.
+                for n in 0..count {
+                    let id=active[n]
+                    let i=id.to_u64()
+                    let k=if i==0 { z.len()-2 } else { i-2 }
+                    let x=crossing_x(z[k].to_i64(),z[i].to_i64(),
+                                     z[k+1].to_i64(),z[i+1].to_i64(),y)
+                    let at=n
+                    while at>0 && edges[at-1]>x {
+                        edges[at]=edges[at-1]
+                        active[at]=active[at-1]
+                        at=at-1
                     }
+                    active[at]=id
+                    edges[at]=x
                 }
                 previous=y
             }

@@ -122,15 +122,24 @@ export function wakeDelay(ms,early=false){
 }
 
 export function timedSummary({rows,hz,samples,wakes}){
-  let late=0,overdue=0,scheduled=0
+  let late=0,overdue=0,scheduled=0,expiredBySubmit=0,finished=0
+  // Count whole overdue sample windows already closed when the
+  // previous draw and deadline query returned. The rest expired
+  // between submissions. Neither count measures display presentation.
+  function gap(end){
+    overdue+=end-scheduled
+    expiredBySubmit+=Math.max(0,Math.min(end,finished)-scheduled)
+  }
   for(const row of rows){
-    overdue+=row.offset-scheduled
+    gap(row.offset)
+    finished=Math.floor((row.atMs+row.submitMs)*hz/1000)
     if((row.atMs+row.submitMs)*hz>=(row.offset+1)*1000)late++
     scheduled=row.next??samples
   }
-  overdue+=Math.max(0,samples-scheduled)
+  gap(samples)
   const sorted=rows.map(r=>r.submitMs).sort((a,b)=>a-b)
-  return {samples,wakes,draws:rows.length,late,overdue,held:samples-rows.length-overdue,
+  return {samples,wakes,draws:rows.length,late,overdue,expiredBySubmit,
+    expiredAfterSubmit:overdue-expiredBySubmit,held:samples-rows.length-overdue,
     p95Ms:sorted[Math.ceil(rows.length*.95)-1]}
 }
 
