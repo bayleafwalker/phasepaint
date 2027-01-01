@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {cpu,pressure,feedback} from './display-feedback.mjs';
 import {readFileSync,mkdtempSync,writeFileSync,rmSync} from 'node:fs';
-import {execFileSync} from 'node:child_process';
+import {openMeter} from './display-meter.mjs';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -18,10 +18,10 @@ assert.equal(hash,digest(readFileSync('out/lock.html')),'Supplied talk differs f
 const url=pathToFileURL(file).href;
 const count=Number(repeat);
 assert(Number.isInteger(count)&&count>0&&count<=60);
-const meter=()=>JSON.parse(execFileSync('python3',['../experiments/materials/harbour/meter.py']));
+const meter=display?openMeter():null;
 const work=mkdtempSync(join(tmpdir(),'phasepaint-replay-')), trace=join(work,'feedback');
 const wrapper=join(work,'launch');
-const device=display?meter().device:undefined;
+const device=meter?.device;
 let browser,result;
 const errors=[],requests=[];
 try{
@@ -91,15 +91,15 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
     window.still=()=>{setAir(false);if(hidden)throw Error('Page hidden')};
     return {renderer,width,height,svgElements:svg.querySelectorAll('*').length,duration:+range.max};
   },display);
-  assert.equal(info.duration,34000);if(display)assert(info.renderer.includes(device));
+  assert.equal(info.duration,34000);if(display)await meter.verify(browser,info.renderer);
   assert.equal(info.width,1200);assert.equal(info.height,600);
   const stats=async()=>{
     const dom=await cdp.send('Memory.getDOMCounters');
     const {usedSize}=await cdp.send('Runtime.getHeapUsage');
     return {...dom,usedSize};
   };
-  result={display,count,complete:false,sha256:hash,device,browser:browser.version(),...info,windows:[]};
-  const bounds=()=>({counter:display?meter():null,cpu:cpu()});
+  result={display,count,complete:false,sha256:hash,device,meter:meter?.meta,browser:browser.version(),...info,windows:[]};
+  const bounds=()=>({counter:meter?.read(),cpu:cpu()});
   const finish=async(mode,a,b,state)=>{
     const row={mode,...state,...display&&feedback(readFileSync(trace,'utf8'),a.counter,b.counter,mode==='replay'),
       group:pressure(a.cpu,b.cpu),memory:await stats()};
@@ -128,6 +128,7 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
   result.networkRequests=requests.filter(u=>u!==url&&u!==outer).length;
   result.complete=true;
 }finally{
+  meter?.close();
   if(result)console.log(JSON.stringify({...result,errors},null,2));
   await browser?.close();rmSync(work,{recursive:true,force:true});
 }
