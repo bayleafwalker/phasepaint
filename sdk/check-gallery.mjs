@@ -30,7 +30,7 @@ try{
     await tab.route('**/*',route=>route.fulfill({path:path(new URL(route.request().url()).pathname.slice(1))}))
     writeFileSync(path('limit.html'),`<!doctype html><script type=module src="./element.mjs"></script>
       <style>phase-paint{display:block;height:100px}</style>
-      <main data-phase-budget="1305464">${'<phase-paint suspend-after="15" src="lfb.pp" view-src="lfb-97.resume" stats></phase-paint>'.repeat(3)}</main>`)
+      <main data-phase-budget="1305464">${'<phase-paint suspend-after="30000" src="lfb.pp" view-src="lfb-97.resume" stats></phase-paint>'.repeat(3)}</main>`)
     await tab.addInitScript(()=>{
       window.states=[]
       for(const type of ['error','viewready','residencychange','framesubmit'])
@@ -70,6 +70,29 @@ try{
     })
     await tab.waitForFunction(()=>states.some(([t])=>t==='error'))
     assert.match(await tab.evaluate(()=>states.find(([t])=>t==='error')[1]),/requires 1305464 gallery bytes/)
+    // A larger request needs two reservations. Evict neither until
+    // both are offscreen, then reclaim both without waiting 30 seconds.
+    await tab.evaluate(()=>{
+      window.pair=[first.cloneNode(false),first.cloneNode(false)]
+      window.group=document.createElement('main')
+      group.dataset.phaseBudget=String(2*1305464)
+      group.append(...pair)
+      document.body.replaceChildren(group)
+      states.length=0
+    })
+    await tab.waitForFunction(()=>states.filter(([t])=>t==='viewready').length===2)
+    await tab.evaluate(()=>{
+      pair[0].style.transform='translateY(2000px)'
+      window.large=first.cloneNode(false)
+      large.setAttribute('playback-limits','{"maxPixels":150000}')
+      group.append(large)
+    })
+    await tab.waitForFunction(()=>states.some(([,s])=>s==='queued'))
+    await tab.waitForTimeout(100)
+    assert.deepEqual(await tab.evaluate(()=>[...group.querySelectorAll('canvas')].map(c=>c.width)),[137,137,0])
+    await tab.evaluate(()=>{pair[1].style.transform='translateY(2000px)'})
+    await tab.waitForFunction(()=>states.filter(([t])=>t==='viewready').length===3)
+    assert.deepEqual(await tab.evaluate(()=>[...group.querySelectorAll('canvas')].map(c=>c.width)),[0,0,137])
     await tab.close()
   }
   const page=await browser.newPage({viewport:{width:960,height:500},reducedMotion:'reduce'})

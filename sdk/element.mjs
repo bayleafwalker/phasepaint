@@ -42,10 +42,35 @@ function budgetFor(root,galleries=residents){
   const limit=Number(source?root.dataset.phaseSources:opening?root.dataset.phaseOpening:root.dataset.phaseBudget)
   if(!Number.isSafeInteger(limit)||limit<1)throw RangeError('Invalid gallery byte limit')
   let used=0
-  const queue=new Set()
+  const queue=new Set(),standby=new Map()
+  let pending=false
+  // Only release hidden views if doing so can satisfy the head request.
+  // A failed suspension never returns credit. A release can synchronously
+  // cancel a request, so check the queue again after each callback.
+  function reclaim(bytes,head){
+    if(bytes<=limit-used||!standby.size)return
+    let available=limit-used
+    for(const n of standby.values())available+=n
+    if(bytes>available)return
+    while(bytes>limit-used&&standby.size&&queue.values().next().value===head){
+      const park=standby.keys().next().value
+      standby.delete(park)
+      park()
+    }
+  }
+  function pressure(){
+    if(pending||!standby.size||!queue.size)return
+    pending=true
+    // Let visibility callbacks withdraw returning views before eviction.
+    setTimeout(()=>{
+      pending=false
+      const head=queue.values().next().value
+      if(head)reclaim(head.bytes,head)
+    },0)
+  }
   function pump(){
     for(const job of queue){
-      if(job.bytes>limit-used)break
+      if(job.bytes>limit-used){pressure();break}
       queue.delete(job)
       job.signal.removeEventListener('abort',job.cancel)
       used+=job.bytes
@@ -55,11 +80,22 @@ function budgetFor(root,galleries=residents){
   const budget=bytes=>{
     if(!Number.isSafeInteger(bytes)||bytes<1||bytes>limit)
       throw Object.assign(RangeError('View requires '+bytes+' '+label+' bytes'),{code:'PP_WORK_LIMIT'})
+    // Cold opens already own a validated decoder. Avoid discarding and
+    // rebuilding it when an older hidden canvas can make room immediately.
+    if(!queue.size)reclaim(bytes)
+    let idle
     let held=!queue.size&&bytes<=limit-used
     if(source&&!held)throw Object.assign(RangeError('Insufficient retained source bytes'),{code:'PP_WORK_LIMIT'})
     if(held)used+=bytes
     return {
       get held(){return held},
+      standby(park){
+        if(!held||idle)return
+        idle=park
+        standby.set(park,bytes)
+        pressure()
+      },
+      active(){standby.delete(idle);idle=undefined},
       acquire(signal){
         return new Promise((resolve,reject)=>{
           signal.throwIfAborted()
@@ -73,7 +109,7 @@ function budgetFor(root,galleries=residents){
           pump()
         })
       },
-      release(){if(held){held=false;used-=bytes;pump()}}
+      release(){if(held){this.active();held=false;used-=bytes;pump()}}
     }
   }
   galleries.set(root,budget)
@@ -251,6 +287,7 @@ export class PhasePaint extends HTMLElement {
           throw Error('Gallery budget requires a single CPU edition')
         limits.maxPixels??=outputWidth*outputHeight
         lease=budgetFor(root)(scene.info.memory.maxLinearBytes+8*limits.maxPixels)
+        if(signal.aborted){lease.release();return}
       }
       let surface
       function dropSurface(w=canvas.width,h=canvas.height){
@@ -475,6 +512,8 @@ export class PhasePaint extends HTMLElement {
       const notify=(state,bytes)=>this.dispatchEvent(new CustomEvent('residencychange',{detail:{state,bytes}}))
       signal.addEventListener('abort',()=>{clearTimeout(idle);restore?.abort()},{once:true})
       const park=()=>{
+        clearTimeout(idle)
+        lease?.active()
         idle=undefined
         if(visible()||signal.aborted||renderer.suspended||!renderer.suspend)return
         try{
@@ -533,11 +572,14 @@ export class PhasePaint extends HTMLElement {
         if(!showing){
           restore?.abort()
           failed=false
-          if(privateRenderer&&renderer.suspend&&!renderer.suspended&&idle===undefined&&!signal.aborted)
+          if(privateRenderer&&renderer.suspend&&!renderer.suspended&&idle===undefined&&!signal.aborted){
             idle=setTimeout(park,Number(delay))
+            lease?.standby(park)
+          }
           return
         }
         clearTimeout(idle)
+        lease?.active()
         idle=undefined
         if(renderer.suspended||restore){
           button.disabled=false

@@ -1002,7 +1002,7 @@ including possible scratch growth) plus eight bytes per output pixel for
 the canvas and one RGBA staging plane. Set `playback-limits` with
 `maxPixels` to allow a larger camera later. Otherwise the opening pixel
 count caps subsequent requests. A view too large to fit alone raises
-`PP_WORK_LIMIT`. Views waiting for space retain decoded scene inputs,
+`PP_WORK_LIMIT`. Views waiting for space retain their source packages,
 release their arena and wait in arrival order without occupying a decoder
 slot. Suspension drops the canvas backing dimensions and releases the
 reservation. Removing a view also returns its space. A visible view keeps
@@ -1019,6 +1019,37 @@ a one-byte shortfall, resize rejection and offline handoff. With
 Three Chromium runs left group PSS 73–79 MB above baseline offscreen,
 overlapping the 77–78 MB without surface release. These tiny canvases
 total just 301,400 bytes in RGBA. No process memory saving is established.
+
+### Keeping recent views ready under pressure
+
+Inside a resident budget, `suspend-after` sets the longest requested grace
+period. An offscreen view can return immediately while its arena and
+canvas remain available. When a visible painting needs room, the gallery
+releases the oldest hidden views until it has enough space. Returning
+views leave the eviction list. If all hidden reservations together cannot
+satisfy the first queued request, the gallery keeps them until their own
+timeouts or a change in availability. A visible painting keeps its space.
+
+Run `node sdk/bench-scroll.mjs` with the native example built. Three
+640 × 360 views of the compressed two-layer pattern share room for two.
+After three initial decodes the browser goes offline. Twelve scrolls
+alternate between two paintings, switching one member of the pair halfway
+through. Each visit seeks to its own sample and checks the canvas against
+the native frame digest. The dwell column gives the requested pause after
+verification. Timings cover scroll and seek through frame submission.
+
+| Grace | Dwell | Restores per 12 visits | Median submission, two runs | Largest sampled reservation |
+| --- | ---: | ---: | ---: | ---: |
+| 0 ms | 50 ms | 12 | 22.1–22.2 ms | 8,396,800 B |
+| 1 s | 50 ms | 1 | 14.9–15.1 ms | 16,793,600 B |
+| 30 s | 50 ms | 1 | 14.3–14.9 ms | 16,793,600 B |
+| 150 ms | 250 ms | 12 | 21.4–22.8 ms | 16,793,600 B |
+
+Reservations are sampled after each visit. They exclude temporary
+allocations and browser overhead. The short trace shows why grace helps
+on quick returns. It gives little reason to keep a long grace on pages
+where readers rarely revisit a painting. These local headless Chromium
+runs measure neither physical presentation nor energy.
 
 ### Limiting simultaneous input bytes
 
