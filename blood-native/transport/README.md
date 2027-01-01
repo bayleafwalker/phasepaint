@@ -19,6 +19,9 @@ and native Blood hosts. The previous edition remains available.
 [Seekable pose groups](PAGES.md) let a cold reader draw an exact
 window of motion early and reuse the completed program in that cache.
 
+[Hidden paint](TRIM.md) drops paint that no host can ever show. Layered
+works shrink by up to a third beyond `small`, with the same picture.
+
 ## Use
 
 From the repository root with Python 3 on a little-endian host, choose a
