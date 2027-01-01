@@ -71,13 +71,44 @@ async function rebuild(base,patch,limits,signal,onFallback){
   }
 }
 
+// Only a completed gzip stream may return a worker to the idle slot.
+// Clear handlers here, outside the scope holding the destination arena.
+const completedJobs=new WeakMap()
+let idleInflator
+function takeInflator(){
+  const idle=idleInflator
+  if(!idle)return
+  idleInflator=null
+  clearTimeout(idle.timer)
+  globalThis.removeEventListener?.('pagehide',idle.close)
+  idle.worker.onerror=null
+  if(performance.now()<idle.until)return idle.worker
+  idle.worker.terminate()
+}
+function parkInflator(worker){
+  worker.onmessage=worker.onmessageerror=null
+  const jobs=(completedJobs.get(worker)??0)+1
+  if(jobs>=4||idleInflator){worker.terminate();return}
+  completedJobs.set(worker,jobs)
+  const close=()=>{
+    if(idleInflator?.worker!==worker)return
+    clearTimeout(idleInflator.timer)
+    idleInflator=null
+    globalThis.removeEventListener?.('pagehide',close)
+    worker.terminate()
+  }
+  worker.onerror=close
+  idleInflator={worker,close,until:performance.now()+250,timer:setTimeout(close,250)}
+  globalThis.addEventListener?.('pagehide',close)
+}
+
 // A blocked worker can fall back to the original private snapshot.
 // Content errors and aborted operations must never start a second decode.
-function expander(signal,onFallback){
+function expander(signal,onFallback,reuse){
   return async(bytes,dst)=>{
     signal?.throwIfAborted()
-    let worker,cancel
-    try{worker=new Worker(new URL('./inflate-worker.mjs',import.meta.url),{type:'module'})}
+    let worker,cancel,complete=false
+    try{worker=(reuse?takeInflator():null)??new Worker(new URL('./inflate-worker.mjs',import.meta.url),{type:'module'})}
     catch(error){onFallback?.(error);signal?.throwIfAborted();return false}
     try{
       return await new Promise((resolve,reject)=>{
@@ -99,7 +130,7 @@ function expander(signal,onFallback){
           try{
             signal?.throwIfAborted()
             if(data?.error)throw Error(data.error)
-            if(data?.done===true&&offset===dst.length)return resolve(true)
+            if(data?.done===true&&offset===dst.length){complete=true;return resolve(true)}
             const block=data?.block
             if(!(block instanceof Uint8Array)||!block.length||block.length!==Math.min(262144,dst.length-offset))
               throw Error('Invalid gzip block')
@@ -112,7 +143,8 @@ function expander(signal,onFallback){
       })
     }finally{
       signal?.removeEventListener('abort',cancel)
-      worker.terminate()
+      if(reuse&&complete&&!signal?.aborted)parkInflator(worker)
+      else worker.terminate()
     }
   }
 }
@@ -125,7 +157,7 @@ function cooperate(signal){
   }
 }
 
-export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecode,detailWorker=false,cooperative=false,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
+export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecode,detailWorker=false,reuseWorker=false,cooperative=false,prepared=false,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
     if(runtimes?.has(name))return runtimes.get(name)
@@ -148,7 +180,7 @@ export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecod
   }
   // Portable views use the same CPU projection as the offline reader.
   const decode=portable?(await import('./request.mjs')).openEdition:open
-  const options={patches,privateRenderer,expandLayer:detailWorker?expander(signal,onFallback):undefined,
+  const options={patches,privateRenderer,expandLayer:detailWorker?expander(signal,onFallback,reuseWorker):undefined,
     yieldValidation:cooperative?cooperate(signal):undefined,indexedScratch:privateRenderer?'adaptive':'fixed',life:()=>asset('life.wasm'),indexed:()=>asset('pack.wasm'),
     indexedScanout:portable||limits?.maxGridPixels!==undefined?undefined:async()=> (await import('./webgl.mjs')).scanout,backend,limits}
   signal?.throwIfAborted()
@@ -200,7 +232,7 @@ export async function load(url,{signal,limits,reserveSource,runtimes,beforeDecod
           if(beforeDecode)await beforeDecode()
           active.throwIfAborted()
           const next=await decode(wire,{...options,yieldValidation:cooperate(active),
-            expandLayer:patch.worker?expander(active,onFallback):undefined})
+            expandLayer:patch.worker?expander(active,onFallback,reuseWorker):undefined})
           if(active.aborted){next.close();active.throwIfAborted()}
           return next
         }finally{busy=false}

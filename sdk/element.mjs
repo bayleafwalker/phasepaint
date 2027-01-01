@@ -422,13 +422,14 @@ export class PhasePaint extends HTMLElement {
       const setting=this.getAttribute('workers')
       const workers=session.prepared?0:setting==='auto'?setting:Number(setting)
       if(workers!=='auto'&&(!Number.isInteger(workers)||workers<0||workers>4))throw RangeError('Expected auto or 0–4 workers')
+      const reuseWorker=this.getAttribute('detail-worker')==='reuse'
       const patchURL=this.getAttribute('detail-patch')
       const patch=patchURL&&{url:patchURL,worker:this.hasAttribute('detail-worker'),
         pin:this.getAttribute('detail-pin'),basePin:this.getAttribute('detail-base'),fullPin:this.getAttribute('detail-full')}
       const pool=privateRenderer&&this.closest('[data-phase-sources]')
       if(pool&&(patch||this.hasAttribute('detail-src')))throw Error('Source budget requires a single CPU edition')
       const reserveSource=pool?bytes=>{source=budgetFor(pool,sources)(bytes)}:undefined
-      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,reserveSource,prepared:session.prepared,runtimes:this.#runtimes,onFallback:error=>{
+      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,reuseWorker,reserveSource,prepared:session.prepared,runtimes:this.#runtimes,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
@@ -907,7 +908,7 @@ export class PhasePaint extends HTMLElement {
               }
             }
             edition??=await load(detail,{signal,beforeDecode:ready,runtimes:this.#runtimes,
-              cooperative:true,detailWorker:this.hasAttribute('detail-worker'),portable,privateRenderer,patches,limits,
+              cooperative:true,reuseWorker,detailWorker:this.hasAttribute('detail-worker'),portable,privateRenderer,patches,limits,
               onFallback:error=>this.dispatchEvent(new CustomEvent('workerfallback',{detail:error})),expected:patch?.fullPin})
             const info=edition.info
             if(info.profile!==profile||info.width!==width||info.height!==height||info.hz!==hz||

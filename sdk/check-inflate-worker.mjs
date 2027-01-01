@@ -43,14 +43,14 @@ async function exercise(){
   }
   const opts={portable:true,detailWorker:true,privateRenderer:true,runtimes:new Map(),onFallback:()=>fallback++}
   const hash=async pixels=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',pixels)))
-  async function render(privateRenderer){
-    const scene=await load(wire,{...opts,privateRenderer})
+  async function render(privateRenderer,input=wire){
+    const scene=await load(input,{...opts,privateRenderer})
     const view=await scene.createRenderer()
     const q={sample:987654321n}
     const record=Array.from(scene.save(q))
     const pixels=await hash(view.draw(q))
     if(privateRenderer){
-      check(scene.info.retainedSourceBytes===wire.length,'Wrong retained byte count')
+      check(scene.info.retainedSourceBytes===input.length,'Wrong retained byte count')
       const count=started
       view.suspend()
       await view.resume()
@@ -96,6 +96,33 @@ async function exercise(){
   mode='normal'
   await exact(true)
   check(started===stopped&&fallback===2,'Worker leaked or retried')
+  const other=new Uint8Array(await (await fetch('other.pp')).arrayBuffer())
+  const second=await render(true,other)
+  check(String(second.pixels)!==String(first.pixels),'Test paintings must differ')
+  const baseline=started
+  opts.reuseWorker=true
+  await exact(true)
+  check(JSON.stringify(await render(true,other))===JSON.stringify(second),'Worker reused the wrong painting')
+  await exact(true)
+  check(started===baseline+1&&stopped===baseline,'Expected one reusable worker')
+  await rejected(bad,{},/Invalid gzip/)
+  check(started===stopped&&started===baseline+1,'Bad stream kept its worker')
+  await exact(false)
+  mode='abort'
+  controller=new AbortController()
+  await rejected(wire,{signal:controller.signal},/AbortError/)
+  check(started===stopped&&started===baseline+2,'Aborted worker leaked')
+  mode='normal'
+  for(let i=0;i<4;i++)await exact(true)
+  check(started===stopped&&started===baseline+3,'Fourth success should retire the worker')
+  await exact(true)
+  const deadline=performance.now()+2000
+  while(started!==stopped&&performance.now()<deadline)await new Promise(r=>setTimeout(r,25))
+  check(started===stopped&&started===baseline+4,'Idle worker did not retire')
+  await exact(true)
+  check(started===stopped+1,'Missing parked worker before pagehide')
+  window.dispatchEvent(new Event('pagehide'))
+  check(started===stopped,'Pagehide did not release worker')
   return first
 }
 
@@ -110,13 +137,14 @@ function verify(name,{record,pixels}){
   writeFileSync(file('view.pr'),Buffer.from(record))
   const rgba=execFileSync('sdk/native/out/mole',[file('detail.pp'),'--request',file('view.pr')])
   assert.deepEqual(pixels,Array.from(createHash('sha256').update(rgba).digest()))
-  console.log(name,'gzip worker, limits, cancellation, restore, fallback and native view passed')
+  console.log(name,'gzip worker, reuse, retirement, limits, cancellation, restore, fallback and native view passed')
 }
 try{
   buildLayers(root)
   const data=gzipSync(pattern(2))
   writeFileSync(file('detail.pp'),await packMedia(data))
   writeFileSync(file('data.gz'),data)
+  writeFileSync(file('other.pp'),await packMedia(gzipSync(pattern(1))))
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const url='http://127.0.0.1:'+server.address().port+'/'

@@ -1,7 +1,7 @@
 import {streamGzip} from './media/index.mjs'
 
 // A single transferable block circulates until the trailer is verified.
-self.onmessage=async({data:{bytes,size}})=>{
+async function expand({data:{bytes,size}}){
   try{
     let buffer=new ArrayBuffer(256*1024)
     await streamGzip(bytes,size,async consume=>{
@@ -14,6 +14,8 @@ self.onmessage=async({data:{bytes,size}})=>{
         })
       }
     })
+    self.onmessage=expand
     self.postMessage({done:true})
   }catch(error){self.postMessage({error:'Invalid gzip: '+error.message})}
 }
+self.onmessage=expand

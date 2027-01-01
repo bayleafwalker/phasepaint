@@ -1273,7 +1273,8 @@ original compressed bytes locally.
 A blocked worker or unavailable module triggers `workerfallback`
 and local expansion. Cancellation, malformed output, a corrupt stream
 or a crash after the first block ends the attempt. The original view
-remains available. The host terminates the worker in all cases.
+remains available. The host terminates failed workers immediately.
+Plain `detail-worker` releases the worker after every expansion.
 The default reader still runs on the page. The SDK's standalone
 HTML exports do not need this worker.
 
@@ -1286,17 +1287,47 @@ gave the following results with memory tracing enabled.
 
 | Detail | Worst write gap ms | Last view ms | Peak KiB | Growth KiB |
 | --- | ---: | ---: | ---: | ---: |
-| Raw | 31.6 | 197.3 | 307,388 | 75,264 |
-| Gzip on page | 38.4 | 173.7 | 303,724 | 71,428 |
-| Gzip worker | 24.0 | 251.2 | 289,364 | 58,300 |
+| Raw | 32.2 | 199.4 | 304,724 | 75,316 |
+| Gzip on page | 38.4 | 179.2 | 304,100 | 75,012 |
+| Gzip worker | 22.8 | 248.4 | 287,248 | 58,088 |
+| Gzip worker with reuse | 27.9 | 188.5 | 308,864 | 79,828 |
 
-The worker reduced the observed write gap and renderer peak at the
-cost of a slower final view. The gap still exceeds a 60 Hz frame.
+For batches of nearby requests, `detail-worker="reuse"` lets the next
+painting borrow a worker that finished expanding a valid gzip stream.
+The host module parks at most one worker. It drops handlers referencing
+the previous destination and releases the worker on pagehide, after
+four completed streams or after 250 ms idle. A delayed browser timer
+can postpone termination. The next borrower checks elapsed time too.
+The option applies only to gzip expansion. Patch reconstruction still
+uses its own temporary worker.
+
+In this run reuse saved 59.9 ms to the final view at the cost of
+21,616 KiB extra renderer peak and a 5.1 ms longer worst gap compared
+with fresh workers. All four median gaps exceed a 60 Hz frame.
+Timing varies across runs. Keep fresh workers for the smallest observed
+gap and memory footprint.
+
+`PP_WORKER_TIMINGS=1 PP_REPEATS=5 node sdk/bench-detail-gallery.mjs`
+instruments temporary worker sources in a separate series. Median
+summed time from construction to handling the first message fell from
+81.7 ms for four launches to 14.6 ms for one. The 68 block round trips
+totalled 11.7 and 17.0 ms respectively, including scheduling and copying.
+These timings use local Playwright routing, without a production CDN
+or browser cache. They measure elapsed time and cannot establish CPU
+cost or device energy.
+
+The ordinary gallery run also holds a detail decoder open during two
+compressed restores. In one run those views became resident after
+37.9 and 61.3 ms without further requests. A final disconnected seek
+on all three views is compared with native Blood.
+
 Run `FIREFOX=firefox node sdk/check-inflate-worker.mjs` to check
 both Chromium and Firefox against native playback, including rejection
 one byte below the expansion budget, worker cancellation during the
 first block, damaged gzip, premature completion, blocked startup,
-midstream failure, recovery and private restore.
+midstream failure, recovery and private restore. The same test alternates
+paintings on a reused worker and checks cancellation, idle expiry, the
+four-stream cap and a synthetic pagehide event.
 
 ### Sharing a gallery byte budget
 
