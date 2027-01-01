@@ -57,6 +57,7 @@ async function start({reader,painting,view,upgrade}){
         file,
         configure:upgrade?(runtime,index)=>{
           runtime.privateRenderer=true
+          if(index)runtime.yieldValidation=()=>globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0))
           runtime.limits.maxPixels=upgrade.maxPixels
           runtime.limits.maxLinearBytes=upgrade.linear[index]
         }:null,

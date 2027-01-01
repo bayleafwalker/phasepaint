@@ -123,7 +123,10 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
   const names=compactBlood?['request','probe','media/index','media/record','core','program',
     ...(profile==='indexed'?['indexed']:[])]:compact?common:[...common,'core','indexed','program']
   for(const name of names){
-    const source=moduleSource(name)
+    let source=moduleSource(name)
+    // Keep source commentary out of the compact reader. Restrict this
+    // transform to the plain media module with no template literals.
+    if(compact&&name==='media/index'&&!source.includes('`'))source=source.replace(/^ *\/\/ .*\n/gm,'')
     if(compact||archive&&common.includes(name))sources['pp/'+name]=source
     if(compact)continue
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')

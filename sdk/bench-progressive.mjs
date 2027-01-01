@@ -31,11 +31,11 @@ const stages=process.env.PP_STAGES==='1'
 if(stages)assert.ok(compare,'Set PP_WORKER=1 to profile both upgrade paths')
 const marks={
   'host.mjs':[['if(patch.fullPin&&await digest(wire)','verify']],
-  'core.mjs':[['let {media,panorama,first,reopen}=','media'],['const index=layers?inspect(first)','inspect'],
+  'core.mjs':[['let {media,panorama,first,reopen,wireBytes}=','media'],['const index=layers?inspect(first)','inspect'],
     ['const info=Object.freeze({...details','ready']],
-  'program.mjs':[['const {instance}=await WebAssembly.instantiate','wasm'],
+  'program.mjs':[['const {module,instance}=await WebAssembly.instantiate','wasm'],
     ['if(!e.program_index(','blood'],['const data=new Uint32Array(e.memory.buffer,base,words)','indexed']],
-  'element.mjs':[['candidate.draw(request)','draw'],['renderer.close();scene.close()','drawn']]
+  'element.mjs':[['submit(candidate,request)','draw'],['renderer.close();scene.close()','drawn']]
 }
 function instrument(name,bytes){
   let source=bytes.toString()

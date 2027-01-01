@@ -106,7 +106,7 @@ for the worker policy and decoder budgets.
 
 Run `FIREFOX=firefox node sdk/check-static-upgrade.mjs` with the native
 reader built. Set `PP_ARM_READER` for additional QEMU checks. The local
-North Mole fixture opened with a 2,073-byte base and a 51,961-byte reader.
+North Mole fixture opened with a 2,073-byte base and a 51,140-byte reader.
 The test fetched the patch and decoder only after the viewer requested detail.
 
 | Upgrade comparison | Bytes |
@@ -115,7 +115,7 @@ The test fetched the patch and decoder only after the viewer requested detail.
 | Full file under gzip level 9 | 2,229 |
 | LFR1 patch | 523 |
 | Cold patch decoder | 1,219 |
-| Extra page metadata (8,813 vs 8,478) | 335 |
+| Extra page metadata (8,937 vs 8,602) | 335 |
 | Cold patch and extra metadata | 2,077 |
 
 The builder compares patch, cold decoder and extra metadata against the
@@ -226,8 +226,36 @@ switch at 73.7 ms on the page, 74.4 ms with the worker and 74.9 ms
 with the bounded worker. Median longest canvas write gaps were 31.1,
 21.1 and 21.6 ms. Worker renderer peak reached 218,956 KiB (median).
 Removing one full package read did not establish a lower process peak
-or a guaranteed 60 Hz handoff. The next significant interval to isolate
-is package validation and preparation.
+or a guaranteed 60 Hz handoff. These numbers describe the direct handoff at 699ed10.
+
+### Cooperative package validation
+
+The static upgrade and the web component's patch path now give the
+browser a scheduling opportunity after each full MiB with more bytes
+left in that PP01 section. The core accepts an optional
+`yieldValidation()` callback in the opening options. Its default
+keeps verification independent of browser scheduling. The callback
+receives no data. Throwing or rejecting stops validation. The private
+snapshot stays fixed and both section checks must pass before decoding.
+Raw files, gzip expansion and program indexing have no such checkpoints.
+
+The earlier worker interval split into 6.9 ms for the directory and
+section checks, 0.1 ms for identity and 0.2 ms for preparation (medians
+of three instrumented runs). With scheduling, section checks took
+7.5 ms including waits across four checkpoints (median of five).
+A separate five-run series without instrumentation gave a 75.0 ms
+worker switch and 20.5 ms median longest canvas write gap. Timing
+variation is large enough that these runs establish no speed advantage.
+The benefit is an opportunity to play or cancel during a large check.
+
+`sdk/bench-static-upgrade.mjs` holds the first checkpoint until the
+base sample changes and compares the transferred view with native Blood.
+`node sdk/check-progressive.mjs` removes an embedded painting at the
+first checkpoint and checks that no further checkpoint, Wasm startup
+or fallback download follows. Run the separate component timing with
+`PP_STRESS=1 PP_WORKER=1 PP_STAGES=1 PP_DELAY=0 PP_MBPS=1000 PP_REPEATS=3 node sdk/bench-progressive.mjs`.
+The worker's median submit gap was 20.2 ms cold and 26.6 ms warm on
+loopback. Warm visits transferred zero response body bytes.
 
 ## Measured transfers
 
@@ -240,13 +268,13 @@ compression was enabled. Each reader is fetched once per browser.
 
 | Page | HTML | Reader transferred | Painting transferred | Total bytes |
 | --- | ---: | ---: | ---: | ---: |
-| LFB1 | 4,981 | 51,961 | 2,236 | 59,178 |
-| LFD1 | 4,981 | 0 | 1,489 | 6,470 |
-| QFP1 | 4,830 | 51,123 | 4,950 | 60,903 |
-| QFP2 | 4,832 | 0 | 890,961 | 895,793 |
-| LFB1 again, default camera | 4,769 | 0 | 0 | 4,769 |
-| PI01 full panorama | 4,906 | 41,275 | 166,927 | 213,108 |
-| PS01 selected region | 4,905 | 0 | 25,823 | 30,728 |
+| LFB1 | 5,105 | 51,140 | 2,236 | 58,481 |
+| LFD1 | 5,105 | 0 | 1,489 | 6,594 |
+| QFP1 | 4,954 | 50,298 | 4,950 | 60,202 |
+| QFP2 | 4,956 | 0 | 890,961 | 895,917 |
+| LFB1 again, default camera | 4,893 | 0 | 0 | 4,893 |
+| PI01 full panorama | 5,030 | 40,411 | 166,927 | 212,368 |
+| PS01 selected region | 5,029 | 0 | 25,823 | 30,852 |
 
 The six saved views matched native RGBA in Chromium and Firefox 162.0.2.
 Chromium then disconnected, zoomed and stepped one sample on each page.

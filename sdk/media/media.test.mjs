@@ -209,3 +209,25 @@ test('PP01 request identity matches the complete wire across DATA lengths and al
     }
   }
 })
+
+test('PP01 cooperative verification keeps one private snapshot through yields',async()=>{
+  const {prepareMedia}=await import('./index.mjs')
+  const {pattern}=await import('../layer-fixture.mjs')
+  const raw=pattern(2),wire=await packMedia(raw,names)
+  const verify=(source,step,identity={})=>prepareMedia(source,{},null,identity,null,null,step)
+  const source=wire.slice(),id={}
+  let calls=0
+  const opened=await verify(source,async()=>{calls++;source.fill(0)},id)
+  assert.equal(calls,Math.floor(raw.length/1048576))
+  assert.deepEqual(opened.media.bytes,raw)
+  assert.equal(id.id,crc32(wire))
+  assert.equal(id.size,wire.length)
+  const failed={}
+  await assert.rejects(verify(wire,()=>{throw Error('interrupted')},failed),/interrupted/)
+  assert.deepEqual(failed,{})
+  for(const i of [wire.length-raw.length,wire.length-raw.length+1048576,wire.length-1]){
+    await assert.rejects(verify(mut(wire,i),async()=>{},failed),/checksum mismatch/)
+    assert.deepEqual(failed,{})
+  }
+  await verify(await packMedia(mole,names),()=>assert.fail('small package yielded'))
+})

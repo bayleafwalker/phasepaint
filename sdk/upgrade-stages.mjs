@@ -3,7 +3,8 @@
 export const stages={
   entry:[['const next=await openEdition','read'],['const target=canvas.cloneNode(false)','transfer'],
     ['draw(view,initial)','draw'],['library?.leave()','commit'],['    runReport=null','end']],
-  'pp/media/index':[['const wire=copy(input','snapshot'],["const packaged=tag(wire)","checksums"]],
+  'pp/media/index':[['const wire=copy(input','snapshot'],['const packaged=tag(wire)','checksums'],
+    ['if(identity){','identity'],['const {bytes,first,reopen,descriptor}=await inflate','prepare']],
   'pp/program':[['const {module,instance}=await WebAssembly.instantiate','instantiate'],
     ['const destination=new Uint8Array','copy'],['if(!e.program_index(','index'],
     ['const data=new Uint32Array(e.memory.buffer,base,words)','summary']],
@@ -35,9 +36,9 @@ export function instrument(stages){
   }
 }
 export function stageTimes(marks){
-  const order=['read','snapshot','checksums','instantiate','copy','index','summary','inspect','transfer','draw','commit','end']
+  const order=['read','snapshot','checksums','identity','prepare','instantiate','copy','index','summary','inspect','transfer','draw','commit','end']
   // Page-thread patch reconstruction also opens the base before the candidate.
-  if(marks[0]?.[0]==='pp-snapshot'&&marks[1]?.[0]==='pp-checksums')marks=marks.slice(2)
+  if(marks[0]?.[0]==='pp-snapshot'&&marks[1]?.[0]==='pp-checksums')marks=marks.slice(4)
   if(order.length!==marks.length||marks.some(([name,t],i)=>name!=='pp-'+order[i]||!Number.isFinite(t)||i&&t<marks[i-1][1]))
     throw Error('Missing or unordered markers '+JSON.stringify(marks))
   return Object.fromEntries(order.slice(0,-1).map((name,i)=>[name+'Ms',marks[i+1][1]-marks[i][1]]))

@@ -141,7 +141,11 @@ export async function load(url,{signal,limits,reserveSource,runtimes,prepared=fa
         try{
           const wire=await upgradeBytes(detail)
           active.throwIfAborted()
-          const next=await decode(wire,options)
+          const next=await decode(wire,{...options,async yieldValidation(){
+            active.throwIfAborted()
+            await (globalThis.scheduler?.yield?.()??new Promise(resolve=>setTimeout(resolve,0)))
+            active.throwIfAborted()
+          }})
           if(active.aborted){next.close();active.throwIfAborted()}
           return next
         }finally{busy=false}

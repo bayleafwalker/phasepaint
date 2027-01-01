@@ -15,8 +15,8 @@ async function snapshot(){
 }
 export async function checkWorker({url,upgrade,requests,path}){
   const browser=await chromium.launch({executablePath:process.env.CHROME})
-  const expected=()=>{
-    const pixels=execFileSync('sdk/native/out/mole',[path('edition/detail.pp'),'--request',path('zero.pr')])
+  const expected=(name='zero.pr')=>{
+    const pixels=execFileSync('sdk/native/out/mole',[path('edition/detail.pp'),'--request',path(name)])
     return Array.from(createHash('sha256').update(pixels).digest())
   }
   try{
@@ -65,7 +65,32 @@ export async function checkWorker({url,upgrade,requests,path}){
       assert.equal(await page.evaluate(()=>window.stopped),mode==='blocked'?0:1)
       await page.close()
     }
-    console.log('Blocked construction, failed worker, cancellation and release passed')
+    const playing=await browser.newPage()
+    playing.setDefaultTimeout(7500)
+    await playing.goto(url)
+    await playing.waitForSelector('#detail:enabled')
+    await playing.evaluate(()=>{
+      window.checkpoints=0
+      scheduler.yield=async()=>{
+        if(++window.checkpoints===1)await new Promise(resolve=>{window.resumeValidation=resolve})
+      }
+    })
+    await playing.click('#play')
+    await playing.click('#detail')
+    await playing.waitForFunction(()=>!!window.resumeValidation)
+    const prior=await playing.inputValue('#sample')
+    await playing.waitForFunction(prior=>document.querySelector('#sample').value!==prior,prior)
+    await playing.evaluate(()=>window.resumeValidation())
+    await playing.waitForFunction(()=>document.querySelector('#detailStatus').textContent==='Detail active')
+    assert.equal(await playing.evaluate(()=>window.checkpoints),4)
+    await playing.click('#play')
+    const record=playing.waitForEvent('download')
+    await playing.click('#save')
+    await (await record).saveAs(path('playing.pr'))
+    assert.ok(readFileSync(path('playing.pr')).readBigUInt64LE(12)>BigInt(prior))
+    assert.deepEqual(await playing.evaluate(snapshot),expected('playing.pr'))
+    await playing.close()
+    console.log('Worker failures, cancellation, release and live validation handoff passed')
   }finally{await browser.close()}
   if(process.env.FIREFOX)await withFirefox(async({send,context,capabilities})=>{
     requests.length=0

@@ -6,13 +6,15 @@ import {execFileSync} from 'node:child_process'
 import {chromium} from 'playwright'
 import {applyRevision} from './revision.mjs'
 import {openMedia,packMedia} from './media/index.mjs'
+import {pattern} from './layer-fixture.mjs'
 import {build} from './build.mjs'
 import {publishLayers} from './progressive.mjs'
 import {openEdition} from './request.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-progressive-'))
 const src=name=>join(root,'src',name)
-const site=name=>join(root,'site',name)
+let folder='site'
+const site=name=>join(root,folder,name)
 const origin='https://phasepaint.test/'
 let browser
 try{
@@ -286,6 +288,31 @@ try{
   release()
   assert.ok(!requests.includes('detail.pp'))
   assert.deepEqual(await page.evaluate(()=>fallbacks),[])
+  assert.deepEqual(errors,[])
+  // Once reconstruction finishes, removal during section validation
+  // must stop at that checkpoint without instantiating the new decoder.
+  writeFileSync(src('large.base'),pattern(1))
+  writeFileSync(src('large.detail'),pattern(2))
+  folder='large'
+  const large=await publishLayers(src('large.base'),src('large.detail'),site(''))
+  assert.ok(large.usePatch)
+  mode='good'
+  customize=()=>readFileSync(site('index.html'),'utf8')
+  await start()
+  await page.evaluate(()=>{
+    window.steps=window.instantiations=0
+    const instantiate=WebAssembly.instantiate
+    WebAssembly.instantiate=(...args)=>{instantiations++;return instantiate(...args)}
+    scheduler.yield=async()=>{
+      steps++
+      document.querySelector('phase-paint')?.remove()
+    }
+  })
+  await button('Load detail').click()
+  await page.waitForFunction(()=>window.steps>0)
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+  assert.deepEqual(await page.evaluate(()=>[steps,instantiations,fallbacks]),[1,0,[]])
+  assert.ok(!requests.includes('detail.pp'))
   assert.deepEqual(errors,[])
   full.close()
   console.log(size)

@@ -332,12 +332,23 @@ function packageCRC(wire,data,dataCRC){
   }
   return (n^dataCRC)>>>0
 }
-function sections(bytes){
-  return readDirectory(bytes.subarray(0,directoryBytes),bytes.length).map(({offset,length,crc32})=>{
+// Keep the checked bytes private across host scheduling points. No
+// identity, section or decoder is published until both CRCs agree.
+async function sections(bytes,yieldValidation){
+  const parts=[]
+  for(const {offset,length,crc32} of readDirectory(bytes.subarray(0,directoryBytes),bytes.length)){
     const part=bytes.subarray(offset,offset+length)
-    check(crc(part)===crc32,'PP01 checksum mismatch')
-    return part
-  })
+    let n=-1,i=0
+    if(yieldValidation){
+      for(;i+MiB<length;i+=MiB){
+        n=crcStep(part.subarray(i,i+MiB),n)
+        await yieldValidation()
+      }
+    }
+    check((~crcStep(part.subarray(i),n)>>>0)===crc32,'PP01 checksum mismatch')
+    parts.push(part)
+  }
+  return parts
 }
 
 export async function openMedia(input,limits={}){
@@ -346,13 +357,13 @@ export async function openMedia(input,limits={}){
 
 // The request binding and renderer must see the same private snapshot.
 // Return the validated panorama as well so the host can reuse its geometry.
-export async function prepareMedia(input,limits,panoramaLimits,identity,openStream,openLayer){
+export async function prepareMedia(input,limits,panoramaLimits,identity,openStream,openLayer,yieldValidation){
   const policy={...bounds,...limits}
   for(const [key,n] of Object.entries(policy))
     check(Object.hasOwn(bounds,key)&&Number.isSafeInteger(n)&&n>0&&n<=bounds[key],'Invalid media limit '+key)
   const wire=copy(input,policy.maxBytes)
   const packaged=tag(wire)==='PP01'
-  const [meta,data]=packaged?sections(wire):[null,wire]
+  const [meta,data]=packaged?await sections(wire,yieldValidation):[null,wire]
   if(identity){
     identity.id=packaged&&data.length>=4096?packageCRC(wire,data,read(wire,44)):crc(wire)
     identity.size=wire.length

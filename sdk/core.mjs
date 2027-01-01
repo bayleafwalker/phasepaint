@@ -199,7 +199,7 @@ function cappedModule(bytes,max){
   throw RangeError('Unsupported decoder memory layout')
 }
 
-async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch='fixed',privateRenderer=false,backend,ground,patches=false}={},identity){
+async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch='fixed',privateRenderer=false,yieldValidation,backend,ground,patches=false}={},identity){
   if(ground!==undefined){
     if(!(ground instanceof Uint8Array||ground instanceof Uint8ClampedArray)||ground.length>1720*720*4)
       throw RangeError('Invalid ground size')
@@ -240,7 +240,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
     return {first,reopen}
   }:null
   let {media,panorama,first,reopen,wireBytes}=await prepareMedia(input,policy,
-    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream,streamLayer)
+    {maxSourceWrites:limits.maxSourceWrites,maxPixels,maxEdges,maxSpanCacheBytes},identity,stream,streamLayer,yieldValidation)
   if(maxLinearBytes!==undefined&&media.profile!=='layers'&&!(media.profile==='indexed'&&indexed!==undefined))
     throw RangeError('Linear budget requires private CPU playback')
   if(maxGridPixels!==undefined&&media.profile!=='indexed')
