@@ -14,6 +14,7 @@ import numpy as np
 from dwell import summarize, schedule
 from daylight import (
     ROOT,
+    camera_samples,
     digest,
     grade,
     individual,
@@ -99,6 +100,41 @@ class Checks(unittest.TestCase):
         self.assertEqual(local["worst"]["edge"], 0)
         self.assertEqual(local["worst"]["b"], 1)
         self.assertEqual(individual(left, right, left, left, MODULE)["edgesAbove"], 0)
+
+    def test_limit(self):
+        # Two pixels part only in the later passage. The recording must pass
+        # its own limit, so that passage has to count.
+        clip = np.zeros((6, 1, 2, 3), np.uint8)
+        clip[4, 0, 1] = 90
+        info = {
+            "startSample": 1,
+            "primary": [2, 2],
+            "passages": [{"spans": [[1, 3]]}, {"spans": [[1, 3], [3, 5]]}],
+        }
+        played = camera_samples(info, clip)
+        first = camera_samples(info, clip, "first")
+        self.assertEqual((played.tolist(), first.tolist()), ([1, 2, 3, 4], [1, 2]))
+        film = clip[played].reshape(4, 2, 3)
+
+        def above(samples):
+            limit = clip[samples].reshape(len(samples), 2, 3)
+            return individual(
+                limit[:, :1],
+                limit[:, 1:],
+                film[:, :1],
+                film[:, 1:],
+                MODULE,
+                shared=True,
+            )["edgesAbove"]
+
+        self.assertEqual((above(played), above(first)), (0, 1))
+        del info["passages"]
+        self.assertEqual(camera_samples(info, clip).tolist(), [1, 2])
+        for spans in ([[2, 2]], [[-1, 2]], [[3, 7]]):
+            with self.assertRaisesRegex(ValueError, "invalid passage"):
+                camera_samples({**info, "passages": [{"spans": spans}]}, clip)
+        with self.assertRaisesRegex(ValueError, "unknown limit"):
+            camera_samples(info, clip, "second")
 
     def test_ownership(self):
         # The endpoints of a span agree, its interior is an island.

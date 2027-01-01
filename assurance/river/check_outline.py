@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import numpy as np
 import outline
+from daylight import grade, schedule
+from motion import shared
 
 
 class Outline(unittest.TestCase):
@@ -70,6 +72,57 @@ class Outline(unittest.TestCase):
                     paths = following
                     longest = max([longest, *map(len, paths)])
                 self.assertEqual((scores[metric] or {}).get("ticks", 0), longest)
+
+    def test_motion(self):
+        rng = np.random.default_rng(3)
+        light = rng.integers(0, 256, (200, 1, 1)).repeat(3, 2)
+        other = rng.integers(0, 256, (200, 1, 1)).repeat(3, 2)
+        still = np.full((200, 1, 3), 80)
+        # Together, mirrored, unrelated, and one side still.
+        left = np.concatenate([light, light, light, light], axis=1)
+        right = np.concatenate([light // 2, 255 - light, other, still], axis=1)
+        for i, expected in enumerate([1, -1, 0, None]):
+            got = shared(left[:, [i]], right[:, [i]])
+            if expected is None:
+                self.assertEqual(got, {"sides": 0, "weighted": None, "median": None})
+            else:
+                self.assertAlmostEqual(got["weighted"], expected, delta=0.2)
+        # Three sides move together by little, one moves apart by a lot.
+        left = np.concatenate([light // 8] * 3 + [light], axis=1)
+        right = np.concatenate([light // 8] * 3 + [255 - light], axis=1)
+        got = shared(left, right)
+        self.assertGreater(got["median"], 0.9)
+        self.assertLess(got["weighted"], 0)
+        for bad in (left[:2], left[:, :2], left[:, :, 0]):
+            with self.assertRaises(ValueError):
+                shared(bad, right)
+
+    def test_recording(self):
+        # A wave crosses two neighbouring pixels. It is faint in the first
+        # passage and strong in the second.
+        wave = np.array([0, 2, 4, 2, 0, 60, 120, 60])
+        clip = np.stack([wave, np.r_[0, wave[:-1]]], axis=1)[:, None, :, None]
+        clip = clip.repeat(3, 3).astype(np.uint8)
+        info = {
+            "width": 2,
+            "startSample": 0,
+            "primary": [4],
+            "passages": [{"spans": [[0, 4], [4, 8]]}],
+        }
+        module = outline.ROOT / "studio/current/current.wasm"
+        borders = [(0, 1, np.array([0]), np.array([1]))]
+
+        def score(samples):
+            table, ids = grade(clip[:samples].reshape(samples, 2, 3), module)
+            x, y = table[:, ids.reshape(samples, 2)].astype(int).transpose(2, 0, 1, 3)
+            limits = np.sqrt(np.square(x - y).sum(2).max(1) / 3)[:, None]
+            timeline = schedule([8], module)
+            return outline.recording(clip, info, timeline, borders, limits, module)[0]
+
+        fair = score(8)
+        self.assertEqual(fair["together"]["above"], 0)
+        self.assertGreater(fair["late"]["severe"], 0)
+        self.assertGreater(score(4)["together"]["severe"], 0)
 
     def test_wrong_channel(self):
         with self.assertRaisesRegex(ValueError, "edge pixel"):

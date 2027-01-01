@@ -35,7 +35,7 @@ def ribbons():
     return rgb, owners
 
 
-def build(work, player):
+def build(work, player, seam_limit="played"):
     work.mkdir()
     clip, owners = ribbons()
     path = work / "crossing.mkv"
@@ -84,6 +84,7 @@ def build(work, player):
             individual_edges=individual,
             edge_dwell=dwell,
             transport="small",
+            seam_limit=seam_limit,
         )
 
 
@@ -91,5 +92,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     parser.add_argument("--player", default=os.getenv("PLAYER", "phasepaint"))
+    parser.add_argument("--seam-limit", choices=("played", "first"), default="played")
     args = parser.parse_args()
-    build(args.folder, args.player)
+    build(args.folder, args.player, args.seam_limit)

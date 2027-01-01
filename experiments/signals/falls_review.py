@@ -65,7 +65,7 @@ def interfaces(source, regions):
         yield i, j, left[use], right[use]
 
 
-def crossings(source, regions, base, layers):
+def crossings(source, regions, base, layers, camera=None):
     def sample(i, indices):
         colors, ids = layers[i]
         values = ids.reshape(len(ids), -1)[:, indices]
@@ -75,7 +75,8 @@ def crossings(source, regions, base, layers):
             base.reshape(-1, 3)[indices],
         ).astype(float)
 
-    ref = source.reshape(len(source), -1, 3)
+    camera = source if camera is None else camera
+    ref = camera.reshape(len(camera), -1, 3)
     results = []
     for i, j, p, q in interfaces(source, regions):
         first, second = sample(i, p), sample(j, q)

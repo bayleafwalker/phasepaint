@@ -231,7 +231,9 @@ def edge_risks(edges, ref, cells, owners, timeline):
             yield risk, penalty
 
 
-def balance_individual(source, regions, base, layers, held=None, dwell=False):
+def balance_individual(
+    source, regions, base, layers, held=None, dwell=False, camera=None
+):
     """Min-sum on the pixel adjacency forest, with exact independent pose support."""
     edges = [
         (int(a), int(b))
@@ -254,7 +256,8 @@ def balance_individual(source, regions, base, layers, held=None, dwell=False):
     timeline = schedule([len(labels) for _, labels in layers]) if dwell else None
     risks = {}
     penalties = {}
-    ref = source.reshape(len(source), -1, 3)
+    camera = source if camera is None else camera
+    ref = camera.reshape(len(camera), -1, 3)
     for pair, (risk, penalty) in zip(
         edges, edge_risks(edges, ref, cells, owners, timeline), strict=True
     ):

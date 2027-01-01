@@ -138,6 +138,14 @@ def controls(player):
     limit_edges(reference, regions, base, synced)
     assert crossings(reference, regions, base, synced)[0]["allPeak"] == 0
     assert left[1, :, 0].all() and right[1, :, 3].all()
+    # The camera shows this contrast later in the passage, so it is allowed.
+    left[1, :, :2], right[1, :, 2:] = 1, 1
+    later = np.concatenate([reference, reference[:1]])
+    later[2, :, 2:] = 255
+    allowed = limit_edges(reference, regions, base, synced, camera=later)[0]
+    assert allowed["edits"] == 0 and allowed["final"] == 255
+    after = crossings(reference, regions, base, synced, later)[0]
+    assert after["aboveSourcePeak"] == 0
     # Frozen inks deliberately cannot repair this edge. The report must
     # carry the residual discrepancy instead of implying a certificate.
     fixed = base.copy()

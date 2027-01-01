@@ -54,9 +54,10 @@ class Edge:
         self.labels[pose, self.cells[cell]] = key
 
 
-def limit_edges(source, regions, base, layers, margins=None):
+def limit_edges(source, regions, base, layers, margins=None, camera=None):
     """Minimise excessive contrast over the full Cartesian pose product."""
-    signals = source.reshape(len(source), -1, 3)
+    camera = source if camera is None else camera
+    signals = camera.reshape(len(camera), -1, 3)
     borders = list(interfaces(source, regions))
     hits = np.zeros(base.shape[0] * base.shape[1], int)
     for _, _, p, q in borders:
