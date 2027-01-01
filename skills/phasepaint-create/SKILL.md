@@ -34,3 +34,15 @@ For examples of converting colour bands into apparent motion see [Canvas Cycle](
 For a single palette track, copy author/tide.blood and run `nix run .#paint -- check score.blood`. Follow author/README.md for the mask contract and pack build. Keep the score trusted because build executes it.
 
 For a future one-pixel sway, plan separate left and right edge stencils, intact interiors and a clean background sample on both sides. Leave enough space between moving clusters to avoid borrowing a neighbouring leaf. Keep branch IDs and protected contacts alongside the plate. The paired-edge exercise in phasepaint-motion covers the animation and checks. For long-form work record each track's duration, the intended relationship to nearby events and the expected pose after an arbitrary seek.
+
+## Start with an editable small scene
+
+For a continuously animated pixel scene use the checkout's Studio API or phasepaint_discover. With Node 24 and npm dependencies, try a fresh name.
+
+```sh
+node studio/agent/cli.mjs discover '{"query":"snow","compatibleWith":["independent-clock"]}'
+node studio/agent/cli.mjs generate '{"project":"night","recipe":"station","brief":"Last train through snow","flakes":15,"light":"#ffd08a"}'
+node studio/agent/cli.mjs render '{"project":"night","mode":"loop","scale":5}' --binary > night.webp
+```
+
+The station recipe stores the brief and uses explicit parameters. Inspect the two clocks independently. For a different composition open a new project with your own Living v2 source. See studio/agent/README.md for structural creation and studio/agent/backing.md for a masked background request from a spatial stage.

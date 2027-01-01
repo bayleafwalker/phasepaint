@@ -1,0 +1,4 @@
+interface:
+  display_name: "Explain a mechanism in Phasepaint"
+  short_description: "Author and inspect interactive technical diagrams"
+  default_prompt: "Use $phasepaint-explain to show how retries change the path through a queue."
