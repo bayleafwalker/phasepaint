@@ -2,14 +2,8 @@ import { chromium } from "playwright";
 import { readFileSync } from "node:fs";
 import { env } from "node:process";
 import { strict as assert } from "node:assert";
-const browser = await chromium.launch({
-  executablePath: env.TEST_CHROME || undefined,
-  args: [
-    "--use-gl=angle",
-    "--use-angle=swiftshader",
-    "--enable-unsafe-swiftshader",
-  ],
-});
+import { browserOptions, matchDevice } from "./device-check.mjs";
+const browser = await chromium.launch(browserOptions(env));
 try {
   const page = await browser.newPage();
   const base = "https://spatial.test/";
@@ -139,6 +133,7 @@ try {
       }
     return { driver, frames, bytes, rows, direct };
   }, plate);
+  if (env.PP_MATCH_GPU !== undefined) matchDevice(env.PP_MATCH_GPU, results.driver);
   console.log(browser.version(), JSON.stringify(results, null, 2));
   for (const row of results.rows) {
     assert.equal(row.control, 24);

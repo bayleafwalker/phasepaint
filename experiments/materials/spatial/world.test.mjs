@@ -166,6 +166,11 @@ test("standalone includes local sources and refuses unexpected shader revisions"
   assert.ok(!html.includes('src="app.mjs"'));
   assert.ok(!html.includes('href="spatial.css"'));
   assert.throws(() => boundedShader("invalid"));
+  const plate = readFileSync(new URL("../../giga/plate.frag", import.meta.url), "utf8");
+  assert.throws(
+    () => boundedShader(plate.replace("void main(){", "void main() {")),
+    /shader source has changed/,
+  );
   for (const t of [-1, 0.5, NaN, Number.MAX_SAFE_INTEGER + 1])
     assert.throws(() => phase(t));
   for (const size of [0, -1, 16385])

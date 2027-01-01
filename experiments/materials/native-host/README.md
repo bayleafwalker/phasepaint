@@ -83,7 +83,7 @@ reusing a screenshot.
 ## Check both hosts
 
 Use `npm ci` at the repository root. Start the check with Poppler
-(`pdftotext`), a C99 compiler and Chromium available.
+(`pdftotext` and `pdfimages`), a C99 compiler and Chromium available.
 
 ```sh
 CHROME="$(command -v chromium)" LIBGL_ALWAYS_SOFTWARE=1 node native-host/check.mjs
@@ -102,7 +102,7 @@ around 10.1 seconds and distinguish the drained zero from unavailable.
 The same check exports all three demo cues as a bundle and verifies every
 manifest entry against its per-cue inspection report.
 
-The browser/native check also corrupts an optional painting resource after the
+The [browser editor check](../host/edit-check.mjs) also corrupts an optional painting resource after the
 talk is open. The talk reports that painting as unavailable while the queue
 recording remains readable and navigable; removing the fault and selecting the
 same painting again recovers it without reloading the document.
@@ -112,10 +112,51 @@ test checks seven separate views across the 1.98 gigapixel Night Mail
 and the 4.95 terapixel Drifting Static, including the edge of motion,
 a wide overview and a camera close to the far corner. At tick
 5,760,000,000,137 the native output matches tick 137 within the same
-renderer. Phase 4,991 produces changed pixels. Across 293,576 RGBA
-channel values, Mesa llvmpipe and Chromium ANGLE SwiftShader differed
-in 3,423. The maximum difference was one of 255. The original viewer's
-unbounded animation and the portable SDK are outside this comparison.
+renderer. Phase 4,991 produces changed pixels. The check repeats every
+WebGL seek, decodes the native PNG and extracts the embedded image on PDF
+page three at its original resolution. Both exports must match the native
+RGBA digest exactly. The comparison excludes viewer resampling, display
+colour management and the original viewer's unbounded animation.
+
+### Same-model GPU check
+
+On Linux with Wayland, select the device in the local graphics stack.
+Use the complete model name common to the ANGLE and EGL reports. In a
+multi-GPU system the EGL process may need a separate device selection.
+The check rejects a different model or a fallback to software. Two cards
+of the same model cannot be distinguished by this name alone.
+
+```sh
+unset LIBGL_ALWAYS_SOFTWARE
+export CHROME="$(command -v chromium)"
+export PP_MATCH_GPU='AMD Radeon RX 9070 XT'
+node spatial/render-check.mjs
+node native-host/check.mjs
+unset PP_MATCH_GPU
+```
+
+In addition to the seven small views, the hardware test renders each
+painting at 860 × 360 at ticks 137 and 4,991. It requires exact WebGL and
+native agreement, reports the first differing coordinate on failure and
+checks that the two phases produce different pictures for each world.
+
+On 1 January 2027, Chromium 159 and Mesa produced the following results.
+Each row counts one pass over the views. The repeat seek is a separate
+check against the first WebGL readback.
+
+| WebGL and native GLES pair | Views | RGBA channels | Differing channels | Largest difference |
+| --- | ---: | ---: | ---: | ---: |
+| ANGLE on RX 9070 XT and radeonsi on RX 9070 XT | 11 | 5,247,176 | 0 | 0 |
+| ANGLE SwiftShader and llvmpipe | 7 | 293,576 | 9 | 1 of 255 |
+
+Three fresh hardware runs produced identical reports. Before the
+[viewport change](../spatial/gpu.mjs), up to eight channels differed by
+one level on that GPU and 3,423 on the software pair. The adapter now
+specifies full precision for both palette samplers and rounds the final
+colour to the nearest byte, ties to even. This includes the early return
+in Drifting Static. The underlying artwork stays unchanged. Measurements
+apply to these scenes, views and drivers. Other GPU models, OS graphics
+stacks and portable SDK playback paths need their own runs.
 
 Pango uses local font selection and line layout. Cairo and Chromium
 can wrap or clip the same authored rectangle differently.

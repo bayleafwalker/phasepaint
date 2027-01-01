@@ -4,8 +4,9 @@
 For a single offline file, run `node build.mjs` here and open
 `dist/index.html`. The build inlines the CSS, modules and the checked-in
 [Night Mail shader](../../giga/plate.frag). Playback needs WebGL2 and no
-connection. The standalone build is 40,693 bytes before HTTP compression
-and 14,849 bytes with Node 24 gzip.
+connection. The public standalone build is 41,089 bytes before HTTP
+compression and 14,926 bytes with Node 24 gzip. The size varies with the
+source plate. The build prints both counts.
 
 ## Try it
 
@@ -26,13 +27,16 @@ and 14,849 bytes with Node 24 gzip.
 
 ## What was measured
 
-On Chromium 158.0.8127.0, ANGLE Vulkan SwiftShader, the scheduled and
+On Chromium 159.0.8154.112 with ANGLE SwiftShader and again with ANGLE
+on an AMD Radeon RX 9070 XT, the scheduled and
 unconditional WebGL2 draws matched byte for byte in **230 complete RGBA
 readbacks**. This covered 13,401,576 compared bytes, including direct seeks,
 repeated phases, tiny cameras, high coordinates and resizing. Another 21
 single-cell draws matched individual samples from a 3,440 × 3 overview of
 the 4.95 terapixel field. An independent integer calculation selected those
-cells.
+cells. The [handout comparison](../native-host/README.md#same-model-gpu-check)
+also checks the shader against native GLES, the exported PNG and the image
+embedded in the PDF.
 
 Each row below follows one warm-up draw at 192 × 80. The control redraws
 the entire viewport at each of 24 successive phases, 211 ticks apart. Its
@@ -101,10 +105,10 @@ study retains the shader’s 32-sample function and supplies world coordinates
 and a periodic displacement. Its camera can visit the whole virtual field.
 Neither experiment allocates a world-sized framebuffer.
 
-The local portable SDK revision `35ce9ed` was unavailable in the public
-checkout used here. This track exercises the checked-in shader in WebGL2.
-It does not load a portable package, invoke the native GLES renderer or
-claim cross-host parity with that SDK. A portable implementation would
+The [viewport adapter](gpu.mjs) keeps the moving and fixed palettes at
+high precision and explicitly rounds each output to RGBA8 before writing
+the framebuffer. Both WebGL2 and the native handout consume this adapter.
+The comparison covers those viewports. A portable package renderer would
 need explicit moving bounds for each material, a dependency rule for effects
 that extend those bounds, conservative redraw on unknown effects, and the same
 coordinate fixtures on both hosts. The current model handles one rectangle
@@ -121,7 +125,11 @@ node --test world.test.mjs
 node build.mjs
 node render-check.mjs
 node browser.mjs
+PP_MATCH_GPU='AMD Radeon RX 9070 XT' node render-check.mjs
 ```
+
+The last command is optional and needs a Wayland session. Replace the
+GPU model with the one you intend to check.
 
 The renderer check fulfils all test resources in memory. The UI test opens
 the offline file and writes two screenshots under the ignored `dist/`
