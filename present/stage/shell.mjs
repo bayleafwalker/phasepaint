@@ -50,14 +50,14 @@ ${stylesheet}
   ${wall?'':`<section class="story" aria-labelledby="heading">
     <div aria-live="polite" aria-atomic="true">
       <p class="chapter" id="chapter"></p>
-      <h1 id="heading">${escape(book.slides[0].title)}</h1>
-      <p class="body" id="body">${escape(book.slides[0].body)}</p>
+      <h1 id="heading" dir="auto">${escape(book.slides[0].title)}</h1>
+      <p class="body" id="body" dir="auto">${escape(book.slides[0].body)}</p>
     </div>
     <div id="actions"></div>
   </section>`}
   <p id="fail" role="alert" hidden>The painting couldn’t open. Check the connection or try a browser with WebAssembly and gzip support. <button id="retry">Try again</button></p>
   <noscript><p>Turn on JavaScript to play the paintings. The slide text is available below.</p>
-    ${book.slides.map(s=>'<h2>'+escape(s.title)+'</h2><p>'+escape(s.body)+'</p>').join('')}</noscript>
+    ${book.slides.map(s=>'<h2 dir="auto">'+escape(s.title)+'</h2><p dir="auto">'+escape(s.body)+'</p>').join('')}</noscript>
 </main>
 ${wall?'':`<nav aria-label="Slide navigation">
   <button id="prev" title="Previous slide (left arrow)" aria-label="Previous slide">${previous}</button>

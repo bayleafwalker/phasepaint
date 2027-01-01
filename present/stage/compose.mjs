@@ -40,6 +40,7 @@ export function compose(book,{index,position,show},open=false){
   title.value=slide.title
   title.maxLength=80
   const caption=node('textarea')
+  caption.dir=title.dir='auto'
   caption.rows=4
   caption.maxLength=420
   caption.value=slide.body

@@ -169,6 +169,27 @@ test('one project can keep two readings of the same painting without altering ei
   }
 })
 
+test('the multilingual harbour project preserves the text and the two recorded handout views',async()=>{
+  const project=await read('cross/Harbour.phasepaint.json')
+  const slides=readProject(project,book.slides,book.works)
+  assert.deepEqual(JSON.parse(writeProject({...book,slides})),JSON.parse(project))
+  assert.deepEqual(slides.map(s=>s.work),['ferry','ferry','station','station'])
+  assert.match(slides[0].body,/\?\nKatso/)
+  assert.match(slides[1].title,/船室/)
+  assert.match(slides[2].body,/٥٧/)
+  const ferry=playback(book.works[0],players[0])
+  for(const s of slides.slice(0,2)){
+    ferry.apply(0,s)
+    assert.deepEqual(ferry.current(0).vector,[[288,false],[0,true],[0,true]])
+  }
+  for(const [i,n] of [57,49].entries()){
+    const station=playback(book.works[1],players[1])
+    station.apply(0,slides[i+2])
+    const pixels=station.frame(0).pixels.slice()
+    assert.deepEqual(pixels,players[1].drawPhases([[n,61],[0,1],[0,1]]))
+  }
+})
+
 test('a project may change content but cannot replace programs, select files or overrun clocks',()=>{
   const original=JSON.parse(writeProject(book))
   const decode=project=>readProject(new TextEncoder().encode(JSON.stringify(project)),book.slides,book.works)

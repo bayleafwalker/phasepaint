@@ -32,10 +32,12 @@ out of the slide. On return the slide restores its crop.
 
 ## Make a version of your own
 
-[Download the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/editions-2027-01-01/Phasepaint-Present.zip)
+[Download the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/present-harbour-2027-01-01/Phasepaint-Present.zip)
 to work offline, or follow these steps directly in the hosted talk.
 The [download exercise](#package-the-talk-for-offline-use) includes a
 second project that changes how many attempts each letter gets.
+Try [the four-language harbour](cross/) to see the same artwork with new
+captions and print a handout.
 
 1. Set the ferry, wind and water on [slide three](https://kotona.app/phasepaint/#clocks).
    Open **Inside the talk → Make a copy**. Change the heading and caption.
@@ -201,7 +203,7 @@ node present/stage/check.mjs --folder "$dir/site" --kit "$dir/Phasepaint-Present
 ```
 
 The [packager](kit.mjs) starts with the editor downloaded on the first
-slide. It checks every asset against the local edition, prepares two
+slide. It checks every asset against the local edition, prepares three
 editable projects and includes the single-file reader and website export.
 Before saving the ZIP it extracts a copy, opens the projects and reader
 offline and serves the enclosed website on loopback. The command refuses
@@ -210,7 +212,11 @@ an existing output file or a remote source. Use a fresh destination.
 Extract **Phasepaint-Present.zip**. Open **Editor.html** and choose
 **Inside the talk → Open project → Compare-attempts.phasepaint.json**.
 Compare slides four and five at ten seconds. Reopen
-**Original.phasepaint.json** to restore the seven-slide talk.
+**Original.phasepaint.json** to restore the seven-slide talk. Open
+**Harbour.phasepaint.json** to try Finnish, Japanese, Arabic and English
+captions. Each heading and caption follows its own writing direction.
+Line breaks in captions carry through to the handout. Check print preview
+for long passages, especially if you add many short lines.
 To publish a copy, extract the eight files from **Website.zip** into
 one directory on a static host. Readers only need a browser.
 

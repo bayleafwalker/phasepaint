@@ -77,6 +77,8 @@ figcaption {color:var(--dim);font-size:.86em;justify-content:space-between;paddi
 #painting svg {width:1.1em}
 #painting:hover,.jump:not(:disabled):hover {text-decoration:underline}
 .story {min-width:0;padding-bottom:1.6em}
+#body,#handout p,noscript p {white-space:pre-line}
+h1:dir(rtl) {letter-spacing:normal}
 .chapter {font-size:.94em;font-weight:600;color:var(--ice);margin-bottom:.8em}
 h1 {
   font-size:clamp(2.4rem,4.35vw,5.25rem);font-weight:680;letter-spacing:-.055em;line-height:1.02;

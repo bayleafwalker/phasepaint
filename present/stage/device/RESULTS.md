@@ -5,12 +5,13 @@ and the [edition with editable projects](https://github.com/bayleafwalker/phasep
 share the same engine and paintings. Both ran in Chromium 159. Each
 publication was rebuilt separately and matched its recorded hashes.
 
-## What happened on the current talk?
+## What happened when we added the frame inspector?
 
 The [frame inspector edition](https://github.com/bayleafwalker/phasepaint/tree/c966c3f519019bae1ee80baccdfb0337c915d2ea/present/stage)
 uses the same engine and three works. It has **no complete ten-minute
-display measurement**. Keep the results below for the earlier edition
-separate.
+display measurement**. The later [multilingual handout](../cross/) uses
+the same engine too. These measurements belong to the exact editions
+identified in each report.
 
 On the Radeon RX 9070 XT and a 59.951 Hz Wayland output, a [short
 check](smoke-c966c3f.json) passed all four conditions. In the four-second

@@ -21,6 +21,11 @@ export async function handout(book,stage){
   function escape(e){if(e.key==='Escape')leave()}
   controls.append(button('Back to talk',leave),button('Print / PDF',()=>window.print(),'primary'))
   sheets.append(controls)
+  // Two readings of the same view should line up on paper, even if only
+  // one of the explanations needs room for a longer passage.
+  const view=slide=>slide.view??slide.id
+  const compact=new Set(book.slides.filter(s=>s.title.length>45||s.body.length>200||
+    s.body.split(/\r\n?|\n/).length>3).map(view))
   for(const [i,slide] of book.slides.entries()){
     const work=book.works.find(w=>w.id===slide.work)
     const player=await stage.reader(work.id)
@@ -28,7 +33,7 @@ export async function handout(book,stage){
     if(work.start)session.apply(0,work.start)
     session.apply(0,slide)
     const article=node('article')
-    if(slide.title.length>45||slide.body.length>200)article.className='dense'
+    if(compact.has(view(slide)))article.className='dense'
     const canvas=node('canvas')
     paint(canvas,player,session.frame(0,slide.waiting).pixels,slide.crop)
     canvas.setAttribute('role','img')
@@ -36,7 +41,9 @@ export async function handout(book,stage){
     const top=node('div',null,'group')
     top.append(node('b',book.title+' · '+slide.chapter),node('span',(i+1)+' / '+book.slides.length))
     const caption=node('div')
-    caption.append(node('h2',slide.title),node('p',slide.body))
+    const heading=node('h2',slide.title),body=node('p',slide.body)
+    heading.dir=body.dir='auto'
+    caption.append(heading,body)
     article.append(top,canvas,caption,node('small',work.title+' · '+work.width+' × '+work.height))
     sheets.append(article)
   }

@@ -162,7 +162,9 @@ $('prev').onclick=()=>navigate(target-1)
 $('chapters').onclick=()=>{
   modal('Slides',...book.slides.map((s,i)=>{
     const row=button('',()=>{$('panel').close();navigate(i)},'list')
-    row.append(node('span',String(i+1)),node('strong',s.title))
+    const heading=node('strong',s.title)
+    heading.dir='auto'
+    row.append(node('span',String(i+1)),heading)
     if(i===index)row.setAttribute('aria-current','step')
     return row
   }),button('Inside the talk',inside,'jump'))

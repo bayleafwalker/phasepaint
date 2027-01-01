@@ -5,6 +5,15 @@ screen size, device scale and the source commit or kit digest. Keep the
 results for each device separate. No example needs an account, fonts
 from the network or permission to upload a local drawing.
 
+Download [the talk and editor](https://github.com/bayleafwalker/phasepaint/releases/tag/present-harbour-2027-01-01)
+and the [original queue kit](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01).
+Compare each ZIP with its release's `SHA256SUMS` before extracting.
+Record whether the reader
+opened [the link](https://kotona.app/phasepaint/), the extracted website
+or `The-last-crossing.html`. The three projects in the first ZIP open in
+`Editor.html`. The drawing in the second opens in `Drawing-desk.html`.
+Both accept the two recordings.
+
 ## Can one painting move between hosts?
 
 Start with [the published talk](https://kotona.app/phasepaint/) and use
@@ -167,6 +176,25 @@ saved observation. Across seven bound objects, both recordings matched
 2,408 displayed values per kit after the tours were saved and reopened.
 
 ## How portable is the print?
+
+Start with the [four-slide harbour project](stage/cross/Harbour.phasepaint.json)
+and `Editor.html` from the first ZIP. In **Inside the talk**, choose
+**Open project**, then **Open 4 slides**. Use the same project and editor
+on each machine. Give the second reader the project by itself first and
+record whether they understand what file is missing.
+
+| Screen and handout | What to look for |
+| --- | --- |
+| 1 · Finnish | Check both dots in *päässä*. Compare the authored line break after the question with the displayed caption. |
+| 2 · Japanese | Check for empty squares, punctuation stranded at the start of a line, and the same window crop on paper. |
+| 3 · Arabic | Ask an Arabic reader to check joining, reading order, question marks and the count ٥٧. Match the count to the rack. |
+| 4 · English | Check that the long project filename fits. The rack should hold 49 letters. |
+
+Use **Inside the talk → Handout → Print / PDF**. Expect four landscape
+sheets, in order, at both paper sizes. Keep the two PDFs and a screenshot
+of each view. Repeat with the text enlarged. Record the actual viewport
+in CSS pixels. A sensible wrap may move between hosts. A missing mark,
+clipped line or swapped number changes what a reader can understand.
 
 Use the same files on each host. Include the two Linux profiles in the
 [typography proof](../experiments/materials/native-host/README.md), a Mac

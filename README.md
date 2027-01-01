@@ -4,7 +4,7 @@
 
 Phasepaint is an interactive visual medium and a family of tools for making and sharing scenes. A writer can embed a living diagram without ever opening the editor. [Explore Phasepaint](https://kotona.app/projects/phasepaint/) or [try a diagram](https://kotona.app/phasepaint/#split).
 
-[Take a windmill apart in nine slides](https://kotona.app/how-phasepaint-works/) or [download the ferry talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/editions-2027-01-01/Phasepaint-Present.zip). Extract the ZIP and open `The-last-crossing.html`. To make a version of your own, open `Editor.html`. The [offline editions](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01) include the drawing desk, recordings and research lab.
+[Take a windmill apart in nine slides](https://kotona.app/how-phasepaint-works/) or [download the ferry talk and editor](https://github.com/bayleafwalker/phasepaint/releases/download/present-harbour-2027-01-01/Phasepaint-Present.zip). Extract the ZIP and open `The-last-crossing.html`. To make a version of your own, open `Editor.html`. The [original offline editions](https://github.com/bayleafwalker/phasepaint/releases/tag/editions-2027-01-01) include the drawing desk, recordings and research lab.
 
 | What you want to do | Where to start |
 | --- | --- |
