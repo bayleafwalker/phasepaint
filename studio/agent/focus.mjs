@@ -41,11 +41,16 @@ function diagramEdges(objects) {
   return edges
 }
 
+export function diagramTarget(report,id) {
+  const target=report.objects.find(o=>o.id===id)
+  if(!target) throw Error('Unknown diagram target '+id)
+  return {target,visibleIn:report.cues.filter(c=>c.visible.includes(id)).map(c=>c.id)}
+}
+
 export function focus(report,{target,pixel,pixels,clock}) {
   const drawing=!!report.objects
   let roots
   if(target!==undefined) {
-    if(drawing&&!report.objects.some(o=>o.id===target)) throw Error('Unknown diagram target '+target)
     roots=[{kind:drawing?'object':'layer',id:target}]
   } else if(!drawing&&(pixel||pixels)) {
     const ids=report.samples?.map(s=>s.visible)??[report.visible]
@@ -63,8 +68,7 @@ export function focus(report,{target,pixel,pixels,clock}) {
   if(drawing) {
     const {id,revision,cue,ms,state,signals,snapshot}=report
     const objects=report.objects.filter(o=>included.has(o.id))
-    const visibleIn=report.cues.filter(c=>c.visible.includes(target)).map(c=>c.id)
-    return {id,revision,cue,ms,state,signals,snapshot,target:objects.find(o=>o.id===target),visibleIn,objects,...selection}
+    return {id,revision,cue,ms,state,signals,snapshot,...diagramTarget(report,target),objects,...selection}
   }
   const {id,width,height,phases,activeEvents,visible,owners,lightTest,samples,nextChange}=report
   const layers=report.layers.filter(l=>included.has(l.id))

@@ -41,6 +41,7 @@ A batch contains 1–32 operations. Item operations address shared objects by de
 | Operation | Fields and effect |
 | --- | --- |
 | `add` | `item` is one full [Drawing desk object](../../experiments/materials/studio/reader.mjs). Create endpoints before links. |
+| `useMaterial` | Insert a [captured group](drawing-material.md) with `material`, `ids` and, as required, `at`, `ports` and `signals`. Each member counts towards the batch limit. Use `cue` to place the group in one view. |
 | `remove` | `id` identifies an item. Remove or redirect its connectors first. |
 | `move` | `id`, `x`, `y` set the top-left corner of a label or ink bounds on the 960 × 540 page. Links follow their endpoints. |
 | `order` | `id` and zero-based `index` set authored order in that scope. The reader draws links, shapes and ink in separate passes. |

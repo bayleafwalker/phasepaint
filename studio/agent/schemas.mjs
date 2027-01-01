@@ -14,6 +14,7 @@ const direction=schema({id:string,driver:string,motion:choice('smooth','pulse'),
 const bool={type:'boolean'}
 const nullableString={oneOf:[string,choice(null)]}
 const pair={...list(integer),minItems:2,maxItems:2}
+const include={...list(string),minItems:1,maxItems:31}
 const phases={type:'object',additionalProperties:pair}
 const atom={oneOf:[string,integer,bool,choice(null)]}
 const signalFields=choice('period','propagation','margin','measuredMargin','nextVoltage','action','violation','recovery')
@@ -55,9 +56,9 @@ export const schemas={
   review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,estimate:{type:'boolean'},
     verifyPlayback:{type:'boolean'},directions:list(direction),checks}),
   history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch','remember','forget'),
-    name:project,target:string,description:string,
+    name:project,target:string,include,description:string,
     to:integer,destination:project,actor:choice('artist','agent','synthetic'),reason:string}),
-  export:schema({...select,...view,target:string,format:choice('source','portable','corpus','bundle','living','player','material')})
+  export:schema({...select,...view,target:string,include,format:choice('source','portable','corpus','bundle','living','player','material')})
 }
 
 // Validate the same small JSON Schema subset for CLI, SDK and MCP.

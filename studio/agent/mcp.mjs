@@ -14,14 +14,14 @@ const preview = {
   mimeType: 'text/html;profile=mcp-app'
 }
 const descriptions = {
-  discover: 'Find Phasepaint materials and executable examples. A local library can retain materials by revision.',
+  discover: 'Find materials and executable examples. Pass a card’s reference as material in a useMaterial structure edit with its listed inputs. Use query with the card key and preview frame to see it.',
   open: 'Create or resume an editable Phasepaint project.',
   inspect: 'Inspect dependencies and ownership. Use detail focus with a target, clock or pixel selection for its causes and effects. Supply up to 32 positions in pixels for hidden paint. For a layer target, over full-cycle reports occluders and shows 1–4 exact views.',
   edit: 'Stage changes against a source revision and digest. Optional checks specify expected drivers, owners, lights, events, signals or objects. Failed proposals remain reviewable.',
   render: 'View a project or proposal. Use frame for interactive inspection.',
   review: 'Compare candidates at distinguishing phases. Repeat proposal checks or supply additional expectations. Set estimate to count cells without drawing. Optional directions enable experimental pose repair suggestions.',
   history: 'Inspect history, decide on a proposal, restore a revision or remember a named material locally.',
-  export: 'Retrieve source, a player, a replayable project bundle or an editable material by target layer.',
+  export: 'Retrieve source, a player, a replayable project bundle or an editable material. For a drawing target, include can name up to 31 more items in one view.',
   generate: 'Create a painting from a recipe and a required brief or queue a mask proposal on an existing revision.'
 }
 const tools = Object.entries(schemas).map(([key, inputSchema]) => ({
@@ -42,6 +42,15 @@ async function previewResource() {
 function textFallback(data,args) {
   const text = JSON.stringify(data)
   if (text.length <= 16384) return text
+  if(Array.isArray(data.materials)) {
+    const report={total:data.materials.length,materials:[],generators:data.generators,targets:data.targets,
+      message:'Narrow the search with query or compatibleWith. Full entries are in structuredContent.'}
+    for (const {key,id,kind,description,capabilities,open,capture,reference,inputs,ports,signals,signalOptions,members,rect,sourceDigest} of data.materials) {
+      report.materials.push({key,id,kind,description,capabilities,open,capture,reference,inputs,ports,signals,signalOptions,members,rect,sourceDigest})
+      if(JSON.stringify(report).length>16384) { report.materials.pop(); break }
+    }
+    return JSON.stringify(report)
+  }
   if(data.inspection?.coverage) {
     const {project,revision,proposal,digest,candidateDigest}=data
     const {target,frames,visibleFrames,emptyFrames,fullyCoveredFrames,views}=data.inspection.coverage
@@ -50,8 +59,8 @@ function textFallback(data,args) {
     const first=JSON.stringify({...summary,firstView:views[0]})
     return first.length<=16384?first:JSON.stringify(summary)
   }
-  if(data.kind==='painting'&&data.inspection&&!data.inspection.roots&&
-      (args.target||args.pixel||args.pixels||data.inspection.clocks?.some(c=>c.id===args.clock))) {
+  if(data.inspection&&!data.inspection.roots&&(args.target||data.kind==='painting'&&
+      (args.pixel||args.pixels||data.inspection.clocks?.some(c=>c.id===args.clock)))) {
     const inspection=focus(data.inspection,args)
     const concise=JSON.stringify({...data,inspection,message:'Focused view. Full result in structuredContent.'})
     if(concise.length<=16384) return concise

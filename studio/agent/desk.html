@@ -387,6 +387,13 @@ async function show() {
   el('description').textContent = current ? 'Share a selection from the preview to inspect it here.' : ''
   if (proposal) {
     const changes = details.operations.flatMap(op => {
+      if (op.op === 'useMaterial' && op.ids) {
+        const destination = [op.cue ?? 'all views',op.at?.join(', ')].filter(Boolean).join(' · ')
+        const map = (label,table) => Object.entries(table ?? {})
+          .map(([from,to]) => label+' · '+from+' → '+to)
+        return ['Insert drawing · '+destination,...map('Item',op.ids),...map('Endpoint',op.ports),
+          ...map('Signal',op.signals)]
+      }
       if (!op.set && !op.field) return [op.op+' · '+(op.id ?? op.item?.id ?? '')]
       return Object.entries(op.set ?? {[op.field]:op.value})
         .map(([field,value]) => op.id+' · '+field+' → '+JSON.stringify(value).slice(0,160))
