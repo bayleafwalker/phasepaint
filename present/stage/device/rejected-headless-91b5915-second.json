@@ -1,0 +1,218 @@
+{
+  "complete": false,
+  "display": false,
+  "smoke": false,
+  "sha256": {
+    "manifest": "f4f7bdf0cd3b9ddfcedcfd44afe189846db1569151477675cb760c97fd9378a9",
+    "index": "10542c8e9020ec7a643ff1a5afd3360f12117fd9d0fe29ef6beacf34c29f083b",
+    "wasm": "b5edf1ea6727109d742f1483c7891cdecf383373302d6b1e1e2f62bad01da98b"
+  },
+  "setup": [
+    {
+      "mode": "still",
+      "canvasMs": 1198.757
+    },
+    {
+      "mode": "sailing",
+      "canvasMs": 181.778
+    },
+    {
+      "mode": "moored",
+      "canvasMs": 27.928
+    },
+    {
+      "mode": "still",
+      "canvasMs": 42.51
+    },
+    {
+      "mode": "post",
+      "canvasMs": 399.881
+    }
+  ],
+  "windows": [
+    {
+      "mode": "still",
+      "duration": 10000,
+      "elapsedMs": 10000.3,
+      "writes": 0,
+      "updates": 0,
+      "lamps": 1,
+      "water": 1,
+      "writeP95Ms": 10000.3,
+      "writeMaxMs": 10000.3,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 10,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "100000 100000",
+        "periods": 100,
+        "throttled": 64,
+        "usageMs": 6709.029,
+        "throttledMs": 14200.063
+      },
+      "memory": {
+        "nodes": 222,
+        "jsEventListeners": 48,
+        "usedSize": 3166596
+      }
+    },
+    {
+      "mode": "sailing",
+      "duration": 20000,
+      "elapsedMs": 20000.2,
+      "writes": 280,
+      "updates": 266,
+      "lamps": 16,
+      "water": 55,
+      "writeP95Ms": 140.5,
+      "writeMaxMs": 208.6,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 760,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "100000 100000",
+        "periods": 200,
+        "throttled": 72,
+        "usageMs": 9149.984,
+        "throttledMs": 9096.817
+      },
+      "memory": {
+        "nodes": 211,
+        "jsEventListeners": 46,
+        "usedSize": 2734032
+      }
+    },
+    {
+      "mode": "moored",
+      "duration": 20000,
+      "elapsedMs": 20000.1,
+      "writes": 243,
+      "updates": 230,
+      "lamps": 1,
+      "water": 12,
+      "writeP95Ms": 166.5,
+      "writeMaxMs": 208.5,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 400,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "100000 100000",
+        "periods": 200,
+        "throttled": 27,
+        "usageMs": 4796.812,
+        "throttledMs": 1084.59
+      },
+      "memory": {
+        "nodes": 186,
+        "jsEventListeners": 46,
+        "usedSize": 3315512
+      }
+    },
+    {
+      "mode": "still",
+      "duration": 10000,
+      "elapsedMs": 10000.3,
+      "writes": 0,
+      "updates": 0,
+      "lamps": 1,
+      "water": 1,
+      "writeP95Ms": 10000.3,
+      "writeMaxMs": 10000.3,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 60,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "100000 100000",
+        "periods": 100,
+        "throttled": 82,
+        "usageMs": 8670.69,
+        "throttledMs": 24375.113
+      },
+      "memory": {
+        "nodes": 186,
+        "jsEventListeners": 46,
+        "usedSize": 3352092
+      }
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60003.2,
+      "writes": 712,
+      "updates": 678,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 192.8,
+      "writeMaxMs": 288.2,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1510,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "100000 100000",
+        "periods": 600,
+        "throttled": 591,
+        "usageMs": 59404.686,
+        "throttledMs": 303557.951
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4618000
+      }
+    }
+  ],
+  "browser": "159.0.8154.112",
+  "rejected": {
+    "row": {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.6,
+      "writes": 765,
+      "updates": 710,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 126,
+      "writeMaxMs": 2363.8,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1620,
+      "processes": 7,
+      "churn": 0,
+      "group": {
+        "limit": "100000 100000",
+        "periods": 600,
+        "throttled": 516,
+        "usageMs": 53640.289,
+        "throttledMs": 180757.096
+      },
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4559544
+      }
+    },
+    "reason": "Stalled playback"
+  }
+}

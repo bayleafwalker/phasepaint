@@ -17,6 +17,20 @@ group hit its CPU quota in 585 of 645 periods. This records contention
 without assigning a cause to the gap. This trial supplies no physical
 presentation or energy reading.
 
+The [repeat](rejected-headless-91b5915-second.json) stopped in minute
+two. It had 765 writes and 710 changes that minute, with a 2,363.8 ms
+gap. The group reached its quota in 516 of 600 periods.
+
+On the [third run](rejected-timer-91b5915.json) a separate 100 ms timer
+ran on the same browser thread. In the first minute, the canvas received
+no writes from 26,704.9 to 32,698.4 ms. Of those 5,993.5 ms, **3,889 ms**
+overlapped one stretch without a timer callback. The timer's longest gap
+was 3,893.2 ms. The two gaps share time, but their edges differ. The timer
+also stopped making progress for much of the pause. That observation
+alone cannot distinguish a busy browser thread from a scheduling delay
+or explain the rest of the pause. This extra observer changes the work
+in the browser, so the results stay separate.
+
 ## What happened when we added the frame inspector?
 
 The [frame inspector edition](https://github.com/bayleafwalker/phasepaint/tree/c966c3f519019bae1ee80baccdfb0337c915d2ea/present/stage)

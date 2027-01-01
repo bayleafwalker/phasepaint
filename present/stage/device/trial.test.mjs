@@ -12,6 +12,23 @@ const read=path=>file(new URL(path,import.meta.url))
 const wasm=read('../../../experiments/living/lifeblood/life.wasm')
 const frame=({width,height},data)=>({width,height,data})
 
+test('a late timer in a different interval cannot explain a canvas gap',()=>{
+  const {silence}=probe()
+  const writes=[0,50,100,2600,2700,2800,2900,3000,3100,3200,3300,3400,3500,3600]
+  const regular=Array.from({length:26},(_,i)=>100*i+100)
+  const elsewhere=silence(writes,[0,...regular,3600])
+  assert.equal(elsewhere.startMs,100)
+  assert.equal(elsewhere.endMs,2600)
+  assert.equal(elsewhere.timerMaxMs,1000)
+  assert.equal(elsewhere.overlapMs,100)
+  const clipped=silence(writes,[0,80,170,3250,3600])
+  assert.equal(clipped.overlapMs,2430)
+  assert.equal(clipped.timerMaxMs,3080)
+  assert.equal(silence([200,2600],[200,2600]).overlapMs,2400)
+  assert.throws(()=>silence(writes,[0,100,90,3600]),/Unordered/)
+  assert.throws(()=>silence(writes,[0,3599]),/Different/)
+})
+
 test('the measurement sees a wrong hold and reads actual submitted lamp and water pixels',async()=>{
   const {landmarks:inspect}=probe()
   const ferry=await openProgram(wasm,gunzipSync(read('../../../experiments/living/ferry/last-ferry.qfp.gz')))
@@ -91,6 +108,33 @@ test('the recorded display and offscreen failures remain reproducible and earn n
   }
 })
 
+test('all three Harbour runs fail the same continuity check with or without the timer',async()=>{
+  const {summary}=await import('./report.mjs')
+  const runs=['headless-91b5915','headless-91b5915-second','timer-91b5915']
+  for(const [i,name] of runs.entries()){
+    const report=JSON.parse(read('rejected-'+name+'.json'))
+    assert.deepEqual(report.sha256,{
+      manifest:'f4f7bdf0cd3b9ddfcedcfd44afe189846db1569151477675cb760c97fd9378a9',
+      index:'10542c8e9020ec7a643ff1a5afd3360f12117fd9d0fe29ef6beacf34c29f083b',
+      wasm:digest(wasm)
+    })
+    assert.equal(report.display,false)
+    assert.equal(report.diagnosticTimerMs,i===2?100:undefined)
+    assert.throws(()=>summary(report,{}),/complete long trial/)
+    for(const row of report.windows)verify(row,false)
+    assert.equal(report.windows.filter(r=>r.mode==='post').length,[7,1,0][i])
+    const {row,reason}=report.rejected
+    assert.equal(row.mode,'post')
+    assert.throws(()=>verify(row,false),{message:reason})
+    assert(row.writeMaxMs>2000)
+    verify({...row,writeMaxMs:2000},false)
+    if(i===2){
+      assert.equal(row.timer.overlapMs,3889)
+      assert(row.timer.overlapMs<row.timer.timerMaxMs&&row.timer.timerMaxMs<row.writeMaxMs)
+    }
+  }
+})
+
 test('CPU accounting omits processes that enter or leave and rejects reset counters',()=>{
   const p=(id,cpuTime)=>({id,type:'renderer',cpuTime})
   assert.deepEqual(browserMs([p(1,1),p(2,7)],[p(1,1.5),p(3,10)]),{browserCpuMs:500,processes:1,churn:2})
@@ -155,6 +199,18 @@ test('the retained report binds every window and the entire continuous hold to t
   const report={complete:true,smoke:false,display:false,sha256:publication.hashes,requested:files,windows,
     continuous:{elapsedMs:600010,writes:401,maxGapMs:188}}
   assert.equal(summary(report,publication).at(-1).writes,400)
+  const diagnostic=structuredClone(report)
+  diagnostic.diagnosticTimerMs=100
+  for(const row of diagnostic.windows)
+    row.timer={startMs:0,endMs:row.writeMaxMs,overlapMs:96,timerMaxMs:121,callbacks:100}
+  assert.equal(summary(diagnostic,publication).at(-1).timerOverlapMs,96)
+  assert.throws(()=>summary({...diagnostic,diagnosticTimerMs:undefined},publication),/Unlabelled/)
+  assert.throws(()=>summary({...diagnostic,diagnosticTimerMs:10},publication),/Unexpected timer/)
+  for(const bad of [{startMs:1},{overlapMs:122},{callbacks:0},{timerMaxMs:95},{overlapMs:'96'},{startMs:null}]){
+    const changed=structuredClone(diagnostic)
+    Object.assign(changed.windows[0].timer,bad)
+    assert.throws(()=>summary(changed,publication),/Invalid timer overlap/)
+  }
   for(const patch of [{smoke:true},{complete:false},{display:true},{sha256:{manifest:'v2'}},
     {windows:windows.slice(1)},{requested:files.filter(f=>!f.includes('ferry-b'))},
     {continuous:{...report.continuous,writes:399}},{continuous:{...report.continuous,maxGapMs:8000}},

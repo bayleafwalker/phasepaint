@@ -11,6 +11,8 @@ export function summary(report,publication){
   assert(report.complete===true&&report.smoke===false,'Expected a complete long trial')
   assert(!report.rejected,'Trial contains a rejected observation')
   assert.equal(typeof display,'boolean')
+  const diagnostic=report.diagnosticTimerMs!==undefined
+  if(diagnostic)assert(!display&&report.diagnosticTimerMs===100,'Unexpected timer diagnostic')
   assert.deepEqual(sha256,publication.hashes,'Different publication')
   if(display)assert(report.meter?.method,'Missing meter')
   else assert(!report.meter&&!report.device,'Headless run has physical metadata')
@@ -23,6 +25,13 @@ export function summary(report,publication){
   const refresh=new Set()
   for(const row of windows){
     verify(row,display)
+    if(diagnostic){
+      const {startMs,endMs,overlapMs,timerMaxMs,callbacks}=row.timer??{}
+      assert([startMs,endMs,overlapMs,timerMaxMs,row.writeMaxMs].every(Number.isFinite)&&
+        Number.isSafeInteger(callbacks)&&callbacks>0&&startMs>=0&&endMs<=row.elapsedMs&&
+        Math.abs(endMs-startMs-row.writeMaxMs)<=.002&&timerMaxMs>0&&timerMaxMs<=row.elapsedMs&&
+        overlapMs>0&&overlapMs<=Math.min(timerMaxMs,row.writeMaxMs),'Invalid timer overlap')
+    }else assert(!('timer' in row),'Unlabelled timer diagnostic')
     assert(row.processes>0&&row.browserCpuMs>=0&&row.churn>=0,'Missing CPU information')
     if(row.mode!=='still')assert(row.browserCpuMs>0,'Missing active CPU delta')
     assert(row.memory.nodes>0&&row.memory.jsEventListeners>0&&row.memory.usedSize>0,'Missing memory information')
@@ -48,6 +57,7 @@ export function summary(report,publication){
     const seconds=total(group,'elapsedMs')/1000
     const row={mode,seconds,writes:total(group,'writes'),changes:total(group,'updates'),
       cpuMs:total(group,'browserCpuMs'),longestWriteGapMs:mode==='still'?null:maximum(group,'writeMaxMs')}
+    if(diagnostic)row.timerOverlapMs=group.reduce((a,b)=>a.writeMaxMs>=b.writeMaxMs?a:b).timer.overlapMs
     if(display){
       row.presentations=total(group,'presentations')
       row.boardJoules=group.reduce((n,r)=>n+(r.estimatedJoules??r.joules),0)
