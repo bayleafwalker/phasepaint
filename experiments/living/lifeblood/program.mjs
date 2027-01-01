@@ -68,9 +68,15 @@ export async function openProgram(wasmBytes,decoded){
   const offsets=new BigUint64Array(e.memory.buffer,table,header[5])
   const addresses=[7,...Array.from(offsets,Number)]
   const palette=Object.freeze(addresses.map(i=>header[i]))
+  // Describe the verified order, including empty layers. Never expose the live table.
+  const layers=Object.freeze(addresses.slice(1).map(at=>Object.freeze({
+    clock:header[at+1]===64?null:header[at+1],poses:header[at+2]
+  })))
+  const schedule=Object.freeze(Array.from({length:clocks},(_,i)=>
+    Object.freeze(Array.from(header.subarray(8+i*3,11+i*3)))))
   const apply=inks=>{for(let i=0;i<addresses.length;i++)header[addresses[i]]=inks[i]}
   const active=bits=>names.filter((_,i)=>bits&(1n<<BigInt(i)))
-  return Object.freeze({width,height,hz,clockCount:clocks,palette,
+  return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,
     copyProgram(){return new Uint8Array(e.memory.buffer,base,decoded.length).slice()},
     draw(t){
       if(!e.program_draw(base,words,table,129,pixels,area,sample(t)))throw Error('Drawing failed')
@@ -93,6 +99,16 @@ export async function openProgram(wasmBytes,decoded){
         rgba.set(bytes)
         return rgba
       }finally{if(inks)apply(palette)}
+    },
+    // Let a host hold just one input without parsing the pack or doing its own
+    // phase arithmetic. Use this instance's Blood kernel, also for large seeks.
+    phasesAt(t){
+      const separate=Array.isArray(t)
+      if(separate&&t.length!==clocks)throw RangeError('Expected one sample per clock')
+      if(!separate)t=sample(t)
+      return schedule.map(([d,step,offset],i)=>[
+        e.phase(separate?sample(t[i]):t,d,step,offset)>>>0,d
+      ])
     },
     eventsAtPhases(ratios){
       phases.set(encode(ratios,clocks))

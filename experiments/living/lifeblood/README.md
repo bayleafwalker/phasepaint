@@ -51,6 +51,23 @@ surface and can open the original editable collection.
 
 ## Drive a compiled painting
 
+Use the program's own Blood clocks when a host needs to pause or seek just
+one part of a painting. `p.phasesAt(t)` resolves the usual sample. Pass an
+array of unsigned sample numbers in clock order to give each clock its own
+time. Both forms return fresh integer pairs for drawing and querying events.
+
+```js
+// Last Ferry at the eastern turn, with the current and wind still advancing.
+const phases = p.phasesAt([288, now, now])
+const pixels = p.drawPhases(phases)
+const active = p.eventsAtPhases(phases)
+```
+
+`p.schedule` describes each validated [modulus, step, offset] and `p.layers`
+gives each layer's clock index (null for a still) and pose count. Both are
+immutable copies. The [static presentation](../../../present/stage/) uses
+these to schedule visible changes and keep held clocks across slide changes.
+
 Given the decompressed North Mole LFB1 bytes, hold the lamp and move only
 the water. The same player can immediately return to sample playback.
 
