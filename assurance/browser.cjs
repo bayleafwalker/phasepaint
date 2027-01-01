@@ -34,7 +34,7 @@ const {chromium}=require('playwright')
   await page.keyboard.press('F3')
   assert(await page.locator('#stats').isHidden())
   await page.evaluate(async inject=>{
-    const engines=await Promise.all(['js','blood','rust'].map(kernel))
+    const engines=await Promise.all(['js','blood','rust'].map(name=>kernel(name)))
     if(engines.map(e=>e.name).join()!=='js,blood,rust')throw Error('Missing backend')
     const image=new Image()
     image.src='demo.png'

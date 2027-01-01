@@ -181,7 +181,7 @@ export function ladderAt(ladder, t) {
 }
 
 function buildArrivals(o, e) {
-  const {width: w, height: h, seed, epochLength: E, density} = o
+  const {width: w, height: h, seed, epochLength: E, density, where} = o
   if (!Number.isInteger(E) || E < 1 || E > 65535)
     throw new RangeError('epochLength must be 1..65535')
   if (typeof e !== 'bigint' || e < 0n || e > MAX_U64)
@@ -193,16 +193,18 @@ function buildArrivals(o, e) {
   const base = new Uint32Array(n)
   const add = new Int32Array(n)
   let frozenCount = 0
+  // `where` confines growth: cells outside it never open.
+  const room = where ? where.reduce((a, b) => a + b, 0) : n
   for (let i = 0; i < n; i++) {
     const b = mix(s, i)
     base[i] = b
-    if (b % 1024 < density) {
+    if ((!where || where[i]) && b % 1024 < density) {
       frozen[i] = 1
       result[i] = 0
       frozenCount++
     }
   }
-  for (let m = 1; m < E && frozenCount < n; m++) {
+  for (let m = 1; m < E && frozenCount < room; m++) {
     let added = 0
     for (let y = 0; y < h; y++) {
       const row = y * w
@@ -210,7 +212,7 @@ function buildArrivals(o, e) {
       const down = (y + 1 === h ? 0 : y + 1) * w
       for (let x = 0; x < w; x++) {
         const i = row + x
-        if (frozen[i]) continue
+        if (frozen[i] || (where && !where[i])) continue
         const left = x === 0 ? w - 1 : x - 1
         const right = x + 1 === w ? 0 : x + 1
         const c = frozen[row + left] + frozen[row + right] + frozen[up + x] + frozen[down + x]
