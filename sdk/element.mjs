@@ -31,6 +31,51 @@ function enqueue(signal,decode){
   })
 }
 
+// Charge private CPU arenas and two output planes. A waiting scene has
+// already been validated and can release its decoder slot immediately.
+const galleries=new WeakMap()
+function budgetFor(root){
+  if(galleries.has(root))return galleries.get(root)
+  const limit=Number(root.dataset.phaseBudget)
+  if(!Number.isSafeInteger(limit)||limit<1)throw RangeError('Invalid gallery byte limit')
+  let used=0
+  const queue=new Set()
+  function pump(){
+    for(const job of queue){
+      if(job.bytes>limit-used)break
+      queue.delete(job)
+      job.signal.removeEventListener('abort',job.cancel)
+      used+=job.bytes
+      job.resolve()
+    }
+  }
+  const budget=bytes=>{
+    if(!Number.isSafeInteger(bytes)||bytes<1||bytes>limit)
+      throw Object.assign(RangeError('View requires '+bytes+' gallery bytes'),{code:'PP_WORK_LIMIT'})
+    let held=!queue.size&&bytes<=limit-used
+    if(held)used+=bytes
+    return {
+      get held(){return held},
+      acquire(signal){
+        return new Promise((resolve,reject)=>{
+          signal.throwIfAborted()
+          const job={bytes,signal,resolve(){held=true;resolve()},cancel(){
+            queue.delete(job)
+            reject(signal.reason)
+            pump()
+          }}
+          signal.addEventListener('abort',job.cancel,{once:true})
+          queue.add(job)
+          pump()
+        })
+      },
+      release(){if(held){held=false;used-=bytes;pump()}}
+    }
+  }
+  galleries.set(root,budget)
+  return budget
+}
+
 const layerCosts=['maxSpans','maxSourceWrites','maxWakeEdges','maxWakeSpans']
 function readLimits(raw,keys){
   const values=JSON.parse(raw)
@@ -115,10 +160,10 @@ export class PhasePaint extends HTMLElement {
     const {signal}=session
     const motion=matchMedia('(prefers-reduced-motion: reduce)')
     const button=document.createElement('button')
-    let scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false
+    let lease,scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false
     let playing=this.hasAttribute('autoplay')&&!motion.matches
     function cancel(){clearTimeout(timer);cancelAnimationFrame(frame)}
-    signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close()},{once:true})
+    signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release()},{once:true})
     const fail=error=>{
       if(signal.aborted)return
       session.abort()
@@ -176,8 +221,24 @@ export class PhasePaint extends HTMLElement {
       }
       if(outputWidth*outputHeight>limits.maxPixels)
         throw Object.assign(RangeError('View exceeds the resident pixel budget'),{code:'PP_WORK_LIMIT'})
-      canvas.width=outputWidth
-      canvas.height=outputHeight
+      const root=privateRenderer&&this.closest('[data-phase-budget]')
+      if(root){
+        if(!scene.info.memory||this.hasAttribute('detail-src'))
+          throw Error('Gallery budget requires a single CPU edition')
+        limits.maxPixels??=outputWidth*outputHeight
+        lease=budgetFor(root)(scene.info.memory.maxLinearBytes+8*limits.maxPixels)
+      }
+      let surface
+      function dropSurface(w=canvas.width,h=canvas.height){
+        surface=[w,h,canvas.style.aspectRatio]
+        canvas.style.aspectRatio=w+'/'+h
+        canvas.width=canvas.height=0
+      }
+      if(lease&&!lease.held)dropSurface(outputWidth,outputHeight)
+      else{
+        canvas.width=outputWidth
+        canvas.height=outputHeight
+      }
       let grid
       if(!saved&&id==='panorama'&&this.getAttribute('quality')==='auto'){
         const {outputGrid}=await import('./panorama/quality.mjs')
@@ -191,10 +252,11 @@ export class PhasePaint extends HTMLElement {
         }:undefined)
         canvas.style.aspectRatio=canvas.width+'/'+canvas.height
       }
-      if(admit&&!grid)admit(saved??{outputWidth:canvas.width,outputHeight:canvas.height})
+      if(admit&&!grid)admit(saved??{outputWidth,outputHeight})
       renderer=await scene.createRenderer({canvas,resize:portable||!!grid})
       if(patches&&id==='panorama'&&renderer.updatePanorama)retained=true
       if(signal.aborted){renderer.close();return}
+      if(lease&&!lease.held)renderer.suspend()
       // Drawing may sleep for the whole edition. Settle the elapsed
       // visible time before any transition that changes its clock.
       const settle=running=>{
@@ -394,6 +456,7 @@ export class PhasePaint extends HTMLElement {
         try{
           inspection=session.save?session.inspect():null
           const bytes=renderer.suspend()
+          if(lease){dropSurface();lease.release()}
           notify('suspended',bytes)
         }catch(error){this.dispatchEvent(new CustomEvent('suspenderror',{detail:error}))}
       }
@@ -402,17 +465,26 @@ export class PhasePaint extends HTMLElement {
         const controller=restore=new AbortController()
         notify('queued')
         try{
+          if(lease)await lease.acquire(controller.signal)
           await enqueue(controller.signal,()=>{
             notify('restoring')
             return view.resume({signal:controller.signal})
           })
           if(signal.aborted||renderer!==view)return
+          if(surface){
+            const [w,h,aspect]=surface
+            canvas.width=w
+            canvas.height=h
+            canvas.style.aspectRatio=aspect
+            surface=null
+          }
           inspection=null
           if(presented){last=undefined;next=undefined}
           direct=fullUploads=0
           notify('resident',view.memory.linearBytes)
         }catch(error){
           if(signal.aborted||renderer!==view)return
+          lease?.release()
           if(controller.signal.aborted)notify('cancelled')
           else{
             failed=true

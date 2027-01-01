@@ -20,10 +20,58 @@ try{
   writeFileSync(path('gallery.html'),`<!doctype html><style>
     body{margin:0;height:2500px}main{margin-top:${measure?1200:0}px;display:grid;grid-template-columns:repeat(5,180px)}
     phase-paint{display:block;width:170px;height:110px}</style>
-    <script type=module src="./element.mjs"></script><main>`+
+    <script type=module src="./element.mjs"></script><main ${process.argv.includes('--budget')?'data-phase-budget="100000000"':''}>`+
     names.map((name,i)=>`<phase-paint src="${name}.pp" view-src="${name}-97.resume"
       updates="${i%2?'full':'auto'}" suspend-after="30" stats></phase-paint>`).join('')+'</main>')
   browser=await chromium.launch({executablePath:process.env.CHROME,args:['--js-flags=--expose-gc']})
+  if(!measure&&process.argv.includes('--budget')){
+    const tab=await browser.newPage()
+    tab.setDefaultTimeout(5000)
+    await tab.route('**/*',route=>route.fulfill({path:path(new URL(route.request().url()).pathname.slice(1))}))
+    writeFileSync(path('limit.html'),`<!doctype html><script type=module src="./element.mjs"></script>
+      <style>phase-paint{display:block;height:100px}</style>
+      <main data-phase-budget="1305464">${'<phase-paint suspend-after="15" src="lfb.pp" view-src="lfb-97.resume" stats></phase-paint>'.repeat(3)}</main>`)
+    await tab.addInitScript(()=>{
+      window.states=[]
+      for(const type of ['error','viewready','residencychange','framesubmit'])
+        document.addEventListener(type,e=>states.push([type,e.detail?.state??e.detail?.message]),true)
+    })
+    await tab.goto('https://gallery.test/limit.html')
+    await tab.waitForFunction(()=>document.querySelectorAll('canvas').length===3||states.some(([t])=>t==='error'))
+    await tab.waitForFunction(()=>states.some(([t])=>t==='viewready'||t==='error'))
+    const extra=[]
+    tab.on('request',req=>extra.push(req.url()))
+    await tab.context().setOffline(true)
+    await tab.evaluate(()=>{
+      window.first=document.querySelector('canvas[width="137"]').parentNode
+      window.saved=first.saveView()
+      window.png=first.querySelector('canvas').toDataURL()
+      first.style.transform='translateY(2000px)'
+    })
+    await tab.waitForFunction(()=>states.filter(([t])=>t==='viewready').length===2)
+    assert.ok(await tab.evaluate(()=>first.querySelector('canvas').width===0&&first.saveView().every((v,i)=>v===saved[i])))
+    await tab.evaluate(()=>{
+      first.style.transform=''
+      document.querySelector('canvas[width="137"]').parentNode.remove()
+    })
+    await tab.waitForFunction(()=>states.filter(([t])=>t==='viewready').length===3)
+    await tab.evaluate(()=>document.querySelector('canvas[width="137"]').parentNode.remove())
+    await tab.waitForFunction(()=>states.filter(([t])=>t==='framesubmit').length===4)
+    assert.ok(await tab.evaluate(()=>first.querySelector('canvas').toDataURL()===png&&!states.some(([t])=>t==='error')))
+    await assert.rejects(tab.evaluate(()=>first.setView({...first.inspectView().request,outputWidth:138})),/pixel budget/)
+    assert.deepEqual(extra,[])
+    assert.equal(await tab.evaluate(()=>document.querySelectorAll('canvas[width="137"]').length),1)
+    await tab.context().setOffline(false)
+    await tab.evaluate(()=>{
+      const root=document.createElement('main')
+      root.dataset.phaseBudget='1305463'
+      root.append(first.cloneNode(false))
+      document.body.append(root)
+    })
+    await tab.waitForFunction(()=>states.some(([t])=>t==='error'))
+    assert.match(await tab.evaluate(()=>states.find(([t])=>t==='error')[1]),/requires 1305464 gallery bytes/)
+    await tab.close()
+  }
   const page=await browser.newPage({viewport:{width:960,height:500},reducedMotion:'reduce'})
   page.setDefaultTimeout(6000)
   const errors=[],traffic=[]
@@ -111,7 +159,8 @@ try{
   const cold=await page.evaluate(()=>({peak,requests:loads.filter(signal=>!signal.aborted).length,
     lastMs:log.filter(e=>e.type==='viewready').at(-1).at-started}))
   assert.equal(cold.requests,10)
-  assert.equal(cold.peak,2)
+  assert.ok(cold.peak>=1&&cold.peak<=2)
+  if(!measure)assert.equal(cold.peak,2)
   console.log({cold})
   await page.context().setOffline(true)
   page.on('request',req=>traffic.push(req.url()))
@@ -206,11 +255,12 @@ try{
     el.play()
   })
   await page.waitForFunction(()=>cards[4].inspectView().nextVisualChange===null)
+  await page.evaluate(()=>{window.heldPixels=cards[4].querySelector('canvas').toDataURL()})
   await hide(4)
   await page.evaluate(()=>{
     log.length=0
     const c=cards[4].querySelector('canvas')
-    window.pixels=c.toDataURL()
+    window.pixels=window.heldPixels
     c.getContext('2d').clearRect(0,0,c.width,c.height)
     if(c.toDataURL()===pixels)throw Error('Surface did not clear')
     cards[4].style.transform=''

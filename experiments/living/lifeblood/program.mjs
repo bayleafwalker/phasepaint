@@ -299,6 +299,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
     return released
   }
   const memory=memoryInfo(stats,{programBytes:words*4,
+    maxLinearBytes:Math.max(baseline,65536*Math.ceil((prior+4*history)/65536)),
     shared:!ground&&!patches&&!privateRenderer,projected,capacityPixels,scratchBytes:scratchWords*4,historyBytes:history?4*(history+cells+sourceCells):0})
   return Object.freeze({width,height,hz,clockCount:clocks,palette,layers,schedule,summary,memory,
     eventNames:Object.freeze(names),

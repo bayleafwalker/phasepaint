@@ -981,6 +981,45 @@ and adds overhead. Browser caches, retained scenes and canvases are all
 included. PSS does not identify which allocations account for the remainder.
 A limit on concurrent work still allows ten fully resident views.
 
+### Sharing a gallery byte budget
+
+```html
+<section data-phase-budget="64000000">
+  <phase-paint src="harbour.pp" suspend-after="500"></phase-paint>
+  <phase-paint src="mole.pp" suspend-after="500"></phase-paint>
+</section>
+```
+
+Set the positive integer byte limit before loading. Each descendant with
+`suspend-after` joins its nearest budget at open. The limit stays fixed
+for that container. Give each element a stable layout size in CSS since
+waiting canvases have zero backing pixels. Use single CPU editions
+(QFP1, QFP2, LFB1 or LFD1). Optional detail replacement and spatial
+extensions are excluded and report an error in this mode.
+
+A view reserves its private Wasm maximum (`scene.info.memory.maxLinearBytes`,
+including possible scratch growth) plus eight bytes per output pixel for
+the canvas and one RGBA staging plane. Set `playback-limits` with
+`maxPixels` to allow a larger camera later. Otherwise the opening pixel
+count caps subsequent requests. A view too large to fit alone raises
+`PP_WORK_LIMIT`. Views waiting for space retain decoded scene inputs,
+release their arena and wait in arrival order without occupying a decoder
+slot. Suspension drops the canvas backing dimensions and releases the
+reservation. Removing a view also returns its space. A visible view keeps
+its reservation, so a gallery whose contents all stay visible can leave
+later views waiting indefinitely.
+
+The limit covers admitted renderers. Initial validation can transiently
+allocate two decoders outside it. Scene data, browser caches, compositor
+copies and garbage collection are also outside the accounting.
+
+Run `node sdk/check-gallery.mjs --budget` for one-at-a-time admission,
+a one-byte shortfall, resize rejection and offline handoff. With
+`--budget --memory` the ten small views fit together under 100 MB.
+Three Chromium runs left group PSS 73–79 MB above baseline offscreen,
+overlapping the 77–78 MB without surface release. These tiny canvases
+total just 301,400 bytes in RGBA. No process memory saving is established.
+
 ### Measuring real-time playback offline
 
 Choose 30, 120 or 300 seconds and press **Measure playback** to run

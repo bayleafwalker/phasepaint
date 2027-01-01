@@ -93,7 +93,7 @@ export async function openIndexedStream(wasm,{format,prefix,size,max,consume,rep
 function memoryInfo(compact,surfaceBytes,stats,programBytes,inflatePasses){
   // Retaining metadata after close must not retain the Wasm arena.
   return Object.freeze({compact,surfaceBytes,programBytes,inflatePasses,get linearBytes(){return stats.linearBytes},
-    get slots(){return stats.slots}})
+    get maxLinearBytes(){return stats.maxLinearBytes},get slots(){return stats.slots}})
 }
 
 export async function openIndexed(wasm,bytes,maxPixels=3440*1440,dynamic=false){
@@ -147,6 +147,9 @@ async function makeView(wasm,maxPixels,words,packed,bytes,consume,dynamic){
       if(compact)new Uint32Array(e.memory.buffer,start+1024,2*capacity).fill(0)
       else if(!e.q_lazy)new Uint32Array(e.memory.buffer,start,area).set(new Uint32Array(e.memory.buffer,data+24,area))
       stats.linearBytes=e.memory.buffer.byteLength
+      // The adaptive tail can use key pairs on small grids or two dense planes.
+      const tail=Math.max(1024+12*Math.min(area,131072),8*area)
+      stats.maxLinearBytes=stats.linearBytes+(growable?65536*Math.ceil(tail/65536):0)
       stats.slots++
     }
     let small=compact||growable,limit=growable?0:capacity
