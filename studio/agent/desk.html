@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Phasepaint Studio</title>
+<style>
+*{box-sizing:border-box}
+:root{color:#143546;background:#edf3f4;font:15px/1.45 system-ui,sans-serif;accent-color:#006b70}
+body,h1,h2,p{margin:0}
+header,nav,.row,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#103344;color:white;padding:13px max(18px,calc((100vw - 1200px)/2))}
+header b{font:600 1.24rem Georgia,serif;margin-right:auto}
+header span{font-size:.9rem;color:#c1dfdf}
+main{width:min(1200px,100% - 36px);margin:0 auto 48px}
+h1{font-size:clamp(1.3rem,3vw,1.9rem);font-weight:620;letter-spacing:-.03em;line-height:1.2}
+h2{font-size:1.1rem;line-height:1.35}
+nav{padding:21px 0;justify-content:space-between}
+nav>div{min-width:0}
+nav select{width:min(410px,100%)}
+section,.row>*,aside,nav select{min-width:0}
+p,li,h1,h2,small,summary,output{overflow-wrap:anywhere}
+small,summary,nav p,#description,#status{color:#466474;font-size:.9rem}
+summary{cursor:pointer;font-weight:600}
+#layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr);align-items:start;gap:24px}
+aside{background:white;border:1px solid #c9d9db;border-radius:8px;overflow:hidden}
+aside>div,form{padding:18px;display:grid;gap:12px}
+aside>*+*{border-top:1px solid #d5e0e2}
+.stack{display:grid;gap:14px}
+label{display:grid;gap:4px;font-size:.88rem;font-weight:580}
+input,select,textarea,button{font:inherit;font-weight:450;font-size:1rem;color:inherit;min-height:40px;padding:8px 10px;border:1px solid #aec5ca;border-radius:5px;background:white;width:100%;min-width:0}
+textarea{resize:vertical;min-height:62px}
+button{cursor:pointer;width:auto;font-weight:590}
+button:hover{background:#d6edeb}
+.primary{background:#006b70;color:white;border-color:#006b70}
+.primary:hover{background:#075158}
+:focus-visible{outline:3px solid #267cbc;outline-offset:2px}
+:disabled{opacity:.55;cursor:default}
+header button{background:transparent;color:inherit;border-color:#6e959e;font-size:.9rem;min-height:34px;padding:5px 12px}
+header button:hover{background:#205365}
+.row>*{flex:1}
+.actions>*{flex:1}
+iframe,#sheet{display:block;width:100%;border:0;border-radius:6px;background:#edf6f6;box-shadow:0 2px 6px #19344a15}
+iframe{height:360px}
+#status{padding:0 0 14px}
+#status.alert{color:#863a1f;font-weight:600}
+#badge{font-size:.86rem;color:#006b70;font-weight:700}
+ul{list-style:none;padding:0;margin:0}
+li{padding:6px 0;font-size:.93rem}
+li+li{border-top:1px solid #e1eaec}
+#changes{background:#eff6f6;padding:4px 12px;border-left:3px solid #006b70}
+#selection{display:flex;gap:12px;align-items:center}
+#thumb{max-height:70px;max-width:35%;object-fit:contain;image-rendering:pixelated}
+#selection p{min-width:0}
+#proof{margin-top:4px}
+#proof summary{margin-bottom:8px}
+[hidden]{display:none!important}
+@media(max-width:810px){
+  #layout{grid-template-columns:minmax(0,1fr);gap:16px}
+  nav{padding:14px 0}
+  nav select{width:100%}
+  main{width:calc(100% - 24px)}
+  header{padding:10px 12px;gap:8px}
+  header b{font-size:1.06rem}
+  aside>div,form{padding:14px}
+  input,select,textarea{font-size:16px}
+}
+</style>
+<header>
+<svg width="31" height="30" viewBox="0 0 31 30" aria-hidden="true">
+<circle cx="21" cy="8" r="6" fill="#ffd48b"/>
+<path d="M1 16h10v-4h5v4h14M1 21h15v-1h14M5 26h17" fill="none" stroke="#90d5cd" stroke-width="3"/>
+</svg><b>Phasepaint Studio</b><span id="access"></span><button id="refresh" disabled>Refresh</button>
+</header>
+<main>
+<nav hidden id="nav">
+  <div><h1 id="project"></h1><p id="version"></p></div>
+  <select id="work" aria-label="Review version"></select>
+</nav>
+<p id="status" role="status" aria-live="polite">Opening Studio…</p>
+<div id="layout" hidden>
+<section class="stack" aria-label="Preview">
+  <div id="mount"></div>
+  <div id="selection" hidden><img id="thumb" alt="Shared selection"><p id="picked"></p></div>
+  <details open id="proof" hidden><summary id="summary">Visual comparison</summary>
+  <img id="sheet" alt="Before, after and changed pixels at the same clock settings"></details>
+</section>
+<aside aria-label="Review">
+<div>
+  <p id="badge"></p><h2 id="heading"></h2>
+  <ul id="changes" hidden></ul>
+  <p id="description"></p><small id="protect"></small>
+</div>
+<form id="decision" hidden>
+  <label>Reason<textarea id="reason" placeholder="What did you verify?" required></textarea></label>
+  <div class="actions"><button id="accept" class="primary" value="accept">Accept</button>
+    <button id="reject" value="reject">Reject</button>
+    <button id="undo" value="undo">Undo last revision</button></div>
+</form>
+<form id="edit" hidden>
+  <h2>Propose a change</h2>
+  <label>Object<select id="object"></select></label>
+  <div class="row"><label>Property<select id="field"></select></label><label>New value<span id="entry"></span></label></div>
+  <label>Protect other objects<input id="locks" placeholder="Comma-separated IDs"></label>
+  <label>Intent<textarea id="intent" required placeholder="What should change?"></textarea></label>
+  <button class="primary">Stage proposal</button>
+</form>
+<div><details><summary>Revision history</summary><ul id="past"></ul></details></div>
+</aside>
+</div>
+</main>
+<script type="module">
+const el = id => document.getElementById(id)
+const status = el('status'), work = el('work'), object = el('object'), field = el('field')
+const protocolVersion = '2025-11-25'
+const fragment = location.hash.slice(1)
+history.replaceState(null,'',location.pathname)
+const session = new URLSearchParams(fragment || sessionStorage.getItem('phasepaint'))
+const project = session.get('project'), token = session.get('token')
+let sequence = 0, access, resource, log, proposal, inspection, pending = false
+const list = (target,entries) => el(target).replaceChildren(...entries.map(text => {
+  const li = document.createElement('li')
+  li.textContent = text
+  return li
+}))
+function notice(message='',alert=false) {
+  status.hidden = !message
+  status.classList.toggle('alert',alert)
+  status.textContent = message
+}
+async function rpc(method,params) {
+  const id = method.startsWith('notifications/') ? undefined : ++sequence
+  const response = await fetch('/mcp',{method:'POST',redirect:'error',headers:{
+    Authorization:'Bearer '+token, Accept:'application/json, text/event-stream',
+    'Content-Type':'application/json','MCP-Protocol-Version':protocolVersion
+  },body:JSON.stringify({jsonrpc:'2.0',id,method,params})})
+  if (!response.ok) throw Error('Studio could not access this project. Check the local session and refresh.')
+  if (id === undefined) return
+  const reply = await response.json()
+  if (reply.id !== id || reply.error) throw Error('Studio could not complete the request. Refresh and try again.')
+  return reply.result
+}
+async function tool(name,args={}) {
+  const result = await rpc('tools/call',{name:'phasepaint_'+name,arguments:{...args,project}})
+  if (result.isError) throw Error(result.content[0].text)
+  return result
+}
+function base() {
+  return {revision:log.revision, digest:log.digest}
+}
+function state(p) {
+  if (p.decision) return p.decision.action === 'accept' ? 'Accepted' : 'Rejected'
+  return p.revision === log.revision && p.digest === log.digest ? 'Pending' : 'Stale'
+}
+function preview(result) {
+  const frame = document.createElement('iframe')
+  frame.title = 'Interactive preview'
+  frame.sandbox = 'allow-scripts'
+  frame.srcdoc = resource
+  const send = fields => frame.contentWindow?.postMessage({jsonrpc:'2.0',...fields},'*')
+  window.onmessage = async ({source,data}) => {
+    if (source !== frame.contentWindow || data?.jsonrpc !== '2.0') return
+    const {id,method,params} = data
+    try {
+      if (method === 'ui/initialize') send({id,result:{protocolVersion:'2026-01-26',
+        hostInfo:{name:'Phasepaint Studio',version:'1.0'},hostCapabilities:{},hostContext:{}}})
+      if (method === 'ui/notifications/initialized') send({method:'ui/notifications/tool-result',params:result})
+      if (method === 'ui/notifications/size-changed' && Number.isFinite(params.height))
+        frame.style.height = Math.min(3000,Math.max(100,params.height))+'px'
+      if (method === 'tools/call') {
+        if (!['phasepaint_render','phasepaint_inspect'].includes(params.name) || params.arguments.project !== project)
+          throw Error('Unsupported preview request')
+        send({id,result:await rpc(method,params)})
+      }
+      if (method === 'ui/update-model-context') {
+        receive(params)
+        send({id,result:{}})
+      }
+    } catch { send({id,error:{code:-32602,message:'The preview request failed. Refresh to try again.'}}) }
+  }
+  el('mount').replaceChildren(frame)
+}
+function receive({structuredContent:s,content}) {
+  if (s.project !== project || pending) throw Error('Wrong project')
+  const id = s.component ?? s.owners[0]?.id
+  const where = s.pixel ? 'pixel '+s.pixel.join(', ') : s.cue+' · '+s.snapshot+' · '+s.ms+' ms'
+  const clocks = s.phases ? ' · '+Object.entries(s.phases).map(([k,p]) => k+' '+p.join('/')).join(' · ') : ''
+  el('picked').textContent = (id ?? 'Background')+' · r'+s.revision+' · '+where+clocks
+  const image = content.find(c => c.type === 'image' && c.mimeType === 'image/png')
+  el('thumb').hidden = !image
+  if (image) el('thumb').src = 'data:image/png;base64,'+image.data
+  el('selection').hidden = false
+  if (!proposal && !s.proposal && s.revision === log.revision && s.digest === log.digest && id && access !== 'read') {
+    if (s.cue && s.cue !== object.dataset.cue) setObjects(s.cue)
+    if (Array.from(object.options).some(option => option.value === id)) {
+      object.value = id
+      setFields()
+    }
+  }
+}
+function setObjects(cue) {
+  const visible = inspection.cues?.find(c => c.id === cue)?.visible
+  const choices = inspection.layers ?? inspection.objects.filter(o => !o.locked && visible.includes(o.id))
+  object.replaceChildren(...choices.map(o => new Option(o.id,o.id)))
+  object.dataset.cue = cue ?? ''
+  el('edit').hidden = access === 'read' || !choices.length
+  if (choices.length) setFields()
+}
+function item() {
+  return (inspection.layers ?? inspection.objects).find(o => o.id === object.value)
+}
+function setFields() {
+  const o = item()
+  const fields = o.editable?.filter(f => ['clock','color','rect'].includes(f))
+    ?? (o.type === 'link' ? ['period','moving','reverse','tone'] : o.type === 'ink' ? ['width','tone'] : ['text','size','tone','align','lang'])
+  field.replaceChildren(...fields.map(f => new Option(f,f)))
+  setValue()
+}
+function setValue() {
+  const key = field.value, o = item()
+  const options = {clock:inspection.clocks?.map(c => c.id),tone:['pine','ocean','rust','amber','plum','graphite'],
+    moving:['true','false'],reverse:['true','false'],align:['start','center','end']}[key]
+  const input = document.createElement(options ? 'select' : key === 'text' ? 'textarea' : 'input')
+  if (options) input.replaceChildren(...options.map(v => new Option(v,v)))
+  input.id = 'value'
+  input.required = true
+  input.value = o[key] ?? (key === 'moving' ? true : '')
+  el('entry').replaceChildren(input)
+}
+object.onchange = setFields
+field.onchange = setValue
+
+async function show() {
+  proposal = log.proposals.find(p => p.proposal === work.value)
+  const target = proposal ? {proposal:proposal.proposal} : {revision:log.revision}
+  el('selection').hidden = el('proof').hidden = el('decision').hidden = el('edit').hidden = true
+  el('mount').replaceChildren()
+  window.onmessage = null
+  el('decision').reset()
+  el('edit').reset()
+  const current = !proposal
+  el('changes').hidden = current
+  const details = proposal?.details
+  const label = current ? 'Current' : state(proposal)
+  el('badge').textContent = label+' · '+(current ? 'r'+log.revision : 'based on r'+proposal.revision)
+  el('heading').textContent = details?.intent ?? (log.kind === 'painting' ? 'Painting' : 'Diagram')
+  el('protect').textContent = details?.protect.length ? 'Protected · '+details.protect.map(v => JSON.stringify(v)).join(', ') : ''
+  el('protect').hidden = !el('protect').textContent
+  el('description').textContent = current ? 'Share a selection from the preview to inspect it here.' : ''
+  if (proposal) {
+    const changes = details.operations.flatMap(op => {
+      if (!op.set && !op.field) return [op.op+' · '+(op.id ?? op.item?.id ?? '')]
+      return Object.entries(op.set ?? {[op.field]:op.value})
+        .map(([field,value]) => op.id+' · '+field+' → '+JSON.stringify(value).slice(0,160))
+    })
+    list('changes',changes)
+    const result = await tool('review',target)
+    const {review,phases} = result.structuredContent
+    if (phases) target.phases = phases
+    if (log.kind === 'diagram') {
+      const {inspection} = (await tool('inspect',target)).structuredContent
+      const focus = [details.cue, ...review.cues].find(id => inspection.cues.some(c => c.id === id))
+      if (focus) target.cue = focus
+    }
+    const image = result.content.find(c => c.type === 'image')
+    if (image) {
+      el('sheet').src = 'data:'+image.mimeType+';base64,'+image.data
+      el('summary').textContent = 'Visual comparison · '+Object.entries(phases).map(([id,f]) => id+' '+f.join('/')).join(' · ')
+      el('proof').hidden = false
+    }
+    const summary = review.changed ? 'Affected objects · '+review.changed.join(', ')+' · Views · '+review.cues.join(', ')
+      : review.comparisons[0].changedFrames+' of '+review.frames+' independent phase combinations changed.'
+    el('description').textContent = summary + (proposal.decision ? ' '+proposal.decision.actor+' · '+(proposal.decision.reason ?? label) :
+      label === 'Stale' ? ' The source has changed. Stage a new proposal on the current revision.' : '')
+  } else {
+    inspection = (await tool('inspect',target)).structuredContent.inspection
+    setObjects(inspection.cue)
+  }
+  preview(await tool('render',target))
+  const canDecide = access === 'edit' && (label === 'Pending' || current && log.revision > 1)
+  el('decision').hidden = !canDecide
+  el('accept').hidden = el('reject').hidden = current
+  el('undo').hidden = !current
+}
+async function load(id) {
+  log = (await tool('history')).structuredContent
+  el('nav').hidden = el('layout').hidden = false
+  el('project').textContent = project
+  const proposed = [...log.proposals].reverse()
+  el('version').textContent = 'Revision '+log.revision+' · '+proposed.filter(p => state(p) === 'Pending').length+' pending'
+  list('past',[...log.versions].reverse().map(v => 'r'+v.revision+' · '+(v.note.action ?? 'Created')+(v.note.reason ? ' · '+v.note.reason : '')))
+  work.replaceChildren(new Option('Current · r'+log.revision,''),...proposed.map(p =>
+    new Option(state(p)+' · '+p.details.intent,p.proposal)))
+  work.value = id ?? proposed.find(p => state(p) === 'Pending')?.proposal ?? ''
+  if (work.selectedIndex < 0) work.value = ''
+  await show()
+}
+async function perform(fn) {
+  if (pending) return
+  pending = true
+  el('refresh').disabled = true
+  work.disabled = true
+  el('layout').inert = true
+  notice('Updating…')
+  try { await fn(); notice() }
+  catch (error) { notice(error.message,true) }
+  finally {
+    pending = false
+    el('refresh').disabled = false
+    work.disabled = false
+    el('layout').inert = false
+  }
+}
+el('refresh').onclick = () => perform(() => resource ? load(work.value) : start())
+work.onchange = () => perform(show)
+el('decision').onsubmit = event => {
+  event.preventDefault()
+  const action = event.submitter?.value, reason = el('reason').value.trim()
+  if (!action || !reason) return notice('Enter a reason for this decision.',true)
+  perform(async () => {
+    const args = {...base(),action,reason,actor:'artist'}
+    if (proposal) args.proposal = proposal.proposal
+    await tool('history',args)
+    await load('')
+  })
+}
+el('edit').onsubmit = event => {
+  event.preventDefault()
+  perform(async () => {
+    const id = object.value, key = field.value, raw = el('value').value
+    let value = raw
+    if (['period','size','width'].includes(key)) value = Number(raw)
+    if (['moving','reverse'].includes(key)) value = raw === 'true'
+    if (key === 'rect') value = raw.split(',').map(Number)
+    const operation = inspection.layers ? {op:'set',id,field:key,value} : {id,set:{[key]:value}}
+    const protect = el('locks').value.split(',').map(v => v.trim()).filter(Boolean)
+    const args = {...base(),intent:el('intent').value.trim(),operations:[operation],protect}
+    if (object.dataset.cue) args.cue = object.dataset.cue
+    const result = await tool('edit',args)
+    await load(result.structuredContent.proposal)
+  })
+}
+async function start() {
+  if (!project || !token) throw Error('Open the local Studio link for your project.')
+  await rpc('initialize',{protocolVersion,capabilities:{},clientInfo:{name:'Phasepaint Studio',version:'1.0'}})
+  await rpc('notifications/initialized',{})
+  const {tools,_meta} = await rpc('tools/list',{})
+  access = _meta?.phasepaint?.access ?? (tools.some(t => t.name === 'phasepaint_edit') ? 'propose' : 'read')
+  if (_meta?.phasepaint && _meta.phasepaint.project !== project) throw Error('This link is for a different project.')
+  sessionStorage.setItem('phasepaint',session.toString())
+  el('access').textContent = {read:'View only',propose:'Propose only',edit:'Edit access'}[access]
+  const uri = tools.find(t => t.name === 'phasepaint_render')._meta.ui.resourceUri
+  resource = (await rpc('resources/read',{uri})).contents[0].text
+  await load()
+}
+perform(start)
+</script>
+</html>

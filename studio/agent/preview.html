@@ -7,11 +7,23 @@
   * { box-sizing:border-box }
   body { margin:0; color:#12374a; background:#edf6f6; font:15px/1.45 system-ui,sans-serif; accent-color:#006b70 }
   main { max-width:860px; margin:auto }
-  header,footer,.dial { display:flex; align-items:center; gap:10px; padding:10px 14px; flex-wrap:wrap }
+  header,footer,.dial,#controls { display:flex; align-items:center; gap:10px; padding:10px 14px; flex-wrap:wrap }
   header { background:#103344; color:#e9fbef }
   strong { font:600 1.15rem Georgia,serif; overflow-wrap:anywhere; margin-right:auto }
   button { font:inherit; font-weight:550; color:#103344; background:#ffd48b; border:0; padding:6px 14px; border-radius:4px; cursor:pointer }
   button:disabled { opacity:.5 }
+  button:hover { background:#ffdfaa }
+  #controls { align-items:end; padding-bottom:0 }
+  #controls label { font-size:.84em; flex:1 1 124px; min-width:0 }
+  #controls select,#controls input { display:block; font:inherit; font-size:1.13em; color:inherit; border:1px solid #709b9b; background:white; border-radius:4px; padding:6px; width:100% }
+  #caption { margin:0; padding:8px 14px 0; overflow-wrap:anywhere }
+  #drawing [data-id] { cursor:pointer }
+  #drawing [data-id].selected { outline:3px dashed #006b70; outline-offset:3px }
+  #compare { color:#e9fbef; border:1px solid #80adac; background:none }
+  #compare:hover { background:#16545a }
+  #legend { padding:0 14px; display:flex; flex-wrap:wrap; gap:0 14px }
+  #legend span { border-left:1em solid; padding-left:6px }
+  #share { background:#006b70; color:white }
   figure { margin:0; position:relative }
   img { display:block; width:100%; image-rendering:pixelated }
   img[tabindex] { cursor:crosshair }
@@ -22,21 +34,34 @@
   input[type=range] { min-width:50px; flex:1 }
   footer { font-size:.9em; min-height:46px }
   output { margin-right:auto; overflow-wrap:anywhere }
-  [hidden] { display:none }
+  [hidden] { display:none !important }
 </style>
 <main>
 <header><strong id="title">Phasepaint Studio</strong><span id="revision"></span>
 <button id="compare" hidden>Compare</button><button id="play" hidden>Play</button></header>
 <figure><img id="frame" hidden alt="Rendered work"><span id="mark" hidden></span></figure>
+<div id="drawing" hidden></div>
+<section id="controls" hidden aria-label="Diagram">
+<label>Cue<select id="cue"></select></label>
+<label>Snapshot<select id="snapshot"></select></label>
+<label>Time (ms)<input id="time" type="number" step="any" required></label>
+<label>Component<select id="component"></select></label>
+</section>
+<p id="caption" hidden></p>
+<div id="legend"></div>
 <section id="dials" aria-label="Independent clocks"></section>
 <footer><output id="report" aria-live="polite">Waiting for the preview…</output>
 <button id="share" hidden>Share selection</button></footer>
 </main>
 <script type="module">
+/* Drawing desk */
 const el = id => document.getElementById(id)
 const frame = el('frame'), play = el('play'), share = el('share'), compare = el('compare')
 const report = el('report'), mark = el('mark'), dials = el('dials')
-const pending = new Map()
+const drawing = el('drawing'), cue = el('cue'), snapshot = el('snapshot'), time = el('time'), component = el('component')
+const pending = new Map(), frames = new Map()
+const eighths = Array.from({length:8}, (_,i) => [i,8])
+let animation, view, comparison, selectedId, observer
 let serial = 0, generation = 0, timer, original, current, selection
 const post = fields => parent.postMessage({jsonrpc:'2.0', ...fields}, '*')
 function request(method, params) {
@@ -56,6 +81,7 @@ function request(method, params) {
 }
 function stop() {
   clearTimeout(timer)
+  cancelAnimationFrame(animation)
   play.textContent = 'Play'
 }
 function fail(error) {
@@ -68,143 +94,307 @@ function unpack(result) {
 }
 const call = (name, args) => request('tools/call', {name:'phasepaint_' + name, arguments:args})
 const handle = ({project, revision, proposal}) => proposal ? {project, proposal} : {project, revision}
-function showingOriginal() {
-  return current.revision === original.revision && current.proposal === original.proposal
+function verify(info, expected) {
+  if (info.project !== expected.project || info.proposal !== expected.proposal ||
+      (expected.revision != null && info.revision !== expected.revision) ||
+      (expected.digest && (info.digest !== expected.digest || info.candidateDigest !== expected.candidateDigest)))
+    throw Error('This result refers to a different revision. Render again.')
 }
-function show(result) {
-  const info = unpack(result)
-  const image = result.content.find(block => block.type === 'image')
-  if (!image) throw Error('This result contains no preview.')
-  const {mode = 'frame', crop, target, proposal, phases = Object.fromEntries((info.clocks ?? []).map(name => [name,[0,8]]))} = result._meta?.preview ?? {}
-  current = {...info, phases, proposal: proposal ?? info.proposal}
-  const interactive = info.kind === 'painting' && mode === 'frame' && !crop && !target
-  el('title').textContent = info.project
-  el('revision').textContent = 'r' + info.revision + (current.proposal ? ' · proposal' : '')
-  frame.src = 'data:' + image.mimeType + ';base64,' + image.data
-  frame.alt = info.project + ' · ' + mode
-  frame.hidden = false
-  frame.removeAttribute('tabindex')
-  if (interactive) frame.tabIndex = 0
+function clearSelection() {
   selection = null
   mark.hidden = share.hidden = true
-  report.textContent = interactive ? 'Select a pixel or use the arrow keys to inspect it.' : frame.alt
-  play.hidden = !interactive || !info.clocks?.length
-  compare.hidden = !interactive || (!original.proposal && original.revision <= 1)
-  compare.textContent = showingOriginal() ? (original.proposal ? 'View base' : 'View previous') : 'Return'
-  const held = new Set([...dials.querySelectorAll(':checked')].map(box => box.value))
-  const focused = document.activeElement?.id
-  dials.replaceChildren()
-  if (!interactive) return
-  for (const [i, name] of info.clocks.entries()) {
-    const row = document.createElement('div')
-    row.className = 'dial'
-    row.innerHTML = '<label></label><input type="range" min="0" max="7"><span></span><label><input type="checkbox"> Hold</label>'
-    const [label, slider, value, hold] = row.children
-    const [num, den] = phases[name] ?? [0,8]
-    label.textContent = name
-    label.htmlFor = slider.id = 'clock-' + i
-    slider.value = Math.floor(num * 8 / den)
-    value.textContent = num + '/' + den
-    hold.firstChild.value = name
-    hold.firstChild.checked = held.has(name)
-    hold.firstChild.setAttribute('aria-label', 'Hold ' + name)
-    slider.onchange = () => {
-      stop()
-      render(handle(current), {...phases, [name]:[Number(slider.value),8]})
-    }
-    dials.append(row)
-    if (focused === slider.id) slider.focus()
+  drawing.querySelector('.selected')?.classList.remove('selected')
+  component.value = ''
+}
+function imageURL(result) {
+  const block = result.content.find(block => block.type === 'image')
+  if (!block) throw Error('This result contains no preview.')
+  return 'data:' + block.mimeType + ';base64,' + block.data
+}
+function show(result, options = result._meta?.preview ?? {}) {
+  const info = unpack(result)
+  const {mode = 'frame', crop, target, phases = Object.fromEntries((info.clocks ?? []).map(name => [name,[0,8]]))} = options
+  const interactive = mode === 'frame' && !crop && !target
+  const diagram = info.kind === 'diagram' && result._meta?.drawing
+  const painting = info.kind === 'painting' && interactive
+  clearSelection()
+  current = info
+  view = diagram ? {
+    cue:options.cue ?? diagram.cues[0].id, ms:options.ms ?? 620, snapshot:options.snapshot ?? 'retries'
+  } : {phases}
+  el('title').textContent = info.project
+  el('revision').textContent = 'r' + info.revision + (info.proposal ? ' · proposal' : '')
+  el('controls').hidden = el('caption').hidden = drawing.hidden = !diagram
+  frame.hidden = Boolean(diagram)
+  frame.removeAttribute('tabindex')
+  if (!diagram) {
+    frame.src = imageURL(result)
+    frame.alt = info.project + ' · ' + mode
+    if (painting) frame.tabIndex = 0
+  }
+  play.hidden = !diagram && !(painting && info.clocks.length)
+  compare.hidden = !interactive || !comparison
+  if (comparison) compare.textContent = onOriginal()
+    ? original.proposal && comparison.revision === original.revision ? 'View base' : 'View r' + comparison.revision
+    : 'Return'
+  el('legend').replaceChildren(...(info.legend ?? []).map(({id,color}) => {
+    const key = document.createElement('span')
+    key.style.borderColor = color
+    key.textContent = id
+    return key
+  }))
+  if (diagram) {
+    current = {...info, drawing:validateDrawing(diagram)}
+    cue.replaceChildren(...diagram.cues.map(c => new Option(c.title || c.id,c.id)))
+    snapshot.replaceChildren(...queueSnapshot().options.map(([id,text]) => new Option(text,id)))
+    showDiagram()
+  } else {
+    report.textContent = painting ? 'Select a pixel or use the arrow keys to inspect it.' : frame.alt
+    if (painting) syncClocks()
   }
 }
-async function render(target, phases) {
+function onOriginal() {
+  return current.revision === original.revision && current.proposal === original.proposal
+}
+
+// Bound the cache by frame count and encoded size. Handles are immutable
+// within one tool result. A new host result starts a fresh cache.
+function key(target, state) {
+  return JSON.stringify([handle(target), target.kind === 'diagram' ? null : state])
+}
+function remember(id, result) {
+  const bytes = result.content.find(block => block.type === 'image')?.data.length ?? 0
+  if (bytes > 1_000_000) return
+  frames.set(id, {result, bytes})
+  while (frames.size > 24 || Array.from(frames.values()).reduce((n,f) => n+f.bytes,0) > 4_000_000)
+    frames.delete(frames.keys().next().value)
+}
+async function render(target, state) {
   const ticket = ++generation
+  const id = key(target,state)
   try {
-    const result = await call('render', {...target, mode:'frame', phases})
-    if (ticket !== generation) return
-    show(result)
-    if (play.textContent === 'Pause') timer = setTimeout(advance, 350)
+    let result = frames.get(id)?.result
+    if (!result) {
+      result = await call('render', {...handle(target), mode:'frame', ...state})
+      if (ticket !== generation) return
+      verify(unpack(result), target)
+      remember(id,result)
+    }
+    show(result,state)
+    if (play.textContent === 'Pause') timer = setTimeout(advance, 150)
   } catch (error) { if (ticket === generation) fail(error) }
-}
-function advance() {
-  const phases = {...current.phases}
-  const moving = dials.querySelectorAll('input[type=checkbox]:not(:checked)')
-  if (!moving.length) { stop(); report.textContent = 'Release a clock to play.'; return }
-  for (const box of moving) {
-    const [n,d] = phases[box.value] ?? [0,8]
-    phases[box.value] = [(Math.floor(8*n/d)+1)%8,8]
-  }
-  render(handle(current), phases)
-}
-play.onclick = () => {
-  if (play.textContent === 'Pause') { ++generation; stop(); return }
-  play.textContent = 'Pause'
-  advance()
 }
 compare.onclick = () => {
   stop()
-  const base = {project:original.project, revision:original.revision - (original.proposal ? 0 : 1)}
-  render(showingOriginal() ? base : handle(original), current.phases)
+  render(onOriginal() ? comparison : original, view)
 }
-async function inspect(x,y) {
+
+// Scrub the actual boundaries. The slider follows the last crossed boundary,
+// while a held input retains even a fraction strictly between two stops.
+const steps = name => current.clockSteps?.[name]?.length ? current.clockSteps[name] : eighths
+function position(name) {
+  const [n,d] = view.phases[name]
+  const index = steps(name).findLastIndex(([a,b]) => BigInt(a)*BigInt(d) <= BigInt(n)*BigInt(b))
+  return Math.max(0,index)
+}
+function syncClocks() {
+  for (const [i,name] of current.clocks.entries()) {
+    let row = dials.children[i]
+    if (!row) {
+      row = document.createElement('div')
+      row.className = 'dial'
+      row.innerHTML = '<label></label><input type="range" min="0"><span></span><label><input type="checkbox"> Hold</label>'
+      const [label,slider,,hold] = row.children
+      label.htmlFor = slider.id = 'clock-' + i
+      label.textContent = hold.firstChild.value = name
+      hold.firstChild.setAttribute('aria-label','Hold ' + name)
+      slider.onchange = () => {
+        stop()
+        render(current, {phases:{...view.phases,[name]:steps(name)[slider.value]}})
+      }
+      dials.append(row)
+    }
+    const [,slider,value] = row.children
+    slider.max = steps(name).length-1
+    slider.value = position(name)
+    value.textContent = view.phases[name].join('/')
+    slider.setAttribute('aria-valuetext',value.textContent)
+  }
+}
+function advance() {
+  const phases = {...view.phases}
+  const moving = dials.querySelectorAll('input[type=checkbox]:not(:checked)')
+  if (!moving.length) { stop(); report.textContent = 'Release a clock to play.'; return }
+  for (const {value:name} of moving) {
+    const axis = steps(name)
+    phases[name] = axis[(position(name)+1)%axis.length]
+  }
+  render(current, {phases})
+}
+play.onclick = () => {
+  if (play.textContent === 'Pause') { ++generation; stop(); return }
+  clearSelection()
+  selectedId = null
+  play.textContent = 'Pause'
+  if (current.kind === 'painting') return advance()
+  ++generation
+  report.textContent = 'Select a component to pause.'
+  const start = performance.now(), initial = view.ms
+  function tick(now) {
+    view.ms = initial + Math.max(0,now-start)
+    drawDiagram()
+    animation = requestAnimationFrame(tick)
+  }
+  animation = requestAnimationFrame(tick)
+}
+
+// Use the same retained SVG tree and queue observations as Drawing desk.
+// Neither scrubbing nor playback starts a browser process on the server.
+function drawDiagram() {
+  time.value = view.ms
+  return drawScene(drawing,current.drawing,view.cue,view.ms,queueSnapshot(view.snapshot).signals)
+}
+function showDiagram() {
+  clearSelection()
+  cue.value = view.cue
+  snapshot.value = view.snapshot
+  const svg = drawDiagram()
+  el('caption').textContent = current.drawing.cues.find(c => c.id === view.cue).caption
+  component.replaceChildren(new Option('Select…',''), ...Array.from(svg.querySelectorAll('[data-id]'), group =>
+    new Option(group.getAttribute('aria-label') || group.dataset.id,group.dataset.id)))
+  report.textContent = 'Select a component or route to inspect it.'
+  if (selectedId && Array.from(component.options).some(option => option.value === selectedId))
+    selectComponent(selectedId)
+  else selectedId = null
+}
+cue.onchange = snapshot.onchange = time.onchange = () => {
   stop()
+  ++generation
+  if (!time.checkValidity()) { time.value = view.ms; return }
+  view = {cue:cue.value, snapshot:snapshot.value, ms:time.valueAsNumber}
+  showDiagram()
+}
+time.onfocus = stop
+component.onchange = () => selectComponent(component.value)
+drawing.onclick = event => {
+  const group = event.target.closest('[data-id]')
+  if (!group) return
+  const point = new DOMPoint(event.clientX,event.clientY).matrixTransform(group.getScreenCTM().inverse())
+  selectComponent(group.dataset.id, [point.x,point.y])
+}
+function selectComponent(id, point) {
+  stop()
+  ++generation
+  clearSelection()
+  selectedId = component.value = id
+  if (!id) { report.textContent = 'Select a component or route to inspect it.'; return }
+  const group = drawing.querySelector('[data-id="' + CSS.escape(id) + '"]')
+  group.classList.add('selected')
+  const {x,y,width,height} = group.getBBox()
+  inspect({}, data => {
+    const object = data.objects.find(o => o.id === id)
+    if (!object || !data.cues.find(c => c.id === view.cue)?.visible.includes(id))
+      throw Error('The component is no longer visible.')
+    report.textContent = id + ' · ' + (group.getAttribute('aria-label') || object.type)
+    return {component:id, object, point, bounds:[x,y,width,height], drawingRevision:data.revision}
+  })
+}
+
+async function inspect(extra, describe) {
   const ticket = ++generation
-  const pixel = [x,y], args = {...handle(current), phases:current.phases, pixel}
-  mark.style.left = (x+.5)/current.width*100 + '%'
-  mark.style.top = (y+.5)/current.height*100 + '%'
-  mark.hidden = false
-  share.hidden = true
-  selection = {pixel}
+  const args = {...handle(current), ...view, ...extra}
   report.textContent = 'Inspecting…'
   try {
     const data = unpack(await call('inspect', args))
     if (ticket !== generation) return
-    if (data.digest !== current.digest || data.candidateDigest !== current.candidateDigest) throw Error('The project changed. Render again.')
-    const owners = data.inspection.owners
-    selection = {...args, digest:data.digest, candidateDigest:data.candidateDigest, revision:data.revision, owners}
-    report.textContent = x + ', ' + y + ' · ' + (owners.map(owner => owner.id).join(' over ') || 'background')
+    verify(data,current)
+    selection = {...args, digest:data.digest, candidateDigest:data.candidateDigest, revision:data.revision, ...describe(data.inspection)}
     share.hidden = false
   } catch (error) { if (ticket === generation) fail(error) }
 }
+function inspectPixel(x,y) {
+  stop()
+  clearSelection()
+  const pixel = [x,y]
+  mark.style.left = (x+.5)/current.width*100 + '%'
+  mark.style.top = (y+.5)/current.height*100 + '%'
+  mark.hidden = false
+  selection = {pixel}
+  inspect({pixel}, ({owners}) => {
+    report.textContent = x + ', ' + y + ' · ' + (owners.map(owner => owner.id).join(' over ') || 'background')
+    return {owners}
+  })
+}
 frame.onclick = event => {
   if (frame.tabIndex < 0 || !frame.naturalWidth) return
-  inspect(Math.floor(event.offsetX/frame.width*current.width), Math.floor(event.offsetY/frame.height*current.height))
+  const box = frame.getBoundingClientRect()
+  inspectPixel(Math.floor((event.clientX-box.x)/box.width*current.width), Math.floor((event.clientY-box.y)/box.height*current.height))
 }
 frame.onkeydown = event => {
   const step = {ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]}[event.key]
   if (!step || !frame.naturalWidth) return
   event.preventDefault()
   const [x,y] = selection?.pixel ?? [0,0]
-  inspect(Math.max(0,Math.min(current.width-1,x+step[0])), Math.max(0,Math.min(current.height-1,y+step[1])))
+  inspectPixel(Math.max(0,Math.min(current.width-1,x+step[0])), Math.max(0,Math.min(current.height-1,y+step[1])))
 }
 share.onclick = async () => {
   const ticket = generation
+  share.disabled = true
   try {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 64
-    const [x,y] = selection.pixel
-    canvas.getContext('2d').drawImage(frame,32-x,32-y,current.width,current.height)
+    if (selection.component) {
+      const result = await call('render', {...handle(current), ...view})
+      if (ticket !== generation) return
+      verify(unpack(result),current)
+      const image = new Image()
+      image.src = imageURL(result)
+      await image.decode()
+      const [x,y,w,h] = selection.bounds
+      const scale = Math.min(1,320/(w+32),180/(h+32))
+      canvas.width = Math.ceil((w+32)*scale)
+      canvas.height = Math.ceil((h+32)*scale)
+      canvas.getContext('2d').drawImage(image,x-16,y-16,w+32,h+32,0,0,canvas.width,canvas.height)
+    } else {
+      await frame.decode()
+      if (ticket !== generation) return
+      canvas.width = canvas.height = 64
+      const [x,y] = selection.pixel
+      canvas.getContext('2d').drawImage(frame,32-x,32-y,current.width,current.height)
+    }
+    if (ticket !== generation) return
     await request('ui/update-model-context', {structuredContent:selection, content:[
       {type:'text',text:JSON.stringify(selection)},
       {type:'image',mimeType:'image/png',data:canvas.toDataURL().split(',')[1]}
     ]})
     if (ticket === generation) report.textContent = 'Selection shared with the conversation.'
   } catch (error) { if (ticket === generation) fail(error) }
+  finally { share.disabled = false }
+}
+function open(result) {
+  stop()
+  ++generation
+  frames.clear()
+  dials.replaceChildren()
+  drawing.replaceChildren()
+  selectedId = null
+  original = unpack(result)
+  const before = result._meta?.preview?.before ?? original.revision - (original.proposal ? 0 : 1)
+  comparison = before > 0 && (original.proposal || before !== original.revision) ? {project:original.project,kind:original.kind,revision:before} : null
+  show(result)
+  remember(key(original,view), result)
 }
 window.addEventListener('message', ({source,data}) => {
   if (source !== parent || data?.jsonrpc !== '2.0') return
   if (data.method === 'ui/notifications/tool-result') {
-    stop()
-    ++generation
-    try {
-      original = {...unpack(data.params), proposal:data.params._meta?.preview?.proposal ?? data.params.structuredContent?.proposal}
-      dials.replaceChildren()
-      show(data.params)
-    } catch (error) {
+    try { open(data.params) }
+    catch (error) {
       frame.hidden = mark.hidden = compare.hidden = share.hidden = play.hidden = true
+      drawing.hidden = el('controls').hidden = el('caption').hidden = true
+      el('legend').replaceChildren()
       fail(error)
     }
   } else if (data.method === 'ui/resource-teardown' || data.method === 'ping') {
-    if (data.method === 'ui/resource-teardown') { ++generation; stop() }
+    if (data.method === 'ui/resource-teardown') { ++generation; stop(); observer?.disconnect() }
     post({id:data.id, result:{}})
   } else if (!data.method && pending.has(data.id)) {
     pending.get(data.id)(data)
@@ -214,6 +404,8 @@ window.addEventListener('message', ({source,data}) => {
 try {
   await request('ui/initialize', {protocolVersion:'2026-01-26', appInfo:{name:'Phasepaint Studio',version:'1.0.0'}, appCapabilities:{}})
   post({method:'ui/notifications/initialized', params:{}})
+  observer = new ResizeObserver(() => post({method:'ui/notifications/size-changed', params:{height:document.body.offsetHeight}}))
+  observer.observe(document.body)
 } catch (error) { fail(error) }
 </script>
 </html>
