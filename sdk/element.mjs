@@ -130,6 +130,53 @@ function readLimits(raw,keys){
 export class PhasePaint extends HTMLElement {
   static observedAttributes=['src','view-src','suspend-after','portable','bounded-playback','playback-limits','detail-work','poster','autoplay','detail-src','detail-patch','detail-pin','detail-base','detail-full','detail-worker','workers','render-width','quality','updates']
   #session
+  #candidate
+  #runtimes=new Map()
+  async selectScene(src,{view=null,signal}={}){
+    this.#ready()
+    signal?.throwIfAborted()
+    if(document.hidden||!this.#visible)throw new DOMException('Painting hidden','AbortError')
+    if(this.hasAttribute('detail-src')||this.hasAttribute('detail-patch'))
+      throw Error('Selection requires single editions')
+    const snapshot=(value,max)=>{
+      if(typeof value==='string'&&value.length)return value
+      if(value instanceof Uint8Array&&value.length&&value.length<=max)return new Uint8Array(value)
+      throw RangeError('Expected a URL or bounded media bytes')
+    }
+    const policy=this.getAttribute('playback-limits')
+    const limit=policy===null?36*1024*1024:JSON.parse(policy).maxBytes??36*1024*1024
+    const input=snapshot(src,Math.min(limit,36*1024*1024))
+    const record=view===null?null:snapshot(view,3632)
+    this.#candidate?.abort()
+    const session=this.#candidate=new AbortController()
+    const cancel=()=>session.abort(signal?.reason)
+    const hide=()=>{if(document.hidden)session.abort()}
+    signal?.addEventListener('abort',cancel,{once:true})
+    document.addEventListener('visibilitychange',hide)
+    try{
+      return await new Promise((resolve,reject)=>{
+        const failed=()=>reject(session.signal.reason)
+        session.signal.addEventListener('abort',failed,{once:true})
+        session.commit=(canvas,button,sample)=>{
+          const previous=this.#session
+          this.#candidate=null
+          this.#session=session
+          session.commit=null
+          session.signal.removeEventListener('abort',failed)
+          signal?.removeEventListener('abort',cancel)
+          document.removeEventListener('visibilitychange',hide)
+          this.replaceChildren(canvas,button)
+          previous.abort()
+          resolve(sample)
+        }
+        this.#start(session,input,record).catch(error=>session.abort(error))
+      })
+    }finally{
+      signal?.removeEventListener('abort',cancel)
+      document.removeEventListener('visibilitychange',hide)
+      if(this.#candidate===session)this.#candidate=null
+    }
+  }
   #ready(){
     if(!this.#session?.save||this.#session.signal.aborted)throw Error('No portable frame available')
     return this.#session
@@ -153,6 +200,7 @@ export class PhasePaint extends HTMLElement {
   #visible=false
   #observer=new IntersectionObserver(entries=>{
     this.#visible=entries.at(-1).isIntersecting
+    if(!this.#visible)this.#candidate?.abort()
     if(this.#visible&&!this.#session)this.#start()
     this.#session?.sync?.()
   })
@@ -163,25 +211,29 @@ export class PhasePaint extends HTMLElement {
   disconnectedCallback(){this.#observer.disconnect();this.#visible=false;this.#stop()}
   attributeChangedCallback(){this.#stop();if(this.#visible)this.#start()}
   #stop(){
+    this.#candidate?.abort()
+    this.#candidate=null
+    this.#runtimes.clear()
     document.removeEventListener('visibilitychange',this.#reenter)
     this.#session?.abort()
     this.#session=null
     this.replaceChildren()
   }
-  async #start(){
-    const src=this.getAttribute('src')
+  async #start(candidate,src=this.getAttribute('src'),view){
     if(!src)return
-    const session=this.#session=new AbortController()
+    const session=candidate??(this.#session=new AbortController())
     const {signal}=session
     const poster=document.createElement('img'),canvas=document.createElement('canvas')
-    if(this.hasAttribute('poster')){
+    if(!candidate&&this.hasAttribute('poster')){
       poster.src=this.getAttribute('poster')
       poster.alt=this.getAttribute('aria-label')||'Painting'
       this.replaceChildren(poster)
-    }else this.replaceChildren()
+    }else if(!candidate)this.replaceChildren()
     const fail=error=>{
       if(signal.aborted)return
+      if(session.commit){session.abort(error);return}
       session.abort()
+      this.#candidate?.abort()
       const message=document.createElement('span')
       message.textContent=error.message
       this.replaceChildren(...(poster.src?[poster]:[]),message)
@@ -195,13 +247,17 @@ export class PhasePaint extends HTMLElement {
       if(delay!==null&&(!/^\d+$/.test(delay)||Number(delay)>2147483647))
         throw RangeError('Expected suspend-after in milliseconds')
       const privateRenderer=delay!==null
-      const portable=privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
+      const portable=!!candidate||privateRenderer||bounded||this.hasAttribute('portable')||this.hasAttribute('view-src')
       const group=privateRenderer&&this.closest('[data-phase-opening]')
       const workspace=limits.maxLinearBytes
       if(workspace!==undefined&&(!privateRenderer||workspace<17*65536||workspace>2**32||this.hasAttribute('detail-src')))
         throw RangeError('Expected private single-edition decoder budget')
       const claim=()=>group?budgetFor(group,openings)(wire+decoded+(workspace??0)):null
-      const open=()=>this.#open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable,claim})
+      const open=()=>{
+        const loading=this.#open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable,claim,view})
+        src=view=null
+        return loading
+      }
       const wire=limits.maxBytes??36*1048576,decoded=limits.maxDecodedBytes??35*1048576
       if(wire<1||wire>36*1048576||decoded<1||decoded>35*1048576)
         throw RangeError('Invalid media byte limits')
@@ -211,6 +267,7 @@ export class PhasePaint extends HTMLElement {
       const leave=session.sync=()=>{
         if(this.#visible&&!document.hidden)return
         session.abort()
+        if(candidate)return
         this.#session=null
         if(document.hidden)document.addEventListener('visibilitychange',this.#reenter)
       }
@@ -228,16 +285,17 @@ export class PhasePaint extends HTMLElement {
       }
     }catch(error){fail(error)}
   }
-  async #open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable,claim}){
+  async #open(src,session,canvas,fail,{policy,limits,bounded,delay,privateRenderer,portable,claim,view}){
     const {signal}=session
     const motion=matchMedia('(prefers-reduced-motion: reduce)')
     const button=document.createElement('button')
     let source,lease,scene,renderer,timer,frame,stamp=null,ms=0,last=null,lost=false
-    let playing=this.hasAttribute('autoplay')&&!motion.matches
+    let playing=!session.commit&&this.hasAttribute('autoplay')&&!motion.matches
     function cancel(){clearTimeout(timer);cancelAnimationFrame(frame)}
     signal.addEventListener('abort',()=>{cancel();renderer?.close();scene?.close();lease?.release();source?.release()},{once:true})
     try{
-      const record=this.hasAttribute('view-src')?await get(this.getAttribute('view-src'),signal,3632):null
+      const camera=session.commit?view:this.getAttribute('view-src')
+      const record=typeof camera==='string'?await get(camera,signal,3632):camera
       const updates=this.getAttribute('updates')??'full'
       if(!['auto','full'].includes(updates))throw RangeError('Expected auto or full updates')
       const patches=updates==='auto'?(record||limits.maxPixels!==undefined?'auto':true):false
@@ -252,7 +310,7 @@ export class PhasePaint extends HTMLElement {
       const pool=privateRenderer&&this.closest('[data-phase-sources]')
       if(pool&&(patch||this.hasAttribute('detail-src')))throw Error('Source budget requires a single CPU edition')
       const reserveSource=pool?bytes=>{source=budgetFor(pool,sources)(bytes)}:undefined
-      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,reserveSource,onFallback:error=>{
+      scene=await load(src,{signal,portable,privateRenderer,patch,patches,limits,workers,reserveSource,runtimes:this.#runtimes,onFallback:error=>{
         this.dispatchEvent(new CustomEvent('workerfallback',{detail:error}))
       }})
       if(signal.aborted){scene.close();return}
@@ -288,6 +346,8 @@ export class PhasePaint extends HTMLElement {
         limits.maxPixels??=outputWidth*outputHeight
         lease=budgetFor(root)(scene.info.memory.maxLinearBytes+8*limits.maxPixels)
         if(signal.aborted){lease.release();return}
+        if(session.commit&&!lease.held)
+          throw Object.assign(RangeError('Insufficient space for scene handoff'),{code:'PP_WORK_LIMIT'})
       }
       let surface
       function dropSurface(w=canvas.width,h=canvas.height){
@@ -393,7 +453,7 @@ export class PhasePaint extends HTMLElement {
           return scene.save(next===null||next!==undefined&&t<next?{...current,sample:t}:current)
         }
       }
-      let starting=!!saved
+      let starting=!!saved||!!session.commit
       const render=async(frameTime)=>{
         if(pending||renderer.suspended||lost||signal.aborted||document.hidden||!this.#visible)return
         try{
@@ -468,6 +528,12 @@ export class PhasePaint extends HTMLElement {
             const submitMs=measure||grid?performance.now()-start:0
             if(jump){sync();return}
             if(grid&&playing&&!target)grid.observe(selected+lag-Number(sample-origin)*1000/hz+submitMs,submitMs)
+            if(session.commit){
+              playing=this.#session.isPlaying()&&id!=='field'
+              stamp=playing?performance.now():null
+              button.textContent=playing?'Pause':'Play'
+              session.commit(canvas,button,sample)
+            }
             if(portable&&first){
               this.dispatchEvent(new Event('viewready'))
               if(signal.aborted)return
@@ -589,6 +655,7 @@ export class PhasePaint extends HTMLElement {
         }
         frame=requestAnimationFrame(render)
       }
+      session.isPlaying=()=>playing
       session.play=value=>{
         if(!failed&&(playing===value||value&&button.disabled&&!jump))return
         failed=false
@@ -678,7 +745,7 @@ export class PhasePaint extends HTMLElement {
           sync()
         }catch(error){fail(error)}
       },{signal})
-      this.replaceChildren(canvas,button)
+      if(!session.commit)this.replaceChildren(canvas,button)
       const detail=this.getAttribute('detail-src')
       if(detail&&profile==='layers'){
         const more=document.createElement('button')

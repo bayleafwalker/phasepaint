@@ -174,6 +174,49 @@ Replay the downloaded file with the same edition on a disconnected host.
 phasepaint-render fjord.pp --request window.pr > window.rgba
 ```
 
+## Switching paintings without losing the current view
+
+After `viewready`, call `selectScene` on a visible portable element.
+The active painting keeps its controls and clock while a candidate loads
+and draws into a detached canvas. The candidate takes over only after its
+first successful submission. The element then emits `viewready` and the
+promise resolves to the submitted sample as a BigInt.
+
+```js
+const home = painting.saveView()
+try {
+  await painting.selectScene('/paintings/fjord.pp', {view: '/views/fjord.pr'})
+} catch (error) {
+  if (error.name !== 'AbortError') console.warn(error.message)
+}
+// Later, with the original package available as a Uint8Array
+await painting.selectScene(homeBytes, {view: home})
+```
+
+The source and optional PR01 camera each accept a URL string or Uint8Array.
+The element snapshots byte inputs at call time. Omit the camera to start
+at the new painting's default view and sample zero. Play or pause changes
+during the load carry through to the new view. Static profiles stay paused.
+A failed selection rejects the promise and leaves the original controls,
+frame and save binding intact. Pass an AbortSignal in `signal` to cancel.
+A newer selection, removal or loss of visibility aborts pending work.
+Changing attributes still restarts the element from its markup. Selection
+is scoped to the current mounted session and leaves `src` and `view-src`
+unchanged.
+
+Keep the media and camera bytes in the host for disconnected use. Load
+the required decoder modules before disconnecting. The element reuses
+successfully loaded Wasm assets during the session. A new renderer type
+may still need its first asset or module fetch. Selection supports single
+editions without progressive detail attributes. Gallery reservations must
+cover both paintings through the swap. Insufficient source or resident
+space rejects with `PP_WORK_LIMIT` so the active painting can keep running.
+
+Run `node sdk/check-selection.mjs` with the native example built. It checks
+failure at first draw, bad media, mismatched records, cancellation, stale
+responses and both gallery limits. Offline switches across all five portable
+formats compare saved camera bytes and canvas pixels with native replay.
+
 ## Seeking in an embedded painting
 
 After `viewready`, a host can control a `portable` or `view-src` element

@@ -71,13 +71,19 @@ async function rebuild(base,patch,limits,signal,onFallback){
   }
 }
 
-export async function load(url,{signal,limits,reserveSource,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
+export async function load(url,{signal,limits,reserveSource,runtimes,workers=0,onFallback,portable=false,privateRenderer=false,patch,expected,patches=false}={}){
   const cache=new Map()
   function asset(name){
-    if(!cache.has(name))cache.set(name,get(new URL(name,import.meta.url),signal))
+    if(runtimes?.has(name))return runtimes.get(name)
+    if(!cache.has(name))cache.set(name,get(new URL(name,import.meta.url),signal).then(bytes=>{
+      if(!signal?.aborted)runtimes?.set(name,bytes)
+      return bytes
+    }))
     return cache.get(name)
   }
-  let data=await get(url,signal,Math.min(limits?.maxBytes??Infinity,36*1024*1024))
+  const limit=Math.min(limits?.maxBytes??Infinity,36*1024*1024)
+  let data=url instanceof Uint8Array?url:await get(url,signal,limit)
+  if(data.length>limit)throw RangeError('Oversized asset')
   if(expected&&globalThis.crypto?.subtle&&await digest(data)!==expected)
     throw Error('Unexpected detail edition')
   const backend=async(media,canvas)=>{
