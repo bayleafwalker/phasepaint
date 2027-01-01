@@ -48,60 +48,86 @@ static int read_file(const char *path, int replay, uint8_t **data, size_t *lengt
 
 #ifndef PP_DECODED_ONLY
 
-// One index byte and a little-endian absolute sample per request.
-// Keep compressed media resident but only one open decoder at a time.
-static int stream_collection(shelf *book, uint32_t limit) {
-    pp_scene *scene=NULL;
-    pp_renderer *renderer=NULL;
-    pp_target dst={0};
-    pp_scene_info info={0};
+// A slot owns the phase array borrowed by its request. Keep slots at
+// stable addresses even when the most recently used member changes.
+typedef struct {
+    pp_scene *scene;
+    pp_renderer *renderer;
+    pp_scene_info info;
     pp_edition edition;
     pp_phase storage[64];
     pp_request q;
-    int previous=-1, status=0;
+    member *source;
+} slot;
+
+static void release_slot(slot *v) {
+    if (v->renderer) pp_destroy_renderer(v->renderer);
+    if (v->scene) pp_close(v->scene);
+    *v=(slot){0};
+}
+
+static int activate(slot *v, member *m, uint32_t limit) {
+    if (v->source==m) return 0;
+    release_slot(v);
+    if (!m->wire) return 2;
+    if (pp_open_edition(m->wire,m->bytes,m->bytes,NULL,NULL,&v->edition,&v->scene) ||
+        pp_describe(v->scene,&v->info)) return 1;
+    if (pp_restore_request(&v->edition,m->view,m->length,v->storage,&v->q) ||
+        (uint64_t)v->q.output_width*v->q.output_height>limit) return 2;
+    if (for_grid(v->scene,&v->q,&v->renderer)) return 1;
+    v->source=m;
+    return 0;
+}
+
+// One index byte and a little-endian absolute sample per request.
+// Both slots draw into the same destination. Every response is a full frame.
+static int stream_collection(shelf *book, uint32_t limit) {
+    slot slots[2]={0};
+    pp_target dst={0};
+    int latest=0, status=0;
     for (;;) {
         uint8_t input[9];
         size_t got=fread(input,1,sizeof input,stdin);
         if (ferror(stdin)) { status=1; break; }
         if (!got) break;
         if (got!=sizeof input || input[0]>=book->count) { status=2; break; }
-        if (previous!=input[0]) {
-            if (renderer) pp_destroy_renderer(renderer);
-            if (scene) pp_close(scene);
-            renderer=NULL;
-            scene=NULL;
+        member *m=book->items+input[0];
+        if (book->keep_pair && slots[latest].source!=m) latest^=1;
+        slot *v=slots+latest;
+        status=activate(v,m,limit);
+        if (status) break;
+        pp_request q=v->q;
+        size_t bytes=4*q.output_width*q.output_height;
+        if (bytes>dst.capacity) {
             free(dst.rgba);
-            dst.rgba=NULL;
-            member *m=book->items+input[0];
-            if (!m->wire) { status=2; break; }
-            if (pp_open_edition(m->wire,m->bytes,m->bytes,NULL,NULL,&edition,&scene) ||
-                pp_describe(scene,&info)) { status=1; break; }
-            if (pp_restore_request(&edition,m->view,m->length,storage,&q) ||
-                (uint64_t)q.output_width*q.output_height>limit) { status=2; break; }
-            dst.capacity=4*q.output_width*q.output_height;
-            dst.stride=4*q.output_width;
-            dst.rgba=malloc(dst.capacity);
-            if (!dst.rgba || for_grid(scene,&q,&renderer)) { status=1; break; }
-            previous=input[0];
+            dst.rgba=malloc(bytes);
+            if (!dst.rgba) { status=1; break; }
+            dst.capacity=bytes;
         }
+        dst.stride=4*q.output_width;
         q.sample=0;
         for (int i=8;i>0;--i) q.sample=q.sample*256+input[i];
         uint64_t events=0;
-        pp_result rc=pp_render(renderer,&q,&dst,&events);
+        pp_result rc=pp_render(v->renderer,&q,&dst,&events);
         if (rc) { status=rc==PP_LIMIT || rc==PP_INVALID ? 2 : 1; break; }
         if (printf("%u %u",q.output_width,q.output_height)<0) { status=1; break; }
-        for (uint32_t i=0;i<info.events;++i) {
+        for (uint32_t i=0;i<v->info.events;++i) {
             char name[49];
-            if ((events>>i&1) && (pp_event_name(scene,i,name) || printf(" %s",name)<0)) {
+            if ((events>>i&1) && (pp_event_name(v->scene,i,name) || printf(" %s",name)<0)) {
                 status=1; break;
             }
         }
-        if (status || putchar('\n')==EOF || fwrite(dst.rgba,1,dst.capacity,stdout)!=dst.capacity ||
+        if (status || putchar('\n')==EOF || fwrite(dst.rgba,1,bytes,stdout)!=bytes ||
             fflush(stdout)) { status=1; break; }
+        if (book->edit) {
+            if (pp_save_request(&v->edition,&q,m->view,sizeof m->view,&m->length)) { status=2; break; }
+            book->current=input[0];
+        }
     }
+    if (!status && book->edit) status=save_positions(book);
     free(dst.rgba);
-    if (renderer) pp_destroy_renderer(renderer);
-    if (scene) pp_close(scene);
+    release_slot(slots);
+    release_slot(slots+1);
     return status;
 }
 
@@ -254,7 +280,7 @@ static void title(const char *text) {
 }
 
 static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info *info,
-                    const pp_edition *edition, const pp_edition *base, pp_request q) {
+                    const pp_edition *edition, const pp_edition *base, pp_request q, shelf *book) {
     const pp_media_info *m = &edition->media;
     pp_phase holds[64] = {0};
     int fit = !strcmp(argv[2], "--fit");
@@ -264,7 +290,10 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     pp_work limits = {UINT64_MAX, UINT64_MAX, UINT64_MAX, UINT64_MAX};
     int scene_limit = 0;
     int i = 3;
-    if (base) {
+    if (book) {
+        member *item=book->items+book->current;
+        if (pp_restore_request(edition,item->view,item->length,holds,&q)) return 2;
+    } else if (base) {
         if ((strcmp(m->format,"LFB1") && strcmp(m->format,"LFD1")) ||
             base->width != edition->width || base->height != edition->height ||
             strcmp(base->media.title,m->title) || base->media.clocks != m->clocks) return 2;
@@ -335,6 +364,15 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     uint8_t record[PP_REQUEST_BYTES];
     size_t length;
     if (pp_save_request(edition, &q, record, sizeof record, &length)) return 2;
+    if (book) {
+        const pp_panorama *world=pp_scene_panorama(scene);
+        pp_panorama_work view;
+        if (world && pp_panorama_estimate(world,&q,&view)) return 2;
+        member *item=book->items+book->current;
+        memcpy(item->view,record,length);
+        item->length=length;
+        return save_positions(book);
+    }
     if (fit || !strcmp(argv[2], "--save"))
         return fwrite(record,1,length,stdout) != length || fflush(stdout) != 0;
 
@@ -392,6 +430,17 @@ static int controls(int argc, char **argv, pp_scene *scene, const pp_scene_info 
     puts("}");
     return ferror(stdout) || fflush(stdout) != 0;
 }
+// Use the same camera and phase validation as a standalone PR01 edit.
+static int edit_collection(shelf *book, const uint8_t *wire, size_t length) {
+    pp_scene *scene;
+    pp_edition edition;
+    pp_scene_info info;
+    if (pp_open_edition(wire,length,length,NULL,NULL,&edition,&scene)) return 1;
+    int rc=pp_describe(scene,&info) ? 1 :
+        controls(book->edit_count,book->edit,scene,&info,&edition,NULL,(pp_request){0},book);
+    pp_close(scene);
+    return rc;
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -400,6 +449,8 @@ int main(int argc, char **argv) {
 #ifndef PP_DECODED_ONLY
     int collection=argc>=4 && !strcmp(argv[1],"--collection"), wanted=-1;
     uint64_t shelf_limit=0;
+    int edit_count=0, keep_pair=0;
+    char **shelf_edit=NULL;
     uint8_t record[PP_REQUEST_BYTES];
     size_t record_size=0;
     if (collection) {
@@ -410,8 +461,17 @@ int main(int argc, char **argv) {
             wanted=(int)index;
             pos+=2;
         }
-        if (argc==6 && !strcmp(argv[4],"--stream")) {
+        if (argc>=6 && !strcmp(argv[4],"--stream")) {
+            for (int i=6;i<argc;++i) {
+                if (!strcmp(argv[i],"--save") && !shelf_edit) shelf_edit=argv+i;
+                else if (!strcmp(argv[i],"--keep-pair") && !keep_pair) keep_pair=1;
+                else return 2;
+            }
             if (!decimal(argv[5],3440*1440,&shelf_limit) || !shelf_limit) return 2;
+        } else if (argc>pos && !strcmp(argv[pos],"--save")) {
+            // controls expects the mode at argv[2].
+            shelf_edit=argv+pos-2;
+            edit_count=argc-pos+2;
         } else if (argc!=pos) {
             if (argc!=pos+3 || strcmp(argv[pos],"--play") ||
                 !decimal(argv[pos+1],UINT64_MAX,&count) || !count ||
@@ -468,8 +528,8 @@ int main(int argc, char **argv) {
     int status;
 #ifndef PP_DECODED_ONLY
     if (collection) {
-        status=open_collection(argv[2],argv[3],wanted,(uint32_t)shelf_limit,&bytes,&n,record,&record_size);
-        if (shelf_limit) return status;
+        status=open_collection(argv[2],argv[3],wanted,(uint32_t)shelf_limit,edit_count,shelf_edit,keep_pair,&bytes,&n,record,&record_size);
+        if (shelf_limit || shelf_edit) return status;
     }
     else
 #endif
@@ -505,7 +565,7 @@ int main(int argc, char **argv) {
         return status;
     }
     if (edit) {
-        int status = base && base_hz != info.hz ? 2 : controls(argc,argv,s,&info,&edition,base,req);
+        int status = base && base_hz != info.hz ? 2 : controls(argc,argv,s,&info,&edition,base,req,NULL);
         pp_close(s);
         return status;
     }

@@ -18,6 +18,8 @@ typedef struct {
     char id[193];
     member items[128];
     int count, saved, order[128], current;
+    int edit_count, keep_pair;
+    char **edit;
 } shelf;
 
 static int literal(reader *r, const char *s) {
@@ -198,6 +200,36 @@ static int shelf_read(int dir, const char *name, size_t cap, uint8_t **out, size
     return 0;
 }
 
+// Called only after all surviving views have passed preflight. Preserve
+// the visit order, which determines recovery when the active member is lost.
+static int save_positions(const shelf *book) {
+    static const char digits[]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    if (printf("{\"version\":1,\"id\":\"%s\",\"current\":%d,\"views\":[",book->id,book->current)<0)
+        return 1;
+    int emitted=0;
+    for (int j=0;j<book->saved;++j) {
+        int i=book->order[j];
+        const member *m=book->items+i;
+        if (!m->bytes) continue;
+        if (printf("%s[%d,\"",emitted++ ? "," : "",i)<0) return 1;
+        char encoded[4*((PP_REQUEST_BYTES+2)/3)];
+        size_t out=0;
+        for (size_t k=0;k<m->length;k+=3) {
+            size_t left=m->length-k;
+            unsigned word=(unsigned)m->view[k]<<16;
+            if (left>1) word|=(unsigned)m->view[k+1]<<8;
+            if (left>2) word|=m->view[k+2];
+            encoded[out++]=digits[word>>18];
+            encoded[out++]=digits[(word>>12)&63];
+            encoded[out++]=left>1 ? digits[(word>>6)&63] : '=';
+            encoded[out++]=left>2 ? digits[word&63] : '=';
+        }
+        if (fwrite(encoded,1,out,stdout)!=out || fputs("\"]",stdout)==EOF) return 1;
+    }
+    return puts("]}")==EOF || fflush(stdout)!=0;
+}
+
+static int edit_collection(shelf *book, const uint8_t *wire, size_t length);
 static int stream_collection(shelf *book, uint32_t limit);
 
 static int select_member(int dir, shelf *book, int wanted, uint32_t limit, uint8_t **wire, size_t *length,
@@ -228,10 +260,10 @@ static int select_member(int dir, shelf *book, int wanted, uint32_t limit, uint8
         if (!result && world) result=pp_panorama_estimate(world,&q,&cost);
         pp_close(scene);
         if (result) { free(data); return 2; }
+        m->bytes=n;
         if (limit) {
             m->wire=data;
-            m->bytes=n;
-            selected=i;
+            if (selected<0 || i==book->current) selected=i;
         } else if (i==wanted || (wanted<0 && (selected<0 || i==book->current))) {
             free(*wire);
             *wire=data;
@@ -242,11 +274,15 @@ static int select_member(int dir, shelf *book, int wanted, uint32_t limit, uint8
         } else free(data);
     }
     if (selected<0) return 2;
-    return limit ? stream_collection(book,limit) : 0;
+    book->current=selected;
+    if (limit) return stream_collection(book,limit);
+    if (book->edit) return edit_collection(book,*wire,*length);
+    return 0;
 }
 
 static int open_collection(const char *root, const char *positions, int wanted, uint32_t limit,
-                           uint8_t **wire, size_t *length, uint8_t *record, size_t *size) {
+                           int edit_count, char **edit, int keep_pair, uint8_t **wire, size_t *length,
+                           uint8_t *record, size_t *size) {
     int dir=open(root,O_RDONLY|O_DIRECTORY);
     if (dir<0) return 1;
     shelf *book=calloc(1,sizeof *book);
@@ -259,8 +295,10 @@ static int open_collection(const char *root, const char *positions, int wanted, 
     if (!rc) rc=shelf_read(AT_FDCWD,positions,1u<<20,&data,&n);
     if (!rc && !positions_json(book,data,n)) rc=2;
     free(data);
+    if (book) { book->edit_count=edit_count; book->edit=edit; book->keep_pair=keep_pair; }
     if (!rc) rc=select_member(dir,book,wanted,limit,wire,length,record,size);
-    if (rc) { free(*wire); fputs("Could not resume collection.\n",stderr); }
+    if (rc || edit) { free(*wire); *wire=NULL; }
+    if (rc) fputs("Could not resume collection.\n",stderr);
     if (book) for (int i=0;i<book->count;++i) free(book->items[i].wire);
     free(book);
     close(dir);

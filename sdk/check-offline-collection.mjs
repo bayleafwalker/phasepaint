@@ -87,6 +87,19 @@ try{
       assert.deepEqual(success(result),success(expected))
       assert.deepEqual(result.stderr,expected.stderr)
     }
+    const changed=success(read('positions.json','--member','2','--save','--sample','4097'))
+    const expectedState=structuredClone(saved)
+    expectedState.current=2
+    expectedState.views[2][1]=edited.toString('base64')
+    assert.deepEqual(JSON.parse(changed),expectedState)
+    writeFileSync(path('linux.json'),changed)
+    const options=['--sample','18446744073709551615','--view','3','2','60','25','90','40','--hold','turn','1','7','--release','swell']
+    const held=success(read('positions.json','--save',...options))
+    writeFileSync(path('held.json'),held)
+    const expectedRecord=success(spawnSync('sdk/native/out/mole',[path('lfb.pp'),'--save','--from',path('lfb-97.resume'),...options]))
+    assert.equal(JSON.parse(held).views[0][1],expectedRecord.toString('base64'))
+    reject(read('positions.json','--save','--hold','turn','1','0'),/collection/)
+    reject(read('positions.json','--save','--view','0','0','99','48','1','1'),/collection/)
     const inputs=[],replies=[]
     for(const [i,record] of saved.views){
       const exact=Buffer.from(record,'base64')
@@ -105,11 +118,52 @@ try{
     }
     const bounded=cmd===process.env.PP_COLLECTION_LINUX
     const rounds=bounded?20:1
-    const stream=(input,limit=137*55)=>spawnSync(bounded?'prlimit':cmd,[
-      ...(bounded?['--as='+96*1048576,'--',cmd]:[]),...args,'--collection',path('data'),path('positions.json'),'--stream',String(limit)
+    const stream=(input,limit=137*55,save=false)=>spawnSync(bounded?'prlimit':cmd,[
+      ...(bounded?['--as='+96*1048576,'--',cmd]:[]),...args,'--collection',path('data'),path('positions.json'),'--stream',String(limit),...(save?['--save']:[])
     ],{input,maxBuffer:8<<20})
+    const order=[0,2,1,4,0,6,8,7,9,0]
+    const paired=spawnSync(cmd,[...args,'--collection',path('data'),path('held.json'),'--stream','7535','--keep-pair','--save'],
+      {input:Buffer.concat(order.map(i=>inputs[i]))})
+    const mixedFrames=success(paired)
+    let offset=0
+    for(const i of order){
+      const idx=inputs[i][0]
+      const sample=inputs[i].readBigUInt64LE(1)
+      const view=JSON.parse(held).views[idx][1]
+      writeFileSync(path('held.pr'),Buffer.from(view,'base64'))
+      const source=path(names[idx]+'.pp')
+      const exact=success(spawnSync('sdk/native/out/mole',[source,'--save','--from',path('held.pr'),'--sample',String(sample)]))
+      writeFileSync(path('exact.pr'),exact)
+      const oracle=spawnSync('sdk/native/out/mole',[source,'--request',path('exact.pr')])
+      const pixels=success(oracle)
+      const header=[idx===0?'90 40':'137 55',...oracle.stderr.toString().trim().split('\n').filter(Boolean)].join(' ')+'\n'
+      const payload=Buffer.concat([Buffer.from(header),pixels])
+      assert.ok(mixedFrames.subarray(offset,offset+payload.length).equals(payload))
+      offset+=payload.length
+    }
+    const last=JSON.parse(mixedFrames.subarray(offset))
+    assert.equal(last.current,0)
+    assert.equal(last.views.length,5)
+    assert.ok(Buffer.from(last.views[0][1],'base64').subarray(20).subarray(0,-4).equals(expectedRecord.subarray(20,-4)))
+    reject(read('positions.json','--stream','7535','--keep-pair','--keep-pair'),/^$/)
     const frames=success(stream(Buffer.concat(Array(rounds).fill(inputs).flat())))
     assert.ok(frames.equals(Buffer.concat(Array(rounds).fill(replies).flat())))
+    const end=success(stream(Buffer.concat(inputs),137*55,true))
+    const rendered=Buffer.concat(replies)
+    assert.ok(end.subarray(0,rendered.length).equals(rendered))
+    const checkpoint=end.subarray(rendered.length)
+    const state=JSON.parse(checkpoint)
+    assert.equal(state.current,4)
+    for(const [index,pr] of state.views){
+      const request=Buffer.from(pr,'base64')
+      assert.equal(request.readBigUInt64LE(12),inputs[2*index+1].readBigUInt64LE(1))
+      assert.ok(request.subarray(20,-4).equals(Buffer.from(saved.views[index][1],'base64').subarray(20,-4)))
+    }
+    writeFileSync(path('checkpoint.json'),checkpoint)
+    assert.ok(success(read('checkpoint.json')).equals(replies.at(-1)))
+    const broken=stream(Buffer.concat([inputs[0],inputs[1].subarray(1)]),137*55,true)
+    assert.equal(broken.status,2)
+    assert.ok(broken.stdout.equals(Buffer.concat(replies.slice(0,2))))
     reject(stream(inputs[0],100),/collection/)
     reject(stream(inputs[0].subarray(1)),/collection/)
     reject(stream(Buffer.alloc(9,128)),/collection/)
@@ -121,6 +175,9 @@ try{
     writeFileSync(path('data/0.pp'),Buffer.from('damaged'))
     assert.deepEqual(success(read('positions.json')),success(read('positions.json','--member','1')))
     reject(read('positions.json','--member','0'),/collection/)
+    const recovered=JSON.parse(success(read('positions.json','--save')))
+    assert.equal(recovered.current,1)
+    assert.deepEqual(recovered.views,saved.views.slice(1))
     writeFileSync(path('data/0.pp'),readFileSync(path('lfb.pp')))
     reject(read('wrong.json'),/collection/)
     reject(read('invalid.json'),/collection/)
@@ -179,7 +236,13 @@ try{
     await page.waitForFunction(()=>document.querySelector('#sample').value==='288')
     await select(4)
     await match(4)
-    await page.setInputFiles('#resumeCollection',path('return.json'))
+    assert.deepEqual(JSON.parse(readFileSync(path('linux.json'))),JSON.parse(readFileSync(path('return.json'))))
+    await page.setInputFiles('#resumeCollection',path('checkpoint.json'))
+    await page.waitForFunction(()=>document.querySelector('#sample').value==='384')
+    assert.equal(await page.inputValue('#collection'),'4')
+    await select(0)
+    assert.equal(await page.inputValue('#sample'),'385')
+    await page.setInputFiles('#resumeCollection',path('linux.json'))
     await page.waitForFunction(()=>document.querySelector('#sample').value==='4097')
     assert.equal(await page.inputValue('#collection'),'2')
     await select(0)

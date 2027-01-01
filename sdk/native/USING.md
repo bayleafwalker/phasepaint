@@ -309,7 +309,7 @@ an unavailable member ends the session with status 2. Earlier complete
 replies remain usable.
 
 The resident reader retains the verified compressed inputs for visited
-members, up to 64 MiB total. It opens one decoder at a time and reuses
+members, up to 64 MiB total. By default it opens one decoder at a time and reuses
 it for consecutive requests to the same painting. Switching back pays
 the cost of reopening. Decoded media, output, directory and working
 memory are additional. A local x86-64 run matched 200 replies over five
@@ -317,3 +317,55 @@ formats at 137 × 55 under a 96 MiB process address-space limit. The
 limit is specific to these files and grids. A 4 MiB one-shot selection
 failed without writing a partial frame. QEMU ARM64 matched ten resident
 replies without the memory cap. Physical ARM64 timing remains open.
+
+## Return positions to a browser
+
+Use `--save` after the collection and optional member number. This writes
+a complete positions document to standard output. Start from the saved
+camera, sample and holds. Supply any combination of the individual
+`--sample`, `--view`, `--hold` and `--release` edits described above.
+
+```sh
+bin/phasepaint-render --collection shelf positions.json --member 2 --save --sample 4097 > return.json
+```
+
+Open the matching HTML collection and choose **Resume positions** to
+import return.json. Keep the original file. A successful export omits
+unreadable paintings and preserves the visit order of surviving members.
+An invalid edit produces no document. Only use the output after exit 0.
+
+A streaming client can append `--save` after `--stream MAX_PIXELS`.
+Read one complete header and RGBA payload per request as usual. Close
+the input pipe, then read one JSON document through EOF. The document
+contains the last successfully returned sample for each member. The
+final member is active. Without requests, the original selection or its
+recovery fallback stays active. An interrupted request ends the session
+without a final document. The application owns persistent storage.
+
+## Keep two paintings ready
+
+Append `--keep-pair` after `--stream MAX_PIXELS` to retain the two most
+recently requested decoders. This can be combined with `--save`. Both
+decoders use one shared output buffer that grows to the largest grid
+requested during this session. A third painting evicts the older decoder.
+The pixel limit bounds each output. It does not cap total decoder memory.
+Leave this option off on a tight memory budget.
+
+Local Linux x86-64 standalone reader, two runs per mode in opposite
+orders. Each run warmed both indexed paintings and timed 20 switches
+plus 20 same-member replies. Values are ranges of run medians and
+process peak RSS. The timings include request and full RGBA pipe
+transfer. They exclude presentation and initial collection validation.
+
+| Grid | Open decoders | Switch ms | Same member ms | Peak KiB |
+| --- | ---: | ---: | ---: | ---: |
+| 344 × 144 | 1 | 17.16–20.47 | 0.398–0.407 | 16,872–17,048 |
+| 344 × 144 | 2 | 0.393–0.394 | 0.389–0.397 | 26,984–26,988 |
+| 1720 × 720 | 1 | 24.79–26.03 | 4.00–4.25 | 31,580–31,696 |
+| 1720 × 720 | 2 | 3.74–4.02 | 3.67–3.83 | 51,500–51,504 |
+
+Launch through first reply took 60–76 ms across these runs. Use
+`python3 sdk/native/bench-collection.py /path/to/bin/phasepaint-render`
+in the source checkout to repeat. The benchmark checks each response
+against separate timed playback. Results depend on the scene pair,
+device and sequence. A tour that never revisits a painting has no reuse.
