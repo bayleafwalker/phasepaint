@@ -12,6 +12,26 @@ typedef struct {
 /* Keep edition unchanged after a successful open. CRC detects mistakes only. */
 pp_result pp_open_edition(const uint8_t *, size_t, size_t max_wire, const pp_limits *,
                           const pp_work *, pp_edition *, pp_scene **);
+/* TK01 camera edits, TD01 dense or TC01 sparse signal holds.
+   Keep the edition, validated take and bytes alive and immutable.
+   Pass hz from pp_describe on the corresponding scene. Returned requests
+   borrow caller phase storage. Neither operation allocates a surface. */
+#define PP_TAKE_BYTES (8u << 20)
+typedef struct {
+    const pp_edition *edition;
+    const uint8_t *bytes;
+    size_t size;
+    uint32_t count, hz;
+} pp_take;
+pp_result pp_open_take(const pp_edition *, uint32_t hz, const uint8_t *, size_t, pp_take *);
+pp_result pp_take_at(const pp_take *, uint64_t us, pp_phase storage[64], pp_request *);
+/* TM01 binds the exact take bytes to an absolute position. Supply a live
+   validated take. Restoring leaves the destination unchanged on failure. */
+#define PP_TAKE_MARK_BYTES 48u
+pp_result pp_save_take_mark(const pp_take *, uint64_t us, uint8_t *, size_t capacity);
+pp_result pp_restore_take_mark(const pp_take *, const uint8_t *, size_t length, uint64_t *us);
+/* Absolute microseconds. Zero means no later key or reachable deadline. */
+pp_result pp_take_next(const pp_take *, const pp_scene *, uint64_t us, int include_events, uint64_t *next);
 /* Decode and register an indexed, layered or panoramic edition. Panoramas
    require a NULL span work budget and use spatial work limits instead.
    The caller owns the returned scene. Detach it before pp_close. Failure

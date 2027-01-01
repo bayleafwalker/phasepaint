@@ -16,7 +16,32 @@ request paired with its exact edition. The examples use files you supply.
 bin/phasepaint-render harbour.pp 288 > full.rgba
 bin/phasepaint-render harbour.pp 288 0 0 96 48 32 16 > small.rgba
 bin/phasepaint-render harbour.pp --request window.pr > window.rgba
+bin/phasepaint-render harbour.pp --take route.tk 4000000 > route.rgba
 ```
+
+The last command seeks four seconds into a TK01, TD01 or TC01 take. The final argument
+is an unsigned 64-bit time in microseconds. The reader checks the whole
+take against the painting, including all view records and time origins.
+A camera change preserves the painting clock unless it specifies a seek.
+Keep a recording position across shutdown with a 48-byte TM01 file.
+The last command advances through the next two seconds of recorded edits.
+
+```sh
+bin/phasepaint-render harbour.pp --mark-take route.tk 4000000 > position.tm
+bin/phasepaint-render harbour.pp --resume-take route.tk position.tm > route.rgba
+bin/phasepaint-render harbour.pp --resume-take route.tk position.tm 2000000 > later.rgba
+```
+
+The optional elapsed time is in microseconds. An invalid position,
+mismatched recording or sum exceeding the unsigned 64-bit range returns
+status 2 without a frame. Keep the original painting and recording.
+The offline browser reader can save and load the same position.
+For a validated pp_take, pp_save_take_mark and pp_restore_take_mark
+compute a digest over the entire recording once per save or restore.
+Use the recovered absolute time for subsequent draws and wake queries.
+
+Use pp_open_take, pp_take_at and pp_take_next in request.h for repeated
+seeks and wake queries without reopening the file.
 
 The six crop arguments are world x, y, width, height, output width and
 output height. Maximum output is 3440 × 1440. Standard output contains
@@ -392,6 +417,21 @@ with Popen(["phasepaint-render", "harbour.pp", "--stream", "131072"],
     if reader.wait():
         raise RuntimeError("Playback failed")
 ```
+
+## Play a recording over one connection
+
+Run `bin/phasepaint-render harbour.pp --take-stream route.tk MAX_PIXELS`.
+The process opens both files once. Send a little-endian unsigned 64-bit
+absolute time in microseconds on standard input. Read one ASCII line
+with decimal width, height, payload bytes and next wake time, followed
+by any active event names. Then read exactly the payload bytes before
+sending the next time. Use the retained-frame rules below. The wake is
+an absolute time in the recording including possible event changes.
+Zero means there is no later reachable wake. The host can sleep until
+the wake, seek in either direction or send the same time again. A new
+camera may change the output dimensions. A partial input, invalid take
+or view above MAX_PIXELS ends the process with status 2. Clean EOF
+between timestamps ends playback normally.
 
 ## Keep the last frame in the host
 

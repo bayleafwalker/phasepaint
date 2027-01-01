@@ -1,6 +1,7 @@
 // Bundle the fixed SDK module graph. No input from a painting enters source code.
 import {mkdirSync,readFileSync,statSync,writeFileSync} from 'node:fs'
 import {makeTransfer} from '../experiments/living/lifeblood/program.mjs'
+import {bindSession} from './playback-core.mjs'
 import {openEdition} from './request.mjs'
 import {posix,dirname,resolve} from 'node:path'
 import {createHash} from 'node:crypto'
@@ -69,7 +70,17 @@ async function shelf(entries,life,indexed,directory,regional){
 </fieldset><output id="collectionStatus" role="status"></output>
 <script type="application/octet-stream" id="manifest">${manifest}</script>${blocks.join('\n')}`
 }
-export async function offline(painting,view,{spatial=false,compact=false,collection,directory,regions}={}){
+export async function offline(painting,view,{spatial=false,compact=false,collection,directory,regions,take,timeUs}={}){
+  if(timeUs!==undefined&&take===undefined)throw Error('Time requires a take')
+  if(take!==undefined){
+    if(!(painting instanceof Uint8Array)||painting.length>36*1024*1024||
+      !(take instanceof Uint8Array)||take.length>8*1024*1024||
+      view!=null||compact||collection||directory||regions||spatial||
+      ['PI01','PS01'].includes(Buffer.from(painting.subarray(0,4)).toString()))
+      throw Error('A take requires a single CPU painting without a saved view')
+    painting=Buffer.from(painting)
+    take=Buffer.from(take)
+  }
   if(compact&&(!painting||spatial||collection||regions))throw Error('Compact export requires a single painting')
   let profile
   if(regions){
@@ -102,8 +113,9 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
   }
   if(painting){
     const scene=await openEdition(painting,{life:wasm,indexed,backend:spatial?()=>{throw Error("Browser required")}:undefined})
-    try{
-      profile=scene.info.profile
+    profile=scene.info.profile
+    if(take)bindSession(scene,{take,timeUs},error=>{throw error}).close()
+    else try{
       if(compact&&!['layers','indexed'].includes(profile))throw Error('Compact export requires a layered or indexed painting')
       if(view){
         const initial=scene.restore(view)
@@ -122,13 +134,14 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
   const compactBlood=compact&&!archive
   const names=compactBlood?['request','probe','media/index','media/record','core','program',
     ...(profile==='indexed'?['indexed']:[])]:compact?common:[...common,'core','indexed','program']
+  if(take)names.push('take','playback-core')
   for(const name of names){
     let source=moduleSource(name)
     // Keep source commentary out of the compact reader. Restrict this
     // transform to plain modules with no template literals.
     if(compact&&['media/index','core','indexed'].includes(name)&&!source.includes('`'))source=source.replace(/^ *\/\/ .*\n/gm,'')
-    if(compact||archive&&common.includes(name))sources['pp/'+name]=source
-    if(compact)continue
+    if(take||compact||archive&&common.includes(name))sources['pp/'+name]=source
+    if(take||compact)continue
     imports['pp/'+name]='data:text/javascript;base64,'+Buffer.from(source).toString('base64')
   }
   if(spatial){
@@ -157,6 +170,21 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
     license:['../LICENSE','../BLOOD-LICENSE.txt'].map(n=>read(n).toString()
       .replaceAll('&','&amp;').replaceAll('<','&lt;')).join('\n')
   }
+  function bootstrap(entry){
+    const runtime=gzipSync(JSON.stringify({sources,entry}),{level:9}).toString('base64')
+    return read('offline-bootstrap.js').toString().replace('@@runtime@@',runtime)
+  }
+  if(take){
+    if(profile!=='indexed')delete sources['pp/indexed']
+    if(profile!=='layers')sources['pp/program']=`export const transfer=(${makeTransfer})()
+export function openProgram(){throw RangeError('This reader has no layered decoder')}`
+    if(profile==='layers'||profile==='indexed')delete sources['pp/panorama/index']
+    const decoder=bytes=>gzipSync(bytes,{level:9}).toString('base64')
+    const parts={...embedded,life:profile==='layers'?decoder(wasm):'',
+      indexed:profile==='indexed'?decoder(indexed):'',take:take.toString('base64'),time:String(timeUs??0n),
+      bootstrap:bootstrap(read('offline-take.js').toString())}
+    return read('offline-take.html').toString().replace(/@@(\w+)@@/g,(_,key)=>parts[key])
+  }
   const source=read('offline.html').toString()
   const render=parts=>source.replace(/@@(\w+)@@/g,(_,key)=>parts[key])
   function bundle(options,wasm){
@@ -166,10 +194,8 @@ export async function offline(painting,view,{spatial=false,compact=false,collect
     const [markup,code]=page.split('<script type=importmap></script>\n<script type=module>')
     if(!code?.endsWith('</script>\n</html>\n'))throw Error('Invalid offline reader entry')
     const entry=code.slice(0,code.lastIndexOf('</script>'))
-    const runtime=gzipSync(JSON.stringify({sources,entry}),{level:9}).toString('base64')
-    const bootstrap=read('offline-bootstrap.js').toString().replace('@@runtime@@',runtime)
     const head=wasm?markup:markup.replace("'wasm-unsafe-eval' ",'')
-    return head+'<script>'+bootstrap+'</script>\n</html>\n'
+    return head+'<script>'+bootstrap(entry)+'</script>\n</html>\n'
   }
   if(compactBlood){
     // Identical runtime bytes for every painting in a profile. No media
@@ -237,6 +263,15 @@ if(import.meta.main&&['--regions','--archive'].includes(process.argv[2])){
   }
   const collection=entries.map(({key,src,view})=>({key,src:asset(src,36*1024*1024),view:view==null?null:asset(view,3632)}))
   writeFileSync(out,await offline(null,null,{collection,directory}))
+}else if(import.meta.main&&process.argv[2]==='--take'){
+  const [out,painting,take,time='0',...extra]=process.argv.slice(3)
+  if(!take||extra.length||!/^\d{1,20}$/.test(time))
+    throw Error('Usage: node sdk/offline.mjs --take reader.html painting.pp recording.tk [microseconds]')
+  for(const [path,max] of [[painting,36],[take,8]]){
+    const stat=statSync(path)
+    if(!stat.isFile()||stat.size>max*1024*1024)throw Error('Invalid timed input')
+  }
+  writeFileSync(out,await offline(readFileSync(painting),null,{take:readFileSync(take),timeUs:BigInt(time)}))
 }else if(import.meta.main){
   const spatial=process.argv[2]==='--spatial'
   const compact=process.argv[2]==='--compact'

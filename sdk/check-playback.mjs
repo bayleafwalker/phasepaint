@@ -84,6 +84,40 @@ try{
     await assert.rejects(page.evaluate(()=>player.play()),/closed/)
     console.log(name,'worker matched native playback')
   }
+  for(const thread of ['main','worker']){
+    const size=readFileSync(path('north-mole.tk')).length
+    const shots=await page.evaluate(async({thread,size})=>{
+      const canvas=document.createElement('canvas')
+      const options={thread,take:'./north-mole.tk',limits:{maxPixels:4608}}
+      const open=extra=>playback(canvas,'./north-mole.pp',{...options,...extra})
+      for(const invalid of [{maxTakeBytes:size-1},{request:{}},{timeUs:-1}]){
+        const rejected=await open(invalid).then(v=>{v.close();return false},()=>true)
+        if(!rejected)throw Error('Invalid timed request accepted')
+      }
+      window.player=await open({maxTakeBytes:size})
+      try{
+        const out=[]
+        for(const us of [0,4000000,8000000,12000000,16000000,3999999]){
+          await player.seekTime(us)
+          out.push(await capture())
+        }
+        const edits=await Promise.all(Array.from({length:120},(_,i)=>player.previewTime(i*100000)))
+        if(edits.at(-1).timeUs!==11900000n)throw Error('Preview stopped before the last edit')
+        if(thread==='worker'&&edits.slice(1,-1).some(Boolean))throw Error('Preview queue retained obsolete edits')
+        out.push(await capture())
+        return out
+      }finally{player.close()}
+    },{thread,size})
+    for(const [i,[record,pixels,events]] of shots.entries()){
+      compare('north-mole',[record,pixels,events])
+      const us=[0,4000000,8000000,12000000,16000000,3999999,11900000][i]
+      const reference=spawnSync('sdk/native/out/mole',[path('north-mole.pp'),'--take',path('north-mole.tk'),String(us)])
+      assert.equal(reference.status,0)
+      assert.ok(reference.stdout.equals(Buffer.from(pixels,'base64')))
+      assert.equal(reference.stderr.toString(),events.map(e=>e+'\n').join(''))
+    }
+  }
+  console.log('URL take limits, exact cues and coalesced timed previews matched native playback')
   const first=bytes('lfb-1.resume')
   for(const thread of ['main','worker']){
     await page.evaluate(args=>create(...args),['lfb',thread,first])
@@ -224,5 +258,17 @@ try{
     view.close()
     scene.close()
   }
+  await page.goto(origin+'take.html')
+  await page.waitForSelector('#toggle:enabled')
+  const loaded=requests
+  for(const second of [12,16,4,0]){
+    await page.click('[data-at="'+second+'"]')
+    await page.waitForFunction(t=>document.querySelector('output').textContent.endsWith(t+'.000 s'),second)
+  }
+  await page.click('#toggle')
+  await page.waitForFunction(()=>document.querySelector('output').textContent==='Playing')
+  await page.click('#toggle')
+  await page.waitForFunction(()=>document.querySelector('output').textContent.startsWith('Paused'))
+  assert.equal(requests,loaded)
   assert.deepEqual(errors,[])
 }finally{await browser?.close();rmSync(root,{recursive:true,force:true})}

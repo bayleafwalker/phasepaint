@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Phasepaint · Offline recording</title>
+<style>
+:root{color-scheme:dark;background:#141524;color:#ffefcf;font:16px/1.5 system-ui,sans-serif}
+body{max-width:65rem;margin:4vh auto;padding:0 3vw}
+h1{font:normal clamp(2rem,6vw,4rem)/1 Georgia,serif;margin:.5em 0}
+canvas{display:block;width:100%;height:auto;max-height:60vh;object-fit:contain;image-rendering:pixelated;background:#10111a}
+fieldset,form{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap;border:0;padding:0;min-width:0;margin:1rem 0}
+input,button{font:inherit;background:#292b44;border:1px solid #676989;color:inherit;padding:.45em .7em;border-radius:.3em;max-width:100%;box-sizing:border-box}
+button{cursor:pointer}button:enabled:hover{border-color:#ffd482}
+#toggle{background:#ffd482;color:#191b38;min-width:6em}
+output,summary{color:#c3bdd2}pre{white-space:pre-wrap}#error{color:#ffc7a6}
+</style>
+<h1>Offline recording</h1>
+<canvas aria-label="Recorded painting"></canvas>
+<output id="status">Opening recording…</output>
+<fieldset id="controls" disabled>
+<button id="toggle">Play</button>
+<form id="seek"><label>Microseconds <input id="time" inputmode="numeric" pattern="[0-9]{1,20}" size="20" required value="@@time@@"></label>
+<button>Seek</button></form>
+<button id="mark">Bookmark in address bar</button>
+<button id="savePosition">Save position</button>
+<label>Open position <input type="file" id="position" accept=".tm"></label>
+</fieldset>
+<p role="alert" id="error"></p>
+<details><summary>Save for another player</summary>
+<fieldset id="exports" disabled>
+<button id="media">Painting</button><button id="wire">Recording</button><button id="view">Current view</button>
+</fieldset>
+Keep the painting and recording together to replay later edits. The view saves just one instant.
+</details>
+<details><summary>Licences</summary><pre>@@license@@</pre></details>
+<script type="application/octet-stream" id="painting">@@painting@@</script>
+<script type="application/octet-stream" id="take">@@take@@</script>
+<script type="application/octet-stream" id="life">@@life@@</script>
+<script type="application/octet-stream" id="indexed">@@indexed@@</script>
+<script>@@bootstrap@@</script>
+</html>

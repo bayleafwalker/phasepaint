@@ -26,13 +26,13 @@ static pp_result for_grid(pp_scene *s, const pp_request *req, pp_renderer **r) {
     return result;
 }
 
-static int read_file(const char *path, int replay, uint8_t **data, size_t *length) {
+static int bounded_file(const char *path, int replay, uint8_t **data, size_t *length, long max) {
     FILE *f = fopen(path,"rb");
     if (!f) return replay ? 1 : 2;
     if (fseek(f,0,SEEK_END)) { fclose(f); return replay ? 1 : 2; }
     long n = ftell(f);
     if (n < 0) { fclose(f); return 1; }
-    if (n<32 || n>36*1024*1024) { fclose(f); return replay ? 3 : 2; }
+    if (n<32 || n>max) { fclose(f); return replay ? 3 : 2; }
     rewind(f);
     uint8_t *bytes = malloc(n);
     if (!bytes || fread(bytes,1,n,f)!=(size_t)n) {
@@ -44,6 +44,9 @@ static int read_file(const char *path, int replay, uint8_t **data, size_t *lengt
     *data = bytes;
     *length = n;
     return 0;
+}
+static int read_file(const char *path, int replay, uint8_t **data, size_t *length) {
+    return bounded_file(path,replay,data,length,36*1024*1024);
 }
 
 #ifndef PP_DECODED_ONLY
@@ -238,9 +241,10 @@ static size_t runs(const pp_target *dst, uint32_t h, const uint32_t *cells, int 
     return size;
 }
 
-// A host sends one length-prefixed PR01 at a time. No implicit timeline.
+// A host sends length-prefixed PR01 records, or absolute u64 microseconds
+// against a resident validated take. Both paths use the same retained view.
 static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t limit, int delta,
-                        uint32_t grid, uint32_t passes) {
+                        uint32_t grid, uint32_t passes, const pp_take *take) {
     pp_scene_info info;
     pp_renderer *r;
     if (pp_describe(scene, &info)) return 1;
@@ -261,18 +265,32 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
     uint64_t events = 0;
     int status = 0;
     for (;;) {
-        uint8_t header[4], record[PP_REQUEST_BYTES];
-        size_t got = fread(header, 1, sizeof header, stdin);
+        uint8_t header[8], record[PP_REQUEST_BYTES];
+        size_t want=take?8:4;
+        size_t got = fread(header, 1, want, stdin);
         if (ferror(stdin)) { status = 1; break; }
         if (!got) break;
-        if (got != sizeof header) { status = 2; break; }
-        uint32_t n = header[0] | header[1]<<8 | header[2]<<16 | (uint32_t)header[3]<<24;
-        if (n < 48 || n > sizeof record || (n-48)%56) { status = 2; break; }
-        if (fread(record, 1, n, stdin) != n) { status = ferror(stdin) ? 1 : 2; break; }
+        if (got != want) { status = 2; break; }
         pp_phase storage[64];
         pp_request q;
-        if (pp_restore_request(edition, record, n, storage, &q) ||
-            (uint64_t)q.output_width*q.output_height > limit) { status = 2; break; }
+        uint32_t n;
+        uint64_t wake=0;
+        if (take) {
+            uint64_t us=0;
+            for (int i=7;i>=0;i--) us=us*256+header[i];
+            size_t length;
+            if (pp_take_at(take,us,storage,&q) ||
+                pp_save_request(edition,&q,record,sizeof record,&length)) { status=2; break; }
+            n=(uint32_t)length;
+            if ((uint64_t)q.output_width*q.output_height>limit ||
+                pp_take_next(take,scene,us,1,&wake)) { status=2; break; }
+        } else {
+            n=header[0] | header[1]<<8 | header[2]<<16 | (uint32_t)header[3]<<24;
+            if (n < 48 || n > sizeof record || (n-48)%56) { status = 2; break; }
+            if (fread(record, 1, n, stdin) != n) { status = ferror(stdin) ? 1 : 2; break; }
+            if (pp_restore_request(edition, record, n, storage, &q) ||
+                (uint64_t)q.output_width*q.output_height > limit) { status = 2; break; }
+        }
         // An opted-in compact stream can refuse a camera without losing
         // the last accepted delta base. Check before growing either buffer.
         if (grid && pp_indexed_work(scene,&q,grid,passes,&(pp_work){0},&(uint32_t){0})==PP_LIMIT) {
@@ -318,6 +336,7 @@ static int stream_views(const pp_edition *edition, pp_scene *scene, uint32_t lim
             status = 1; break;
         }
         if (delta && printf(" %zu", payload) < 0) { status = 1; break; }
+        if (take && printf(" %" PRIu64,wake)<0) { status=1; break; }
         for (uint32_t i = 0; i < info.events; ++i) {
             char name[49];
             if ((events >> i & 1) && (pp_event_name(scene, i, name) || printf(" %s", name) < 0)) {
@@ -602,11 +621,19 @@ int main(int argc, char **argv) {
     if (!collection && play && (!decimal(argv[4], UINT64_MAX, &count) || !count ||
                  !decimal(argv[5], UINT64_MAX, &step) || !step)) return 2;
     int edit = !collection && argc >= 3 && (!strcmp(argv[2], "--fit") || !strcmp(argv[2], "--inspect") || !strcmp(argv[2], "--inspect-playback") || !strcmp(argv[2], "--save"));
-    int delta = !collection && argc == 4 && !strcmp(argv[2], "--stream-delta");
+    int timeline=!collection && !regional && argc==5 && !strcmp(argv[2],"--take-stream");
+    int delta = timeline || (!collection && argc == 4 && !strcmp(argv[2], "--stream-delta"));
     int stream = delta || (!collection && argc == 4 && !strcmp(argv[2], "--stream"));
     uint64_t limit = 0;
-    if (stream && (!decimal(argv[3], 3440*1440, &limit) || !limit)) return 2;
-    replay = collection || stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
+    if (stream && (!decimal(argv[timeline?4:3], 3440*1440, &limit) || !limit)) return 2;
+    uint64_t us=0;
+    int mark=!collection && !regional && argc==5 && !strcmp(argv[2],"--mark-take");
+    int resume_take=!collection && !regional && (argc==5 || argc==6) && !strcmp(argv[2],"--resume-take");
+    int timed=mark || resume_take || (!collection && !regional && argc==5 && !strcmp(argv[2],"--take"));
+    uint64_t elapsed=0;
+    if (timed && !resume_take && !decimal(argv[4],UINT64_MAX,&us)) return 2;
+    if (resume_take && argc==6 && !decimal(argv[5],UINT64_MAX,&elapsed)) return 2;
+    replay = timed || collection || stream || edit || play || (argc == 4 && !strcmp(argv[2], "--request"));
 #endif
     if (!replay && argc != 3 && argc != 9) return 2;
     if (pp_abi_version() != PP_ABI_VERSION) return 1;
@@ -679,7 +706,16 @@ int main(int argc, char **argv) {
     pp_request req = {sample,{0,0,w,h},w,h,NULL,0};
 #ifndef PP_DECODED_ONLY
     if (stream) {
-        status = stream_views(&edition, s, (uint32_t)limit, delta, cells, passes);
+        pp_take take;
+        uint8_t *wire=NULL;
+        if (timeline) {
+            size_t length=0;
+            status=bounded_file(argv[3],1,&wire,&length,PP_TAKE_BYTES);
+            if (status==3 || (!status && pp_open_take(&edition,info.hz,wire,length,&take))) status=2;
+            if (status) { free(wire); pp_close(s); return status; }
+        }
+        status = stream_views(&edition, s, (uint32_t)limit, delta, cells, passes,timeline?&take:NULL);
+        free(wire);
         pp_close(s);
         return status;
     }
@@ -690,7 +726,33 @@ int main(int argc, char **argv) {
     }
     pp_phase storage[64];
     if (replay) {
-        int status = collection ? (pp_restore_request(&edition,record,record_size,storage,&req) ? 2 : 0)
+        int status;
+        if (timed) {
+            uint8_t *wire=NULL;
+            size_t length=0;
+            pp_take take;
+            status=bounded_file(argv[3],1,&wire,&length,PP_TAKE_BYTES);
+            if (status==3 || (!status && pp_open_take(&edition,info.hz,wire,length,&take))) status=2;
+            if (!status && mark) {
+                uint8_t data[PP_TAKE_MARK_BYTES];
+                if (pp_save_take_mark(&take,us,data,sizeof data)) status=2;
+                else if (fwrite(data,1,sizeof data,stdout)!=sizeof data || fflush(stdout)) status=1;
+                free(wire);
+                pp_close(s);
+                return status;
+            }
+            if (!status && resume_take) {
+                uint8_t *data=NULL;
+                size_t size=0;
+                status=bounded_file(argv[4],1,&data,&size,PP_TAKE_MARK_BYTES);
+                if (status==3 || (!status && (pp_restore_take_mark(&take,data,size,&us) ||
+                                             elapsed>UINT64_MAX-us))) status=2;
+                free(data);
+                if (!status) us+=elapsed;
+            }
+            if (!status && pp_take_at(&take,us,storage,&req)) status=2;
+            free(wire);
+        } else status = collection ? (pp_restore_request(&edition,record,record_size,storage,&req) ? 2 : 0)
                                 : read_view(argv[3], &edition, storage, &req);
         if (status) { pp_close(s); return status; }
         if (regional && (req.world.x!=rect.x || req.world.y!=rect.y ||

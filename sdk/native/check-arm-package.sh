@@ -41,15 +41,34 @@ node "$src/check-blends.mjs" qemu-aarch64 "$arm/bin/phasepaint-render"
 
 # Build a consumer against the extracted headers only. Check both library
 # forms with the same PR01 bytes, event names and wake deltas as Wasm.
-cp "$src/check-request.c" .
-"$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
-    -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c check-request.c -o host.o
-for kind in so a; do
-    ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
-        -rpath "$arm/lib:$c:$z" -o "host.$kind" "$c/Scrt1.o" "$c/crti.o" host.o \
-        "$arm/lib/libphasepaint.$kind" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
-        "$z/libz.so.1" "$c/crtn.o"
+for probe in request take; do
+    cp "$src/check-$probe.c" .
+    "$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
+        -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c "check-$probe.c" -o "$probe.o"
+    for kind in so a; do
+        ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
+            -rpath "$arm/lib:$c:$z" -o "$probe.$kind" "$c/Scrt1.o" "$c/crti.o" "$probe.o" \
+            "$arm/lib/libphasepaint.$kind" "$c/libc_nonshared.a" "$c/libc.so.6" "$c/libm.so.6" \
+            "$z/libz.so.1" "$c/crtn.o"
+    done
 done
+# The same out-of-order seeks exercise the standalone packaged reader and
+# both installed library forms. Keep the probes outside the install tree.
+mkdir timed
+ln -s "$arm/bin/phasepaint-render" timed/mole.arm
+printf '#!/bin/sh\nexec qemu-aarch64 "$0.arm" "$@"\n' > timed/mole
+cat > timed/check-take <<'EOF'
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")"
+qemu-aarch64 ../take.a "$@" > static
+qemu-aarch64 ../take.so "$@" > shared
+cmp static shared
+cat shared
+EOF
+chmod +x timed/mole timed/check-take
+(export PLAYER="$PWD/timed/mole"; cd "$src/../.."; node sdk/check-take.mjs --stream)
+echo 'Packaged ARM64 timed requests, retained streams and both wake probes matched under QEMU'
 # Retained strips must reproduce full draws and exact 8 x 8 flags on
 # both packaged architectures. Compile against the installed headers.
 cp "$src/check-panorama.c" .
@@ -131,7 +150,7 @@ for record in *.pr; do
     cmp names events
     cat "$record" ref > expected
     for kind in so a; do
-        qemu-aarch64 "./host.$kind" "$scene" "$record" > actual 2> schedule
+        qemu-aarch64 "./request.$kind" "$scene" "$record" > actual 2> schedule
         cmp expected actual
         cmp "$base.schedule" schedule
     done

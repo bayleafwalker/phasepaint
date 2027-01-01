@@ -7,7 +7,7 @@ node sdk/build.mjs /tmp/paint
 python3 -m http.server 8080 --bind 127.0.0.1 --directory /tmp/paint
 ```
 
-[Open North Mole](http://127.0.0.1:8080/). Copy the generated directory to any static site and embed a painting with two tags.
+[Open North Mole](http://127.0.0.1:8080/) or [play the timed recording](http://127.0.0.1:8080/take.html). Copy the generated directory to any static site and embed a painting with two tags.
 
 ```html
 <script type="module" src="/paint/element.mjs"></script>
@@ -92,6 +92,115 @@ maximum sample requests. The harness injects document visibility and
 worker context events and checks the restored pixels. The context test
 clears the worker canvas. It does not force a physical GPU reset.
 
+### Playing a timed recording
+
+Run `node sdk/build.mjs /tmp/paint` and serve that directory over HTTP.
+Open `take.html` to play North Mole with two camera cuts and independent
+clock holds. The example uses a 2,246-byte painting and a 504-byte TK01
+recording, excluding shared player files. Both files also work with the
+[native reader](native/USING.md#play-a-recording-over-one-connection).
+
+```js
+const view = await playback(canvas, './north-mole.pp', {
+  take: './north-mole.tk', maxTakeBytes: 4096,
+  limits: {maxPixels: 96 * 48}
+})
+await view.play()
+await view.seekTime(8000000n)
+const {timeUs, wakeUs, record, events} = await view.pause()
+```
+
+The optional `take` is a URL relative to the document or a Uint8Array.
+The host loads it once. The same scheduler runs on the main thread,
+a dedicated worker or a shared worker. The caller retains its input
+array. Pass an initial `timeUs` in unsigned microseconds as a BigInt or
+safe integer, default zero. Omit `request` when opening a recording.
+`view.info.takeCount` reports its key count. The entire recording must
+bind to this exact painting. The player checks future camera budgets
+before attaching the canvas. For panoramas it tries the full motion
+envelope first, then checks individual held poses if necessary.
+
+* `seekTime(us)` jumps directly within the recording. The last timestamp
+  is 2⁶⁴ − 1. Playback keeps its current intent unless it reaches that
+  timestamp. The last key stays selected as free clocks continue.
+* `previewTime(us)` coalesces pending worker scrubs like `preview`.
+  Use `seekTime` for the final position. A rejected seek preserves the
+  previous request. `set` and `preview` switch to ordinary painting
+  playback. A timed seek returns to the loaded recording.
+* During timed playback `timeUs` identifies the selected request.
+  `wakeUs` is the next absolute recording timestamp requiring attention
+  or null when no wake remains. The ordinary sample deadline field is
+  null. A snapshot observes the last resolved position. Pause to resolve
+  the current instant even during a long hold. PR01 stores the resolved
+  pixels' inputs. Keep the recording and `timeUs` to resume its future
+  edits. Use `playAt` and `pauseAt` in page milliseconds as usual.
+* The player schedules the earlier of the next recording key and the
+  painting's event-aware deadline. A late host jumps to the current
+  position. Events describe membership at that position. A host that
+  needs every crossing must track skipped events separately.
+
+Each recording has an 8 MiB limit. For URL input the pool reserves
+the entire per-view `maxTakeBytes` ceiling, default 8 MiB. Array input
+reserves its exact byte length. Set the pool's separate `maxTakeBytes`
+to budget several simultaneous views. The default pool total is 8 MiB
+and zero disables recordings. `pool.stats().takeBytes ?? 0` reports held
+reservations. Credit returns on release. This is a retained wire budget
+and excludes temporary fetch buffers, JS objects and display surfaces.
+
+### Keeping a recording offline
+
+A single HTML file carries the painting, its timed recording and a copy
+of the player. Build a North Mole reader opening at the second camera cut
+and open it directly from disk in a modern browser.
+
+```sh
+node sdk/build.mjs /tmp/paint
+node sdk/offline.mjs --take /tmp/mole.html /tmp/paint/north-mole.pp /tmp/paint/north-mole.tk 8000000
+```
+
+The optional last argument is an unsigned 64-bit time in microseconds.
+The reader starts paused. Seek in either direction, or pause and press
+**Bookmark in address bar**. Save that URL to reopen the recording at
+the same time, with all subsequent edits intact. A bookmark points at
+the local file and needs updating if the file moves.
+
+Choose **Save position** for a [48-byte TM01 file](media/TK01.md#tm01-recording-position).
+Use **Open position** in the matching offline reader, even after moving
+the HTML file. The reader pauses at the saved time. A mismatched recording
+or damaged position leaves playback alone. The address bar bookmark is
+separate and only changes when explicitly requested.
+
+Under **Save for another player**, save both the painting and recording.
+The third button saves a PR01 snapshot for a player that only needs the
+current view. Compare the two native paths at the bookmarked time.
+
+```sh
+sdk/native/out/mole painting.pp --resume-take recording.tk position.tm > timed.rgba
+sdk/native/out/mole painting.pp --request view.pr > paused.rgba
+cmp timed.rgba paused.rgba
+```
+
+For a custom host, import `saveTakeMark` and `restoreTakeMark` from
+`take.mjs`. They use Web Crypto. Keep the validated take bytes unchanged.
+
+```js
+const position = await saveTakeMark(take, (await view.pause()).timeUs)
+// In a fresh session with the same painting and recording
+await view.seekTime(await restoreTakeMark(take, position))
+```
+
+The Node API is `offline(painting, null, {take, timeUs: 8000000n})`.
+It accepts one portable CPU edition and its matching TK01, TD01 or TC01
+recording. Both export and opening validate the recording and future
+camera budgets. The page uses the shared playback scheduler on the main
+thread. Keep the original data files for preservation. The HTML includes
+executable player code and should only be opened from trusted sources.
+
+Run `FIREFOX=firefox node sdk/check-offline-take.mjs` with Playwright,
+Chromium and a built native reader to compare frames, event membership,
+bookmark restoration and downloads. Set `CHROME` to a system Chromium
+if needed. Omitting `FIREFOX` runs the Chromium checks alone.
+
 ### Sharing workers across paintings
 
 Use `playbackPool` for several visible canvases. Each view retains its
@@ -137,6 +246,21 @@ Excess requests reject before dispatch. Check `pool.stats().readbackBytes`
 for outstanding reservations. A reply or session release returns credit.
 The caller owns delivered arrays and must budget for any it retains.
 
+For a foreground view that must remain responsive during a sibling's
+long draw, pass `exclusive: true` to `pool.open`. Open it before the
+other views. It reserves one physical worker until close. If all
+workers are occupied, the request rejects before fetching the painting
+or transferring the canvas. A pool consisting entirely of exclusive
+workers also rejects new shared views. All views share the pool's
+memory and readback limits. This separates worker queues. The page
+thread, hardware and operating system remain shared.
+
+A view normally admits 32 commands in flight. At capacity it can
+still accept a pause if none is pending, and one visibility update.
+While that update is pending, the host retains the latest visibility
+state and sends it on acknowledgement if it differs. At most 34
+messages are outstanding. Pause follows admitted edits in order.
+
 Use `await view.close()` before spending its budget again. An opening
 view accepts an abort signal. A sibling can keep playing while the
 worker aborts the fetch, releases the decoder and acknowledges closure.
@@ -159,6 +283,80 @@ crash isolation and cancellation races. `node sdk/check-playback.mjs`
 compares each view against native output and exercises a stalled
 download, rejected edits, view replacement and shutdown with work
 in flight.
+
+### Recording an editable take
+
+For [resident playback](media/TK01.md#resident-native-playback), keep
+`phasepaint-render scene.pp --take-stream route.tk MAX_PIXELS` open.
+Send eight-byte times and schedule the next request from each reply.
+
+[TC01](media/TK01.md#sparse-performances-and-layout-choice) stores changes
+per held clock. Pass `'auto'` to minimize raw size or a synchronous scoring
+function to select by compressed transfer size.
+
+[TD01](media/TK01.md#dense-performances) shares one camera and clock list
+across a dense recording. Select it with the fifth argument to
+`compilePerformance`. Existing callers keep TK01.
+
+[TK01](media/TK01.md) stores successive cameras and named phase holds
+as directly seekable views. Time jumps are explicit. A pan leaves the
+free clocks running at their original cadence. The JavaScript, native
+Blood and standalone Python readers can seek without replaying earlier
+frames. See the [authoring example](media/TK01.md#authoring).
+
+### Scrubbing a portable view
+
+Use `view.preview(request)` during a pointer drag and `view.set(request)`
+for a committed edit. Both take complete requests. This example uses
+a paused North Mole view and a slider from 0 to 99.
+
+```js
+const request = () => ({
+  sample: 310n, outputWidth: 256, outputHeight: 140,
+  phases: {turn: [slider.valueAsNumber, 100]}
+})
+slider.oninput = () => view.preview(request()).catch(console.error)
+slider.onchange = () => view.set(request()).catch(console.error)
+```
+
+A continuous burst submits one preview and keeps one waiting copy.
+New input replaces the waiting copy. A superseded call resolves to
+`null`. Submitted calls resolve to their normal playback state or
+reject on error. Only dispatched requests reach scene validation.
+A subsequent explicit command, including a pixel snapshot, sends the
+waiting preview ahead of itself in order. Shutdown rejects unfinished
+work. Use `set` for every edit that must be recorded. With tracing
+enabled, submitted worker edits include the same timing fields as
+pause. Their timers start at dispatch, excluding any wait in the page.
+
+The Chromium and Firefox worker checks send 128 previews in a single
+turn for each of five CPU formats. Each burst drew the first and last
+positions. All ten trailing snapshots matched native replay, including
+events. The test deliberately reads back before awaiting the edits.
+Pointer streams spanning multiple turns may show intermediate poses.
+
+Run `PP_EDIT=1 PP_SECONDS=2 node sdk/bench-playback-pool.mjs` to compare
+one shared worker with a second worker reserved for North Mole. Each
+fresh Linux Chromium instance submits 60 explicit camera changes, seeks
+and phase holds at a target 30 per second. The host waits for each reply
+and catches up if delayed. Four 256 × 140 siblings play during editing.
+All 240 edit records and event lists matched the SDK reference. The
+five final views in each run matched native pixels and events.
+
+| Workers | Median edit ms | p95 edit ms | p95 dispatch ms | Ready browser PSS MiB | Page peak MiB | Sibling poses missed / 98 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Shared | 0.4 | 105.4 | 104.8 | 328.1 | 177.0 | 68 |
+| Exclusive | 0.4 | 46.5 | 46.1 | 463.8 | 193.2 | 11 |
+| Exclusive | 0.4 | 0.5 | 0.0 | 488.5 | 191.1 | 0 |
+| Shared | 0.4 | 22.4 | 22.1 | 490.3 | 198.2 | 5 |
+
+The 95th percentile of worker service was 0.4–0.5 ms. Delays before
+the handler ran dominated the slower runs. Page peak measures the
+renderer process through pause. PSS covers the browser processes once
+at readiness. Both memory ranges overlap, so the incremental cost of an
+exclusive worker remains uncertain. Varying workstation load also
+precludes a speed ranking. These are command timings. They exclude
+waiting to issue each edit and physical presentation.
 
 ### Ten paintings in a browser
 
@@ -293,7 +491,8 @@ With tracing enabled, a worker's `pause()` or `pauseAt()` reply includes
 `timing.dispatchMs` from sending to worker receipt, `serviceMs` for
 command handling including a final draw if due, and `roundTripMs`
 through receipt by the page. Dispatch includes message transport and
-queueing. Clock precision can round short intervals to zero. The
+queueing. The remaining `replyMs` includes serialization, return
+transport and time waiting for the page to handle the reply. Clock precision can round short intervals to zero. The
 ten-view benchmark records these fields under each row's `command`.
 
 Run `FIREFOX=$(which firefox) node sdk/check-playback.mjs` with Chromium
@@ -312,6 +511,32 @@ round trips were 9.5 ms and 382 ms respectively. The two passes do
 different work and load varied sharply. The selected sample survived
 that delay. Input responsiveness under contention, physical scanout
 and real OS suspension need separate measurement.
+
+### Isolating slow controls
+
+The [worker control check](check-worker-control.mjs) deliberately blocks
+the worker shared by a panorama and a layered painting. A second worker
+has an exclusive reservation for the same layered painting in another
+encoding. The test queues 32 snapshots on the blocked worker, checks
+that a 33rd rejects and asks both paintings to pause at the same instant.
+It releases the first worker only after the exclusive view answers and
+at least 60 ms have passed. Both saved requests must match sample 310,
+each other’s pixels and events, and fresh native renders.
+
+A separate check holds the page thread for 60 ms after the worker posts
+its reply. The two stalls must show up in dispatch and reply time
+respectively. The test uses shared memory and isolation headers on a
+loopback test page only. Normal embedding needs neither. The barriers
+verify which queue can still make progress. They give no upper bound
+on latency under operating system or hardware contention.
+
+One Linux run of `FIREFOX=$(which firefox) node sdk/check-playback.mjs`
+gave the following times in milliseconds with the deliberate stalls.
+
+| Browser | Blocked worker dispatch | Exclusive pause round trip | Blocked page reply |
+| --- | ---: | ---: | ---: |
+| Chromium | 94.78 | 0.23 | 88.91 |
+| Firefox 162.0.2 | 70.44 | 0.54 | 95.18 |
 
 ### Controlled deadline replay
 

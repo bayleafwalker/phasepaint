@@ -203,3 +203,45 @@ test('replay the ten-view Chromium costs on both placements',t=>{
   assert.equal(busiest(pixels,later),1742254)
   assert.equal(busiest(weighted,later),1317708)
 })
+
+test('exclusive reservations stay within the pool and never share a worker',async t=>{
+  const {pool,workers}=setup(t,{workers:2,maxPixels:3*small.maxPixels})
+  const owner=pool.reserve(small,undefined,undefined,true)
+  const shared=pool.reserve(small)
+  assert.throws(()=>pool.reserve(small,undefined,undefined,true),/worker limit/)
+  const sibling=pool.reserve(small)
+  assert.notEqual(owner.lane,shared.lane)
+  assert.equal(sibling.lane,shared.lane)
+  assert.deepEqual(workers.map(w=>w.ports.length),[1,2])
+  assert.throws(()=>pool.reserve(small),/maxPixels/)
+  await owner.terminate()
+  assert.equal(pool.stats().workers,1)
+  const replacement=pool.reserve(small,undefined,undefined,true)
+  assert.notEqual(replacement.lane,owner.lane)
+  assert.equal(pool.stats().workers,2)
+  pool.close()
+  assert.deepEqual(pool.stats(),empty)
+})
+
+test('an exclusive worker cannot silently become shared',t=>{
+  const {pool,workers}=setup(t,{workers:1})
+  assert.throws(()=>pool.reserve(small,undefined,undefined,'true'),/exclusive/)
+  pool.reserve(small,undefined,undefined,true)
+  assert.throws(()=>pool.reserve(small),/worker limit/)
+  assert.equal(workers.length,1)
+  assert.equal(pool.stats().views,1)
+})
+
+test('port allocation failure returns a new worker and keeps existing views alive',t=>{
+  const {pool}=setup(t,{workers:2})
+  pool.reserve(small)
+  const before=pool.stats()
+  const Original=globalThis.MessageChannel
+  try{
+    globalThis.MessageChannel=class{constructor(){throw Error('No ports')}}
+    assert.throws(()=>pool.reserve(small,undefined,undefined,true),/No ports/)
+    assert.deepEqual(pool.stats(),before)
+  }finally{globalThis.MessageChannel=Original}
+  pool.reserve(small,undefined,undefined,true)
+  assert.equal(pool.stats().workers,2)
+})

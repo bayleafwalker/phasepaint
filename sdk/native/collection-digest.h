@@ -1,10 +1,10 @@
-// One-shot FIPS 180-4 SHA-256 for the standalone CLI's bounded files.
+// One-shot FIPS 180-4 SHA-256 for the bounded collection and recording files.
 // Input lengths are at most 36 MiB. No external runtime or writable input.
 static uint32_t rotr32(uint32_t x, unsigned n) {
     return (x >> n) | (x << (32-n));
 }
 
-static int matches_digest(const uint8_t *data, size_t size, const char *hex) {
+static void file_digest(const uint8_t *data, size_t size, uint8_t out[32]) {
     static const uint32_t k[64] = {
         0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
         0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -40,7 +40,14 @@ static int matches_digest(const uint8_t *data, size_t size, const char *hex) {
         state[0]+=a; state[1]+=b; state[2]+=c; state[3]+=d;
         state[4]+=e; state[5]+=f; state[6]+=g; state[7]+=h;
     }
+    for (unsigned i=0; i<32; ++i)
+        out[i]=(uint8_t)(state[i/4] >> (24-8*(i%4)));
+}
+
+static inline int matches_digest(const uint8_t *data, size_t size, const char *hex) {
+    uint8_t hash[32];
+    file_digest(data,size,hash);
     for (unsigned i=0; i<64; ++i)
-        if (hex[i] != "0123456789abcdef"[(state[i/8] >> (28-4*(i%8))) & 15]) return 0;
+        if (hex[i] != "0123456789abcdef"[(hash[i/2] >> (4-4*(i%2))) & 15]) return 0;
     return hex[64] == 0;
 }

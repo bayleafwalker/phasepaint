@@ -31,6 +31,27 @@ with tempfile.TemporaryDirectory() as work:
         archive.extractall(work)
     root = Path(work)/"phasepaint-v2"
     run(root)
+    timed = root/"timed.json"
+    if timed.exists():
+        cmd = [sys.executable, "-B", root/"check-timed.py", "sdk/native/out/mole",
+               "{painting}", "--take", "{take}", "{us}"]
+        subprocess.run(cmd, check=True)
+        original = timed.read_bytes()
+        for case, reason in [('order', 'incomplete or reordered timed cases'),
+                             ('events', 'incorrect events'), ('time', 'incorrect frame')]:
+            rows = json.loads(original)
+            if case == 'order':
+                rows.reverse()
+            elif case == 'events':
+                rows[0]['events'].append('invented')
+            else:
+                rows[0]['us'] = '1'
+            timed.write_text(json.dumps(rows))
+            failure = subprocess.run(cmd, capture_output=True, text=True)
+            if failure.returncode != 1 or reason not in failure.stderr:
+                raise RuntimeError(f"expected {reason}, got {failure.stderr}")
+            print("Detected", reason)
+        timed.write_bytes(original)
     grid = root/"grid.json"
     if grid.exists():
         cmd = [sys.executable, "-B", root/"check-grid.py", "sdk/native/out/mole"]
