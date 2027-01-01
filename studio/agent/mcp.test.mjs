@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
+import { reply, dispatch } from './mcp.mjs'
 
 function server(t) {
   const home = mkdtempSync(join(tmpdir(), 'phasepaint-mcp-'))
@@ -50,6 +51,8 @@ test('stdio session exposes the SDK, rejects other resources and recovers after 
   const result = await call('render', {project})
   assert.equal(result.structuredContent.digest, opened.structuredContent.digest)
   assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent)
+  assert.deepEqual((await call('render', {project,mode:'ownership'})).structuredContent.legend.map(item => item.id),
+    ['water','lamp','post'])
   assert.equal(result.content[1].mimeType, 'image/png')
   assert.equal(Buffer.from(result.content[1].data, 'base64').toString('ascii', 1, 4), 'PNG')
 })
@@ -63,13 +66,40 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
   const {revision,digest} = (await call('open', {project,example:'harbour'})).structuredContent
   const {proposal} = (await call('edit', {
     project,revision,digest,intent:'Separate lamp from tide',
-    operations:[{op:'set',id:'lamp',field:'clock',value:'watch'}]
+    operations:[{op:'set',id:'lamp',field:'clock',value:'watch'},
+      {op:'set',id:'lamp',field:'path',value:[[0,0],[4,0],[6,0]]}]
   })).structuredContent
-  const result = await call('render', {project,proposal,scale:2})
+  const phases = {watch:[0,8], tide:[5,13]}
+  const result = await call('render', {project,proposal,scale:2,phases})
+  assert.equal(result._meta.preview.scale, 2)
+  const {page,view} = await host(t, rpc, html, result)
+  await view.locator('#frame').press('ArrowRight')
+  assert.equal(await view.locator('#controls').isVisible(),false)
+  assert.equal(await view.getByRole('slider',{name:'watch'}).getAttribute('max'),'2')
+  await view.locator('#share').click()
+  await page.waitForFunction(() => window.shared)
+  const shared = await page.evaluate(() => window.shared)
+  assert.deepEqual(shared.structuredContent.pixel, [1,0])
+  assert.equal(shared.structuredContent.digest, result.structuredContent.digest)
+  assert.equal(shared.content[1].mimeType, 'image/png')
+  assert.equal(shared.structuredContent.proposal, proposal)
+  assert.equal(shared.structuredContent.candidateDigest, result.structuredContent.candidateDigest)
+  await view.getByText('View base').click()
+  await view.getByText('Return').click()
+  await view.getByText('View base').waitFor()
+  assert.deepEqual(shared.structuredContent.phases, phases)
+  await view.getByLabel('Hold tide').check()
+  await view.locator('#play').click()
+  await page.waitForFunction(() => window.advanced)
+  assert.deepEqual(await page.evaluate(() => window.advanced), {watch:[1,3], tide:[5,13]})
+  await view.locator('#play').click()
+})
+
+async function host(t,rpc,html,result) {
   const browser = await chromium.launch({executablePath:process.env.CHROME})
   t.after(() => browser.close())
   const page = await browser.newPage({viewport:{width:380,height:720}})
-  page.setDefaultTimeout(5000)
+  page.setDefaultTimeout(15000)
   await page.route('https://host.test/', route => route.fulfill({ contentType:'text/html', body:'<body></body>' }))
   await page.goto('https://host.test/')
   await page.exposeFunction('relay', async params => (await rpc('tools/call', params)).result)
@@ -83,7 +113,7 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
         send({method:'ui/notifications/tool-result',params:result})
       if (method === 'ui/initialize') send({id,result:{}})
       if (method === 'tools/call') {
-        window.args = params.arguments
+        if (params.arguments.phases?.watch?.[0]) window.advanced ??= params.arguments.phases
         send({id,result:await window.relay(params)})
       }
       if (method === 'ui/update-model-context') {
@@ -94,22 +124,77 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
     app.srcdoc = html
     document.body.append(app)
   }, {html,result})
-  const view = page.frameLocator('iframe')
-  await view.locator('#frame').press('ArrowRight')
+  return {page,view:page.frameLocator('iframe')}
+}
+
+test('invalid envelopes and notifications never execute a mutation', async () => {
+  const request = {jsonrpc:'2.0', method:'tools/call', params:{name:'phasepaint_open',arguments:{project:'oops',example:'mail'}}}
+  let count = 0
+  const send = fields => reply(JSON.stringify({...request,...fields}), () => { count++; return {} })
+  assert.equal(await send({}), undefined)
+  assert.equal(await send({params:null}), undefined)
+  for (const fields of [{id:null},{id:1,error:{}},{id:1,result:{}},{id:1,method:'notifications/initialized'}])
+    assert.equal((await send(fields)).error.code, -32600)
+  assert.equal((await send({id:'mine', params:[]})).error.code,-32602)
+  assert.equal(count,0)
+  assert.equal((await send({id:0})).id,0)
+  assert.equal(count,1)
+  const data = 'A'.repeat(20000)
+  const {result} = await dispatch({method:'tools/call',params:{name:'phasepaint_export'}}, () => ({data}))
+  assert.equal(result.structuredContent.data,data)
+  assert.ok(result.content[0].text.length < 500)
+})
+
+test('diagram uses the shared reader, preserves held observations across comparison and shares the selected route', async t => {
+  const {rpc,call} = server(t)
+  await rpc('initialize',{protocolVersion:'2025-11-25'})
+  const {uri} = (await rpc('resources/list')).result.resources[0]
+  const html = (await rpc('resources/read',{uri})).result.contents[0].text
+  const project = 'office'
+  const {revision,digest} = (await call('open',{project,example:'mail'})).structuredContent
+  const {proposal} = (await call('edit',{
+    project,revision,digest,intent:'Explain the sorting role',operations:[{id:'worker',set:{text:'Sorter'}}]
+  })).structuredContent
+  const result = await call('render',{project,proposal,cue:'normal',ms:0,snapshot:'valid'})
+  assert.equal(result.isError, undefined, result.content[0].text)
+  assert.equal(result.structuredContent.source,undefined)
+  const {page,view} = await host(t,rpc,html,result)
+  await view.locator('[data-id="worker"]').click()
+  await view.locator('#share').waitFor()
+  assert.equal(await view.locator('#component').inputValue(),'worker')
+  assert.equal(await view.locator('[data-readout="waiting"]').textContent(),'0')
+  await view.locator('#component').selectOption('')
+  await view.locator('#cue').selectOption('retry')
+  await view.locator('#snapshot').selectOption('retries')
+  assert.equal(await view.locator('[data-readout="waiting"]').textContent(),'57')
+  await view.locator('#time').fill('450.125')
+  await view.locator('#time').press('Tab')
+  await view.locator('#component').selectOption('hold')
+  await view.locator('#share').waitFor()
+  await view.getByText('View base').click()
+  await view.getByText('Return').waitFor()
+  await view.locator('#share').waitFor()
+  assert.match(await view.locator('#report').textContent(),/Worker → Wait/)
+  await view.getByText('Return').click()
+  await view.locator('#share').waitFor()
+  assert.match(await view.locator('#report').textContent(),/Sorter → Wait/)
+  assert.ok(await view.locator('#controls').isVisible())
+  await page.setViewportSize({width:860,height:760})
+  assert.ok(await view.locator('#controls').evaluate(node => node.scrollWidth <= node.clientWidth))
   await view.locator('#share').click()
   await page.waitForFunction(() => window.shared)
-  const shared = await page.evaluate(() => window.shared)
-  assert.deepEqual(shared.structuredContent.pixel, [1,0])
-  assert.equal(shared.structuredContent.digest, result.structuredContent.digest)
-  assert.equal(shared.content[1].mimeType, 'image/png')
-  assert.equal(shared.structuredContent.proposal, proposal)
-  assert.equal(shared.structuredContent.candidateDigest, result.structuredContent.candidateDigest)
-  await view.getByText('View base').click()
-  await view.getByText('Return').click()
-  await view.getByText('View base').waitFor()
-  await view.getByLabel('Hold tide').check()
+  const {structuredContent:selection,content} = await page.evaluate(() => window.shared)
+  assert.equal(selection.proposal,proposal)
+  assert.equal(selection.candidateDigest,result.structuredContent.candidateDigest)
+  assert.equal(selection.revision,revision)
+  assert.equal(selection.component,'hold')
+  assert.equal(selection.cue,'retry')
+  assert.equal(selection.snapshot,'retries')
+  assert.equal(selection.ms,450.125)
+  assert.equal(selection.object.turn,450.125/900)
+  assert.equal(content[1].mimeType,'image/png')
   await view.locator('#play').click()
-  await page.waitForFunction(() => window.args?.phases?.watch?.[0] === 1)
-  assert.deepEqual(await page.evaluate(() => window.args.phases.tide), [0,8])
+  await page.frames()[1].waitForFunction(() => document.getElementById('time').valueAsNumber > 450.125)
   await view.locator('#play').click()
+  assert.ok(Number(await view.locator('#time').inputValue())>450.125)
 })

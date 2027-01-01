@@ -46,3 +46,20 @@ The harness verifies every file against the edition manifest and compares the en
 - GPU board energy includes unrelated work on that board. On AMD the [meter](../../display-meter.mjs) integrates sensor readings over measured intervals, with a nominal 100 ms period and an upper bound of 500 ms between samples. These readings omit the rest of the system, including the display. Changes in background work can overwhelm any difference due to the player. Keep trials on different outputs and devices separate.
 
 The tests substitute a different build, move the ferry off its hold, present the wrong number of letters, reuse and mutate a frame, remove presentation evidence and reset counters. Each must invalidate its corresponding observation.
+
+If a window fails validation, the runner stops with `complete: false`. Look
+for the failed sample and reason under `rejected`. A long gap between
+presentations, missing feedback at a window edge and a low count have
+separate messages. The report reader refuses any rejected observation.
+Keep the incomplete run separate when repeating the trial.
+
+The `setup` list gives the time from local navigation to a visible canvas,
+before the one-second settle and the timed window. A setup entry without
+`canvasMs` means the canvas never became ready during that attempt. The
+setup wait allows 30 seconds. The two-second limits on moving pictures
+and presentation feedback apply throughout measurement.
+
+Where Linux exposes the current control group's CPU counters, each window
+includes `group`. Its quota, total CPU usage and throttling also cover other
+work in that group. Use them to understand contention. Only `browserCpuMs`
+uses the browser process counters.

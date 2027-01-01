@@ -7,10 +7,12 @@ different reason to keep time. The drawing keeps its identity.
 [Research note and interactive experiment](https://kotona.app/notes/what-keeps-moving-when-the-slide-changes/) ·
 [Measurements and open questions](PROGRESS.md)
 
-This experiment sits beside the existing Phasepaint decoders. It uses the
-three Blood programs in the public tree at d22d7e7 and a separate reader
-for two Listening Room paintings. No change to a painting file is required.
-The locally reported SDK revision 35ce9ed is outside this baseline.
+This workshop combines editable SVG drawings and Phasepaint paintings.
+It uses the shared program reader for three paintings and a separate
+reader for two Listening Room works. For a diagram drawn entirely by
+the same engine as the ferry, try [Night Shift](https://kotona.app/phasepaint/#split)
+in [Phasepaint Present](../../present/stage/). The two workshops can
+exchange queue recordings. Each has its own editable document.
 
 ## Run it
 

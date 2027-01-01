@@ -23,7 +23,7 @@ the three timing choices in `ferryDrivers`.
 
 ## Rebuild and check
 
-From this directory with Node 24 and the Blood player on hand, set
+From this directory with Node 24 and the native Phasepaint Player on hand, set
 `PLAYER` to the phasepaint executable. The intermediate file preserves
 the exact profile and lets the compiler read to EOF.
 

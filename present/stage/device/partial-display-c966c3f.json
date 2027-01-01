@@ -1,0 +1,394 @@
+{
+  "complete": false,
+  "display": true,
+  "smoke": false,
+  "sha256": {
+    "manifest": "ae12a0fc9e05e19859aab9af426a48977c68775b729a12161ddb1245fcf0799c",
+    "index": "1fcfed33f49d2f13b78a0d7d715dc210ce3d21aa3ed45cb27b890b82ade8c22b",
+    "wasm": "b5edf1ea6727109d742f1483c7891cdecf383373302d6b1e1e2f62bad01da98b"
+  },
+  "device": "AMD Radeon RX 9070 XT",
+  "meter": {
+    "method": "AMDGPU power1_average, trapezoidal estimate",
+    "pciId": 30032,
+    "revision": 192,
+    "samplePeriodMs": 100
+  },
+  "windows": [
+    {
+      "mode": "still",
+      "duration": 10000,
+      "elapsedMs": 10000.3,
+      "writes": 0,
+      "updates": 0,
+      "lamps": 1,
+      "water": 1,
+      "writeP95Ms": 10000.3,
+      "writeMaxMs": 10000.3,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 0,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 424,
+        "jsEventListeners": 94,
+        "usedSize": 4452128
+      },
+      "ms": 10002.907,
+      "estimatedJoules": 369.907,
+      "estimatedWatts": 36.98,
+      "intervals": 100,
+      "maxSampleGapMs": 101.29,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "sailing",
+      "duration": 20000,
+      "elapsedMs": 20000.1,
+      "writes": 258,
+      "updates": 247,
+      "lamps": 16,
+      "water": 54,
+      "writeP95Ms": 166.6,
+      "writeMaxMs": 208.7,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 890,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 241,
+        "jsEventListeners": 46,
+        "usedSize": 3387776
+      },
+      "ms": 20001.97,
+      "estimatedJoules": 739.873,
+      "estimatedWatts": 36.99,
+      "intervals": 199,
+      "maxSampleGapMs": 191.133,
+      "presentations": 258,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.401,
+      "p95Ms": 150.122,
+      "maxMs": 200.167,
+      "edgeMs": 139.708
+    },
+    {
+      "mode": "moored",
+      "duration": 20000,
+      "elapsedMs": 20000.2,
+      "writes": 241,
+      "updates": 229,
+      "lamps": 1,
+      "water": 12,
+      "writeP95Ms": 164.6,
+      "writeMaxMs": 208.6,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 640,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 186,
+        "jsEventListeners": 46,
+        "usedSize": 3985484
+      },
+      "ms": 20002.051,
+      "estimatedJoules": 739.772,
+      "estimatedWatts": 36.985,
+      "intervals": 200,
+      "maxSampleGapMs": 178.374,
+      "presentations": 240,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.399,
+      "p95Ms": 166.802,
+      "maxMs": 216.853,
+      "edgeMs": 146.454
+    },
+    {
+      "mode": "still",
+      "duration": 10000,
+      "elapsedMs": 10000.1,
+      "writes": 0,
+      "updates": 0,
+      "lamps": 1,
+      "water": 1,
+      "writeP95Ms": 10000.1,
+      "writeMaxMs": 10000.1,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 0,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 400,
+        "jsEventListeners": 94,
+        "usedSize": 5469700
+      },
+      "ms": 10001.925,
+      "estimatedJoules": 369.675,
+      "estimatedWatts": 36.96,
+      "intervals": 101,
+      "maxSampleGapMs": 100.926,
+      "presentations": 0,
+      "refreshNs": [],
+      "flags": []
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 926,
+      "updates": 846,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 125.5,
+      "writeMaxMs": 244,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1830,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4472208
+      },
+      "ms": 60002.659,
+      "estimatedJoules": 2219.2,
+      "estimatedWatts": 36.985,
+      "intervals": 597,
+      "maxSampleGapMs": 286.904,
+      "presentations": 926,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 50.046,
+      "p95Ms": 133.441,
+      "maxMs": 283.57,
+      "edgeMs": 63.746
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 767,
+      "updates": 715,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 184,
+      "writeMaxMs": 299.6,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 2020,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4888880
+      },
+      "ms": 60002.323,
+      "estimatedJoules": 2219.788,
+      "estimatedWatts": 36.995,
+      "intervals": 585,
+      "maxSampleGapMs": 393.079,
+      "presentations": 765,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.403,
+      "p95Ms": 183.487,
+      "maxMs": 300.251,
+      "edgeMs": 73.99
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 607,
+      "updates": 583,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 199.3,
+      "writeMaxMs": 301.8,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 1930,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4830908
+      },
+      "ms": 60003.981,
+      "estimatedJoules": 2218.649,
+      "estimatedWatts": 36.975,
+      "intervals": 574,
+      "maxSampleGapMs": 200.607,
+      "presentations": 606,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 100.082,
+      "p95Ms": 200.166,
+      "maxMs": 500.42,
+      "edgeMs": 77.067
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 741,
+      "updates": 696,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 184.4,
+      "writeMaxMs": 209.7,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 2110,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 5271920
+      },
+      "ms": 60002.56,
+      "estimatedJoules": 2220.273,
+      "estimatedWatts": 37.003,
+      "intervals": 593,
+      "maxSampleGapMs": 188.873,
+      "presentations": 740,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.404,
+      "p95Ms": 183.487,
+      "maxMs": 300.252,
+      "edgeMs": 64.015
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 717,
+      "updates": 689,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 184.4,
+      "writeMaxMs": 282.5,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 2350,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 4865100
+      },
+      "ms": 60002.967,
+      "estimatedJoules": 2220.052,
+      "estimatedWatts": 36.999,
+      "intervals": 589,
+      "maxSampleGapMs": 194.993,
+      "presentations": 717,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.406,
+      "p95Ms": 183.488,
+      "maxMs": 283.574,
+      "edgeMs": 59.828
+    },
+    {
+      "mode": "post",
+      "duration": 60000,
+      "elapsedMs": 60000.1,
+      "writes": 697,
+      "updates": 661,
+      "lamps": 10,
+      "water": 12,
+      "writeP95Ms": 184.1,
+      "writeMaxMs": 498.3,
+      "canvasCss": [
+        531.922,
+        265.953
+      ],
+      "browserCpuMs": 2340,
+      "processes": 7,
+      "churn": 0,
+      "memory": {
+        "nodes": 188,
+        "jsEventListeners": 47,
+        "usedSize": 5209204
+      },
+      "ms": 60003.607,
+      "estimatedJoules": 2219.895,
+      "estimatedWatts": 36.996,
+      "intervals": 578,
+      "maxSampleGapMs": 297.334,
+      "presentations": 694,
+      "refreshNs": [
+        16680288
+      ],
+      "flags": [
+        7
+      ],
+      "medianMs": 83.409,
+      "p95Ms": 183.489,
+      "maxMs": 500.41,
+      "edgeMs": 73.22
+    }
+  ],
+  "browser": "159.0.8154.112"
+}

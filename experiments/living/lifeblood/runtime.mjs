@@ -2,7 +2,7 @@ const slug = /^[a-z][a-z0-9-]{0,47}$/
 const u32 = n => Number.isInteger(n) && n >= 0 && n <= 0xffffffff
 const residue = n => typeof n === 'bigint' && n >= 0n && n <= 0xffffffffn ? Number(n) : n
 
-/** Wrap the same unsigned integer clock kernel used by the native Blood player. */
+/** Wrap the same unsigned integer clock kernel used by the native Phasepaint Player. */
 export async function createRuntime(bytes) {
   const {instance,module} = await WebAssembly.instantiate(bytes)
   const {phase, slot} = instance.exports

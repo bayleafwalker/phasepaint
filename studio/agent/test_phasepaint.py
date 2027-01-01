@@ -1,0 +1,90 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from studio.agent.phasepaint import Studio, StudioError
+
+
+CLOCK = [{"op": "set", "id": "lamp", "field": "clock", "value": "watch"}]
+RENAME = [{"id": "worker", "set": {"text": "Sorter"}}]
+
+
+class Client(unittest.TestCase):
+    def setUp(self):
+        home = tempfile.TemporaryDirectory(prefix="studio python ")
+        self.addCleanup(home.cleanup)
+        env = patch.dict(os.environ, PHASEPAINT_HOME=home.name)
+        env.start()
+        self.addCleanup(env.stop)
+        self.studio = Studio()
+
+    def test_repair_across_python_sessions(self):
+        dock = self.studio.open("dock", example="harbour")
+        phases = {"tide": [0, 8], "watch": [6, 8]}
+        self.assertEqual(dock.inspect(phases=phases, pixel=[2, 4])["visible"], "lamp")
+        fix = dock.propose("Drive by watch", CLOCK, protect=["post", "water", [8, 0, 1, 12]])
+        self.assertEqual(fix.inspect(phases=phases, pixel=[2, 4])["visible"], "water")
+        self.assertTrue(fix.render("diff").startswith(b"\x89PNG"))
+        self.assertEqual(fix.review()["review"]["comparisons"][0]["changedFrames"], 48)
+        self.assertEqual(Studio().open("dock").digest, dock.digest)
+        subprocess.run([sys.executable, "-c", """
+from studio.agent.phasepaint import Studio
+import sys
+Studio().open("dock").proposal(sys.argv[1]).accept(actor="synthetic", reason="checked phases")
+""", fix.id], check=True, cwd=Path(__file__).resolve().parents[2])
+        saved = self.studio.open("dock")
+        self.assertEqual(saved.digest, fix.candidate_digest)
+        self.assertEqual(saved.compare(1)["comparisons"][0]["changedFrames"], 48)
+        self.assertEqual(saved.corpus()["proposals"][0]["decision"]["actor"], "synthetic")
+        with self.assertRaisesRegex(StudioError, "Stale"):
+            dock.propose("obsolete", CLOCK)
+        self.assertEqual(saved.undo().digest, dock.digest)
+
+    def test_transfer_separate_workspace_keeps_pending_work(self):
+        desk = self.studio.open("board", example="blank")
+        change = desk.propose("Title the first cue", [
+            {"op": "retitleCue", "id": "start", "title": "Timing", "caption": "A late signal"}
+        ], mode="structure")
+        remote = Studio(home=self.studio.home / "other")
+        copy = remote.open("talk", bundle=desk.bundle())
+        self.assertEqual(copy.digest, desk.digest)
+        self.assertEqual(copy.proposal(change.id).candidate_digest, change.candidate_digest)
+        saved = copy.proposal(change.id).accept(actor="synthetic")
+        self.assertEqual(saved.inspect()["cues"][0]["title"], "Timing")
+        self.assertEqual(desk.inspect()["cues"][0]["title"], "Start")
+
+    def test_diagram_protection_and_decisions(self):
+        mail = self.studio.open("letters", example="mail")
+        with self.assertRaisesRegex(StudioError, "protected"):
+            mail.propose("rename", RENAME, protect=["take"])
+        change = mail.propose("rename", RENAME, protect=["inbox"])
+        self.assertEqual(change.review()["review"]["cues"], ["normal", "retry", "drain"])
+        change.reject(reason="review terminology")
+        with self.assertRaisesRegex(StudioError, "decided"):
+            change.accept()
+        saved = mail.propose("rename", RENAME).accept()
+        self.assertIn(b"Sorter", saved.export("portable"))
+        self.assertEqual(saved.branch("copy").export(), saved.export())
+        self.assertEqual(saved.restore(1).revision, 3)
+
+    def test_inputs_stay_data_and_handles_cannot_retarget(self):
+        marker = self.studio.home / "unexpected"
+        brief = f"Snow · $({sys.executable} -c 'open(\"{marker}\", \"w\")')\n" + "A" * 140000
+        night = self.studio.generate("night", brief, flakes=3)
+        self.assertEqual(night.history()["versions"][0]["note"]["generator"]["brief"], brief)
+        self.assertFalse(marker.exists())
+        self.assertIn("materials", self.studio.discover("snow", compatible_with=["independent-clock"]))
+        with self.assertRaisesRegex(ValueError, "selected"):
+            night.inspect(project="other")
+        with self.assertRaisesRegex(StudioError, "Invalid"):
+            self.studio.open("../outside")
+        with self.assertRaisesRegex(StudioError, "Cannot launch"):
+            Studio(node=marker).open("night")
+
+
+if __name__ == "__main__":
+    unittest.main()

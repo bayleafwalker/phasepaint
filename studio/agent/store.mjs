@@ -8,6 +8,21 @@ export function digest(source) {
   return createHash('sha256').update(JSON.stringify(source)).digest('hex')
 }
 
+const createProposals=`CREATE TABLE IF NOT EXISTS proposals (
+  project TEXT, proposal TEXT, revision INTEGER, digest TEXT,
+  source TEXT, details TEXT, decision TEXT, PRIMARY KEY(project,proposal))`
+
+// A proposal must keep its ID when two copies of a project live in one store.
+// Upgrade the original UUID-only key atomically with the first successful write.
+function scopeProposals(db) {
+  const columns=db.prepare('PRAGMA table_info(proposals)').all()
+  if(columns.some(c=>c.name==='project'&&c.pk)) return
+  db.exec(`ALTER TABLE proposals RENAME TO unscoped_proposals;
+    ${createProposals};
+    INSERT INTO proposals SELECT * FROM unscoped_proposals;
+    DROP TABLE unscoped_proposals;`)
+}
+
 // Serialize compare-and-append across CLI processes. Never hold a transaction
 // while waiting for Chromium or a client decision.
 export function transaction(write,fn) {
@@ -19,18 +34,19 @@ export function transaction(write,fn) {
       CREATE TABLE IF NOT EXISTS versions (
         project TEXT, revision INTEGER, kind TEXT, digest TEXT, source TEXT, note TEXT,
         PRIMARY KEY(project,revision));
-      CREATE TABLE IF NOT EXISTS proposals (
-        project TEXT, proposal TEXT PRIMARY KEY, revision INTEGER, digest TEXT,
-        source TEXT, details TEXT, decision TEXT);
+      ${createProposals};
     `)
     db.exec(write?'BEGIN IMMEDIATE':'BEGIN')
+    if(write) scopeProposals(db)
     const result=fn({
       read(project,revision) {
         const row=revision===undefined
           ? db.prepare('SELECT * FROM versions WHERE project=? ORDER BY revision DESC LIMIT 1').get(project)
           : db.prepare('SELECT * FROM versions WHERE project=? AND revision=?').get(project,revision)
         if(!row) throw Error('Unknown project or revision')
-        return {...row,source:JSON.parse(row.source),note:JSON.parse(row.note)}
+        const source=JSON.parse(row.source)
+        if(digest(source)!==row.digest) throw Error('Stored revision digest mismatch')
+        return {...row,source,note:JSON.parse(row.note)}
       },
       append(project,kind,revision,source,note) {
         const handle={project,kind,revision,digest:digest(source)}
@@ -38,8 +54,7 @@ export function transaction(write,fn) {
           .run(project,revision,kind,handle.digest,JSON.stringify(source),JSON.stringify(note))
         return handle
       },
-      propose({project,revision,digest},source,details) {
-        const proposal=randomUUID()
+      propose({project,revision,digest},source,details,proposal=randomUUID()) {
         db.prepare('INSERT INTO proposals VALUES (?,?,?,?,?,?,NULL)')
           .run(project,proposal,revision,digest,JSON.stringify(source),JSON.stringify(details))
         return proposal
@@ -47,10 +62,12 @@ export function transaction(write,fn) {
       proposal(project,id) {
         const row=db.prepare('SELECT * FROM proposals WHERE project=? AND proposal=?').get(project,id)
         if(!row) throw Error('Unknown proposal')
-        return {...row,source:JSON.parse(row.source),details:JSON.parse(row.details)}
+        const source=JSON.parse(row.source),details=JSON.parse(row.details)
+        if(digest(source)!==details.candidateDigest) throw Error('Stored proposal digest mismatch')
+        return {...row,source,details}
       },
-      decide(id,decision) {
-        db.prepare('UPDATE proposals SET decision=? WHERE proposal=?').run(JSON.stringify(decision),id)
+      decide(project,id,decision) {
+        db.prepare('UPDATE proposals SET decision=? WHERE project=? AND proposal=?').run(JSON.stringify(decision),project,id)
       },
       history(project,corpus=false) {
         const rows=table=>db.prepare('SELECT '+(corpus?'*':table==='versions'?'revision,digest,note':'proposal,revision,digest,details,decision')+

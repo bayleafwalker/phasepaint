@@ -158,7 +158,7 @@ export async function openProgram(wasmBytes,decoded,ground,{patches=false,summar
       ])
     },
     evaluate(ratios){
-      // Reuse the canonical vector checked for events. The slot export calls
+      // Reuse the canonical vector checked for events. The slot entry calls
       // the same life_slot as the painter, without touching its redraw table.
       const events=eventsAtPhases(ratios)
       const poses=layers.map(({clock,poses})=>clock===null?0:

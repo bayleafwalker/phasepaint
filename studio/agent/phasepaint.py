@@ -1,0 +1,152 @@
+"""Python client for Studio's local CLI. Each call uses a fresh Node process."""
+
+import base64
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import subprocess
+
+_CLI = Path(__file__).with_name("cli.mjs").resolve()
+
+
+class StudioError(RuntimeError):
+    """Studio rejected a request or the local CLI could not run."""
+
+
+class Studio:
+    def __init__(self, home=None, *, node="node"):
+        self.home = Path(home or os.environ.get("PHASEPAINT_HOME") or Path.home() / ".phasepaint").resolve()
+        self.node = node
+
+    def _call(self, tool, **args):
+        payload = json.dumps(args, allow_nan=False)
+        try:
+            result = subprocess.run(
+                [self.node, _CLI, tool, "-"], input=payload, capture_output=True,
+                encoding="utf-8", env={**os.environ, "PHASEPAINT_HOME": str(self.home)},
+            )
+        except OSError as error:
+            raise StudioError(f"Cannot launch Node for {tool}: {error}") from error
+        if result.returncode:
+            raise StudioError(f"{tool}: {result.stderr.strip()}")
+        return json.loads(result.stdout)
+
+    def discover(self, query="", *, compatible_with=(), editable=True, preview=None):
+        options = {} if preview is None else {"preview": preview}
+        return self._call("discover", query=query, compatibleWith=compatible_with,
+                          editable=editable, **options)
+
+    def open(self, project, **options):
+        """Resume by name or create from example, kind and source, or bundle."""
+        return Project(self, **self._call("open", project=project, **options))
+
+    def generate(self, project, brief, *, recipe="station", **options):
+        return Project(self, **self._call("generate", project=project, brief=brief,
+                                         recipe=recipe, **options))
+
+
+class _View:
+    def _read(self, tool, **options):
+        if {"project", "revision", "proposal"} & options.keys():
+            raise ValueError("Use the selected project or proposal handle")
+        result = self.base.studio._call(tool, project=self.base.project,
+                                        revision=self.base.revision, **self._selection, **options)
+        if result["digest"] != self.base.digest:
+            raise StudioError("Source digest changed")
+        return result
+
+    def inspect(self, **options):
+        return self._read("inspect", **options)["inspection"]
+
+    def render(self, mode="frame", **options):
+        image = self._read("render", mode=mode, **options)["image"]
+        return base64.b64decode(image["data"], validate=True)
+
+    def review(self, **options):
+        """Return the report plus any distinguishing frame and phases."""
+        return self._read("review", **options)
+
+    def compare(self, before, **options):
+        """Compare this selection with a numbered revision in the same project."""
+        return self.review(before=before, **options)["review"]
+
+    def export(self, format="source", **options):
+        """Return editable JSON data or portable bytes for this selection."""
+        if format not in ("source", "portable"):
+            raise ValueError("Use Project.corpus() or Project.bundle() for whole projects")
+        result = self._read("export", format=format, **options)
+        if format == "portable":
+            return base64.b64decode(result["data"], validate=True)
+        return result["source"]
+
+
+@dataclass(frozen=True)
+class Project(_View):
+    studio: Studio
+    project: str
+    kind: str
+    revision: int
+    digest: str
+    _selection = {}
+
+    @property
+    def base(self):
+        return self
+
+    def _write(self, tool, **options):
+        return self.studio._call(tool, project=self.project, revision=self.revision,
+                                 digest=self.digest, **options)
+
+    def propose(self, intent, operations, *, protect=(), cue=None, mode="restricted"):
+        options = {} if cue is None else {"cue": cue}
+        result = self._write("edit", intent=intent, operations=operations, protect=protect, mode=mode, **options)
+        return Proposal(self, result["proposal"], result["candidateDigest"], result["evidence"])
+
+    def history(self):
+        return self.studio._call("history", project=self.project)
+
+    def proposal(self, proposal_id):
+        """Recover a proposal from this revision, including its original evidence."""
+        for row in self.history()["proposals"]:
+            if row["proposal"] == proposal_id:
+                if row["revision"] != self.revision or row["digest"] != self.digest:
+                    raise StudioError("Stale proposal base")
+                details = row["details"]
+                return Proposal(self, proposal_id, details["candidateDigest"], details["evidence"])
+        raise StudioError("Unknown proposal")
+
+    def undo(self, *, actor="agent", reason=""):
+        return Project(self.studio, **self._write("history", action="undo", actor=actor, reason=reason))
+
+    def restore(self, revision, *, actor="agent", reason=""):
+        return Project(self.studio, **self._write("history", action="restore", to=revision,
+                                                  actor=actor, reason=reason))
+
+    def branch(self, destination):
+        return Project(self.studio, **self._write("history", action="branch", destination=destination))
+
+    def corpus(self):
+        return self.studio._call("export", project=self.project, format="corpus")
+
+    def bundle(self):
+        return self.studio._call("export", project=self.project, format="bundle")["bundle"]
+
+
+@dataclass(frozen=True)
+class Proposal(_View):
+    base: Project
+    id: str
+    candidate_digest: str
+    evidence: dict
+
+    @property
+    def _selection(self):
+        return {"proposal": self.id}
+
+    def accept(self, *, actor="agent", reason=""):
+        row = self.base._write("history", action="accept", proposal=self.id, actor=actor, reason=reason)
+        return Project(self.base.studio, **row)
+
+    def reject(self, *, actor="agent", reason=""):
+        return self.base._write("history", action="reject", proposal=self.id, actor=actor, reason=reason)

@@ -6,10 +6,10 @@ import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {setTimeout as wait} from 'node:timers/promises'
-import {feedback} from '../../display-feedback.mjs'
+import {feedback,cpu as groupCounter,pressure} from '../../display-feedback.mjs'
 import {openMeter} from '../../display-meter.mjs'
 import {probe} from './probe.mjs'
-import {browserMs,edition,hashes,order,verify,endGaps} from './trial.mjs'
+import {browserMs,edition,hashes,order,recordWindow,endGaps} from './trial.mjs'
 
 const [input,option]=process.argv.slice(2)
 assert(input&&['--display','--smoke','--headless'].includes(option)&&process.env.CHROME,
@@ -20,7 +20,7 @@ const display=option!=='--headless'
 const meter=display?openMeter():null
 const work=mkdtempSync(join(tmpdir(),'phasepaint-stage-'))
 const trace=join(work,'feedback'),wrapper=join(work,'launch')
-const output={complete:false,display,smoke,sha256,device:meter?.device,meter:meter?.meta,windows:[]}
+const output={complete:false,display,smoke,sha256,device:meter?.device,meter:meter?.meta,setup:[],windows:[]}
 const origin='https://phasepaint.invalid'
 const blocked=[],errors=[],requested=new Set()
 let browser
@@ -64,8 +64,12 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
   const check=()=>{assert.deepEqual(errors,[]);assert.deepEqual(blocked,[])}
   async function prepare(mode){
     await page.goto('about:blank')
+    const setup={mode}
+    output.setup.push(setup)
+    const start=performance.now()
     await page.goto(origin+'/#'+hashes[mode])
-    await page.locator('main canvas').waitFor({state:'visible',timeout:8000})
+    await page.locator('main canvas').waitFor({state:'visible',timeout:30000})
+    setup.canvasMs=performance.now()-start
     await page.evaluate(async()=>{
       await document.fonts.ready
       document.body.inert=true
@@ -98,11 +102,13 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
     await prepare(mode)
     for(let i=0;i<count;i++){
       const before=await cpu()
+      const base=groupCounter()
       const a=meter?.read()
       const counts=await page.evaluate(input=>window.measureStage(input),{mode,duration})
       const b=meter?.read()
+      const group=pressure(base,groupCounter())
       const after=await cpu()
-      const row={mode,duration,...counts,...browserMs(before,after,mode==='still')}
+      const row={mode,duration,...counts,...browserMs(before,after,mode==='still'),group}
       const {nodes,jsEventListeners}=await metrics.send('Memory.getDOMCounters')
       const {usedSize}=await metrics.send('Runtime.getHeapUsage')
       row.memory={nodes,jsEventListeners,usedSize}
@@ -111,15 +117,18 @@ exec env WAYLAND_DEBUG=client "$CHROME" "$@" 2> >(grep --line-buffered wp_presen
         const log=readFileSync(trace,'utf8')
         try{Object.assign(row,feedback(log,a,b,mode!=='still'))}
         catch(e){
-          console.error('Rejected observation',mode,counts,feedback(log,a,b,false))
+          // A missing active surface can still leave useful raw counters.
+          // Never bypass clock or meter checks to reconstruct those values.
+          output.rejected={row,reason:e.message}
+          try{Object.assign(row,feedback(log,a,b,false),{edgeMs:endGaps(log,a.ms,b.ms)})}catch{}
+          console.error('Rejected observation',mode,row)
           console.error('Discarded callbacks since launch',log.match(/\.discarded\(\)/g)?.length??0)
           throw e
         }
         if(mode!=='still')row.edgeMs=endGaps(log,a.ms,b.ms)
       }
       check()
-      verify(row,display)
-      output.windows.push(row)
+      recordWindow(output,row)
       console.error(mode,i+1,'writes',row.writes,'changed',row.updates,
         display?'presented '+row.presentations+' W '+(row.estimatedWatts??row.watts).toFixed(2):'headless')
     }

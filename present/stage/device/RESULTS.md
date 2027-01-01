@@ -5,7 +5,36 @@ and the [edition with editable projects](https://github.com/bayleafwalker/phasep
 share the same engine and paintings. Both ran in Chromium 159. Each
 publication was rebuilt separately and matched its recorded hashes.
 
-## Physical display
+## What happened on the current talk?
+
+The [frame inspector edition](https://github.com/bayleafwalker/phasepaint/tree/c966c3f519019bae1ee80baccdfb0337c915d2ea/present/stage)
+uses the same engine and three works. It has **no complete ten-minute
+display measurement**. Keep the results below for the earlier edition
+separate.
+
+On the Radeon RX 9070 XT and a 59.951 Hz Wayland output, a [short
+check](smoke-c966c3f.json) passed all four conditions. In the four-second
+rack sample the browser wrote 54 frames and the compositor reported 54
+presentations. The sensor estimated 151.7 J for the board during that
+sample. The [first long run](partial-display-c966c3f.json) lost feedback
+in minute seven of the hold. It kept only the accepted windows.
+
+The next run preserved a [rejected ferry window](rejected-display-c966c3f.json).
+In 20 seconds Chromium submitted 218 writes, including 209 changes.
+The longest gap between writes was 700 ms. The compositor reported
+66 presentations with at most 201 ms between them, yet almost 15 seconds
+at a window edge had no feedback at all. The interval between successive
+presentations misses that gap. We cannot tell from these counters alone
+why feedback stopped. A later attempt timed out at startup. Another
+browser closed before the first sample finished.
+
+One [GPU-disabled run](rejected-headless-c966c3f.json) also stalled.
+In minute five the gap between writes reached 2,428.5 ms. The two-second
+threshold applies even when the light and water reach every expected pose.
+The [regression test](trial.test.mjs) replays each rejection and checks
+that a short or incomplete run never qualifies for the long-run table.
+
+## Physical display on the earlier edition
 
 **Yes.** On a 143.975 Hz Wayland output the [editable edition](display-e077ffd.json)
 kept 57 letters in place for 601.838 seconds. All 9,584 canvas writes

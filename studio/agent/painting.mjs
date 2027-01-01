@@ -1,6 +1,8 @@
 import {isDeepStrictEqual} from 'node:util'
 import sharp from 'sharp'
 import {starter} from '../../experiments/applications/tasks/briefs.mjs'
+import {clockSteps,compareTurns} from './clocks.mjs'
+import {articulatedSources} from '../../experiments/living/articulated.mjs'
 import {owners} from '../../experiments/living/direction.mjs'
 import {activeEvents, adjacentPose, poseCount, sample} from '../../experiments/living/drivers.mjs'
 import {boundaryInputs} from '../../experiments/living/phase-proof.mjs'
@@ -24,8 +26,17 @@ function limit(n, max, name) {
   return n
 }
 
-function checkWork(scenes, frames) {
-  const work = scenes.reduce((n,s) => n+s.width*s.height*Math.max(1,s.layers.length),0)
+export function checkWork(scenes, frames) {
+  let work=0
+  for (const scene of scenes) {
+    const area=scene.width*scene.height
+    work+=area*Math.max(1,scene.layers.length)
+    // Articulated parts may overlap. One layer can decode many canvases of
+    // coverage at every phase, including poses held across other clocks.
+    for (const layer of scene.layers) if (layer.kind==='articulated') {
+      work+=layer.parts.reduce((n,{rect}) => n+rect[2]*rect[3],0)
+    }
+  }
   limit(work*frames,64_000_000,'Layer pixel work')
 }
 
@@ -51,23 +62,87 @@ function editable(l) {
 
 const zero = scene => Object.fromEntries(scene.clocks.map(({id}) => [id,[0,1]]))
 
-export function inspect(scene, {phases, pixel}={}) {
+function sources(layer,pose,[x,y]) {
+  if (layer.kind==='articulated') return articulatedSources(layer,pose,x,y)
+  const [dx,dy]=layer.kind==='pose' ? layer.path[pose] : [0,0]
+  const pixel=[x-dx,y-dy]
+  const local=[pixel[0]-layer.rect[0],pixel[1]-layer.rect[1]]
+  return [layer.coverage ? {pixel,local,coveragePixel:local} : {pixel,local}]
+}
+
+function firstChange(width,[x,y,w,h],before,after) {
+  const a=new Uint32Array(before.buffer), b=new Uint32Array(after.buffer)
+  for (let row=y;row<y+h;row++) for (let col=x;col<x+w;col++) {
+    const i=row*width+col
+    if (a[i]!==b[i]) return {
+      pixel:[col,row],
+      before:Array.from(before.subarray(4*i,4*i+4)),
+      after:Array.from(after.subarray(4*i,4*i+4))
+    }
+  }
+  return null
+}
+
+// Each axis runs at most once around its circle with every other clock
+// frozen. Repeated poses, event-only edges and occluded motion can all
+// preserve the same composite. Only an RGBA difference ends the search.
+function nextVisible(scene,phases,base,region,clock) {
+  rectangle(scene,region)
+  const steps=clockSteps(scene)
+  if (clock!==undefined && (typeof clock!=='string' || !Object.hasOwn(steps,clock)))
+    throw Error('Unknown clock')
+  let frames=1
+  const clocks={}
+  for (const id of clock===undefined ? Object.keys(steps) : [clock]) {
+    const [n,d]=phases[id].map(BigInt)
+    const start=[((n%d)+d)%d,d]
+    const axis=steps[id]
+    const pivot=axis.findIndex(p => compareTurns(p,start)>0)
+    const entry=clocks[id]={checked:0,change:null}
+    for (let j=0;j<axis.length;j++) {
+      const turn=axis[((pivot<0 ? 0 : pivot)+j)%axis.length]
+      const order=compareTurns(turn,start)
+      if (!order) continue
+      checkWork([scene],++frames)
+      const next={...phases,[id]:turn}
+      const change=firstChange(scene.width,region,base,draw(scene,next))
+      entry.checked++
+      if (change) {
+        entry.change={phases:next,wrapped:order<0,...change}
+        break
+      }
+    }
+  }
+  return {region,clocks}
+}
+
+export function inspect(scene, {phases, pixel, nextChange=false, region, clock}={}) {
   validate(scene)
   checkWork([scene],1)
   prepare(scene)
   phases ??= zero(scene)
-  draw(scene,phases)
+  const base=draw(scene,phases)
   const {id,width,height,clocks,events} = scene
   const layers = scene.layers.map(l => ({
     id:l.id, kind:l.kind, color:l.color, rect:l.rect, clock:l.clock, poses:poseCount(l),
     editable:editable(l),
     next:l.clock && adjacentPose(scene,phases,l.clock,1)[l.clock].map(Number)
   }))
-  const result = {id,width,height,clocks,layers,phases,events,activeEvents:activeEvents(scene,phases)}
+  const dependencies=Object.fromEntries(clocks.map(({id}) => [id,{
+    layers:layers.filter(l => l.clock===id).map(l => l.id),
+    events:events.filter(e => e.clock===id).map(e => e.id)
+  }]))
+  const result = {id,width,height,clocks,layers,phases,events,dependencies,activeEvents:activeEvents(scene,phases)}
   if (pixel!==undefined) {
     if (!Array.isArray(pixel) || pixel.length!==2) throw Error('Expected pixel [x,y]')
-    result.owners = owners(scene,phases,...pixel)
+    result.owners = owners(scene,phases,...pixel).map(owner => ({
+      ...owner,sources:sources(layer(scene,owner.id),owner.pose,pixel)
+    }))
     result.visible = result.owners[0]?.id ?? null
+  }
+  if (nextChange) {
+    region ??= pixel ? [...pixel,1,1] : [0,0,width,height]
+    result.nextChange=nextVisible(scene,phases,base,region,clock)
   }
   return structuredClone(result)
 }
@@ -109,7 +184,7 @@ export function edit(scene, operations, protect=[]) {
   const regions=[]
   for (const item of protect) {
     if (typeof item==='string') layer(scene,item)
-    else regions.push(rectangle(scene,item))
+    else regions.push(item)
   }
   for (const change of operations) {
     const {op,id,field,value}=change
@@ -122,19 +197,24 @@ export function edit(scene, operations, protect=[]) {
   validate(next)
   // Layer locks preserve intrinsic paint, even if another layer covers it.
   // Rectangle locks preserve composited pixels across every independent cell.
-  if (regions.length) {
-    const cells=grid([scene,next])
-    limit(cells.length*regions.reduce((sum,[,,w,h]) => sum+w*h,0),64_000_000,'Protected pixels')
-    for (const p of cells) {
-      const a=Buffer.from(draw(scene,p).buffer), b=Buffer.from(draw(next,p).buffer)
-      for (const [x,y,w,h] of regions) for (let j=y;j<y+h;j++) {
-        const i=4*(j*scene.width+x)
-        if (!a.subarray(i,i+w*4).equals(b.subarray(i,i+w*4)))
-          throw Error('Protected pixels changed at '+JSON.stringify(p))
-      }
+  verifyRegions(scene,next,regions)
+  return next
+}
+
+export function verifyRegions(before,after,regions=[]) {
+  if (!Array.isArray(regions) || regions.length>64) throw Error('Expected up to 64 protected regions')
+  if (!regions.length) return
+  for (const rect of regions) rectangle(before,rect)
+  const cells=grid([before,after])
+  limit(cells.length*regions.reduce((sum,[,,w,h]) => sum+w*h,0),64_000_000,'Protected pixels')
+  for (const p of cells) {
+    const a=Buffer.from(draw(before,p).buffer), b=Buffer.from(draw(after,p).buffer)
+    for (const [x,y,w,h] of regions) for (let j=y;j<y+h;j++) {
+      const i=4*(j*before.width+x)
+      if (!a.subarray(i,i+w*4).equals(b.subarray(i,i+w*4)))
+        throw Error('Protected pixels changed at '+JSON.stringify(p))
     }
   }
-  return next
 }
 
 // Living v2 coverage is binary. Zero is unpainted, layers are one-based.
@@ -179,7 +259,9 @@ function occlusions(scene,phases,target,frame,stats) {
   }
 }
 
-function changedBounds(before,after,width,prior) {
+function recordChanges(before,after,width,diff,phases) {
+  const prior=diff.bounds
+  let changedPixels=0
   const a=new Uint32Array(before.buffer), b=new Uint32Array(after.buffer)
   let left=Infinity,top=Infinity,right=-1,bottom=-1
   if (prior) {
@@ -187,11 +269,15 @@ function changedBounds(before,after,width,prior) {
     right=left+prior[2]-1; bottom=top+prior[3]-1
   }
   for (let i=0;i<a.length;i++) if (a[i]!==b[i]) {
+    changedPixels++
     const x=i%width, y=Math.floor(i/width)
     left=Math.min(left,x); top=Math.min(top,y)
     right=Math.max(right,x); bottom=Math.max(bottom,y)
   }
-  return [left,top,right-left+1,bottom-top+1]
+  diff.bounds=[left,top,right-left+1,bottom-top+1]
+  diff.changedFrames++
+  diff.firstMismatch ??= phases
+  if (!diff.witness || changedPixels>diff.witness.changedPixels) diff.witness={phases,changedPixels}
 }
 
 function split(groups,labels) {
@@ -211,7 +297,7 @@ export function review(scene,{candidates=[],target=null,budget=4}={}) {
     const ids=new Set([...layers.keys(),...other.keys()])
     const changedLayers=[...ids].filter(id => !isDeepStrictEqual(layers.get(id),other.get(id)) ||
       scene.layers.indexOf(layers.get(id))!==candidate.layers.indexOf(other.get(id)))
-    return {candidate:i+1,changedFrames:0,firstMismatch:null,bounds:null,changedLayers}
+    return {candidate:i+1,changedFrames:0,firstMismatch:null,witness:null,bounds:null,changedLayers}
   })
   const coverage=target===null ? undefined : {
     visiblePixels:0,hiddenPixels:0,occludedFrames:0,firstOcclusion:null,occluders:Object.create(null)
@@ -222,12 +308,7 @@ export function review(scene,{candidates=[],target=null,budget=4}={}) {
       const frame=Buffer.from(draw(s,phases,target).buffer)
       if (coverage && !i) occlusions(scene,phases,target,frame,coverage)
       const match=unique.findIndex(other => other.equals(frame))
-      if (i && match!==0) {
-        const diff=comparisons[i-1]
-        diff.bounds=changedBounds(unique[0],frame,scene.width,diff.bounds)
-        diff.changedFrames++
-        diff.firstMismatch ??= phases
-      }
+      if (i && match!==0) recordChanges(unique[0],frame,scene.width,comparisons[i-1],phases)
       return match<0 ? unique.push(frame)-1 : match
     })
     return {phases,labels}

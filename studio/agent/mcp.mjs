@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises'
 import { createInterface } from 'node:readline'
 import { once } from 'node:events'
 import { run, schemas } from './index.mjs'
+import { drawScene, validateDrawing } from '../../experiments/materials/studio/reader.mjs'
+import { queueSnapshot } from '../../experiments/materials/studio/present.mjs'
 
 const preview = {
   uri: 'ui://phasepaint/preview.html', name: 'Phasepaint Studio',
@@ -27,7 +29,22 @@ const tools = Object.entries(schemas).map(([key, inputSchema]) => ({
 const versions = ['2025-11-25', '2025-06-18', '2025-03-26']
 const object = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 
-async function dispatch({ method, params = {} }) {
+// The HTML contains only trusted reader functions. Authored content crosses
+// the sandbox boundary as data, never as part of this script.
+async function previewResource() {
+  const html = await readFile(new URL('preview.html', import.meta.url), 'utf8')
+  return html.replace('/* Drawing desk */', () => [validateDrawing, drawScene, queueSnapshot].join('\n'))
+}
+
+function textFallback(data) {
+  const text = JSON.stringify(data)
+  if (text.length <= 16384) return text
+  const { project, revision, digest, candidateDigest, proposal, kind, mimeType } = data
+  return JSON.stringify({ project, revision, digest, candidateDigest, proposal, kind, mimeType,
+    message: 'Full result available in structuredContent.', fields: Object.keys(data) })
+}
+
+export async function dispatch({ method, params = {} }, execute = run) {
   if (!object(params)) return failure(-32602, 'Expected object parameters')
   switch (method) {
     case 'initialize':
@@ -40,8 +57,9 @@ async function dispatch({ method, params = {} }) {
     case 'resources/list': return { result: { resources: [preview] } }
     case 'resources/templates/list': return { result: { resourceTemplates: [] } }
     case 'resources/read': {
+      if (typeof params.uri !== 'string') return failure(-32602, 'Expected resource URI')
       if (params.uri !== preview.uri) return failure(-32002, 'Unknown resource')
-      const text = await readFile(new URL('preview.html', import.meta.url), 'utf8')
+      const text = await previewResource()
       return { result: { contents: [{ ...preview, text }] } }
     }
     case 'tools/list': return { result: { tools } }
@@ -50,14 +68,21 @@ async function dispatch({ method, params = {} }) {
       if (!tools.some(tool => tool.name === name) || !object(args))
         return failure(-32602, 'Expected a listed tool name and object arguments')
       try {
-        const { image, ...structuredContent } = await run(name.slice('phasepaint_'.length), args)
+        const { image, ...structuredContent } = await execute(name.slice('phasepaint_'.length), args)
         if (image?.legend) structuredContent.legend = image.legend
-        const content = [{ type: 'text', text: JSON.stringify(structuredContent) }]
+        const content = [{ type: 'text', text: textFallback(structuredContent) }]
         if (image) content.push({ type: 'image', data: image.data, mimeType: image.mimeType })
         const result = { content, structuredContent }
         if (name === 'phasepaint_render') {
-          const { phases, mode, proposal, crop, target } = args
-          result._meta = { preview: { phases, mode, proposal, crop, target } }
+          const { phases, mode, proposal, crop, target, scale, cue, snapshot, ms, before } = args
+          result._meta = { preview: { phases, mode, proposal, crop, target, scale, cue, snapshot, ms, before } }
+          if (structuredContent.kind === 'diagram') {
+            const { project, revision, digest, candidateDigest } = structuredContent
+            const pinned = await execute('export', { project, revision, ...(proposal && {proposal}) })
+            if (pinned.digest !== digest || pinned.candidateDigest !== candidateDigest)
+              throw Error('Drawing changed during preview. Render again.')
+            result._meta.drawing = pinned.source
+          }
         }
         return { result }
       } catch (error) {
@@ -72,7 +97,7 @@ function failure(code, message) {
   return { error: { code, message } }
 }
 
-async function reply(line) {
+export async function reply(line, execute = run) {
   let request
   const envelope = { jsonrpc: '2.0', id: null }
   try { request = JSON.parse(line) }
@@ -80,14 +105,16 @@ async function reply(line) {
   if (!object(request) || request.jsonrpc !== '2.0' || typeof request.method !== 'string' ||
       ('id' in request && !(typeof request.id === 'string' || Number.isSafeInteger(request.id))))
     return { ...envelope, ...failure(-32600, 'Invalid request') }
-  // Notifications cannot cause edits.
+  // Notifications never invoke tools or receive a response, even on errors.
   if (!('id' in request)) return
   envelope.id = request.id
-  try { return { ...envelope, ...await dispatch(request) } }
+  if ('result' in request || 'error' in request || request.method.startsWith('notifications/'))
+    return { ...envelope, ...failure(-32600, 'Invalid request') }
+  try { return { ...envelope, ...await dispatch(request, execute) } }
   catch { return { ...envelope, ...failure(-32603, 'Internal error') } }
 }
 
-for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+if (import.meta.main) for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
   const response = await reply(line)
   if (response && !process.stdout.write(JSON.stringify(response) + '\n')) await once(process.stdout, 'drain')
 }

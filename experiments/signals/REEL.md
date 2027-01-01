@@ -129,7 +129,7 @@ Motion RMS measures successive channel changes, in 8-bit RGB levels. Change RMSE
 | Compact settings above | 192,962 | 2 | 37.07 | 34.95 |
 | One tile restored at frame 8 | 275,122 | 3 | 43.82 | 26.42 |
 
-The native Blood player matched all 32 edited poses for each delivery. The compact settings held all three labelled rock and moss patches still. Source motion there was under one RMS level. Replacing a single tile improved the falling water while leaving the other five scores unchanged. These observations describe one 3.2-second excerpt. The test does not establish a natural loop period, general camera compression performance or perceptual quality.
+The native Phasepaint Player matched all 32 edited poses for each delivery. The compact settings held all three labelled rock and moss patches still. Source motion there was under one RMS level. Replacing a single tile improved the falling water while leaving the other five scores unchanged. These observations describe one 3.2-second excerpt. The test does not establish a natural loop period, general camera compression performance or perceptual quality.
 
 ### Transfer to other time windows
 
@@ -155,4 +155,4 @@ Run `CHROME="$(command -v chromium)" python3 experiments/signals/check_detail.py
 | 50% | 1,436 | 19.744 | 333,113 | 423,140 |
 | 100% | 2,730 | 0.000 | 431,574 | 564,913 |
 
-Every pixel outside the rectangle matched the compact fit across all poses. Even at 100%, the recovery applies only to the 32 decoded samples at working resolution. At 25% the repair saved 3,398 native bytes over restoring the whole worst tile but had slightly higher change error inside the landmark. The controls compare downloaded HTML bytes with the editor reading, reopen both documents offline, compare browser RGBA digests against Python, and verify 160 seeks in the native Blood player. Damage controls exercise repeated indexes, malformed packets and missing or excess samples.
+Every pixel outside the rectangle matched the compact fit across all poses. Even at 100%, the recovery applies only to the 32 decoded samples at working resolution. At 25% the repair saved 3,398 native bytes over restoring the whole worst tile but had slightly higher change error inside the landmark. The controls compare downloaded HTML bytes with the editor reading, reopen both documents offline, compare browser RGBA digests against Python, and verify 160 seeks in the native Phasepaint Player. Damage controls exercise repeated indexes, malformed packets and missing or excess samples.

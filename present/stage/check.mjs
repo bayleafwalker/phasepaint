@@ -14,8 +14,10 @@ import {parseArgs} from 'node:util'
 import {publish,hash} from './build.mjs'
 import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
 import {works} from './talk.mjs'
+import {makeKit} from './kit.mjs'
 
-const {values}=parseArgs({options:{out:{type:'string'},url:{type:'string'},folder:{type:'string'}}})
+const {values}=parseArgs({options:{out:{type:'string'},url:{type:'string'},folder:{type:'string'},kit:{type:'string'}}})
+assert.ok(!values.kit||!values.url,'Build kits from the local publication')
 const path=values.out?resolve(values.out):tmpdir()
 await mkdir(path,{recursive:true})
 const tmp=await mkdtemp(join(path,'stage-'))
@@ -173,6 +175,15 @@ async function guideExamples(rack){
     assert.equal(await page.locator('#visit').getAttribute('href'),'./#post')
     assert.equal(await page.locator('canvas:visible').count(),0)
   }finally{await client.close()}
+}
+async function edit(page,changed=false,open=false){
+  if(await page.locator('#inside').isVisible())await page.locator('#inside').click()
+  else{
+    await page.locator('#chapters').click()
+    await page.getByRole('button',{name:'Inside the talk'}).click()
+  }
+  await page.getByRole('button',{name:open?'Open project':changed?'Edit this slide':'Make a copy'}).click()
+  await page.getByLabel(open?'Open a saved project':'Heading').waitFor()
 }
 async function verify(){
   const baseline=await readFile(new URL('../../experiments/living/lifeblood/life.wasm',import.meta.url))
@@ -426,15 +437,6 @@ async function verify(){
   const office=await surface(author)
   await office.goto(root+'#post')
   await ready(office,'station')
-  const edit=async(page,changed=false,open=false)=>{
-    if(await page.locator('#inside').isVisible())await page.locator('#inside').click()
-    else{
-      await page.locator('#chapters').click()
-      await page.getByRole('button',{name:'Inside the talk'}).click()
-    }
-    await page.getByRole('button',{name:open?'Open project':changed?'Edit this slide':'Make a copy'}).click()
-    await page.getByLabel(open?'Open a saved project':'Heading').waitFor()
-  }
   await edit(office)
   await office.locator('summary').click()
   await office.getByRole('button',{name:'Try one attempt'}).click()
@@ -554,9 +556,74 @@ async function verify(){
   }
   assert.deepEqual(errors,[])
   report.networkRequestsOnLocalServer=requests.length
+  return {station,empty}
+}
+// Exercise the exact archive before writing anything to the release path.
+async function unpackAndCheck(kit,{station,empty}){
+  const zip=join(tmp,'candidate.zip'),field=join(tmp,'field')
+  await writeFile(zip,kit)
+  execFileSync('python3',['-m','zipfile','-e',zip,field])
+  execFileSync('python3',['-m','zipfile','-e',join(field,'Website.zip'),join(tmp,'zip','kit')])
+  const network=[]
+  const offline=await browser.newContext({offline:true,reducedMotion:'reduce'})
+  offline.on('request',req=>{if(/^https?:/.test(req.url()))network.push(req.url())})
+  const hosted=await browser.newContext({reducedMotion:'reduce'})
+  try{
+    const desk=await surface(offline)
+    const editor=pathToFileURL(join(field,'Editor.html')).href
+    await desk.goto(editor)
+    await ready(desk,'ferry')
+    async function open(name,count){
+      await edit(desk,false,true)
+      await desk.getByLabel('Open a saved project').setInputFiles(join(field,name+'.phasepaint.json'))
+      await desk.getByRole('button',{name:'Open '+count+' slides'}).click()
+      await desk.waitForSelector('#count:has-text("1 / '+count+'")')
+      await ready(desk,'ferry')
+    }
+    await open('Compare-attempts',8)
+    await desk.goto(editor+'#post')
+    await ready(desk,'station')
+    assert.ok((await pixels(desk)).equals(station),'wrong opening rack in the exercise')
+    await desk.locator('#next').click()
+    await desk.waitForSelector('#count:has-text("5 / 8")')
+    assert.ok((await pixels(desk)).equals(empty),'wrong comparison rack in the exercise')
+    await open('Original',7)
+    const urls=[pathToFileURL(join(field,'The-last-crossing.html')).href,local+'zip/kit/']
+    for(const [i,context] of [offline,hosted].entries()){
+      const reader=await surface(context,{width:360,height:740})
+      await reader.goto(urls[i]+'#post')
+      await ready(reader,'station')
+      assert.equal(await reader.locator('#count').textContent(),'4 / 7')
+      assert.ok((await pixels(reader)).equals(station),'wrong station in extracted reader')
+      await reader.locator('#next').click()
+      await ready(reader,'sorter')
+      await reader.goto(urls[i]+'#ferry')
+      await ready(reader,'ferry')
+    }
+    assert.deepEqual(network,[])
+  }finally{await offline.close();await hosted.close()}
+}
+async function pack(frames){
+  const ctx=await browser.newContext({reducedMotion:'reduce'})
+  try{
+    const page=await surface(ctx)
+    await page.goto(local)
+    await ready(page,'ferry')
+    const source=await page.locator('#book').evaluate(el=>JSON.parse(el.textContent))
+    await page.locator('#inside').click()
+    const editor=await readFile(await download(page,'Get offline editor','Original-editor.html'))
+    await assert.rejects(makeKit(await readFile(join(tmp,'offline-editor.html')),source,edition.files),/fresh editor/)
+    await assert.rejects(makeKit(editor,source,{}),/Missing or mismatched/)
+    const kit=await makeKit(editor,source,edition.files)
+    await unpackAndCheck(kit,frames)
+    assert.deepEqual(errors,[])
+    await writeFile(values.kit,kit,{flag:'wx'})
+    console.log('Offline kit',kit.length,'bytes',hash(kit))
+  }finally{await ctx.close()}
 }
 try{
-  await verify()
+  const frames=await verify()
+  if(values.kit)await pack(frames)
   if(values.out)await writeFile(join(tmp,'transfer.json'),JSON.stringify(report,null,2)+'\n')
   for(const key of ['open','link','complete','wall']){
     const {requests,encoded,raw,extra}=report[key]

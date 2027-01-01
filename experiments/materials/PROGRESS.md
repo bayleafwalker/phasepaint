@@ -468,3 +468,28 @@ A partial device name, forced llvmpipe, a flipped bit during a repeated
 seek, a persistent one-bit WebGL change and a damaged extracted PDF
 image each failed the corresponding check. The materials suite now
 includes a device identity test and passes 75 tests with both packs.
+
+## 1 January 2027 · Share a recording across two workshops
+
+[The last crossing](../../present/stage/) uses the queue kit's recordings
+to direct a compiled painting. Compare the fourth and fifth slides of
+the [editable exercise](../../present/stage/#package-the-talk-for-offline-use).
+At ten seconds the first rack holds 57 letters. The second is empty.
+The [drawing desk](README.md#edit-the-slide-against-its-own-data) can
+show the other counts that a viewer needs to explain the difference.
+It binds six signals to SVG objects. Both readers accept the recordings
+without translating them into a new format.
+
+Adding a timing-only reader exposed two packaging errors. The materials
+publisher rejected a new named export. The inline current editor had two
+functions called `open`. Both build again. A [regression test](offline/publication.test.mjs)
+adds an unexpected export, verifies the publisher still stops and checks
+that the last good edition survives unchanged.
+
+All 76 materials tests passed with both Harbour packs and the native C
+reader. The [queue kit](offline/field.mjs) built twice at 103,040 bytes.
+The [lab](lab.mjs) built twice at 2,526,707 bytes. Each pair matched byte
+for byte. The extracted queue exercise completed three editing sessions
+offline. The extracted lab passed the six direct-file and four served
+checks. These exercises test revisions and saved bindings. Independent
+artist sessions are still needed to evaluate usability.

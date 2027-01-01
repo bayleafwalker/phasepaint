@@ -21,7 +21,7 @@ export function offsetWallSample(milliseconds, offsetMs, hz) {
   return wallSample(adjusted < 0n ? 0n : adjusted, hz);
 }
 
-/** Prepare one shared scene with the real Lifeblood Wasm kernel. */
+/** Prepare one shared scene with the Phaseblood WebAssembly module. */
 export function prepareHost(scene, runtime, hz) {
   const profile = lifeProfile(scene, driversFor(scene), hz);
   const paint = compilePainting(scene, runtime.module);

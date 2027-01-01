@@ -30,7 +30,7 @@ pixels on a specific grid. It cannot certify flash safety.
 passed their existing software fixtures. The 34-test application and Lifeblood
 suite passed; the teaching page, Godot comparison, full change report and SVG
 frame check also passed as standalone reproductions. The report now records the
-current Lifeblood Wasm hash. A new dashboard fixture checks a 50 ms node offset
+current Phaseblood Wasm hash. A new dashboard fixture checks a 50 ms node offset
 at 144 Hz: it selects tick 7 and matches the native LED pixels.
 
 | Pilot | Verified in this pass | Remaining evidence gap |
@@ -43,8 +43,8 @@ at 144 Hz: it selects tick 7 and matches the native LED pixels.
 | SVG | All 22 selected frames match native output for North Mole, Reed Light and Orchard. | Browser-specific animation cost; CPU was not remeasured in this close. |
 | Godot | Fifteen RGBA crop hashes and marker sets match Blood, including wrap, late seek and malformed input. | No integration in a shipped game or developer trial. |
 
-The focused command passed **34/34 tests** with Node 24 and the freshly built
-Blood player. Godot 4.7.2 passed its headless fixture check. The change report
+The focused command passed **34/34 tests** with Node 24 and the newly built
+native Phasepaint Player. Godot 4.7.2 passed its headless fixture check. The change report
 reproduced `results.json`; SVG exact-frame checks ran without the optional CPU
 measurement. The first sandboxed attempt could not launch Nix-store children
 and FFmpeg timed out; the same checks passed outside the sandbox. These results

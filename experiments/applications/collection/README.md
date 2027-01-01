@@ -7,7 +7,7 @@ network request, browser storage or install step is needed for viewing.
 
 ## Make the first edition
 
-From the repository root with Node 24 and the [Blood player](../../../blood-native/life/).
+From the repository root with Node 24 and the [native Phasepaint Player](../../../blood-native/life/).
 Once built, the executable can be reused offline by setting `PLAYER` to its path.
 
 ```sh

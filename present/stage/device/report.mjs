@@ -9,6 +9,7 @@ const maximum=(rows,key)=>Math.max(...rows.map(r=>r[key]))
 export function summary(report,publication){
   const {windows,continuous,display,sha256}=report
   assert(report.complete===true&&report.smoke===false,'Expected a complete long trial')
+  assert(!report.rejected,'Trial contains a rejected observation')
   assert.equal(typeof display,'boolean')
   assert.deepEqual(sha256,publication.hashes,'Different publication')
   if(display)assert(report.meter?.method,'Missing meter')

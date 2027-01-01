@@ -187,6 +187,28 @@ The [other browser checks](cross/) and [physical
 display trial](device/) are separate so a headless run can never stand in
 for a reading from the compositor or power meter.
 
+### Package the talk for offline use
+
+With the same tools and the fresh local build above, run
+
+```sh
+node present/stage/check.mjs --folder "$dir/site" --kit "$dir/Phasepaint-Present.zip"
+```
+
+The [packager](kit.mjs) starts with the editor downloaded on the first
+slide. It checks every asset against the local edition, prepares two
+editable projects and includes the single-file reader and website export.
+Before saving the ZIP it extracts a copy, opens the projects and reader
+offline and serves the enclosed website on loopback. The command refuses
+an existing output file or a remote source. Use a fresh destination.
+
+Extract **Phasepaint-Present.zip**. Open **Editor.html** and choose
+**Inside the talk → Open project → Compare-attempts.phasepaint.json**.
+Compare slides four and five at ten seconds. Reopen
+**Original.phasepaint.json** to restore the seven-slide talk.
+To publish a copy, extract the eight files from **Website.zip** into
+one directory on a static host. Readers only need a browser.
+
 The [motion study](VIDEO.md) compares these paintings with H.264 and
 lossless animated WebP. It measures the bytes a publisher could save
 by choosing a fixed loop, then checks which poses survive the choice.

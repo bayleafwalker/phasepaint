@@ -75,11 +75,25 @@ export function verify(row,display=true){
   if(mode==='still')assert.equal(writes,0,'Unexpected writes when paused')
   else{
     assert(row.updates>2&&row.writeMaxMs<=2000,'Stalled playback')
-    if(display)assert(presentations>2&&Math.max(row.maxMs,row.edgeMs)<=2000,'Missing feedback')
+    if(display){
+      assert(presentations>2,'Missing presentation feedback')
+      assert(row.maxMs<=2000,'Presentation feedback stalled within the window')
+      assert(row.edgeMs<=2000,'Presentation feedback missing at a window edge')
+    }
     assert(water>1,'Frozen water')
     if(mode==='moored')assert.equal(lamps,1,'Boat moved while moored')
     else assert(lamps>1,'Frozen lamp')
   }
+}
+
+// Keep a failed sample for diagnosis without crediting its time or energy.
+export function recordWindow(output,row){
+  try{verify(row,output.display)}
+  catch(error){
+    output.rejected={row,reason:error.message}
+    throw error
+  }
+  output.windows.push(row)
 }
 
 export function order(smoke){

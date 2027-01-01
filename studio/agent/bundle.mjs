@@ -1,0 +1,153 @@
+import {isDeepStrictEqual as same} from 'node:util'
+import {digest} from './store.mjs'
+import {check} from './schemas.mjs'
+
+const format='phasepaint.studio/1'
+const maxBytes=64*1024*1024
+const bytes=value=>Buffer.byteLength(JSON.stringify(value))
+
+function requireThat(ok,message) {
+  if(!ok) throw Error('Invalid Studio bundle: '+message)
+}
+
+function fields(record,keys) {
+  const allowed=keys.split(' ')
+  requireThat(record && typeof record==='object' && !Array.isArray(record) &&
+    Object.keys(record).every(key=>allowed.includes(key)), 'unexpected fields')
+}
+
+function checkSize(body) {
+  requireThat(Array.isArray(body.versions)&&body.versions.length>0&&Array.isArray(body.proposals) &&
+    body.versions.length+body.proposals.length<=4096 && bytes(body)<=maxBytes,'transfer size')
+}
+
+function replayBudget() {
+  let size=0,work=0
+  return (source,frames=0)=>{
+    size+=bytes(source)
+    requireThat(size<=maxBytes,'expanded source size')
+    if(frames) {
+      const scene=source.scene??source
+      work+=scene.width*scene.height*scene.layers.length*frames
+      requireThat(work<=512_000_000,'replay work')
+    }
+  }
+}
+
+// One source plus its operation log. Recreate candidates, restored sources and
+// evidence on import instead of trusting an archived claim that a lock passed.
+export function packBundle(row,{versions,proposals}) {
+  const body={
+    format,project:row.project,kind:row.kind,source:versions[0].source,
+    versions:versions.map(({revision,digest,note})=>({revision,digest,note})),
+    proposals:proposals.map(({proposal,revision,digest,details,decision})=>{
+      const {evidence,...edit}=details
+      return {proposal,revision,digest,details:edit,decision}
+    })
+  }
+  checkSize(body)
+  const charge=replayBudget()
+  for(const entry of versions) charge(entry.source)
+  for(const p of proposals) charge(p.source,p.details.evidence.frames)
+  return {...body,checksum:digest(body)}
+}
+
+function decision(note,allowed) {
+  requireThat(allowed.includes(note.action) && ['agent','synthetic','artist'].includes(note.actor) &&
+    (note.reason===undefined||typeof note.reason==='string'), 'decision')
+}
+
+function initial(note) {
+  if(note.action==='branch') {
+    fields(note,'action actor reason from to')
+    decision(note,['branch'])
+    check('open',{project:note.from})
+    requireThat(Number.isSafeInteger(note.to)&&note.to>0,'branch revision')
+  } else if(note.generator) {
+    fields(note,'generator')
+    check('generate',note.generator)
+  } else {
+    fields(note,'example')
+    if(note.example!==undefined) check('open',{project:'source',example:note.example})
+  }
+}
+
+function restored(versions,note,kind) {
+  fields(note,'action actor reason to')
+  decision(note,['undo','restore'])
+  requireThat(Number.isSafeInteger(note.to)&&note.to>=1&&note.to<=versions.length &&
+    (note.action!=='undo'||note.to===versions.length-1),'restore revision')
+  const source=structuredClone(versions[note.to-1].source)
+  if(kind==='diagram') source.revision=versions.at(-1).source.revision+1
+  return source
+}
+
+// The checksum detects damaged transfers. It is not authority to replace
+// a local project or proof of the identity of an artist.
+export function unpackBundle(bundle,project,adapters,prepareChange) {
+  const {checksum,...body}=bundle
+  fields(body,'format project kind source versions proposals')
+  const {kind,versions,proposals}=body
+  requireThat(body.format===format && Object.hasOwn(adapters,kind),'format or kind')
+  check('open',{project:body.project,kind,source:body.source})
+  checkSize(body)
+  requireThat(checksum===digest(body),'checksum')
+  const replayed=[],pending=new Map(),approved=new Map()
+  const charge=replayBudget()
+  for(const [index,entry] of versions.entries()) {
+    fields(entry,'revision digest note')
+    const {revision,note}=entry
+    requireThat(revision===index+1,'noncontiguous revision')
+    let source
+    if(index===0) {
+      initial(note)
+      source=body.source
+    } else if(note.action==='accept') {
+      fields(note,'action actor reason proposal')
+      const {proposal,...accepted}=note
+      const candidate=approved.get(index)
+      requireThat(candidate && candidate.proposal===proposal && same(candidate.decision,accepted),'acceptance')
+      source=candidate.source
+      approved.delete(index)
+    } else source=restored(replayed,note,kind)
+    adapters[kind].validate(source)
+    requireThat(digest(source)===entry.digest,'source digest at revision '+revision)
+    charge(source)
+    const row={...entry,kind,project,source}
+    replayed.push(row)
+    while(pending.size<proposals.length && proposals[pending.size]?.revision===revision) {
+      const p=proposals[pending.size]
+      fields(p,'proposal revision digest details decision')
+      requireThat(typeof p.proposal==='string' && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(p.proposal)
+        && !pending.has(p.proposal),'proposal ID')
+      requireThat(p.digest===row.digest,'proposal base')
+      fields(p.details,'intent cue mode operations protect candidateDigest')
+      const {candidateDigest,...edit}=p.details
+      const args={project,revision,digest:p.digest,...edit}
+      check('edit',args)
+      const candidate=prepareChange(row,args)
+      requireThat(candidate.details.candidateDigest===candidateDigest,'candidate digest')
+      charge(candidate.source,candidate.details.evidence.frames)
+      const result={...p,...candidate}
+      pending.set(p.proposal,result)
+      if(p.decision!==null) {
+        fields(p.decision,'action actor reason')
+        decision(p.decision,['accept','reject'])
+        if(p.decision.action==='accept') {
+          requireThat(!approved.has(revision),'duplicate acceptance')
+          approved.set(revision,result)
+        }
+      }
+    }
+  }
+  requireThat(pending.size===proposals.length && !approved.size,'orphaned proposal or acceptance')
+  return db=>{
+    let head
+    for(const row of replayed) head=db.append(project,kind,row.revision,row.source,row.note)
+    for(const p of pending.values()) {
+      db.propose({project,revision:p.revision,digest:p.digest},p.source,p.details,p.proposal)
+      if(p.decision) db.decide(project,p.proposal,p.decision)
+    }
+    return head
+  }
+}

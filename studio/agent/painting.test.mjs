@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import {score} from '../../experiments/applications/tasks/score.mjs'
 import {render as draw} from '../../experiments/living/render.mjs'
-import {edit,example,inspect,render,review} from './painting.mjs'
+import {edit,example,inspect,render,review,verifyRegions} from './painting.mjs'
 
 const repair=[{op:'set',id:'lamp',field:'clock',value:'watch'}]
 const faulty=example()
@@ -83,4 +83,108 @@ test('occlusions, layer map and change bounds use real pixel coverage', async ()
   const {data,legend}=await render(fixed,{phases,mode:'ownership',crop:[8,4,1,1]})
   const bytes=await sharp(Buffer.from(data,'base64')).raw().toBuffer()
   assert.equal('#'+bytes.toString('hex',0,3),legend.find(l=>l.id==='post').color)
+})
+
+test('the strongest phase witness can follow a partly occluded first mismatch', () => {
+  const before=example()
+  before.layers[1].path=[[6,0],[0,0]]
+  const after=edit(before,[{op:'set',id:'lamp',field:'color',value:'#ffffff'}])
+  const [comparison]=review(before,{candidates:[after]}).comparisons
+  assert.deepEqual(comparison.firstMismatch.tide,[0,1])
+  assert.deepEqual(comparison.witness.phases.tide,[1,2])
+  assert.equal(comparison.witness.changedPixels,4)
+})
+
+test('overlapping articulated parts are charged for every cell', () => {
+  const scene=example()
+  scene.width=scene.height=256
+  const coverage=Buffer.alloc(256*256,255).toString('base64')
+  scene.layers.push({
+    id:'puppet',kind:'articulated',clock:'watch',color:'#101010',rect:[0,0,256,256],
+    joints:[{id:'root',parent:null,pivot:[0,0],path:[[0,0,0]]}],
+    parts:Array.from({length:16},(_,i) => ({id:'part-'+i,joint:'root',rect:[0,0,256,256],coverage}))
+  })
+  const other=edit(scene,repair)
+  assert.throws(() => review(scene,{candidates:[other]}),/Layer pixel work/)
+})
+
+test('trace moving and covered pixels to layer-local and original canvas coordinates',()=>{
+  const owners=inspect(fixed,{phases,pixel:[8,5]}).owners
+  assert.deepEqual(owners.map(o=>o.sources),[
+    [{pixel:[8,5],local:[0,5]}],
+    [{pixel:[2,5],local:[0,1]}],
+    [{pixel:[8,5],local:[8,5]}]
+  ])
+  const cutout=edit(fixed,[{op:'set',id:'lamp',field:'coverage',value:'//8A/w=='}])
+  const trace=pixel=>inspect(cutout,{phases,pixel}).owners.find(o=>o.id==='lamp')
+  assert.equal(trace([8,5]),undefined)
+  assert.deepEqual(trace([9,5]).sources,[{pixel:[3,5],local:[1,1],coveragePixel:[1,1]}])
+})
+
+test('inverting chained rotations preserves overlapping sources and excludes uncovered parts',()=>{
+  const scene=example()
+  scene.layers=[{
+    id:'puppet',kind:'articulated',clock:'watch',color:'#abcdef',rect:[1,2,6,6],
+    joints:['body','arm'].map((id,i)=>({
+      id,parent:i?'body':null,pivot:[2,2],path:[[0,0,0],[1,0,1]]
+    })),
+    parts:[
+      {id:'shirt',joint:'body',rect:[1,2,2,1],coverage:'AP8='},
+      {id:'sleeve',joint:'arm',rect:[2,3,1,1],coverage:'/w=='},
+      {id:'hole',joint:'arm',rect:[2,3,1,2],coverage:'AP8='}
+    ]
+  }]
+  const [owner]=inspect(scene,{phases,pixel:[4,4]}).owners
+  assert.deepEqual(owner.sources,[
+    {part:'shirt',joint:'body',pixel:[3,4],local:[2,2],coveragePixel:[1,0]},
+    {part:'sleeve',joint:'arm',pixel:[3,5],local:[2,3],coveragePixel:[0,0]}
+  ])
+})
+
+test('advance one named clock at a time past event edges, holds, and wrap',()=>{
+  const scene=example()
+  scene.events=[{id:'bell',clock:'tide',start:[1,16],end:[1,8]}]
+  const at={watch:[3,7],tide:[0,1]}
+  const result=inspect(scene,{phases:at,nextChange:true,pixel:[2,4]})
+  assert.deepEqual(result.dependencies.tide,{layers:['lamp'],events:['bell']})
+  assert.deepEqual(result.nextChange.region,[2,4,1,1])
+  assert.deepEqual(result.nextChange.clocks.tide,{checked:3,change:{
+    phases:{watch:[3,7],tide:[2,8]},wrapped:false,pixel:[2,4],
+    before:[255,208,137,255],after:[22,60,96,255]
+  }})
+  assert.equal(result.nextChange.clocks.watch.change,null)
+  for(const start of [[7,8],[-1,8],[15,8]]) {
+    const {clocks}=inspect(scene,{nextChange:true,clock:'tide',region:[2,4,1,1],phases:{...at,tide:start}}).nextChange
+    assert.deepEqual(Object.keys(clocks),['tide'])
+    assert.equal(clocks.tide.change.wrapped,true)
+    assert.deepEqual(clocks.tide.change.phases.tide,[0,1])
+  }
+})
+
+test('no visible boundary for covered or equal-colour motion, reject bad axes and regions',()=>{
+  const query={nextChange:true,clock:'tide'}
+  const hidden=inspect(faulty,{...query,region:[8,0,1,12]}).nextChange
+  assert.deepEqual(hidden.clocks.tide,{checked:7,change:null})
+  const same=edit(faulty,[{op:'set',id:'lamp',field:'color',value:'#163c60'}])
+  assert.equal(inspect(same,query).nextChange.clocks.tide.change,null)
+  assert.throws(()=>inspect(faulty,{...query,clock:'wrong'}),/Unknown clock/)
+  assert.throws(()=>inspect(faulty,{...query,region:[16,0,1,1]}),/outside/)
+})
+
+test('single-axis inspection avoids expanding a large Cartesian grid',()=>{
+  const scene=example()
+  scene.layers[1].path=Array.from({length:384},(_,i)=>[i%2,0])
+  scene.layers.push({...scene.layers[1],id:'beacon',clock:'watch',rect:[3,8,2,2]})
+  assert.throws(()=>review(scene),/boundary product/)
+  const {clocks}=inspect(scene,{nextChange:true}).nextChange
+  assert.deepEqual(clocks.tide.change.pixel,[2,4])
+  assert.deepEqual(clocks.watch.change.pixel,[3,8])
+})
+
+test('shared rectangle checks cover the union of both driver grids',()=>{
+  assert.doesNotThrow(()=>verifyRegions(faulty,fixed,[]))
+  assert.doesNotThrow(()=>verifyRegions(faulty,fixed,[[8,0,1,12]]))
+  assert.throws(()=>verifyRegions(faulty,fixed,[[2,4,1,1]]),/Protected pixels/)
+  assert.throws(()=>verifyRegions(faulty,fixed,[[2,4,0,1]]),/outside/)
+  assert.throws(()=>verifyRegions(faulty,fixed,Array(65).fill([0,0,1,1])),/64 protected regions/)
 })

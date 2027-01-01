@@ -8,7 +8,71 @@ then [out to a wall](https://kotona.app/phasepaint/painting/#station).
 The same player draws the same envelope positions from the same file.
 Leave the rack held during a question. The light keeps turning.
 
-The measurements below describe the [source edition](https://github.com/bayleafwalker/phasepaint/tree/e077ffdc238c5c982cfc8ab575257f6add61b0d9/present/stage)
+## The frame inspector edition
+
+The [1 January source](https://github.com/bayleafwalker/phasepaint/tree/c966c3f519019bae1ee80baccdfb0337c915d2ea/present/stage)
+and [Kotona publication](https://github.com/bayleafwalker/kotona.app/commit/4de79c5dee71d69fb89c5f6dcd8229fc4b706085)
+let a reader inspect the inputs and pose choices behind a picture.
+[Hold the ferry](https://kotona.app/phasepaint/#clocks/0.288h.0.0) and choose
+**Inside the talk → Inspect this frame**. At 288 / 1152, the cabin holds
+pose 8 of 32 and `east-turn` is active. The water clock drives two sets of
+layers, with six and eight poses. Change the cabin lights at a fixed time
+to see which part of the picture the clock readings cannot explain.
+
+The inspector uses [the same query as an embedding application](../../EMBED.md).
+The [test](../../experiments/living/lifeblood/evaluation.test.mjs)
+compares all 51 layer indices with the actual draw table. A timing-only
+client saves one 65,536-byte Wasm page and one 51,200-byte JavaScript
+array for this painting. It still downloads the full 11,970-byte engine.
+The three painting files and engine are identical to the earlier edition.
+
+The complete static directory holds 229,473 bytes in 27 files, including
+the editor, article worker, posters and licence. [Over HTTPS](proof/current-kotona.json),
+25 responses matched exactly. Each of the two HTML files had the same
+458-byte search metadata insertion [described below](#what-did-the-host-change).
+
+| Route in Chromium 159 | [Local body bytes](proof/current-loopback.json) | [Hosted transfers](proof/current-hosted.json) | Hosted body bytes |
+| --- | ---: | ---: | ---: |
+| First slide, fresh profile | 45,480 | 11 | 46,815 |
+| Direct to the rack, fresh profile | 50,846 | 11 | 52,181 |
+| Visit all three works, cumulative | 85,474 | 13 | 86,809 |
+| Open the standalone rack afterwards, additional | 6,309 | 4 | 6,841 |
+| Follow the article at 49 letters to the slide | — | 6 | 15,085 |
+| Continue from that slide to the standalone painting | — | 3 | 4,180 |
+
+Hosted totals include the 151-byte same-origin speculation response per
+navigation. They exclude transport headers. The Wasm response was 5,365
+bytes on the first visit. The article path at 360 CSS pixels reused the
+engine and rack. The test compared all RGBA channels at 57 letters, at 49,
+on both linked surfaces and after returning to the article.
+
+The [local run](proof/current-loopback.json) saved a 140,899-byte offline
+reader, a 216,149-byte editor and a 2,384-byte project. The test edit
+produced an 83,222-byte website ZIP. [Firefox and WebKitGTK](proof/current-browsers.json)
+also opened the three works with a single engine request, preserved the
+held rack, advanced to 49 and reopened edits. These tests cover Linux
+browser engines and the fonts installed there. They leave system font
+fallback on other operating systems and a second artist's revision open.
+
+The [downloadable exercise](README.md#package-the-talk-for-offline-use)
+starts on the original first slide. Two independent builds produced the
+same 290,542 bytes. The kit includes a 140,853-byte single-file reader,
+a 215,409-byte editor, two small editable projects and an 82,907-byte
+website ZIP. The website contains eight files totalling 117,180 bytes.
+Its player includes the identical 11,970-byte Wasm module. A fresh reader
+doesn't need to download the editor or projects.
+
+The [browser check](check.mjs) extracted the kit and opened each project
+with networking disabled. At ten seconds, the original rack held 57
+letters. The next slide showed an empty rack. Opening the original
+project restored the seven slides. The reader and the extracted website matched
+the expected rack pixels and opened all three works. The queue kit and
+laboratory have [separate checks](../../experiments/materials/PROGRESS.md#1-january-2027--share-a-recording-across-two-workshops)
+for the original SVG editing workflow.
+
+## Earlier edition and measurement method
+
+The following measurements describe the [source edition](https://github.com/bayleafwalker/phasepaint/tree/e077ffdc238c5c982cfc8ab575257f6add61b0d9/present/stage)
 before the frame inspector was added. That edition uses LFB1 and the Phaseblood WebAssembly module, including Lifeblood. Its index SHA-256 is
 `1b46428ccc76bf9291b49c0ff426e52c2dbba844ae1201c4e6e97a337dcab547`.
 No opcode, slide primitive or parallel painting renderer was added.

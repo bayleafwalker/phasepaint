@@ -1,3 +1,4 @@
+import {operationSchemas as drawingOperations} from './diagram.mjs'
 const string={type:'string'}, integer={type:'integer'}, object={type:'object'}
 const list=items=>({type:'array',items})
 const choice=(...values)=>({enum:values})
@@ -7,21 +8,22 @@ const select={project,revision:integer,proposal:{type:'string',minLength:1}}
 const view={phases:{type:'object',additionalProperties:list(integer)},cue:string,ms:{type:'number'},snapshot:string}
 const base={project,revision:integer,digest:string}
 const operation={oneOf:[
+  ...drawingOperations,
   schema({op:choice('set'),id:string,field:choice('clock','color','path','rect','coverage','seed','poses'),value:{}},['op','id','field','value']),
   schema({id:string,set:object},['id','set'])
 ]}
 export const schemas={
   discover:schema({preview:choice('frame','loop'),query:string,compatibleWith:list(string),editable:{type:'boolean'}},[]),
-  open:schema({project,example:choice('harbour','station','mail'),kind:choice('painting','diagram'),source:object}),
+  open:schema({project,bundle:object,example:choice('harbour','station','mail','blank'),kind:choice('painting','diagram'),source:object}),
   generate:schema({project,recipe:choice('station'),brief:string,light:string,flakes:integer},['project','recipe','brief']),
-  inspect:schema({...select,...view,pixel:list(integer)}),
-  edit:schema({...base,intent:string,operations:list(operation),protect:list({oneOf:[string,list(integer)]}),cue:string},
+  inspect:schema({...select,...view,pixel:list(integer),nextChange:{type:'boolean'},clock:string,region:list(integer)}),
+  edit:schema({...base,mode:choice('restricted','structure'),intent:string,operations:list(operation),protect:list({oneOf:[string,list(integer)]}),cue:string},
     ['project','revision','digest','intent','operations']),
   render:schema({...select,...view,mode:choice('frame','sheet','diff','heatmap','loop','ownership'),target:string,before:integer,crop:list(integer),scale:integer}),
-  review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer}),
+  review:schema({...select,...view,candidates:list(object),target:string,budget:integer,before:integer,maxCrops:integer,verifyPlayback:{type:'boolean'}}),
   history:schema({...base,proposal:string,action:choice('list','accept','reject','undo','restore','branch'),
     to:integer,destination:project,actor:choice('artist','agent','synthetic'),reason:string}),
-  export:schema({...select,...view,format:choice('source','portable','corpus')})
+  export:schema({...select,...view,format:choice('source','portable','corpus','bundle')})
 }
 
 // Validate the same small JSON Schema subset for CLI, SDK and MCP.

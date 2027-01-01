@@ -26,7 +26,7 @@ const mime = {
   ".wasm": "application/wasm",
 };
 
-function copyInputs(dest) {
+export function copyInputs(dest) {
   function copy(name) {
     const target = join(dest, name);
     mkdirSync(dirname(target), { recursive: true });

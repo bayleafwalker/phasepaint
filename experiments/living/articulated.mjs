@@ -31,6 +31,28 @@ function jointTransforms(layer, poseIndex) {
   return transforms;
 }
 
+/** Invert an already validated pose at one canvas pixel. Overlapping parts
+ * share a coverage plane, so every covered source is relevant. */
+export function articulatedSources(layer, poseIndex, x, y) {
+  const transforms = jointTransforms(layer, poseIndex);
+  const [baseX, baseY] = layer.rect;
+  const sources = [];
+  for (const part of layer.parts) {
+    const transform = transforms.get(part.joint);
+    const [u, v] = rotate(-transform.turn, x - baseX - transform.x, y - baseY - transform.y);
+    const [left, top, width, height] = part.rect;
+    const px = u - left, py = v - top;
+    if (px < 0 || px >= width || py < 0 || py >= height) continue;
+    const coverage = decodeCoverage(part.coverage, width, height, part.id);
+    if (!coverage[py * width + px]) continue;
+    sources.push({
+      part: part.id, joint: part.joint, pixel: [baseX + u, baseY + v],
+      local: [u || 0, v || 0], coveragePixel: [px || 0, py || 0]
+    });
+  }
+  return sources;
+}
+
 /** Rasterize one exact articulated pose into a full-canvas binary coverage plane. */
 export function articulatedMask(scene, layer, poseIndex) {
   if (!layer || layer.kind !== 'articulated' || !Array.isArray(layer.joints) || !Array.isArray(layer.parts)) {
