@@ -260,12 +260,19 @@ pp_result pp_gallery_replace(pp_gallery *g,pp_gallery_slot *slot,const uint8_t *
     pp_gallery_slot next={0};
     pp_result rc=pp_gallery_open_edition(g,b,n,max_wire,limits,work,&next.edition,&next.scene);
     if(rc)return rc;
-    rc=pp_gallery_acquire(g,next.scene,q,passes,fit,&next.plan,&next.view);
+    rc=pp_internal_reuse(slot->view,next.scene,q,passes,fit,&next.plan,&next.events);
     if(!rc){
-        pp_request first=*q;
-        first.output_width=next.plan.width;
-        first.output_height=next.plan.height;
-        rc=pp_gallery_draw(next.view,&first,&next.rgba,&next.events);
+        next.view=slot->view;
+        next.rgba=slot->rgba;
+        slot->view=NULL; // old scene is now detached from the transferred view
+    }else if(rc==PP_UNSUPPORTED){
+        rc=pp_gallery_acquire(g,next.scene,q,passes,fit,&next.plan,&next.view);
+        if(!rc){
+            pp_request first=*q;
+            first.output_width=next.plan.width;
+            first.output_height=next.plan.height;
+            rc=pp_gallery_draw(next.view,&first,&next.rgba,&next.events);
+        }
     }
     if(rc){discard(g,&next);return rc;}
     discard(g,slot);

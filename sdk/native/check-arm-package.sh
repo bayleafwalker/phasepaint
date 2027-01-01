@@ -79,19 +79,17 @@ cmp gallery.expected gallery.actual
 cat gallery.actual
 cp "$src/check-load.c" .
 node "$src/check-water.mjs" .
-# The relocatable library leaves zlib discovery to the consuming host.
-read -ra host_z <<< "${ZLIB_LIBS:--lz}"
-if [[ -z ${ZLIB_LIBS:-} ]]; then
-    for pc in /nix/store/*-zlib-*-dev/share/pkgconfig/zlib.pc; do
-        [[ -f $pc ]] || continue
-        lib=$(sed -n 's/^sharedlibdir=//p' "$pc")
-        [[ -f $lib/libz.so ]] || continue
-        host_z=("-L$lib" "-Wl,-rpath,$lib" -lz)
-        break
-    done
+# Inflater allocations contribute to the measured peak. Compare like
+# versions from the two pinned Linux sets, including for external archives.
+if [[ -z ${PP_X86_INPUTS:-} ]]; then
+    PP_LINUX_ARCH=x86_64 "$src/linux-inputs.sh" > x86-inputs
+    PP_X86_INPUTS=$PWD/x86-inputs
 fi
+mapfile -t host_inputs < "$PP_X86_INPUTS"
+[[ ${host_inputs[5]} == "${inputs[5]}" ]] || { echo "Different zlib sources" >&2; exit 1; }
+host_z=${host_inputs[7]}/lib
 "${CLANG:-clang}" -std=c11 -O2 -Wall -Wextra -Werror -Ix86/include/phasepaint \
-    check-load.c x86/lib/libphasepaint.a -lm -pthread "${host_z[@]}" -o load-x86
+    check-load.c x86/lib/libphasepaint.a -lm -pthread -L"$host_z" -Wl,-rpath,"$host_z" -lz -o load-x86
 "$cc" --target=aarch64-unknown-linux-gnu -I"$arm/include/phasepaint" -isystem "${inputs[8]}/include" \
     -std=c11 -O2 -Wall -Wextra -Werror -fPIE -c check-load.c -o load.o
 ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
@@ -100,7 +98,7 @@ ld.lld -pie --dynamic-linker "$c/ld-linux-aarch64.so.1" --disable-new-dtags \
     "$z/libz.so.1" "$c/crtn.o"
 ./load-x86 sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn > load.expected
 qemu-aarch64 ./load-arm sample.lfd qfp1.pp qfp2.pp lfb.pp lfd.pp --water whole.pp water.pp stripped.pn > load.actual
-cmp load.expected load.actual
+diff -u load.expected load.actual
 cat load.actual
 # Exercise a persistent renderer so the previous grid can supply warm keys.
 cp "$src/bench-pan.c" .

@@ -10,7 +10,7 @@ cd "$work"
 echo 'RGBA file mode size median_ms p95_ms resident_B peak_B RSS_KiB'
 for size in small wide; do
     expected=
-    for mode in draw replace; do
+    for mode in draw stage replace; do
         for file in whole.pp water.pp whole.pn; do
             result=$(./bench "$file" "$mode" "$size")
             echo "$result"

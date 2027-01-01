@@ -21,7 +21,9 @@ pp_result pp_gallery_open_edition(pp_gallery *,const uint8_t *,size_t,size_t max
 /* Zero initialize. A live slot owns its registration, scene and exclusive
    view. Never copy or mutate these handles. Clear before destroying g.
    plan and events describe admission and the first frame. rgba is borrowed
-   until the next draw, successful replacement or clear. */
+   until the next draw, successful replacement or clear. Serialize reads
+   with replacement. A single-pass draw may reuse the destination and
+   exclude its existing allocation from plan.additional_bytes. */
 typedef struct {
     pp_edition edition;
     pp_scene *scene;

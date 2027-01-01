@@ -161,7 +161,14 @@ named holds before switching between different clock layouts.
 
 Call `pp_gallery_clear(g, slot)` before destroying the gallery. Keep
 the slot exclusive and serialize operations. Its handles and pixels
-belong to it. A successful replacement releases the old ones.
+belong to it. Always read the new handles after success. A single-pass
+replacement can retain the same destination when the selected pixel
+count is unchanged, even if its stride changes. Its plan charges only
+the new renderer and scratch in `additional_bytes`. The peak still
+includes both scenes and both renderers. Indexed draws using multiple
+strips and changes in output area stage a separate view. If another
+thread or a display still reads the old pixels, finish that read before
+replacement or use two independent slots and clear the old one later.
 
 For shared views use `pp_gallery_open_edition` directly, then acquire
 views as usual. Release them, detach the scene and close it yourself.

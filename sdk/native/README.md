@@ -183,6 +183,15 @@ an uncompressed ARM64 Linux Image with support for the QEMU virt
 machine, initramfs and PL011 console. Without PP_X86_ARCHIVE, the test
 builds its own x86-64 counterpart. Use trusted local package archives.
 
+For offline checks, set `PP_X86_INPUTS` to the absolute path of the
+x86-64 input list alongside the ARM64 `PP_LINUX_INPUTS`. Otherwise the
+check resolves the host inputs with `linux-inputs.sh`. The two gallery
+clients link zlib from matching pinned sources. Changing only the
+x86-64 library from 1.3.2 to 1.4 increased the opening peak for the
+packaged layered fixtures from 105,540 to 105,556 bytes. The local
+unpackaged measurements below use 1.3.2. A host should measure its own
+allocation ceiling before using these figures.
+
 [Cross-package checks](check-arm-package.sh) compare the installed
 headers, pkg-config metadata, architecture of each ELF object and
 exported shared-library symbols. Both standalone readers consume the
@@ -923,12 +932,18 @@ a 96 × 48 crop at sample 288 and a 137 × 55 output for both scenes.
 Each replacement passed at its measured peak and kept the old scene
 playable one byte below that peak.
 
-| Incoming file | Peak requested heap bytes |
-|---|---:|
-| North Mole LFB1 gzip | 115,288 |
-| North Mole QFP1 gzip | 6,154,176 |
-| Demo QFP2 gzip | 10,297,776 |
-| Long-form QFP2 in PP01 | 15,629,400 |
+| Incoming file | Two destinations, bytes | Reused destination, bytes |
+|---|---:|---:|
+| North Mole LFB1 gzip | 115,288 | 105,540 |
+| North Mole QFP1 gzip | 6,154,176 | 6,123,996 |
+| Demo QFP2 gzip | 10,297,776 | 10,267,596 |
+| Long-form QFP2 in PP01 | 15,629,400 | 15,599,220 |
+
+The first column records the earlier separate-view implementation.
+The current test reuses the packed output. For LFB1 the opening peak
+now sets the minimum. At 105,539 bytes the loader stops before checking
+a deliberately corrupted gzip trailer. At 105,540 it reads the trailer
+and reports invalid data. Both errors leave the old frame usable.
 
 Run `sdk/native/check.sh` on Linux. The static test wraps heap calls,
 checks the opening peak separately from first draw, injects allocation
@@ -969,32 +984,66 @@ limits on raw, gzip and packaged inputs.
 
 After `sdk/native/build.sh`, run `sdk/native/bench-gallery.sh` on Linux.
 Each case starts a fresh process with one preloaded file and a live
-view. Draw seeks in that view. Replace reopens the same bytes and
-renders the new sample before releasing the old view. Timings exclude
-file reads, display and the full-buffer checksum. The script compares
-the sequence checksums across representations and modes at each size.
+view. Draw seeks in that view. Stage opens into a second slot before
+clearing the first. Replace reopens the same bytes in the original slot.
+Timings exclude file reads, display and the full-buffer checksum.
+The script compares the sequence checksums across representations and
+modes at each size.
 
-Two local x86-64 runs, each with five warmups and 40 timed actions,
-gave the following ranges of medians and process high-water marks.
-The small camera covers 10,240 × 5,600 world units and the ultrawide
-camera covers 10,148 × 4,248 from the same origin. Whole uses gzip in
-PP01, cut uses a regional PV01 package. Raw omits the whole world's
-container and compression.
+### Reusing a destination
 
-| Output | File | Draw ms | Replace ms | Replace peak requested bytes | Replace peak RSS KiB |
-|---|---|---:|---:|---:|---:|
-| 512 × 280 | Whole | 1.00–1.16 | 2.28–2.29 | 4,160,496 | 7,832–8,024 |
-| 512 × 280 | Cut | 0.99–1.05 | 1.07–1.15 | 2,038,952 | 4,592–4,780 |
-| 512 × 280 | Raw | 1.01–1.02 | 1.63–1.70 | 4,160,496 | 6,184–6,228 |
-| 3440 × 1440 | Whole | 11.19–12.80 | 13.43–13.89 | 42,642,416 | 63,896–64,236 |
-| 3440 × 1440 | Cut | 11.18–11.80 | 12.22–12.41 | 40,520,872 | 42,052–42,300 |
-| 3440 × 1440 | Raw | 11.54–11.71 | 12.61–13.14 | 42,642,416 | 44,460–44,552 |
+For an exclusive slot the planner counts the existing destination
+once. It keeps both scenes and renderers charged through the first
+draw. When the selected pixel count matches, a new stride can use the
+same block. The test switches 137 × 55 to 55 × 137 and back. A different
+area requires a new block. Indexed strip rendering also uses a separate
+block because the next strip can fail after earlier rows were written.
+A 512 × 280 indexed test checks single-pass refusal and two-pass recovery
+against an ordinary renderer.
 
-At ultrawide size, two packed destinations alone cost 39,628,800
-bytes. Keeping the current view and seeking avoids that second surface.
-The raw and gzip worlds had identical requested peaks but very different
-process peaks. This test does not isolate allocator retention or predict
-display cadence, power or memory on other systems.
+Layered evaluation resolves events in private storage before the final
+transfer. Single-pass indexed evaluation likewise completes in scratch.
+Panorama checks work before clearing the target. Preserve these ordering
+guarantees when changing the renderers. Any new path with fallible work
+after the first output write needs separate staging.
+
+At 3440 × 1440 the world-to-cut test first fails to open a second slot
+under a 24 MiB gallery limit. A move one column outside coverage leaves
+every previous byte intact. Reusing the slot at full size then succeeds
+with a peak of 21,767,204 requested bytes.
+
+### Switch measurements with a shared destination
+
+One local Linux x86-64 run used five warmups and 40 timed actions per
+process. The 512 × 280 camera covers 10,240 × 5,600 units. The
+3440 × 1440 camera covers 10,148 × 4,248 from the same origin. Whole
+is a gzip world in PP01, cut is the regional PV01 package and raw is
+the uncompressed PN01 world. The pixels agreed across all three modes
+and all three files at each size.
+
+| Output | File | Stage / replace median ms | Stage / replace peak requested bytes | Stage / replace peak RSS KiB |
+|---|---|---:|---:|---:|
+| 512 × 280 | Whole | 2.30 / 2.39 | 4,160,496 / 3,947,095 | 7,920 / 6,784 |
+| 512 × 280 | Cut | 1.12 / 1.11 | 2,038,952 / 1,465,472 | 4,608 / 4,292 |
+| 512 × 280 | Raw | 1.64 / 1.57 | 4,160,496 / 3,587,016 | 6,012 / 5,640 |
+| 3440 × 1440 | Whole | 12.41 / 12.42 | 42,642,416 / 23,188,055 | 64,120 / 25,440 |
+| 3440 × 1440 | Cut | 11.95 / 11.08 | 40,520,872 / 20,706,432 | 42,340 / 22,744 |
+| 3440 × 1440 | Raw | 12.06 / 11.36 | 42,642,416 / 22,827,976 | 44,740 / 24,408 |
+
+The ultrawide whole-world median barely changed. Reuse saved 19,454,361
+requested bytes there, slightly less than a full output because the
+expanded document remained live during parsing. The process peak also
+depends on allocator policy. Repeating with
+`MALLOC_MMAP_THRESHOLD_=131072 sdk/native/bench-gallery.sh` gave the
+same requested peaks. For the ultrawide whole file, stage and replace
+peaked at 42,708 and 23,768 KiB RSS, with medians of 19.03 and 12.44 ms.
+That setting was a diagnostic variation. The SDK leaves allocator
+configuration to the host.
+
+These timings exclude presentation. The fixed-threshold cut reached
+58.44 ms p95 on replacement. In a separate run concurrent with builds,
+the staged ultrawide world reached an 81.20 ms median. Neither the
+median nor the memory bound guarantees frame delivery on a busy host.
 
 ## Resident pipe transfers
 

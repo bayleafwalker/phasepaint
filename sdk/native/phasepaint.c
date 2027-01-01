@@ -1133,6 +1133,54 @@ pp_result pp_gallery_preflight(const pp_gallery *g,const pp_scene *s,const pp_re
     return PP_OK;
 }
 
+static pp_result view_renderer(const pp_scene *s,pp_gallery_plan p,pp_renderer **out) {
+    uint32_t area=p.width*p.height;
+    if(s->world)return pp_create_renderer(s,out);
+    if(s->indexed)return pp_create_indexed_strips(s,area,p.scratch_bytes/12,p.passes,out);
+    return pp_create_layer_view(s,area,out);
+}
+
+// Only the slot owner can transfer a live destination. Keep the old
+// renderer charged until the candidate has returned its first frame.
+pp_result pp_internal_reuse(pp_gallery_view *v,const pp_scene *s,const pp_request *q,
+                            uint32_t passes,int fit,pp_gallery_plan *plan,uint64_t *events) {
+    if(!v)return PP_UNSUPPORTED;
+    pp_gallery *g=v->owner;
+    size_t saved=sizeof *v+4*v->width*v->height;
+    pp_gallery trial=*g;
+    trial.usage.resident-=saved;
+    pp_gallery_plan p;
+    pp_result rc=pp_gallery_preflight(&trial,s,q,passes,fit,&p);
+    if(rc)return rc;
+    // Layered and compact indexed draws finish all fallible work in
+    // private scratch before pp_transfer. Panorama validates before clear.
+    // Strip draws can still fail after writing an earlier row.
+    if(p.passes!=1 || p.width*p.height!=v->width*v->height)return PP_UNSUPPORTED;
+    pp_renderer *r;
+    rc=view_renderer(s,p,&r);
+    if(rc)return rc;
+    p.additional_bytes-=saved;
+    charge(g,p.additional_bytes);
+    pp_request first=*q;
+    first.output_width=p.width;
+    first.output_height=p.height;
+    pp_target dst={v->rgba,p.output_bytes,4*p.width};
+    rc=pp_render(r,&first,&dst,events);
+    if(rc){
+        pp_destroy_renderer(r);
+        g->usage.resident-=p.additional_bytes;
+        return rc;
+    }
+    pp_destroy_renderer(v->renderer);
+    g->usage.resident-=v->charge-saved;
+    v->charge=saved+p.additional_bytes;
+    v->renderer=r;
+    v->width=p.width;
+    v->height=p.height;
+    *plan=p;
+    return PP_OK;
+}
+
 pp_result pp_gallery_acquire(pp_gallery *g,const pp_scene *s,const pp_request *q,
                              uint32_t passes,int fit,pp_gallery_plan *plan,pp_gallery_view **out) {
     if(!out || !plan)return PP_INVALID;
@@ -1144,10 +1192,7 @@ pp_result pp_gallery_acquire(pp_gallery *g,const pp_scene *s,const pp_request *q
     pp_gallery_view *v=malloc(bytes);
     if(!v)return PP_NOMEM;
     charge(g,bytes);
-    uint32_t area=p.width*p.height;
-    rc=s->world?pp_create_renderer(s,&v->renderer)
-                 :s->indexed?pp_create_indexed_strips(s,area,p.scratch_bytes/12,p.passes,&v->renderer)
-                 :pp_create_layer_view(s,area,&v->renderer);
+    rc=view_renderer(s,p,&v->renderer);
     if(rc){
         g->usage.resident-=bytes;
         free(v);
