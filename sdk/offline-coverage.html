@@ -25,6 +25,12 @@
 <button id="exportPlan">Export selection</button>
 </section>
 <output id="cost"></output>
+<section>
+<p>Send a standalone reader that opens at the current view, sample and held clocks.</p>
+<label>Maximum HTML bytes <input type="number" step="1" min="1" id="readerCap" value="16777216"></label>
+<button id="exportReader" disabled>Save offline HTML</button>
+<output id="delivery" aria-live="polite"></output>
+</section>
 <output id="planMessage" role="status"></output>
 </fieldset>
 </details>

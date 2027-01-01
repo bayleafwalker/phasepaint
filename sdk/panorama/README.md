@@ -1185,3 +1185,35 @@ byte over budget and matches the predicted 25,855-byte output. Combining
 three abutting rectangles into one removes 32 bytes. The test reopens
 the exported archive, checks the camera against native and Python output,
 and checks layout at a 390-pixel browser width.
+
+### Send a standalone reader
+
+Open a PI01 or PS01 planner and choose **Plan offline coverage**. Frame the
+opening view, set the sample and hold any clocks. Use **Cover gaps** if the
+camera crosses unsaved ground. **Save offline HTML** pauses playback and
+writes one file containing the selected PS01, its PR01 opening view and a
+fixed reader. The recipient can play, seek, change clocks and move within
+coverage offline. Save painting and Save view recover the two binary inputs
+for other hosts. The file omits the planner and unselected pages. Selected
+pages can contain objects outside the view, including reflection sources.
+
+With the same SDK sources, the command line produces identical HTML from
+those two files.
+
+```sh
+node sdk/offline.mjs selection.html selection.ps view.pr
+```
+
+The archive and HTML each have a separate byte ceiling. The HTML forecast
+counts UTF-8 player bytes plus each binary length rounded up to groups of
+three and expanded to four base64 characters per group. The browser checks
+the actual Blob length before download. This measures file size only.
+
+The coverage desk test exported 369,244 bytes including 334,628 bytes of
+player, 25,855 of archive, 104 of view and 8,657 of encoding overhead.
+A fresh offline Chromium context recovered the frame at sample 2⁶⁴ − 1
+with boat held at 1/2, then sought to zero and played. Its pixels matched
+the native build, packaged Linux x86-64, emulated Linux ARM64 and Python.
+A damaged opening record produced a visible warning and opened the first
+readable region. Physical ARM devices and other browser engines remain
+untested here.

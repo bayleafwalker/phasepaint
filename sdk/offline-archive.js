@@ -25,7 +25,7 @@ async function openArchive(){
     }catch(error){$('error').textContent=error.message}
     finally{menu.selectedIndex=current??-1;lock(false)}
   }
-  const sync=coverageDesk(book,book.coverage??[],visit,fit,uncovered,compactCoverage)
+  const sync=$('readerTemplate')?await coverageDesk(book,book.coverage??[],visit,fit,uncovered,compactCoverage):()=>{}
   library={
     syncPlan:()=>sync(current!==null),
     active:()=>current!==null,
@@ -47,7 +47,7 @@ async function openArchive(){
         // complete record including its identity before the first draw.
         const viewport={x:v.getUint32(20,true),y:v.getUint32(24,true),
           width:v.getUint32(28,true),height:v.getUint32(32,true)}
-        await visit({viewport,outputWidth:1,outputHeight:1},new Uint8Array(buffer))
+        return await visit({viewport,outputWidth:1,outputHeight:1},new Uint8Array(buffer))
       }catch(error){$('error').textContent=error.message}
       finally{$('view').value='';lock(false)}
     }
@@ -56,7 +56,14 @@ async function openArchive(){
   menu.onchange=()=>go(menu.selectedIndex)
   $('fit').onclick=()=>current===null?apply({...q,...overview()}):go(Math.max(0,current))
   $('saveArchive').onclick=()=>download(bytes,book.coverage?'painting.ps':'painting.pi')
-  for(let i=0;i<areas.length;i++)if(await go(i))return
+  const start=$('opening').textContent
+  if(start&&start.length<=4844){
+    try{if(await library.restore(new Blob([unpack(start)])))return}catch{}
+  }
+  for(let i=0;i<areas.length;i++)if(await go(i)){
+    if(start)$('error').textContent='Saved opening view unavailable. Showing the first readable region.'
+    return
+  }
   $('error').textContent='No readable region remains.'
 }
 try{await openArchive()}catch(error){$('error').textContent=error.message}

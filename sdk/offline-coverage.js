@@ -1,6 +1,19 @@
 // This panel edits the archive rectangle list. All geometry and animation
 // still come from the same immutable directory used by the viewer.
-function coverageDesk(book,initial,visit,fit,uncovered,compactCoverage){
+async function coverageDesk(book,initial,visit,fit,uncovered,compactCoverage){
+  const {decodeSection}=await import('pp/media/index')
+  const template=await decodeSection(unpack($('readerTemplate').textContent),2*1024*1024)
+  const parts=JSON.parse(new TextDecoder().decode(template))
+  const shell=new Blob(parts).size
+  const encoded=n=>4*Math.ceil(n/3)
+  const size=(archive,record)=>shell+encoded(archive)+encoded(record)
+  function base64(bytes){
+    if(bytes.toBase64)return bytes.toBase64()
+    let text=''
+    for(let i=0;i<bytes.length;i+=24576)
+      text+=btoa(String.fromCharCode(...bytes.subarray(i,i+24576)))
+    return text
+  }
   const map=$('map'),ctx=map.getContext('2d')
   const world={x:0,y:0,width:book.width,height:book.height}
   map.height=Math.min(800,Math.max(120,Math.round(map.width*world.height/world.width)))
@@ -52,6 +65,16 @@ function coverageDesk(book,initial,visit,fit,uncovered,compactCoverage){
     $('exportPlan').disabled=!report||!ok||report.bytes>limit
     const amount=n=>fmt(n)+' B'
     $('totalBytes').textContent=report?amount(report.bytes)+' · '+report.pages+' pages':'No shots'
+    const record=scene.save(q).length,htmlLimit=$('readerCap').valueAsNumber
+    const total=size(report?.bytes??0,record)
+    const issue=!report||gaps.length?'Cover the current view to export HTML.':
+      !Number.isSafeInteger(htmlLimit)||htmlLimit<1?'Set an HTML byte limit.':
+      total>htmlLimit?amount(total-htmlLimit)+' over the HTML limit.':
+      $('exportPlan').disabled?'Check the archive limit.':''
+    $('exportReader').disabled=!!issue
+    $('delivery').textContent=(report&&!gaps.length?amount(total)+' total · '+amount(shell)+' player · '+
+      amount(report.bytes)+' archive · '+amount(record)+' view · '+
+      amount(total-shell-report.bytes-record)+' base64 overhead. ':'')+issue
     $('sharedBytes').textContent=amount(report?.sharedBytes??0)
     $('mirrorBytes').textContent=amount(report?.reflectionBytes??0)
     const balance=limit-(report?.bytes??0)
@@ -96,7 +119,22 @@ function coverageDesk(book,initial,visit,fit,uncovered,compactCoverage){
   $('removeShot').onclick=()=>change(shots.toSpliced(menu.selectedIndex,1),menu.selectedIndex)
   $('simplify').onclick=()=>change(compact,0)
   $('clearShots').onclick=()=>change([])
-  menu.onchange=cap.oninput=update
+  menu.onchange=cap.oninput=$('readerCap').oninput=update
+  $('exportReader').onclick=async()=>{
+    freeze()
+    update()
+    if($('exportReader').disabled)return
+    lock(true)
+    try{
+      const record=scene.save(q),expected=size(report.bytes,record.length)
+      const data=await book.archive(shots,{maxBytes:cap.valueAsNumber})
+      const html=new Blob([parts[0],base64(data),parts[1],base64(record),parts[2]],{type:'text/html;charset=utf-8'})
+      if(data.length!==report.bytes||html.size!==expected)throw Error('Reader differs from estimate')
+      download(html,'selection.html')
+      $('planMessage').textContent='Saved offline HTML · '+fmt(html.size)+' bytes.'
+    }catch(error){$('planMessage').textContent=error.message}
+    finally{lock(false)}
+  }
   $('exportPlan').onclick=async()=>{
     lock(true)
     try{

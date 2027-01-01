@@ -80,12 +80,21 @@ export async function offline(painting,view,{spatial=false,collection,directory,
   }
   const wasm=read(life+'life.wasm'),indexed=read('../web/runtime.wasm')
   if(view&&!painting)throw Error('A saved view requires its painting')
-  let archive
+  let archive,opening
   if(painting&&['PI01','PS01'].includes(Buffer.from(painting.subarray(0,4)).toString())){
-    if(view||collection||spatial)throw Error('Supply only a shared archive')
+    if(collection||spatial)throw Error('Supply only a shared archive')
     const {openRegions}=await import('./panorama/regions.mjs')
     archive=Buffer.from(painting)
-    await openRegions({length:archive.length,read:(at,n)=>archive.subarray(at,at+n)})
+    const book=await openRegions({length:archive.length,read:(at,n)=>archive.subarray(at,at+n)})
+    if(view){
+      if(!(view instanceof Uint8Array)||view.length<48||view.length>3632)throw Error('Invalid PR01 size')
+      opening=Buffer.from(view)
+      view=null
+      const viewport=Object.fromEntries(['x','y','width','height'].map((k,i)=>[k,opening.readUInt32LE(20+i*4)]))
+      const cut=await book.region({viewport,outputWidth:1,outputHeight:1})
+      const scene=await openEdition(cut.media)
+      try{scene.preflight(scene.restore(opening))}finally{scene.close()}
+    }
     painting=null
   }
   if(painting){
@@ -109,11 +118,13 @@ export async function offline(painting,view,{spatial=false,collection,directory,
     imports['pp/graphics']='data:text/javascript;base64,'+Buffer.from(graphicsSource()).toString('base64')
   }
   if(collection&&(painting||spatial))throw Error('Use a standalone CPU collection')
-  const embedded={
-    shelf:archive?`<fieldset id="shelf" disabled>
+  const archiveShelf=(payload,start)=>`<fieldset id="shelf" disabled>
 <label>Region <select id="regions"></select></label>
 <button id="saveArchive">Save painting</button></fieldset>
-<script type="application/octet-stream" id="archive">${archive.toString('base64')}</script>`:collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
+<script type="application/octet-stream" id="archive">${payload}</script>
+<script type="application/octet-stream" id="opening">${start}</script>`
+  const embedded={
+    shelf:archive?archiveShelf(archive.toString('base64'),''):collection?await shelf(collection,wasm,indexed,directory,!!regions):'',
     plannerStyles:archive?read('offline-coverage.css').toString():'',
     planner:archive?read('offline-coverage.html').toString():'',
     library:archive?read('offline-coverage.js').toString()+'\n'+read('offline-archive.js').toString():collection?read('offline-collection.js').toString():'',
@@ -126,7 +137,20 @@ export async function offline(painting,view,{spatial=false,collection,directory,
     license:['../LICENSE','../BLOOD-LICENSE.txt'].map(n=>read(n).toString()
       .replaceAll('&','&amp;').replaceAll('<','&lt;')).join('\n')
   }
-  return read('offline.html').toString().replace(/@@(\w+)@@/g,(_,key)=>embedded[key])
+  const source=read('offline.html').toString()
+  const render=parts=>source.replace(/@@(\w+)@@/g,(_,key)=>parts[key])
+  if(archive){
+    // Build the reader from fixed SDK sources. Never serialize the live
+    // planner DOM, the original directory or any unselected pages.
+    const reader=render({...embedded,plannerStyles:'',planner:'',library:read('offline-archive.js').toString(),
+      shelf:archiveShelf('@@selection@@','@@opening@@')})
+    const parts=reader.split(/@@(?:selection|opening)@@/)
+    if(parts.length!==3)throw Error('Invalid reader template')
+    if(opening)return parts[0]+archive.toString('base64')+parts[1]+opening.toString('base64')+parts[2]
+    const template=gzipSync(JSON.stringify(parts),{level:9}).toString('base64')
+    embedded.shelf+='<script type="application/octet-stream" id="readerTemplate">'+template+'</script>'
+  }
+  return render(embedded)
 }
 if(import.meta.main&&['--regions','--archive'].includes(process.argv[2])){
   const [pi,list,out,directory,...extra]=process.argv.slice(3)
