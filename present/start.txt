@@ -9,6 +9,13 @@ Open 220-letters.html to compare two runs of a sorting office. Choose
 Replay. When it stops on letter 201, press +1 tick. Select any of the
 780 envelopes to inspect its two paths. Try The one that got ahead.
 
+Open Phasepaint-device.html on the device you want to assess. A short
+run takes 34 seconds. The longer one takes about ten minutes. Keep the
+drawing visible. Save report writes the timings and browser details to a
+local JSON file. Print sample gives a single page for comparing the boat
+position and labels across computers. The check measures player updates.
+Screen timing and energy need separate instruments.
+
 To present or edit, open Phasepaint-workshop.html in a current browser. No installation, account
 or internet connection is needed. The title menu switches presentations,
 opens local files and starts a fresh diagram.

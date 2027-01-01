@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-SCRIPT_DIGEST'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>Playback check · Phasepaint</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#112b36;--teal:#086c5c;--orange:#ab481c;--soft:#455e65;--hair:#c1cdca;--paper:#f7f8f2;background:var(--paper);color:var(--ink);font:16px/1.48 system-ui,sans-serif}
+body{margin:0 auto;width:min(92%,1320px);padding-bottom:24px}
+[hidden]{display:none!important}
+#mast,.brand,.tool,.line,.actions,.switch,.tag,.axis,.sample-head,footer{display:flex;align-items:center}
+#mast,.line,.axis,.sample-head,footer{justify-content:space-between}
+#mast{padding:16px 0;border-bottom:1px solid var(--hair)}
+.brand{font-size:21px;font-weight:720;letter-spacing:-.7px;gap:10px}
+.brand svg{color:var(--teal)}
+.brand small{margin-left:7px;border-left:1px solid var(--hair);padding-left:17px;font-size:15px;letter-spacing:0;font-weight:550;color:var(--soft)}
+p,h1,h2,dl,dd,figure{margin:0}
+.tool,.action,.switch button{color:inherit;cursor:pointer;background:transparent;font:650 15px/1.3 system-ui,sans-serif;min-height:44px}
+.tool{gap:9px;color:var(--teal);border:0;padding:0}
+.tool svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.tool:hover{text-decoration:underline;text-underline-offset:4px}
+button:disabled{opacity:.5;cursor:default}
+button:focus-visible{outline:3px solid #ba562a;outline-offset:4px}
+#trial{display:grid;grid-template-columns:minmax(0,1fr) clamp(304px,27%,346px);gap:clamp(28px,4vw,60px);padding:clamp(26px,3.8vw,56px) 0}
+#demo{pointer-events:none;border-radius:12px;background:#0a1422;overflow:hidden}
+#demo .controls{display:none}
+@container(max-width:620px){
+  #demo .words{padding:15px 18px;min-height:132px}
+  #demo .art{border-radius:0}
+}
+#board{min-width:0}
+#board figcaption{font-size:14px;color:var(--soft);margin-top:20px}
+#moment{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:620}
+#bars{display:grid;grid-template-columns:repeat(34,1fr);gap:clamp(1px,.27vw,4px);margin:10px 0 5px}
+#bars i{height:36px;border-radius:2px;background:#dde6e1;position:relative;overflow:hidden}
+#bars i::after{content:'';position:absolute;inset:auto 0 0;background:var(--teal);height:var(--level,0%)}
+#bars i.missed{background:#e8a277}
+.axis{font:500 12px/1.2 ui-monospace,monospace}
+.key{display:flex;gap:18px;font-size:13px;margin-top:12px;flex-wrap:wrap}
+.key span:before{display:inline-block;content:'';width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--teal)}
+.key span+span:before{background:#e8a277}
+.tag{color:var(--teal);font-weight:710;font-size:12px;letter-spacing:.13em;text-transform:uppercase;gap:9px}
+.tag:before{content:'';background:currentColor;width:22px;height:2px}
+#run h1,#proof h2{font:normal clamp(40px,3.45vw,55px)/1.04 Georgia,'Times New Roman',serif;letter-spacing:-.046em;margin:10px 0 12px;text-wrap:balance}
+#run p,#proof p,#notes{color:var(--soft);text-wrap:pretty}
+#run #status{min-height:3em;font-size:16px}
+#status[data-alert]{color:var(--orange)}
+.switch{border:1px solid #aebfba;padding:4px;border-radius:9px;gap:4px;margin:17px 0 11px}
+.switch button{border:0;flex:1;padding:5px 2px;color:var(--soft);font-size:14px;border-radius:5px}
+.switch [aria-pressed=true]{color:var(--ink);background:#dce9e2}
+.switch button:not(:disabled):hover{background:#e5eee6}
+.actions{gap:10px;flex-wrap:wrap}
+.action{display:flex;flex:1;align-items:center;justify-content:center;gap:10px;min-height:51px;border-radius:8px;color:#fff;border:1px solid var(--teal);background:var(--teal);padding:10px}
+.action::before{content:'';height:0;width:0;border-left:11px solid;border-top:7px solid transparent;border-bottom:7px solid transparent}
+.action.live::before{width:11px;height:11px;border:0;background:currentColor}
+.action.live{background:#733722;border-color:#733722}
+.action:hover{filter:brightness(.88)}
+#report{padding:0 6px}
+dl{margin-top:21px;font-size:15px}
+dl>div{display:flex;align-items:baseline;gap:8px;justify-content:space-between;padding:8px 0;border-top:1px solid var(--hair)}
+dd{font-variant-numeric:tabular-nums;font-weight:650;font-size:18px}
+dt{color:var(--soft)}
+#notes{font-size:14px;padding:8px 0 0}
+#log{font-variant-numeric:tabular-nums;margin:0 0 32px}
+#log summary{cursor:pointer;color:var(--teal);font-weight:650}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{text-align:right;border-top:1px solid var(--hair);padding:.55em .25em}
+th:first-child,td:first-child{text-align:left}
+#proof{border-block:1px solid var(--hair);padding:30px 0}
+#proof h2{font-size:clamp(31px,3vw,42px);margin:0}
+.sample-head{gap:12px;flex-wrap:wrap}
+#proof p{max-width:76ch;font-size:15px;margin:9px 0 20px}
+#samples{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+#samples h3{margin:0;font-size:14px;font-weight:650}
+#samples small{font-size:13px;color:var(--soft)}
+#samples small[data-alert]{color:var(--orange);font-weight:700}
+.specimen{width:100%;display:block;border-block:1px dashed #b6c7bd;margin-top:7px}
+.specimen div{font:520 23px/1.16 system-ui,sans-serif;white-space:pre-wrap;overflow-wrap:anywhere;overflow:hidden;height:100%;text-align:start;display:grid;align-items:safe center}
+#printArt,.paper{display:none}
+footer{padding:20px 0;gap:18px;color:var(--soft);font-size:13px;align-items:baseline}
+footer p{max-width:84ch}
+footer code{font-size:12px;white-space:nowrap;letter-spacing:.025em}
+@media(max-width:980px){
+  #trial{gap:22px;grid-template-columns:minmax(0,1fr) 285px}
+  #run h1{font-size:39px}
+  #samples{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #bars i{height:30px}
+}
+@media(max-width:760px){
+  body{max-width:620px}
+  #trial{display:flex;flex-direction:column;gap:18px;padding:20px 0 30px}
+  #run{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px}
+  .tag,#run h1,#run #status,#notes{grid-column:1/-1}
+  #run h1{margin:0;font-size:37px}
+  #run #status{min-height:0;font-size:15px}
+  .switch,dl{margin:0}
+  .actions{align-self:start}
+  dl{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+  dl>div{font-size:14px}
+  dd{font-size:15px}
+  .action{min-height:52px}
+  #board figcaption{margin-top:12px}
+  #mast{padding:9px 0}
+  .brand{font-size:19px;gap:6px}
+  .brand small,.tag{display:none}
+  #bars i{height:22px}
+  .key{margin-top:7px}
+  footer{flex-direction:column;gap:7px}
+}
+@media(max-width:545px){
+  #trial{gap:20px;padding-top:15px}
+  #run{grid-template-columns:1fr;gap:10px}
+  #run h1{font-size:34px}
+  #mast .tool{font-size:14px;gap:5px}
+  #board figcaption{font-size:13px}
+  #bars{margin-top:6px}
+  dl{column-gap:12px}
+  dl>div{flex-direction:column;gap:2px;padding:6px 0}
+  dd{font-size:18px}
+  .sample-head{gap:5px}
+  #samples{grid-template-columns:1fr;gap:17px}
+  #samples>div{width:min(360px,100%);margin:auto}
+  #proof{padding:22px 0}
+  th,td{font-size:12px;padding:6px 2px;word-break:normal}
+}
+@media print{
+  @page{margin:12mm}
+  :root{background:white}
+  body{width:100%;max-width:none;padding:0}
+  #mast{padding:0 0 3mm}
+  .brand small,.paper{display:block}
+  #trial,#log,.tool,footer p{display:none!important}
+  #printArt{display:block;width:100%;aspect-ratio:2;margin:4mm auto 2mm;max-width:160mm;print-color-adjust:exact}
+  .paper{font-size:13px;text-align:center;margin:0 0 4mm}
+  #samples{grid-template-columns:1fr 1fr;gap:3mm 7mm}
+  .specimen{margin-top:4px;color:#000;height:35mm}
+  #proof{padding:3mm 0}
+  #proof h2{font-size:24pt}
+  #proof p{font-size:10pt;margin:5px 0 10px}
+  #samples small{display:none}
+  footer{padding:3mm 0 0}
+}
+</style>
+</head>
+<body>
+<header id="mast">
+  <div class="brand"><svg aria-hidden="true" width="32" height="28" fill="none" stroke="currentColor" stroke-width="3.1" viewBox="0 0 32 28"><path d="M1 8Q6 8 10 5T20 5T31 8M1 15Q6 15 10 12T20 12T31 15M1 22Q6 22 10 19T20 19T31 22"/></svg>Phasepaint <small>Playback check</small></div>
+  <button id="offline" class="tool"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v13m-5-5 5 5 5-5M4 16v5h16v-5"/></svg>Save offline</button>
+</header>
+<main>
+  <section id="trial">
+    <figure id="board">
+      <div id="demo" inert>Enable JavaScript to run the check.</div>
+      <figcaption>
+        <div class="line"><span id="pass">One bar per second</span><span id="moment">0 / 34 s</span></div>
+        <div id="bars" aria-hidden="true"></div>
+        <div class="axis" aria-hidden="true"><span>0</span><span>17</span><span>34 s</span></div>
+        <div class="key"><span>Visited positions</span><span>Missed positions</span></div>
+      </figcaption>
+    </figure>
+    <div id="run">
+      <div class="tag">Canal lock &nbsp;·&nbsp; Six cues</div>
+      <h1>Test this browser</h1>
+      <p id="status" role="status">Play the lift once or repeat it 18 times. Keep the drawing visible throughout.</p>
+      <div class="switch" role="group" aria-label="Run length">
+        <button id="short" aria-pressed="true">34 seconds</button>
+        <button id="long" aria-pressed="false">10 min 12 s</button>
+      </div>
+      <div class="actions">
+        <button class="action" id="start" disabled>Start check</button>
+        <button id="report" class="tool" hidden>Save report</button>
+      </div>
+      <dl>
+        <div><dt>Cues reached</dt><dd id="cues">—</dd></div>
+        <div><dt>Positions visited</dt><dd id="slots">—</dd></div>
+        <div><dt>95th percentile gap</dt><dd id="p95">—</dd></div>
+        <div><dt>Longest gap</dt><dd id="worst">—</dd></div>
+      </dl>
+      <p id="notes">Each second has 24 positions. Gaps measure time between player updates. Screen refresh and energy need separate instruments.</p>
+    </div>
+  </section>
+  <details id="log" hidden><summary>Pass details</summary>
+    <table><thead><tr><th>Pass</th><th>Cues</th><th>Positions</th><th>95% gap</th><th>Longest</th></tr></thead><tbody></tbody></table>
+  </details>
+  <div id="printArt"></div>
+  <p class="paper">Canal lock at 12.250 s · The water has risen two metres.</p>
+  <section id="proof">
+    <div class="sample-head"><h2>Check the type</h2><button class="tool" id="print"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 17H3V9h18v8h-3M6 14h12v7H6z"/></svg>Print sample</button></div>
+    <p>Compare the accents, Arabic direction, Japanese characters and English line breaks on screen and paper. Check for empty squares or clipped words by eye.</p>
+    <div id="samples"></div>
+  </section>
+</main>
+<footer>
+  <p>This file works offline. The optional JSON report includes browser identification, screen layout, start time, update timings and label measurements. Nothing is uploaded.</p>
+  <code id="edition"></code>
+</footer>
+<!--DATA-->
+<!--CODE-->
+</body>
+</html>

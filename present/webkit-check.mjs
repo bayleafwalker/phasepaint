@@ -9,7 +9,8 @@ import {pathToFileURL} from 'node:url';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {workshop} from './offline.mjs';
-import {checkArticle,readings,checkMail,mailReadings,checkSteps,stepReadings} from './read-proof.mjs';
+import {checkArticle,readings,checkMail,mailReadings,checkSteps,stepReadings,
+  checkDevice,deviceReadings} from './read-proof.mjs';
 import {standalone} from './export.mjs';
 
 const base=new URL(process.argv[2]||'http://127.0.0.1:8792/present/');
@@ -88,8 +89,14 @@ try{
     await waitFor('document.querySelector(".plate svg")');
     assert.deepEqual(await js('return ('+checkSteps+')()'),stepReadings);
     assert.equal(await js('return performance.getEntriesByType("resource").length'),0);
+    await call('url',{url:new URL('device.html',entry).href});
+    await waitFor('document.querySelector("#start:not(:disabled)")');
+    const device=await call('execute/async',{
+      script:'const done=arguments[0];('+checkDevice+')().then(done,e=>done(String(e)))',args:[],
+    });
+    assert.deepEqual(device,deviceReadings);
   }
-  console.log('WebKitGTK passed web and offline editor preview, export preparation, cold talk, figure, guide and both articles.');
+  console.log('WebKitGTK passed web and offline editor preview, export preparation, cold talk, figure, guide, device check and both articles.');
 }finally{
   if(id)await request('/session/'+id,null,'DELETE').catch(()=>{});
   if(driver.pid&&driver.exitCode===null){const done=once(driver,'exit');driver.kill();await done}

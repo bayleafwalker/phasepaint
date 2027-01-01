@@ -123,12 +123,12 @@ async function choose(){
     input.click();
   });
   if(!shelf){
-    row('Hold the sea still','Read the lighthouse, lock and letter diagrams together.',()=>{
-      window.open(new URL('read.html',location.href),'_blank','noopener');
-    },'Article');
-    row('Inspect the sorting office','Select any of 780 envelopes to compare its two timelines.',()=>{
-      window.open(new URL('tick.html',location.href),'_blank','noopener');
-    },'Article');
+    for(const [page,title,detail,kind] of [
+      ['read','Hold the sea still','Read the lighthouse, lock and letter diagrams together.','Article'],
+      ['tick','Inspect the sorting office','Select any of 780 envelopes to compare its two timelines.','Article'],
+      ['guide','Lift the boat step by step','Pick a picture for each step, then save or print the guide.','Guide'],
+      ['device','Test this browser','Check playback timing, labels and printing on this device.','Check'],
+    ])row(title,detail,()=>window.open(page+'.html','_blank','noopener'),kind);
     const button=row('Save offline workshop','Take the editor, boat, lighthouse and #357. Export other shows as editable source.',async()=>{
       button.disabled=true;
       button.querySelector('em').textContent='Packing…';

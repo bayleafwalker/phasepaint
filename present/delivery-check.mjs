@@ -11,8 +11,8 @@ const browser=await chromium.launch({executablePath:process.env.CHROME||process.
 const result={base:base.href,browser:browser.version(),editions:[]};
 try{
   const views=['lock','post','mole','tick'].flatMap(id=>[[id,'workshop'],[id,'figure']]);
-  for(const [name,kind] of [...views,['read','article'],['tick','article'],['guide','article']]){
-    const fig=kind==='figure',article=kind==='article',url=new URL(article?name+'.html':fig?'figure.html':'./',base);
+  for(const [name,kind] of [...views,['read','article'],['tick','article'],['guide','article'],['device','check']]){
+    const fig=kind==='figure',article=kind==='article'||kind==='check',url=new URL(article?name+'.html':fig?'figure.html':'./',base);
     if(!article)url.searchParams.set('show',name);
     const expected=fig?['figure.html','embed.mjs','figure.mjs']:['index.html','present.css','app.mjs','player.mjs'];
     if(article)expected.splice(0,expected.length,name+'.html');
@@ -30,7 +30,7 @@ try{
     page.on('response',response=>responses.set(relative(response.url()),response));
     const ok=await page.goto(url.href);
     assert.ok(ok.ok(),kind+' '+name+' '+ok.status());
-    await page.locator(article?'.plate svg, #plate>svg':fig?'.picture svg':'.art svg').first().waitFor();
+    await page.locator(article?'.plate svg, #plate>svg, #demo .art svg':fig?'.picture svg':'.art svg').first().waitFor();
     await page.waitForLoadState('networkidle');
     assert.deepEqual(errors,[]);
     assert.deepEqual(requests.sort(),expected.sort());
