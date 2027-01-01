@@ -9,6 +9,31 @@ function pageUs(ms){
   if(!Number.isFinite(ms)||ms<0||!Number.isSafeInteger(us))throw RangeError('Invalid start or pause time')
   return BigInt(us)
 }
+// Check every camera before transferring the canvas. A full motion
+// envelope covers all later phases of the same view. When it cannot
+// fit, evaluate the actual holds of each key against the tighter cap.
+export function admitTake(scene,wire,work){
+  const {format}=scene.info
+  if(!scene.preflightPlayback||format==='SP01')throw RangeError('CPU edition required')
+  const take=openTake(scene,wire)
+  let lastView
+  for(let i=0;i<take.count;i++){
+    const q=take.key(i).request
+    const {x,y,width,height}=q.viewport
+    const id=[x,y,width,height,q.outputWidth,q.outputHeight].join(',')
+    if(id===lastView)continue
+    try{
+      scene.preflightPlayback({...q,phases:{}},work)
+      lastView=id
+      if(take.fixedCamera)break
+    }catch(error){
+      if(format!=='PN01'||!Object.keys(q.phases??{}).length)throw error
+      scene.preflightPlayback(q,work)
+    }
+  }
+  return take
+}
+
 // A host can supply a clock for deterministic deadline replay.
 export function bindSession(scene,{request,take:wire,timeUs,work,trace,startup},fail,clock=globalThis){
   const {performance}=clock
@@ -18,36 +43,15 @@ export function bindSession(scene,{request,take:wire,timeUs,work,trace,startup},
     scene.preflightPlayback(q,work)
     return q
   }
-  // Check every camera before transferring the canvas. A full motion
-  // envelope covers all later phases of the same view. When it cannot
-  // fit, evaluate the actual holds of each key against the tighter cap.
-  function admit(take){
-    let lastView
-    for(let i=0;i<take.count;i++){
-      const q=take.key(i).request
-      const {x,y,width,height}=q.viewport
-      const id=[x,y,width,height,q.outputWidth,q.outputHeight].join(',')
-      if(id===lastView)continue
-      try{
-        scene.preflightPlayback({...q,phases:{}},work)
-        lastView=id
-        if(take.fixedCamera)break
-      }catch(error){
-        if(format!=='PN01'||!Object.keys(q.phases??{}).length)throw error
-        scene.preflightPlayback(q,work)
-      }
-    }
-  }
   let q,take,position
   let timed=wire!==undefined
   try{
     if(!scene.preflightPlayback||format==='SP01')throw RangeError('CPU edition required')
     if(timed){
       if(request!==undefined)throw RangeError('Ambiguous initial request')
-      take=openTake(scene,wire)
+      take=admitTake(scene,wire,work)
       q=take.at(timeUs===undefined?0n:timeUs)
       position=BigInt(timeUs===undefined?0n:timeUs)
-      admit(take)
       wire=undefined
     }else{
       if(timeUs!==undefined)throw RangeError('Time requires a take')

@@ -51,3 +51,25 @@ test('shared paintings preserve exact keys and times and charge expanded bytes',
   restored.entries[0].source[0]=0
   assert.equal(restored.entries[3].source[0],73)
 })
+test('immutable admission groups identical bytes and preserves private takes and default arrays',async()=>{
+  const a=entry('a'),b=entry('b'),c=entry('c')
+  c.source[0]++
+  const pending=captureGallery([a,b,c],{blobs:true})
+  b.source[1]++
+  const snapshot=await pending
+  const [x,y,z]=snapshot.entries
+  assert.ok(x.source instanceof Blob)
+  assert.equal(x.source,y.source)
+  assert.notEqual(x.source,z.source)
+  assert.notEqual(x.take,y.take)
+  const archive=await galleryBackup(snapshot.entries,snapshot.position,{shared:true})
+  const restored=await readGalleryBackup(archive,{blobs:true})
+  assert.equal(restored.entries[0].source,restored.entries[1].source)
+  assert.deepEqual(restored.position,snapshot.position)
+  const regular=await captureGallery(restored.entries,{position:restored.position})
+  assert.ok(regular.entries[0].source instanceof Uint8Array)
+  regular.entries[0].source.fill(0)
+  assert.deepEqual(regular.entries[1].source,a.source)
+  await assert.rejects(captureGallery(restored.entries,{blobs:true,maxBytes:245}),/budget/)
+  await assert.rejects(captureGallery([a,b,c],{blobs:true,position:snapshot.position}),/changed b/)
+})

@@ -170,6 +170,11 @@ export async function load(url,{signal,limits,reserveSource,runtimes,runtimeLoad
     return cache.get(name)
   }
   const limit=Math.min(limits?.maxBytes??Infinity,36*1024*1024)
+  if(url instanceof Blob){
+    if(url.size>limit)throw RangeError('Oversized asset')
+    signal?.throwIfAborted()
+    url=new Uint8Array(await url.arrayBuffer())
+  }
   let data=url instanceof Uint8Array?url:await get(url,signal,limit)
   if(data.length>limit)throw RangeError('Oversized asset')
   if(expected&&globalThis.crypto?.subtle&&await digest(data)!==expected)

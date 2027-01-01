@@ -70,6 +70,27 @@ try{
     const read=async n=>new Uint8Array(await (await fetch(n)).arrayBuffer())
     const entries=await Promise.all(keys.map(async key=>({key,source:await read(key+'.pp'),take:await read(key+'.tk')})))
     if(await store.readGallery('wall')!==null)throw Error('Dirty profile')
+    const dense=entries[1]
+    const group=Array.from({length:5},(_,i)=>({...dense,key:'view'+i,timeUs:i*50000}))
+    const stored=await store.installGallery('shared',group)
+    if(stored.bytes!==5*(dense.source.length+dense.take.length)||
+      stored.storedBytes!==dense.source.length+5*dense.take.length)throw Error('Incorrect sharing budget')
+    const wrong=group.map(e=>({...e}))
+    wrong[4].take=entries[0].take
+    await expectFailure(store.installGallery('shared',wrong,{revision:stored.revision}),/take|request|edition/i)
+    await expectFailure(store.readGallery('shared',{blobs:true,maxBytes:stored.bytes-1}),/budget/)
+    const shared=await store.readGallery('shared',{blobs:true})
+    if(shared.revision!==stored.revision||new Set(shared.entries.map(e=>e.source)).size!==1)
+      throw Error('Shared storage mismatch')
+    const host=await api.recordingGallery(shared.entries.map(e=>({...e,canvas:document.createElement('canvas'),
+      options:{thread:'main'}})),{position:shared.position,blobs:true})
+    for(let i=0;i<5;i++){
+      const state=await host.snapshot('view'+i,{pixels:true})
+      if(state.timeUs!==BigInt(50000*i)||state.pixels.length!==(i?57:64)*32*4)
+        throw Error('Shared source changed independent position')
+    }
+    await host.close()
+    await store.removeGallery('shared',stored.revision)
     await expectFailure(store.installGallery('wall',entries,{maxBytes:1}),/budget/)
     const {revision,bytes}=await store.installGallery('wall',entries)
     const opened=await store.readGallery('wall')
@@ -88,7 +109,7 @@ try{
     bad.at(-1).take[9]^=1
     await expectFailure(store.installGallery('wall',bad,{revision:next}),/take/i)
     if((await store.readGallery('wall')).revision!==next)throw Error('Failed admission replaced slot')
-    return {revision:next,position:[...position],bytes}
+    return {revision:next,position:[...position],bytes,stored}
   },keys)
   // Hold a real write transaction open with an acknowledged but uncommitted
   // deletion. Kill Chromium before any shutdown code can flush newer state.
@@ -189,7 +210,7 @@ try{
     if(await store.readGallery('wall')!==null)throw Error('Removal failed')
   })
   assert.deepEqual(errors,[])
-  console.log({mediaBytes:saved.bytes,positionBytes:saved.position.length,matched:replay.shots.length,mediaRefetches:0})
+  console.log({sharedBytes:saved.stored.storedBytes,expandedBytes:saved.stored.bytes,mediaBytes:saved.bytes,positionBytes:saved.position.length,matched:replay.shots.length,mediaRefetches:0})
 }finally{
   await current?.context.close().catch(()=>{})
   rmSync(root,{recursive:true,force:true})

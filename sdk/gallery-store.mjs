@@ -1,7 +1,8 @@
 // Optional browser host adapter. Each operation closes its connection.
 // The renderer never opens a database or chooses a persistence policy.
 import {captureGallery,restoreGalleryMark,advanceGalleryMark,sameGallery} from './recording-gallery.mjs'
-import {session} from './playback-session.mjs'
+import {admitTake} from './playback-core.mjs'
+import {load} from './host.mjs'
 
 const database='phasepaint-recordings-v1'
 const maxDefault=64*1024*1024
@@ -71,22 +72,35 @@ function latest(record){
 // Omit revision only when creating a new slot. Replacements validate
 // all recordings including future camera budgets before touching storage.
 export async function installGallery(key,entries,{revision=null,position,maxBytes,signal,limits,work}={}){
-  const copy=await captureGallery(entries,{position,maxBytes,signal})
-  const media=[]
-  let bytes=0
+  const copy=await captureGallery(entries,{position,maxBytes,signal,blobs:true})
+  const media=[],groups=new Map()
+  let bytes=0,storedBytes=0
   for(const {key,source,take} of copy.entries){
+    if(!groups.has(source)){
+      groups.set(source,[])
+      storedBytes+=source.size
+    }
+    groups.get(source).push(take)
+    bytes+=source.size+take.length
+    storedBytes+=take.length
+    media.push({key,source,take:new Blob([take])})
+  }
+  // Validate one scene at a time. Every take still has its own future
+  // camera checks. The single IDB put preserves repeated Blob references.
+  for(const [source,takes] of groups){
     signal?.throwIfAborted()
-    const reader=await session({source,take,limits,work},error=>{throw error},signal)
-    reader.close()
-    bytes+=source.length+take.length
-    media.push({key,source:new Blob([source]),take:new Blob([take])})
+    const scene=await load(source,{portable:true,privateRenderer:true,
+      patches:limits?.maxPixels?'auto':false,limits,signal})
+    try{
+      for(const take of takes)admitTake(scene,take,work)
+    }finally{scene.close()}
   }
   return transact(key,true,true,signal,(record,positions,assets)=>{
     expect(record,revision)
     const next=crypto.randomUUID()
     assets.put(media,key)
     positions.put({revision:next,identity:copy.position,current:copy.position,bytes},key)
-    return {revision:next,bytes}
+    return {revision:next,bytes,storedBytes}
   })
 }
 
@@ -115,7 +129,7 @@ export async function readGalleryPosition(key,{signal}={}){
   })
 }
 
-export async function readGallery(key,{signal,maxBytes=maxDefault}={}){
+export async function readGallery(key,{signal,maxBytes=maxDefault,blobs=false}={}){
   check(Number.isSafeInteger(maxBytes)&&maxBytes>0,'Invalid gallery asset budget')
   const result=await transact(key,false,true,signal,(record,_,assets)=>{
     if(record===undefined)return null
@@ -140,7 +154,11 @@ export async function readGallery(key,{signal,maxBytes=maxDefault}={}){
   const entries=[]
   for(const {key,source,take} of media){
     signal?.throwIfAborted()
-    entries.push({key,source:new Uint8Array(await source.arrayBuffer()),take:new Uint8Array(await take.arrayBuffer())})
+    entries.push({key,source:blobs?source:new Uint8Array(await source.arrayBuffer()),take:new Uint8Array(await take.arrayBuffer())})
+  }
+  if(blobs){
+    const snapshot=await captureGallery(entries,{position:info.position,maxBytes,signal,blobs:true})
+    return {...info,entries:snapshot.entries}
   }
   await restoreGalleryMark(entries,info.position,{maxBytes,signal})
   return {...info,entries}

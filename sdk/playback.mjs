@@ -15,7 +15,7 @@ async function open(canvas,source,{request,take,timeUs,maxTakeBytes=8*1024*1024,
   if(!['auto','worker','main'].includes(thread)||!Number.isInteger(trace)||trace<0||trace>65536)
     throw RangeError('Invalid playback options')
   signal?.throwIfAborted()
-  if(source instanceof Uint8Array&&source.byteLength>Math.min(limits?.maxBytes??Infinity,36*1024*1024))
+  if((source instanceof Blob?source.size:source instanceof Uint8Array?source.byteLength:0)>Math.min(limits?.maxBytes??Infinity,36*1024*1024))
     throw RangeError('Oversized asset')
   if(!Number.isSafeInteger(maxTakeBytes)||maxTakeBytes<0||maxTakeBytes>8*1024*1024)
     throw RangeError('Invalid take byte limit')
@@ -122,7 +122,7 @@ async function open(canvas,source,{request,take,timeUs,maxTakeBytes=8*1024*1024,
       try{worker=pool?pool.reserve(limits,shutdown,demand,exclusive,takeBytes):new Worker(new URL('./playback-worker.mjs',import.meta.url),{type:'module'})}
       catch(e){if(thread==='worker')throw e}
     }
-    const input={source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
+    const input={source:source instanceof Blob?source:source instanceof Uint8Array?new Uint8Array(source):new URL(source,document.baseURI).href,
       request:structuredClone(request),take:take instanceof Uint8Array?new Uint8Array(take):take,timeUs,maxTakeBytes,limits,work,trace}
     if(worker){
       signal?.addEventListener('abort',abort,{once:true})

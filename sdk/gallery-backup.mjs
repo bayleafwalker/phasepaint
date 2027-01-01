@@ -27,7 +27,7 @@ function end(directory,offset){
 const prefix=i=>String(i).padStart(3,'0')+'-'
 export async function galleryBackup(entries,position,{shared=false}={}){
   check(typeof shared==='boolean')
-  const snapshot=await captureGallery(entries,{position})
+  const snapshot=await captureGallery(entries,{position,blobs:shared})
   const parts=[],directory=[]
   let offset=0
   function add(name,data){
@@ -37,30 +37,19 @@ export async function galleryBackup(entries,position,{shared=false}={}){
     offset+=local.length+data.length
   }
   add('position.tg',snapshot.position)
-  // TG01 rows are in ASCII key order. Use the already verified digest
-  // for candidate lookup and compare exact bytes before emitting a link.
-  const identities=new Map(),originals=new Map()
-  if(shared){
-    snapshot.entries.map(row=>row.key).sort().forEach((key,i)=>{
-      const start=72+i*144
-      identities.set(key,String.fromCharCode(...snapshot.position.subarray(start,start+32)))
-    })
-  }
-  snapshot.entries.forEach(({key,source,take},i)=>{
-    const identity=identities.get(key)
-    const prior=originals.get(identity)
-    if(prior&&prior.source.length===source.length&&source.every((v,k)=>v===prior.source[k]))
-      add(prefix(i)+key+'.rf',Uint8Array.of(prior.i))
+  const originals=new Map()
+  for(const [i,{key,source,take}] of snapshot.entries.entries()){
+    if(shared&&originals.has(source))add(prefix(i)+key+'.rf',Uint8Array.of(originals.get(source)))
     else{
-      add(prefix(i)+key+'.pp',source)
-      if(shared)originals.set(identity,{source,i})
+      add(prefix(i)+key+'.pp',shared?new Uint8Array(await source.arrayBuffer()):source)
+      if(shared)originals.set(source,i)
     }
     add(prefix(i)+key+'.tk',take)
-  })
+  }
   return new Blob([...parts,...directory,end(directory,offset)],{type:'application/zip'})
 }
 
-export async function readGalleryBackup(blob,{maxMembers=128,maxBytes=64*MiB,signal}={}){
+export async function readGalleryBackup(blob,{maxMembers=128,maxBytes=64*MiB,blobs=false,signal}={}){
   check(Number.isInteger(maxMembers)&&maxMembers>=1&&maxMembers<=128)
   check(Number.isSafeInteger(maxBytes)&&maxBytes>=1&&maxBytes<=64*MiB)
   check(blob instanceof Blob&&blob.size<=maxBytes+80*1024)
@@ -112,5 +101,5 @@ export async function readGalleryBackup(blob,{maxMembers=128,maxBytes=64*MiB,sig
   for(const entry of directory)await match(entry)
   await match(trailer)
   check(offset===blob.size)
-  return captureGallery(entries,{position,maxBytes,signal})
+  return captureGallery(entries,{position,maxBytes,signal,blobs})
 }

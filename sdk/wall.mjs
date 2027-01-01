@@ -28,7 +28,7 @@ async function run(action){
 }
 async function load(){
   let data
-  try{data=await readGallery(slot)}
+  try{data=await readGallery(slot,{blobs:true})}
   catch(error){
     repair=await readGalleryPosition(slot)
     if(!repair)throw error
@@ -49,7 +49,7 @@ async function load(){
     figures.push(figure)
     return {...entry,canvas}
   })
-  gallery=await recordingGallery(entries,{position:data.position,onError(error){
+  gallery=await recordingGallery(entries,{blobs:true,position:data.position,onError(error){
     status('Playback stopped. '+error.message)
     gallery=null
     controls(false)
@@ -64,7 +64,7 @@ async function save(){
 }
 $('backup').onclick=()=>run(async()=>{
   const position=gallery.checkpoint()
-  const data=await readGallery(slot)
+  const data=await readGallery(slot,{blobs:true})
   if(!data||data.revision!==revision)throw Error('Gallery changed. Reload before downloading.')
   const archive=await galleryBackup(data.entries,position,{shared:!$('legacy').checked})
   const link=document.createElement('a')
@@ -84,7 +84,7 @@ $('files').onchange=()=>run(async()=>{
   $('files').value=''
   if(!files.length)return
   if(files.length===1&&files[0].name.endsWith('.zip')){
-    const {entries,position}=await readGalleryBackup(files[0],{maxMembers:5})
+    const {entries,position}=await readGalleryBackup(files[0],{maxMembers:5,blobs:true})
     return install(entries,position)
   }
   if(files.length>10||files.reduce((n,f)=>n+f.size,0)>64*1024*1024)
@@ -102,7 +102,7 @@ $('files').onchange=()=>run(async()=>{
   const entries=[]
   for(const {key,pp,tk} of pairs.values()){
     if(!pp||!tk)throw Error('Missing matching file for '+key)
-    entries.push({key,source:new Uint8Array(await pp.arrayBuffer()),take:new Uint8Array(await tk.arrayBuffer())})
+    entries.push({key,source:new Blob([await pp.arrayBuffer()]),take:new Uint8Array(await tk.arrayBuffer())})
   }
   await install(entries)
 })

@@ -35,6 +35,21 @@ async function start(offline){
   })
   const page=context.pages()[0]
   page.on('pageerror',e=>console.error(e.message))
+  await page.addInitScript(()=>{
+    const send=Worker.prototype.postMessage
+    const sources=new Set()
+    window.delivery={views:0,unique:0,typedBytes:0}
+    Worker.prototype.postMessage=function(message,...args){
+      if(message.op==='open'){
+        const source=message.value.source
+        if(source instanceof Blob)sources.add(source)
+        else window.delivery.typedBytes+=source.byteLength
+        window.delivery.unique=sources.size
+        window.delivery.views++
+      }
+      return send.call(this,message,...args)
+    }
+  })
   const response=await page.goto(url)
   assert.equal(response.fromServiceWorker(),offline)
   assert.equal(await page.evaluate(()=>navigator.onLine),!offline)
@@ -53,6 +68,20 @@ async function position(page){
         req.onsuccess=()=>resolve(req.result)
         req.onerror=()=>reject(req.error)
       })
+      const media=await new Promise((resolve,reject)=>{
+        const req=db.transaction('media').objectStore('media').getAll()
+        req.onsuccess=()=>resolve(req.result[0])
+        req.onerror=()=>reject(req.error)
+      })
+      const sources=new Set(media.map(m=>m.source))
+      const distinct=media.some(m=>m.key==='echo')?4:5
+      if(sources.size!==distinct||media.some(m=>!(m.source instanceof Blob)))
+        throw Error('Expected '+distinct+' stored paintings, got '+sources.size)
+      if(window.delivery){
+        const {views,unique,typedBytes}=window.delivery
+        if(views!==media.length||unique!==distinct||typedBytes!==0)
+          throw Error('Unexpected worker inputs '+JSON.stringify(window.delivery))
+      }
       return [...data[0].current]
     }finally{db.close()}
   }))

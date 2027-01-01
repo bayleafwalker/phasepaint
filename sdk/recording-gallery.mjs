@@ -48,29 +48,50 @@ function encode(rows,elapsed=0n){
 
 // Bind all supplied bytes before opening any canvases. Snapshot inputs
 // synchronously so a caller cannot change later members during hashing.
-async function bind(entries,{position,allowMissing=false,maxBytes=64*1024*1024,signal}){
+async function bind(entries,{position,allowMissing=false,blobs=false,maxBytes=64*1024*1024,signal}){
   check(Array.isArray(entries)&&entries.length>=1&&entries.length<=128&&
-    Number.isSafeInteger(maxBytes)&&maxBytes>0&&typeof allowMissing==='boolean')
+    Number.isSafeInteger(maxBytes)&&maxBytes>0&&typeof allowMissing==='boolean'&&typeof blobs==='boolean')
   const rows=position===undefined?new Map():decode(position)
-  const seen=new Set()
+  const seen=new Set(), snapshots=new Map()
   const members=entries.map(({key,source,take,timeUs,canvas,options})=>{
-    check(validKey(key)&&!seen.has(key)&&source instanceof Uint8Array&&source.length>0&&
-      source.length<=36*1024*1024&&take instanceof Uint8Array&&take.length>=80&&take.length<=8*1024*1024)
+    const size=source instanceof Blob?source.size:source instanceof Uint8Array?source.length:0
+    check(validKey(key)&&!seen.has(key)&&size>0&&
+      size<=36*1024*1024&&take instanceof Uint8Array&&take.length>=80&&take.length<=8*1024*1024)
     seen.add(key)
-    maxBytes-=source.length+take.length
+    maxBytes-=size+take.length
     if(maxBytes<0)throw RangeError('Gallery asset budget exceeded')
     if(position!==undefined){
       check(timeUs===undefined&&rows.has(key))
       timeUs=rows.get(key).timeUs
     }
-    return {key,source:new Uint8Array(source),take:new Uint8Array(take),timeUs:timeUs??0n,canvas,options}
+    if(blobs||source instanceof Blob){
+      if(!snapshots.has(source))snapshots.set(source,source instanceof Blob?source.slice():new Blob([source]))
+      source=snapshots.get(source)
+    }else source=new Uint8Array(source)
+    return {key,source,take:new Uint8Array(take),timeUs:timeUs??0n,canvas,options}
   })
   const missing=[...rows.keys()].filter(k=>!seen.has(k))
   if(missing.length&&!allowMissing)throw Error('Missing recording '+missing[0])
+  snapshots.clear()
+  const originals=new Map(), hashes=new Map()
   for(const member of members){
     signal?.throwIfAborted()
     const {key,source,take,timeUs}=member
-    const painting=await digest(source),mark=await saveTakeMark(take,timeUs)
+    let painting=hashes.get(source)
+    if(!painting||!blobs){
+      const bytes=source instanceof Blob?new Uint8Array(await source.arrayBuffer()):source
+      painting=await digest(bytes)
+      if(blobs){
+        const id=String.fromCharCode(...painting)
+        const prior=originals.get(id)
+        if(prior){
+          check(prior.size===bytes.length&&equal(bytes,new Uint8Array(await prior.arrayBuffer())))
+          member.source=prior
+        }else originals.set(id,source)
+        hashes.set(source,painting)
+      }else member.source=bytes
+    }else member.source=originals.get(String.fromCharCode(...painting))
+    const mark=await saveTakeMark(take,timeUs)
     const old=rows.get(key)
     if(old&&(!equal(old.painting,painting)||!equal(old.mark,mark)))
       throw Error('Gallery member changed '+key)
@@ -87,8 +108,8 @@ export function advanceGalleryMark(input,elapsedUs){
 
 // Copy and bind a complete archive before asynchronous validation or
 // storage. Neither canvases nor host-specific options enter the archive.
-export async function captureGallery(entries,{position,maxBytes,signal}={}){
-  const {rows,members}=await bind(entries,{position,maxBytes,signal})
+export async function captureGallery(entries,{position,maxBytes,signal,blobs=false}={}){
+  const {rows,members}=await bind(entries,{position,maxBytes,signal,blobs})
   return {position:encode(rows),entries:members.map(({key,source,take})=>({key,source,take}))}
 }
 export function sameGallery(left,right){
