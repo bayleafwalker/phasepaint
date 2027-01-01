@@ -27,7 +27,7 @@ export async function standalone(book,initial,root,templates){
     // Only the editor needs its export code and the two sample recordings.
     const [style,license,script,examples]=await Promise.all([
       pack(book.export.style),pack(book.export.license),pack(book.export.script),
-      Promise.all(Object.entries(RECORDINGS).map(async([name,asset])=>[name,await pack(asset)]))
+      Promise.all(Object.entries(book.export.examples??RECORDINGS).map(async([name,asset])=>[name,await pack(asset)]))
     ])
     copy.templates=templates
     copy.changed=book.changed

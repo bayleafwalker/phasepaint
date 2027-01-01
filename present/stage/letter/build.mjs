@@ -1,12 +1,9 @@
-import { spawnSync } from 'node:child_process'
-import { closeSync, mkdtempSync, openSync, readFileSync, writeFileSync, unlinkSync, rmdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { exampleCases } from '../../../experiments/materials/event/cases.mjs'
 import { openEvents } from '../../../experiments/materials/event/ledger.mjs'
 import { openProgram } from '../../../experiments/living/lifeblood/program.mjs'
-import { validate } from '../../../experiments/living/validate.mjs'
+import { compilePainting } from '../compile.mjs'
 import { painting } from './scene.mjs'
 
 const file = name => new URL(name,import.meta.url)
@@ -36,29 +33,7 @@ export function binding({data} = exampleCases().find(c=>c.data.focus===357)) {
   }
 }
 
-export function compile(record) {
-  if (!process.env.PLAYER) throw Error('Set PLAYER to the native Phasepaint Blood executable')
-  const source = painting(record)
-  validate(source.scene)
-  // The compiler reads stdin to EOF. A regular file also works with a
-  // synchronous caller when the editable masks exceed a pipe buffer.
-  const dir = mkdtempSync(join(tmpdir(),'phasepaint-letter-'))
-  const name = join(dir,'source.json')
-  writeFileSync(name,JSON.stringify(source))
-  const fd = openSync(name,'r')
-  try {
-    const result = spawnSync(process.env.PLAYER,['--compile','144'],{
-      stdio:[fd,'pipe','pipe'],timeout:15000,maxBuffer:2**20
-    })
-    if (result.error) throw result.error
-    if (result.status!==0) throw Error(String(result.stderr))
-    return result.stdout
-  } finally {
-    closeSync(fd)
-    unlinkSync(name)
-    rmdirSync(dir)
-  }
-}
+export const compile = record => compilePainting(painting(record))
 
 if (import.meta.main) {
   const record = binding()

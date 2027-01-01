@@ -32,7 +32,7 @@ export function compare(input,decoded,exact){
   return {maxDelta,rgbPSNR:errors?+((10*Math.log10(255**2*input.length/errors)).toFixed(2)):null}
 }
 
-function frames(work,player,seconds,vector){
+function frames(work,player,seconds,vector,loop){
   const hz=work.hz,step=hz/fps,total=seconds*hz
   assert.equal(hz,144)
   const session=playback(work,player)
@@ -67,7 +67,7 @@ function frames(work,player,seconds,vector){
       changes.at(-1).copy(rgb,i/step*size)
     }else if(!rgba.equals(displayed))missedTicks++
   }
-  if(work.id!=='sorter'){
+  if(loop){
     assert.ok(tick(total).equals(first),'The chosen clip does not close')
     if(!first.equals(previous))updates++
   }
@@ -183,19 +183,14 @@ async function animate(work,rgb,starts){
     shortestMs:Math.min(...delay),...timing}
 }
 
-export async function study(folder){
-  const {hashes,data}=edition(folder)
-  const book=JSON.parse(readFileSync(join(folder,'edition.json')))
-  const wasm=data.get('/'+book.engine.path)
-  const report={index:hashes.index,wasm:wasm.length,fps,webp:sharp.versions.webp,sharp:sharp.versions.sharp,
+export async function compareClips(index,wasm,clips){
+  const report={index,wasm:wasm.length,fps,webp:sharp.versions.webp,sharp:sharp.versions.sharp,
     ffmpeg:execFileSync('ffmpeg',['-version'],{encoding:'utf8'}).split('\n')[0].split(' ')[2],cases:[]}
   const dir=mkdtempSync(join(tmpdir(),'phasepaint-movies-'))
   try{
-    for(const [name,id,seconds,vector] of cases){
-      const work=book.works.find(w=>w.id===id)
-      const pack=data.get('/'+work.program.path)
+    for(const {name,work,pack,seconds,vector,loop} of clips){
       const player=await openProgram(wasm,gunzipSync(pack))
-      const {rgb,changes,starts,counts}=frames(work,player,seconds,vector)
+      const {rgb,changes,starts,counts}=frames(work,player,seconds,vector,loop)
       const ordinary=encode(dir,work,rgb,false),exact=encode(dir,work,rgb,true)
       const webp=await animate(work,rgb)
       const variable=await animate(work,changes,starts)
@@ -203,6 +198,16 @@ export async function study(folder){
     }
   }finally{rmSync(dir,{recursive:true})}
   return report
+}
+
+export async function study(folder){
+  const {hashes,data}=edition(folder)
+  const book=JSON.parse(readFileSync(join(folder,'edition.json')))
+  const wasm=data.get('/'+book.engine.path)
+  return compareClips(hashes.index,wasm,cases.map(([name,id,seconds,vector])=>{
+    const work=book.works.find(w=>w.id===id)
+    return {name,work,pack:data.get('/'+work.program.path),seconds,vector,loop:id!=='sorter'}
+  }))
 }
 
 if(import.meta.main)console.log(JSON.stringify(await study(process.argv[2]),null,2))
