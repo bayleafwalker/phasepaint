@@ -86,8 +86,14 @@ const past = [],
   future = []
 const key = () => $('map').value
 const clamp = (v, max, min = 0) => Math.min(max, Math.max(min, Math.round(v) || 0))
-const decode = (s) => Uint8Array.fromBase64(s)
-const encode = (a) => a.toBase64()
+const decode = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0))
+const encode = (a) => {
+  let text = ''
+  // Keep each call within the argument limit. Multiples of three add no padding.
+  for (let i = 0; i < a.length; i += 24576)
+    text += btoa(String.fromCharCode(...a.subarray(i, i + 24576)))
+  return text
+}
 const convert = (obj, fn) => Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, fn(v)]))
 const payload = () => ({ ...state, maps: convert(maps, encode), edits: convert(edits, encode) })
 

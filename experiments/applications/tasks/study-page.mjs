@@ -168,8 +168,9 @@ async function bounded(stream,limit){
     return new Uint8Array(await new Blob(chunks).arrayBuffer())
   }finally{reader.releaseLock()}
 }
+const decode=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0))
 async function asset(url){
-  if(globalThis.embeddedStudy)return Uint8Array.fromBase64(globalThis.embeddedStudy[url])
+  if(globalThis.embeddedStudy)return decode(globalThis.embeddedStudy[url])
   const response=await fetch(url)
   if(!response.ok)throw Error('Missing local asset '+url)
   return bounded(response.body,1024*1024)
@@ -196,7 +197,7 @@ $('setup').onsubmit=async e=>{
         for(const t of kit.tasks){
           programs[t.id]=[]
           for(const input of t.packs){
-            const painter=input?await openProgram(wasm,Uint8Array.fromBase64(input)):null
+            const painter=input?await openProgram(wasm,decode(input)):null
             if(painter&&(painter.width!==16||painter.height!==12||painter.clockCount!==2))throw Error('Wrong harbour program')
             programs[t.id].push(painter)
           }

@@ -46,3 +46,15 @@ test('browser code does not iterate streams directly',()=>{
   }
   assert.deepEqual(found,[])
 })
+test('browser code has a fallback for recent built-ins',()=>{
+  // Chrome 118 lacks withResolvers. The base64 methods are newer still.
+  const files=execFileSync('git',['ls-files','web','sdk','studio','present','experiments'],{cwd:root,encoding:'utf8'}).trim().split('\n')
+  const found=[]
+  for(const file of files){
+    if(!/\.(mjs|js|html)$/.test(file)||/\.test\.mjs$|(^|[/-])(check|bench|journey)[^/]*$/.test(file))continue
+    for(const line of readFileSync(new URL(file,root),'utf8').split('\n'))
+      if(/Promise\.withResolvers\(|Uint8Array\.fromBase64\(|\.toBase64\(/.test(line)&&
+        !/typeof Uint8Array\.fromBase64|if\(bytes\.toBase64\)/.test(line))found.push(file+': '+line.trim().slice(0,80))
+  }
+  assert.deepEqual(found,[])
+})

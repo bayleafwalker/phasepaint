@@ -2,11 +2,18 @@
 // visibility policy. A terminated worker has no handles left in the page.
 import {sharedMemory} from './edition.mjs'
 
+// Promise.withResolvers is missing from Chrome 118 and earlier.
+function deferred(){
+  let resolve,reject
+  const promise=new Promise((yes,no)=>{resolve=yes;reject=no})
+  return {promise,resolve,reject}
+}
+
 export async function openGallery(wire,{canvas,pool=sharedMemory,signal,base='./',retireHidden=false}){
   signal?.throwIfAborted()
   const lease=pool.reserve(wire,'gallery')
   let worker,closed=false,frame,display
-  const ready=Promise.withResolvers()
+  const ready=deferred()
   function close(reason=new DOMException('Gallery retired','AbortError')){
     if(closed)return
     closed=true
@@ -58,7 +65,7 @@ export async function openGallery(wire,{canvas,pool=sharedMemory,signal,base='./
         if(frame)throw Error('A draw is already pending')
         if(!(Number.isSafeInteger(sample)||typeof sample==='bigint')||sample<0||sample>0xffffffffffffffffn)
           throw RangeError('Invalid sample')
-        frame=Promise.withResolvers()
+        frame=deferred()
         worker.postMessage({sample})
         return frame.promise
       }
