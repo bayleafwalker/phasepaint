@@ -19,7 +19,7 @@ All 384 frame CRCs matched the native review on both browser paths. The test als
 
 ## Reproduce from the repository root
 
-Use Node 24, Playwright and hardware Chromium in a Wayland session. Set CHROME to the Chromium executable. Rebuild the checked-in module with Blood 0.0.25 and wasm-ld on PATH via `bash web/build.sh` after changing the shared compositor or exports.
+Use Node 24, Playwright and hardware Chromium in a Wayland session. Set CHROME to the Chromium executable. Rebuild both checked-in modules with Blood 0.0.25 and wasm-ld on PATH via `bash web/build.sh` after changing the shared compositor or exports. The compact offline reader and this player use `runtime.wasm` (opt z). The SDK browser build serves `runtime-fast.wasm` (opt 3) as `pack.wasm`. Each host delivers one module. See the [indexed submission measurements](../sdk/#indexed-fullscreen-submission).
 
 ```sh
 export PLAYER="$(nix build --no-link --print-out-paths)/bin/phasepaint"

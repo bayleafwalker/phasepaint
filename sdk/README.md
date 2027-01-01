@@ -202,7 +202,7 @@ also checks a live resize from 120 CSS pixels to a capped 335-pixel
 output on stock Firefox over loopback.
 
 On the local indexed run a 335 × 140 view used 17,301,504 Wasm bytes.
-Growing to 1720 × 720 took about 20–23 ms of submission time and raised
+At `37c200f`, growing to 1720 × 720 took 20–23 ms to submit and raised
 the arena to 26,673,152 bytes. Shrinking retained the larger arena.
 A paused `element.trimScratch(24 * 1024 ** 2)` released 9,961,472 bytes
 before the next draw. This measures linear memory, excluding the canvas,
@@ -213,6 +213,45 @@ renderers, or under a gallery lease or explicit linear-memory limit.
 Use it on a private renderer (`suspend-after`) after leaving fullscreen.
 See [releasing indexed scratch](#releasing-indexed-scratch) for the
 temporary allocation and next-draw cost.
+
+#### Indexed fullscreen submission
+
+The browser SDK supplies a speed-optimised Blood module as `pack.wasm`.
+The compact offline reader keeps the size-optimised build. Both use
+the same sources and exports. The SDK element also requests
+`scene.createRenderer({canvas,indexedCanvasOnly:true})`. On an indexed
+CPU canvas this makes `draw(request)` return undefined. It wraps a full
+1720 × 720 Blood frame in ImageData for synchronous submission, saving
+one 4,953,600-byte staging copy. Crops and resampling still use the
+transfer path. Supplying a destination retains the ordinary fill and
+return contract. Canvas implementations may still copy during upload.
+
+Run the two commands below from the repository root with Chromium and
+the native SDK example available. Profiling times a fresh page per run,
+from the first fitted card to its first full grid at sample 617. The
+card and full pixels are checked against native PR01 replay outside
+timing. Omit `PP_PROFILE` for the wider lifecycle tests.
+
+```sh
+PP_PROFILE=9 node sdk/check-responsive.mjs
+PP_PROFILE=9 PP_WASM="$PWD/web/runtime.wasm" node sdk/check-responsive.mjs
+```
+
+Local Chromium medians in milliseconds, with direct submission in both
+runs. Unpacking counts Blood chunk calls during opening. It excludes
+gzip, network and host validation. Only the last three columns describe
+the resize. Submission includes the draw and upload.
+
+| Blood build | Raw bytes | Unpack | Index | Full draw | Canvas upload | Submission |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Speed, opt 3 | 50,825 | 7.7 | 5.9 | 11.6 | 1.6 | 13.4 |
+| Size, opt z | 39,458 | 11.6 | 7.8 | 16.8 | 1.6 | 18.9 |
+
+The memory growth call itself rounded to zero. First writes to new pages
+are included in the draw. An earlier five-page run with staged submission
+and opt z spent 1.4 ms copying and 21 ms submitting. Load varied across
+runs. A separate speed build series reached a 19.1 ms median, so these
+results give no sustained 60 Hz or physical presentation guarantee.
 
 Use `portable` without `view-src` to start from the default view and
 enable saving. Both forms use the portable reader for LFB1, LFD1,

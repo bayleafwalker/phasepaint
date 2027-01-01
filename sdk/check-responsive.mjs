@@ -9,11 +9,14 @@ import {chromium} from 'playwright'
 import {build} from './build.mjs'
 
 const root=mkdtempSync(join(tmpdir(),'pp-resize-')),file=name=>join(root,name)
+const repeats=Number(process.env.PP_PROFILE??0),results=[]
+assert.ok(Number.isInteger(repeats)&&repeats>=0&&repeats<=31)
 let browser
 try{
   await build(root)
   browser=await chromium.launch({executablePath:process.env.CHROME})
-  for(const [kind,width,height,limit] of [['light',1720,720],['north-mole',96,48],['light',1720,720,60000],['light',1720,720,'lease']]){
+  const fixtures=[['light',1720,720],['north-mole',96,48],['light',1720,720,60000],['light',1720,720,'lease']]
+  for(const [kind,width,height,limit] of repeats?Array(repeats).fill(fixtures[0]):fixtures){
     const page=await browser.newPage({viewport:{width:1900,height:950}})
     page.setDefaultTimeout(5000)
     const errors=[],requests=[]
@@ -21,7 +24,7 @@ try{
     await page.route('https://resize.test/**',route=>{
       const name=new URL(route.request().url()).pathname.slice(1)
       requests.push(name)
-      return route.fulfill({path:file(name)})
+      return route.fulfill({path:name==='pack.wasm'&&process.env.PP_WASM||file(name)})
     })
     const small=kind==='light'?335:48
     writeFileSync(file('card.html'),`<!doctype html>
@@ -30,19 +33,39 @@ try{
       <main ${limit==='lease'?'data-phase-budget="64000000"':''}>
       <phase-paint portable stats suspend-after="0" quality="responsive" updates="auto"
         ${limit===60000?'playback-limits=\'{"maxPixels":60000}\'':''} src="${kind}.pp"></phase-paint></main>`)
-    await page.addInitScript(()=>{
+    await page.addInitScript(profile=>{
       window.frames=[]
       window.states=[]
       window.arenas=[]
+      window.cost={}
+      function timed(fn,name){
+        return function(...args){
+          const start=performance.now()
+          const value=Reflect.apply(fn,this,args)
+          cost[name]=(cost[name]??0)+performance.now()-start
+          return value
+        }
+      }
+      if(profile)for(const [proto,names] of [
+        [WebAssembly.Memory.prototype,['grow']],
+        [CanvasRenderingContext2D.prototype,['createImageData','putImageData']],
+        [Uint8Array.prototype,['set']]
+      ])for(const name of names)proto[name]=timed(proto[name],name)
       const instantiate=WebAssembly.instantiate
       WebAssembly.instantiate=async(...args)=>{
         const value=await instantiate(...args)
         arenas.push(new WeakRef(value.instance.exports.memory))
+        if(profile){
+          const exports={...value.instance.exports}
+          for(const name of ['q_draw','q_compact','q_view','q_index','q_chunk'])
+            exports[name]=timed(exports[name],name)
+          return {module:value.module,instance:{exports}}
+        }
         return value
       }
       document.addEventListener('framesubmit',e=>frames.push(e.detail),true)
       document.addEventListener('residencychange',e=>states.push(e.detail.state),true)
-    })
+    },!!repeats)
     await page.goto('https://resize.test/card.html')
     await page.waitForFunction(()=>frames.length)
     await page.evaluate(async()=>{
@@ -76,9 +99,17 @@ try{
     }
     const before=await check(small)
     if(limit==='lease')assert.equal(await page.evaluate(()=>el.trimScratch(24*1024**2)),0)
+    if(repeats)await page.evaluate(()=>{window.openCost=cost;window.cost={}})
     await resize(width)
     const large=limit?Math.round(width*3/16):width
     const peak=await check(large,limit?Math.round(height*3/16):height)
+    if(repeats){
+      const metrics=await page.evaluate(()=>({index:openCost.q_index,unpack:openCost.q_chunk,...cost}))
+      assert.ok(metrics.q_draw>0&&metrics.index>0&&metrics.unpack>0&&'grow' in metrics&&'putImageData' in metrics)
+      results.push({...metrics,submit:peak[2]})
+      await page.close()
+      continue
+    }
     await resize(small)
     const back=await check(small)
     assert.equal(before[0],peak[0])
@@ -114,6 +145,8 @@ try{
     console.log({kind,limit,before,peak,back,released})
     await page.close()
   }
+  if(repeats)console.log({repeats,medianMs:Object.fromEntries(Object.keys(results[0]).map(k=>
+    [k,+results.map(r=>r[k]).sort((a,b)=>a-b)[repeats>>1].toFixed(2)]))})
 }finally{
   await browser?.close()
   rmSync(root,{recursive:true,force:true})

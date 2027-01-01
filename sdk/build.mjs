@@ -40,7 +40,7 @@ export async function build(out){
   for(const name of ['indexed.mjs','index.html'])
     put(name,read(name))
   put('webgl.mjs',graphicsSource())
-  for(const [name,src] of Object.entries({'cycle.wasm':'../blood.wasm','pack.wasm':'../web/runtime.wasm',
+  for(const [name,src] of Object.entries({'cycle.wasm':'../blood.wasm','pack.wasm':'../web/runtime-fast.wasm',
     'night.txt':'../experiments/giga/plate.frag'}))
     put(name,read(src))
   put('base.pp',await packMedia(basicMole(read(life+'programs/north-mole.qfp.gz')),{title:'North Mole',clocks:['turn','swell']}))

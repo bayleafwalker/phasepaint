@@ -530,7 +530,7 @@ export class PhasePaint extends HTMLElement {
         canvas.style.aspectRatio=canvas.width+'/'+canvas.height
       }
       if(admit&&!grid)admit(saved??{outputWidth,outputHeight})
-      renderer=await scene.createRenderer({canvas,resize:portable||!!grid})
+      renderer=await scene.createRenderer({canvas,resize:portable||!!grid,indexedCanvasOnly:portable})
       if(patches&&id==='panorama'&&renderer.updatePanorama)retained=true
       if(signal.aborted){renderer.close();return}
       if(lease&&!lease.held)renderer.suspend()

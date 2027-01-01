@@ -22,4 +22,6 @@ PKG
  cat exports.blood
 } >"$work/src/phasepaint.blood"
 (cd "$work"; blood build phasepaint --target wasm32 --release --emit cdylib --opt z -o runtime.wasm)
+(cd "$work"; blood build phasepaint --target wasm32 --release --emit cdylib --opt 3 -o runtime-fast.wasm)
 install -m 644 "$work/runtime.wasm" runtime.wasm
+install -m 644 "$work/runtime-fast.wasm" runtime-fast.wasm

@@ -298,7 +298,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   }
   let closed=false
   return Object.freeze({info,close(){closed=true;first=null;create=null},
-    async createRenderer({canvas}={}){
+    async createRenderer({canvas,indexedCanvasOnly=false}={}){
       if(closed)throw Error('Scene closed')
       let p=first
       first=null
@@ -479,6 +479,15 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
           const ratios=layers?turns(p,clocks,r):null
           const hidden=visibility(clocks,r)
           const full=!v.x&&!v.y&&v.w===info.width&&v.h===info.height&&v.width===v.w&&v.height===v.h
+          // A packed Blood grid can be submitted synchronously before any
+          // growth detaches its memory. Keep ordinary borrowed results intact.
+          const presentOnly=indexedCanvasOnly&&cpuIndexed&&context&&!target
+          if(presentOnly&&full&&typeof ImageData==='function'){
+            const src=p.draw(t,v)
+            borrowed=src.buffer
+            context.putImageData(new ImageData(src,v.w,v.h),0,0)
+            return
+          }
           if(context&&(!image||image.width!==v.w||image.height!==v.h))image=context.createImageData(v.w,v.h)
           let dst=target??image?.data
           if(layers&&(p.memory?.shared||p.memory?.projected)){
@@ -500,7 +509,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
             if(image.data!==dst)image.data.set(dst.subarray(0,image.data.length))
             context.putImageData(image,0,0)
           }
-          return dst
+          if(!presentOnly)return dst
         }
       })
     }

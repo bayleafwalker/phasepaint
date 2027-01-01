@@ -1387,3 +1387,51 @@ test('private restore can cancel at cooperative boundaries and retry without cha
     scene.close()
   }
 })
+
+test('speed and size Blood builds agree across indexed canvas ownership and scratch changes',async()=>{
+  const read=name=>readFileSync(new URL('../'+name,import.meta.url))
+  const indexed=read('web/runtime-fast.wasm'),compact=read('web/runtime.wasm')
+  const names=bytes=>WebAssembly.Module.exports(new WebAssembly.Module(bytes)).map(e=>[e.name,e.kind]).sort()
+  assert.deepEqual(names(indexed),names(compact))
+  const previous=globalThis.ImageData
+  globalThis.ImageData=class{
+    constructor(data,width,height){
+      assert.equal(data.byteLength,4*width*height)
+      Object.assign(this,{data,width,height})
+    }
+  }
+  try{
+    for(const wire of [file('packs/north-mole.qfp.gz'),read('experiments/longform/demo.qfp.gz')]){
+      const normal=await open(wire,{indexed:compact})
+      const fast=await open(wire,{indexed,privateRenderer:true,indexedScratch:'adaptive'})
+      let allocations=0,paint
+      const canvas={getContext:()=>({
+        createImageData(w,h){allocations++;return new ImageData(new Uint8ClampedArray(4*w*h),w,h)},
+        putImageData(image){paint=Buffer.from(image.data)}
+      })}
+      const view=await fast.createRenderer({canvas,indexedCanvasOnly:true})
+      const ref=await normal.createRenderer()
+      for(const [w,h,t] of [[335,140,617n],[1720,720,0n],[1720,720,1n],[1720,720,2n**64n-1n],[161,81,33n]]){
+        const request={outputWidth:w,outputHeight:h,sample:t}
+        canvas.width=w
+        canvas.height=h
+        const expected=Buffer.from(ref.draw(request))
+        const before=allocations
+        paint=null
+        assert.equal(view.draw(request),undefined)
+        if(w===1720)assert.equal(allocations,before)
+        assert.ok(expected.equals(paint))
+        assert.equal(view.nextChange(request),ref.nextChange(request))
+        const dst=new Uint8Array(4*w*h)
+        assert.equal(view.draw(request,dst),dst)
+        assert.ok(expected.equals(dst)&&expected.equals(paint))
+        if(t===0n)assert.ok(view.trimScratch()>0)
+        if(t===1n){view.suspend();await view.resume()}
+      }
+      view.close();ref.close();fast.close();normal.close()
+    }
+  }finally{
+    if(previous===undefined)delete globalThis.ImageData
+    else globalThis.ImageData=previous
+  }
+})
