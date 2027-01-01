@@ -8,6 +8,32 @@ then [out to a wall](https://kotona.app/phasepaint/painting/#station).
 The same player draws the same envelope positions from the same file.
 Leave the rack held during a question. The light keeps turning.
 
+## Can an illustration open a talk in the middle?
+
+On the [project page](https://kotona.app/projects/phasepaint/#evening-post),
+take the upper belt to pickup eight. Keep the lower belt at pickup one.
+Open [that view in the talk](https://kotona.app/which-letter/#first/p0.168h.14h).
+The orange letter sits in both windows. The link carries two positions,
+168/176 and 14/176, and two holds. The [check at two widths](proof/belts-project.json)
+matched both pictures to the editor, before and after the move.
+
+For the [first hosted edition](https://github.com/bayleafwalker/kotona.app/commit/9712177eacb65b1b5ab0561d139d145082982313)
+we compared the [six exported files](https://github.com/bayleafwalker/phasepaint/tree/073d6c6157cbdcd64d7f5afc4db0dd3228327c81/present/stage/counter)
+with their HTTPS responses. Five matched exactly. The HTML contained one
+reviewed 458-byte insertion of search metadata. Chromium 159 fetched
+[37,200 encoded body bytes](counter/hosted.json) on a fresh visit, including
+151 bytes of host speculation rules. [Local playback](counter/loopback.json)
+used 35,878 bytes. Both totals exclude headers. The folder occupied
+70,399 bytes with notices. The article figure and the talk used identical
+engine bytes at different addresses, so the browser fetched them twice.
+
+All four hosted frames matched the offline reader. When the script was
+blocked, the first pickup still matched the drawing pixel for pixel and
+all four captions were readable. A fifth slide changed only the HTML.
+The [print comparison](cross/#the-two-belts) exposed a separate gap.
+The captions and images survived the trip to paper, but Firefox gave
+all four pictures the same description.
+
 ## The harbour in four languages
 
 The [source](https://github.com/bayleafwalker/phasepaint/tree/91b59151e034393b46784fa2d73382149e7c5a4f/present/stage)

@@ -52,6 +52,10 @@ fetched when requested. The [website archive](https://github.com/bayleafwalker/p
 is 33,512 bytes. Extracted, the six files total 70,399 bytes. The
 single-file reader is 78,149 bytes on disk with all resources included.
 
+The [hosted copy](hosted.json) used 37,200 encoded body bytes. The
+[project illustration](https://kotona.app/projects/phasepaint/#evening-post)
+passes both positions into the talk. See the [transfer and print checks](../FINDINGS.md#can-an-illustration-open-a-talk-in-the-middle).
+
 ### What if the player script never arrives?
 
 In the [first edition](https://github.com/bayleafwalker/phasepaint/blob/c8c558cc143819191f91cda5e19849126cd2990a/present/stage/counter/loopback.json)
@@ -99,6 +103,8 @@ source. They cover 176 matching positions, 176 reversed pairings and
 all 64 pairs of stopped pickups. The [browser exercise](check.mjs)
 checks the website, reader, editor, eight handout images and a revision
 with the lower letter held in flight.
+The [print comparison](../cross/#the-two-belts) checks the released
+diagram against the source scene on both A4 and US Letter.
 
 ## Would a movie be smaller?
 
@@ -139,4 +145,8 @@ node present/stage/counter/video.mjs "$out/site"
 ```
 
 The check also accepts `--url https://kotona.app/which-letter/` to
-compare the hosted views with the local source and disconnected reader.
+compare the hosted files and views with the local source and disconnected
+reader. Supply the extracted kit with `--kit` to check a pinned release.
+Any HTML difference fails by default. For the published Kotona path
+only, `--kotona-search` permits the previously inspected search metadata
+immediately before the icon. See [the comparison](../verify-site.mjs).

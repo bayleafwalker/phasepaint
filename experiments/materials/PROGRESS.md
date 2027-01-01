@@ -503,3 +503,29 @@ for byte. The extracted queue exercise completed three editing sessions
 offline. The extracted lab passed the six direct-file and four served
 checks. These exercises test revisions and saved bindings. Independent
 artist sessions are still needed to evaluate usability.
+
+## 1 January 2027 · The same counters hid a different pickup
+
+The [Linux experiment](event/posix/) gave five workers two real POSIX
+queues and eighteen synthetic letters. In one run B8 had priority. At
+record 21 the first pickup on B switched from B1 to B8. All 171 sets of
+eight sampled readings still matched. With equal names and opening times
+the two exported files were byte-identical. An independent replay of the
+event log rejected the priority run under the ordinary rule. Keep the
+ordered log when the question concerns which letter moved.
+
+Three retained histories and ten further trials per policy exercise
+selection, ownership, service times and the retry boundary. A deliberately
+late rule change exposed a hole in the reader. It now rejects the change
+on the second attempt even when the totals balance. The materials suite
+passed all 81 tests with both generated Harbour fixtures. These results
+cover this local queue experiment. Worker loss and broker
+acknowledgements still require separate observations.
+
+[The evening post](../../present/stage/counter/) uses the two pickup
+orders to direct the same kind of compiled scene as Last Ferry. Its
+animation gives each pickup equal time for reading. The log retains the
+observed nanoseconds. In a separate [exercise](event/posix/examples/)
+the 10.4-second rack was empty in both views. The desk's other bindings
+revealed the retry waiting to return. Both projects reopened after
+edits without a connection.

@@ -16,15 +16,36 @@ test('a PDF needs embedded fonts, even when several object IDs share a face',()=
   assert.throws(()=>embeddedFonts(header+face+face.replace('yes','no')),/Missing embedded/)
 })
 
+test('the independent print reference distinguishes all four pickup orders',()=>{
+  const views=pictures('counter')
+  assert.equal(views.length,4)
+  const window=(view,y)=>view.subarray((y*272+29)*3,(y*272+29)*3+3).toString('hex')
+  const dark='1c2946',cream='fff2ca',orange='ff754a'
+  assert.deepEqual(views.map(view=>[window(view,42),window(view,106)]),
+    [[dark,dark],[cream,orange],[orange,cream],[orange,orange]])
+  assert.throws(()=>pictures('unknown'),/Unknown/)
+})
+
 test('the published harbour handouts carry the original four drawings, directions and breaks',()=>{
   const project=read('Harbour.phasepaint.json')
   const ids=JSON.parse(project).slides.map(s=>s.id)
-  const expected=pictures().map(sha)
-  const first=proof('field')
+  checkViews(proof,ids,sha(project),'harbour')
+})
+
+test('the printed first and last pickups agree across both paper sizes and browser engines',()=>{
+  const belts=name=>JSON.parse(read('../proof/belts-'+name+'.json'))
+  assert.equal(belts('field').editor,'cb62c0b381d0805e77442cd044f61ed24431be975a5098509bbea6c276147d3a')
+  checkViews(belts,['watch','first','last','evidence'],
+    'd15c265f4e8805791374e087c933ff3bf97a85dba42daf48ccf7ff48c6a08d24','counter')
+})
+
+function checkViews(load,ids,project,work){
+  const expected=pictures(work).map(sha)
+  const first=load('field')
   for(const name of ['field','firefox','webkit','embed']){
-    const r=proof(name)
+    const r=load(name)
     assert.equal(r.editor,first.editor)
-    assert.equal(r.project,sha(project))
+    assert.equal(r.project,project)
     assert.deepEqual(r.screens.map(s=>s.id),[...ids,...ids,...ids])
     assert.deepEqual([...new Set(r.screens.map(s=>s.width))],[name==='webkit'?480:320,960,1440])
     assert.equal(!!r.embedded,name==='embed')
@@ -47,11 +68,11 @@ test('the published harbour handouts carry the original four drawings, direction
       const pages=r.pages.filter(p=>p.format===format)
       assert.deepEqual(pages.map(p=>p.id),ids)
       assert.deepEqual(pages.map(p=>p.art),expected)
-      assert.deepEqual(pages[2].ppi,pages[3].ppi)
+      for(const page of pages.slice(work==='counter'?0:2))assert.deepEqual(page.ppi,pages[2].ppi)
       assert.ok(r.fonts[format].length)
     }
   }
-})
+}
 
 test('the deployed, local and browser reports refer to the same public harbour publication',()=>{
   const {hashes,matches,insertions}=proof('kotona')

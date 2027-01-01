@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import {mkdir,mkdtemp,readFile,rm,writeFile} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join,resolve} from 'node:path'
+import {basename,dirname,join,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {chromium} from 'playwright'
 import sharp from 'sharp'
@@ -13,10 +13,13 @@ import sharp from 'sharp'
 import {firefox,webkit} from './drivers.mjs'
 import {embeddedFonts,measureText,pictures,visit} from './field-views.mjs'
 
-const [editor,out,engine='chromium']=process.argv.slice(2)
+const [editor,out,engine='chromium',study='harbour']=process.argv.slice(2)
 assert.ok(['chromium','firefox','webkit','webkit-embed'].includes(engine),'Use chromium, firefox, webkit or webkit-embed')
 assert.ok(editor&&out,'Supply Editor.html and a new directory for the evidence')
-const path=fileURLToPath(new URL('Harbour.phasepaint.json',import.meta.url))
+assert.ok(['harbour','counter'].includes(study),'Use the harbour or counter study')
+const counter=study==='counter'
+const path=counter?join(dirname(editor),'Which-letter.phasepaint.json'):
+  fileURLToPath(new URL('Harbour.phasepaint.json',import.meta.url))
 const project=await readFile(path)
 const {slides}=JSON.parse(project)
 const digest=data=>createHash('sha256').update(data).digest('hex')
@@ -25,7 +28,9 @@ const report={project:digest(project),editor:digest(await readFile(editor)),plat
 const normalized=text=>text.normalize('NFKC').replace(/[\s\p{Bidi_Control}]/gu,'')
 await mkdir(out)
 const address=pathToFileURL(resolve(editor)).href
-const reference=pictures()
+const reference=pictures(study)
+assert.equal(slides.length,reference.length)
+if(counter)assert.deepEqual(slides.map(s=>s.id),['watch','first','last','evidence'])
 
 async function play({evaluate,size,capture,print,fonts,printStyles,opened=false}){
   const step=(action,data)=>evaluate('('+visit+')('+JSON.stringify(action)+','+JSON.stringify(data)+')')
@@ -35,19 +40,23 @@ async function play({evaluate,size,capture,print,fonts,printStyles,opened=false}
     if(fonts)result.fonts=await fonts(selector)
     return result
   }
-  if(!opened)await step('open',project.toString())
+  if(!opened)await step('open',{name:basename(path),source:project.toString()})
   // GTK's browser window includes its own toolbar with a minimum width.
   // The actual CSS width, which can differ slightly, goes into the report.
   const narrow=engine==='webkit'?480:320
   for(const [w,h] of [[narrow,690],[960,580],[1440,900]]){
     await size(w,h)
     for(const [i,slide] of slides.entries()){
-      const {width,overflow,label}=await step('read',slide.title)
+      const {width,overflow,labels}=await step('read',slide.title)
       assert.ok(Math.abs(width-w)<(engine==='webkit'?10:1),'Unexpected viewport '+width+' for '+w)
       if(i===0)assert.equal(await step('overflow'),true,'An over-wide paragraph must fail the layout check')
       const heading=await measure('#heading',slide.title)
       const caption=await measure('#body',slide.body)
-      if(i>=2)assert.match(label,i===2?/57 waiting/:/49 waiting/)
+      if(counter){
+        if(i===1)assert.deepEqual(labels,['B1 first','B8 first'])
+        if(i===2)assert.deepEqual(labels,['Pick 8 of 8'])
+        if(i===3)assert.deepEqual(labels,['Pick 8 of 8','B8 first'])
+      }else if(i>=2)assert.match(labels[0],i===2?/57 waiting/:/49 waiting/)
       await writeFile(join(out,slide.id+'-'+width+'.png'),await capture())
       const scroll=await step('next')
       report.screens.push({width,id:slide.id,heading,caption,overflow,scroll})
@@ -79,7 +88,8 @@ async function play({evaluate,size,capture,print,fonts,printStyles,opened=false}
     assert.deepEqual(images.map(row=>Number(row[0])),[1,2,3,4])
     const resolution=images.map(row=>row.slice(12,14).map(Number))
     assert.ok(resolution.every(pair=>pair.length===2&&pair.every(ppi=>ppi>0)))
-    assert.deepEqual(resolution[2],resolution[3],format+' printed the two racks at different scales')
+    for(const scale of resolution.slice(counter?1:3))
+      assert.deepEqual(scale,resolution[2],format+' printed the comparison at different scales')
     execFileSync('pdfimages',['-png',pdf,prefix])
     const fonts=execFileSync('pdffonts',[pdf],{encoding:'utf8'})
     await writeFile(join(out,format+'-fonts.txt'),fonts)
@@ -110,7 +120,7 @@ async function chromiumRun(){
     await page.locator('#inside').click()
     await page.getByRole('button',{name:'Open project'}).click()
     await page.getByLabel('Open a saved project').setInputFiles({
-      name:'Harbour.phasepaint.json',mimeType:'application/json',buffer:project
+      name:basename(path),mimeType:'application/json',buffer:project
     })
     await page.getByRole('button',{name:'Open '+slides.length+' slides'}).click()
     const client=await ctx.newCDPSession(page)

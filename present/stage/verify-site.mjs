@@ -10,6 +10,7 @@ import {edition,digest} from './device/trial.mjs'
 // this host on 1 January 2027, immediately before the icon. Treat any
 // change in that block as a new observation needing inspection.
 const kotona='https://kotona.app/phasepaint/'
+const diagram='https://kotona.app/which-letter/'
 export const searchHash='746ac78efb51bd67ca2f319ddac8fec795dc2bd6221f783c4d4395c63828d56e'
 
 export function comparePage(source,response,allowed){
@@ -25,12 +26,36 @@ export function comparePage(source,response,allowed){
   return {offset:start,bytes:n,sha256:digest(extra)}
 }
 
-export async function inspect(folder,url,search=false){
+function addressOf(url,search,expected){
   const origin=new URL(url)
-  assert.ok(origin.protocol==='https:'&&origin.href.endsWith('/')&&!origin.search&&!origin.hash)
-  if(search)assert.equal(origin.href,kotona,'Exception limited to the measured host and path')
+  assert.ok(origin.protocol==='https:'&&origin.href.endsWith('/')&&!origin.search&&!origin.hash&&!origin.username&&!origin.password)
+  if(search)assert.equal(origin.href,expected,'Exception limited to the measured host and path')
+  return origin
+}
+
+export async function inspect(folder,url,search=false){
+  const origin=addressOf(url,search,kotona)
   const {data,hashes}=edition(folder)
   data.set('/edition.json',readFileSync(join(folder,'edition.json')))
+  return compareFiles(data,hashes,origin,search,kotona)
+}
+
+// The portable ZIP has no separate manifest. Its verifier supplies the
+// already extracted local files, never paths from the served document.
+export async function inspectWebsite(files,url,search=false){
+  const origin=addressOf(url,search,diagram)
+  const data=new Map(),hashes={}
+  for(const [file,bytes] of Object.entries(files)){
+    assert.match(file,/^(?:index\.html|stage\.css|play\.js|license\.txt|[a-z][a-z0-9-]*-[0-9a-f]{16}\.(?:wasm|qfp\.gz))$/,'Unexpected website filename')
+    data.set('/'+file,bytes)
+    hashes[file]=digest(bytes)
+  }
+  for(const name of ['index.html','stage.css','play.js','license.txt'])assert.ok(data.has('/'+name),'Missing '+name)
+  for(const suffix of ['.wasm','.qfp.gz'])assert.ok(Object.keys(files).some(s=>s.endsWith(suffix)),'Missing '+suffix)
+  return compareFiles(data,hashes,origin,search,diagram)
+}
+
+async function compareFiles(data,hashes,origin,search,expected){
   const matches=[],insertions=[]
   for(const [path,bytes] of data){
     const file=path.slice(1)
@@ -52,15 +77,18 @@ export async function inspect(folder,url,search=false){
     }
     if(file.endsWith('.wasm'))assert.match(header('content-type'),/^application\/wasm\b/)
     if(file.endsWith('.js'))assert.match(header('content-type'),/^(?:text|application)\/javascript\b/)
-    if(origin.href===kotona){
+    if(file.endsWith('.css'))assert.match(header('content-type'),/^text\/css\b/)
+    if(file.endsWith('.qfp.gz'))assert.equal(header('content-encoding'),'',file)
+    if(origin.href===expected){
       const cache=header('cache-control')
-      if(file.startsWith('assets/')){
+      if(file.startsWith('assets/')||/-[0-9a-f]{16}\.(?:wasm|qfp\.gz)$/.test(file)){
         assert.match(cache,/\bimmutable\b/,file)
         assert.match(cache,/max-age=31536000/,file)
       }else assert.doesNotMatch(cache,/\bimmutable\b/,file)
       if(page||file.startsWith('assets/figure-')){
         const policy=header('content-security-policy')
         assert.match(policy,/script-src 'self' 'wasm-unsafe-eval'(?:;|$)/,file)
+        if(expected===diagram)assert.match(policy,/img-src 'self' data:(?:;|$)/,file)
         assert.doesNotMatch(policy,/'unsafe-(?:eval|inline)'/,file)
       }
     }
