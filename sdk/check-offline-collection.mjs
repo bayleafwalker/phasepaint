@@ -121,6 +121,21 @@ try{
     const stream=(input,limit=137*55,save=false)=>spawnSync(bounded?'prlimit':cmd,[
       ...(bounded?['--as='+96*1048576,'--',cmd]:[]),...args,'--collection',path('data'),path('positions.json'),'--stream',String(limit),...(save?['--save']:[])
     ],{input,maxBuffer:8<<20})
+    const control=n=>{const b=Buffer.alloc(9);b[0]=255;b.writeBigUInt64LE(BigInt(n),1);return b}
+    reject(stream(control(2)),/collection/)
+    reject(stream(control(3)),/collection/)
+    reject(stream(control(1n<<63n)),/collection/)
+    const pressure=spawnSync(cmd,[...args,'--collection',path('data'),path('positions.json'),'--stream','7535','--keep-pair','--save'],
+      {input:Buffer.concat([inputs[0],inputs[4],control(2),control(1),inputs[5],control(0),control(2),inputs[0],inputs[5],control(0)])})
+    const output=success(pressure)
+    const frame=i=>Buffer.concat(replies.slice(i*2,i*2+2))
+    const prefix=Buffer.concat([frame(0),frame(4),Buffer.from('cache 2 2 30140\ncache 1 1 0\n'),frame(5),
+      Buffer.from('cache 1 0 0\ncache 2 0 0\n'),frame(0),frame(5),Buffer.from('cache 1 0 0\n')])
+    assert.ok(output.subarray(0,prefix.length).equals(prefix))
+    const afterTrim=JSON.parse(output.subarray(prefix.length))
+    assert.equal(afterTrim.current,2)
+    assert.equal(Buffer.from(afterTrim.views[2][1],'base64').readBigUInt64LE(12),384n)
+    assert.equal(afterTrim.views[0][1],saved.views[0][1])
     const order=[0,2,1,4,0,6,8,7,9,0]
     const paired=spawnSync(cmd,[...args,'--collection',path('data'),path('held.json'),'--stream','7535','--keep-pair','--save'],
       {input:Buffer.concat(order.map(i=>inputs[i]))})

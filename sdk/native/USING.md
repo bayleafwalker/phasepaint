@@ -369,3 +369,62 @@ Launch through first reply took 60–76 ms across these runs. Use
 in the source checkout to repeat. The benchmark checks each response
 against separate timed playback. Results depend on the scene pair,
 device and sequence. A tour that never revisits a painting has no reuse.
+
+## Release memory during collection playback
+
+A host can trim a running collection without sending its media again.
+Use the same nine-byte request framing as a member seek. Put 255 in the
+first byte and encode the desired cache setting as a little-endian u64.
+
+| Setting | Action |
+| --- | --- |
+| 0 | Discard both decoders and the output buffer. The next frame reopens one decoder. |
+| 1 | Keep only the most recent decoder and discard the output buffer. |
+| 2 | Allow two decoders on demand. Requires the original `--keep-pair` flag. |
+
+Read one ASCII line `cache policy live bytes` terminated by LF. There
+are no pixels after this line. Policy is the number of decoders permitted
+on future requests, either one or two. Live counts retained decoders and
+bytes reports the allocated destination capacity. For example, after
+setting 0 the reply is `cache 1 0 0`. The reader retains verified
+compressed inputs. Controls leave all saved positions unchanged. An
+unsupported setting ends the session with status 2.
+
+When allocation fails during a draw or switch, the reader can discard
+the cached pair and previous output, then retry the same request once
+before emitting any reply. It stays in single-decoder mode until the
+host restores setting 2. Invalid requests and work limit failures are
+never retried. The retry cannot recover from process termination or
+from insufficient space to load the collection in the first place.
+
+### Memory and mixed-format measurements
+
+Use `python3 sdk/native/bench-collection.py /path/to/phasepaint-render --pressure`
+with the standalone Linux x86-64 build. Before recovery, enabling the
+pair failed on the second full-sized indexed painting at 40, 48 and
+52 MiB address-space limits. Single-decoder playback succeeded. With
+recovery all three limits produced exact replies and final saved samples
+through ten requests and a full release. At 4 MiB the process returned
+status 1 with no frame. These thresholds depend on the allocator, build,
+input files and output dimensions.
+
+At a 96 MiB limit, the process held two decoders and measured 51,596 KiB
+resident after eight requests, 21,828 KiB after setting 1 and 2,108 KiB
+after setting 0. These are Linux process RSS readings at acknowledgements,
+not guarantees of how much an allocator returns to the operating system.
+
+Use `--mixed` in place of `--pressure` to alternate QFP2 and PN01.
+Two runs per mode in opposite orders gave the following switch medians
+in milliseconds, including pipe delivery. Each run checked ten returns
+to each painting against fresh playback at the same sample.
+
+| Output | Destination | One decoder | Two decoders |
+| --- | --- | ---: | ---: |
+| 344 × 144 | Indexed | 21.41–21.62 | 0.42–0.44 |
+| 344 × 144 | Panorama | 3.69–3.80 | 2.24–2.35 |
+| 1720 × 720 | Indexed | 30.11–30.12 | 6.33–6.46 |
+| 1720 × 720 | Panorama | 14.68–15.23 | 12.46–12.47 |
+
+The larger mixed pair peaked at 31,924 KiB with two decoders, compared
+with 30,876–31,352 KiB with one. Keeping the indexed decoder accounted
+for most of the time saved. The panorama still needed to draw the view.

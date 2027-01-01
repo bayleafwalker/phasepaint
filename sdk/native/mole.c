@@ -66,17 +66,40 @@ static void release_slot(slot *v) {
     *v=(slot){0};
 }
 
-static int activate(slot *v, member *m, uint32_t limit) {
-    if (v->source==m) return 0;
+static pp_result activate(slot *v, member *m, uint32_t limit) {
+    if (v->source==m) return PP_OK;
     release_slot(v);
-    if (!m->wire) return 2;
-    if (pp_open_edition(m->wire,m->bytes,m->bytes,NULL,NULL,&v->edition,&v->scene) ||
-        pp_describe(v->scene,&v->info)) return 1;
+    if (!m->wire) return PP_INVALID;
+    pp_result rc=pp_open_edition(m->wire,m->bytes,m->bytes,NULL,NULL,&v->edition,&v->scene);
+    if (rc) return rc;
+    if (pp_describe(v->scene,&v->info)) return PP_INTERNAL;
     if (pp_restore_request(&v->edition,m->view,m->length,v->storage,&v->q) ||
-        (uint64_t)v->q.output_width*v->q.output_height>limit) return 2;
-    if (for_grid(v->scene,&v->q,&v->renderer)) return 1;
-    v->source=m;
-    return 0;
+        (uint64_t)v->q.output_width*v->q.output_height>limit) return PP_INVALID;
+    rc=for_grid(v->scene,&v->q,&v->renderer);
+    if (!rc) v->source=m;
+    return rc;
+}
+
+static void discard_target(pp_target *dst) {
+    free(dst->rgba);
+    *dst=(pp_target){0};
+}
+
+static pp_result collection_frame(slot *v, member *m, uint32_t limit, uint64_t sample,
+                                  pp_target *dst, uint64_t *events) {
+    pp_result rc=activate(v,m,limit);
+    if (rc) return rc;
+    size_t bytes=4*v->q.output_width*v->q.output_height;
+    if (bytes>dst->capacity) {
+        discard_target(dst);
+        dst->rgba=malloc(bytes);
+        if (!dst->rgba) return PP_NOMEM;
+        dst->capacity=bytes;
+    }
+    dst->stride=4*v->q.output_width;
+    v->q.sample=sample;
+    *events=0;
+    return pp_render(v->renderer,&v->q,dst,events);
 }
 
 // One index byte and a little-endian absolute sample per request.
@@ -84,32 +107,48 @@ static int activate(slot *v, member *m, uint32_t limit) {
 static int stream_collection(shelf *book, uint32_t limit) {
     slot slots[2]={0};
     pp_target dst={0};
-    int latest=0, status=0;
+    int latest=0, status=0, paired=book->keep_pair;
     for (;;) {
         uint8_t input[9];
         size_t got=fread(input,1,sizeof input,stdin);
         if (ferror(stdin)) { status=1; break; }
         if (!got) break;
-        if (got!=sizeof input || input[0]>=book->count) { status=2; break; }
-        member *m=book->items+input[0];
-        if (book->keep_pair && slots[latest].source!=m) latest^=1;
-        slot *v=slots+latest;
-        status=activate(v,m,limit);
-        if (status) break;
-        pp_request q=v->q;
-        size_t bytes=4*q.output_width*q.output_height;
-        if (bytes>dst.capacity) {
-            free(dst.rgba);
-            dst.rgba=malloc(bytes);
-            if (!dst.rgba) { status=1; break; }
-            dst.capacity=bytes;
+        if (got!=sizeof input) { status=2; break; }
+        uint64_t value=0;
+        for (int i=8;i>0;--i) value=value*256+input[i];
+        if (input[0]==255) {
+            // Control messages never change the active bookmark. Zero also
+            // releases the displayed decoder, ready to reopen on demand.
+            if (value>2 || (value==2 && !book->keep_pair)) { status=2; break; }
+            paired=value==2;
+            if (!paired) {
+                release_slot(slots+(latest^1));
+                discard_target(&dst);
+                if (!value) release_slot(slots+latest);
+            }
+            int live=(slots[0].source!=NULL)+(slots[1].source!=NULL);
+            if (printf("cache %d %d %zu\n",1+paired,live,dst.capacity)<0 ||
+                fflush(stdout)) { status=1; break; }
+            continue;
         }
-        dst.stride=4*q.output_width;
-        q.sample=0;
-        for (int i=8;i>0;--i) q.sample=q.sample*256+input[i];
+        if (input[0]>=book->count) { status=2; break; }
+        member *m=book->items+input[0];
+        if (paired && slots[latest].source!=m) latest^=1;
+        slot *v=slots+latest;
         uint64_t events=0;
-        pp_result rc=pp_render(v->renderer,&q,&dst,&events);
+        pp_result rc=collection_frame(v,m,limit,value,&dst,&events);
+        if (rc==PP_NOMEM && (paired || dst.capacity)) {
+            // Nothing has been submitted. Retry once without either cached
+            // decoder or the previous high-water output allocation.
+            paired=0;
+            release_slot(slots);
+            release_slot(slots+1);
+            discard_target(&dst);
+            rc=collection_frame(v,m,limit,value,&dst,&events);
+        }
         if (rc) { status=rc==PP_LIMIT || rc==PP_INVALID ? 2 : 1; break; }
+        pp_request q=v->q;
+        size_t bytes=dst.stride*q.output_height;
         if (printf("%u %u",q.output_width,q.output_height)<0) { status=1; break; }
         for (uint32_t i=0;i<v->info.events;++i) {
             char name[49];
