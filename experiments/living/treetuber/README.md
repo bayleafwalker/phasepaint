@@ -1,6 +1,6 @@
 # TreeTuber · The willow at dusk
 
-[Play full scene](http://127.0.0.1:8764/experiments/living/treetuber/) · [Direct control](http://127.0.0.1:8764/experiments/living/treetuber/?demo=0) · [Transparent lower right](http://127.0.0.1:8764/experiments/living/treetuber/?overlay=1&scale=.55&anchor=right) · [Dry cutout](http://127.0.0.1:8764/experiments/living/treetuber/?overlay=1&water=0&fx=0)
+[Play full scene](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/) · [Direct control](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?demo=0) · [Transparent lower right](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&scale=.55&anchor=right) · [Dry cutout](https://bayleafwalker.github.io/phasepaint/experiments/living/treetuber/?overlay=1&water=0&fx=0)
 
 This faceless avatar is a 384 × 288 original pixel painting. To run locally, start `python3 -m http.server 8764 --bind 127.0.0.1` from the repository root and open `http://127.0.0.1:8764/experiments/living/treetuber/`. No build step.
 
