@@ -4,8 +4,8 @@ import {load} from './host.mjs'
 import {wakeDelay} from './probe.mjs'
 
 const last=(1n<<64n)-1n
-export async function session({source,request,limits,work,trace},fail,signal){
-  const scene=await load(source,{portable:true,patches:limits?.maxPixels?'auto':false,privateRenderer:true,limits,signal})
+export async function session({source,request,limits,work,trace},fail,signal,runtimeLoader){
+  const scene=await load(source,{portable:true,patches:limits?.maxPixels?'auto':false,privateRenderer:true,limits,signal,runtimeLoader})
   const {format,hz,width,height,clocks}=scene.info
   function validate(r){
     const q=scene.restore(r instanceof Uint8Array?r:scene.save(r))

@@ -55,6 +55,8 @@ try{
     assert.equal(stderr.toString(),events.map(e=>e+'\n').join(''))
   }
   const bytes=name=>Array.from(readFileSync(path(name)))
+  const {checkPool}=await import('./check-playback-pool.mjs')
+  await checkPool(page,compare)
   for(const name of ['lfb','lfd','qfp1','qfp2','pn']){
     const initial=bytes(name+'-1.resume')
     const thread=await page.evaluate(args=>create(...args),[name,'auto',initial])

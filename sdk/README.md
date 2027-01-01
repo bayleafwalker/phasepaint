@@ -92,6 +92,65 @@ maximum sample requests. The harness injects document visibility and
 worker context events and checks the restored pixels. The context test
 clears the worker canvas. It does not force a physical GPU reset.
 
+### Sharing workers across paintings
+
+Use `playbackPool` for several visible canvases. Each view retains its
+own scene, decoder memory, clock and command queue. The pool assigns a
+new view to a fresh worker until the worker limit is reached, then to
+the worker with the smallest total pixel reservation. A busy view can
+delay others on that worker. The existing element and dedicated playback
+API keep their own scheduling policies.
+
+```js
+import {playbackPool} from '/paint/playback.mjs'
+
+const pool = playbackPool({
+  workers: 2, maxViews: 16, maxPixels: 16 * 137 * 55,
+  maxBytes: 16 * 4096, maxDecodedBytes: 16 * 8192
+})
+const limits = {maxPixels: 137 * 55, maxBytes: 4096, maxDecodedBytes: 8192}
+const views = await Promise.all([...document.querySelectorAll('canvas')].map(
+  (canvas, i) => pool.open(canvas, '/paint/north-mole.pp', {
+    limits, request: {sample: BigInt(i * 35), outputWidth: 137, outputHeight: 55}
+  })
+))
+await Promise.all(views.map(view => view.play()))
+```
+
+Per-view limits reserve their whole amounts at admission. Use explicit
+limits to fit more than one view. Unspecified per-view limits reserve
+3,440 × 1,440 output pixels, 36 MiB of wire data and 35 MiB of decoded
+data. Pool defaults are two workers, 16 views, 3,440 × 1,440 aggregate
+pixels, 36 MiB wire and 70 MiB decoded. A request over any limit rejects
+before fetching or transferring its canvas. A pool requires workers.
+`pool.stats()` returns current worker and view counts plus the totals
+reserved under each limit. These counts exclude Wasm arenas, canvas
+copies, runtime modules and JS overhead. Measure peak process memory
+separately. A pixel reservation alone cannot predict drawing time.
+
+Use `await view.close()` before spending its budget again. An opening
+view accepts an abort signal. A sibling can keep playing while the
+worker aborts the fetch, releases the decoder and acknowledges closure.
+Closing the last view terminates the worker. A worker crash closes its
+own views and leaves the other workers running. `pool.close()` ends
+every session, rejects pending commands and prevents new admissions.
+
+A worker shares in-flight and completed downloads of SDK runtime bytes
+(up to 1 MiB per runtime). Its last waiting consumer can cancel a download.
+A failed download is retried on the next request. Painting inputs and
+pixel buffers remain separate. In the Chromium check, 16 simultaneous
+32 × 32 views used two workers across all five portable CPU formats.
+Enabling runtime sharing reduced Lifeblood module requests from 13 to
+two. Both workers also loaded one indexed module each. These counts
+come from intercepted browser requests with caching disabled. They
+are not wire-byte savings for a site with a warm HTTP cache.
+
+Run `node --test sdk/playback-pool.test.mjs` for budget boundaries,
+crash isolation and cancellation races. `node sdk/check-playback.mjs`
+compares each view against native output and exercises a stalled
+download, rejected edits, view replacement and shutdown with work
+in flight.
+
 ### Paired worker timing
 
 Add `--bench` and repeat with `--bench --reverse` to change startup
