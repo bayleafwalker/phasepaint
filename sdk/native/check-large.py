@@ -32,9 +32,10 @@ def run(command, data=b"", **kwargs):
                           timeout=900, **kwargs)
 
 
-def package(data, clocks):
+def package(data, clocks, meta=None):
     """One PP01 envelope."""
-    meta = json.dumps({"title": "Large", "clocks": clocks}, separators=(",", ":")).encode()
+    if meta is None:
+        meta = json.dumps({"title": "Large", "clocks": clocks}, separators=(",", ":")).encode()
     head = struct.pack("<4sIII", b"PP01", 48 + len(meta) + len(data), 2, 0)
     head += struct.pack("<4sIII", b"META", 48, len(meta), zlib.crc32(meta))
     head += struct.pack("<4sIII", b"DATA", 48 + len(meta), len(data), zlib.crc32(data))
@@ -115,8 +116,48 @@ def library(harness, folder, answers):
         print("library", name, "matches", flush=True)
 
 
+def damaged_packages(folder, answers):
+    """PP01 envelopes and gzip members with something wrong around the program."""
+    clocks = [d["id"] for d in answers["drivers"]]
+    raw = (folder / "street.lfb").read_bytes()
+    packed = gzip.compress(raw, 6, mtime=0)
+    good = package(packed, clocks)
+    meta_end = 48 + struct.unpack_from("<I", good, 24)[0]
+
+    def flip(at):
+        return good[:at] + bytes([good[at] ^ 1]) + good[at + 1:]
+
+    def with_meta(text):
+        return package(packed, clocks, text.encode())
+
+    names = json.dumps(clocks)
+    return {
+        "trailing byte after a package": good + b"\0",
+        "truncated package": good[:-1],
+        "package with three entries": good[:8] + b"\3" + good[9:],
+        "META checksum": flip(meta_end - 2),
+        "DATA checksum": flip(meta_end + 12),
+        "META that is not JSON": with_meta("title"),
+        "META with an unknown key": with_meta('{"author":"x"}'),
+        "META with a repeated key": with_meta('{"title":"a","title":"b"}'),
+        "META with too few clocks": with_meta('{"clocks":[]}'),
+        "META with a repeated clock": with_meta('{"clocks":' + json.dumps([clocks[0]] * len(clocks)) + '}'),
+        "META with more after it": with_meta('{"clocks":' + names + '} x'),
+        "nested package": package(good, clocks),
+        "package around a scene": package((folder / "street.json").read_bytes(), clocks),
+        "junk after gzip inside a package": package(packed + b"junk", clocks),
+        "short gzip inside a package": package(packed[:-1], clocks),
+        "word after a raw program in a package": package(raw + bytes(4), clocks),
+        "junk after gzip": packed + b"junk",
+        "zeros after gzip": packed + bytes(16),
+        "second gzip member": packed + packed,
+        "word after a raw program": raw + bytes(4),
+        "byte after a raw program": raw + b"\0",
+    }
+
+
 def refused(folder, answers):
-    """Every listed edit, and damaged LFD2 transports."""
+    """Every listed edit, damaged LFD2 transports and damaged framing."""
     for i, case in enumerate(answers["refuse"]):
         raw = bytearray((folder / f"{case['file']}.lfb").read_bytes())
         struct.pack_into("<I", raw, 4 * case["word"], case["value"])
@@ -141,6 +182,10 @@ def refused(folder, answers):
     }
     for i, (why, data) in enumerate(damage.items()):
         path = folder / f"damage-{i}.lfd"
+        path.write_bytes(data)
+        yield why, path
+    for i, (why, data) in enumerate(damaged_packages(folder, answers).items()):
+        path = folder / f"damage-{i}.pp"
         path.write_bytes(data)
         yield why, path
 
@@ -172,7 +217,7 @@ def main():
             spec = importlib.util.spec_from_file_location("player", Path(__file__).with_name("check-large-player.py"))
             module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(module)
-            module.check(args.player, folder, answers, list(refused(folder, answers)))
+            module.check(args.player, folder, answers, list(refused(folder, answers)), package)
 
 
 if __name__ == "__main__":

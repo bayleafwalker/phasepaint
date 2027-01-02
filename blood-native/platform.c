@@ -2,6 +2,7 @@
 // Blood's slice pointers across a call. No scene instructions run here.
 #include <SDL3/SDL.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,6 +11,7 @@
 #include <openssl/sha.h>
 #include <math.h>
 #include "wallpaper.h"
+#include "package-internal.h" // PP01 as libphasepaint reads it
 
 // QFP and LFB1 use the 1720 x 720 plate. LFB2 supplies its own dimensions.
 static int stage_w = 1720, stage_h = 720;
@@ -265,6 +267,75 @@ static bool pack_path(uint32_t scene, char path[4096]) {
     return true;
 }
 
+// A named painting file is what libphasepaint opens: a program, raw or
+// gzipped, alone or as the DATA of a PP01 package. DATA runs to the end of the
+// file, so one stream that starts there serves every form.
+static gzFile open_from(const char *path, size_t at) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return NULL;
+    gzFile input = lseek(fd, at, SEEK_SET) == (off_t)at ? gzdopen(fd, "rb") : NULL;
+    if (!input) close(fd);
+    return input;
+}
+
+static bool painting_magic(const uint8_t *p, size_t n) {
+    static const char *kinds[] = {"LFB1", "LFB2", "LFD1", "LFD2", "QFP1", "QFP2"};
+    for (size_t i = 0; n >= 4 && i < sizeof kinds / sizeof *kinds; i++)
+        if (!memcmp(p, kinds[i], 4)) return true;
+    return false;
+}
+
+// zlib's file reader passes over whatever follows a member. A painting may
+// not be followed by anything.
+static bool one_member(const uint8_t *p, size_t n) {
+    static uint8_t spare[1 << 16];
+    z_stream z = {.next_in = (Bytef *)p, .avail_in = n};
+    if (inflateInit2(&z, 16 + MAX_WBITS) != Z_OK) return false;
+    int status;
+    do {
+        z.next_out = spare;
+        z.avail_out = sizeof spare;
+        status = inflate(&z, Z_NO_FLUSH);
+    } while (status == Z_OK && z.total_out <= 35u << 20);
+    bool whole = status == Z_STREAM_END && !z.avail_in;
+    inflateEnd(&z);
+    return whole;
+}
+
+// The checked framing of one file. meta is a copy, and plain means the file
+// was never a painting in any form, which deserves its own message.
+typedef struct { size_t at, meta_length; uint8_t meta[8192]; bool plain; } framing;
+
+static bool frame_file(const char *path, framing *f) {
+    const size_t limit = 36u << 20; // As pp_open_media accepts.
+    uint8_t *bytes = malloc(limit + 1);
+    FILE *file = fopen(path, "rb");
+    size_t n = bytes && file ? fread(bytes, 1, limit + 1, file) : 0;
+    bool read = n && n <= limit && !ferror(file);
+    if (file) fclose(file);
+    const uint8_t *data = bytes, *meta = NULL;
+    size_t size = n;
+    bool ok = read && unwrap(&data, &size, &meta, &f->meta_length);
+    bool gzip = ok && size >= 2 && data[0] == 31 && data[1] == 139;
+    f->plain = read && !(n >= 4 && !memcmp(bytes, "PP01", 4)) && !painting_magic(bytes, n) &&
+        !(n >= 2 && bytes[0] == 31 && bytes[1] == 139);
+    ok = ok && (gzip ? one_member(data, size) : painting_magic(data, size));
+    if (ok) {
+        f->at = data - bytes;
+        if (meta) memcpy(f->meta, meta, f->meta_length);
+        else f->meta_length = 0;
+    }
+    free(bytes);
+    return ok;
+}
+
+// META names one clock for each of the program's, in every layered form.
+static bool metadata_fits(const framing *f, const uint32_t *program, size_t words) {
+    static char title[769], names[64][49];
+    return !f->meta_length || (words > 4 && program[4] <= 64 &&
+        metadata(f->meta, f->meta_length, program[4], title, names));
+}
+
 // The largest LFB2 canvas in the catalogue, so its surface can be reserved
 // before loading. Loading checks the same header again.
 uint64_t pp_area(void) {
@@ -272,8 +343,14 @@ uint64_t pp_area(void) {
     for (uint32_t i = 0; i < catalogue(); i++) {
         char path[4096];
         uint32_t header[3];
+        uint8_t head[28];
+        size_t at = 0;
         if (!pack_path(i, path)) continue;
-        gzFile input = gzopen(path, "rb");
+        FILE *file = *file_path ? fopen(path, "rb") : NULL;
+        if (file && fread(head, 1, sizeof head, file) == sizeof head && !memcmp(head, "PP01", 4) &&
+            word(head + 24) <= 8192) at = 48 + word(head + 24);
+        if (file) fclose(file);
+        gzFile input = open_from(path, at);
         if (!input) continue;
         if (gzread(input, header, 12) == 12 && (header[0] == 0x3242464c || header[0] == 0x3244464c))
             largest = SDL_max(largest, (uint64_t)header[1]*header[2]);
@@ -284,19 +361,31 @@ uint64_t pp_area(void) {
 
 uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     char path[4096];
+    static framing f;
     if (scene >= catalogue() || capacity > 0x1000000 || !pack_path(scene, path)) return 0;
-    gzFile input = gzopen(path, "rb");
-    if (!input) { perror(path); return 0; }
-    size_t words = read_words(input, buffer, capacity);
-    // Force the trailer read even when the last block filled its output exactly.
-    int end = gzgetc(input), status;
-    gzerror(input, &status);
-    int ok = words && end == -1 && status == Z_OK && gzeof(input) && !gzdirect(input);
-    int plain = gzdirect(input);
-    if (gzclose(input) != Z_OK || !ok) {
-        // A file named on the command line deserves a reason. A direct read
-        // means it was never gzip, which every painting is.
-        if (*file_path) fprintf(stderr, plain ?
+    f = (framing){0};
+    bool named = *file_path;
+    // A scene pack is gzip. A named file may take any of the library's forms.
+    bool framed = !named || frame_file(path, &f);
+    size_t words = 0;
+    bool ok = false;
+    if (framed) {
+        gzFile input = open_from(path, f.at);
+        if (!input) { perror(path); return 0; }
+        words = read_words(input, buffer, capacity);
+        // Force the trailer read even when the last block filled its output exactly.
+        int end = gzgetc(input), status;
+        gzerror(input, &status);
+        ok = words && end == -1 && status == Z_OK && gzeof(input) && (named || !gzdirect(input));
+        f.plain = !named && gzdirect(input);
+        ok = gzclose(input) == Z_OK && ok && metadata_fits(&f, buffer, words);
+    } else if (access(path, R_OK)) {
+        perror(path);
+        return 0;
+    }
+    if (!ok) {
+        // A file named on the command line deserves a reason.
+        if (named) fprintf(stderr, f.plain ?
             "%s is not a finished painting. Open scenes and .living bundles in the Scene editor, or compile one with --compile 144.\n" :
             "%s is damaged, incomplete or not a painting.\n", file_path);
         return 0;

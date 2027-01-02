@@ -14,6 +14,8 @@ def build(path):
     shutil.copytree(ROOT / 'src', path / 'src')
     shutil.copy(ROOT / 'platform.c', path)
     shutil.copy(ROOT / 'wallpaper.h', path)
+    for header in ('package-internal.h', 'strings-json.h'):
+        shutil.copy(ROOT.parent / 'sdk/native' / header, path)
     shutil.copy(ROOT / 'pacing-test.c', path)
     (path / 'package.blood').write_text((ROOT / 'package.blood').read_text().replace(
         '"platform.c", "wallpaper.c", "layer-shell.c"', '"pacing-test.c"').replace('"wayland-client", ', ''))

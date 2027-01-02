@@ -233,8 +233,7 @@ painting's own width as their stride. The compiler keeps LFB1 for every
 canvas that fits it, so existing packs and their readers are unaffected.
 [The contract](../../assurance/large/CONTRACT.md) gives the limits.
 LFB2 has no limit on painted cells, only the 32 MiB that hold its spans.
-[LFD2](../transport/README.md#lfd2) is its span transport. As with every
-painting, the player reads these gzipped.
+[LFD2](../transport/README.md#lfd2) is its span transport.
 
 The desktop player draws a view of an LFB2 painting, never a buffer the size
 of its canvas. Arrows or a drag pan, `+`, `-` or the wheel zoom, and `0`

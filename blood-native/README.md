@@ -14,6 +14,12 @@ loop length per clock. The window opens at the painting's own shape and scales
 in whole pixels. Every command that takes `demo` also accepts a file first, as in
 `phasepaint ./name.phasepaint --seek demo 300`.
 
+The player opens what [libphasepaint](../sdk/native/README.md) opens as a
+painting: an LFB or LFD program, raw or gzipped, alone or inside a
+[PP01 package](../sdk/media/README.md#pp01-binary-layout). It checks the
+package's lengths, checksums and metadata, and refuses a file with anything
+after its end. Panoramas and installed-renderer packages are not paintings.
+
 To open these files with a double click, run `blood-native/desktop/install.sh`
 from the checkout. It builds the player, registers the `.phasepaint` type and sets
 its icon for the current user. `--remove` undoes this. Installing the Nix package
@@ -30,6 +36,9 @@ Run it again with another file to change the painting. `--remove` undoes it.
 
 - The painting covers the monitor and is cropped around its centre. Whole-number
   scales keep hard pixel edges. Other scales blend only the seams between pixels.
+- A painting larger than 1720 x 720 draws just the view that covers the monitor,
+  one sample per screen pixel at most, up to 3840 x 2160. It cannot be panned or
+  zoomed there.
 - The pose comes from UTC. Monitors, and machines whose clocks agree, show the same moment,
   and a restart or a resume lands where the painting should be by now.
 - It draws when a pose changes and the compositor wants a frame. On Hyprland it also
@@ -50,7 +59,9 @@ socket calls it needs.
 
 `wallpaper-test.py` runs a headless sway and compares screenshots of both outputs
 with `--seek` pixel for pixel. It also checks fullscreen cover against a stand-in for
-Hyprland's sockets, unplugging, and a killed player.
+Hyprland's sockets, unplugging, and a killed player. It then shows large paintings
+and compares each output with the view that covers it. Where that view is enlarged
+by an uneven amount it compares the middle of every seventh cell.
 
 ## When the painting can sleep
 
@@ -139,7 +150,7 @@ With Blood 0.0.25 and the same compiler and libraries as the player, run `python
 With SDL3, OpenSSL and zlib development files available, test the overlay without opening a window. This uses synthetic timestamps, SDL key events and a software rendering surface.
 
 ```sh
-cc -O2 blood-native/hud-test.c $(pkg-config --cflags --libs sdl3 zlib libcrypto) -lm -o /tmp/phasepaint-hud-test
+cc -O2 -Isdk/native blood-native/hud-test.c $(pkg-config --cflags --libs sdl3 zlib libcrypto) -lm -o /tmp/phasepaint-hud-test
 /tmp/phasepaint-hud-test
 ```
 

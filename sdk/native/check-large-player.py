@@ -1,9 +1,13 @@
 """The desktop player against assurance/large. check-large.py loads this."""
 import gzip
 import subprocess
+import sys
+from pathlib import Path
 
 import lfb1
 import vectors
+
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def require(ok, message):
@@ -11,7 +15,7 @@ def require(ok, message):
         raise SystemExit(message)
 
 
-def check(player, folder, answers, refused):
+def check(player, folder, answers, refused, package):
     def run(*args, data=b""):
         return subprocess.run([player, *map(str, args)], input=data, capture_output=True, timeout=900)
 
@@ -20,6 +24,7 @@ def check(player, folder, answers, refused):
         require(done.returncode == 0, f"player {args}: exit {done.returncode} {done.stderr.decode()}")
         return done.stdout
 
+    clocks = [d["id"] for d in answers["drivers"]]
     for name, entry in answers["files"].items():
         raw = (folder / f"{name}.lfb").read_bytes()
         p = lfb1.decode(raw)
@@ -27,7 +32,15 @@ def check(player, folder, answers, refused):
         require(gzip.decompress(compiled) == raw, f"{name}: --compile wrote other bytes")
         packed = folder / f"{name}.delta.phasepaint"
         packed.write_bytes(gzip.compress((folder / f"{name}.lfd").read_bytes(), 6, mtime=0))
-        for path in (folder / f"{name}.phasepaint", packed):
+        delta = (folder / f"{name}.lfd").read_bytes()
+        # The other forms the library opens, each under the same answers.
+        forms = {"raw.lfb": raw, "raw.lfd": delta,
+                 "pp01": package(raw, clocks), "pp01.gz": package(packed.read_bytes(), clocks)}
+        paths = [folder / f"{name}.phasepaint", packed]
+        for suffix, data in forms.items():
+            paths.append(folder / f"{name}.player.{suffix}")
+            paths[-1].write_bytes(data)
+        for path in paths:
             for view in entry["views"]:
                 sample = int(view.get("sample", 0))
                 shape = [*view["crop"], *view["size"], sum(1 << i for i in view.get("hidden", ()))]
@@ -57,8 +70,37 @@ def check(player, folder, answers, refused):
         print("player", name, "matches", flush=True)
     for why, path in refused:
         data = path.read_bytes()
-        wrapped = folder / "refused.phasepaint"
-        wrapped.write_bytes(data if data[:2] == b"\x1f\x8b" else gzip.compress(data, 6, mtime=0))
-        done = run(wrapped, "--events", "demo", 0)
-        require(done.returncode == 1 and not done.stdout, f"player accepted {why}: {done.returncode}")
+        files = [path]
+        # A damaged bare program is refused inside gzip too.
+        if data[:4] in (b"LFB2", b"LFD2", b"LFD1"):
+            files.append(folder / "refused.phasepaint")
+            files[-1].write_bytes(gzip.compress(data, 6, mtime=0))
+        for file in files:
+            done = run(file, "--events", "demo", 0)
+            require(done.returncode == 1 and not done.stdout and done.stderr,
+                    f"player accepted {why}: {done.returncode} {done.stderr.decode()}")
+    scene = folder / "street.scene.json"
+    scene.write_bytes((folder / "street.json").read_bytes())
+    require(b"is not a finished painting" in run(scene, "--events", "demo", 0).stderr, "player: a scene's message")
     print("player refused", len(refused), "damaged files")
+    plate_forms(run, out, folder, package)
+
+
+def plate_forms(run, out, folder, package):
+    """LFB1 and LFD1 in every form, against the gzip painting."""
+    source = ROOT / "experiments/living/lifeblood/programs/north-mole.qfp.gz"
+    raw = gzip.decompress(source.read_bytes())
+    subprocess.run([sys.executable, "-B", ROOT / "blood-native/transport/lfd.py", "pack",
+                    source, folder / "mole.lfd.gz"], check=True, capture_output=True)
+    packed = (folder / "mole.lfd.gz").read_bytes()
+    forms = {"raw.lfb": raw, "raw.lfd": gzip.decompress(packed), "lfd.gz": packed,
+             "pp01": package(raw, ["turn", "swell"]), "pp01.gz": package(packed, ["turn", "swell"])}
+    require(gzip.decompress(packed)[:4] == b"LFD1", "lfd.py did not write LFD1")
+    want = out(source, "--seek", "demo", 288), out(source, "--events", "demo", 288)
+    for suffix, data in forms.items():
+        path = folder / f"mole.{suffix}"
+        path.write_bytes(data)
+        require((out(path, "--seek", "demo", 288), out(path, "--events", "demo", 288)) == want,
+                f"player {path.name}: other pixels or events")
+        out(path, "--check")
+    print("player opens every form of an LFB1 painting")

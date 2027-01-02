@@ -41,6 +41,9 @@ in pkgs.stdenv.mkDerivation {
     wayland-scanner client-header "$layer" wlr-layer-shell-unstable-v1-client-protocol.h
     # The layer shell can parent an xdg_popup, so its tables refer to that one.
     wayland-scanner private-code "$layer" layer-shell.c
+    # PP01 is read by the library's own code.
+    cp ${../sdk/native/package-internal.h} package-internal.h
+    cp ${../sdk/native/strings-json.h} strings-json.h
     wayland-scanner private-code ${pkgs.wayland-protocols}/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml xdg-shell.c
     cat xdg-shell.c >> layer-shell.c
     cat life/*.blood >> src/phasepaint.blood

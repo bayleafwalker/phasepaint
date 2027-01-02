@@ -11,7 +11,7 @@ static int bindings(pp_scene *scene, pp_media_info *m, const uint8_t *meta, size
     m->clocks = info.clocks;
     for (unsigned i = 0; i < m->clocks; i++)
         snprintf(m->names[i], 49, "clock-%u", i);
-    if (meta && !metadata(meta, len, m))
+    if (meta && !metadata(meta, len, m->clocks, m->title, m->names))
         return 0;
     const pp_panorama *p = pp_scene_panorama(scene);
     if (p) {
