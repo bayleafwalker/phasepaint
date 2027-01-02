@@ -22,14 +22,15 @@ if [[ $arch == aarch64 ]]; then
     (cd "$d/gnu"
      HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
         --release --emit staticlib --emit-header abi.h -o liblife.a)
-    for f in phasepaint media panorama; do
+    sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$d/gnu/abi.h"
+    for f in media panorama; do
         "$cc" --target=aarch64-unknown-linux-gnu -I"$d/gnu" -isystem "${inputs[8]}/include" \
             -isystem "${inputs[9]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \
             -ffp-contract=off -fno-math-errno -c "$f.c" -o "$d/gnu/$f.o"
     done
     (
         cd "$d/gnu"
-        ld.lld -r -o combined.o phasepaint.o panorama.o liblife.a
+        ld.lld -r -o combined.o panorama.o --whole-archive liblife.a --no-whole-archive
         "${LLVM_OBJCOPY:-llvm-objcopy}" --wildcard --keep-global-symbol='pp_*' combined.o kernel.o
         ar rcsD "$root/lib/libphasepaint.a" kernel.o media.o
     )
@@ -58,7 +59,8 @@ ld.lld -shared -z defs --version-script="$d/exports.map" --soname=libphasepaint.
 (cd "$d/musl"
  HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target "${arch}-unknown-linux-musl" \
     --release --emit staticlib --emit-header abi.h -o liblife.a)
-for f in phasepaint media panorama mole; do
+sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$d/musl/abi.h"
+for f in media panorama mole; do
     "$cc" --target="${arch}-unknown-linux-musl" -I"$d/musl" -isystem "${inputs[1]}/include" \
         -isystem "${inputs[4]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \
         -ffunction-sections -fdata-sections -ffp-contract=off -fno-math-errno \
@@ -66,5 +68,5 @@ for f in phasepaint media panorama mole; do
 done
 ld.lld -static -pie --no-dynamic-linker -z relro -z now -s --gc-sections \
     -o "$root/bin/phasepaint-render" "$musl/rcrt1.o" "$musl/crti.o" \
-    "$d/mole.o" "$d/phasepaint.o" "$d/panorama.o" "$d/media.o" "$d/musl/liblife.a" \
+    "$d/mole.o" "$d/panorama.o" "$d/media.o" "$d/musl/liblife.a" \
     "${inputs[3]}/lib/libz.a" "$musl/libc.a" "${builtins[@]}" "$musl/crtn.o"

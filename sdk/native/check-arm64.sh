@@ -29,12 +29,14 @@ done <"$d/paths"
 (cd "$d/package"
  HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
     --release --emit staticlib --emit-header abi.h -o liblife.a)
+# panorama.c wants the kernel declarations only.
+sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$d/package/abi.h"
 # Avoid injecting the build machine's glibc through the Nix compiler wrapper.
 cc=${CLANG:-clang}
 orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc
 if [[ -f $orig ]]; then cc=$(cat "$orig")/bin/clang; fi
 hosts=(check-media check-request check-panorama check-take check-backup mole)
-for f in phasepaint media panorama "${hosts[@]}"; do
+for f in media panorama "${hosts[@]}"; do
     "$cc" --target=aarch64-unknown-linux-gnu -I"$d/package" -isystem "$headers" -isystem "$zh" \
         -std=c11 -O2 -Wall -Wextra -Werror -fPIC -ffp-contract=off -fno-math-errno \
         -c "$f.c" -o "$d/$f.o"
@@ -43,7 +45,7 @@ done
     cd "$d"
     echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > exports.map
     ld.lld -shared -z defs --version-script=exports.map -o libphasepaint.so \
-        phasepaint.o panorama.o media.o package/liblife.a "$c/libc_nonshared.a" \
+        panorama.o media.o --whole-archive package/liblife.a --no-whole-archive "$c/libc_nonshared.a" \
         -rpath "$c:$z:$g" "$c/libc.so.6" "$c/libm.so.6" "$g/libgcc_s.so.1" "$z/libz.so.1"
     readelf -h libphasepaint.so | grep -E 'Machine:.*AArch64'
     for f in "${hosts[@]}"; do
