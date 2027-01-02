@@ -15,6 +15,8 @@ priv fn stage_area(table: [u64]) -> u64 { table[STAGE]*table[STAGE+1] }
 priv fn tile_width(table: [u64]) -> u64 { (table[STAGE]+53)/54 }
 priv fn tile_height(table: [u64]) -> u64 { (table[STAGE+1]+BANDS-1)/BANDS }
 priv fn wide(table: [u64]) -> bool { table[WIDE] != 0 }
+// A full-colour background. Such a painting is also wide.
+priv fn grounded(table: [u64]) -> bool { table[GROUND] != 0 }
 // Cells from one span address row to the next.
 priv fn pitch_of(data: [u32], table: [u64]) -> u64 { if wide(table) { data[1].to_u64() } else { WIDTH } }
 // The whole canvas is offered only within the host's surface limit.
@@ -32,6 +34,12 @@ priv fn life_open(data: [u32], n: u64, mut table: [u64]) -> bool {
         return true
     }
     if !large_index(data,n,mut table) { return false }
+    wide_open(data,mut table)
+    true
+}
+
+// Show a painting through views of its own canvas, starting with all of it.
+priv fn wide_open(data: [u32], mut table: [u64]) {
     let w = data[1].to_u64()
     let h = data[2].to_u64()
     table[WIDE] = 1
@@ -42,10 +50,18 @@ priv fn life_open(data: [u32], n: u64, mut table: [u64]) -> bool {
     set_view(mut table,0,0,w,h)
     if w <= FRAME_EDGE && h <= FRAME_EDGE && w*h <= FRAME_AREA { set_stage(mut table,w,h) }
     else { set_stage(mut table,std.num.min(w,WIDTH),std.num.min(h,HEIGHT)) }
-    true
+}
+
+priv fn hold_poses(data: [u32], mut table: [u64], time: u64, inputs: [u32], sequential: bool) -> bool {
+    if grounded(table) { return composite_choose(data,mut table,time,inputs,sequential) }
+    life_choose(data,mut table,time,inputs,sequential)
 }
 
 priv fn life_compose(mut source: [u32], data: [u32], table: [u64]) {
+    if grounded(table) {
+        composite_view(data,table,mut source,table[HIDDEN],table[VIEW],table[VIEW+1],table[VIEW+2],table[VIEW+3],table[STAGE],table[STAGE+1])
+        return
+    }
     if wide(table) {
         large_view(data,table,mut source,table[HIDDEN],table[VIEW],table[VIEW+1],table[VIEW+2],table[VIEW+3],table[STAGE],table[STAGE+1])
         return
@@ -139,12 +155,12 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
 
 priv fn life_draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64], time: u64, sequential: bool, inputs: [u32], relit: bool) {
     for i in 0..BANDS { table[ACTIVE+i] = 0 }
-    if sequential {
+    if sequential && !wide(table) {
         for i in 0..data[5].to_u64() { table[128+i] = table[64+i] }
     }
     // A changed palette invalidates every ink inside the crop. Preserve
     // the padding around it and compare the result against the held plate.
-    if !life_choose(data,mut table,time,inputs,sequential && !relit) { return }
+    if !hold_poses(data,mut table,time,inputs,sequential && !relit) { return }
     if sequential && !relit && !wide(table) && life_patch(mut source,mut pixels,data,mut table) { return }
     let w = if wide(table) { table[STAGE] } else { data[1].to_u64() }
     let h = if wide(table) { table[STAGE+1] } else { data[2].to_u64() }

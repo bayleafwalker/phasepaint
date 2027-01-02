@@ -16,7 +16,10 @@ priv const HIDDEN: u64 = VIEW+4
 priv const ZOOM: u64 = HIDDEN+1
 priv const FITTED: i64 = 8
 priv const CENTRE: u64 = ZOOM+1
-priv const TABLE: u64 = CENTRE+2
+// LFC1 state: the word its background starts at, and the shape of each layer.
+priv const GROUND: u64 = CENTRE+2
+priv const HELD: u64 = GROUND+1
+priv const TABLE: u64 = HELD+COMPOSITE_LAYERS
 // The surface the player offers a whole painting, and the largest view.
 priv const FRAME_EDGE: u64 = 4096
 priv const FRAME_AREA: u64 = 4194304
@@ -85,8 +88,10 @@ priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -
         std.sys.Stdio.eprintln("Invalid span transport")
         return false
     }
-    if n >= 8 && (data[0] == LFB || data[0] == LFB2) {
-        if !life_open(data, n, mut table) {
+    let composite = n >= 8 && data[0] == LFC1
+    if composite || (n >= 8 && (data[0] == LFB || data[0] == LFB2)) {
+        if composite && composite_open(mut data,n,mut table) { wide_open(data,mut table) }
+        else if composite || !life_open(data, n, mut table) {
             std.sys.Stdio.eprintln("Invalid Lifeblood program")
             return false
         }
@@ -104,6 +109,7 @@ priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -
     if Platform.stage(1720,720) == 0 { return false }
     Platform.view(1720,720)
     table[WIDE] = 0
+    table[GROUND] = 0
     set_stage(mut table,WIDTH,HEIGHT)
     if !index_pack(data, n, mut table) {
         std.sys.Stdio.eprintln("Invalid or missing scene pack $scene")
@@ -381,7 +387,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             full = true
             anchored = false
         }
-        if flowing && (data[0] != LFB || data[6] != 0) {
+        if flowing && (data[0] != LFB || data[6] != 0 || grounded(table)) {
             std.sys.Stdio.eprintln("Current playback requires an ambient LFB1 program without events")
             return 2
         }
@@ -673,6 +679,12 @@ priv fn too_large() -> u8 needs { std.sys.Stdio } {
     1
 }
 
+// A layer mask has 64 bits. LFC1 allows 256 layers.
+priv fn no_stack() -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("Layer tracing does not apply to a painting with a full-colour background")
+    2
+}
+
 priv fn scene_number(s: str) -> u32 needs { Platform } {
     if s == "demo" { Platform.demo_pack() } else { 4294967295 }
 }
@@ -769,6 +781,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
     if !load(mut source, id, mut data, mut table) { return 1 }
     if args[0] == "--trace" {
         if data[0] != LFB || args.len() != 6 { return usage() }
+        if grounded(table) { return no_stack() }
         let x = std.num.parse_u64(args[2]) ?? 4294967296
         let y = std.num.parse_u64(args[3]) ?? 4294967296
         // Both endpoints are legal. Distinct parse fallbacks distinguish a failure.
@@ -790,6 +803,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
     let stack = args[0] == "--stack-phases"
     if stack || args[0] == "--draw-phases" || args[0] == "--events-phases" {
         if data[0] != LFB { return usage() }
+        if stack && grounded(table) { return no_stack() }
         let clocks = data[4].to_u64()
         let first = if stack { 4u64 } else { 2u64 }
         let viewed = args[0] == "--draw-phases" && (args.len() == first+2*clocks+7 || args.len() == first+2*clocks+8) &&
@@ -807,7 +821,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         }
         if !life_inputs_valid(data,inputs) { return 2 }
         if args[0] == "--events-phases" { return life_events(data,0,inputs) }
-        let _ = life_choose(data,mut table,0,inputs,false)
+        let _ = hold_poses(data,mut table,0,inputs,false)
         if stack {
             let x = std.num.parse_u64(args[2]) ?? 4294967296
             let y = std.num.parse_u64(args[3]) ?? 4294967296
@@ -850,7 +864,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
                 if Platform.write(pixels[0..2]) == 0 { return 1 }
             } else {
                 // Slots describe the entire composite even after a backward seek.
-                if life_choose(data,mut table,0,inputs,frame != 0) {
+                if hold_poses(data,mut table,0,inputs,frame != 0) {
                     if table[STAGE] == pitch { life_compose(mut pixels,data,table) }
                     else { life_paint(mut pixels,data,table,pitch) }
                 }
@@ -883,7 +897,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         let strength = std.num.parse_u64(args[4]) ?? 101
         let day = if flowing && args.len() == 6 { std.num.parse_u64(args[5]) ?? 86401 } else { 0u64 }
         if day > 86400 || (day != 0 && day < 60) { return usage() }
-        if flowing && (data[0] != LFB || data[6] != 0 || seed > 4294967295 || strength > 100) { return usage() }
+        if flowing && (data[0] != LFB || data[6] != 0 || grounded(table) || seed > 4294967295 || strength > 100) { return usage() }
         if !whole_frame(data,table) { return too_large() }
         let x = if flowing { 0u64 } else { std.num.parse_u64(args[3]) ?? 4294967296 }
         let y = if flowing { 0u64 } else { std.num.parse_u64(args[4]) ?? 4294967296 }

@@ -52,13 +52,13 @@ function schedule(){
 async function finished(blob,c){
   const file=await import('../experiments/living/lifeblood/painting-file.mjs')
   const bytes=await file.unpackPainting(blob),magic=file.magicOf(bytes)
-  if(![file.LFB1,file.LFB2,file.LFD1,file.LFD2].includes(magic)){
+  if(![file.LFB1,file.LFB2,file.LFD1,file.LFD2,file.LFC1].includes(magic)){
     if(magic===0x31504651||magic===0x32504651)return null
     return file.openPaintingFile(null,bytes) // Explains what the file is.
   }
   const wasm=await fetch(new URL('../experiments/living/lifeblood/life.wasm',document.baseURI)).then(r=>r.arrayBuffer())
   const art=await file.openPaintingFile(wasm,bytes),ctx=c.getContext('2d',{alpha:false})
-  if(magic===file.LFB2||magic===file.LFD2)return large(art,c,ctx)
+  if([file.LFB2,file.LFD2,file.LFC1].includes(magic))return large(art,c,ctx)
   c.width=art.width;c.height=art.height
   return {name:'Painting',size:art.width+' × '+art.height,rate:Math.min(art.hz,60),
     draw(t){ctx.putImageData(new ImageData(art.draw(Math.floor(t*art.hz/this.rate)),art.width,art.height),0,0)}}

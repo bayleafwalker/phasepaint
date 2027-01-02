@@ -1,12 +1,12 @@
 // Finished paintings in the browser: compile, open, recolour, retime and crop.
-// LFB1 and LFD1 go to the verified Blood reader, LFB2 and LFD2 to large.mjs.
+// LFB1 and LFD1 go to the verified Blood reader, LFB2, LFD2 and LFC1 to large.mjs.
 import {openProgram} from './program.mjs'
-import {openLarge,readLayers,viewPainter,expandDelta,assemble,wordsOf,need,gcd,LFB1,LFB2,LFD1,LFD2,PLATE,BYTES,FRAME} from './large.mjs'
+import {openLarge,readLayers,viewPainter,expandDelta,assemble,wordsOf,need,gcd,LFB1,LFB2,LFD1,LFD2,LFC1,PLATE,BYTES,FRAME} from './large.mjs'
 import {bakePainting,bakeSamples,MAX_BAKE_PIXELS} from './painting.mjs'
 import {driversFor} from '../drivers.mjs'
 import {validate} from '../validate.mjs'
 
-export {LFB1,LFB2,LFD1,LFD2,FRAME}
+export {LFB1,LFB2,LFD1,LFD2,LFC1,FRAME}
 
 /** The picture size for showing all of a canvas: its own size up to 4,194,304 pixels, then shrunk to fit. */
 export function fitPicture(width,height){
@@ -88,7 +88,7 @@ function restride(runs,from,to,width,stride){
 /** Open decoded painting bytes of any span format with one interface. */
 export async function openPaintingFile(wasm,bytes){
   const magic=magicOf(bytes)
-  if(magic===LFB2||magic===LFD2){
+  if(magic===LFB2||magic===LFD2||magic===LFC1){
     need(bytes.length%4===0&&bytes.length<=BYTES,'This painting file is damaged.')
     return openLarge(wasm,bytes)
   }
@@ -115,6 +115,7 @@ function withView(painting){
 /** Replace inks (0xAABBGGRR, background first) and clock speeds, and crop, without touching paint order or timing exactness. */
 export function remixProgram(bytes,{inks,speeds,crop}={}){
   if(magicOf(bytes)===LFD2)bytes=expandDelta(bytes)
+  need(magicOf(bytes)!==LFC1,'A painting on a full-colour background cannot be remixed.')
   const words=wordsOf(bytes)
   // The Blood reader expands LFD1 for itself, so a remix takes its expanded copy.
   need(words[0]!==LFD1,'Open an LFD1 painting and remix its copyProgram().')

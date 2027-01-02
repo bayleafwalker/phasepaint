@@ -1,10 +1,11 @@
-// Paintings larger than 1720 × 720 (LFB2, LFD2), and views of any span painting.
+// Paintings larger than 1720 × 720 (LFB2, LFD2), paintings on a full-colour
+// background (LFC1), and views of any span painting.
 // A player never holds a buffer the size of the canvas: it finds each sampled
 // row's spans by binary search and writes only output cells. Lifeblood still
 // checks the clocks and events and chooses every pose. The SDK ships this file.
 import {openTimeline} from './program.mjs'
 
-export const LFB1=0x3142464c,LFB2=0x3242464c,LFD1=0x3144464c,LFD2=0x3244464c
+export const LFB1=0x3142464c,LFB2=0x3242464c,LFD1=0x3144464c,LFD2=0x3244464c,LFC1=0x3143464c
 export const PLATE=[1720,720],BYTES=33554432
 /** The largest whole frame `draw` offers. Larger canvases are drawn as views. */
 export const FRAME=16777216
@@ -113,6 +114,55 @@ export function expandDelta(bytes){
   return new Uint8Array(words.buffer)
 }
 
+/**
+ * Check an LFC1 painting (assurance/composite/CONTRACT.md). Gaps become cell
+ * addresses in place, and the background opens to one ink per cell.
+ */
+function readComposite(words){
+  const [magic,width,height,hz,clocks,count,zero,end]=words,area=width*height
+  need(words.length>=8&&magic===LFC1&&!zero&&width>0&&height>0&&width<=EDGE&&height<=EDGE&&hz>=1&&hz<=1000&&
+    clocks<=64&&count>0&&count<=256&&end+area<=BYTES/4&&end+Math.ceil(3*area/4)===words.length,DAMAGED)
+  let at=8+3*clocks
+  need(at<=end,DAMAGED)
+  for(let i=8;i<at;i+=3)need(words[i+1]<words[i]&&words[i+2]<words[i],DAMAGED)
+  const layers=[]
+  for(let layer=0;layer<count;layer++){
+    need(at+7<=end&&words[at]>>>24===255,DAMAGED)
+    const ink=words[at],clock=words[at+1],poses=words[at+2],shapes=words[at+3],held=at+4,base=held+poses
+    need(poses>0&&poses<=4096&&shapes>0&&shapes<=poses&&(clock<clocks||(clock===64&&poses===1)),DAMAGED)
+    at=base+shapes+1
+    need(at<=end&&words[base]===at,DAMAGED)
+    for(let i=held;i<base;i++)need(words[i]<shapes,DAMAGED)
+    for(let s=1;s<=shapes;s++){
+      const stop=words[base+s]
+      need(stop>=at&&stop<=end&&(stop-at)%2===0,DAMAGED)
+      for(let last=0;at<stop;at+=2){
+        const left=last+words[at],length=words[at+1]
+        last=left+length
+        need(length&&last<=area&&left%width+length<=width,DAMAGED)
+        words[at]=left
+        words[at+1]=last
+      }
+    }
+    layers.push({ink,clock,poses,base,held})
+  }
+  need(at===end,DAMAGED)
+  const bytes=new Uint8Array(words.buffer,4*end),row=3*width,ground=new Uint32Array(area)
+  need(bytes.subarray(3*area).every(b=>!b),DAMAGED)
+  for(let i=0;i<3*area;i++){
+    const left=i%row>=3,a=left?bytes[i-3]:0,b=i>=row?bytes[i-row]:0,c=left&&i>=row?bytes[i-row-3]:0
+    const pa=Math.abs(b-c),pb=Math.abs(a-c),pc=Math.abs(a+b-2*c)
+    bytes[i]+=pa<=pb&&pa<=pc?a:pb<=pc?b:c
+  }
+  for(let i=0;i<area;i++)ground[i]=0xff000000|bytes[3*i+2]<<16|bytes[3*i+1]<<8|bytes[3*i]
+  return {width,height,stride:width,clocks,events:0,fill:0xff000000,layers,ground}
+}
+// The run words of the shape a layer shows in one pose.
+function shape(words,{base,held},pose){
+  const at=base+(held===undefined?pose:words[held+pose])
+  return [words[at],words[at+1]]
+}
+
 // The first output cell whose centre lies at or past a source edge, by the
 // portable pixel-centre rule. Edges and counts stay far inside 2^53.
 const first=(edge,extent,count)=>Math.ceil((2*count*edge-extent)/(2*extent))
@@ -160,10 +210,16 @@ function visit(words,from,to,stride,view,region,emit){
   }
 }
 
-// Paint one region of a view: background, then each pose in paint order.
+// Paint one region of a view: background, then each pose in paint order. The
+// background is one ink, or a picture with an ink for every cell.
 function paint(words,stride,view,region,background,poses,out){
   const {w}=view,{left,top,right,bottom}=region
-  if(!left&&right===w)out.fill(background,top*w,bottom*w)
+  if(typeof background!=='number')for(let j=top;j<bottom;j++){
+    const start=(view.y+source(j,view.height,view.h))*stride+view.x
+    if(w===view.width)out.set(background.subarray(start+left,start+right),j*w+left)
+    else for(let i=left;i<right;i++)out[j*w+i]=background[start+source(i,view.width,w)]
+  }
+  else if(!left&&right===w)out.fill(background,top*w,bottom*w)
   else for(let j=top;j<bottom;j++)out.fill(background,j*w+left,j*w+right)
   let ink
   const fill=(i0,i1,j0,j1)=>{
@@ -187,7 +243,7 @@ function surface(words,stride){
   let key,pixels,prior
   function update(view,background,poses){
     const {x,y,width,height,w,h}=view,count=w*h
-    const next=[x,y,width,height,w,h,background,...poses.map(p=>p?.ink??0)].join()
+    const next=[x,y,width,height,w,h,typeof background==='number'?background:'picture',...poses.map(p=>p?.ink??0)].join()
     const columns=Math.ceil(w/8),rows=Math.ceil(h/8),blocks=new Uint8Array(columns*rows),rects=[]
     const reset=next!==key
     key=undefined
@@ -238,18 +294,15 @@ const inside=(v,{width,height})=>
   v.x+v.width<=width&&v.y+v.height<=height&&v.w>0&&v.h>0&&v.w*v.h<=FRAME
 
 /**
- * Draw views of a checked LFB1 or LFB2 program. `timing` is the opened painting
+ * Draw views of a checked LFB1, LFB2 or LFC1 program. `timing` is the opened painting
  * or timeline that owns its clocks. Nothing here is sized by the canvas.
  */
 export function viewPainter(words,program,timing){
-  const {stride,clocks,fill,layers}=program
+  const {stride,clocks,fill,layers,ground}=program
   const palette=Object.freeze([fill,...layers.map(l=>l.ink)])
-  // The pose each visible layer holds for a set of phase ratios.
-  function select(ratios,inks=palette,hidden=0n){
+  // The pose number of each layer for a set of phase ratios.
+  function posesAt(ratios){
     need(Array.isArray(ratios)&&ratios.length===clocks,'Expected '+clocks+' phase pairs in clock order')
-    need(Array.isArray(inks)&&inks.length===palette.length&&inks.every(c=>Number.isInteger(c)&&c>=0xff000000&&c<=0xffffffff),
-      'Expected one opaque ink per palette entry')
-    need(typeof hidden==='bigint'&&hidden>=0n&&!(hidden>>BigInt(clocks)),'Expected a mask of this painting\'s clocks')
     const turns=ratios.map(([n,d],i)=>{
       n=BigInt(n);d=BigInt(d)
       need(d>0n,'Clock '+i+' denominator must be positive')
@@ -258,11 +311,20 @@ export function viewPainter(words,program,timing){
       need(d<=0xffffffffn,'Clock '+i+' denominator exceeds u32 after reduction')
       return [Number(n),Number(d)]
     })
-    return {background:inks[0],poses:layers.map((l,i)=>{
+    // Exact: n*poses stays below 2^44.
+    return layers.map(l=>l.clock<64?Math.floor(turns[l.clock][0]*l.poses/turns[l.clock][1]):0)
+  }
+  // The shape each visible layer shows, with its ink.
+  function select(ratios,inks=palette,hidden=0n){
+    const slots=posesAt(ratios)
+    need(Array.isArray(inks)&&inks.length===palette.length&&inks.every(c=>Number.isInteger(c)&&c>=0xff000000&&c<=0xffffffff),
+      'Expected one opaque ink per palette entry')
+    need(typeof hidden==='bigint'&&hidden>=0n&&!(hidden>>BigInt(clocks)),'Expected a mask of this painting\'s clocks')
+    // A picture has no single ink to replace, so its entry is ignored.
+    return {background:ground??inks[0],poses:layers.map((l,i)=>{
       if(l.clock<64&&hidden>>BigInt(l.clock)&1n)return null
-      // Exact: n*poses stays below 2^44.
-      const slot=l.clock<64?Math.floor(turns[l.clock][0]*l.poses/turns[l.clock][1]):0
-      return {from:words[l.base+slot],to:words[l.base+slot+1],ink:inks[i+1]}
+      const [from,to]=shape(words,l,slots[i])
+      return {from,to,ink:inks[i+1]}
     })}
   }
   // Write one view as packed RGBA8 into a caller's buffer, or a new one.
@@ -281,29 +343,36 @@ export function viewPainter(words,program,timing){
   function view({x=0,y=0,w=program.width-x,h=program.height-y,columns=w,rows=h,sample=0,phases,inks,hidden,target}={}){
     return render({x,y,width:w,height:h,w:columns,h:rows},select(phases??timing.phasesAt(sample),inks,hidden),target)
   }
-  return {palette,select,render,view}
+  return {palette,posesAt,select,render,view}
 }
 
 export async function openLarge(wasm,bytes){
   if(bytes.length>=4&&new DataView(bytes.buffer,bytes.byteOffset).getUint32(0,true)===LFD2)bytes=expandDelta(bytes)
   need(bytes.length%4===0&&bytes.length<=BYTES,DAMAGED)
   let words=wordsOf(bytes)
-  const program=readLayers(words),{width,height,stride,clocks,events,layers}=program
+  const composite=words[0]===LFC1,program=composite?readComposite(words):readLayers(words),{width,height,stride,clocks,events,layers}=program
   // Timing reads the same clocks, events and pose counts from an LFB1 program
   // without paint. Its size is never used to draw.
   const head=Array.from(words.subarray(0,8+3*clocks+54*events))
   head[0]=LFB1;head[1]=head[2]=1
-  const timeline=await openTimeline(wasm,assemble(head,layers.map(l=>({ink:l.ink,clock:l.clock,poses:Array(l.poses).fill([])}))))
+  // It allows 64 layers, so a composite's poses are chosen here instead.
+  if(composite){head[5]=1;head[6]=0;head[7]=0xff000000}
+  const timed=composite?[{ink:0xff000000,clock:64,poses:1}]:layers
+  let timeline=await openTimeline(wasm,assemble(head,timed.map(l=>({ink:l.ink,clock:l.clock,poses:Array(l.poses).fill([])}))))
+  if(composite)timeline={...timeline,
+    layers:Object.freeze(layers.map(l=>Object.freeze({clock:l.clock===64?null:l.clock,poses:l.poses}))),
+    evaluate:ratios=>({poses:painter.posesAt(ratios),events:[]})}
   const painter=viewPainter(words,program,timeline),{palette}=painter
   const retained=surface(words,stride)
   // Extents for hosts that estimate work and damage before drawing.
   let boxBytes=0
-  const bounds=layers.map(({clock,poses,base})=>{
+  const bounds=layers.map(layer=>{
+    const {clock,poses,base,held}=layer
     const boxes=poses>1?new Uint32Array(4*poses):null
     boxBytes+=boxes?.byteLength??0
     let x0=width,y0=height,x1=0,y1=0,spans=0,writes=0
     for(let p=0;p<poses;p++){
-      const from=words[base+p],to=words[base+p+1]
+      const [from,to]=shape(words,layer,p)
       let l=width,t=height,r=0,b=0,cells=0
       for(let i=from;i<to;i+=2){
         const y=Math.floor(words[i]/stride),x=words[i]-y*stride,length=words[i+1]-words[i]
@@ -318,10 +387,11 @@ export async function openLarge(wasm,bytes){
       spans=Math.max(spans,(to-from)/2)
       writes=Math.max(writes,cells)
     }
-    return {clock:clock===64?null:clock,poses,boxes,x0,y0,x1,y1,spans,writes,runWords:words[base+poses]-words[base]}
+    return {clock:clock===64?null:clock,poses,boxes,x0,y0,x1,y1,spans,writes,
+      runWords:words[base+(held===undefined?poses:base-held)]-words[base]}
   })
   // The wasm timeline holds 18 pages. The program and its boxes stay in the host.
-  const linearBytes=18*65536+words.byteLength+boxBytes
+  const linearBytes=18*65536+words.byteLength+boxBytes+(program.ground?.byteLength??0)
   const whole={x:0,y:0,width,height,w:width,h:height}
   let frame,closed=false
   function live(){need(!closed,'This painting is closed.')}
@@ -345,8 +415,8 @@ export async function openLarge(wasm,bytes){
   }
   // The output cells one pose covers, as merged runs.
   function sampled(layer,pose,view){
-    const {base}=layers[layer],found=[]
-    visit(words,words[base+pose],words[base+pose+1],stride,view,{left:0,top:0,right:view.w,bottom:view.h},(i0,i1,j0)=>{
+    const [from,to]=shape(words,layers[layer],pose),found=[]
+    visit(words,from,to,stride,view,{left:0,top:0,right:view.w,bottom:view.h},(i0,i1,j0)=>{
       if(found.at(-3)===j0&&found.at(-1)===i0)found[found.length-1]=i1
       else found.push(j0,i0,i1)
     })
@@ -359,7 +429,7 @@ export async function openLarge(wasm,bytes){
     patch(t,ratios,hidden){offered();return project(t,ratios,undefined,hidden,whole,null)},
     view(request){live();return painter.view(request)},
     invalidate(){retained.invalidate()},
-    close(){closed=true;words=frame=null;retained.invalidate()},
+    close(){closed=true;words=frame=program.ground=null;retained.invalidate()},
     memory:Object.freeze({programBytes:words.byteLength,linearBytes,maxLinearBytes:linearBytes,shared:false,projected:true,
       capacityPixels:Math.min(width*height,FRAME)}),
     poseDiffers(layer,pose,view){
@@ -369,5 +439,5 @@ export async function openLarge(wasm,bytes){
       last={key,pose,runs}
       return before.length!==runs.length||before.some((v,i)=>v!==runs[i])
     },
-    copyProgram:()=>{live();return new Uint8Array(words.slice().buffer)}})
+    copyProgram:()=>{live();if(composite)return bytes.slice();return new Uint8Array(words.slice().buffer)}})
 }

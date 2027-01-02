@@ -263,6 +263,11 @@ with tempfile.TemporaryDirectory() as root:
             path.write_bytes(subprocess.check_output(
                 [player, '--compile', '12'], input=json.dumps(scene).encode()))
             paintings.append(path)
+        # Paintings on a full-colour background, and any others named after PLAYER.
+        subprocess.run([sys.executable, vectors.parents[1] / 'composite/vectors.py', 'write', run / 'composite'],
+                       check=True, stdout=subprocess.DEVNULL)
+        paintings += [run / f'composite/{name}.phasepaint' for name in ('crowd', 'strip')]
+        paintings += map(Path, sys.argv[2:])
         for path in paintings:
             name = path.stem
             wall = subprocess.Popen([player, path, '--wallpaper'], env=env, stderr=log)

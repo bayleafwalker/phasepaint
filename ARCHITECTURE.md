@@ -106,7 +106,7 @@ Visual state here means a pose selection for the layers. A fixed program and its
 
 ### Compatibility
 
-A `.qfp.gz` filename can carry different programs. Check the decoded header and the reader's capabilities. The native player reverses the QFP2 transport filter before checking the [QFP1 palette format](blood-native/#frame-contract). The earlier [LF01 extension](experiments/living/lifeblood/#lf01-pack-extension) adds exact track timing. [LFB1](blood-native/life/#program-contract) stores independently timed layers and events. Its compact LFD1 transport expands before validation of the resulting program. The [browser QFP viewer](web/) and the LFB1 host in the talk have different entry points.
+A `.qfp.gz` filename can carry different programs. Check the decoded header and the reader's capabilities. The native player reverses the QFP2 transport filter before checking the [QFP1 palette format](blood-native/#frame-contract). The earlier [LF01 extension](experiments/living/lifeblood/#lf01-pack-extension) adds exact track timing. [LFB1](blood-native/life/#program-contract) stores independently timed layers and events. Its compact LFD1 transport expands before validation of the resulting program. [LFC1](assurance/composite/CONTRACT.md) puts up to 256 layers over a full-colour background; the native player and the browser reader open it. The [browser QFP viewer](web/) and the LFB1 host in the talk have different entry points.
 
 The Night Mail and the Orchard use separate shaders. A Phasepaint work can use a specialised renderer. Measure each playback path on its own terms.
 

@@ -87,12 +87,34 @@ priv fn large_after(data: [u32], from: u64, end: u64, cell: u64) -> u64 {
     first
 }
 
+// One layer's runs, in words from..end, through a view.
+@inline(always)
+priv fn large_runs(data: [u32], mut pixels: [u32], ink: u32, from: u64, end: u64,
+                   x: u64, y: u64, w: u64, h: u64, cols: u64, rows: u64) {
+    let pitch = data[1].to_u64()
+    let j = from
+    for row in 0..rows {
+        let start = (y+(2*row+1)*h/(2*rows))*pitch+x
+        let stop = start+w
+        // j stays at the row's first run: a magnified view samples it again.
+        j = large_after(data,j,end,start)
+        if j == end { break }
+        let base = row*cols
+        let at_run = j
+        while at_run < end && data[at_run].to_u64() < stop {
+            let left = large_edge(data[at_run].to_u64(),start,w,cols)
+            let right = large_edge(data[at_run+1].to_u64(),start,w,cols)
+            for k in left..right { pixels[base+k] = ink }
+            at_run += 2
+        }
+    }
+}
+
 // Draw the poses already chosen in table. The view is a world rectangle
 // sampled into cols x rows cells, no larger than it in either direction.
 // Rows that no output samples are skipped by search, never walked.
 priv fn large_view(data: [u32], table: [u64], mut pixels: [u32], hidden: u64,
                    x: u64, y: u64, w: u64, h: u64, cols: u64, rows: u64) {
-    let pitch = data[1].to_u64()
     for i in 0..cols*rows { pixels[i] = data[7] }
     for layer in 0..data[5].to_u64() {
         let at = table[layer]
@@ -100,22 +122,6 @@ priv fn large_view(data: [u32], table: [u64], mut pixels: [u32], hidden: u64,
         if clock < 64 && (hidden & (1u64 << clock)) != 0 { continue }
         let ink = data[at]
         let slot = at+3+table[64+layer]
-        let j = data[slot].to_u64()
-        let end = data[slot+1].to_u64()
-        for row in 0..rows {
-            let start = (y+(2*row+1)*h/(2*rows))*pitch+x
-            let stop = start+w
-            // j stays at the row's first run: a magnified view samples it again.
-            j = large_after(data,j,end,start)
-            if j == end { break }
-            let base = row*cols
-            let at_run = j
-            while at_run < end && data[at_run].to_u64() < stop {
-                let left = large_edge(data[at_run].to_u64(),start,w,cols)
-                let right = large_edge(data[at_run+1].to_u64(),start,w,cols)
-                for k in left..right { pixels[base+k] = ink }
-                at_run += 2
-            }
-        }
+        large_runs(data,mut pixels,ink,data[slot].to_u64(),data[slot+1].to_u64(),x,y,w,h,cols,rows)
     }
 }

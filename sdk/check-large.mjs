@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {createServer} from 'node:http'
+import {createHash} from 'node:crypto'
+import {execFileSync} from 'node:child_process'
 import {once} from 'node:events'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -82,6 +84,19 @@ async function player(browser,program){
     assert.ok((await size())[1]>=12,'pinched to '+await size())
     await page.locator('canvas').press(' ')
     assert.equal(await page.locator('#play').textContent(),'Pause')
+    // A painting on a full-colour background opens in the same player.
+    const vectors=join(root,'assurance/composite/'),{files}=JSON.parse(readFileSync(vectors+'vectors.json'))
+    execFileSync('python3',[vectors+'vectors.py','write',join(dir,'composite')])
+    await page.reload() // Paused at the first sample.
+    await page.locator('#play:enabled').waitFor()
+    await page.locator('input[type=file]').setInputFiles(join(dir,'composite/crowd.phasepaint'))
+    await page.waitForFunction(()=>document.querySelector('canvas').width===97)
+    await settle()
+    const pixels=await page.evaluate(()=>{
+      const c=document.querySelector('canvas')
+      return Array.from(c.getContext('2d').getImageData(0,0,c.width,c.height).data)
+    })
+    assert.equal(createHash('sha256').update(Uint8Array.from(pixels)).digest('hex'),files.crowd.views[0].rgba,'composite pixels')
     assert.deepEqual(errors,[])
     await page.close()
   }finally{site.close()}

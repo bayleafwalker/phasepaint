@@ -1,0 +1,663 @@
+{
+ "files": {
+  "crowd": {
+   "width": 97,
+   "height": 61,
+   "layers": 100,
+   "bytes": 35072,
+   "sha256": "dace8c3a355b94e5f0e98805c1a51f5dc53b0303be993800c01138e2494fdfb9",
+   "views": [
+    {
+     "sample": 0,
+     "crop": [
+      0,
+      0,
+      97,
+      61
+     ],
+     "size": [
+      97,
+      61
+     ],
+     "rgba": "a73cc79cd86e8fea2fa0e7fb51fb0be6f5ee770c0a763618209f4d459bfe70f3"
+    },
+    {
+     "sample": 1,
+     "crop": [
+      0,
+      0,
+      97,
+      61
+     ],
+     "size": [
+      97,
+      61
+     ],
+     "rgba": "951572450564f891d7a47c3a3a825ebe853d3c976769204ec6c564b434c5f939"
+    },
+    {
+     "sample": 23,
+     "crop": [
+      0,
+      0,
+      97,
+      61
+     ],
+     "size": [
+      97,
+      61
+     ],
+     "rgba": "93cf6b47db65bb6e9ba7b485d27606dc4b39d72087b17fc34ac56352c7ef86b7"
+    },
+    {
+     "sample": 47,
+     "crop": [
+      0,
+      0,
+      97,
+      61
+     ],
+     "size": [
+      97,
+      61
+     ],
+     "rgba": "9e86803ea98221bd7483dd8f5d3876cff6ceddbb2ad593e1de1f31d8fdf65099"
+    },
+    {
+     "sample": 1000003,
+     "crop": [
+      0,
+      0,
+      97,
+      61
+     ],
+     "size": [
+      97,
+      61
+     ],
+     "rgba": "eddde95808ddc750b3ffd4fe2b29f42aa42c45f7115f77f396cbd62ebe3f15be"
+    },
+    {
+     "sample": 5,
+     "crop": [
+      32,
+      20,
+      65,
+      41
+     ],
+     "size": [
+      24,
+      15
+     ],
+     "rgba": "5d01c56cd322b7b8e590fbad39555dfce26a62e81dc193d46de4aac235c5b0d2"
+    },
+    {
+     "sample": 7,
+     "crop": [
+      48,
+      30,
+      19,
+      12
+     ],
+     "size": [
+      19,
+      12
+     ],
+     "rgba": "66ef2c015012ff87e36eaa8b3888d37dda86a66f413777beb43e8083bfa45400"
+    },
+    {
+     "phases": [
+      [
+       1,
+       2
+      ],
+      [
+       2,
+       7
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "crop": [
+      0,
+      0,
+      97,
+      61
+     ],
+     "size": [
+      97,
+      61
+     ],
+     "rgba": "0f2ac0e874a8c4d7fed8287bb521aab250e13dd585f9d6ddd03bc2ceef7546fe"
+    },
+    {
+     "phases": [
+      [
+       1,
+       2
+      ],
+      [
+       2,
+       7
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "hidden": [
+      0,
+      2
+     ],
+     "crop": [
+      0,
+      0,
+      97,
+      61
+     ],
+     "size": [
+      97,
+      61
+     ],
+     "rgba": "360bca52c306f5f71a5e5790f6583cb834b91ad2ba458ec8befdce3877d61685"
+    }
+   ]
+  },
+  "strip": {
+   "width": 1801,
+   "height": 23,
+   "layers": 6,
+   "bytes": 137924,
+   "sha256": "f3f249f9336691212095890fa5a6fac495763d88c58529c53b1f3ddd069b3c20",
+   "views": [
+    {
+     "sample": 0,
+     "crop": [
+      0,
+      0,
+      1801,
+      23
+     ],
+     "size": [
+      1801,
+      23
+     ],
+     "rgba": "1b3d163578433de77d38c636a9b688845a8bd88471ac5e50c156e73a119d3191"
+    },
+    {
+     "sample": 1,
+     "crop": [
+      0,
+      0,
+      1801,
+      23
+     ],
+     "size": [
+      1801,
+      23
+     ],
+     "rgba": "6b641485ad0f8d71ff548a00c920d166435e57f128bb41b3cf51f8d85dc70955"
+    },
+    {
+     "sample": 23,
+     "crop": [
+      0,
+      0,
+      1801,
+      23
+     ],
+     "size": [
+      1801,
+      23
+     ],
+     "rgba": "72a04fce0387a058490596009e1b8dbf0042f5f8d78d16689b2bf40b420f15cf"
+    },
+    {
+     "sample": 47,
+     "crop": [
+      0,
+      0,
+      1801,
+      23
+     ],
+     "size": [
+      1801,
+      23
+     ],
+     "rgba": "024975b93de66b693d44a5696faeeae2de23adca25dd69dc9e8c7d4a7a8b1307"
+    },
+    {
+     "sample": 1000003,
+     "crop": [
+      0,
+      0,
+      1801,
+      23
+     ],
+     "size": [
+      1801,
+      23
+     ],
+     "rgba": "d7556d8d17f625c99b35106c62764203d55ea5184ddc7efc413f54460eb753f0"
+    },
+    {
+     "sample": 5,
+     "crop": [
+      600,
+      7,
+      1201,
+      16
+     ],
+     "size": [
+      450,
+      5
+     ],
+     "rgba": "8379977c8c1f4beeda283f0f9eaf2cda0089fc145509b34c75bb7aafd9cc76b3"
+    },
+    {
+     "sample": 7,
+     "crop": [
+      900,
+      11,
+      360,
+      4
+     ],
+     "size": [
+      360,
+      4
+     ],
+     "rgba": "fd8a37c660ff8f5b6cc5d23043e3810ebcb3d04141c720322335146027f9e731"
+    },
+    {
+     "phases": [
+      [
+       1,
+       2
+      ],
+      [
+       2,
+       7
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "crop": [
+      0,
+      0,
+      1801,
+      23
+     ],
+     "size": [
+      1801,
+      23
+     ],
+     "rgba": "dd3e4e829c4cab5fb2a02e72a7786bc7395f48dde2a1e460c2653ff23eb5a9c2"
+    },
+    {
+     "phases": [
+      [
+       1,
+       2
+      ],
+      [
+       2,
+       7
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "hidden": [
+      0,
+      2
+     ],
+     "crop": [
+      0,
+      0,
+      1801,
+      23
+     ],
+     "size": [
+      1801,
+      23
+     ],
+     "rgba": "acbcba4a1511808cb9621a421b6fbd65b2dcc69719c1c564614ef2a02b330bbc"
+    }
+   ]
+  },
+  "speck": {
+   "width": 1,
+   "height": 1,
+   "layers": 2,
+   "bytes": 152,
+   "sha256": "d866d833cab82dd7e592717a4b96f34108dc079ed7396ec748e785c4cfbb11e8",
+   "views": [
+    {
+     "sample": 0,
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "a32428601361faa5c006201c4577d24e98122814dc5716ea959da32eee822270"
+    },
+    {
+     "sample": 1,
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "a32428601361faa5c006201c4577d24e98122814dc5716ea959da32eee822270"
+    },
+    {
+     "sample": 23,
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "a32428601361faa5c006201c4577d24e98122814dc5716ea959da32eee822270"
+    },
+    {
+     "sample": 47,
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "ad95131bc0b799c0b1af477fb14fcf26a6a9f76079e48bf090acb7e8367bfd0e"
+    },
+    {
+     "sample": 1000003,
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "a32428601361faa5c006201c4577d24e98122814dc5716ea959da32eee822270"
+    },
+    {
+     "sample": 5,
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "a32428601361faa5c006201c4577d24e98122814dc5716ea959da32eee822270"
+    },
+    {
+     "sample": 7,
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "a32428601361faa5c006201c4577d24e98122814dc5716ea959da32eee822270"
+    },
+    {
+     "phases": [
+      [
+       1,
+       2
+      ],
+      [
+       2,
+       7
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "ad95131bc0b799c0b1af477fb14fcf26a6a9f76079e48bf090acb7e8367bfd0e"
+    },
+    {
+     "phases": [
+      [
+       1,
+       2
+      ],
+      [
+       2,
+       7
+      ],
+      [
+       0,
+       1
+      ]
+     ],
+     "hidden": [
+      0,
+      2
+     ],
+     "crop": [
+      0,
+      0,
+      1,
+      1
+     ],
+     "size": [
+      1,
+      1
+     ],
+     "rgba": "a32428601361faa5c006201c4577d24e98122814dc5716ea959da32eee822270"
+    }
+   ]
+  }
+ },
+ "refuse": [
+  {
+   "why": "width zero",
+   "file": "crowd",
+   "word": 1,
+   "value": 0
+  },
+  {
+   "why": "another width",
+   "file": "crowd",
+   "word": 1,
+   "value": 96
+  },
+  {
+   "why": "height past the limit",
+   "file": "crowd",
+   "word": 2,
+   "value": 2097152
+  },
+  {
+   "why": "no rate",
+   "file": "crowd",
+   "word": 3,
+   "value": 0
+  },
+  {
+   "why": "65 clocks",
+   "file": "crowd",
+   "word": 4,
+   "value": 65
+  },
+  {
+   "why": "no layers",
+   "file": "crowd",
+   "word": 5,
+   "value": 0
+  },
+  {
+   "why": "257 layers",
+   "file": "crowd",
+   "word": 5,
+   "value": 257
+  },
+  {
+   "why": "one layer fewer",
+   "file": "crowd",
+   "word": 5,
+   "value": 99
+  },
+  {
+   "why": "events",
+   "file": "crowd",
+   "word": 6,
+   "value": 1
+  },
+  {
+   "why": "background too early",
+   "file": "crowd",
+   "word": 7,
+   "value": 4329
+  },
+  {
+   "why": "background past the file",
+   "file": "crowd",
+   "word": 7,
+   "value": 4294967295
+  },
+  {
+   "why": "step not below its denominator",
+   "file": "crowd",
+   "word": 9,
+   "value": 48
+  },
+  {
+   "why": "transparent ink",
+   "file": "crowd",
+   "word": 17,
+   "value": 2132820064
+  },
+  {
+   "why": "still layer with two poses",
+   "file": "crowd",
+   "word": 19,
+   "value": 2
+  },
+  {
+   "why": "unknown clock",
+   "file": "crowd",
+   "word": 29,
+   "value": 3
+  },
+  {
+   "why": "no poses",
+   "file": "crowd",
+   "word": 30,
+   "value": 0
+  },
+  {
+   "why": "4,097 poses",
+   "file": "crowd",
+   "word": 30,
+   "value": 4097
+  },
+  {
+   "why": "more shapes than poses",
+   "file": "crowd",
+   "word": 31,
+   "value": 4
+  },
+  {
+   "why": "no shapes",
+   "file": "crowd",
+   "word": 31,
+   "value": 0
+  },
+  {
+   "why": "unknown shape",
+   "file": "crowd",
+   "word": 32,
+   "value": 3
+  },
+  {
+   "why": "directory gap",
+   "file": "crowd",
+   "word": 35,
+   "value": 41
+  },
+  {
+   "why": "odd shape length",
+   "file": "crowd",
+   "word": 36,
+   "value": 48
+  },
+  {
+   "why": "empty span",
+   "file": "crowd",
+   "word": 40,
+   "value": 0
+  },
+  {
+   "why": "span past its row",
+   "file": "crowd",
+   "word": 40,
+   "value": 98
+  },
+  {
+   "why": "span past the canvas",
+   "file": "crowd",
+   "word": 39,
+   "value": 4294967280
+  },
+  {
+   "why": "LFB2 magic",
+   "file": "crowd",
+   "word": 0,
+   "value": 843204172
+  },
+  {
+   "why": "padding not zero",
+   "file": "crowd",
+   "word": 8767,
+   "value": 4280157955
+  }
+ ]
+}

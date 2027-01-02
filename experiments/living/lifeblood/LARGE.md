@@ -69,3 +69,11 @@ A heavier case had 1.4 million spans on 8192 × 4096. Redrawing it all took
 | Caching static layers for a held view | Patches already repaint only what moved | Not built. It would help a large moving layer over dense static art |
 | Shifting the last frame while panning | The canvas is uploaded again either way; panning takes under 2.5 ms | Not built |
 | WebGL2 instanced spans | A CPU draw fits a 60 Hz frame with room to spare | Not built or measured |
+
+## Full-colour backgrounds
+
+`openLarge` also opens [LFC1](../../../assurance/composite/CONTRACT.md): up to
+256 layers over an opaque picture, drawn through the same views. The picture
+has no single ink, so the first palette entry is ignored. `copyProgram` returns
+the file as it was, and `remixProgram` refuses it. Opening one uses 4 bytes per
+canvas pixel beyond the program.

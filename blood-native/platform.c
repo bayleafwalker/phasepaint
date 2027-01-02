@@ -209,7 +209,7 @@ static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
     uint32_t table[256], planes[8192], header[2];
     if (capacity < 2 || gzread(input, header, 8) != 8) return 0;
     if (header[0] == 0x31504651 || header[0] == 0x3142464c || header[0] == 0x3242464c || header[0] == 0x3144464c ||
-        header[0] == 0x3244464c) {
+        header[0] == 0x3244464c || header[0] == 0x3143464c) {
         buffer[0] = header[0];
         buffer[1] = header[1];
         int bytes = gzread(input, buffer + 2, (unsigned)(4 * (capacity - 2)));
@@ -291,7 +291,7 @@ static gzFile open_bytes(const uint8_t *p, size_t n) {
 }
 
 static bool painting_magic(const uint8_t *p, size_t n) {
-    static const char *kinds[] = {"LFB1", "LFB2", "LFD1", "LFD2", "QFP1", "QFP2"};
+    static const char *kinds[] = {"LFB1", "LFB2", "LFD1", "LFD2", "LFC1", "QFP1", "QFP2"};
     for (size_t i = 0; n >= 4 && i < sizeof kinds / sizeof *kinds; i++)
         if (!memcmp(p, kinds[i], 4)) return true;
     return false;
@@ -348,7 +348,7 @@ static bool metadata_fits(const framing *f, const uint32_t *program, size_t word
         metadata(f->meta, f->meta_length, program[4], title, names));
 }
 
-// The largest LFB2 canvas in the catalogue, so its surface can be reserved
+// The largest LFB2 or LFC1 canvas in the catalogue, so its surface can be reserved
 // before loading. Loading checks the same header again.
 uint64_t pp_area(void) {
     uint64_t largest = 0;
@@ -364,7 +364,8 @@ uint64_t pp_area(void) {
         if (file) fclose(file);
         gzFile input = open_from(path, at);
         if (!input) continue;
-        if (gzread(input, header, 12) == 12 && (header[0] == 0x3242464c || header[0] == 0x3244464c))
+        if (gzread(input, header, 12) == 12 && (header[0] == 0x3242464c || header[0] == 0x3244464c ||
+                                                  header[0] == 0x3143464c))
             largest = SDL_max(largest, (uint64_t)header[1]*header[2]);
         gzclose(input);
     }

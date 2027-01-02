@@ -1,0 +1,135 @@
+// LFC1: moving layers over a full-colour background. The contract is
+// assurance/composite/CONTRACT.md. Opening turns gaps into cell addresses and
+// the background into one ink a cell, both in place, so drawing reads them as
+// it does a large painting. Not part of the Wasm build.
+priv const LFC1: u32 = 0x3143464c
+priv const COMPOSITE_LAYERS: u64 = 256
+
+priv fn packed_byte(data: [u32], start: u64, i: u64) -> u64 {
+    (data[start+i/4].to_u64() >> (8*(i%4))) & 255
+}
+
+priv fn paeth(a: u64, b: u64, c: u64) -> u64 {
+    // Distances of a+b-c from a, b and c.
+    let pa = if b > c { b-c } else { c-b }
+    let pb = if a > c { a-c } else { c-a }
+    let pc = if a+b > 2*c { a+b-2*c } else { 2*c-a-b }
+    if pa <= pb && pa <= pc { a } else if pb <= pc { b } else { c }
+}
+
+// Undo the prediction over the packed bytes, then spread them from the last
+// cell back. Cell i is written at byte 4i, past every byte still to be read.
+priv fn composite_ground(mut data: [u32], start: u64, w: u64, area: u64) {
+    let row = 3*w
+    for i in 0..3*area {
+        let left = i%row >= 3
+        let up = i >= row
+        let a = if left { packed_byte(data,start,i-3) } else { 0u64 }
+        let b = if up { packed_byte(data,start,i-row) } else { 0u64 }
+        let c = if left && up { packed_byte(data,start,i-row-3) } else { 0u64 }
+        let value = (packed_byte(data,start,i)+paeth(a,b,c)) & 255
+        let word = data[start+i/4].to_u64()
+        let shift = 8*(i%4)
+        data[start+i/4] = ((word & (4294967295u64 ^ (255u64 << shift))) | (value << shift)).to_u32()
+    }
+    for k in 0..area {
+        let i = area-1-k
+        let r = packed_byte(data,start,3*i)
+        let g = packed_byte(data,start,3*i+1)
+        let b = packed_byte(data,start,3*i+2)
+        data[start+i] = (4278190080u64 | (b << 16) | (g << 8) | r).to_u32()
+    }
+}
+
+// Checks the whole file. Afterwards table holds the layer offsets and GROUND.
+priv fn composite_open(mut data: [u32], n: u64, mut table: [u64]) -> bool {
+    if n < 8 || n > data.len() || data[0] != LFC1 { return false }
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    let clocks = data[4].to_u64()
+    let layers = data[5].to_u64()
+    let ground = data[7].to_u64()
+    if w == 0 || w > LARGE_EDGE || h == 0 || h > LARGE_EDGE || data[3] < 1 || data[3] > 1000 ||
+       clocks > 64 || layers == 0 || layers > COMPOSITE_LAYERS || data[6] != 0 { return false }
+    let area = w*h
+    if ground+area > data.len() || ground+(3*area+3)/4 != n { return false }
+    for i in 0..TABLE { table[i] = 0 }
+    let at = 8+3*clocks
+    if at > ground { return false }
+    for i in 0..clocks {
+        let c = 8+3*i
+        if data[c+1] >= data[c] || data[c+2] >= data[c] { return false }
+    }
+    for layer in 0..layers {
+        if at+7 > ground || data[at] >> 24 != 255 { return false }
+        table[layer] = at
+        let clock = data[at+1].to_u64()
+        let poses = data[at+2].to_u64()
+        let shapes = data[at+3].to_u64()
+        if poses == 0 || poses > MAX_POSES || shapes == 0 || shapes > poses ||
+           (clock >= clocks && (clock != 64 || poses != 1)) { return false }
+        let base = at+4+poses
+        if base+shapes+1 > ground { return false }
+        for i in (at+4)..base { if data[i].to_u64() >= shapes { return false } }
+        at = base+shapes+1
+        if data[base].to_u64() != at { return false }
+        for s in 0..shapes {
+            let end = data[base+s+1].to_u64()
+            if end < at || end > ground || (end-at)%2 != 0 { return false }
+            let last: u64 = 0
+            while at < end {
+                let left = last+data[at].to_u64()
+                let length = data[at+1].to_u64()
+                last = left+length
+                if length == 0 || last > area || left%w+length > w { return false }
+                data[at] = left.to_u32()
+                data[at+1] = last.to_u32()
+                at += 2
+            }
+        }
+    }
+    if at != ground { return false }
+    for i in 3*area..4*(n-ground) { if packed_byte(data,ground,i) != 0 { return false } }
+    composite_ground(mut data,ground,w,area)
+    table[RATE] = data[3].to_u64()
+    table[GROUND] = ground
+    true
+}
+
+// The shape each layer holds goes to HELD. Poses that share a shape are one
+// picture, so moving between them is no change.
+priv fn composite_choose(data: [u32], mut table: [u64], time: u64, inputs: [u32], sequential: bool) -> bool {
+    let changed = !sequential
+    for layer in 0..data[5].to_u64() {
+        let at = table[layer]
+        let clock = data[at+1].to_u64()
+        let pose: u64 = 0
+        if clock != 64 {
+            let (n,d) = life_turn(data,clock,time,inputs)
+            pose = life_slot(n,d,data[at+2].to_u64())
+        }
+        let shape = data[at+4+pose].to_u64()
+        if table[HELD+layer] != shape { changed = true }
+        table[HELD+layer] = shape
+    }
+    changed
+}
+
+// The same view rule as large_view, over a background picture.
+priv fn composite_view(data: [u32], table: [u64], mut pixels: [u32], hidden: u64,
+                       x: u64, y: u64, w: u64, h: u64, cols: u64, rows: u64) {
+    let pitch = data[1].to_u64()
+    for row in 0..rows {
+        let start = table[GROUND]+(y+(2*row+1)*h/(2*rows))*pitch+x
+        let base = row*cols
+        if cols == w { for i in 0..cols { pixels[base+i] = data[start+i] } }
+        else { for i in 0..cols { pixels[base+i] = data[start+(2*i+1)*w/(2*cols)] } }
+    }
+    for layer in 0..data[5].to_u64() {
+        let at = table[layer]
+        let clock = data[at+1].to_u64()
+        if clock < 64 && (hidden & (1u64 << clock)) != 0 { continue }
+        let slot = at+4+data[at+2].to_u64()+table[HELD+layer]
+        large_runs(data,mut pixels,data[at],data[slot].to_u64(),data[slot+1].to_u64(),x,y,w,h,cols,rows)
+    }
+}

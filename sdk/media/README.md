@@ -24,6 +24,10 @@ Names in this example illustrate host bindings. Pass clock names in the program'
 | PN01 | spatial | [Declarative panorama](../panorama/). Its title and ordered clocks must match any PP01 metadata. |
 | SP01 | spatial | Exactly eight bytes. The second little-endian u32 selects a trusted host renderer from the table below. |
 
+The SDK and `libphasepaint` refuse [LFC1](../../assurance/composite/CONTRACT.md),
+layers over a full-colour background. Phasepaint Player and
+[painting-file.mjs](../../experiments/living/lifeblood/painting-file.mjs) open it.
+
 | ID | Name | World | Samples/s |
 | --- | --- | --- | ---: |
 | 1 | mail | 68,800 × 28,800 | 240 |
