@@ -29,8 +29,10 @@ test('over-budget baking leaves the scalar preview available',()=>{
   const s={...reed,width:256,height:256}
   assert.ok(paintingBakeWork(s)<=MAX_BAKE_PIXELS)
   assert.ok(compilePainting(s,module))
-  const wide={...reed,width:1720,height:720}
-  assert.ok(paintingBakeWork(wide)>MAX_BAKE_PIXELS)
+  // The canvas area costs nothing to bake, but the Blood painter holds all of it.
+  const wide={version:2,id:'sky',width:4097,height:1025,clocks:[],events:[],
+    layers:[{kind:'plate',id:'ground',rect:[0,0,4097,1025],color:'#192c59'}]}
+  assert.equal(paintingBakeWork(wide),1025)
   assert.equal(compilePainting(wide,module),null)
 })
 

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -8,7 +9,7 @@ import {gzipSync} from 'node:zlib'
 import {open} from './core.mjs'
 import {openEdition} from './request.mjs'
 import {packMedia} from './media/index.mjs'
-import {compileProgram} from '../experiments/living/lifeblood/painting-file.mjs'
+import {compileProgram,openPaintingFile,remixProgram,unpackPainting,FRAME} from '../experiments/living/lifeblood/painting-file.mjs'
 import {render} from '../experiments/living/render.mjs'
 import {sample} from '../experiments/living/drivers.mjs'
 
@@ -90,12 +91,12 @@ test('patch hosts, suspended views, packages and requests accept large canvases'
   same(r.draw(q),full)
   const high=await openEdition(bytes(tall),{life})
   assert.equal(high.restore(high.save({sample:1n})).outputHeight,1500)
-  await assert.rejects(open(wire,{life,privateRenderer:true,limits:{maxLinearBytes:3*1048576}}),{code:'PP_WORK_LIMIT'})
+  await assert.rejects(open(wire,{life,privateRenderer:true,limits:{maxLinearBytes:18*65536}}),{code:'PP_WORK_LIMIT'})
 })
 test('damaged and oversized large paintings are refused',async()=>{
   const good=bytes(wide)
   const change=(at,value)=>{const b=good.slice();new DataView(b.buffer).setUint32(4*at,value,true);return b}
-  for(const bad of [change(1,4097),change(2,4096*4),change(1,1999),change(5,65),change(4,0),good.slice(0,-4)])
+  for(const bad of [change(1,(1<<20)+1),change(2,(1<<20)+1),change(1,1999),change(5,65),change(4,0),good.slice(0,-4)])
     await assert.rejects(open(bad,{life}))
 })
 test('the independent Python reader agrees',()=>{
@@ -110,4 +111,88 @@ test('the independent Python reader agrees',()=>{
       }
     }
   }finally{rmSync(dir,{recursive:true})}
+})
+
+const vectors=JSON.parse(readFileSync(new URL('../assurance/large/vectors.json',import.meta.url)))
+const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
+const written=mkdtempSync(join(tmpdir(),'large-vectors-'))
+execFileSync('python3',[new URL('../assurance/large/vectors.py',import.meta.url).pathname,'write',written])
+process.on('exit',()=>rmSync(written,{recursive:true,force:true}))
+const file=name=>readFileSync(join(written,name))
+const request=(v,clocks)=>({sample:BigInt(v.sample??0),viewport:{x:v.crop[0],y:v.crop[1],width:v.crop[2],height:v.crop[3]},
+  outputWidth:v.size[0],outputHeight:v.size[1],
+  ...(v.phases?{phases:Object.fromEntries(v.phases.map((p,i)=>[clocks[i],p]))}:{}),
+  ...(v.hidden?{hidden:v.hidden.map(i=>clocks[i])}:{})})
+const viewOf=v=>({x:v.crop[0],y:v.crop[1],w:v.crop[2],h:v.crop[3],columns:v.size[0],rows:v.size[1],sample:BigInt(v.sample??0),
+  phases:v.phases,hidden:(v.hidden??[]).reduce((m,i)=>m|1n<<BigInt(i),0n)})
+
+test('every contract vector matches, compiled, shared and through the SDK',async()=>{
+  for(const [name,expected] of Object.entries(vectors.files)){
+    const {scene,drivers}=JSON.parse(file(name+'.json'))
+    assert.equal(sha(compileProgram(scene,{drivers,hz:vectors.hz})),expected.lfb2,name+' compiled')
+    for(const [ext,raw] of [['lfb',file(name+'.lfb')],['lfd',file(name+'.lfd')]]){
+      const clocks=['walk','lamp']
+      for(const wire of [raw,gzipSync(raw),await packMedia(gzipSync(raw),{clocks})]){
+        const opened=await open(wire,{life}),r=await opened.createRenderer()
+        const shared=wire[0]===80&&wire[1]===80?null:await openPaintingFile(life,await unpackPainting(new Blob([wire])))
+        for(const v of expected.views){
+          const q=request(v,opened.info.clocks),label=[name,ext,JSON.stringify(v.crop),v.sample].join()
+          assert.equal(sha(r.draw(q)),v.rgba,label)
+          assert.deepEqual(r.events(q),v.events,label)
+          if(!shared)continue
+          assert.equal(sha(shared.view(viewOf(v))),v.rgba,label)
+          assert.deepEqual(v.phases?shared.eventsAtPhases(v.phases):shared.events(BigInt(v.sample)),v.events,label)
+        }
+        opened.close()
+      }
+    }
+  }
+})
+test('the contract refusals are refused',async()=>{
+  for(const {file:name,word,value,why} of vectors.refuse){
+    const bad=Buffer.from(file(name+'.lfb'));bad.writeUInt32LE(value>>>0,4*word)
+    await assert.rejects(open(bad,{life}),undefined,why)
+    await assert.rejects(openPaintingFile(life,bad),undefined,why)
+  }
+  const packed=file('street.lfd')
+  await assert.rejects(openPaintingFile(life,packed.subarray(0,packed.length-4)))
+})
+test('a canvas too large to draw whole says so, and remixes at every size',async()=>{
+  const raw=file('area.lfb'),painting=await openPaintingFile(life,raw)
+  assert.ok(painting.width*painting.height>FRAME)
+  assert.throws(()=>painting.draw(0),/too large to draw whole.*view\(\)/)
+  assert.throws(()=>painting.patch(0),/too large to draw whole/)
+  assert.throws(()=>painting.view(),/output pixels/)
+  assert.equal(Buffer.compare(remixProgram(raw),raw),0)
+  assert.deepEqual(remixProgram(file('area.lfd')),remixProgram(raw))
+  const crop={x:painting.width-2000,y:painting.height-1000,w:2000,h:1000}
+  const part=await openPaintingFile(life,remixProgram(raw,{crop,speeds:[[1,1],[1,1]]}))
+  assert.deepEqual(part.view({sample:5}),painting.view({sample:5,...crop}))
+  const inks=painting.palette.map((_,i)=>0xff000000+i)
+  const recoloured=await openPaintingFile(life,remixProgram(raw,{inks}))
+  assert.deepEqual(recoloured.view({...crop,sample:2}),painting.view({...crop,sample:2,inks}))
+})
+// Brute force: every patch equals a fresh draw, and changes only reported blocks.
+test('patches are partial updates that equal a full draw',async()=>{
+  const opened=await open(bytes(wide),{life}),r=await opened.createRenderer()
+  const p=await openEdition(bytes(wide),{life,patches:'view',limits:{maxPixels:1<<20}}),retained=await p.createRenderer()
+  let partial=0
+  for(const [viewport,cols,rows] of [[{x:0,y:0,width:2000,height:760},1000,380],[{x:1700,y:500,width:300,height:260},640,555],
+    [{x:0,y:0,width:64,height:48},64,48]]){
+    const shown=new Uint32Array(cols*rows)
+    for(const q of [{sample:0n},{sample:1n},{sample:1n},{sample:2n},{sample:5n},{sample:7n,hidden:[opened.info.clocks[0]]},{sample:8n},
+      {sample:8n,palette:[1,2,3,4,5].map(n=>0xff000000+n)},{sample:9n},{sample:10n}]){
+      const request={...q,viewport,outputWidth:cols,outputHeight:rows}
+      const result=retained.updateView(request),full=new Uint32Array(Uint8Array.from(r.draw(request)).buffer)
+      const drawn=new Uint32Array(result.rgba.buffer)
+      assert.deepEqual(drawn,full,JSON.stringify([cols,String(q.sample)]))
+      for(let i=0;i<full.length;i++){
+        if(result.blocks[Math.floor(Math.floor(i/cols)/8)*result.columns+(i%cols>>3)])shown[i]=drawn[i]
+      }
+      assert.deepEqual(shown,full,'uploading only the reported blocks is enough')
+      if(result.blocks.some(b=>!b))partial++
+    }
+  }
+  assert.ok(partial>10)
+  opened.close();p.close()
 })

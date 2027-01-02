@@ -56,7 +56,7 @@ test('every canvas shape opens and draws the scene\'s own pixels and events',asy
 test('damaged large paintings are refused',async()=>{
   const good=compileProgram(canvas(900,960),{drivers,hz:12})
   const layer=8+6+54
-  for(const [word,value] of [[1,0],[1,4097],[2,4097],[5,65],[7,0],[8+1,0xffffffff],[layer,0],[layer+2,0],[layer+3,0],[layer+5,901],[layer+6,0]]){
+  for(const [word,value] of [[1,0],[1,(1<<20)+1],[2,(1<<20)+1],[2,5000000],[5,65],[7,0],[8+1,0xffffffff],[layer,0],[layer+2,0],[layer+3,0],[layer+5,901],[layer+6,0]]){
     const bad=good.slice()
     new DataView(bad.buffer).setUint32(4*word,value,true)
     if(hash(bad,good)===0)continue

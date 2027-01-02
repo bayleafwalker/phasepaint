@@ -1,12 +1,12 @@
 // Finished paintings in the browser: compile, open, recolour, retime and crop.
-// LFB1 and LFD1 go to the verified Blood reader, LFB2 to large.mjs.
+// LFB1 and LFD1 go to the verified Blood reader, LFB2 and LFD2 to large.mjs.
 import {openProgram} from './program.mjs'
-import {openLarge,readLayers,assemble,wordsOf,need,gcd,LFB1,LFB2,LFD1,PLATE,BYTES} from './large.mjs'
+import {openLarge,readLayers,viewPainter,expandDelta,assemble,wordsOf,need,gcd,LFB1,LFB2,LFD1,LFD2,PLATE,BYTES,FRAME} from './large.mjs'
 import {bakePainting,paintingBakeWork,MAX_BAKE_PIXELS} from './painting.mjs'
 import {driversFor} from '../drivers.mjs'
 import {validate} from '../validate.mjs'
 
-export {LFB1,LFB2,LFD1}
+export {LFB1,LFB2,LFD1,LFD2,FRAME}
 
 export async function unpackPainting(blob){
   need(blob.size<=BYTES+65536,'This file is larger than any painting (32 MiB).')
@@ -68,22 +68,22 @@ export function compileProgram(scene,{drivers=driversFor(scene),hz=144,cache}={}
     head.push(scene.clocks.findIndex(c=>c.id===clock),...start,...end,id.length,...text)
   }
   return assemble(head,baked.map(layer=>({...layer,clock:layer.clock<0?64:layer.clock,
-    poses:layer.ends.map((end,i)=>splitRows(layer.runs,2*(layer.ends[i-1]??0),2*end,width,stride))})))
+    poses:layer.ends.map((end,i)=>restride(layer.runs,2*(layer.ends[i-1]??0),2*end,width,stride))})))
 }
-// Baked runs may continue across rows. A program keeps every span on one row.
-function splitRows(runs,from,to,width,stride){
-  const out=[]
-  for(let i=from;i<to;i+=2)for(let a=runs[i];a<runs[i+1];){
-    const y=Math.floor(a/width),b=Math.min(runs[i+1],(y+1)*width)
-    out.push(y*stride+a-y*width,y*stride+b-y*width)
-    a=b
+// Baked runs stay on one row of the canvas. LFB1 addresses them on its own pitch.
+function restride(runs,from,to,width,stride){
+  const out=runs.slice(from,to)
+  if(width!==stride)for(let i=0;i<out.length;i+=2){
+    const y=Math.floor(out[i]/width),shift=y*(stride-width)
+    out[i]+=shift
+    out[i+1]+=shift
   }
   return out
 }
 /** Open decoded painting bytes of any span format with one interface. */
 export async function openPaintingFile(wasm,bytes){
   const magic=magicOf(bytes)
-  if(magic===LFB2){
+  if(magic===LFB2||magic===LFD2){
     need(bytes.length%4===0&&bytes.length<=BYTES,'This painting file is damaged.')
     return openLarge(wasm,bytes)
   }
@@ -92,13 +92,28 @@ export async function openPaintingFile(wasm,bytes){
   if(magic!==LFB1&&magic!==LFD1)throw Error(bytes[0]===123?
     'This is an editable scene, not a finished painting. Open it in the Scene editor.':
     'This is not a Phasepaint painting.')
-  try{return await openProgram(wasm,bytes)}
+  try{return withView(await openProgram(wasm,bytes))}
   catch(e){throw e.code?e:Error('This painting file is damaged.',{cause:e})}
+}
+// The same view() as a large painting, over the program the Blood reader checked.
+function withView(painting){
+  let painter
+  return Object.freeze(Object.defineProperties({view(request){
+    if(!painter){
+      const words=wordsOf(painting.copyProgram())
+      painter=viewPainter(words,readLayers(words),painting)
+    }
+    return painter.view(request)
+  }},Object.getOwnPropertyDescriptors(painting)))
 }
 
 /** Replace inks (0xAABBGGRR, background first) and clock speeds, and crop, without touching paint order or timing exactness. */
 export function remixProgram(bytes,{inks,speeds,crop}={}){
-  const words=wordsOf(bytes),program=readLayers(words)
+  if(magicOf(bytes)===LFD2)bytes=expandDelta(bytes)
+  const words=wordsOf(bytes)
+  // The Blood reader expands LFD1 for itself, so a remix takes its expanded copy.
+  need(words[0]!==LFD1,'Open an LFD1 painting and remix its copyProgram().')
+  const program=readLayers(words)
   const {stride,clocks,events,layers}=program
   let {width,height}=program
   const colours=inks??[program.fill,...layers.map(l=>l.ink)]

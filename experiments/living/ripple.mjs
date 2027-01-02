@@ -30,8 +30,8 @@ export function ripple(scene, layer, localTick, period) {
   const [left, top, width, height] = layer.rect;
   finiteInteger(left, 'rect.left', 0);
   finiteInteger(top, 'rect.top', 0);
-  finiteInteger(width, 'rect.width', 1, 4096);
-  finiteInteger(height, 'rect.height', 1, 4096);
+  finiteInteger(width, 'rect.width', 1, 1_048_576);
+  finiteInteger(height, 'rect.height', 1, 1_048_576);
   if (left + width > scene.width || top + height > scene.height) throw new RangeError('layer.rect is outside scene');
   finiteInteger(layer.seed, 'layer.seed', 0, 0xffff_ffff);
   finiteInteger(period, 'period', 1, 0xffff_ffff);
