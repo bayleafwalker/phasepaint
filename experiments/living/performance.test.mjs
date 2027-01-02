@@ -5,7 +5,6 @@ import {readFileSync} from 'node:fs'
 import {initial,encode} from './treetuber/driver.mjs'
 import {ferry} from './ferry/scene.mjs'
 import {performanceSource,adapt,phaseRecords} from './performance.mjs'
-import {transition} from './transition.mjs'
 import {identity,readTake,frameAt,insertHold} from './direction.mjs'
 import {openProgram} from './lifeblood/program.mjs'
 const scene=ferry()
@@ -26,15 +25,6 @@ test('willow signals saturate, preserve free clocks and rebind by name across ed
   assert.deepEqual([...phaseRecords(take).slice(-24,-16)],[255,255,0,0,0,0,1,0])
   await assert.rejects(adapt(source,scene,['invalid',null,null]),/valid signal/)
   assert.throws(()=>performanceSource(JSON.stringify({...take,frames:[[0,1,0]]})),/timeline/)
-})
-test('busiest transition returns real visible and departing source owners',async()=>{
-  const file=path=>readFileSync(new URL(path,import.meta.url))
-  const program=await openProgram(file('lifeblood/life.wasm'),gunzipSync(file('ferry/last-ferry.qfp.gz')))
-  const review=transition(scene,program,4320)
-  assert.equal(review.count,1466)
-  const {layers}=review.at(0)
-  assert.notEqual(layers[0][0].color,layers[1][0].color)
-  assert.throws(()=>review.at(1466),/No changed/)
 })
 
 test('native stream replays a mapped performance and rejects mismatched compiled art',{skip:!process.env.PLAYER},async t=>{

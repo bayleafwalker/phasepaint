@@ -124,6 +124,7 @@ import {lifeProfile} from './lifeblood.mjs'
 import {compilePainting,paintingBakeWork,MAX_BAKE_PIXELS} from './lifeblood/painting.mjs'
 import {compileProgram,gzipPainting,clockWords,fitPicture} from './lifeblood/painting-file.mjs'
 import {needsWindow,windowPainter,windowOwners,place,placeWhole,placeFirst,placeAround,pixelAt} from './window.mjs'
+import {inspector,busiest} from './inspect.mjs'
 import {studio} from './shell/shell.mjs'
 import {send,receive} from './shell/handoff.mjs'
 import {createRuntime} from './lifeblood/runtime.mjs'
@@ -167,6 +168,15 @@ function panel(scene,phases){
       ' · '+s+(d==1?'':'/'+d)+' s per turn · next '+adjacentPose(scene,phases,id,1)[id].join('/')
   }else $('source').textContent='Event clock'
   if(point&&!timer&&!replayTimer)trace()
+}
+// Take and transition tools follow the painting as it exports, at 144 Hz.
+const LOOKING='Looking for the busiest transition…'
+let studied={},searching=false
+const inspectable=scene=>scene.version===2&&scene.clocks.length>0
+function inspected(scene){
+  const drivers=JSON.stringify(driversFor(scene))
+  if(studied.scene!==scene||studied.drivers!==drivers)studied={scene,drivers,source:inspector(scene,144,baked)}
+  return studied.source
 }
 // A scene too large to draw whole is shown through a window that moves over it.
 let pane=null,drawn={}
@@ -266,12 +276,12 @@ function updateTake(){
   $('swap').hidden=!previousTake||!!recording
   $('adapt').disabled=!!recording||!source||!history.scene.clocks.length
   $('reuse').disabled=!take||!!recording
-  $('peak').disabled=!compiled(history.scene)
+  $('peak').disabled=!inspectable(history.scene)||searching
   if(review&&(timer||detached()||history.scene!==review.scene||rate!==review.hz||Number($('tick').value)!==review.tick)){
     review=null;$('change-row').hidden=true
   }
   const ready=!!take&&takeScene===history.scene&&!recording
-  $('take-trace').hidden=!ready||!point||!compiled(history.scene)
+  $('take-trace').hidden=!ready||!point||!inspectable(history.scene)
   if($('take-trace').hidden||pathReview?.take!==take||pathReview?.point!==point){
     pathReview=null
     $('take-path').hidden=true
@@ -423,8 +433,11 @@ function showComparison(program,comparison){
 $('take-trace').onclick=()=>traceTake(0)
 function traceTake(at){
   const [x,y]=point
-  const program=compiled(history.scene)
-  const report=compareTake(program,x,y,take)
+  let program,report
+  try{
+    program=inspected(history.scene)
+    report=compareTake(program,x,y,take)
+  }catch(err){$('notice').textContent=err.message;return}
   showComparison(program,report.comparison)
   pathReview={...report,take,point}
   $('run-index').max=report.runs.length-1
@@ -432,8 +445,6 @@ function traceTake(at){
   stop();cue(at)
 }
 $('run-index').oninput=()=>seekRun(Number($('run-index').value))
-import {transition} from './transition.mjs'
-const digests=new WeakMap()
 let source=null,review=null
 function routes(){
   const target=history.scene
@@ -489,22 +500,23 @@ function connect(){
   }
   $('change').oninput=inspectChange
   $('peak').onclick=async()=>{
-    const scene=history.scene,program=compiled(scene),version=++request
+    const scene=history.scene,version=++request
+    searching=true;$('peak').disabled=true;$('notice').textContent=LOOKING
     try{
-      const {paintings}=await fetch('../applications/change/results.json').then(r=>r.json())
+      const source=inspected(scene),next=await busiest(source)
       if(version!==request||scene!==history.scene)return
-      const row=paintings.find(p=>p.id===scene.id)
-      if(!program||row?.packSha256!==digests.get(scene)||row.hz!==program.hz)throw Error('No report for this painting revision')
-      const {tick,count}=row.maxima.changed
-      const next=transition(scene,program,tick)
-      if(!count||next.count!==count)throw Error('Change count differs from report')
       endTake();stop(true);control.reset()
-      $('rate').value=String(row.hz);configureRate(scene);$('tick').value=tick
+      $('rate').value=String(source.hz);configureRate(scene);$('tick').value=next.tick
       for(const id of ['onion','solo','outline'])$(id).checked=false
-      review={...next,scene,tick,hz:row.hz}
-      $('change').max=count;$('change').value=1;$('change-row').hidden=false
+      review={...next,scene,hz:source.hz}
+      $('change').max=next.count;$('change').value=1;$('change-row').hidden=false
       inspectChange()
-    }catch(err){$('notice').textContent=err.message}
+      if(!next.complete)$('notice').textContent='The busiest transition found so far. This painting has more to compare than fits here.'
+    }catch(err){if(version===request)$('notice').textContent=err.message}
+    finally{
+      searching=false;updateTake()
+      if($('notice').textContent===LOOKING)$('notice').textContent=''
+    }
   }
 
   let drag=null
@@ -743,7 +755,7 @@ function show(){
   if(prepared!==scene){
     const original=library.find(s=>s.id===scene.id)
     if(original&&original!==scene&&builtins.has(original)&&JSON.stringify(original)===JSON.stringify(scene)){
-      builtins.set(scene,builtins.get(original));digests.set(scene,digests.get(original))
+      builtins.set(scene,builtins.get(original))
     }
     paint=life&&profile.exact&&!pane?compilePainting(scene,life.module,baked):null
     prepared=prepare(scene)
@@ -1144,7 +1156,7 @@ const library=[await (await fetch('scene.json')).json(),beacon(),ferry(),glasswa
 if(life&&typeof DecompressionStream==='function'){
   const registry=await fetch('programs.json').then(r=>r.json()).catch(()=>null)
   if(registry)await Promise.all(library.map(async scene=>{
-    try{builtins.set(scene,await loadProgram(scene,wasmBytes,registry));digests.set(scene,registry[scene.id][1])}
+    try{builtins.set(scene,await loadProgram(scene,wasmBytes,registry))}
     catch{ /* Missing or stale packs use the editable scene renderer. */ }
   }))
 }

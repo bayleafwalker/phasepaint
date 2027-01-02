@@ -29,10 +29,15 @@ scrubs and display interpolation. Native event queries have separate
 [selected-vector tests](../../living/direction.test.mjs).
 
 Choose **Inspect busiest transition** in the [scene editor](../../living/)
-to open the reported 144 Hz sample. Scrub the changed pixels to see the
-departing and arriving owners. Select an owner in the stack to inspect
-the layer. The editor checks the pack digest and recomputes the count
-from the two Blood frames before showing the transition.
+to find this transition in any version 2 painting with a clock, including
+edited and huge ones. Scrub the changed pixels to see the departing and
+arriving owners. Select an owner in the stack to inspect the layer.
+
+The editor searches one loop at 144 Hz, up to a million samples. It adds up
+what each layer changes, which no transition can exceed, then draws the
+promising ones until no other can win. It says so when it runs out of time
+or the loop is longer. A test requires the same sample and count as this
+report for all four paintings.
 
 ## Method
 

@@ -340,6 +340,36 @@ test('Studio',all,async t=>{
     assert.equal(await text(ambient,'notice'),'')
     assert.deepEqual(errors,[])
   }),
+  t.test('take and transition tools follow an edited painting and a huge one',async t=>{
+    const {page,errors}=await visit(t,'/experiments/living/')
+    await editorReady(page)
+    const busiest=async()=>{
+      await page.click('#peak')
+      await page.waitForFunction(()=>/^1 \/ /.test(document.querySelector('#delta').textContent)&&!document.querySelector('#peak').disabled)
+      return [await page.locator('#tick').inputValue(),(await text(page,'delta')).split(' · ')[0]]
+    }
+    assert.deepEqual(await busiest(),['4320','1 / 1466'])
+    // A colour changes no shapes, so the same transition wins in the edited painting.
+    await page.selectOption('#layer',{index:4});await paint(page,'#eeaa88');await saved(page)
+    assert.deepEqual(await busiest(),['4320','1 / 1466'])
+    for(const opened of [null,scene(60000,40000)]){
+      if(opened){
+        await page.setInputFiles('#load',{name:'a.living',mimeType:'application/json',buffer:Buffer.from(await pack(opened))})
+        await page.waitForSelector('#window:not([hidden])')
+        // The walker's five steps of 30 pixels, then its return.
+        assert.deepEqual(await busiest(),['0','1 / 4800'])
+        assert.match(await text(page,'owners'),/Visible · walker/)
+      }
+      await page.click('#record');await page.waitForTimeout(60)
+      await page.click('#next-pose');await page.waitForTimeout(60);await page.click('#record')
+      await page.fill('#px','20');await page.fill('#py',opened?'130':'40');await page.click('#trace')
+      await page.click('#take-trace')
+      assert.match(await text(page,'run-summary'),/^1 \/ \d+ · /)
+      assert.equal(await text(page,'notice'),'')
+      await page.click('#clear-trace')
+    }
+    assert.deepEqual(errors,[])
+  }),
   t.test('the editor shows a huge scene through a window',async t=>{
     const {page,errors}=await visit(t,'/experiments/living/')
     await page.waitForFunction(()=>document.querySelector('#scene').value==='last-ferry')
