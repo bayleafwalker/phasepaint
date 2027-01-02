@@ -11,6 +11,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(325px,32%);gap:clam
 section,aside{min-width:0}
 .view{position:sticky;top:15px}
 canvas{display:block;width:100%;image-rendering:pixelated;background:#192739;cursor:crosshair}
+canvas.part{touch-action:none}
 .row{margin:10px 0}
 .transport{margin:14px 0}
 .transport input{min-width:80px;flex:1}

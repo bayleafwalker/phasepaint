@@ -96,6 +96,11 @@ export function renderOnion(scene, t, solo = null, prior = undefined) {
   if (typeof t === 'object' && prior === undefined) throw Error('Supply previous phases for onion skin');
   const current = renderValidated(scene, t, solo);
   const previous = renderValidated(scene, prior ?? (t === 0 ? 0 : t - 1), solo);
+  return blendOnion(current, previous);
+}
+
+/** Lay a quarter of the previous frame over the current one, in place. */
+export function blendOnion(current, previous) {
   for (let i = 0; i < current.length; i += 4) {
     const sourceAlpha = (previous[i + 3] / 255) * 0.25;
     const destAlpha = current[i + 3] / 255;

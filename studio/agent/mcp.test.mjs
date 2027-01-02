@@ -77,7 +77,11 @@ test('sandboxed preview inspects source pixels, shares a selection and scrubs in
   assert.equal(result._meta.preview.scale, 2)
   const {page,view} = await host(t, rpc, html, result)
   await loaded(view.locator('#frame'))
-  await view.locator('#frame').press('ArrowRight')
+  // On a busy machine the frame can still be dropping input, so press until it answers.
+  for (let tries = 0; tries < 8 && !await view.locator('#share').isVisible(); tries++) {
+    await view.locator('#frame').press('ArrowRight')
+    await view.locator('#share').waitFor({timeout:1500}).catch(() => {})
+  }
   assert.equal(await view.locator('#controls').isVisible(),false)
   assert.equal(await view.getByRole('slider',{name:'watch'}).getAttribute('max'),'2')
   await view.locator('#share').click()

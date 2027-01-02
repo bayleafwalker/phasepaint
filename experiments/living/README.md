@@ -88,6 +88,11 @@ parented joints with integer offsets and quarter turns. Its parts carry exact
 binary masks. Solo and onion skin affect preview. Pin two views and save their
 composite comparison.
 
+A scene too large to draw whole opens in a window. Zoom with the buttons or Ctrl
+and the wheel, drag to move, and use Find layer to go to the selected one. Every
+pixel you see is exact, but zoomed out it is one of many: the line under the
+painting says how many.
+
 ### Local edit recovery
 
 The editor keeps every edit on this browser and brings it back when you reopen
@@ -189,10 +194,13 @@ separate from scene data and the event journal.
   and 4,194,304. Each mask holds at most 4,194,304 pixels. Exact binary crops total at most 16 million bytes. Articulated layers
   have 1–16 joints, 1–32 parts and 1–4,096 matching poses. Validation limits
   covered-mask pose checks to 16 million pixel samples across a scene.
-- Interactive preview accepts 64 million canvas pixels summed over layer poses,
-  The browser compiler has the same limit but counts only the rows or mask pixels
-  each pose paints, so a [large canvas](lifeblood/LARGE.md) exports. Version 1 scenes, and browsers
-  without WebAssembly, stop at eight million. A `.living` file or collection
+- Interactive preview draws a canvas whole up to 4,194,304 pixels and 64 million
+  canvas pixels summed over layer poses. Beyond either, the editor shows a
+  version 2 scene through a window that zooms and moves. That and the browser
+  compiler also stop at 64 million, but count only the rows or mask pixels each
+  pose paints, so a [large canvas](lifeblood/LARGE.md) previews and exports.
+  Version 1 scenes stop at eight million. Browsers without WebAssembly use the
+  window from there. A `.living` file or collection
   is at most 32 MiB. A collection holds up
   to eight distinct scenes and verifies each scene's SHA-256 digest.
 - The offline native compiler accepts scenes up to 256 × 128 pixels. Static

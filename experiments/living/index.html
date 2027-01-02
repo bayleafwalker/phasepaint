@@ -5,6 +5,8 @@
 <header><h1>Scene editor</h1><label>Painting <select id="scene"></select></label></header>
 <main><section class="view">
 <canvas aria-label="Animated scene preview" tabindex="0" aria-describedby="hint"></canvas>
+<div class="row" id="window" hidden><button id="closer">Zoom in</button><button id="wider">Zoom out</button>
+<button id="whole">Whole painting</button><button id="find">Find layer</button><output id="shown"></output></div>
 <div class="transport"><button id="run">Play</button><button id="prev" aria-label="Previous sample">−1</button><button id="next" aria-label="Next sample">+1</button>
 <input type="range" min="0" max="15810" step="1" value="0" aria-label="Tick" id="tick">
 <output id="time"></output></div>
@@ -109,7 +111,7 @@
 <details id="metadata"><summary>Scene data</summary><pre id="inspect"></pre></details>
 </footer>
 <script type="module">
-import {render,renderOnion,prepare,renderValidated} from './render.mjs'
+import {render,renderOnion,blendOnion,prepare,renderValidated} from './render.mjs'
 import {glasswater} from './crossing/glasswater.mjs'
 import {beacon} from './beacon.mjs'
 import {collect,readCollection,windowTicks} from './collection.mjs'
@@ -120,7 +122,8 @@ import {createHistory} from './edit.mjs'
 import {sample,profileFor,activeEvents,adjacentPose,hostHz} from './drivers.mjs'
 import {lifeProfile} from './lifeblood.mjs'
 import {compilePainting,paintingBakeWork,MAX_BAKE_PIXELS} from './lifeblood/painting.mjs'
-import {compileProgram,gzipPainting,clockWords} from './lifeblood/painting-file.mjs'
+import {compileProgram,gzipPainting,clockWords,fitPicture} from './lifeblood/painting-file.mjs'
+import {needsWindow,windowPainter,windowOwners,place,placeWhole,placeFirst,placeAround,pixelAt} from './window.mjs'
 import {studio} from './shell/shell.mjs'
 import {send,receive} from './shell/handoff.mjs'
 import {createRuntime} from './lifeblood/runtime.mjs'
@@ -165,6 +168,43 @@ function panel(scene,phases){
   }else $('source').textContent='Event clock'
   if(point&&!timer&&!replayTimer)trace()
 }
+// A scene too large to draw whole is shown through a window that moves over it.
+let pane=null,drawn={}
+const paneOf=scene=>needsWindow(scene,previewLimit(scene))
+const previewLimit=scene=>life&&scene.version===2?MAX_BAKE_PIXELS:8000000
+function painterOf(scene){
+  if(drawn.scene!==scene)drawn={scene,draw:windowPainter(scene,baked)}
+  return drawn.draw
+}
+function boundsOf(scene,layer){
+  if(layer.kind==='articulated'){
+    const [left,top,right,bottom]=articulatedBounds(scene,layer)
+    return [left,top,right-left,bottom-top]
+  }
+  // The window may not reach where a moving layer starts, so follow its pose.
+  const [x,y,w,h]=layer.rect,slot=pane&&layer.path?phaseIndex(current()[layer.clock],layer.path.length):0
+  const [dx,dy]=pane&&layer.path?.[slot]||[0,0]
+  return [x+dx,y+dy,w,h]
+}
+function look(next){pane=next;show()}
+function zoom(k,[x,y]=[pane.x+pane.w/2,pane.y+pane.h/2],[u,v]=[.5,.5]){
+  // Keep the given pixel under the pointer. u and v are its place in the window.
+  const next=place(history.scene,[x,y],pane.scale*k)
+  look(place(history.scene,[x+(.5-u)*next.w,y+(.5-v)*next.h],next.scale))
+}
+function showPane(){
+  $('window').hidden=!pane
+  canvas.classList.toggle('part',!!pane&&!pane.whole)
+  const width=pane?.columns??history.scene.width,height=pane?.rows??history.scene.height
+  if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height}
+  // A tall window keeps its shape and stays on the screen.
+  canvas.style.maxWidth=pane?'calc(75vh*'+width/height+')':''
+  if(!pane)return
+  const {x,y,w,h,columns,whole,scale}=pane,{width:W,height:H}=history.scene
+  $('closer').disabled=scale<=1/16;$('wider').disabled=$('whole').disabled=whole
+  $('shown').textContent=W+' × '+H+(whole?'':' · from '+x+', '+y+' · '+w+' × '+h)+
+    (columns<w?' · 1 of every '+Math.round(w/columns)+' pixels':'')
+}
 function setupPanel(scene){
   point=null
   $('owners').replaceChildren()
@@ -180,7 +220,7 @@ function setupPanel(scene){
 }
 function trace(){
   const [x,y]=point
-  const stack=owners(history.scene,current(),x,y)
+  const stack=pane?windowOwners(history.scene,painterOf(history.scene),current(),x,y):owners(history.scene,current(),x,y)
   $('owners').replaceChildren(...stack.map(({id,color,clock,pose,count},i)=>{
     const b=document.createElement('button'),ink=document.createElement('i'),label=document.createElement('span')
     ink.style.background=color;label.textContent=(i?'':'Visible · ')+id
@@ -202,6 +242,7 @@ function pick(x,y){
   }
   $('notice').textContent=''
   point=[x,y];$('px').value=x;$('py').value=y;$('clear-trace').hidden=false
+  if(pane&&(x<pane.x||y<pane.y||x>=pane.x+pane.w||y>=pane.y+pane.h))pane=place(scene,point,pane.scale)
   show()
 }
 function clearPoint(){point=null;pathReview=null;$('take-path').hidden=$('take-trace').hidden=true;$('owners').replaceChildren();$('clear-trace').hidden=true}
@@ -466,15 +507,48 @@ function connect(){
     }catch(err){$('notice').textContent=err.message}
   }
 
-  canvas.onclick=e=>{
+  let drag=null
+  const place01=e=>{
     const box=canvas.getBoundingClientRect()
-    pick(Math.floor((e.clientX-box.left)*canvas.width/box.width),Math.floor((e.clientY-box.top)*canvas.height/box.height))
+    return [(e.clientX-box.left)/box.width,(e.clientY-box.top)/box.height]
+  }
+  canvas.onclick=e=>{
+    if(drag?.moved){drag=null;return}
+    const [u,v]=place01(e),x=Math.floor(u*canvas.width),y=Math.floor(v*canvas.height)
+    pick(...(pane?pixelAt(pane,x,y):[x,y]))
+  }
+  canvas.onpointerdown=e=>{
+    drag=null
+    if(!pane||pane.whole||e.button)return
+    drag={id:e.pointerId,from:place01(e),x:pane.x+pane.w/2,y:pane.y+pane.h/2,moved:false}
+    canvas.setPointerCapture(e.pointerId)
+  }
+  canvas.onpointermove=e=>{
+    if(!drag||e.pointerId!==drag.id||!pane||!(e.buttons&1))return
+    const [u,v]=place01(e),[a,b]=drag.from
+    drag.moved||=Math.hypot((u-a)*canvas.clientWidth,(v-b)*canvas.clientHeight)>4
+    if(drag.moved)look(place(history.scene,[drag.x-(u-a)*pane.w,drag.y-(v-b)*pane.h],pane.scale))
+  }
+  // Ctrl with the wheel, or a pinch on a touchpad. The plain wheel scrolls the page.
+  canvas.addEventListener('wheel',e=>{
+    if(!pane||!e.ctrlKey)return
+    e.preventDefault()
+    const [u,v]=place01(e)
+    zoom(Math.exp(Math.max(-50,Math.min(50,e.deltaY))/100),[pane.x+u*pane.w,pane.y+v*pane.h],[u,v])
+  },{passive:false})
+  $('closer').onclick=()=>zoom(.5,point??undefined)
+  $('wider').onclick=()=>zoom(2)
+  $('whole').onclick=()=>look(placeWhole(history.scene))
+  $('find').onclick=()=>{
+    const scene=history.scene
+    look(placeAround(scene,boundsOf(scene,scene.layers.find(l=>l.id===$('layer').value))))
   }
   canvas.onkeydown=e=>{
     const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowDown:[0,1],ArrowUp:[0,-1]}[e.key]
     if(!delta)return
     e.preventDefault()
-    pick(Math.min(canvas.width-1,Math.max(0,+$('px').value+delta[0])),Math.min(canvas.height-1,Math.max(0,+$('py').value+delta[1])))
+    const {width,height}=history.scene
+    pick(Math.min(width-1,Math.max(0,+$('px').value+delta[0])),Math.min(height-1,Math.max(0,+$('py').value+delta[1])))
   }
   $('trace').onclick=()=>pick($('px').valueAsNumber,$('py').valueAsNumber)
   $('clear-trace').onclick=clearPoint
@@ -671,17 +745,19 @@ function show(){
     if(original&&original!==scene&&builtins.has(original)&&JSON.stringify(original)===JSON.stringify(scene)){
       builtins.set(scene,builtins.get(original));digests.set(scene,digests.get(original))
     }
-    paint=life&&profile.exact?compilePainting(scene,life.module,baked):null
+    paint=life&&profile.exact&&!pane?compilePainting(scene,life.module,baked):null
     prepared=prepare(scene)
     $('runtime').textContent=paint?'WebAssembly':life&&profile.exact?'WebAssembly · clocks only':'BigInt reference'
   }
+  showPane()
   const fits=Object.values(phases).every(([,d])=>d<=0xffffffffn)
   const program=(!solo&&!$('onion').checked&&fits)?compiled(scene):null
   const vector=program?scene.clocks.map(c=>phases[c.id]):null
   $('runtime').textContent=program?'Compiled scene · LFB1':paint&&fits?'WebAssembly':life&&profile.exact&&fits?'WebAssembly · clocks only':'BigInt reference'
-  const pixels=program?program.drawPhases(vector):$('onion').checked?renderOnion(scene,phases,solo,
-    manual&&canStep?adjacentPose(scene,phases,key,-1):control.at(phasesAtTick((playCursor??t)-1))):paint&&fits?paint(phases,solo):renderValidated(scene,phases,solo,profile.exact&&fits?life?.slot:undefined)
-  ctx.putImageData(new ImageData(pixels,scene.width,scene.height),0,0)
+  const before=()=>manual&&canStep?adjacentPose(scene,phases,key,-1):control.at(phasesAtTick((playCursor??t)-1))
+  const pixels=pane?paintPane(scene,phases,solo,$('onion').checked&&before()):
+    program?program.drawPhases(vector):$('onion').checked?renderOnion(scene,phases,solo,before()):paint&&fits?paint(phases,solo):renderValidated(scene,phases,solo,profile.exact&&fits?life?.slot:undefined)
+  ctx.putImageData(new ImageData(pixels,canvas.width,canvas.height),0,0)
   $('time').textContent='Tick '+t
   $('event').textContent=(program?program.eventsAtPhases(vector):activeEvents(scene,phases)).join(' · ')
   panel(scene,phases);capture(phases);updateTake()
@@ -694,10 +770,8 @@ function show(){
   $('articulated-fields').hidden=layer.kind!=='articulated'
   if($('outline').checked){
     ctx.strokeStyle='#ff79aa'
-    const [x,y,w,h]=layer.kind==='articulated'
-      ? (()=>{const [left,top,right,bottom]=articulatedBounds(scene,layer);return [left,top,right-left,bottom-top]})()
-      : layer.rect
-    ctx.strokeRect(x+.5,y+.5,w-1,h-1)
+    const [x,y,w,h]=boundsOf(scene,layer),a=pane?pane.columns/pane.w:1,b=pane?pane.rows/pane.h:1
+    ctx.strokeRect((x-(pane?.x??0))*a+.5,(y-(pane?.y??0))*b+.5,Math.max(1,w*a-1),Math.max(1,h*b-1))
   }
   if(!timer){
     $('track').value=layer.clock??scene.clocks[0]?.id??''
@@ -709,13 +783,25 @@ function show(){
   }
   $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:scene.events,export:profile},(_,v)=>typeof v==='bigint'?String(v):v,2)
 }
+function paintPane(scene,phases,solo,before){
+  $('runtime').textContent='Part of a large canvas'
+  try{
+    const draw=painterOf(scene),now=draw(pane,phases,solo)
+    return before?blendOnion(now,draw(pane,before,solo)):now
+  }catch(e){
+    $('notice').textContent=e.message
+    return new Uint8ClampedArray(4*pane.columns*pane.rows)
+  }
+}
 function stop(resetCursor=false){stopReplay();cancelAnimationFrame(timer);timer=null;if(resetCursor){playCursor=null;manual=null;takeTime=null}$('run').textContent='Play'}
 function install(scenes,drivers){
   const next=scenes.map(scene=>{
       if(!scene.layers.length)throw Error('This scene has no layers to show.')
       // Compiled playback sets the limit. Version 1 and browsers without Wasm redraw every layer.
-      const work=paintingBakeWork(scene),limit=life&&scene.version===2?MAX_BAKE_PIXELS:8000000
-      if(work>limit)throw Error('This painting needs '+Math.ceil(work/1e6)+' million layer pixels across its poses. The editor can preview '+limit/1e6+' million. Use fewer poses or a smaller canvas.')
+      // A v2 scene beyond it is shown through a window, which this checks.
+      const work=paintingBakeWork(scene),limit=previewLimit(scene)
+      if(paneOf(scene))painterOf(scene)
+      else if(work>limit)throw Error('This painting needs '+Math.ceil(work/1e6)+' million layer pixels across its poses. The editor can preview '+limit/1e6+' million. Use fewer poses or a smaller canvas.')
     const original=library.find(s=>s.id===scene.id)
     return createHistory(original&&original!==scene&&JSON.stringify(original)===JSON.stringify(scene)?original:scene)
   })
@@ -740,7 +826,7 @@ function selectBook(){
   $('input').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   $('track').replaceChildren(...scene.clocks.map(c=>new Option(c.id,c.id)))
   pinned=null;$('crop').disabled=true
-  stop(true);history=next;selectHistory();routes();canvas.width=scene.width;canvas.height=scene.height
+  stop(true);history=next;selectHistory();routes();pane=paneOf(scene)?placeFirst(scene):null
   $('layer').replaceChildren(...scene.layers.map(l=>new Option(l.id,l.id)))
   $('tick').value=0;$('notice').textContent='';show()
 }
@@ -753,7 +839,9 @@ const updateBranches=branchReview({
   book:()=>history,
   read:()=>slots.get(history).store?.read(),
   freeze:()=>current(),
-  paint:(scene,phases)=>renderValidated(prepare(scene),phases),
+  paint:(scene,phases)=>pane?
+    {pixels:windowPainter(scene,baked)(pane,phases),columns:pane.columns,rows:pane.rows,at:(x,y)=>pixelAt(pane,x,y)}:
+    {pixels:renderValidated(prepare(scene),phases),columns:scene.width,rows:scene.height,at:(x,y)=>[x,y]},
   finish:(id,restore=false)=>{
     const slot=slots.get(history)
     slot.auto=false;slot.serial++
@@ -965,7 +1053,9 @@ for(const op of ['undo','redo'])$(op).onclick=()=>{endTake();stop(true);history[
 function snapshotFrame(){
   stop()
   const tick=Number($('tick').value)
-  return {tick,scene:history.scene,pixels:render(history.scene,current())}
+  const scene=history.scene,phases=current()
+  // Large canvases are drawn when the crop is known.
+  return pane?{tick,scene,phases}:{tick,scene,pixels:render(scene,phases)}
 }
 $('pin').onclick=()=>{
   pinned=snapshotFrame()
@@ -975,7 +1065,7 @@ $('pin').onclick=()=>{
 $('crop').onclick=()=>{
   if(!pinned)return
   const frames=[pinned,snapshotFrame()],id=$('layer').value
-  let left=canvas.width,top=canvas.height,right=0,bottom=0
+  let left=history.scene.width,top=history.scene.height,right=0,bottom=0
   for(const {scene} of frames){
     const l=scene.layers.find(layer=>layer.id===id),[x,y,w,h]=l.rect
     if(l.kind==='articulated'){
@@ -988,9 +1078,13 @@ $('crop').onclick=()=>{
     }
   }
   const sheet=document.createElement('canvas'),out=sheet.getContext('2d')
-  sheet.width=(right-left)*2;sheet.height=bottom-top
-  frames.forEach(({pixels,scene},i)=>{
-    out.putImageData(new ImageData(pixels,scene.width,scene.height),
+  const {columns,rows}=pane?fitPicture(right-left,bottom-top):{columns:right-left,rows:bottom-top}
+  sheet.width=columns*2;sheet.height=rows
+  frames.forEach(({pixels,scene,phases},i)=>{
+    if(!pixels){
+      const part={x:left,y:top,w:right-left,h:bottom-top,columns,rows}
+      out.putImageData(new ImageData(windowPainter(scene,baked)(part,phases),columns,rows),i*columns,0)
+    }else out.putImageData(new ImageData(pixels,scene.width,scene.height),
       i*(right-left)-left,-top,left,top,right-left,bottom-top)
   })
   const a=document.createElement('a')

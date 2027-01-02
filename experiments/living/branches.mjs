@@ -32,11 +32,12 @@ export function branchReview({book,read,freeze,paint,finish}){
     const source=review.history.scene,position=source.layers.findIndex(l=>l.id===row.id)
     const same=JSON.stringify(source.layers[position])===JSON.stringify(next.layers[position])
     const image=document.createElement('canvas')
-    image.width=source.width;image.height=source.height
+    let pixelAt
     const ctx=image.getContext('2d')
     const draw=(scene,id)=>{
-      const bytes=paint(scene,review.phases)
-      ctx.putImageData(new ImageData(bytes,image.width,image.height),0,0)
+      const {pixels:bytes,columns,rows,at}=paint(scene,review.phases)
+      pixelAt=at;image.width=columns;image.height=rows
+      ctx.putImageData(new ImageData(bytes,columns,rows),0,0)
       el(id).src=image.toDataURL()
       return bytes
     }
@@ -51,7 +52,7 @@ export function branchReview({book,read,freeze,paint,finish}){
     const issue=row.conflicts.length?'Conflicting '+row.conflicts.join(' and ')+'. ':
       row.own!==undefined?row.own+' local and '+row.added+' incoming mask pixels differ. ':''
     info.textContent=issue+(same?'No layer change.':count?count+' changed pixels at this pose · ('+
-      x0+', '+y0+') to ('+x1+', '+y1+')':'Layer differs outside this visible pose.')
+      pixelAt(x0,y0).join(', ')+') to ('+pixelAt(x1,y1).join(', ')+')':'Layer differs outside this visible pose.')
     el('branch-hold').hidden=!row.canRemember
     el('branch-apply').disabled=same&&!review.resuming&&!(review.explicit&&review.rows.length>1)
   }
