@@ -30,13 +30,13 @@ The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive l
 
 ### Why panorama.c is still C
 
-A Blood port (branch `wip/blood-panorama-2`) returned the same results as C over the differential test. Measured against the C library on one x86-64 host:
+A Blood port (branch `wip/blood-panorama-2`) returned the same results as C in testing. Measured against the C library on one x86-64 host:
 
 | Panorama work | Blood against C |
 |---|---|
-| Full render | 0 to 3% slower |
-| Retained frame | 11 to 14% slower |
-| Open and parse | 22 to 28% slower |
+| Full render | 0 to 5% slower |
+| Retained frame | 9 to 17% slower |
+| Open and parse | 13 to 28% slower |
 
 The three share one parsed scene and one scanline walk, so keeping only the full render in Blood would mean two copies of the walk.
 
