@@ -15,10 +15,10 @@ priv fn slug_byte(b: u32, i: u64) -> bool {
 
 priv fn life_index(data: [u32], n: u64, mut table: [u64]) -> bool {
     if n < 8 || data.len() < 8 || data[0] != LFB { return false }
-    life_index_on(data,n,mut table,WIDTH,HEIGHT,WIDTH)
+    life_index_on(data,n,mut table,WIDTH,HEIGHT,WIDTH,64000000)
 }
 
-priv fn life_index_on(data: [u32], n: u64, mut table: [u64], widest: u64, tallest: u64, stride: u64) -> bool {
+priv fn life_index_on(data: [u32], n: u64, mut table: [u64], widest: u64, tallest: u64, stride: u64, budget: u64) -> bool {
     if n < 8 || n > data.len() { return false }
     let w = data[1].to_u64()
     let h = data[2].to_u64()
@@ -71,7 +71,7 @@ priv fn life_index_on(data: [u32], n: u64, mut table: [u64], widest: u64, talles
                 if a < last || b <= a || a/stride >= h || b > (a/stride)*stride+w { return false }
                 last = b
                 work += b-a
-                if work > 64000000 { return false }
+                if work > budget { return false }
                 at += 2
             }
         }

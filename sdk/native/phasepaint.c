@@ -12,11 +12,14 @@
 
 enum { INDEX = 129, EVENT_WORDS = 54, MAX_BYTES = 32 * 1024 * 1024, MAX_PIXELS = 1720 * 720 };
 enum { PITCH = 1720 };
+// LFB2 boxes follow the program words, so other scenes keep their size.
+enum { WIDE_WORDS = 64*4 };
 typedef struct { uint16_t left, top, right, bottom; } bounds;
+typedef struct { uint32_t left, top, right, bottom; } box;
 struct pp_scene {
     pp_panorama *world;
     uint64_t *indexed;
-    uint32_t indexed_hz;
+    uint32_t indexed_hz, large;
     uint64_t span_limit;
     size_t words, capacity;
     uint64_t index[INDEX];
@@ -205,13 +208,24 @@ static pp_result open_indexed(pp_open_heap *heap,const uint8_t *bytes, size_t n,
     return finish_indexed(heap,s,budget,out);
 }
 
+static int large_magic(const uint8_t *magic) {
+    return !memcmp(magic,"LFB2",4) || !memcmp(magic,"LFD2",4);
+}
+
+static box *wide_boxes(const pp_scene *s) {
+    return (box *)(s->data+s->words);
+}
+
+// The scene was allocated with WIDE_WORDS of spare capacity when large.
 static pp_result finish_layers(pp_scene *s,const pp_limits *limits,const pp_work *budget,pp_scene **out) {
-    if (!program_index(s->data, s->words, s->index, INDEX)) {
+    s->large=large_magic((const uint8_t *)s->data);
+    if (!(s->large ? large_index(s->data, s->words, s->index, INDEX)
+                   : program_index(s->data, s->words, s->index, INDEX))) {
         free(s);
         return PP_INVALID;
     }
     uint64_t pixels = (uint64_t)s->data[1] * s->data[2];
-    if (pixels > MAX_PIXELS || (limits && pixels > limits->max_pixels)) {
+    if ((!s->large && pixels > MAX_PIXELS) || (limits && pixels > limits->max_pixels)) {
         free(s);
         return PP_LIMIT;
     }
@@ -220,8 +234,9 @@ static pp_result finish_layers(pp_scene *s,const pp_limits *limits,const pp_work
     pp_work cost={0,pixels,2*s->data[6],0};
     for (uint32_t i=0; i<s->data[5]; ++i) {
         const uint32_t *l=s->data+s->index[i];
-        uint32_t summary[5];
-        if (!program_bounds(s->data,s->words,(uint32_t)s->index[i],summary,5)) {
+        uint32_t summary[7];
+        if (!(s->large ? large_bounds(s->data,s->words,(uint32_t)s->index[i],summary,7)
+                       : program_bounds(s->data,s->words,(uint32_t)s->index[i],summary,5))) {
             free(s);
             return PP_INVALID;
         }
@@ -232,8 +247,11 @@ static pp_result finish_layers(pp_scene *s,const pp_limits *limits,const pp_work
         }
         cost.max_spans+=summary[0];
         cost.max_source_writes+=summary[1];
-        s->extents[i]=(bounds){summary[3]&65535,summary[3]>>16,
-                              summary[4]&65535,summary[4]>>16};
+        if(s->large)
+            wide_boxes(s)[i]=(box){summary[3],summary[4],summary[5],summary[6]};
+        else
+            s->extents[i]=(bounds){summary[3]&65535,summary[3]>>16,
+                                  summary[4]&65535,summary[4]>>16};
     }
     if(budget && (cost.max_spans>budget->max_spans ||
         cost.max_source_writes>budget->max_source_writes ||
@@ -281,7 +299,9 @@ pp_result pp_internal_load(pp_open_heap *heap,const uint8_t *data,size_t n,
         return open_world(heap,data,n,read,ctx,limits,budget,out);
     int packed=!memcmp(data,"QFP2",4);
     int indexed=packed || !memcmp(data,"QFP1",4);
-    if(!indexed && memcmp(data,"LFB1",4) && memcmp(data,"LFD1",4))return PP_UNSUPPORTED;
+    if(!indexed && memcmp(data,"LFB1",4) && memcmp(data,"LFD1",4) && !large_magic(data))
+        return PP_UNSUPPORTED;
+    size_t extra=!indexed && large_magic(data)?WIDE_WORDS:0;
     if(indexed && !read)return open_indexed(heap,data,n,limits,budget,out);
     size_t limit=MAX_BYTES/4;
     if(limits && limits->max_bytes/4<limit)limit=limits->max_bytes/4;
@@ -298,11 +318,12 @@ pp_result pp_internal_load(pp_open_heap *heap,const uint8_t *data,size_t n,
     else if(n%4 || words<(indexed?MAX_PIXELS+6:8))return PP_INVALID;
     pp_scene *s=NULL;
     if(!rc){
-        s=pp_internal_alloc(heap,sizeof *s+4*words);
+        s=pp_internal_alloc(heap,sizeof *s+4*(words+extra));
         if(!s)rc=PP_NOMEM;
     }
     if(!rc){
-        s->words=s->capacity=words;
+        s->words=words;
+        s->capacity=words+extra;
         if(packed)rc=stream_blocks(read,ctx,&s,words,limit,buf,&words);
         else if(read){
             memcpy(s->data,data,4);
@@ -333,12 +354,15 @@ pp_result pp_open_bounded(const uint8_t *bytes,size_t n,const pp_limits *limits,
         return open_world(NULL,bytes,n,NULL,NULL,limits,budget,out);
     if (n < 32 || n % 4) return PP_INVALID;
     if (n > MAX_BYTES || (limits && n > limits->max_bytes)) return PP_LIMIT;
-    if (memcmp(bytes, "LFB1", 4) && memcmp(bytes, "LFD1", 4)) return PP_UNSUPPORTED;
-    pp_scene *s = malloc(sizeof *s + n);
+    if (memcmp(bytes, "LFB1", 4) && memcmp(bytes, "LFD1", 4) && !large_magic(bytes))
+        return PP_UNSUPPORTED;
+    size_t extra = large_magic(bytes) ? WIDE_WORDS : 0;
+    pp_scene *s = malloc(sizeof *s + n + 4*extra);
     if (!s) return PP_NOMEM;
     s->world=NULL;
     s->indexed=NULL;
-    s->words = s->capacity = n / 4;
+    s->words = n / 4;
+    s->capacity = n / 4 + extra;
     memcpy(s->data, bytes, n);
     return finish_layers(s,limits,budget,out);
 }
@@ -382,7 +406,8 @@ pp_result pp_create_renderer(const pp_scene *s, pp_renderer **out) {
     if (!out) return PP_INVALID;
     *out = NULL;
     if (!s) return PP_INVALID;
-    pp_renderer *r = malloc(sizeof *r + (s->world?0:s->indexed?8*MAX_PIXELS:s->data[1]*s->data[2]*4));
+    // LFB2 views size their frame on first use, from the output.
+    pp_renderer *r = malloc(sizeof *r + (s->world||s->large?0:s->indexed?8*MAX_PIXELS:s->data[1]*s->data[2]*4));
     if (!r) return PP_NOMEM;
     r->scene = s;
     r->strip = NULL;
@@ -451,13 +476,15 @@ pp_result pp_create_indexed_strips(const pp_scene *s,uint32_t max_pixels,uint32_
 
 pp_result pp_set_ground(pp_renderer *r, const pp_target *src) {
     if (!r) return PP_INVALID;
-    if(r->scene->world||r->scene->indexed)return PP_UNSUPPORTED;
+    // A ground is as large as its canvas.
+    if(r->scene->world||r->scene->indexed||r->scene->large)return PP_UNSUPPORTED;
     pp_result result=pp_copy_ground(&r->ground,r->scene->data[1],r->scene->data[2],src);
     if(result==PP_OK)r->retained=0;
     return result;
 }
 
 pp_result pp_update_ground(pp_renderer *r,pp_rect64 v,const pp_target *src) {
+    if(r && r->scene->large)return PP_UNSUPPORTED;
     if(!r || !r->ground || !src)return PP_INVALID;
     size_t w=r->scene->data[1],h=r->scene->data[2];
     if(!v.width || !v.height || v.width>w || v.height>h ||
@@ -478,7 +505,8 @@ pp_result pp_update_ground(pp_renderer *r,pp_rect64 v,const pp_target *src) {
 static int valid_mask(const pp_renderer *r,uint64_t hidden) {
     if(r->scene->world||r->scene->indexed)return !hidden;
     uint32_t clocks=r->scene->data[4];
-    return !hidden || (r->ground && (clocks==64 || !(hidden>>clocks)));
+    // LFB2 has no editable ground, and hides over the flat background.
+    return !hidden || ((r->ground || r->scene->large) && (clocks==64 || !(hidden>>clocks)));
 }
 
 static int valid(const pp_scene *s, const pp_request *q) {
@@ -751,7 +779,25 @@ static pp_result patch_output(pp_renderer *r,const pp_request *q,const pp_target
     pp_rect64 v=q->world;
     size_t cols=v.width<w?v.width:w, rows=v.height<h?v.height:h;
     size_t pitch=d[1];
-    if(cols*rows<n){
+    const uint32_t *frame=r->frame;
+    if(s->large){
+        uint32_t *scratch=r->frame;
+        if(!r->max_view){
+            if(cols*rows>r->strip_capacity){
+                uint32_t *grown=malloc(4*cols*rows);
+                if(!grown)return PP_NOMEM;
+                free(r->strip);
+                r->strip=grown;
+                r->strip_capacity=cols*rows;
+            }
+            scratch=r->strip;
+        }
+        if(!large_view(d,s->words,r->index,INDEX,scratch,cols*rows,q->sample,pairs,count,
+                       v.x,v.y,v.width,v.height,cols,rows,hidden))return PP_INTERNAL;
+        frame=scratch;
+        local.world=(pp_rect64){0,0,cols,rows};
+        pitch=cols;
+    }else if(cols*rows<n){
         if(!program_view(d,s->words,r->index,INDEX,r->frame,cols*rows,q->sample,
                          pairs,count,v.x,v.y,v.width,v.height,cols,rows,
                          r->ground?r->ground:d,r->ground?n:0,hidden))return PP_INTERNAL;
@@ -770,10 +816,10 @@ static pp_result patch_output(pp_renderer *r,const pp_request *q,const pp_target
         if (blood_last_trap_code()) return PP_INTERNAL;
     }
     if(prior){
-        int ok=same?program_repeat(r->frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells):
-                    program_delta(r->frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells,reset);
+        int ok=same?program_repeat(frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells):
+                    program_delta(frame,cols*rows,cols,rows,prior,length,w,h,cells,count_cells,reset);
         if(!ok)return PP_INTERNAL;
-    }else pp_transfer(r->frame,pitch,&local,target);
+    }else pp_transfer(frame,pitch,&local,target);
     if (bits) *bits = events;
     return PP_OK;
 }
@@ -799,7 +845,8 @@ pp_result pp_patch(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t cou
 
 pp_result pp_patch_filtered(pp_renderer *r,const pp_request *q,uint32_t *cells,size_t count,
                             const uint32_t **surface,uint64_t *bits,uint64_t hidden) {
-    if(r && r->max_view && !r->scene->indexed)return PP_UNSUPPORTED;
+    // A borrowed source surface is as large as its canvas.
+    if(r && (r->scene->large || (r->max_view && !r->scene->indexed)))return PP_UNSUPPORTED;
     if(!r || !valid(r->scene,q) || !cells || !surface || !valid_mask(r,hidden))return PP_INVALID;
     const pp_scene *s=r->scene;
     const uint32_t *d=s->data;
@@ -866,10 +913,12 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
     const uint32_t *d=s->data;
     for (uint32_t i=0; i<d[5]; ++i) {
         const uint32_t *layer=d+s->index[i];
-        bounds box=s->extents[i];
+        box b;
+        if(s->large)b=wide_boxes(s)[i];
+        else b=(box){s->extents[i].left,s->extents[i].top,s->extents[i].right,s->extents[i].bottom};
         pp_rect64 v=q->world;
-        if (layer[2]==1 || held_at(q,layer[1]) || (hidden & (UINT64_C(1)<<layer[1])) || !box.right || box.left>=v.x+v.width || box.top>=v.y+v.height ||
-            box.right<=v.x || box.bottom<=v.y) continue;
+        if (layer[2]==1 || held_at(q,layer[1]) || (hidden & (UINT64_C(1)<<layer[1])) || !b.right || b.left>=v.x+v.width || b.top>=v.y+v.height ||
+            b.right<=v.x || b.bottom<=v.y) continue;
         const uint32_t *clock=d+8+3*layer[1];
         uint64_t now=((q->sample%clock[0])*clock[1]+clock[2])%clock[0];
         uint64_t pose=now*layer[2]/clock[0];
@@ -880,9 +929,9 @@ static pp_result next_change(const pp_scene *s, const pp_request *q, uint64_t *d
         // Each run participates in at most two comparisons per query.
         for (uint32_t j=0;j<count;j++) {
             uint32_t prev=boundary?boundary-1:count-1;
-            if (program_difference(d,s->words,layer[3+prev],layer[4+prev],
-                layer[3+boundary],layer[4+boundary],v.x,v.y,v.width,v.height,
-                q->output_width,q->output_height)) {
+            if ((s->large?large_difference:program_difference)(d,s->words,
+                layer[3+prev],layer[4+prev],layer[3+boundary],layer[4+boundary],
+                v.x,v.y,v.width,v.height,q->output_width,q->output_height)) {
                 edge(clock,q->sample,boundary,count,delta);
                 break;
             }

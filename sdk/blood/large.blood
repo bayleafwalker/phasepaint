@@ -1,0 +1,123 @@
+// libphasepaint's LFB2 entry points over life/large.blood. The callers check
+// the request against the indexed program before drawing.
+@export("large_index")
+pub fn large_open(mut data: [u32], mut table: [u64]) -> u32 {
+    if data.len() >= 8 && data[0] == 0x3244464c && !large_expand(mut data,data.len()) { return 0 }
+    if table.len() < TABLE || !large_index(data,data.len(),mut table) { return 0 }
+    1
+}
+
+// Every crop is inside the canvas and the output no larger than the crop.
+@export("large_view")
+pub fn large_draw(data: [u32], mut table: [u64], mut pixels: [u32], time: u64, inputs: [u32],
+                  x: u32, y: u32, w: u32, h: u32, cols: u32, rows: u32, hidden: u64) -> u32 {
+    if data.len() < 8 || table.len() < TABLE || cols == 0 || rows == 0 || cols > w || rows > h ||
+       x.to_u64()+w.to_u64() > data[1].to_u64() || y.to_u64()+h.to_u64() > data[2].to_u64() ||
+       pixels.len() != cols.to_u64()*rows.to_u64() ||
+       (inputs.len() != 0 && !life_inputs_valid(data,inputs)) { return 0 }
+    let _ = life_choose(data,mut table,time,inputs,false)
+    large_view(data,table,mut pixels,hidden,x.to_u64(),y.to_u64(),w.to_u64(),h.to_u64(),cols.to_u64(),rows.to_u64())
+    1
+}
+
+// program_bounds for one indexed LFB2 layer: peak runs, peak cells, run words
+// and the half-open union box as left, top, right, bottom.
+@export("large_bounds")
+pub fn large_bounds(data: [u32], offset: u32, mut out: [u32]) -> u32 {
+    let base = offset.to_u64()+3
+    if offset < 8 || base >= data.len() || out.len() != 7 { return 0 }
+    let poses = data[base-1].to_u64()
+    let w = data[1].to_u64()
+    if w == 0 || poses == 0 || poses > MAX_POSES || base+poses >= data.len() { return 0 }
+    let at = base+poses+1
+    if data[base].to_u64() != at { return 0 }
+    let left = w
+    let top = data[2].to_u64()
+    let right: u64 = 0
+    let bottom: u64 = 0
+    let runs: u64 = 0
+    let writes: u64 = 0
+    for i in 0..poses {
+        let end = data[base+i+1].to_u64()
+        if end < at || end > data.len() || (end-at)%2 != 0 { return 0 }
+        if end-at > runs { runs = end-at }
+        let count: u64 = 0
+        while at < end {
+            let a = data[at].to_u64()
+            let b = data[at+1].to_u64()
+            let x = a%w
+            let y = a/w
+            if b <= a { return 0 }
+            count += b-a
+            if x < left { left = x }
+            if y < top { top = y }
+            if x+(b-a) > right { right = x+(b-a) }
+            if y >= bottom { bottom = y+1 }
+            at += 2
+        }
+        if count > writes { writes = count }
+    }
+    if writes > 4294967295 { return 0 }
+    out[0] = (runs/2).to_u32()
+    out[1] = writes.to_u32()
+    out[2] = data[base+poses]-data[base]
+    out[3] = left.to_u32()
+    out[4] = top.to_u32()
+    out[5] = right.to_u32()
+    out[6] = bottom.to_u32()
+    1
+}
+
+// One run projected into the output, or zero when no centre samples it. A
+// sampled source row owns its first output row, so that names the row.
+priv fn large_sample(data: [u32], at: u64, x: u64, y: u64, w: u64, h: u64, cols: u64, rows: u64) -> u64 {
+    let pitch = data[1].to_u64()
+    let row = data[at].to_u64()/pitch
+    let top = large_edge(row,y,h,rows)
+    if top == large_edge(row+1,y,h,rows) { return 0 }
+    let left = large_edge(data[at].to_u64()-row*pitch,x,w,cols)
+    let right = large_edge(data[at+1].to_u64()-row*pitch,x,w,cols)
+    if left == right { return 0 }
+    ((top*4096+left) << 32) | (top*4096+right)
+}
+
+// program_difference for LFB2: zero only when two poses project alike.
+@export("large_difference")
+pub fn large_difference(data: [u32], first: u32, stop: u32, second: u32, end: u32, x: u32, y: u32,
+                        width: u32, height: u32, out_w: u32, out_h: u32) -> u32 {
+    let w = width.to_u64()
+    let h = height.to_u64()
+    let cols = out_w.to_u64()
+    let rows = out_h.to_u64()
+    if data.len() < 8 || first > stop || second > end || stop.to_u64() > data.len() || end.to_u64() > data.len() ||
+        (stop-first)%2 != 0 || (end-second)%2 != 0 || w == 0 || h == 0 ||
+        x.to_u64()+w > data[1].to_u64() || y.to_u64()+h > data[2].to_u64() ||
+        cols == 0 || rows == 0 || cols > 3440 || rows > 1440 { return 1 }
+    // Only runs on the crop's rows can differ.
+    let low = y.to_u64()*data[1].to_u64()
+    let high = (y.to_u64()+h)*data[1].to_u64()
+    let a = large_after(data,first.to_u64(),stop.to_u64(),low)
+    let b = large_after(data,second.to_u64(),end.to_u64(),low)
+    let left: u64 = 0
+    let right: u64 = 0
+    while true {
+        while left == 0 && a < stop.to_u64() && data[a].to_u64() < high {
+            left = large_sample(data,a,x.to_u64(),y.to_u64(),w,h,cols,rows)
+            a += 2
+        }
+        while right == 0 && b < end.to_u64() && data[b].to_u64() < high {
+            right = large_sample(data,b,x.to_u64(),y.to_u64(),w,h,cols,rows)
+            b += 2
+        }
+        if left == 0 || right == 0 || (left >> 32) != (right >> 32) {
+            return if left == right { 0 } else { 1 }
+        }
+        let l = left & 0xffffffffu64
+        let r = right & 0xffffffffu64
+        left = 0
+        right = 0
+        if l < r { right = (l << 32) | r }
+        if r < l { left = (r << 32) | l }
+    }
+    0
+}

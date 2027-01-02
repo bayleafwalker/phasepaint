@@ -1,0 +1,119 @@
+// LFB2 canvases beyond the 1720 x 720 plate: LFD2 expansion and view drawing.
+// The program layout is LFB1's with span addresses on the painting's own width.
+// Nothing here reads or allocates a buffer the size of the canvas. This file is
+// not part of the Wasm build.
+priv const LARGE_EDGE: u64 = 1048576
+priv const LARGE_AREA: u64 = 4294967295
+priv const UNLIMITED: u64 = 18446744073709551615
+
+// Painted cells have no total limit, only the 32 MiB of spans holding them.
+priv fn large_index(data: [u32], n: u64, mut table: [u64]) -> bool {
+    if n < 8 || data.len() < 8 || data[0] != LFB2 { return false }
+    if data[1].to_u64()*data[2].to_u64() > LARGE_AREA { return false }
+    life_index_on(data,n,mut table,LARGE_EDGE,LARGE_EDGE,data[1].to_u64(),UNLIMITED)
+}
+
+// One to five bytes. Zero, a padded code or more than 32 bits returns zero.
+priv fn large_number(data: [u32], pos: u64, limit: u64) -> (u64,u64) {
+    let v: u64 = 0
+    for i in 0..5 {
+        let p = pos+i
+        if p >= limit { return (0,pos) }
+        let b = (data[p/4].to_u64() >> (8*(p%4))) & 255
+        v = v | ((b & 127) << (7*i))
+        if b < 128 {
+            if b == 0 || v > 4294967295 { return (0,pos) }
+            return (v,p+1)
+        }
+    }
+    (0,pos)
+}
+
+// The LFD1 transform of LFB2. Positions are already its addresses.
+priv fn large_expand(mut data: [u32], n: u64) -> bool {
+    if n < 8 || n > data.len() || n > 8388608 || data[0] != 0x3244464c { return false }
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    if w == 0 || w > LARGE_EDGE || h == 0 || h > LARGE_EDGE || w*h > LARGE_AREA ||
+       data[4] > 64 || data[5] == 0 || data[5] > 64 || data[6] > 64 { return false }
+    let at = 8+3*data[4].to_u64()+EVENT_WORDS*data[6].to_u64()
+    for _ in 0..data[5].to_u64() {
+        if at+5 > n { return false }
+        let count = data[at+2].to_u64()
+        let base = at+3
+        at = base+count+1
+        if count == 0 || count > MAX_POSES || at > n || data[base].to_u64() != at { return false }
+        for j in 0..count {
+            let end = data[base+j+1].to_u64()
+            if end < at || end > n || (end-at)%2 != 0 { return false }
+            let pos = 4*at
+            while pos < 4*end && ((data[pos/4].to_u64() >> (8*(pos%4))) & 255) == 0 { pos += 1 }
+            let prior: u64 = 0
+            while at < end {
+                let (delta,next) = large_number(data,pos,4*end)
+                let (len,after) = large_number(data,next,4*end)
+                if delta == 0 || len == 0 || after < 4*(at+2) { return false }
+                let left = prior+delta-1
+                prior = left+len
+                if prior > w*h || left%w+len > w { return false }
+                data[at] = left.to_u32()
+                data[at+1] = prior.to_u32()
+                at += 2
+                pos = after
+            }
+            if pos != 4*end { return false }
+        }
+    }
+    if at != n { return false }
+    data[0] = LFB2
+    true
+}
+
+// First output centre at or after a source edge, clipped to the view.
+priv fn large_edge(edge: u64, origin: u64, extent: u64, count: u64) -> u64 {
+    if edge <= origin { return 0 }
+    if edge >= origin+extent { return count }
+    (2*(edge-origin)*count+extent-1)/(2*extent)
+}
+
+// The first run pair in [from,end) ending after a cell address.
+priv fn large_after(data: [u32], from: u64, end: u64, cell: u64) -> u64 {
+    let first = from
+    let high = end
+    while first < high {
+        let mid = first+2*((high-first)/4)
+        if data[mid+1].to_u64() <= cell { first = mid+2 } else { high = mid }
+    }
+    first
+}
+
+// Draw the poses already chosen in table. The view is a world rectangle
+// sampled into cols x rows cells, no larger than it in either direction.
+// Rows that no output samples are skipped by search, never walked.
+priv fn large_view(data: [u32], table: [u64], mut pixels: [u32], hidden: u64,
+                   x: u64, y: u64, w: u64, h: u64, cols: u64, rows: u64) {
+    let pitch = data[1].to_u64()
+    for i in 0..cols*rows { pixels[i] = data[7] }
+    for layer in 0..data[5].to_u64() {
+        let at = table[layer]
+        let clock = data[at+1].to_u64()
+        if clock < 64 && (hidden & (1u64 << clock)) != 0 { continue }
+        let ink = data[at]
+        let slot = at+3+table[64+layer]
+        let j = data[slot].to_u64()
+        let end = data[slot+1].to_u64()
+        for row in 0..rows {
+            let start = (y+(2*row+1)*h/(2*rows))*pitch+x
+            let stop = start+w
+            j = large_after(data,j,end,start)
+            if j == end { break }
+            let base = row*cols
+            while j < end && data[j].to_u64() < stop {
+                let left = large_edge(data[j].to_u64(),start,w,cols)
+                let right = large_edge(data[j+1].to_u64(),start,w,cols)
+                for k in left..right { pixels[base+k] = ink }
+                j += 2
+            }
+        }
+    }
+}

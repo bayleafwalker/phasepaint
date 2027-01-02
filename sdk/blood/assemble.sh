@@ -3,7 +3,7 @@
 set -eu
 case "$1" in /*) work=$1 ;; *) work=$PWD/$1 ;; esac
 case "$2" in
-  native) extra='sdk/blood/panorama.blood blood-native/life/indexed.blood sdk/blood/indexed.blood sdk/blood/take.blood'; link='' ;;
+  native) extra='sdk/blood/panorama.blood blood-native/life/indexed.blood sdk/blood/indexed.blood sdk/blood/take.blood blood-native/life/large.blood sdk/blood/large.blood'; link='' ;;
   wasm) extra=; link='common: Link { ld_flags: ["--export-memory"] },' ;;
   *) exit 2 ;;
 esac
