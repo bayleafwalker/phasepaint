@@ -1,6 +1,25 @@
 
 // Scene preparation calls life_mask once per authored pose. The player can
 // then select immutable coverage without parsing JSON or computing waves.
+//
+// A pose is at most 32 stamps, each a solid rectangle or a cropped mask, so
+// nothing here follows the canvas area. Entry 0 counts the stamps. Each then
+// holds left, top, columns, rows and its mask offset, or -1 for solid.
+priv const STAMP_WORDS: u64 = 1+32*5
+// A coverage mask holds at most this many pixels. Ripple and articulated
+// tables are already bounded at 16 million samples a layer.
+priv const MASK_PIXELS: u64 = 4194304
+priv const STAMP_PIXELS: u64 = 16000000
+
+priv fn layer_stamp(mut stamps: [i64], x: i64, y: i64, cols: u64, rows: u64, at: i64) {
+    let i = 1+5*stamps[0].to_u64()
+    stamps[i] = x
+    stamps[i+1] = y
+    stamps[i+2] = cols.to_i64()
+    stamps[i+3] = rows.to_i64()
+    stamps[i+4] = at
+    stamps[0] += 1
+}
 priv fn layer_num(j: [u64], a: u64, index: u64) -> i64 {
     json_num(j, json_at(j, a, index))
 }
@@ -66,15 +85,24 @@ priv fn layer_ry(turn: i64, x: i64, y: i64) -> i64 {
     -x
 }
 
-// Decode canonical base64 directly into the destination. Only occupied
-// pixels count against the transformed canvas bounds.
+// Decode canonical base64 into a mask cropped to the turned rectangle and add
+// its stamp. Only occupied pixels count against the canvas bounds.
 priv fn layer_coverage(src: [u8], j: [u64], encoded: u64, width: u64, height: u64,
-                       left: i64, top: i64, turn: i64, w: u64, h: u64, mut mask: [u8]) -> bool {
+                       left: i64, top: i64, turn: i64, w: u64, h: u64,
+                       mut stamps: [i64], mut mask: [u8], at: u64) -> bool {
     let size = width * height
+    if size > MASK_PIXELS || at+size > mask.len() { return false }
     let length = 4*((size+2)/3)
     if json_kind(j,encoded) != 4 || json_len(j,encoded) != length { return false }
     let start = json_start(j,encoded)
     if start > src.len() || length > src.len()-start { return false }
+    let turned = turn == 1 || turn == 3
+    let cols = if turned { height } else { width }
+    let rows = if turned { width } else { height }
+    // The turned rectangle's least offset from the part's origin.
+    let bx: i64 = if turn == 1 { 1-height.to_i64() } else if turn == 2 { 1-width.to_i64() } else { 0i64 }
+    let by: i64 = if turn == 2 { 1-height.to_i64() } else if turn == 3 { 1-width.to_i64() } else { 0i64 }
+    for i in at..at+size { mask[i] = 0 }
     let digits = (size*8+5)/6
     let bits: u64 = 0
     let value: u64 = 0
@@ -92,10 +120,10 @@ priv fn layer_coverage(src: [u8], j: [u64], encoded: u64, width: u64, height: u6
             if byte == 255 {
                 let x = (pixel%width).to_i64()
                 let y = (pixel/width).to_i64()
-                let tx = left + layer_rx(turn,x,y)
-                let ty = top + layer_ry(turn,x,y)
-                if tx < 0 || ty < 0 || tx >= w.to_i64() || ty >= h.to_i64() { return false }
-                mask[ty.to_u64()*w + tx.to_u64()] = 255
+                let rx = layer_rx(turn,x,y)
+                let ry = layer_ry(turn,x,y)
+                if left+rx < 0 || top+ry < 0 || left+rx >= w.to_i64() || top+ry >= h.to_i64() { return false }
+                mask[at + (ry-by).to_u64()*cols + (rx-bx).to_u64()] = 255
                 occupied = true
             } else if byte != 0 { return false }
             pixel += 1
@@ -104,7 +132,9 @@ priv fn layer_coverage(src: [u8], j: [u64], encoded: u64, width: u64, height: u6
     for i in digits..length {
         if src[start+i] != 61 { return false }
     }
-    occupied && value == 0 && pixel == size
+    if !occupied || value != 0 || pixel != size { return false }
+    layer_stamp(mut stamps,left+bx,top+by,cols,rows,at.to_i64())
+    true
 }
 
 priv fn layer_find(src: [u8], j: [u64], ids: [u64], count: u64, name: u64) -> u64 {
@@ -117,7 +147,7 @@ priv fn layer_find(src: [u8], j: [u64], ids: [u64], count: u64, name: u64) -> u6
 // A parent must already have been evaluated. Each transform is a
 // translation plus one of four quarter turns in the layer's local grid.
 priv fn layer_rig(src: [u8], j: [u64], layer: u64, pose: u64, rect: u64,
-                  w: u64, h: u64, mut mask: [u8]) -> u64 {
+                  w: u64, h: u64, mut stamps: [i64], mut mask: [u8]) -> u64 {
     let joints = json_field(src,j,layer,"joints")
     let parts = json_field(src,j,layer,"parts")
     let count = json_count(j,joints)
@@ -151,7 +181,7 @@ priv fn layer_rig(src: [u8], j: [u64], layer: u64, pose: u64, rect: u64,
         let dx = layer_num(j,item,0)
         let dy = layer_num(j,item,1)
         let turn = layer_num(j,item,2)
-        if dx < -4096 || dx > 4096 || dy < -4096 || dy > 4096 || turn < 0 || turn > 3 { return 0 }
+        if dx < -LARGE_EDGE.to_i64() || dx > LARGE_EDGE.to_i64() || dy < -LARGE_EDGE.to_i64() || dy > LARGE_EDGE.to_i64() || turn < 0 || turn > 3 { return 0 }
         let x = px + dx - layer_rx(turn,px,py)
         let y = py + dy - layer_ry(turn,px,py)
         if i == 0 {
@@ -171,6 +201,7 @@ priv fn layer_rig(src: [u8], j: [u64], layer: u64, pose: u64, rect: u64,
 
     let names = Vec.filled<u64>(pieces,0)
     let work: u64 = 0
+    let used: u64 = 0
     for i in 0..pieces {
         let part = json_at(j,parts,i)
         if json_kind(j,part) != 1 || json_count(j,part) != 4 { return 0 }
@@ -192,13 +223,16 @@ priv fn layer_rig(src: [u8], j: [u64], layer: u64, pose: u64, rect: u64,
         let x = layer_num(j,rect,0) + xs[p] + layer_rx(turns[p],left,top)
         let y = layer_num(j,rect,1) + ys[p] + layer_ry(turns[p],left,top)
         let coverage = json_field(src,j,part,"coverage")
-        if !layer_coverage(src,j,coverage,a,b,x,y,turns[p],w,h,mut mask) { return 0 }
+        if !layer_coverage(src,j,coverage,a,b,x,y,turns[p],w,h,mut stamps,mut mask,used) { return 0 }
+        used += a*b
     }
     poses
 }
 
-priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64, mut mask: [u8]) -> u64 needs { Platform } {
-    if w == 0 || h == 0 || w > 4096 || h > 4096 || w*h > 4194304 || mask.len() < w*h { return 0 }
+priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64,
+                  mut stamps: [i64], mut mask: [u8]) -> u64 needs { Platform } {
+    if stamps.len() < STAMP_WORDS { return 0 }
+    stamps[0] = 0
     let rect = json_field(src,j,layer,"rect")
     if json_kind(j,layer) != 1 || !layer_rect(j,rect,w,h) { return 0 }
     let fields = json_count(j,layer)
@@ -214,13 +248,16 @@ priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64, mu
         let count = json_num(j,json_field(src,j,layer,"poses"))
         if fields != 7 || seed < 0 || seed > 4294967295 || count < 1 || count > MAX_POSES.to_i64() { return 0 }
         poses = count.to_u64()
-        if pose >= poses || width*height*poses > 16000000 { return 0 }
-        layer_ripple(seed.to_u64(),pose,poses,y.to_u64()*w+x.to_u64(),w,width,height,mut mask)
+        let size = width*height
+        if pose >= poses || size*poses > STAMP_PIXELS || size > mask.len() { return 0 }
+        for i in 0..size { mask[i] = 0 }
+        layer_ripple(seed.to_u64(),pose,poses,0,width,width,height,mut mask)
+        layer_stamp(mut stamps,x,y,width,height,0)
         return poses
     }
     if text_is(src,j,kind,"articulated") {
         if fields != 7 { return 0 }
-        return layer_rig(src,j,layer,pose,rect,w,h,mut mask)
+        return layer_rig(src,j,layer,pose,rect,w,h,mut stamps,mut mask)
     }
     if text_is(src,j,kind,"pose") {
         if (coverage == 0 && fields != 6) || (coverage != 0 && fields != 7) { return 0 }
@@ -231,7 +268,7 @@ priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64, mu
         if json_kind(j,item) != 2 || json_count(j,item) != 2 { return 0 }
         let dx = layer_num(j,item,0)
         let dy = layer_num(j,item,1)
-        if dx < -4096 || dx > 4096 || dy < -4096 || dy > 4096 { return 0 }
+        if dx < -LARGE_EDGE.to_i64() || dx > LARGE_EDGE.to_i64() || dy < -LARGE_EDGE.to_i64() || dy > LARGE_EDGE.to_i64() { return 0 }
         x += dx
         y += dy
         if x < 0 || y < 0 || x.to_u64()+width > w || y.to_u64()+height > h { return 0 }
@@ -242,12 +279,9 @@ priv fn life_mask(src: [u8], j: [u64], layer: u64, pose: u64, w: u64, h: u64, mu
     } else { return 0 }
 
     if coverage != 0 {
-        if !layer_coverage(src,j,coverage,width,height,x,y,0,w,h,mut mask) { return 0 }
+        if !layer_coverage(src,j,coverage,width,height,x,y,0,w,h,mut stamps,mut mask,0) { return 0 }
     } else {
-        for row in 0..height {
-            let at = (y.to_u64()+row)*w + x.to_u64()
-            for col in 0..width { mask[at+col] = 255 }
-        }
+        layer_stamp(mut stamps,x,y,width,height,-1)
     }
     poses
 }

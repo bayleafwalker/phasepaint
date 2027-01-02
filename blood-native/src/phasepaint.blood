@@ -6,7 +6,22 @@ priv const RATE: u64 = Q_RATE
 priv const STAGE: u64 = Q_TABLE
 priv const EDGES: u64 = STAGE+2
 priv const NO_EDGE: u64 = 4294967295
-priv const TABLE: u64 = EDGES+8192
+priv const PATCH_ROWS: u64 = 4096
+// LFB2 state: whether it is one, the world rectangle the stage shows, hidden
+// clocks, and the window's camera: zoom steps from fit, offset by FITTED, and
+// the centre cell.
+priv const WIDE: u64 = EDGES+2*PATCH_ROWS
+priv const VIEW: u64 = WIDE+1
+priv const HIDDEN: u64 = VIEW+4
+priv const ZOOM: u64 = HIDDEN+1
+priv const FITTED: i64 = 8
+priv const CENTRE: u64 = ZOOM+1
+priv const TABLE: u64 = CENTRE+2
+// The surface the player offers a whole painting, and the largest view.
+priv const FRAME_EDGE: u64 = 4096
+priv const FRAME_AREA: u64 = 4194304
+priv const VIEW_COLUMNS: u64 = 3440
+priv const VIEW_ROWS: u64 = 1440
 
 extern service Platform {
     fn record(data: [u32], name: u64, sample: u64) -> u32 = "pp_record";
@@ -18,6 +33,9 @@ extern service Platform {
     fn name(words: [u32], at: u64) -> u32 = "pp_name";
     fn sin(x: f64) -> f64 = "pp_sin";
     fn view(w: u32, h: u32) = "pp_view";
+    fn frame(cols: u32, rows: u32, x: i32, y: i32, w: u32, h: u32) = "pp_frame";
+    fn output(mut size: [u32]) = "pp_output";
+    fn pointer(mut state: [i32]) = "pp_pointer";
     fn stage(w: u32, h: u32) -> u32 = "pp_stage";
     fn area() -> u64 = "pp_area";
     fn load(scene: u32, mut data: [u32]) -> u64 = "pp_load";
@@ -55,7 +73,8 @@ priv fn draw_from(mut source: [u32], mut pixels: [u32], data: [u32], mut table: 
 
 priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -> bool needs { Platform, std.sys.Stdio } {
     let n = Platform.load(scene, mut data)
-    if n >= 8 && data[0] == 0x3144464c && !life_expand(mut data,n) {
+    if n >= 8 && ((data[0] == 0x3144464c && !life_expand(mut data,n)) ||
+                  (data[0] == 0x3244464c && !large_expand(mut data,n))) {
         std.sys.Stdio.eprintln("Invalid span transport")
         return false
     }
@@ -77,6 +96,7 @@ priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -
     }
     if Platform.stage(1720,720) == 0 { return false }
     Platform.view(1720,720)
+    table[WIDE] = 0
     set_stage(mut table,WIDTH,HEIGHT)
     if !index_pack(data, n, mut table) {
         std.sys.Stdio.eprintln("Invalid or missing scene pack $scene")
@@ -138,8 +158,20 @@ priv fn switch_check(first: u32, second: u32, mut source: [u32], mut pixels: [u3
 
 priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64]) -> u8 needs { Platform, std.sys.Stdio } {
     let first = Vec.filled<u32>(pixels.len(), 0)
-    for i in 0..1 {
-        if !load(mut source, i.to_u32(), mut data, mut table) { return 1 }
+    if !load(mut source, 0, mut data, mut table) { return 1 }
+    // A large canvas is checked as its whole-canvas view and then as a detail
+    // of the far corner, where the addresses are largest.
+    let views: u64 = if wide(table) { 2 } else { 1 }
+    for i in 0..views {
+        if i == 1 {
+            let w = data[1].to_u64()
+            let h = data[2].to_u64()
+            let vw = std.num.min(w,320u64)
+            let vh = std.num.min(h,180u64)
+            set_view(mut table,w-vw,h-vh,vw,vh)
+            set_stage(mut table,vw,vh)
+            if Platform.stage(vw.to_u32(),vh.to_u32()) == 0 { return 1 }
+        }
         draw(mut source, mut first, data, mut table, 0, false)
         // The loop can close at tick 128 or move only on a single other tick.
         let moved = false
@@ -173,6 +205,7 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
         if data[0] == LFB {
             draw(mut source, mut pixels, data, mut table, 0, false)
             if !std.slice.eq(first,pixels) { return 1 }
+            if i+1 < views { continue }
             std.sys.Stdio.eprintln("Lifeblood spans, damage and replay passed")
             return 0
         }
@@ -328,6 +361,8 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     let previous: u64 = 0
     let wake: u64 = 0
     let damage = Vec.filled<u64>(BANDS, 0)
+    let window = Vec.filled<u32>(2,0)
+    let pointer = Vec.filled<i32>(5,0)
     while true {
         if reload {
             if !load(mut source, scene, mut data, mut table) { return 1 }
@@ -343,6 +378,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
         }
         hz = if flowing { 1000 } else if requested != 0 { requested } else if table[RATE] != 0 { table[RATE] } else { 12 }
         let visible = Platform.visible() != 0
+        if visible && dirty && wide(table) && camera(data,mut table,mut window,source.len()) { full = true }
         let now = Platform.now()
         let scaled: u64 = 0
         let draining = false
@@ -439,7 +475,13 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             stats = !stats
             dirty = true
         }
-        if !flowing && (event == 9 || event == 10) {
+        // A painting larger than the window pans and zooms. Arrows still
+        // switch scenes where there are several.
+        if wide(table) && (event >= 11 || ((event == 9 || event == 10) && Platform.pack_count() == 1)) {
+            Platform.pointer(mut pointer)
+            move_camera(data,mut table,window,event,pointer)
+            dirty = true
+        } else if !flowing && (event == 9 || event == 10) {
             let count = Platform.pack_count().to_u64()
             if count > 1 {
                 let target = if event == 9 { (scene.to_u64()+count-1)%count } else { (scene.to_u64()+1)%count }
@@ -467,13 +509,149 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     0
 }
 
+// Screen pixels per painted pixel, as a ratio. Fit shows the whole painting,
+// at a whole number when it can so that painted pixels stay square. Each zoom
+// step from there doubles or halves it, up to 64.
+priv fn camera_scale(w: u64, h: u64, out_w: u64, out_h: u64, zoom: i64) -> (u64,u64) {
+    let num = out_w
+    let den = w
+    if out_h*w < out_w*h { num = out_h; den = h }
+    if num >= den { num = num/den; den = 1 }
+    if zoom > 0 {
+        for _ in 0..zoom {
+            if num >= 64*den { break }
+            num = num*2
+            if num >= den { num = num/den; den = 1 }
+        }
+    } else {
+        for _ in 0..(-zoom) { den = den*2 }
+    }
+    (num,den)
+}
+
+// Point the stage at what the window shows: the world rectangle around the
+// centre, sampled at no more than one cell per painted or screen pixel. The
+// host magnifies the rest. Returns whether the picture must be redrawn.
+priv fn camera(data: [u32], mut table: [u64], mut window: [u32], capacity: u64) -> bool needs { Platform } {
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    Platform.output(mut window)
+    let out_w = window[0].to_u64()
+    let out_h = window[1].to_u64()
+    if out_w == 0 || out_h == 0 { return false }
+    let zoom = table[ZOOM].to_i64()-FITTED
+    let (num,den) = camera_scale(w,h,out_w,out_h,zoom)
+    let vw = std.num.max(1u64,std.num.min(w,(out_w*den+num-1)/num))
+    let vh = std.num.max(1u64,std.num.min(h,(out_h*den+num-1)/num))
+    let cols = std.num.max(1u64,std.num.min(vw,vw*num/den))
+    let rows = std.num.max(1u64,std.num.min(vh,vh*num/den))
+    while cols*rows > capacity { cols = (cols*7+7)/8; rows = (rows*7+7)/8 }
+    let x = std.num.min(w-vw,table[CENTRE]-std.num.min(table[CENTRE],vw/2))
+    let y = std.num.min(h-vh,table[CENTRE+1]-std.num.min(table[CENTRE+1],vh/2))
+    // Keep the centre on the canvas, where dragging can reach it again.
+    table[CENTRE] = x+vw/2
+    table[CENTRE+1] = y+vh/2
+    let shown_w = std.num.max(1u64,vw*num/den)
+    let shown_h = std.num.max(1u64,vh*num/den)
+    Platform.frame(cols.to_u32(),rows.to_u32(),((out_w.to_i64()-shown_w.to_i64())/2).to_i32(),
+        ((out_h.to_i64()-shown_h.to_i64())/2).to_i32(),shown_w.to_u32(),shown_h.to_u32())
+    if x == table[VIEW] && y == table[VIEW+1] && vw == table[VIEW+2] && vh == table[VIEW+3] &&
+        cols == table[STAGE] && rows == table[STAGE+1] { return false }
+    set_view(mut table,x,y,vw,vh)
+    set_stage(mut table,cols,rows)
+    if Platform.stage(cols.to_u32(),rows.to_u32()) == 0 { return false }
+    true
+}
+
+// Events: 9 left, 10 right, 11 up, 12 down, 13 closer, 14 farther, 15 fit,
+// 16 wheel about the pointer, 17 drag. The pointer holds x, y, the drag since
+// the last event and the wheel steps, in screen pixels.
+priv fn move_camera(data: [u32], mut table: [u64], window: [u32], event: u32, pointer: [i32]) {
+    let w = data[1].to_i64()
+    let h = data[2].to_i64()
+    let out_w = window[0].to_u64()
+    let out_h = window[1].to_u64()
+    if out_w == 0 || out_h == 0 { return }
+    let zoom = table[ZOOM].to_i64()-FITTED
+    let (num,den) = camera_scale(data[1].to_u64(),data[2].to_u64(),out_w,out_h,zoom)
+    let cx = table[CENTRE].to_i64()
+    let cy = table[CENTRE+1].to_i64()
+    let step_x = std.num.max(1,table[VIEW+2].to_i64()/8)
+    let step_y = std.num.max(1,table[VIEW+3].to_i64()/8)
+    if event == 9 { cx -= step_x }
+    if event == 10 { cx += step_x }
+    if event == 11 { cy -= step_y }
+    if event == 12 { cy += step_y }
+    if event == 17 {
+        cx -= pointer[2].to_i64()*den.to_i64()/num.to_i64()
+        cy -= pointer[3].to_i64()*den.to_i64()/num.to_i64()
+    }
+    let steps = if event == 13 { 1i64 } else if event == 14 { -1i64 } else if event == 16 { pointer[4].to_i64() } else { 0i64 }
+    if steps != 0 {
+        let next = std.num.min(30,std.num.max(-FITTED,zoom+steps))
+        let (a,b) = camera_scale(data[1].to_u64(),data[2].to_u64(),out_w,out_h,next)
+        // A step past the closest scale changes nothing, so do not bank it.
+        if a != num || b != den {
+            if event == 16 {
+                // Keep the painted pixel under the pointer where it is.
+                let dx = pointer[0].to_i64()-out_w.to_i64()/2
+                let dy = pointer[1].to_i64()-out_h.to_i64()/2
+                cx += dx*den.to_i64()/num.to_i64() - dx*b.to_i64()/a.to_i64()
+                cy += dy*den.to_i64()/num.to_i64() - dy*b.to_i64()/a.to_i64()
+            }
+            table[ZOOM] = (next+FITTED).to_u64()
+        }
+    }
+    if event == 15 {
+        table[ZOOM] = FITTED.to_u64()
+        cx = w/2
+        cy = h/2
+    }
+    table[CENTRE] = std.num.min(w,std.num.max(0,cx)).to_u64()
+    table[CENTRE+1] = std.num.min(h,std.num.max(0,cy)).to_u64()
+}
+
+// X Y WIDTH HEIGHT COLUMNS ROWS [HIDDEN], for a painting with its own canvas.
+priv fn view_request(data: [u32], mut table: [u64], args: [str]) -> bool needs { std.sys.Stdio } {
+    let none: u64 = 18446744073709551615
+    if !wide(table) {
+        std.sys.Stdio.eprintln("A view applies only to a painting larger than 1720 x 720")
+        return false
+    }
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    let x = std.num.parse_u64(args[0]) ?? none
+    let y = std.num.parse_u64(args[1]) ?? none
+    let vw = std.num.parse_u64(args[2]) ?? 0
+    let vh = std.num.parse_u64(args[3]) ?? 0
+    let cols = std.num.parse_u64(args[4]) ?? 0
+    let rows = std.num.parse_u64(args[5]) ?? 0
+    let hidden = if args.len() == 7 { std.num.parse_u64(args[6]) ?? none } else { 0u64 }
+    if vw == 0 || vh == 0 || vw > w || vh > h || x > w-vw || y > h-vh ||
+       cols == 0 || cols > VIEW_COLUMNS || rows == 0 || rows > VIEW_ROWS ||
+       (data[4] < 64 && (hidden >> data[4].to_u64()) != 0) {
+        std.sys.Stdio.eprintln("Invalid view: give X Y WIDTH HEIGHT inside the painting, COLUMNS up to 3440 and ROWS up to 1440, then an optional mask of clocks to hide")
+        return false
+    }
+    set_view(mut table,x,y,vw,vh)
+    set_stage(mut table,cols,rows)
+    table[HIDDEN] = hidden
+    true
+}
+
+priv fn too_large() -> u8 needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("Painting is larger than this host's surface. Give a view: --seek demo TICK X Y WIDTH HEIGHT COLUMNS ROWS")
+    1
+}
+
 priv fn scene_number(s: str) -> u32 needs { Platform } {
     if s == "demo" { Platform.demo_pack() } else { 4294967295 }
 }
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [FILE.phasepaint] [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --trace demo X Y START COUNT | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [FILE.phasepaint] [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --trace demo X Y START COUNT | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK [X Y WIDTH HEIGHT COLUMNS ROWS [HIDDEN]] | --compare SCENE")
+    std.sys.Stdio.eprintln("A painting larger than 1720 x 720 pans with arrows or a drag, zooms with + and - or the wheel, and fits with 0. --draw-phases also takes --view X Y WIDTH HEIGHT COLUMNS ROWS [HIDDEN].")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
@@ -501,7 +679,8 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         let wanted = if args.len() == 3 { args[2] } else { "" }
         return compile_scene(mut data,rate,wanted)
     }
-    let capacity = std.num.max(SIZE,std.num.min(MAX_AREA,Platform.area()))
+    // An LFB2 window never draws more cells than its canvas or its view.
+    let capacity = std.num.max(SIZE,std.num.min(VIEW_COLUMNS*VIEW_ROWS,Platform.area()))
     let source = Vec.filled<u32>(capacity, 0)
     let pixels = Vec.filled<u32>(capacity, 0)
     let table = Vec.filled<u64>(TABLE, 0)
@@ -551,15 +730,15 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
     if !load(mut source, id, mut data, mut table) { return 1 }
     if args[0] == "--trace" {
         if data[0] != LFB || args.len() != 6 { return usage() }
-        let x = std.num.parse_u64(args[2]) ?? MAX_EDGE
-        let y = std.num.parse_u64(args[3]) ?? MAX_EDGE
+        let x = std.num.parse_u64(args[2]) ?? 4294967296
+        let y = std.num.parse_u64(args[3]) ?? 4294967296
         // Both endpoints are legal. Distinct parse fallbacks distinguish a failure.
         let start = std.num.parse_u64(args[4]) ?? 0
         let count = std.num.parse_u64(args[5]) ?? 0
         if (std.num.parse_u64(args[4]) ?? 1) != start || count == 0 || count > 1000000 ||
            start > 18446744073709551615u64-(count-1) { return usage() }
         if x >= data[1].to_u64() || y >= data[2].to_u64() { return usage() }
-        let point = y*table[STAGE]+x
+        let point = y*pitch_of(data,table)+x
         let done: u64 = 0
         while done < count {
             let n = if count-done > 4096 { 4096u64 } else { count-done }
@@ -574,7 +753,9 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         if data[0] != LFB { return usage() }
         let clocks = data[4].to_u64()
         let first = if stack { 4u64 } else { 2u64 }
-        if args.len() != first+2*clocks {
+        let viewed = args[0] == "--draw-phases" && (args.len() == first+2*clocks+7 || args.len() == first+2*clocks+8) &&
+            args[first+2*clocks] == "--view"
+        if args.len() != first+2*clocks && !viewed {
             std.sys.Stdio.eprintln("Expected $clocks numerator denominator pairs in clock order")
             return 2
         }
@@ -589,15 +770,23 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         if args[0] == "--events-phases" { return life_events(data,0,inputs) }
         let _ = life_choose(data,mut table,0,inputs,false)
         if stack {
-            let x = std.num.parse_u64(args[2]) ?? MAX_EDGE
-            let y = std.num.parse_u64(args[3]) ?? MAX_EDGE
+            let x = std.num.parse_u64(args[2]) ?? 4294967296
+            let y = std.num.parse_u64(args[3]) ?? 4294967296
             if x >= data[1].to_u64() || y >= data[2].to_u64() { return usage() }
-            let bits = life_stack_at(data,table,y*table[STAGE]+x)
+            let bits = life_stack_at(data,table,y*pitch_of(data,table)+x)
             pixels[0] = (bits & 4294967295).to_u32()
             pixels[1] = (bits >> 32).to_u32()
             if Platform.write(pixels[0..2]) == 0 { return 1 }
             return 0
         }
+        if viewed {
+            if !view_request(data,mut table,args[first+2*clocks+1..args.len()]) { return 2 }
+            let frame = Vec.filled<u32>(stage_area(table),0)
+            life_compose(mut frame,data,table)
+            if Platform.write(frame) == 0 { return 1 }
+            return 0
+        }
+        if !whole_frame(data,table) { return too_large() }
         life_compose(mut pixels,data,table)
         if Platform.crop(pixels[0..stage_area(table)],data[1],data[2]) == 0 { return 1 }
         return 0
@@ -606,6 +795,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         let count = std.num.parse_u64(args[2]) ?? 0
         if data[0] != LFB || count == 0 || count > 1000000 { return usage() }
         let membership = args[0] == "--membership-stream"
+        if !membership && !whole_frame(data,table) { return too_large() }
         let inputs = Vec.filled<u32>(2*data[4].to_u64(),0)
         let pitch = data[1].to_u64()
         let area = pitch*data[2].to_u64()
@@ -655,8 +845,9 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         let day = if flowing && args.len() == 6 { std.num.parse_u64(args[5]) ?? 86401 } else { 0u64 }
         if day > 86400 || (day != 0 && day < 60) { return usage() }
         if flowing && (data[0] != LFB || data[6] != 0 || seed > 4294967295 || strength > 100) { return usage() }
-        let x = if flowing { 0u64 } else { std.num.parse_u64(args[3]) ?? WIDTH }
-        let y = if flowing { 0u64 } else { std.num.parse_u64(args[4]) ?? HEIGHT }
+        if !whole_frame(data,table) { return too_large() }
+        let x = if flowing { 0u64 } else { std.num.parse_u64(args[3]) ?? 4294967296 }
+        let y = if flowing { 0u64 } else { std.num.parse_u64(args[4]) ?? 4294967296 }
         let w = if flowing { right } else { std.num.parse_u64(args[5]) ?? 0 }
         let h = if flowing { bottom } else { std.num.parse_u64(args[6]) ?? 0 }
         let vector = Vec.filled<u32>(128,0)
@@ -697,6 +888,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         if stride == 0 || stride > 4294967295 { return usage() }
         let count = std.num.parse_u64(args[2]) ?? 0
         if data[0] != LFB || count == 0 || count > 1000000 { return usage() }
+        if !whole_frame(data,table) { return too_large() }
         for tick in 0..count {
             draw(mut source, mut pixels, data, mut table, tick*stride, tick != 0)
             if Platform.crop(pixels[0..stage_area(table)],data[1],data[2]) == 0 { return 1 }
@@ -751,7 +943,18 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         std.sys.Stdio.eprintln("changed $changes tiles $tiles")
         return 0
     }
+    if (args.len() == 9 || args.len() == 10) && args[0] == "--seek" {
+        let tick = std.num.parse_u64(args[2]) ?? 9007199254740992
+        if tick >= 9007199254740992 { return usage() }
+        if !view_request(data,mut table,args[3..args.len()]) { return 2 }
+        let source = Vec.filled<u32>(stage_area(table),0)
+        let frame = Vec.filled<u32>(stage_area(table),0)
+        draw(mut source, mut frame, data, mut table, tick, false)
+        if Platform.write(frame) == 0 { return 1 }
+        return 0
+    }
     if args.len() == 3 && (args[0] == "--dump" || args[0] == "--seek") {
+        if !whole_frame(data,table) { return too_large() }
         let tick = std.num.parse_u64(args[2]) ?? 9007199254740992
         if tick >= 9007199254740992 { return usage() }
         if args[0] == "--dump" && tick >= PERIOD { return usage() }
@@ -760,6 +963,7 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         return 0
     }
     if args.len() != 2 || (args[0] != "--stream" && args[0] != "--compare") { return usage() }
+    if !whole_frame(data,table) { return too_large() }
     let compare = args[0] == "--compare"
     let area = stage_area(table)
     let reference = Vec.filled<u32>(if compare { area } else { 0 }, 0)

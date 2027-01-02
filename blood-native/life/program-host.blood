@@ -1,28 +1,55 @@
-// The stage is the pixel surface. QFP and LFB1 keep the 1720 x 720 plate; an
-// LFB2 painting brings its own. Damage stays 54 x 30 tiles at any size.
+// The stage is the pixel surface. QFP and LFB1 keep the 1720 x 720 plate. An
+// LFB2 painting draws one view of its canvas into a stage sized by the output,
+// never by the canvas. Damage stays 54 x 30 tiles at any size.
 priv fn set_stage(mut table: [u64], w: u64, h: u64) {
     table[STAGE] = w
     table[STAGE+1] = h
 }
+priv fn set_view(mut table: [u64], x: u64, y: u64, w: u64, h: u64) {
+    table[VIEW] = x
+    table[VIEW+1] = y
+    table[VIEW+2] = w
+    table[VIEW+3] = h
+}
 priv fn stage_area(table: [u64]) -> u64 { table[STAGE]*table[STAGE+1] }
 priv fn tile_width(table: [u64]) -> u64 { (table[STAGE]+53)/54 }
 priv fn tile_height(table: [u64]) -> u64 { (table[STAGE+1]+BANDS-1)/BANDS }
+priv fn wide(table: [u64]) -> bool { table[WIDE] != 0 }
+// Cells from one span address row to the next.
+priv fn pitch_of(data: [u32], table: [u64]) -> u64 { if wide(table) { data[1].to_u64() } else { WIDTH } }
+// The whole canvas is offered only within the host's surface limit.
+priv fn whole_frame(data: [u32], table: [u64]) -> bool {
+    !wide(table) || (table[STAGE] == data[1].to_u64() && table[STAGE+1] == data[2].to_u64() &&
+        table[VIEW] == 0 && table[VIEW+1] == 0 && table[VIEW+2] == table[STAGE] && table[VIEW+3] == table[STAGE+1])
+}
 
 priv fn life_open(data: [u32], n: u64, mut table: [u64]) -> bool {
     if n < 8 || data.len() < 8 { return false }
     if data[0] != LFB2 {
         if !life_index(data,n,mut table) { return false }
+        table[WIDE] = 0
         set_stage(mut table,WIDTH,HEIGHT)
         return true
     }
+    if !large_index(data,n,mut table) { return false }
     let w = data[1].to_u64()
     let h = data[2].to_u64()
-    if w*h > MAX_AREA || !life_index_on(data,n,mut table,MAX_EDGE,MAX_EDGE,w) { return false }
-    set_stage(mut table,w,h)
+    table[WIDE] = 1
+    table[HIDDEN] = 0
+    table[ZOOM] = FITTED.to_u64()
+    table[CENTRE] = w/2
+    table[CENTRE+1] = h/2
+    set_view(mut table,0,0,w,h)
+    if w <= FRAME_EDGE && h <= FRAME_EDGE && w*h <= FRAME_AREA { set_stage(mut table,w,h) }
+    else { set_stage(mut table,std.num.min(w,WIDTH),std.num.min(h,HEIGHT)) }
     true
 }
 
 priv fn life_compose(mut source: [u32], data: [u32], table: [u64]) {
+    if wide(table) {
+        large_view(data,table,mut source,table[HIDDEN],table[VIEW],table[VIEW+1],table[VIEW+2],table[VIEW+3],table[STAGE],table[STAGE+1])
+        return
+    }
     let stride = table[STAGE]
     for y in 0..data[2].to_u64() {
         for x in 0..data[1].to_u64() { source[y*stride+x] = data[7] }
@@ -48,7 +75,7 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
     let stride = table[STAGE]
     for y in 0..h {
         table[EDGES+y] = NO_EDGE
-        table[EDGES+MAX_EDGE+y] = 0
+        table[EDGES+PATCH_ROWS+y] = 0
     }
     for i in 0..layers {
         let old = table[128+i]
@@ -63,7 +90,7 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
                 let b = data[start+1].to_u64()
                 let row = EDGES+a/stride
                 table[row] = std.num.min(table[row],a)
-                table[row+MAX_EDGE] = std.num.max(table[row+MAX_EDGE],b)
+                table[row+PATCH_ROWS] = std.num.max(table[row+PATCH_ROWS],b)
                 start += 2
             }
         }
@@ -71,13 +98,13 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
     let area: u64 = 0
     for y in 0..h {
         let left = table[EDGES+y]
-        if left < NO_EDGE { area += table[EDGES+MAX_EDGE+y]-left }
+        if left < NO_EDGE { area += table[EDGES+PATCH_ROWS+y]-left }
     }
     if area == 0 { return true }
     if area*2 > h*data[1].to_u64() { return false }
     for y in 0..h {
         if table[EDGES+y] == NO_EDGE { continue }
-        for x in table[EDGES+y]..table[EDGES+MAX_EDGE+y] { source[x] = data[7] }
+        for x in table[EDGES+y]..table[EDGES+PATCH_ROWS+y] { source[x] = data[7] }
     }
     for i in 0..layers {
         let at = table[i]
@@ -88,7 +115,7 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
             let a = data[start].to_u64()
             let row = EDGES+a/stride
             let left = std.num.max(a,table[row])
-            let right = std.num.min(data[start+1].to_u64(),table[row+MAX_EDGE])
+            let right = std.num.min(data[start+1].to_u64(),table[row+PATCH_ROWS])
             if left < right {
                 for x in left..right { source[x] = data[at] }
             }
@@ -100,7 +127,7 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
     for y in 0..h {
         if table[EDGES+y] == NO_EDGE { continue }
         let band = ACTIVE+y/tall
-        for x in table[EDGES+y]..table[EDGES+MAX_EDGE+y] {
+        for x in table[EDGES+y]..table[EDGES+PATCH_ROWS+y] {
             if pixels[x] != source[x] {
                 table[band] = table[band] | (1u64 << ((x%stride)/tile))
                 pixels[x] = source[x]
@@ -118,9 +145,9 @@ priv fn life_draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: 
     // A changed palette invalidates every ink inside the crop. Preserve
     // the padding around it and compare the result against the held plate.
     if !life_choose(data,mut table,time,inputs,sequential && !relit) { return }
-    if sequential && !relit && life_patch(mut source,mut pixels,data,mut table) { return }
-    let w = data[1].to_u64()
-    let h = data[2].to_u64()
+    if sequential && !relit && !wide(table) && life_patch(mut source,mut pixels,data,mut table) { return }
+    let w = if wide(table) { table[STAGE] } else { data[1].to_u64() }
+    let h = if wide(table) { table[STAGE+1] } else { data[2].to_u64() }
     if !sequential { for i in 0..stage_area(table) { pixels[i] = data[7] } }
     life_compose(mut source,data,table)
     let stride = table[STAGE]

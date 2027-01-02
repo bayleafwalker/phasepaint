@@ -105,14 +105,16 @@ priv fn large_view(data: [u32], table: [u64], mut pixels: [u32], hidden: u64,
         for row in 0..rows {
             let start = (y+(2*row+1)*h/(2*rows))*pitch+x
             let stop = start+w
+            // j stays at the row's first run: a magnified view samples it again.
             j = large_after(data,j,end,start)
             if j == end { break }
             let base = row*cols
-            while j < end && data[j].to_u64() < stop {
-                let left = large_edge(data[j].to_u64(),start,w,cols)
-                let right = large_edge(data[j+1].to_u64(),start,w,cols)
+            let at_run = j
+            while at_run < end && data[at_run].to_u64() < stop {
+                let left = large_edge(data[at_run].to_u64(),start,w,cols)
+                let right = large_edge(data[at_run+1].to_u64(),start,w,cols)
                 for k in left..right { pixels[base+k] = ink }
-                j += 2
+                at_run += 2
             }
         }
     }

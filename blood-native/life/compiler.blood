@@ -121,12 +121,89 @@ priv fn compile_clock(src: [u8], j: [u64], scene: u64, id: u64, drivers: u64, hz
     true
 }
 
-// Baking scans the whole canvas once per pose. Playback has its own, smaller
-// bound on painted samples, which life_index checks in the finished program.
+// Baking follows each stamp, never the canvas: a solid rectangle costs its
+// rows and a mask its pixels. Playback has its own bounds, which life_index
+// checks in the finished program.
 priv const MAX_BAKE: u64 = 1073741824
 
+// The next run of one stamp's row at or after a column, or columns and columns.
+priv fn stamp_run(stamps: [i64], mask: [u8], i: u64, y: i64, from: u64) -> (u64,u64) {
+    let cols = stamps[3+5*i].to_u64()
+    let at = stamps[5+5*i]
+    if at < 0 { return if from == 0 { (0,cols) } else { (cols,cols) } }
+    let row = at.to_u64()+(y-stamps[2+5*i]).to_u64()*cols
+    let left = from
+    while left < cols && mask[row+left] == 0 { left += 1 }
+    let right = left
+    while right < cols && mask[row+right] != 0 { right += 1 }
+    (left,right)
+}
+
+// Write the union of a pose's stamps as maximal runs, row by row. Returns the
+// next free word, or zero when the program is full.
+priv fn emit_pose(stamps: [i64], mask: [u8], stride: u64, mut out: [u32], start: u64) -> u64 {
+    let count = stamps[0].to_u64()
+    let lefts = Vec.filled<u64>(count,0)
+    let rights = Vec.filled<u64>(count,0)
+    let at = start
+    let y: i64 = -9223372036854775807
+    while true {
+        // The first row at or after y that any stamp covers.
+        let next: i64 = 9223372036854775807
+        for i in 0..count {
+            let top = stamps[2+5*i]
+            if y < top+stamps[4+5*i] && std.num.max(y,top) < next { next = std.num.max(y,top) }
+        }
+        if next == 9223372036854775807 { break }
+        y = next
+        for i in 0..count {
+            let top = stamps[2+5*i]
+            lefts[i] = stamps[3+5*i].to_u64()
+            if y >= top && y < top+stamps[4+5*i] {
+                let (a,b) = stamp_run(stamps,mask,i,y,0)
+                lefts[i] = a
+                rights[i] = b
+            }
+        }
+        // Merge the stamps' runs, joining any that overlap or touch.
+        let from: i64 = 0
+        let to: i64 = 0
+        let open = false
+        while true {
+            let pick = count
+            let best: i64 = 9223372036854775807
+            for i in 0..count {
+                if lefts[i] < stamps[3+5*i].to_u64() && stamps[1+5*i]+lefts[i].to_i64() < best {
+                    best = stamps[1+5*i]+lefts[i].to_i64()
+                    pick = i
+                }
+            }
+            if open && (pick == count || best > to) {
+                if at+2 > out.len() { return 0 }
+                out[at] = (y.to_u64()*stride+from.to_u64()).to_u32()
+                out[at+1] = (y.to_u64()*stride+to.to_u64()).to_u32()
+                at += 2
+                open = false
+            }
+            if pick == count { break }
+            let end = stamps[1+5*pick]+rights[pick].to_i64()
+            if !open {
+                from = best
+                to = end
+                open = true
+            } else if end > to { to = end }
+            let (a,b) = stamp_run(stamps,mask,pick,y,rights[pick])
+            lefts[pick] = a
+            rights[pick] = b
+        }
+        y += 1
+    }
+    at
+}
+
 priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h: u64, stride: u64, mut out: [u32], start: u64) -> u64 needs { Platform, std.sys.Stdio } {
-    let mask = Vec.filled<u8>(w*h,0)
+    let mask = Vec.filled<u8>(STAMP_PIXELS,0)
+    let stamps = Vec.filled<i64>(STAMP_WORDS,0)
     let at = start
     let work: u64 = 0
     for k in 0..json_count(j,layers) {
@@ -148,27 +225,34 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
             std.sys.Stdio.eprintln("layers[$k].clock: no clock has this id")
             return 0
         }
+        let rect = json_field(src,j,layer,"rect")
         if k == 0 {
-            let r = json_field(src,j,layer,"rect")
-            if !text_is(src,j,kind,"plate") || layer_num(j,r,2) != w.to_i64() || layer_num(j,r,3) != h.to_i64() {
+            if !text_is(src,j,kind,"plate") || layer_num(j,rect,2) != w.to_i64() || layer_num(j,rect,3) != h.to_i64() {
                 std.sys.Stdio.eprintln("layers[0]: the first layer must be a plate covering the canvas")
                 return 0
             }
             out[7] = color
         }
+        if json_field(src,j,layer,"coverage") != 0 && layer_rect(j,rect,w,h) &&
+            layer_num(j,rect,2).to_u64()*layer_num(j,rect,3).to_u64() > MASK_PIXELS {
+            std.sys.Stdio.eprintln("layers[$k].coverage: a mask may hold at most 4194304 pixels")
+            return 0
+        }
         let base = at
         let count: u64 = 1
         let p: u64 = 0
         while p < count {
-            work += w*h
-            if work > MAX_BAKE {
-                std.sys.Stdio.eprintln("layers[$k]: canvas area times poses exceeds the bake budget")
-                return 0
-            }
-            for i in 0..(w*h) { mask[i] = 0 }
-            let poses = life_mask(src,j,layer,p,w,h,mut mask)
+            let poses = life_mask(src,j,layer,p,w,h,mut stamps,mut mask)
             if poses == 0 || poses > MAX_POSES {
                 std.sys.Stdio.eprintln("layers[$k]: pose $p has an unknown kind, a missing field or paint outside the canvas")
+                return 0
+            }
+            for i in 0..stamps[0].to_u64() {
+                let rows = stamps[4+5*i].to_u64()
+                work += if stamps[5+5*i] < 0 { rows } else { stamps[3+5*i].to_u64()*rows }
+            }
+            if work > MAX_BAKE {
+                std.sys.Stdio.eprintln("layers[$k]: painted rows and mask pixels over all poses exceed the bake budget")
                 return 0
             }
             if p == 0 {
@@ -180,18 +264,8 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
                 out[base+2] = count.to_u32()
                 out[base+3] = at.to_u32()
             }
-            for y in 0..h {
-                let x: u64 = 0
-                while x < w {
-                    if mask[y*w+x] == 0 { x += 1; continue }
-                    let left = x
-                    while x < w && mask[y*w+x] != 0 { x += 1 }
-                    if at+2 > out.len() { return refuse("The painting exceeds 32 MiB once compiled") }
-                    out[at] = (y*stride+left).to_u32()
-                    out[at+1] = (y*stride+x).to_u32()
-                    at += 2
-                }
-            }
+            at = emit_pose(stamps,mask,stride,mut out,at)
+            if at == 0 { return refuse("The painting exceeds 32 MiB once compiled") }
             out[base+4+p] = at.to_u32()
             p += 1
         }
@@ -214,8 +288,8 @@ priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut 
     let events = json_field(src,j,root,"events")
     if json_num(j,json_field(src,j,root,"version")) != 2 { return refuse("version: expected 2") }
     if !valid_slug(src,j,id) { return refuse("id: expected 1 to 48 lowercase letters, digits or hyphens, starting with a letter") }
-    if width < 1 || width > MAX_EDGE.to_i64() || height < 1 || height > MAX_EDGE.to_i64() { return refuse("width and height: expected 1 to 4096 pixels each") }
-    if width*height > MAX_AREA.to_i64() { return refuse("width and height: the canvas may hold at most 4194304 pixels") }
+    if width < 1 || width > LARGE_EDGE.to_i64() || height < 1 || height > LARGE_EDGE.to_i64() { return refuse("width and height: expected 1 to 1048576 pixels each") }
+    if width*height > LARGE_AREA.to_i64() { return refuse("width and height: the canvas may hold at most 4294967295 pixels") }
     if !named_list(src,j,clocks) { return refuse("clocks: expected up to 64 entries with unique lowercase ids") }
     if !named_list(src,j,layers) || json_count(j,layers) < 1 { return refuse("layers: expected 1 to 64 entries with unique lowercase ids") }
     if !named_list(src,j,events) { return refuse("events: expected up to 64 entries with unique lowercase ids") }

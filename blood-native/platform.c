@@ -14,7 +14,11 @@
 static int stage_w = 1720, stage_h = 720;
 static SDL_FRect view = {0,0,1720,720}, target = {0,0,1720,720};
 
+// An LFB2 window places its own frame. Others fit the whole painting.
+static bool placed;
+
 void pp_view(uint32_t w, uint32_t h) {
+    placed = false;
     float scale = SDL_min(1720.f/w,720.f/h);
     view = (SDL_FRect){0,0,w,h};
     target = (SDL_FRect){(1720-w*scale)/2,(720-h*scale)/2,w*scale,h*scale};
@@ -199,7 +203,8 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
 static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
     uint32_t table[256], planes[8192], header[2];
     if (capacity < 2 || gzread(input, header, 8) != 8) return 0;
-    if (header[0] == 0x31504651 || header[0] == 0x3142464c || header[0] == 0x3242464c || header[0] == 0x3144464c) {
+    if (header[0] == 0x31504651 || header[0] == 0x3142464c || header[0] == 0x3242464c || header[0] == 0x3144464c ||
+        header[0] == 0x3244464c) {
         buffer[0] = header[0];
         buffer[1] = header[1];
         int bytes = gzread(input, buffer + 2, (unsigned)(4 * (capacity - 2)));
@@ -269,7 +274,7 @@ uint64_t pp_area(void) {
         if (!pack_path(i, path)) continue;
         gzFile input = gzopen(path, "rb");
         if (!input) continue;
-        if (gzread(input, header, 12) == 12 && header[0] == 0x3242464c)
+        if (gzread(input, header, 12) == 12 && (header[0] == 0x3242464c || header[0] == 0x3244464c))
             largest = SDL_max(largest, (uint64_t)header[1]*header[2]);
         gzclose(input);
     }
@@ -325,7 +330,9 @@ uint32_t pp_set_scene(uint32_t scene) {
         // Open at the largest whole multiple that fits a 960-pixel square.
         float scale = SDL_min(960 / view.w, 960 / view.h);
         if (scale >= 1) scale = SDL_floorf(scale);
-        SDL_SetWindowSize(window, SDL_max(1, (int)(view.w * scale)), SDL_max(1, (int)(view.h * scale)));
+        // A long strip keeps a usable window, which pans and zooms.
+        if (view.w * scale < 240 || view.h * scale < 240) SDL_SetWindowSize(window, 1290, 720);
+        else SDL_SetWindowSize(window, (int)(view.w * scale), (int)(view.h * scale));
     } else if (window) SDL_SetWindowTitle(window, strcmp(pack_names[scene], "demo") == 0 ? "The Passing Light" : pack_names[scene]);
     return 1;
 }
@@ -471,7 +478,7 @@ uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, si
         uploaded = UINT64_MAX;
         return 0;
     }
-    if ((!*file_path || fit()) && SDL_RenderClear(renderer)
+    if ((!*file_path || placed || fit()) && SDL_RenderClear(renderer)
         && SDL_RenderTexture(renderer, texture, &view, &target)
         && (!start || overlay(tick % 384, hz)) && SDL_RenderPresent(renderer)) {
         if (start && hz) sample(start, submitted, SDL_GetTicksNS());
@@ -479,6 +486,32 @@ uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, si
     }
     fprintf(stderr, "SDL: %s\n", SDL_GetError());
     return 0;
+}
+
+// A new frame needs a whole upload even when the sample has not moved.
+void pp_frame(uint32_t cols, uint32_t rows, int32_t x, int32_t y, uint32_t w, uint32_t h) {
+    SDL_FRect source = {0,0,cols,rows}, destination = {x,y,w,h};
+    if (placed && !memcmp(&source,&view,sizeof view) && !memcmp(&destination,&target,sizeof target)) return;
+    view = source;
+    target = destination;
+    placed = true;
+    uploaded = UINT64_MAX;
+}
+
+// Screen pixels for camera arithmetic: the window, or the fixed logical plate.
+void pp_output(uint32_t size[2], size_t n) {
+    int w = 1720, h = 720;
+    if (n < 2) return;
+    if (*file_path && (!renderer || !SDL_GetCurrentRenderOutputSize(renderer, &w, &h))) w = h = 0;
+    size[0] = w;
+    size[1] = h;
+}
+
+// The pointer, the drag since it was last read and the wheel steps.
+static int32_t pointer[5];
+void pp_pointer(int32_t *out, size_t n) {
+    if (n >= 5) memcpy(out, pointer, sizeof pointer);
+    pointer[2] = pointer[3] = pointer[4] = 0;
 }
 
 uint32_t pp_fullscreen(void) {
@@ -513,7 +546,25 @@ uint32_t pp_wait(int32_t timeout) {
         case SDLK_LEFT: return 9;
         case SDLK_RIGHT: return 10;
         case SDLK_F11: case SDLK_F: return 5;
+        case SDLK_UP: return 11;
+        case SDLK_DOWN: return 12;
+        case SDLK_EQUALS: case SDLK_PLUS: case SDLK_KP_PLUS: return 13;
+        case SDLK_MINUS: case SDLK_KP_MINUS: return 14;
+        case SDLK_0: case SDLK_KP_0: case SDLK_HOME: return 15;
         }
+        return 0;
+    case SDL_EVENT_MOUSE_WHEEL:
+        SDL_ConvertEventToRenderCoordinates(renderer, &e);
+        pointer[0] = e.wheel.mouse_x;
+        pointer[1] = e.wheel.mouse_y;
+        pointer[4] += e.wheel.y > 0 ? 1 : e.wheel.y < 0 ? -1 : 0;
+        return pointer[4] ? 16 : 0;
+    case SDL_EVENT_MOUSE_MOTION:
+        if (!(e.motion.state & SDL_BUTTON_LMASK)) return 0;
+        SDL_ConvertEventToRenderCoordinates(renderer, &e);
+        pointer[2] += e.motion.xrel;
+        pointer[3] += e.motion.yrel;
+        return pointer[2] || pointer[3] ? 17 : 0;
     }
     return 0;
 }

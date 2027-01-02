@@ -5,9 +5,8 @@ priv const LFB: u32 = 0x3142464c
 priv const EVENT_WORDS: u64 = 54
 // LFB2 has the same layout. Its span addresses count rows of the painting's own
 // width, so a canvas is bounded by area instead of the 1720 x 720 LFB1 plate.
+// large.blood holds its limits.
 priv const LFB2: u32 = 0x3242464c
-priv const MAX_EDGE: u64 = 4096
-priv const MAX_AREA: u64 = 4194304
 
 priv fn slug_byte(b: u32, i: u64) -> bool {
     (b >= 97 && b <= 122) || (i > 0 && ((b >= 48 && b <= 57) || b == 45))
