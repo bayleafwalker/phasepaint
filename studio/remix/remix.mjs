@@ -4,7 +4,7 @@ import {glasswater} from '../../experiments/living/crossing/glasswater.mjs'
 import {beacon} from '../../experiments/living/beacon.mjs'
 import {studio} from '../../experiments/living/shell/shell.mjs'
 import {receive} from '../../experiments/living/shell/handoff.mjs'
-import {paintings,speeds,normal,shapes,fresh,encode,decode,frame,shift,toHex,toInk} from './recipe.mjs'
+import {paintings,speeds,normal,shapes,fresh,encode,decode,frame,shift,toHex,toInk,pack,unpack,ART} from './recipe.mjs'
 
 const $=id=>document.getElementById(id)
 const living=new URL('../../experiments/living/',import.meta.url)
@@ -19,7 +19,7 @@ const wasm=fetched('lifeblood/life.wasm').then(r=>r.arrayBuffer())
 const scenes={'last-ferry':async()=>ferry(),'glasswater':async()=>glasswater(),'north-mole':async()=>beacon(),
   'reed-light':async()=>(await fetched('scene.json')).json()}
 
-let recipe,program,reader,groups,clockNames,custom=null,serial=0
+let recipe,program,reader,groups,clockNames,custom=null,art=null,serial=0,addressing
 let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,tick=0,last=0,shown=null
 const say=text=>{$('notice').textContent=text}
 
@@ -59,8 +59,14 @@ function loop(now){
   requestAnimationFrame(loop)
 }
 const redraw=()=>{const exact=tick;tick=Math.floor(tick);draw();tick=exact}
+const recipeLink=()=>custom===null?encode(recipe):art&&encode(recipe,{art,name:custom})
 function changed(){
-  history.replaceState(null,'',custom?location.pathname:'#'+encode(recipe))
+  // Browsers limit how often an address may change, so wait for a pause.
+  clearTimeout(addressing)
+  addressing=setTimeout(()=>{
+    const link=recipeLink()
+    history.replaceState(null,'',link?'#'+link:location.pathname)
+  },200)
   sync();redraw()
 }
 function sync(){
@@ -77,7 +83,10 @@ function sync(){
 }
 async function install(next,bytes,names,title=null){
   const opened=await openPaintingFile(await wasm,bytes)
+  const packed=title===null?null:pack(await gzipPainting(opened.copyProgram()))
+  clearTimeout(addressing)
   serial++
+  art=packed?.length<=ART?packed:null
   custom=title;recipe=next;program=opened.copyProgram()
   // Layers sharing a colour change together. A full first plate covers the
   // background, so they share a swatch too.
@@ -111,8 +120,8 @@ async function install(next,bytes,names,title=null){
   $('painting').querySelector('[value=""]')?.remove()
   if(custom!==null)$('painting').add(new Option(custom,''))
   $('painting').value=custom===null?recipe.painting:''
-  $('share').disabled=custom!==null
-  $('share').title=custom===null?'':'A link can only carry the built-in paintings. Save this one instead.'
+  $('share').disabled=custom!==null&&!art
+  $('share').title=$('share').disabled?'This painting is too large for a link. Save it instead.':''
   await retime()
   sync()
 }
@@ -144,8 +153,9 @@ $('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'P
 $('play').textContent=playing?'Pause':'Play'
 $('reset').onclick=()=>attempt(async()=>{recipe=fresh(recipe.painting);recipe.speeds=clockNames.map(()=>normal);changed();await retime()})
 $('share').onclick=()=>attempt(async()=>{
-  const link=location.origin+location.pathname+'#'+encode(recipe)
-  try{await navigator.clipboard.writeText(link);say('Link copied.')}
+  const link=location.origin+location.pathname+'#'+recipeLink()
+  const long=link.length>2000?' It holds the whole painting in '+link.length.toLocaleString()+' characters, and some chat apps cut links that long.':''
+  try{await navigator.clipboard.writeText(link);say('Link copied.'+long)}
   catch{say('Copy this link: '+link)}
 })
 $('save').onclick=()=>attempt(async()=>{
@@ -172,15 +182,24 @@ async function fromLink(){
   const text=location.hash.slice(1)
   let next=fresh('last-ferry'),problem=''
   if(text)try{next=decode(text)}catch(e){problem=e.message}
-  try{await builtin(next)}
-  catch(e){problem=e.message;await builtin(fresh(next.painting))}
-  if(problem)say(problem+' Showing the original painting.')
+  const own=next.own
+  try{
+    if(own){
+      let blob
+      try{blob=new Blob([unpack(own.art)])}catch{throw Error('This Remix link is damaged.')}
+      delete next.own
+      await install(next,await unpackPainting(blob),null,own.name)
+    }else await builtin(next)
+  }
+  catch(e){problem=e.message;await builtin(fresh(own?'last-ferry':next.painting))}
+  if(problem)say(problem+' Showing '+(own?'Last Ferry':'the original painting')+' instead.')
 }
 addEventListener('hashchange',()=>attempt(fromLink))
 studio('remix')
 await attempt(async()=>{
   const sent=await receive()
-  if(sent)await install(fresh('last-ferry'),sent.bytes,null,sent.name)
+  // A small painting goes into the address, so reloading keeps it.
+  if(sent){await install(fresh('last-ferry'),await unpackPainting(new Blob([sent.bytes])),null,sent.name);changed()}
 })
 if(!reader){
   const problem=$('notice').textContent

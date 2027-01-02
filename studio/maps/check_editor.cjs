@@ -255,6 +255,23 @@ async function check() {
     await desk.click('#undo')
     assert(await desk.isDisabled('#gains'))
     assert.deepEqual(errors,[])
+    // The published Studio, served from this checkout.
+    const types={html:'text/html',mjs:'text/javascript',js:'text/javascript',css:'text/css',json:'application/json',wasm:'application/wasm'}
+    await page.context().route('https://bayleafwalker.github.io/phasepaint/**',r=>{
+      let path=new URL(r.request().url()).pathname.slice('/phasepaint/'.length)
+      if(!path||path.endsWith('/'))path+='index.html'
+      return r.fulfill({body:readFileSync(join(__dirname,'../..',path)),contentType:types[path.split('.').at(-1)]??'application/octet-stream'})
+    })
+    for(const [button,shown] of [['to-light',()=>document.querySelector('#geometry')?.textContent.includes('geometry')],
+      ['to-remix',()=>document.querySelector('#painting')?.selectedOptions[0]?.textContent==='Map room painting']]){
+      const opening=page.context().waitForEvent('page')
+      await page.click('#'+button)
+      const tool=await opening
+      await tool.waitForFunction(shown,null,{timeout:20000})
+      await ready()
+      assert.match(await page.innerText('#status'),/Sent to the new tab/)
+      await tool.close()
+    }
     await require('./check_gradient.cjs')(page,dir)
     await require('./check-attached.cjs')(page,dir)
     assert.deepEqual(errors,[])

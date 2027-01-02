@@ -96,6 +96,14 @@ every edit on this browser** under **Layer → Local recovery** to save by hand.
 Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. Closing a tab with unsaved work
 asks first.
 
+**Loop** and **Start at** under **Direct the clocks** set how long a clock takes
+to come round and where it begins. Use 8, 1.25 or 4/3. Exports and the **Send to**
+buttons for Light desk and Remix use your speeds. The browser remembers them for
+each painting, and **Original speeds** puts the first ones back. Undo leaves them
+alone. A `.living` bundle has no place for speeds, so **Save bundle** writes a
+`.scene.json` file for a retimed painting. The editor and
+`phasepaint --compile` both read it.
+
 **Finish → Export painting** writes a `.phasepaint` file with the same program as
 `phasepaint --compile 144`. The **Send to** buttons open the painting in another
 Studio tool in a new tab.

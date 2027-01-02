@@ -11,9 +11,14 @@ export const normal=3
 export const shapes={original:['Original',null],wide:['Wide',[16,9]],square:['Square',[1,1]],portrait:['Portrait',[9,16]]}
 export const fresh=painting=>({painting,hue:0,light:0,inks:{},speeds:[],shape:'original',position:500})
 
+// A small painting of your own travels inside the link as base64url gzip.
+export const ART=32000
+export const pack=bytes=>btoa(Array.from(bytes,b=>String.fromCharCode(b)).join('')).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')
+export const unpack=text=>Uint8Array.from(atob(text.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))
+
 const whole=(text,min,max)=>/^-?\d{1,5}$/.test(text)&&+text>=min&&+text<=max
-export function encode(r){
-  const q=new URLSearchParams({p:r.painting})
+export function encode(r,own){
+  const q=new URLSearchParams(own?{n:own.name.slice(0,80),d:own.art}:{p:r.painting})
   if(r.hue)q.set('h',r.hue)
   if(r.light)q.set('l',r.light)
   const inks=Object.entries(r.inks)
@@ -25,8 +30,12 @@ export function encode(r){
 /** Read a link. Unknown or damaged parts throw, so a link never half applies. */
 export function decode(text){
   const q=new URLSearchParams(text),bad=()=>{throw Error('This Remix link is damaged.')}
-  const r=fresh(q.get('p'))
-  if(!Object.hasOwn(paintings,r.painting))bad()
+  const art=q.get('d'),r=fresh(art===null?q.get('p'):null)
+  if(art===null){if(!Object.hasOwn(paintings,r.painting))bad()}
+  else{
+    if(q.has('p')||art.length>ART||!/^[\w-]+$/.test(art))bad()
+    r.own={art,name:(q.get('n')||'painting').slice(0,80)}
+  }
   for(const [key,name,limit] of [['h','hue',180],['l','light',50]]){
     const v=q.get(key)
     if(v!==null)r[name]=whole(v,-limit,limit)?+v:bad()

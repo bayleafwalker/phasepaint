@@ -839,6 +839,9 @@ $('lighting').onclick=()=>run(async()=>{
   download(file,state.weather+'.maplight')
   message('Open '+state.weather+'.maplight in Light desk. Save the project separately to keep editable maps.')
 })
+$('to-light').onclick = () =>
+  run(() => send('light', state.weather + '.maplight', async () => (await request('lighting', payload())).blob()))
+$('to-remix').onclick = () => run(() => send('remix', 'Map room painting', () => compile()))
 $('import').onclick = () => $('mask').click()
 $('mask').onchange = () =>
   run(async () => {
@@ -889,6 +892,37 @@ async function compile(save = false) {
       ' ink layers',
   )
   if (save) download(pack, 'painting.phasepaint')
+  return pack
+}
+// Hand a painting to the published Studio, window to window. Nothing is uploaded.
+const studio = 'https://bayleafwalker.github.io'
+function send(tool, name, make) {
+  // Open first. Browsers block a tab that appears after an await.
+  const tab = open(studio + '/phasepaint/studio/' + tool + '/?from=window', '_blank')
+  if (!tab) throw Error('Your browser blocked the new tab. Allow pop-ups for this page and try again.')
+  let cancel
+  const ready = new Promise((done, fail) => {
+    const timer = setTimeout(() => fail(Error('The Studio did not open. Check your connection, or export the file instead.')), 30000)
+    const hear = (e) => {
+      if (e.source === tab && e.origin === studio && e.data?.phasepaint === 'ready') done()
+    }
+    addEventListener('message', hear)
+    cancel = () => {
+      clearTimeout(timer)
+      removeEventListener('message', hear)
+    }
+  })
+  return Promise.all([make(), ready])
+    .then(async ([blob]) => {
+      const bytes = new Uint8Array(await blob.arrayBuffer())
+      tab.postMessage({ phasepaint: 'painting', name, bytes }, studio)
+      message('Sent to the new tab.')
+    })
+    .catch((e) => {
+      tab.close()
+      throw e
+    })
+    .finally(() => cancel())
 }
 $('compile').onclick = () => run(() => compile())
 $('export').onclick = () => run(() => compile(true))

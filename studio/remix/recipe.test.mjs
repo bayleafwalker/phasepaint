@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {encode,decode,fresh,frame,shift,toHex,toInk} from './recipe.mjs'
+import {encode,decode,fresh,frame,shift,toHex,toInk,pack,unpack,ART} from './recipe.mjs'
 import {paintedWeather,forecastUrl,fixedMinute} from '../ambient/sky.mjs'
 
 test('links keep every choice and refuse damage',()=>{
@@ -9,6 +9,14 @@ test('links keep every choice and refuse damage',()=>{
   assert.equal(encode(fresh('glasswater')),'p=glasswater')
   for(const bad of ['','p=constructor','p=glasswater&h=999','p=glasswater&h=1e2','p=glasswater&i=3.ff88','p=glasswater&i=','p=glasswater&s=9','p=glasswater&f=portrait','p=glasswater&f=toString.5','p=glasswater&f=square.5.5'])
     assert.throws(()=>decode(bad),/damaged/,bad)
+})
+test('a small painting travels inside its link',()=>{
+  const bytes=Uint8Array.from({length:700},(_,i)=>i*37&255),art=pack(bytes)
+  assert.match(art,/^[\w-]+$/)
+  assert.deepEqual(unpack(art),bytes)
+  const r={...fresh(null),hue:20,speeds:[5]}
+  assert.deepEqual(decode(encode(r,{art,name:'Näyte & co'})),{...r,own:{art,name:'Näyte & co'}})
+  for(const bad of ['d=','d=ab%2Bc','d='+'a'.repeat(ART+1),'p=last-ferry&d=abcd'])assert.throws(()=>decode(bad),/damaged/,bad)
 })
 test('frames stay inside every canvas',()=>{
   for(const [w,h] of [[160,80],[96,48],[900,960],[1,4096],[1720,720]])for(const shape of ['original','wide','square','portrait'])for(const at of [0,333,1000]){

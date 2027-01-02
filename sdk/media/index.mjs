@@ -136,7 +136,8 @@ async function inflate(bytes,max,openStream,openLayer,yieldValidation,expandLaye
     const fill=async dst=>{
       if(!await expandLayer(bytes.slice(),dst))
         await withGzip(bytes,size,consume=>consume(dst),undefined,yieldValidation)
-      check(['LFB1','LFD1'].includes(tag(dst)),'Expected layered detail')
+      // Large canvases have no in-place reader, so only the copying path takes them.
+      check(['LFB1','LFD1',...(openLayer?[]:['LFB2'])].includes(tag(dst)),'Expected layered detail')
     }
     if(!openLayer){
       const out=new Uint8Array(size)
@@ -295,10 +296,11 @@ function describe(bytes,max){
     return {format,profile:'spatial',clockCount:0,...entry}
   }
   check(bytes.length>=32,'Truncated media header')
-  if(format==='LFB1'||format==='LFD1'){
+  if(format==='LFB1'||format==='LFB2'||format==='LFD1'){
+    const large=format==='LFB2'
     const [,width,height,hz,clockCount,layers,events]=Array.from({length:7},(_,i)=>read(bytes,4*i))
-    check(bytes.length<=32*MiB&&bytes.length%4===0&&width>=1&&width<=1720&&height>=1&&height<=720&&
-      hz>=1&&hz<=1000&&clockCount<=64&&layers>=1&&layers<=64&&events<=64&&
+    check(bytes.length<=32*MiB&&bytes.length%4===0&&width>=1&&width<=(large?4096:1720)&&height>=1&&height<=(large?4096:720)&&
+      (!large||width*height<=4194304)&&hz>=1&&hz<=1000&&clockCount<=64&&layers>=1&&layers<=64&&events<=64&&
       (8+3*clockCount+54*events+5*layers)*4<=bytes.length,'Invalid layers header')
     return {format,profile:'layers',width,height,hz,clockCount,renderer:null}
   }
@@ -421,7 +423,7 @@ export async function packMedia(input,options={}, {indexedHint=false}={}){
   // buffers still go through the private snapshot path below.
   const raw=input instanceof ArrayBuffer?new Uint8Array(input):input
   if(!indexedHint&&raw instanceof Uint8Array&&raw.buffer instanceof ArrayBuffer&&
-      ['LFB1','LFD1'].includes(tag(raw))){
+      ['LFB1','LFB2','LFD1'].includes(tag(raw))){
     const {clockCount}=describe(raw,bounds.maxDecodedBytes)
     return frame(raw,options,clockCount)
   }

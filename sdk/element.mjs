@@ -465,7 +465,7 @@ export class PhasePaint extends HTMLElement {
         const t=origin+BigInt(Math.floor(elapsed*hz/1000))
         return t>max?max:t
       }
-      const cap=Number(this.getAttribute('render-width')??(workers?3440:1720))
+      const cap=Number(this.getAttribute('render-width')??(workers||width>1720?3440:1720))
       if(!Number.isInteger(cap)||cap<1||cap>3440)throw RangeError('Expected render-width from 1 to 3440')
       const {width:vw,height:vh}=coverage??scene.info
       // A recorded camera owns its output grid, even in a responsive card.

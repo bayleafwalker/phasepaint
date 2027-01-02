@@ -27,6 +27,7 @@ export async function receive(){
   if(!id)return null
   url.searchParams.delete('from')
   history.replaceState(null,'',url)
+  if(id==='window')return fromOpener()
   let found=null
   await transact(database,slot,record=>{
     if(record?.id!==id)return {}
@@ -35,4 +36,26 @@ export async function receive(){
   })
   if(!found)throw Error('That painting has already been opened. Send it again.')
   return found
+}
+
+// Map room runs on this computer under its own address, so it cannot reach this
+// site's storage. It opens the tool and passes the painting between the two
+// windows. Nothing is uploaded. Only a page on this computer may send one.
+const local=/^http:\/\/(127\.0\.0\.1|localhost)(:\d{1,5})?$/
+function fromOpener(){
+  const sender=opener
+  if(!sender)throw Error('The tab that sent this painting is gone. Send it again.')
+  return new Promise((done,fail)=>{
+    const timer=setTimeout(()=>finish(()=>fail(Error('The painting did not arrive. Send it again.'))),60000)
+    function finish(result){clearTimeout(timer);removeEventListener('message',take);result()}
+    function take({source,origin,data}){
+      if(source!==sender||!local.test(origin)||data?.phasepaint!=='painting')return
+      const {name,bytes}=data
+      if(typeof name!=='string'||!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>maximum)
+        return finish(()=>fail(Error('That painting could not be read.')))
+      finish(()=>done({name:name.slice(0,120),bytes}))
+    }
+    addEventListener('message',take)
+    sender.postMessage({phasepaint:'ready'},'*')
+  })
 }

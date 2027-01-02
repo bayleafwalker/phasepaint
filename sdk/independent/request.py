@@ -21,6 +21,19 @@ CRC = struct.Struct("<I")
 MAX_REQUEST = HEADER.size + 64 * HOLD.size + CRC.size
 
 
+def large(program):
+    return isinstance(program, lfb1.Program) and program.large
+
+
+def widest(program):
+    """Large canvases may be shown at their own size."""
+    return max(3440, program.width) if large(program) else 3440
+
+
+def tallest(program):
+    return max(1440, program.height) if large(program) else 1440
+
+
 def unique_object(items):
     result = dict(items)
     require(len(result) == len(items), "duplicate metadata field")
@@ -90,7 +103,7 @@ class Edition:
         cols, rows = (w, h) if size is None else size
         require(uint(sample, 64) and all(uint(i, 32) for i in (x, y, w, h, cols, rows))
                 and w and h and x + w <= p.width and y + h <= p.height
-                and 1 <= cols <= 3440 and 1 <= rows <= 1440, "invalid camera or sample")
+                and 1 <= cols <= widest(p) and 1 <= rows <= tallest(p), "invalid camera or sample")
         if isinstance(p, panorama.Panorama):
             p.check_coverage((x, y, w, h))
         result = bytearray(HEADER.pack(b"PR01", self.checksum, self.length, sample,
@@ -111,7 +124,8 @@ class Edition:
         tag, crc, length, sample, x, y, w, h, cols, rows = HEADER.unpack_from(record)
         require((tag, crc, length) == (b"PR01", self.checksum, self.length), "wrong edition")
         require(w and h and x + w <= self.program.width and y + h <= self.program.height
-                and 1 <= cols <= 3440 and 1 <= rows <= 1440, "invalid camera")
+                and 1 <= cols <= widest(self.program) and 1 <= rows <= tallest(self.program),
+                "invalid camera")
         if isinstance(self.program, panorama.Panorama):
             self.program.check_coverage((x, y, w, h))
         directory = {name.encode("ascii").ljust(48, b"\0"): i for i, name in enumerate(self.clocks)}

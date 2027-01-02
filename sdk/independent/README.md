@@ -29,7 +29,7 @@ assert p.mask(phases=pairs) == 1
 layers_at_origin = p.stack(0, 0, phases=pairs)
 ```
 
-- `load(path)` recognizes bare LFB1 and gzip by content. `decode(raw)` accepts immutable, already decoded LFB1 bytes. Both validate the entire program before returning. Both also accept [LFD1](../../blood-native/transport/#wire-contract-and-checks) span transport. Use request.decode for PP01. The decoded length limit is 33,554,432 bytes.
+- `load(path)` recognizes bare LFB1 and gzip by content. `decode(raw)` accepts immutable, already decoded LFB1 bytes. Both validate the entire program before returning. Both also accept [LFD1](../../blood-native/transport/#wire-contract-and-checks) span transport and [LFB2](../../blood-native/life/README.md#larger-canvases) large canvases. Use request.decode for PP01. The decoded length limit is 33,554,432 bytes.
 - `draw`, `events_at`, `mask` and `stack` take an unsigned 64-bit sample, default zero. An explicit `phases` sequence replaces the sample calculation. Supply one integer pair per clock in file order, with `0 <= n < d <= 4294967295`. The caller owns clock names and any signed wrapping. To replace a subset, edit a copy of `resolve(sample)` as above.
 - `draw` returns new bytes. Optional `crop=(x,y,w,h)` defaults to the full frame. Optional `size=(columns,rows)` defaults to the crop dimensions and is capped at 3440 by 1440. Optional `palette` contains opaque integer inks in 0xffBBGGRR order, background first and then one per layer. The evaluator paints the whole frame before sampling the viewport.
 - `mask` returns the event bits and `stack(x,y)` returns all covering layer bits at an original frame coordinate, including hidden layers. Bit zero denotes the first record in each case.

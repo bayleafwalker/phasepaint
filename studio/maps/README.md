@@ -12,7 +12,7 @@ The offline tool turns a PNG into editable grayscale maps. It compiles those map
 
 Pick a connected colour or a box, then **Review**. The inspector shows the old and proposed values. **Every difference** also includes changes within a band. **Apply in scope** records the changes as one undoable correction, preserving existing depth edits and locked pixels. Compare further selections before discarding the proposal. Accepted pixels survive save and reopen. Proposals stay in memory until discarded or replaced. Review normals, shadows and ledges independently after a depth edit.
 
-Choose the weather and use **Export for Light desk**. Open the resulting `.maplight` in [Light desk](../light/). This transfers the chosen geometry, named inks, clock labels and lighting suggestions. Keep the project ZIP for future edits. Shared colours under a lock get a separate pinned layer. This can require additional ink slots within the 64-layer limit. Reduce the source palette on import if needed. Ordinary pack exports retain their existing layout.
+Choose the weather and use **Send to Light desk**, which opens the published desk in a new tab and passes it the painting directly. Nothing is uploaded. **Send to Remix** does the same with the finished painting. To keep a file, use **Export for Light desk**. Open the resulting `.maplight` in [Light desk](../light/). This transfers the chosen geometry, named inks, clock labels and lighting suggestions. Keep the project ZIP for future edits. Shared colours under a lock get a separate pinned layer. This can require additional ink slots within the 64-layer limit. Reduce the source palette on import if needed. Ordinary pack exports retain their existing layout.
 
 ## Edit locally in Map room
 

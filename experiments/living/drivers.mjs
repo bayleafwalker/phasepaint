@@ -17,7 +17,50 @@ const defaults=new Map([
   ['north-mole/turn',[[5,1],[0,1]]],
   ['north-mole/swell',[[4,3],[3,16]]]
 ])
+// Speeds chosen in this session, by painting id. They replace the defaults.
+const chosen=new Map()
+const whole=(n,low,high)=>Number.isSafeInteger(n)&&n>=low&&n<=high
+/** Order and check loop lengths for a version 2 scene. Returns a private copy. */
+export function checkDrivers(scene,drivers){
+  if(scene.version!==2)throw Error('Only version 2 scenes have clock speeds.')
+  if(!Array.isArray(drivers)||drivers.length!==scene.clocks.length)throw Error('Every clock needs one loop length.')
+  return scene.clocks.map(({id})=>{
+    const {seconds,offset}=drivers.find(d=>d?.id===id)??{}
+    if(!Array.isArray(seconds)||seconds.length!==2||!seconds.every(n=>whole(n,1,1e9)))
+      throw Error('Clock '+id+' needs a loop length above zero.')
+    if(!Array.isArray(offset)||offset.length!==2||!whole(offset[1],1,1e9)||!whole(offset[0],0,offset[1]-1))
+      throw Error('Clock '+id+' must start at zero or later and below one full loop.')
+    return {id,seconds:[...seconds],offset:[...offset]}
+  })
+}
+/** Drive a painting at these speeds until told otherwise. null restores its own. */
+export function chooseDrivers(scene,drivers){
+  const next=drivers&&checkDrivers(scene,drivers)
+  if(!next||JSON.stringify(next)===JSON.stringify(defaultDrivers(scene)))chosen.delete(scene.id)
+  else chosen.set(scene.id,next)
+}
+export function hasOwnSpeeds(scene){
+  const own=scene.version===2&&chosen.get(scene.id)
+  return !!own&&own.length===scene.clocks.length&&own.every((d,i)=>d.id===scene.clocks[i].id)
+}
+/** Read 8, 1.25 or 4/3 as an exact fraction. */
+export function readFraction(text){
+  const t=text.trim()
+  let n,d
+  if(/^\d{1,6}\/\d{1,6}$/.test(t))[n,d]=t.split('/').map(Number)
+  else if(/^(\d{1,5}(\.\d{1,4})?|\.\d{1,4})$/.test(t)){
+    d=10**(t.split('.')[1]?.length??0)
+    n=Math.round(Number(t)*d)
+  }
+  if(!d)throw Error('Use a number such as 8, 1.25 or 4/3.')
+  let a=n,b=d
+  while(b)[a,b]=[b,a%b]
+  return [n/a,d/a]
+}
 export function driversFor(scene){
+  return hasOwnSpeeds(scene)?checkDrivers(scene,chosen.get(scene.id)):defaultDrivers(scene)
+}
+function defaultDrivers(scene){
   return scene.clocks.map(c=>{
     const [seconds,offset]=scene.version===1?[[c.period,scene.hz],[c.offset,c.period]]:
       defaults.get(scene.id+'/'+c.id)??[[1,1],[0,1]]

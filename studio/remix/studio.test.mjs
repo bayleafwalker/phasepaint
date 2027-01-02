@@ -121,10 +121,11 @@ test('Studio',all,async t=>{
     assert.equal(await text(light,'message'),'')
     const remix=await go(light,'to-remix','/studio/remix/')
     await remix.waitForFunction(()=>document.querySelector('#size').textContent==='96 × 48')
-    assert.ok(await remix.locator('#share').isDisabled())
+    assert.equal(await remix.locator('#share').isDisabled(),false)
+    await remix.waitForURL(/#n=.*d=/)
     for(const p of [page,joints,light,remix])assert.equal(await p.locator('.studio-bar a').count(),6)
     await remix.reload()
-    await remix.waitForFunction(()=>document.querySelector('#painting').value==='last-ferry')
+    await remix.waitForFunction(()=>document.querySelector('#size').textContent==='96 × 48')
     assert.deepEqual(errors,[])
   }),
   t.test('the Light desk lights a large painting and undoes from the keyboard',async t=>{
@@ -174,6 +175,7 @@ test('Studio',all,async t=>{
     await page.waitForFunction(()=>document.querySelector('#size').textContent==='45 × 80')
     const after=await shot(page)
     assert.notEqual(after,before)
+    await page.waitForURL(/f=portrait\.250/)
     const copy=await (await page.context().newPage())
     await copy.emulateMedia({reducedMotion:'reduce'})
     await copy.goto(page.url())
@@ -190,6 +192,80 @@ test('Studio',all,async t=>{
     await copy.reload()
     await copy.waitForFunction(()=>document.querySelector('#notice').textContent.includes('damaged'))
     assert.equal(await text(copy,'size'),'160 × 80')
+    assert.deepEqual(errors,[])
+  }),
+  t.test('a small painting of your own fits in a link and a large one does not',async t=>{
+    const {page,context,errors}=await visit(t,'/studio/remix/',{reducedMotion:'reduce'})
+    await page.setInputFiles('#file',{...painting(200,170),name:'My walk.phasepaint'})
+    await page.waitForFunction(()=>document.querySelector('#size').textContent==='200 × 170')
+    await page.locator('#hue').fill('60')
+    await page.waitForURL(/d=.*h=60/)
+    assert.equal(await page.locator('#share').isDisabled(),false)
+    const copy=await context.newPage()
+    await copy.emulateMedia({reducedMotion:'reduce'})
+    await copy.goto(page.url())
+    await copy.waitForFunction(()=>document.querySelector('#size').textContent==='200 × 170')
+    assert.equal(await shot(copy),await shot(page))
+    assert.equal((await download(copy,'save')).name,'My-walk-remix.phasepaint')
+    await copy.goto(base+'/studio/remix/#n=x&d=abcd');await copy.reload()
+    await copy.waitForFunction(()=>document.querySelector('#notice').textContent.includes('Showing Last Ferry instead'))
+    // Noise does not compress, so this one cannot fit.
+    const noisy=scene(300,300,'noisy')
+    noisy.clocks=[];noisy.layers=[noisy.layers[0],...Array.from({length:60},(_,i)=>({id:'n'+i,kind:'mask',rect:[0,i*5,300,5],color:'#aabbcc',
+      coverage:Buffer.from(Uint8Array.from({length:1500},(_,j)=>Math.imul(i*1500+j+1,2654435761)>>>17&1?255:0)).toString('base64')}))]
+    await page.setInputFiles('#file',{name:'noisy.phasepaint',mimeType:'',buffer:gzipSync(compileProgram(noisy,{hz:12}))})
+    await page.waitForFunction(()=>document.querySelector('#size').textContent==='300 × 300')
+    assert.equal(await page.locator('#share').isDisabled(),true)
+    assert.deepEqual(errors,[])
+  }),
+  t.test('clock speeds can be set, kept, saved and opened again',async t=>{
+    const {page,context,errors}=await visit(t,'/experiments/living/?scene=north-mole')
+    await editorReady(page)
+    assert.equal(await page.inputValue('#seconds'),'5')
+    await page.fill('#seconds','7.5');await page.press('#seconds','Enter')
+    await page.waitForFunction(()=>document.querySelector('#seconds').value==='15/2')
+    await page.fill('#offset','1/4');await page.press('#offset','Enter')
+    await page.waitForFunction(()=>document.querySelector('#ratio').textContent.startsWith('1/4')||document.querySelector('#source').textContent.includes('15/2 s'))
+    for(const [value,reason] of [['0','above zero'],['fast','Use a number']]){
+      await page.fill('#seconds',value);await page.press('#seconds','Enter')
+      await page.waitForFunction(r=>document.querySelector('#notice').textContent.includes(r),reason)
+    }
+    await page.reload();await editorReady(page)
+    assert.equal(await page.inputValue('#seconds'),'15/2')
+    const {name,bytes}=await download(page,'save')
+    assert.equal(name,'north-mole.scene.json')
+    const {scene:kept,drivers}=JSON.parse(bytes)
+    assert.deepEqual(drivers[0],{id:'turn',seconds:[15,2],offset:[1,4]})
+    const made=await download(page,'export')
+    assert.deepEqual(new Uint8Array(gunzipSync(made.bytes)),compileProgram(kept,{drivers}))
+    await page.click('#own-speed')
+    assert.equal(await page.inputValue('#seconds'),'5')
+    assert.equal(await page.locator('#own-speed').isVisible(),false)
+    await page.setInputFiles('#load',{name,mimeType:'application/json',buffer:bytes})
+    await page.waitForFunction(()=>document.querySelector('#seconds').value==='15/2')
+    assert.deepEqual(errors,[])
+  }),
+  t.test('only a page on this computer can hand a painting over',async t=>{
+    const {page,context,errors}=await visit(t,'/studio/remix/',{reducedMotion:'reduce'})
+    const bytes=[...painting(200,170).buffer]
+    const give=async origin=>{
+      await context.route(origin+'/**',r=>r.fulfill({contentType:'text/html',body:'<title>sender</title>'}))
+      const from=await context.newPage()
+      await from.goto(origin+'/')
+      const wait=context.waitForEvent('page')
+      await from.evaluate(([url,bytes])=>{
+        const tab=window.open(url,'_blank')
+        addEventListener('message',e=>{if(e.source===tab){window.ready=true;tab.postMessage({phasepaint:'painting',name:'Handed over',bytes:Uint8Array.from(bytes)},'*')}})
+      },[base+'/studio/remix/?from=window',bytes])
+      const to=await wait
+      await from.waitForFunction(()=>window.ready)
+      return to
+    }
+    const good=await give('http://127.0.0.1:45671')
+    await good.waitForFunction(()=>document.querySelector('#size').textContent==='200 × 170')
+    const bad=await give('http://outside.test')
+    await bad.waitForTimeout(800)
+    assert.equal(await text(bad,'size'),'')
     assert.deepEqual(errors,[])
   }),
   t.test('ambient follows the clock, the weather and a shared location',async t=>{

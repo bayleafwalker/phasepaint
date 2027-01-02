@@ -38,6 +38,9 @@
 <div class="row"><select id="input" aria-label="Clock"></select><output id="ratio"></output>
 <label><input id="hold" type="checkbox">Pin</label></div>
 <input type="range" min="0" max="9999" step="1" id="phase" aria-label="Clock phase">
+<div class="row" id="speed"><label>Loop <input id="seconds" size="6" inputmode="decimal" autocomplete="off"> s</label>
+<label>Start at <input id="offset" size="5" inputmode="decimal" autocomplete="off"> of a loop</label>
+<button id="own-speed">Original speeds</button></div>
 <div class="row"><button id="back-pose">Previous pose</button><button id="next-pose">Next pose</button></div>
 <div id="clocks"></div><button id="sync">Reset to timeline</button>
 <p id="source"></p></section>
@@ -117,20 +120,22 @@ import {createHistory} from './edit.mjs'
 import {sample,profileFor,activeEvents,adjacentPose,hostHz} from './drivers.mjs'
 import {lifeProfile} from './lifeblood.mjs'
 import {compilePainting,paintingBakeWork,MAX_BAKE_PIXELS} from './lifeblood/painting.mjs'
-import {compileProgram,gzipPainting} from './lifeblood/painting-file.mjs'
+import {compileProgram,gzipPainting,clockWords} from './lifeblood/painting-file.mjs'
 import {studio} from './shell/shell.mjs'
 import {send,receive} from './shell/handoff.mjs'
 import {createRuntime} from './lifeblood/runtime.mjs'
 import {director,owners,identity,recorder,frameAt,insertHold,readTake,MAX_TAKE_BYTES} from './direction.mjs'
 import {loadProgram} from './library.mjs'
 import {ferry} from './ferry/scene.mjs'
-import {driversFor,poseCount} from './drivers.mjs'
+import {driversFor,poseCount,checkDrivers,chooseDrivers,hasOwnSpeeds,readFraction} from './drivers.mjs'
 import {phaseIndex} from './phases.mjs'
 const $=id=>document.getElementById(id)
 let control=director()
 let recording=null,recordStart,take=null,takeScene=null,takeTime=null,replayTimer=0,request=0
 let point=null,wasmBytes
 const builtins=new WeakMap(),baked=new WeakMap()
+// A compiled original keeps its own timing, so new speeds need the scene.
+const compiled=scene=>hasOwnSpeeds(scene)?undefined:builtins.get(scene)
 const baseTime=()=>playCursor??Number($('tick').value)
 const detached=()=>control.active||manual!==null||takeTime!==null||recording!==null
 function resumeFrom(phases){
@@ -220,12 +225,12 @@ function updateTake(){
   $('swap').hidden=!previousTake||!!recording
   $('adapt').disabled=!!recording||!source||!history.scene.clocks.length
   $('reuse').disabled=!take||!!recording
-  $('peak').disabled=!builtins.has(history.scene)
+  $('peak').disabled=!compiled(history.scene)
   if(review&&(timer||detached()||history.scene!==review.scene||rate!==review.hz||Number($('tick').value)!==review.tick)){
     review=null;$('change-row').hidden=true
   }
   const ready=!!take&&takeScene===history.scene&&!recording
-  $('take-trace').hidden=!ready||!point||!builtins.has(history.scene)
+  $('take-trace').hidden=!ready||!point||!compiled(history.scene)
   if($('take-trace').hidden||pathReview?.take!==take||pathReview?.point!==point){
     pathReview=null
     $('take-path').hidden=true
@@ -377,7 +382,7 @@ function showComparison(program,comparison){
 $('take-trace').onclick=()=>traceTake(0)
 function traceTake(at){
   const [x,y]=point
-  const program=builtins.get(history.scene)
+  const program=compiled(history.scene)
   const report=compareTake(program,x,y,take)
   showComparison(program,report.comparison)
   pathReview={...report,take,point}
@@ -443,7 +448,7 @@ function connect(){
   }
   $('change').oninput=inspectChange
   $('peak').onclick=async()=>{
-    const scene=history.scene,program=builtins.get(scene),version=++request
+    const scene=history.scene,program=compiled(scene),version=++request
     try{
       const {paintings}=await fetch('../applications/change/results.json').then(r=>r.json())
       if(version!==request||scene!==history.scene)return
@@ -568,6 +573,44 @@ $('back-pose').onclick=()=>move(-1)
 $('next-pose').onclick=()=>move(1)
 $('phase').oninput=()=>move(0)
 $('input').onchange=show
+// Speeds belong to playback, not to the scene, so undo leaves them alone.
+const speedKey=scene=>'phasepaint.speeds.'+scene.id
+let unsavedSpeeds=false
+function rememberSpeeds(scene){
+  unsavedSpeeds=hasOwnSpeeds(scene)
+  if(!autoPreference())return
+  try{
+    if(unsavedSpeeds)localStorage.setItem(speedKey(scene),JSON.stringify(driversFor(scene)))
+    else localStorage.removeItem(speedKey(scene))
+    unsavedSpeeds=false
+  }catch{ /* Storage is off. The tab warns before closing. */ }
+}
+function recallSpeeds(scene){
+  if(scene.version!==2)return
+  let own=null
+  try{if(autoPreference())own=JSON.parse(localStorage.getItem(speedKey(scene)))}catch{ /* Use its own speeds. */ }
+  try{chooseDrivers(scene,own)}catch{chooseDrivers(scene,null)}
+}
+function setSpeeds(drivers){
+  const scene=history.scene
+  $('notice').textContent=''
+  try{
+    if(drivers)for(const d of checkDrivers(scene,drivers))clockWords(d,144)
+    endTake();stop(true)
+    chooseDrivers(scene,drivers)
+    configureRate(scene)
+    rememberSpeeds(scene)
+  }catch(e){$('notice').textContent=e.message}
+  show()
+}
+for(const [id,field] of [['seconds','seconds'],['offset','offset']])$(id).onchange=()=>{
+  const input=$(id)
+  let value
+  try{value=readFraction(input.value)}catch(e){$('notice').textContent=e.message;return}
+  input.blur()
+  setSpeeds(driversFor(history.scene).map(d=>d.id===$('input').value?{...d,[field]:value}:d))
+}
+$('own-speed').onclick=()=>setSpeeds(null)
 function bookmark(op){
   const key='phasepaint.lab.view.1.'+history.scene.id+(rate===(history.scene.hz??hostHz)?'':'.'+rate)
   let value=session.get(key)
@@ -617,7 +660,12 @@ function show(){
     const [n,d]=phases[key]
     $('phase').value=String(n*10000n/d)
     $('ratio').textContent=n+'/'+d
+    const {seconds,offset}=driversFor(scene).find(c=>c.id===key),shown=([a,b])=>a+(b===1?'':'/'+b)
+    if(document.activeElement!==$('seconds'))$('seconds').value=shown(seconds)
+    if(document.activeElement!==$('offset'))$('offset').value=shown(offset)
   }
+  $('speed').hidden=!key||scene.version!==2
+  $('own-speed').hidden=!hasOwnSpeeds(scene)
   if(prepared!==scene){
     const original=library.find(s=>s.id===scene.id)
     if(original&&original!==scene&&builtins.has(original)&&JSON.stringify(original)===JSON.stringify(scene)){
@@ -628,7 +676,7 @@ function show(){
     $('runtime').textContent=paint?'WebAssembly':life&&profile.exact?'WebAssembly · clocks only':'BigInt reference'
   }
   const fits=Object.values(phases).every(([,d])=>d<=0xffffffffn)
-  const program=(!solo&&!$('onion').checked&&fits)?builtins.get(scene):null
+  const program=(!solo&&!$('onion').checked&&fits)?compiled(scene):null
   const vector=program?scene.clocks.map(c=>phases[c.id]):null
   $('runtime').textContent=program?'Compiled scene · LFB1':paint&&fits?'WebAssembly':life&&profile.exact&&fits?'WebAssembly · clocks only':'BigInt reference'
   const pixels=program?program.drawPhases(vector):$('onion').checked?renderOnion(scene,phases,solo,
@@ -662,7 +710,7 @@ function show(){
   $('inspect').textContent=JSON.stringify({layer,clocks:phases,events:scene.events,export:profile},(_,v)=>typeof v==='bigint'?String(v):v,2)
 }
 function stop(resetCursor=false){stopReplay();cancelAnimationFrame(timer);timer=null;if(resetCursor){playCursor=null;manual=null;takeTime=null}$('run').textContent='Play'}
-function install(scenes){
+function install(scenes,drivers){
   const next=scenes.map(scene=>{
       if(!scene.layers.length)throw Error('This scene has no layers to show.')
       // Compiled playback sets the limit. Version 1 and browsers without Wasm redraw every layer.
@@ -672,6 +720,10 @@ function install(scenes){
     return createHistory(original&&original!==scene&&JSON.stringify(original)===JSON.stringify(scene)?original:scene)
   })
   endTake();books=next
+  for(const {scene} of books){
+    if(drivers){chooseDrivers(scene,drivers);rememberSpeeds(scene)}
+    else recallSpeeds(scene)
+  }
   $('scene').replaceChildren(...books.map(b=>new Option(b.scene.id.replace(/-/g,' ').replace(/\b[a-z]/g,c=>c.toUpperCase()),b.scene.id)))
   selectBook()
 }
@@ -746,7 +798,7 @@ async function selectHistory(){
       await book.recover(copy)
       slot.owned=copy;slot.auto=true;slot.saved=book.revision
       slot.message='Recovered edits and history.'
-      if(history===book){show();$('notice').textContent='Your saved edits are back. Undo steps through them, and Use original starts again.'}
+      if(history===book){show();$('notice').textContent='Your saved edits are back. Undo steps through them.'}
     }
   }catch(e){slot.message=slot.store?e.message+' Recover it or save manually.':'Local storage unavailable. Save a bundle.'}
   if(history===book)historyControls()
@@ -947,12 +999,15 @@ $('crop').onclick=()=>{
 }
 for(const op of ['save','album'])$(op).onclick=async()=>{
   try{
-  const album=op==='album'
+  const album=op==='album',timed=!album&&hasOwnSpeeds(history.scene)
   const a=document.createElement('a')
-  a.download=(album?'collection':history.scene.id)+'.living'
-  a.href=URL.createObjectURL(new Blob([album?await collect(books.map(b=>b.scene)):await pack(history.scene)]))
+  a.download=(album?'collection':history.scene.id)+(timed?'.scene.json':'.living')
+  a.href=URL.createObjectURL(new Blob([album?await collect(books.map(b=>b.scene)):
+    timed?JSON.stringify({scene:history.scene,drivers:driversFor(history.scene)}):await pack(history.scene)]))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
   for(const b of album?books:[history])if(slots.has(b))slots.get(b).saved=b.revision
+  if(timed){unsavedSpeeds=false;$('notice').textContent='Saved as a scene file, which also keeps your clock speeds. Open bundle reads it, and so does the native compiler.'}
+  else if(album&&books.some(b=>hasOwnSpeeds(b.scene)))$('notice').textContent='A collection keeps the paintings but not your clock speeds. Use Save bundle for each painting you retimed.'
   }catch(e){$('notice').textContent=e.message}
 }
 // Accept a bundle, a collection, a plain scene or the compiler's {scene,drivers}.
@@ -964,8 +1019,9 @@ async function openBytes(bytes){
   catch{throw Error('This file is not a Phasepaint scene or bundle.')}
   const plain=data?.layers?data:data?.scene&&data.drivers?data.scene:null
   if(!plain)return install(await readCollection(bytes))
-  install([validate(plain)])
-  if(data.drivers)$('notice').textContent='Opened the layers. This file also sets clock speeds, which the editor does not use.'
+  const scene=validate(plain)
+  if(!data.layers)for(const d of checkDrivers(scene,data.drivers))clockWords(d,144)
+  install([scene],data.layers?undefined:data.drivers)
 }
 const painting=()=>compileProgram(history.scene,{cache:baked})
 async function finish(action){
@@ -982,7 +1038,7 @@ $('to-light').onclick=()=>finish(()=>send('light',history.scene.id,painting))
 $('to-remix').onclick=()=>finish(()=>send('remix',history.scene.id,painting))
 $('to-joints').onclick=()=>finish(()=>send('joints',history.scene.id,()=>pack(history.scene)))
 studio('editor',{undo:()=>$('undo').click(),redo:()=>$('redo').click(),
-  unsaved:()=>!!books?.some(b=>slots.has(b)&&slots.get(b).saved!==b.revision)})
+  unsaved:()=>unsavedSpeeds||!!books?.some(b=>slots.has(b)&&slots.get(b).saved!==b.revision)})
 $('load').onchange=async e=>{
   try{
     const f=e.target.files[0];if(!f)return

@@ -69,6 +69,9 @@ class Program:
     events: tuple
     layers: tuple
     _data: memoryview
+    # LFB2 addresses spans on the canvas's own width.
+    pitch: int = PITCH
+    large: bool = False
 
     def resolve(self, sample=0, *, phases=None):
         require(uint(sample, 64), "expected unsigned 64-bit sample")
@@ -92,7 +95,7 @@ class Program:
         require(uint(x, 32) and uint(y, 32) and x < self.width and y < self.height,
                 "cell outside frame")
         pairs = self.resolve(sample, phases=phases)
-        cell = y * PITCH + x
+        cell = y * self.pitch + x
         return sum(1 << i for i, layer in enumerate(self.layers)
                    if any(a <= cell < b for a, b in layer.runs(self._data, pairs)))
 
@@ -102,8 +105,8 @@ class Program:
         require(all(uint(v, 32) for v in (x, y, w, h)) and w and h
                 and x + w <= self.width and y + h <= self.height, "invalid crop")
         cols, rows = (w, h) if size is None else size
-        require(uint(cols, 32) and uint(rows, 32) and 1 <= cols <= 3440
-                and 1 <= rows <= 1440, "invalid output dimensions")
+        require(uint(cols, 32) and uint(rows, 32) and 1 <= cols <= max(3440, self.width)
+                and 1 <= rows <= max(1440, self.height), "invalid output dimensions")
         if palette is None:
             palette = (self.background, *(layer.ink for layer in self.layers))
         require(len(palette) == len(self.layers) + 1 and all(map(opaque, palette)),
@@ -116,7 +119,7 @@ class Program:
             if layer.clock in hidden:
                 continue
             for a, b in layer.runs(self._data, pairs):
-                row, col = divmod(a, PITCH)
+                row, col = divmod(a, self.pitch)
                 start = 4 * (row * self.width + col)
                 frame[start:start + 4 * (b - a)] = ink * (b - a)
         if (cols, rows) == (self.width, self.height) == (w, h):
@@ -181,12 +184,15 @@ def decode(raw):
         return result
 
     magic, width, height, rate, nc, nl, ne, bg = take(8)
-    require(magic in (0x3142464C, 0x3144464C), "invalid layered magic")
+    require(magic in (0x3142464C, 0x3144464C, 0x3242464C), "invalid layered magic")
     expanded = bytearray(raw) if magic == 0x3144464C else None
     if expanded is not None:
         expanded[:4] = b"LFB1"
         data = memoryview(expanded)
-    require(1 <= width <= PITCH and 1 <= height <= 720 and 1 <= rate <= 1000,
+    large = magic == 0x3242464C
+    pitch = width if large else PITCH
+    require(1 <= width <= (4096 if large else PITCH) and 1 <= height <= (4096 if large else 720)
+            and width * height <= 4_194_304 and 1 <= rate <= 1000,
             "invalid dimensions or rate")
     require(nc <= 64 and 1 <= nl <= 64 and ne <= 64, "invalid record counts")
     require(opaque(bg), "invalid background ink")
@@ -223,8 +229,8 @@ def decode(raw):
                 _expand_pose(raw, expanded, 4 * cursor, 4 * end, width, height)
             previous = 0
             for a, b in PAIR.iter_unpack(data[4 * cursor:4 * end]):
-                row = a // PITCH
-                require(previous <= a < b and row < height and b <= row * PITCH + width,
+                row = a // pitch
+                require(previous <= a < b and row < height and b <= row * pitch + width,
                         f"invalid span in layer {i}")
                 previous = b
                 cells += b - a
@@ -234,11 +240,11 @@ def decode(raw):
     require(cursor == words, "trailing words")
     if expanded is not None:
         data = memoryview(bytes(expanded))
-    return Program(width, height, rate, bg, clocks, tuple(events), tuple(layers), data)
+    return Program(width, height, rate, bg, clocks, tuple(events), tuple(layers), data, pitch, large)
 
 
 def load(path):
-    """Read bare LFB1, LFD1 or gzip by signature, bounding the decoded length."""
+    """Read bare LFB1, LFB2, LFD1 or gzip by signature, bounding the decoded length."""
     with open(path, "rb") as stream:
         if stream.peek(2)[:2] == b"\x1f\x8b":
             with gzip.GzipFile(fileobj=stream) as member:

@@ -10,7 +10,9 @@ function fields(obj,allowed){
 }
 function view(b){return new DataView(b.buffer,b.byteOffset,b.byteLength)}
 
-export function requestCodec({id,size,width,height,clocks,coverage},crc){
+export function requestCodec({id,size,width,height,clocks,coverage,large=false},crc){
+  // Large canvases may be shown at their own size.
+  const widest=large?Math.max(3440,width):3440,tallest=large?Math.max(1440,height):1440
   function save(r={}){
     fields(r,['sample','viewport','outputWidth','outputHeight','phases'])
     const {sample=0n,viewport={},phases={}}=r
@@ -22,7 +24,7 @@ export function requestCodec({id,size,width,height,clocks,coverage},crc){
       sample>=0 && BigInt(sample)<1n<<64n)
     const dimensions=[x,y,w,h,ow,oh]
     check(dimensions.every(Number.isSafeInteger)&&x>=0&&y>=0&&w>0&&h>0&&
-      x+w<=width&&y+h<=height&&ow>0&&ow<=3440&&oh>0&&oh<=1440)
+      x+w<=width&&y+h<=height&&ow>0&&ow<=widest&&oh>0&&oh<=tallest)
     if(coverage)check(x>=coverage.x&&y>=coverage.y&&x+w<=coverage.x+coverage.width&&
       y+h<=coverage.y+coverage.height)
     const names=clocks.filter(k=>Object.hasOwn(phases,k))

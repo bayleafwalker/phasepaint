@@ -232,8 +232,8 @@ canvas that fits it, so existing packs and their readers are unaffected.
 of 54 × 30 tiles, whose size follows the canvas. The desktop player reads
 LFB2. So do the browser player, Light desk and Remix, through
 [painting-file.mjs](../../experiments/living/lifeblood/painting-file.mjs). The
-SDK readers and LFD1 transport do not and reject
-its magic. Browsers play the same scene JSON at any size within the bake budget.
+browser SDK, its embed element and the independent Python reader read it too.
+The native C SDK and LFD1 transport reject its magic. Browsers play the same scene JSON at any size within the bake budget.
 
 ## Event delivery
 
