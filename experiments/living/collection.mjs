@@ -1,5 +1,5 @@
 import {profileFor} from './drivers.mjs'
-import {pack,unpack} from './bundle.mjs'
+import {pack,unpack,MAX_BYTES} from './bundle.mjs'
 const encode=s=>new TextEncoder().encode(JSON.stringify(s))
 const decode=b=>JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(b))
 function check(scenes){
@@ -11,11 +11,11 @@ export async function collect(scenes){
   const entries=[]
   for(const scene of scenes)entries.push(decode(await pack(scene)))
   const bytes=encode({collection:1,entries})
-  if(bytes.length>1048576)throw Error('Collection exceeds 1 MiB')
+  if(bytes.length>MAX_BYTES)throw Error('Collection exceeds 32 MiB')
   return bytes
 }
 export async function readCollection(bytes){
-  if(!(bytes instanceof Uint8Array)||bytes.length>1048576)throw Error('Invalid collection size')
+  if(!(bytes instanceof Uint8Array)||bytes.length>MAX_BYTES)throw Error('Invalid collection size')
   const obj=decode(bytes)
   if(obj?.collection===undefined)return [await unpack(bytes)]
   if(obj.collection!==1||Object.keys(obj).sort().join()!=='collection,entries'||

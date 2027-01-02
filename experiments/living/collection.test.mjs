@@ -26,7 +26,7 @@ test('reject corruption before switching scenes',async()=>{
   await assert.rejects(read,/Unsupported/)
   await assert.rejects(collect([demo,demo]),/Duplicate/)
   await assert.rejects(collect([]),/1–8/)
-  await assert.rejects(readCollection(new Uint8Array(1048577)),/size/)
+  await assert.rejects(readCollection(new Uint8Array(33554433)),/size/)
 })
 
 test('download matches editable examples byte for byte',async()=>{

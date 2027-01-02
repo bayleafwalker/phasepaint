@@ -888,7 +888,7 @@ async function compile(save = false) {
       new Uint32Array(raw)[5] +
       ' ink layers',
   )
-  if (save) download(pack, 'demo.qfp.gz')
+  if (save) download(pack, 'painting.phasepaint')
 }
 $('compile').onclick = () => run(() => compile())
 $('export').onclick = () => run(() => compile(true))

@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#08111a">
+<title>Ambient · Phasepaint Studio</title>
+<link rel="stylesheet" href="style.css">
+<canvas role="img" aria-label="A painting lit by the time of day"></canvas>
+<div id="panel">
+<div class="row"><label>Painting <select id="scene"><option value="north-mole">North Mole</option><option value="reed-light">Reed Light</option></select></label>
+<label>Weather <select id="weather"><option value="clear">Clear</option><option value="cloud">Cloud</option><option value="rain">Rain</option><option value="fog">Fog</option><option value="snow">Snow</option><option value="local">Match where I am</option></select></label>
+<button id="full">Full screen</button><output id="time"></output></div>
+<p id="notice" role="status"></p>
+</div>
+<script type="module" src="ambient.mjs"></script>
+</html>

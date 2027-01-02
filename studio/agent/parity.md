@@ -46,7 +46,7 @@ clock.
 - Supply 1–16 phase objects. Every clock, even an unused one, requires an
   unsigned 32-bit integer pair with `0 <= numerator < denominator`. Event
   endpoints must also fit u32. Use a nonempty Living v2 painting up to
-  1720 × 720. The compiler allows 64 million pixels summed over
+  4,096 pixels on an edge and 4,194,304 in all. The compiler allows 64 million pixels summed over
   all layer poses and up to four million spans. Masked poses and static masks
   use the area of each crop. Other layers use the whole canvas. Scalar
   comparisons allow 16 million full-canvas layer pixels per observation

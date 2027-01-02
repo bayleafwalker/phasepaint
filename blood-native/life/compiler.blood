@@ -133,16 +133,25 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
         let layer = json_at(j,layers,k)
         let kind = json_field(src,j,layer,"kind")
         let color = ink_word(src,j,json_field(src,j,layer,"color"))
-        if color == 0 { return 0 }
+        if color == 0 {
+            std.sys.Stdio.eprintln("layers[$k].color: expected a colour such as #ff8800")
+            return 0
+        }
         let clock = json_field(src,j,layer,"clock")
         let channel = named_index(src,j,clocks,clock)
         if text_is(src,j,kind,"plate") || text_is(src,j,kind,"mask") {
-            if clock != 0 { return 0 }
-        } else if channel == 64 { return 0 }
+            if clock != 0 {
+                std.sys.Stdio.eprintln("layers[$k].clock: plates and masks do not move, so remove the clock")
+                return 0
+            }
+        } else if channel == 64 {
+            std.sys.Stdio.eprintln("layers[$k].clock: no clock has this id")
+            return 0
+        }
         if k == 0 {
             let r = json_field(src,j,layer,"rect")
             if !text_is(src,j,kind,"plate") || layer_num(j,r,2) != w.to_i64() || layer_num(j,r,3) != h.to_i64() {
-                std.sys.Stdio.eprintln("The first layer must be a plate covering the canvas")
+                std.sys.Stdio.eprintln("layers[0]: the first layer must be a plate covering the canvas")
                 return 0
             }
             out[7] = color
@@ -153,19 +162,19 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
         while p < count {
             work += w*h
             if work > MAX_BAKE {
-                std.sys.Stdio.eprintln("Canvas area times poses exceeds the bake budget at layer $k")
+                std.sys.Stdio.eprintln("layers[$k]: canvas area times poses exceeds the bake budget")
                 return 0
             }
             for i in 0..(w*h) { mask[i] = 0 }
             let poses = life_mask(src,j,layer,p,w,h,mut mask)
             if poses == 0 || poses > MAX_POSES {
-                std.sys.Stdio.eprintln("Invalid layer $k pose $p")
+                std.sys.Stdio.eprintln("layers[$k]: pose $p has an unknown kind, a missing field or paint outside the canvas")
                 return 0
             }
             if p == 0 {
                 count = poses
                 at += 4+poses
-                if at > out.len() { return 0 }
+                if at > out.len() { return refuse("The painting exceeds 32 MiB once compiled") }
                 out[base] = color
                 out[base+1] = channel.to_u32()
                 out[base+2] = count.to_u32()
@@ -177,7 +186,7 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
                     if mask[y*w+x] == 0 { x += 1; continue }
                     let left = x
                     while x < w && mask[y*w+x] != 0 { x += 1 }
-                    if at+2 > out.len() { return 0 }
+                    if at+2 > out.len() { return refuse("The painting exceeds 32 MiB once compiled") }
                     out[at] = (y*stride+left).to_u32()
                     out[at+1] = (y*stride+x).to_u32()
                     at += 2
@@ -190,6 +199,12 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
     at
 }
 
+// Name the field that stopped a build. Zero is the compiler's failure size.
+priv fn refuse(reason: str) -> u64 needs { Platform, std.sys.Stdio } {
+    std.sys.Stdio.eprintln(reason)
+    0
+}
+
 priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut out: [u32]) -> u64 needs { Platform, std.sys.Stdio } {
     let id = json_field(src,j,root,"id")
     let width = json_num(j,json_field(src,j,root,"width"))
@@ -197,10 +212,15 @@ priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut 
     let clocks = json_field(src,j,root,"clocks")
     let layers = json_field(src,j,root,"layers")
     let events = json_field(src,j,root,"events")
-    if json_count(j,root) != 7 || json_num(j,json_field(src,j,root,"version")) != 2 || !valid_slug(src,j,id) ||
-       width < 1 || width > MAX_EDGE.to_i64() || height < 1 || height > MAX_EDGE.to_i64() || width*height > MAX_AREA.to_i64() || !named_list(src,j,clocks) ||
-       !named_list(src,j,layers) || json_count(j,layers) < 1 || !named_list(src,j,events) { return 0 }
-    if drivers != 0 && (!named_list(src,j,drivers) || json_count(j,drivers) != json_count(j,clocks)) { return 0 }
+    if json_num(j,json_field(src,j,root,"version")) != 2 { return refuse("version: expected 2") }
+    if !valid_slug(src,j,id) { return refuse("id: expected 1 to 48 lowercase letters, digits or hyphens, starting with a letter") }
+    if width < 1 || width > MAX_EDGE.to_i64() || height < 1 || height > MAX_EDGE.to_i64() { return refuse("width and height: expected 1 to 4096 pixels each") }
+    if width*height > MAX_AREA.to_i64() { return refuse("width and height: the canvas may hold at most 4194304 pixels") }
+    if !named_list(src,j,clocks) { return refuse("clocks: expected up to 64 entries with unique lowercase ids") }
+    if !named_list(src,j,layers) || json_count(j,layers) < 1 { return refuse("layers: expected 1 to 64 entries with unique lowercase ids") }
+    if !named_list(src,j,events) { return refuse("events: expected up to 64 entries with unique lowercase ids") }
+    if json_count(j,root) != 7 { return refuse("scene: expected only version, id, width, height, clocks, layers and events") }
+    if drivers != 0 && (!named_list(src,j,drivers) || json_count(j,drivers) != json_count(j,clocks)) { return refuse("drivers: expected one entry for every clock") }
     // Prefer the original format whenever it can hold the canvas.
     let wide = width > WIDTH.to_i64() || height > HEIGHT.to_i64()
     let stride = if wide { width.to_u64() } else { WIDTH }
@@ -214,7 +234,10 @@ priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut 
     let at: u64 = 8
     for i in 0..json_count(j,clocks) {
         let c = json_at(j,clocks,i)
-        if json_count(j,c) != 1 || !compile_clock(src,j,id,json_field(src,j,c,"id"),drivers,hz,mut out,at) { return 0 }
+        if json_count(j,c) != 1 || !compile_clock(src,j,id,json_field(src,j,c,"id"),drivers,hz,mut out,at) {
+            std.sys.Stdio.eprintln("clocks[$i]: needs a matching driver with a positive seconds pair, an offset pair below one turn, and a period exact at $hz Hz")
+            return 0
+        }
         at += 3
     }
     for i in 0..json_count(j,events) {
@@ -222,7 +245,14 @@ priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut 
         let name = json_field(src,j,e,"id")
         let a = json_field(src,j,e,"start")
         let b = json_field(src,j,e,"end")
-        if json_count(j,e) != 4 || !phase_pair(j,a) || !phase_pair(j,b) { return 0 }
+        if json_count(j,e) != 4 || !phase_pair(j,a) || !phase_pair(j,b) {
+            std.sys.Stdio.eprintln("events[$i]: expected id, clock, and start and end pairs below one turn")
+            return 0
+        }
+        if named_index(src,j,clocks,json_field(src,j,e,"clock")) == 64 {
+            std.sys.Stdio.eprintln("events[$i].clock: no clock has this id")
+            return 0
+        }
         out[at] = named_index(src,j,clocks,json_field(src,j,e,"clock")).to_u32()
         out[at+1] = layer_num(j,a,0).to_u32()
         out[at+2] = layer_num(j,a,1).to_u32()
@@ -291,9 +321,10 @@ priv fn compile_scene(mut out: [u32], hz: u64, wanted: str) -> u8 needs { Platfo
         return 1
     }
     let size = life_compile(src,j,scene,json_field(src,j,root,"drivers"),hz,mut out)
+    if size == 0 { return 1 }
     let table = Vec.filled<u64>(TABLE,0)
     if !life_open(out,size,mut table) {
-        std.sys.Stdio.eprintln("Invalid v2 scene, clock profile or program budget")
+        std.sys.Stdio.eprintln("The compiled painting was refused: an event spans a whole turn, or its poses paint over 64 million cells")
         return 1
     }
     if Platform.pack(out,size) == 0 { return 1 }

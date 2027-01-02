@@ -230,7 +230,9 @@ painting's own width as their stride. The compiler keeps LFB1 for every
 canvas that fits it, so existing packs and their readers are unaffected.
 `--seek` writes the painting's own canvas for LFB2. Damage stays a grid
 of 54 × 30 tiles, whose size follows the canvas. The desktop player reads
-LFB2. The Wasm runtime, SDK readers and LFD1 transport do not and reject
+LFB2. So do the browser player, Light desk and Remix, through
+[painting-file.mjs](../../experiments/living/lifeblood/painting-file.mjs). The
+SDK readers and LFD1 transport do not and reject
 its magic. Browsers play the same scene JSON at any size within the bake budget.
 
 ## Event delivery

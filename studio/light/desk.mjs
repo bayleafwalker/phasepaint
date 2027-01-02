@@ -1,4 +1,6 @@
 import {material,openPainting,demo,project,validate,restore,resolve,swatch,pigment,bindings,weathers,lightAt} from './light.mjs'
+import {studio} from '../../experiments/living/shell/shell.mjs'
+import {send,receive} from '../../experiments/living/shell/handoff.mjs'
 import {surface,png,compress,rec2020} from './output.mjs'
 
 const $ = id => document.getElementById(id)
@@ -322,15 +324,26 @@ $('save').onclick=()=>run(()=>{
   const blob=new Blob([JSON.stringify(p)],{type:'application/json'})
   if (blob.size>8*1024**2) throw Error('Over 8 MiB — reduce the number of keys before saving')
   download(blob,'painting.light.json')
+  saved=JSON.stringify(light())
 })
 $('bake').onclick=()=>run(async()=>{
-  download(new Blob([await compress(pack.bake(palette))]),'lit.qfp.gz')
+  download(new Blob([await compress(pack.bake(palette))]),'lit.phasepaint')
 })
 $('export').onclick=()=>run(async()=>{
   const mode=$('format').value
   download(await png(pack,owners,palette,mode),'painting-'+mode+'.png')
 })
+$('to-remix').onclick=()=>run(()=>send('remix','lit painting',async()=>pack.bake(palette)))
+// Time, sample and shimmer are where you are looking. Everything else is work.
+const light=()=>({...p,minute:0,sample:'0',shimmer:0})
+let saved
+studio('light',{undo:()=>history(undo,redo),redo:()=>history(redo,undo),
+  unsaved:()=>undo.length>0&&JSON.stringify(light())!==saved})
 await run(()=>load())
+await run(async()=>{
+  const incoming=await receive()
+  if(incoming)await load(new File([incoming.bytes],incoming.name))
+})
 $('witness').onclick=()=>run(()=>{
   pause()
   if ($('before').checked || $('clip').checked) throw Error('Disable Original and Mark clipping to save a meter sample.')

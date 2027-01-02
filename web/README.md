@@ -1,10 +1,12 @@
-# Phasepaint Player · open a QFP painting
+# Phasepaint Player in the browser
 
-This browser host opens supported palette packs. For a living painting
+Open a `.phasepaint` file or any `.qfp.gz` painting. Palette packs (QFP) use the
+runtime described below. Layered paintings play at their own shape through the
+[Studio reader](../experiments/living/lifeblood/painting-file.mjs), on the CPU. For a living painting
 with independent layer clocks, try the [standalone viewer](https://kotona.app/phasepaint/painting/).
 Both are ways to use Phasepaint Player. [Engine and format boundaries](../ARCHITECTURE.md).
 
-[Open the player](https://bayleafwalker.github.io/phasepaint/web/?gpu). Open QFP reads a local gzip in the browser. The CPU path runs the Phaseblood compositor written in Blood and compiled for Wasm. JavaScript handles transport, scheduling and presentation. WebGL2 uses Blood-generated indices and colours for dense draws. Unsupported layers such as ordered sprites fall back to the CPU. The panorama has a separate procedural shader. For layered LFB1 scenes use the [program reader](../experiments/living/lifeblood/#drive-a-compiled-painting). The [architecture guide](../ARCHITECTURE.md#compatibility) explains the formats.
+[Open the player](https://bayleafwalker.github.io/phasepaint/web/?gpu). Open painting reads a local file in the browser. The CPU path runs the Phaseblood compositor written in Blood and compiled for Wasm. JavaScript handles transport, scheduling and presentation. WebGL2 uses Blood-generated indices and colours for dense draws. Unsupported layers such as ordered sprites fall back to the CPU. The panorama has a separate procedural shader. For layered LFB1 scenes use the [program reader](../experiments/living/lifeblood/#drive-a-compiled-painting). The [architecture guide](../ARCHITECTURE.md#compatibility) explains the formats.
 
 The timing line starts with the active renderer. The switch button names the destination. The live counter averages main-thread time inside draw over roughly one second at 12 ticks per second. CPU includes Blood Wasm composition and Canvas2D submission. GPU includes palette updates and WebGL command submission. GPU execution can continue after the call returns. The benchmark below adds a synchronous readback on WebGL.
 

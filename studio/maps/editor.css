@@ -1,16 +1,16 @@
 :root {
   color-scheme: dark;
-  --panel: #283247;
-  --ink: #ecf0ff;
-  --mint: #89e5cc;
-  --line: #586582;
+  --panel: #142939;
+  --ink: #deebe9;
+  --mint: #a3d8d1;
+  --line: #436370;
 }
 * {
   box-sizing: border-box;
 }
 body {
   margin: 0;
-  background: #171e30;
+  background: #0b1722;
   color: var(--ink);
   font:
     15px/1.45 system-ui,
@@ -217,3 +217,6 @@ canvas {
 #rampStats { color: var(--mint); }
 #ramp label { justify-content: flex-start; }
 #ramp input[type='checkbox'] { width: auto; }
+header a {
+  color: var(--mint);
+}

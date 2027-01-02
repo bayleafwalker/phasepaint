@@ -1,4 +1,4 @@
-import {openProgram} from '../../experiments/living/lifeblood/program.mjs'
+import {openPaintingFile as openProgram} from '../../experiments/living/lifeblood/painting-file.mjs'
 
 const limit = 32 * 1024 ** 2
 // Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
@@ -142,7 +142,7 @@ const colour = a => Array.isArray(a) && a.length===3 && a.every(x=>range(x,-16,1
 const name = s => typeof s==='string' && s.trim() && s.length<=64
 export function validate(pack,p) {
   check(p?.profile===profile,'lighting version or profile')
-  check(p.digest===pack.digest,'pack digest — open the matching LFB1')
+  check(p.digest===pack.digest,'pack digest — open the matching painting')
   check(typeof p.sample==='string' && /^(0|[1-9]\d{0,19})$/.test(p.sample) &&
     BigInt(p.sample)<=0xffffffffffffffffn,'sample')
   check(int(p.minute,0,1439) && int(p.shimmer,0,4095),'day or shimmer')

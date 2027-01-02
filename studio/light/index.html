@@ -6,11 +6,11 @@
 <link rel="stylesheet" href="style.css">
 <header><h1>Light desk</h1>
 <select id="scene" aria-label="Painting"><option value="north-mole">North Mole</option><option value="reed-light">Reed Light</option></select>
-<button id="open">Open LFB1 or Map room</button><button id="load">Load lighting</button>
+<button id="open">Open painting</button><button id="load">Load lighting</button>
 <button id="undo">Undo</button><button id="redo">Redo</button>
 <button id="save">Save lighting</button>
 <button id="witness">Save meter sample</button>
-<input type="file" id="file" hidden><input type="file" id="sidecar" hidden>
+<input type="file" id="file" accept=".phasepaint,.gz,.maplight" hidden><input type="file" id="sidecar" hidden>
 </header>
 <div id="message" role="alert"></div>
 <main hidden>
@@ -33,10 +33,10 @@
 <hr>
 <div class="row"><h2>SDR grade</h2><label>Exposure <input type="number" id="exposure" min="-8" max="8" step=".1"></label>
 <label>Shoulder <input type="number" id="shoulder" min="0" max="1" step=".01"></label>
-<button id="bake">Bake SDR pack</button></div>
+<button id="bake">Export painting</button><button id="to-remix">Send to Remix</button></div>
 <div class="row"><label>Still <select id="format"><option value="srgb">sRGB · 8 bit</option><option value="p3">Display P3 · 16 bit</option><option value="hdr">BT.2020 PQ · 16 bit</option></select></label>
 <button id="export">Export PNG</button></div>
-<p>Exports use the edited light at this instant. The SDR pack keeps motion and events. Save lighting to keep all controls.</p>
+<p>Exports use the edited light at this instant. The exported painting keeps motion and events in standard colour. Save lighting to keep all controls.</p>
 </section>
 <aside>
 <h2>Ink <span id="pixel">· pick a pixel</span></h2>

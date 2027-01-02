@@ -2,8 +2,7 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Phasepaint Studio · Scene editor</title>
 <link rel="stylesheet" href="editor.css">
-<header><div class="brand"><svg width="26" height="24" viewBox="0 0 26 24" fill="currentColor" aria-hidden="true"><path d="M1 1h16v3h5v4h3v7h-3v4h-5v3H1v-5h14v-3h4v-5h-4V6H6v6H1z"/></svg>Phasepaint Studio</div>
-<h1>Scene editor</h1><label>Painting <select id="scene"></select></label></header>
+<header><h1>Scene editor</h1><label>Painting <select id="scene"></select></label></header>
 <main><section class="view">
 <canvas aria-label="Animated scene preview" tabindex="0" aria-describedby="hint"></canvas>
 <div class="transport"><button id="run">Play</button><button id="prev" aria-label="Previous sample">−1</button><button id="next" aria-label="Next sample">+1</button>
@@ -58,9 +57,9 @@
 <label><input type="checkbox" id="outline">Bounds</label></div>
 <div class="row"><button id="undo">Undo</button><button id="redo">Redo</button><output id="edit-bytes"></output></div>
 <details id="recovery"><summary>Local recovery</summary>
-<p>Keep edits and both history directions for this source on this browser. Save a bundle for a portable copy.</p>
+<p>Your edits and undo history stay on this browser and return when you reopen the painting. Save a bundle for a portable copy.</p>
 <div class="row"><button id="checkpoint">Checkpoint</button><button id="recover" disabled>Recover</button><button id="discard-edits" disabled>Discard copy</button></div>
-<label><input id="auto-edits" type="checkbox"> Save after each edit this session</label>
+<label><input id="auto-edits" type="checkbox"> Keep every edit on this browser</label>
 <output id="edit-status" role="status"></output>
 <h2>Compare edits</h2>
 <p>Save a branch before recovering. Compare a file or browser checkpoint. Choose a shared ancestor if you both started from an edited version. Restore branch replaces the entire open history.</p>
@@ -87,14 +86,17 @@
 <section id="articulated-fields" hidden><label>Joints JSON<textarea id="joints" rows="6" spellcheck="false"></textarea></label>
 <label>Parts JSON<textarea id="parts" rows="8" spellcheck="false"></textarea></label></section>
 <button id="apply">Apply</button></details>
+<section id="finish"><h2>Finish</h2>
+<div class="row"><button id="export">Export painting</button><button id="to-light">Send to Light desk</button><button id="to-joints">Send to Joints</button><button id="to-remix">Send to Remix</button></div>
+<p>A painting plays anywhere but cannot be edited. Keep a bundle as your working copy.</p></section>
 <nav class="row"><button id="pin">Pin frame</button><button id="crop" disabled>Save comparison</button>
 </nav></section></aside></main>
 <output id="notice" role="status"></output>
 <footer>
-<nav class="row"><!--local-exports--><a href="rig/">Joint editor</a> · <a href="../../studio/light/">Light desk</a> · <a href="treetuber/">TreeTuber</a> · <a href="../applications/hosts/">Display hosts</a> · <a href="../applications/tasks/study.html">Study</a> · <a href="paintings.living" download>Original collection</a></nav>
+<nav class="row"><!--local-exports--><a href="treetuber/">TreeTuber</a> · <a href="../applications/hosts/">Display hosts</a> · <a href="../applications/tasks/study.html">Study</a> · <a href="paintings.living" download>Original collection</a></nav>
 <nav class="row"><button id="mark">Bookmark view</button><button id="return">Recall</button><button id="forget">Forget</button>
 <button id="reset-journal">Reset event journal</button><output id="journal"></output></nav>
-<nav class="row"><button id="album">Save collection</button><button id="save">Save bundle</button><label class="file">Open bundle<input id="load" type="file"></label></nav>
+<nav class="row"><button id="album">Save collection</button><button id="save">Save bundle</button><label class="file">Open bundle<input id="load" type="file" accept=".living,.json"></label></nav>
 <details id="native"><summary>Native programs · 144 Hz</summary>
 <a href="lifeblood/programs/reed-light.qfp.gz" download>Reed Light</a> ·
 <a href="lifeblood/programs/north-mole.qfp.gz" download>North Mole</a> ·
@@ -108,12 +110,16 @@ import {render,renderOnion,prepare,renderValidated} from './render.mjs'
 import {glasswater} from './crossing/glasswater.mjs'
 import {beacon} from './beacon.mjs'
 import {collect,readCollection,windowTicks} from './collection.mjs'
-import {pack} from './bundle.mjs'
+import {pack,MAX_BYTES} from './bundle.mjs'
+import {validate} from './validate.mjs'
 import {checkpointStore} from './checkpoints.mjs'
 import {createHistory} from './edit.mjs'
 import {sample,profileFor,activeEvents,adjacentPose,hostHz} from './drivers.mjs'
 import {lifeProfile} from './lifeblood.mjs'
-import {compilePainting} from './lifeblood/painting.mjs'
+import {compilePainting,paintingBakeWork,MAX_BAKE_PIXELS} from './lifeblood/painting.mjs'
+import {compileProgram,gzipPainting} from './lifeblood/painting-file.mjs'
+import {studio} from './shell/shell.mjs'
+import {send,receive} from './shell/handoff.mjs'
 import {createRuntime} from './lifeblood/runtime.mjs'
 import {director,owners,identity,recorder,frameAt,insertHold,readTake,MAX_TAKE_BYTES} from './direction.mjs'
 import {loadProgram} from './library.mjs'
@@ -124,7 +130,7 @@ const $=id=>document.getElementById(id)
 let control=director()
 let recording=null,recordStart,take=null,takeScene=null,takeTime=null,replayTimer=0,request=0
 let point=null,wasmBytes
-const builtins=new WeakMap()
+const builtins=new WeakMap(),baked=new WeakMap()
 const baseTime=()=>playCursor??Number($('tick').value)
 const detached=()=>control.active||manual!==null||takeTime!==null||recording!==null
 function resumeFrom(phases){
@@ -617,7 +623,7 @@ function show(){
     if(original&&original!==scene&&builtins.has(original)&&JSON.stringify(original)===JSON.stringify(scene)){
       builtins.set(scene,builtins.get(original));digests.set(scene,digests.get(original))
     }
-    paint=life&&profile.exact?compilePainting(scene,life.module):null
+    paint=life&&profile.exact?compilePainting(scene,life.module,baked):null
     prepared=prepare(scene)
     $('runtime').textContent=paint?'WebAssembly':life&&profile.exact?'WebAssembly · clocks only':'BigInt reference'
   }
@@ -658,7 +664,10 @@ function show(){
 function stop(resetCursor=false){stopReplay();cancelAnimationFrame(timer);timer=null;if(resetCursor){playCursor=null;manual=null;takeTime=null}$('run').textContent='Play'}
 function install(scenes){
   const next=scenes.map(scene=>{
-      if(!scene.layers.length||scene.width*scene.height*scene.layers.length>2000000)throw Error('Use 1–64 layers and at most two million layer pixels for this interactive preview.')
+      if(!scene.layers.length)throw Error('This scene has no layers to show.')
+      // Compiled playback sets the limit. Version 1 and browsers without Wasm redraw every layer.
+      const work=paintingBakeWork(scene),limit=life&&scene.version===2?MAX_BAKE_PIXELS:8000000
+      if(work>limit)throw Error('This painting needs '+Math.ceil(work/1e6)+' million layer pixels across its poses. The editor can preview '+limit/1e6+' million. Use fewer poses or a smaller canvas.')
     const original=library.find(s=>s.id===scene.id)
     return createHistory(original&&original!==scene&&JSON.stringify(original)===JSON.stringify(scene)?original:scene)
   })
@@ -685,6 +694,9 @@ function selectBook(){
 }
 import {branchReview} from './branches.mjs'
 const slots=new WeakMap()
+function autoPreference(){
+  try{return localStorage.getItem('phasepaint.autosave')!=='off'}catch{return false}
+}
 const updateBranches=branchReview({
   book:()=>history,
   read:()=>slots.get(history).store?.read(),
@@ -713,7 +725,7 @@ function historyControls(){
 }
 async function selectHistory(){
   const book=history
-  if(!slots.has(book))slots.set(book,{serial:0,auto:false,message:'Checking browser storage…'})
+  if(!slots.has(book))slots.set(book,{serial:0,auto:false,saved:book.revision,message:'Checking browser storage…'})
   const slot=slots.get(book)
   historyControls()
   const serial=slot.serial
@@ -727,11 +739,20 @@ async function selectHistory(){
     slot.key=key
     slot.digest=copy===null?null:copy.slice(0,64)||'invalid'
     slot.message=copy===null?'No saved edits.':'Local checkpoint available.'
-  }catch{slot.message='Local storage unavailable. Save a bundle.'}
+    const keep=autoPreference()
+    if(copy===null){slot.auto=keep;if(keep&&book.revision)return checkpoint('auto',book)}
+    else if(keep&&!book.revision){
+      // Edits from the last visit come back. Undo steps through them.
+      await book.recover(copy)
+      slot.owned=copy;slot.auto=true;slot.saved=book.revision
+      slot.message='Recovered edits and history.'
+      if(history===book){show();$('notice').textContent='Your saved edits are back. Undo steps through them, and Use original starts again.'}
+    }
+  }catch(e){slot.message=slot.store?e.message+' Recover it or save manually.':'Local storage unavailable. Save a bundle.'}
   if(history===book)historyControls()
 }
-async function checkpoint(action){
-  const book=history,slot=slots.get(book),serial=++slot.serial
+async function checkpoint(action,book=history){
+  const slot=slots.get(book),serial=++slot.serial
   const revision=book.revision
   const replace=async(prior,data)=>{
     const result=await slot.store.replace(prior,data)
@@ -768,16 +789,19 @@ async function checkpoint(action){
         !confirm('Replace the existing local checkpoint?'))return
       await replace(prior,data)
       if(serial!==slot.serial)return
+      slot.saved=revision
       slot.message='Saved edits · '+data.length.toLocaleString()+' B'
     }
   }catch(e){
     slot.auto=false
     slot.message=e.message+' Open work retained.'
+    if(action==='auto'&&book===history)$('notice').textContent='Your edits are no longer being saved here. '+e.message
   }finally{if(book===history)historyControls()}
 }
 function edited(){
   const slot=slots.get(history)
   slot.message=slot.auto?'Saving edits…':'Changes in memory.'
+  $('notice').textContent=''
   historyControls()
   if(slot.auto)checkpoint('auto')
 }
@@ -787,6 +811,7 @@ $('discard-edits').onclick=()=>checkpoint('discard')
 $('auto-edits').onchange=()=>{
   const slot=slots.get(history)
   slot.auto=$('auto-edits').checked
+  try{localStorage.setItem('phasepaint.autosave',slot.auto?'on':'off')}catch{ /* This session only. */ }
   if(slot.auto)checkpoint('auto')
   else slot.serial++
 }
@@ -873,7 +898,15 @@ $('reset-journal').onclick=async()=>{
 }
 document.onvisibilitychange=()=>{if(document.hidden){stop();endTake()}}
 for(const key of ['layer','solo','onion','outline'])$(key).onchange=show
-$('color').onchange=()=>{endTake();stop(true);history.apply($('layer').value,{color:$('color').value});edited();show()}
+$('color').onchange=()=>{
+  endTake();stop(true)
+  const id=$('layer').value,find=()=>history.scene.layers.find(l=>l.id===id)
+  const shape=baked.get(find())
+  history.apply(id,{color:$('color').value})
+  // A new ink covers the same pixels, so keep the baked spans.
+  if(shape)baked.set(find(),shape)
+  edited();show()
+}
 for(const op of ['undo','redo'])$(op).onclick=()=>{endTake();stop(true);history[op]();edited();show()}
 // Capture full composites without diagnostic overlays. Use a union of
 // authored poses so a moving subject never disappears from its crop.
@@ -919,13 +952,41 @@ for(const op of ['save','album'])$(op).onclick=async()=>{
   a.download=(album?'collection':history.scene.id)+'.living'
   a.href=URL.createObjectURL(new Blob([album?await collect(books.map(b=>b.scene)):await pack(history.scene)]))
   a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+  for(const b of album?books:[history])if(slots.has(b))slots.get(b).saved=b.revision
   }catch(e){$('notice').textContent=e.message}
 }
+// Accept a bundle, a collection, a plain scene or the compiler's {scene,drivers}.
+async function openBytes(bytes){
+  if(bytes.length>MAX_BYTES)throw Error('This file is larger than 32 MiB.')
+  if(bytes[0]===31&&bytes[1]===139)throw Error('This is a finished painting, which has no layers to edit. Play it in the Player or recolour it in Remix. To edit, open the .living bundle it came from.')
+  let data
+  try{data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes))}
+  catch{throw Error('This file is not a Phasepaint scene or bundle.')}
+  const plain=data?.layers?data:data?.scene&&data.drivers?data.scene:null
+  if(!plain)return install(await readCollection(bytes))
+  install([validate(plain)])
+  if(data.drivers)$('notice').textContent='Opened the layers. This file also sets clock speeds, which the editor does not use.'
+}
+const painting=()=>compileProgram(history.scene,{cache:baked})
+async function finish(action){
+  $('notice').textContent=''
+  try{await action()}catch(e){$('notice').textContent=e.message}
+}
+$('export').onclick=()=>finish(async()=>{
+  const a=document.createElement('a')
+  a.download=history.scene.id+'.phasepaint'
+  a.href=URL.createObjectURL(new Blob([await gzipPainting(painting())]))
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+})
+$('to-light').onclick=()=>finish(()=>send('light',history.scene.id,painting))
+$('to-remix').onclick=()=>finish(()=>send('remix',history.scene.id,painting))
+$('to-joints').onclick=()=>finish(()=>send('joints',history.scene.id,()=>pack(history.scene)))
+studio('editor',{undo:()=>$('undo').click(),redo:()=>$('redo').click(),
+  unsaved:()=>!!books?.some(b=>slots.has(b)&&slots.get(b).saved!==b.revision)})
 $('load').onchange=async e=>{
   try{
     const f=e.target.files[0];if(!f)return
-    if(f.size>1048576)throw Error('Bundle exceeds 1 MiB')
-    install(await readCollection(new Uint8Array(await f.arrayBuffer())))
+    await openBytes(new Uint8Array(await f.arrayBuffer()))
   }catch(err){$('notice').textContent=err.message}finally{e.target.value=''}
 }
 connect()
@@ -938,6 +999,10 @@ if(life&&typeof DecompressionStream==='function'){
   }))
 }
 install(library)
-const initial=new URLSearchParams(location.search).get('scene')
+const initial=new URLSearchParams(location.search).get('scene')??'last-ferry'
 if(library.some(s=>s.id===initial)){$('scene').value=initial;selectBook()}
+await finish(async()=>{
+  const incoming=await receive()
+  if(incoming)await openBytes(incoming.bytes)
+})
 </script></html>

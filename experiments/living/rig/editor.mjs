@@ -6,6 +6,9 @@ import {readArtwork,revise} from './revision.mjs'
 import {reviewPins} from './pin-dialog.mjs'
 import {readPins} from './pin-review.mjs'
 import {dusk} from './dusk.mjs'
+import {pack} from '../bundle.mjs'
+import {studio} from '../shell/shell.mjs'
+import {send,receive} from '../shell/handoff.mjs'
 
 const $=id=>document.getElementById(id)
 const canvas=document.querySelector('canvas'), svg=document.querySelector('svg')
@@ -481,3 +484,19 @@ window.onkeydown=e=>{
   })
 }
 open(dusk())
+// The editor is ready with its example before a sent scene replaces it.
+let savedAt=past.length,savedState=state
+for(const id of ['save','export'])$(id).addEventListener('click',()=>{savedState=state})
+studio('joints',{unsaved:()=>state!==savedState&&past.length>0})
+$('to-editor').onclick=async()=>{
+  $('error').textContent=''
+  try{await send('editor',state.doc.scene.id,()=>pack(state.doc.scene))}catch(e){$('error').textContent=e.message}
+}
+try{
+  const incoming=await receive()
+  if(incoming){
+    const data=await readArtwork(incoming.bytes)
+    attempt(()=>open(data))
+    savedState=state
+  }
+}catch(e){$('error').textContent=e.message}

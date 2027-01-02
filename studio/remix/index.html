@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Remix · Phasepaint Studio</title>
+<link rel="stylesheet" href="style.css">
+<header><h1>Remix</h1><label>Painting <select id="painting"></select></label>
+<label class="file">Open painting<input id="file" type="file" accept=".phasepaint,.gz"></label></header>
+<p id="notice" role="status"></p>
+<main><section class="view"><div id="stage"><canvas aria-label="Remixed painting"></canvas></div>
+<div class="row"><button id="play" class="primary">Pause</button><output id="size"></output></div></section>
+<aside>
+<section><h2>Colour</h2>
+<label>Hue <input id="hue" type="range" min="-180" max="180" step="5"></label>
+<label>Brightness <input id="light" type="range" min="-50" max="50" step="5"></label>
+<p>Pick a swatch to change one colour. The sliders leave it alone after that.</p>
+<div id="swatches"></div></section>
+<section id="time"><h2>Speed</h2><div id="speeds"></div></section>
+<section><h2>Frame</h2>
+<div class="row" id="shapes" role="group" aria-label="Shape"></div>
+<label id="slide">Position <input id="position" type="range" min="0" max="1000"></label></section>
+<section><h2>Keep it</h2>
+<div class="row"><button id="share" class="primary">Copy link</button><button id="save">Save painting</button><button id="poster">Save picture</button><button id="reset">Start again</button></div>
+<p>The link carries your colours, speeds and frame. Saved paintings open in Phasepaint Player.</p></section>
+</aside></main>
+<script type="module" src="remix.mjs"></script>
+</html>

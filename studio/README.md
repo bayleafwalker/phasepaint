@@ -1,6 +1,6 @@
 # Phasepaint Studio
 
-[Direct a scene](../experiments/living/) · [Build the workshop](WORKSHOP.md) · [Edit maps](maps/) · [Adjust lighting](light/) · [Direct the camera](spatial/)
+[Direct a scene](../experiments/living/) · [Remix a painting](remix/) · [Leave one on the wall](ambient/) · [Build the workshop](WORKSHOP.md) · [Edit maps](maps/) · [Adjust lighting](light/) · [Direct the camera](spatial/)
 
 Studio is the set of authoring tools in this repository. Use the scene editor to change a clock, [Rillpaint](https://github.com/bayleafwalker/rillpaint) to correct individual pixels in a map, and [Phasepaint Player](../blood-native/) to check the compiled result. Keep the editable scene and maps alongside your export.
 

@@ -15,6 +15,8 @@ const path=require('node:path')
       const file=path.resolve(__dirname,'.'+new URL(r.request().url()).pathname)
       return file.startsWith(__dirname+'/')?r.fulfill({path:file,...(file.endsWith('.mjs')?{contentType:'text/javascript'}:{})}):r.abort()
     })
+    // This check drives checkpoints by hand. studio/remix/check.mjs covers automatic saving.
+    await context.addInitScript(()=>localStorage.setItem('phasepaint.autosave','off'))
     await p.goto('https://paint.test/index.html?scene=glasswater')
     const visible=async()=>{
       await p.waitForFunction(()=>document.querySelector('#scene').value==='glasswater'&&!document.querySelector('#checkpoint').disabled)

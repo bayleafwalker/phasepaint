@@ -1,12 +1,11 @@
 *{box-sizing:border-box}
 :root{color-scheme:dark;--edge:#314653;--ice:#a3d8d1;--amber:#ffd393;--sea:#142939}
 body{margin:0 auto;max-width:1320px;padding:0 clamp(14px,3vw,44px) 48px;background:#0b1722;color:#deebe9;font:15px/1.5 system-ui,sans-serif}
-header,.brand,.row,.transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,.row,.transport{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 header{margin-bottom:24px;padding:18px 0;border-bottom:1px solid var(--edge);gap:18px}
 header label{margin-left:auto}
-.brand{font-weight:680;letter-spacing:-.04em;font-size:21px;color:var(--amber)}
 h1,h2{margin:0;font:500 19px/1.35 Georgia,serif;color:#f5e8ce}
-h1{font-size:23px;border-left:1px solid var(--edge);padding-left:18px}
+h1{font-size:23px}
 h2{margin-bottom:12px}
 main{display:grid;grid-template-columns:minmax(0,1fr) minmax(325px,32%);gap:clamp(20px,3vw,44px);align-items:start}
 section,aside{min-width:0}
@@ -55,3 +54,4 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
 #missed-view{width:100%;image-rendering:pixelated}
 #branch-images{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:.7rem 0}
 #branch-images img{display:block;width:100%;image-rendering:pixelated}
+#finish{margin-top:22px;border-top:1px solid var(--edge);padding-top:18px}

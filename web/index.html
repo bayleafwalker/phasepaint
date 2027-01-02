@@ -3,16 +3,18 @@
 <title>Phasepaint Player</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d101c;color:#ffe5a7;display:grid;place-items:center;min-height:100dvh;font:15px system-ui}
-canvas{display:block;width:min(100vw,238.89dvh);height:auto;image-rendering:pixelated}
+canvas{display:block;width:100vw;height:100dvh;object-fit:contain;image-rendering:pixelated}
 nav{display:flex;flex-wrap:wrap;gap:.5em;position:fixed;top:.8em;left:.8em}
-button,label,output{border:1px solid #afa07777;border-radius:4px;padding:.52em .85em;background:#111426e8;color:inherit;font:inherit}
-button,label{cursor:pointer}button:focus-visible,label:focus-within{outline:2px solid gold}
+button,label,nav a,output{border:1px solid #afa07777;border-radius:4px;padding:.52em .85em;background:#111426e8;color:inherit;font:inherit;text-decoration:none}
+button,label{cursor:pointer}button:focus-visible,label:focus-within,nav a:focus-visible{outline:2px solid gold}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+#error{position:fixed;top:4.2em;left:.8em;right:.8em;max-width:44em;margin:0;padding:.7em 1em;border-radius:4px;background:#5a2018;color:#ffe3d8}#error:empty{display:none}
 output{position:fixed;bottom:1rem;font:14px monospace;max-width:95vw}
 </style>
 <main></main>
 <nav><button id="play" disabled>Play</button><button id="swap" disabled>Switch renderer</button>
-<label>Open QFP<input type="file" accept=".gz,.qfp.gz"></label><button id="jump" disabled>Skip 1 hour</button></nav>
+<label>Open painting<input type="file" accept=".phasepaint,.gz"></label><button id="jump" disabled>Skip 1 hour</button><a href="../experiments/living/">Studio</a></nav>
+<p id="error" role="alert"></p>
 <output aria-live="off">Loading painting…</output>
 <script src="runtime.js"></script>
 <script>
@@ -22,14 +24,16 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let paused=reduced.matches,gpu=new URLSearchParams(location.search).has('gpu')
 const jump=document.querySelector('#jump')
 const longForm=new URLSearchParams(location.search).has('long')
-const stamp=()=>[Math.floor(tick/43200),Math.floor(tick/720)%60,Math.floor(tick/12)%60].map(n=>String(n).padStart(2,'0')).join(':')
+const rate=()=>active?.rate??12
+const stamp=()=>[Math.floor(tick/rate()/3600),Math.floor(tick/rate()/60)%60,Math.floor(tick/rate())%60].map(n=>String(n).padStart(2,'0')).join(':')
+const problem=document.querySelector('#error')
 let timer,tick=0,source,active,generation=0
 function schedule(){
   clearInterval(timer)
   play.textContent=paused?'Play':'Pause'
   if(!active)return
   let mark=performance.now(),count=0,duration=0
-  note.textContent=active.name+' · '+stamp()+' · '+(paused?'paused':'1720 × 720')
+  note.textContent=active.name+' · '+stamp()+' · '+(paused?'paused':active.size??'1720 × 720')
   if(!paused&&!document.hidden)timer=setInterval(()=>{
     const start=performance.now()
     tick++
@@ -40,7 +44,22 @@ function schedule(){
       note.textContent=active.name+' · '+stamp()+' · '+(1000*count/(end-mark)).toFixed(1)+' draws/s · '+(duration/count).toFixed(2)+' ms submit'
       count=duration=0;mark=end
     }
-  },1000/12)
+  },1000/rate())
+}
+// Span paintings play at their own shape and speed through the Studio reader,
+// fetched only when one is opened. Palette paintings (QFP) return null.
+async function finished(blob,c){
+  const file=await import('../experiments/living/lifeblood/painting-file.mjs')
+  const bytes=await file.unpackPainting(blob),magic=file.magicOf(bytes)
+  if(![file.LFB1,file.LFB2,file.LFD1].includes(magic)){
+    if(magic===0x31504651||magic===0x32504651)return null
+    return file.openPaintingFile(null,bytes) // Explains what the file is.
+  }
+  const wasm=await fetch(new URL('../experiments/living/lifeblood/life.wasm',document.baseURI)).then(r=>r.arrayBuffer())
+  const art=await file.openPaintingFile(wasm,bytes),ctx=c.getContext('2d',{alpha:false})
+  c.width=art.width;c.height=art.height
+  return {name:'Painting',size:art.width+' × '+art.height,rate:Math.min(art.hz,60),
+    draw(t){ctx.putImageData(new ImageData(art.draw(Math.floor(t*art.hz/this.rate)),art.width,art.height),0,0)}}
 }
 async function load(file,accelerated){
   const revision=++generation
@@ -49,24 +68,30 @@ async function load(file,accelerated){
   try{
     const c=document.createElement('canvas')
     c.width=1720;c.height=720
+    problem.textContent=''
     c.ariaLabel='Animated palette painting'
-    const next=await painting(await file,c,accelerated)
+    const next=await finished(await file,c)??await painting(await file,c,accelerated)
     if(revision!==generation)return
-    next.draw(tick)
+    const from=active===next?tick:Math.round(tick/rate()*(next.rate??12))
+    next.draw(from)
+    tick=from
     active?.gl?.getExtension('WEBGL_lose_context')?.loseContext()
     main.replaceChildren(c)
     source=await file;active=next;gpu=!!next.gl
     swap.textContent=gpu?'Switch to CPU':'Switch to GPU'
+    swap.hidden=!!active.size
     c.onwebglcontextlost=()=>{if(main.contains(c))load(source,false)}
     schedule()
     if(accelerated&&!gpu)note.textContent='CPU · WebAssembly · GPU unavailable for this painting or device'
   }catch(error){
     if(revision!==generation)return
     schedule()
-    note.textContent=error.message
+    // Playback keeps updating the status line, so the reason stays here.
+    problem.textContent=error.message==='Invalid or unsupported painting'?'This file is not a Phasepaint painting, or it is damaged.':error.message
+    if(!active)note.textContent='No painting open'
   }finally{if(revision===generation)jump.disabled=play.disabled=swap.disabled=!active}
 }
-jump.onclick=()=>{tick+=43200;active.draw(tick);schedule()}
+jump.onclick=()=>{tick+=3600*rate();active.draw(tick);schedule()}
 play.onclick=()=>{paused=!paused;schedule()}
 swap.onclick=()=>load(source,!gpu)
 document.querySelector('input').onchange=e=>{if(e.target.files[0])load(e.target.files[0],gpu)}

@@ -2,7 +2,8 @@ import { validate } from './validate.mjs';
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
-const MAX_BYTES = 1024 * 1024;
+// The native compiler reads the same amount.
+export const MAX_BYTES = 32 * 1024 * 1024;
 
 async function sha256(bytes) {
   if (!globalThis.crypto?.subtle) throw new Error('Web Crypto SHA-256 is unavailable');

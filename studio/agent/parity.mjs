@@ -19,7 +19,8 @@ async function wasmBytes() {
 function timingIndex(scene) {
   const {clocks, hz} = lifeProfile(scene)
   const slot = id => clocks.findIndex(c => c.id === id)
-  const words = [0x3142464c, scene.width, scene.height, hz, clocks.length,
+  // Timing never reads the canvas, and larger ones do not fit an LFB1 header.
+  const words = [0x3142464c, Math.min(scene.width, 1720), Math.min(scene.height, 720), hz, clocks.length,
     scene.layers.length, scene.events.length, 0xff000000]
   for (const {modulus, step, offset} of clocks) words.push(modulus, step, offset)
   for (const {clock, start, end, id} of scene.events) {
@@ -39,7 +40,7 @@ function timingIndex(scene) {
 
 function validateInputs(scene, vectors) {
   if (validate(scene).version !== 2 || !scene.layers.length ||
-      scene.width > 1720 || scene.height > 720) throw Error('Expected nonempty Living v2 up to 1720×720')
+      scene.width > 4096 || scene.height > 4096) throw Error('Expected nonempty Living v2 up to 4096 pixels on an edge')
   if (!Array.isArray(vectors) || !vectors.length || vectors.length > 16)
     throw RangeError('Expected 1–16 phase vectors')
   for (const phases of vectors) {

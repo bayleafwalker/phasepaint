@@ -91,7 +91,7 @@ test('pick, split, save, reopen, negotiate and export', {skip:!process.env.CHROM
   await el('format').selectOption('hdr')
   assert.equal((await save('export')).readUInt8(24),16)
   await upload('file',Buffer.from('bad'))
-  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('LFB1'))
+  await page.waitForFunction(()=>document.querySelector('#message').textContent.includes('painting'))
   assert.deepEqual(JSON.parse(await save('save')),p)
   await el('scene').selectOption('reed-light')
   await page.waitForFunction(()=>document.querySelector('#name').value==='wick')

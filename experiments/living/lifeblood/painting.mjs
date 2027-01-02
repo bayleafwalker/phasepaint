@@ -42,46 +42,75 @@ function appendCropped(runs,coverage,layer,pose,stride){
   return true
 }
 
+function layerRuns(scene,layer){
+  const area=scene.width*scene.height,count=poseCount(layer)??1
+  const crop=layer.coverage&&decodeCoverage(layer.coverage,layer.rect[2],layer.rect[3])
+  const phases=Object.fromEntries(scene.clocks.map(({id})=>[id,[0,1]]))
+  const ends=[],runs=[]
+  for(let i=0;i<count;i++){
+    if(crop){
+      if(!appendCropped(runs,crop,layer,i,scene.width))return null
+      ends.push(runs.length/2)
+      continue
+    }
+    if(layer.clock)phases[layer.clock]=[i,count]
+    const frame=renderValidated(scene,phases,layer.id)
+    let start=-1
+    for(let j=0;j<=area;j++){
+      if(j<area&&frame[4*j+3]){
+        if(start===-1)start=j
+      }else if(start>=0){
+        if(runs.length>=MAX_RUN_WORDS)return null
+        runs.push(start,j)
+        start=-1
+      }
+    }
+    ends.push(runs.length/2)
+  }
+  return {ends,runs}
+}
+
 // Lower each layer independently. The product of its neighbours' poses
 // never enters this representation. Keep editing and recipe baking offline.
-export function compilePainting(scene,module){
+// An editor whose layers are immutable can pass a WeakMap to bake only the
+// layer that changed. Returns null when the painting exceeds a budget.
+export function bakePainting(scene,cache){
   prepare(scene)
-  if(scene.version!==2)return null
-  const area=scene.width*scene.height
-  if(paintingBakeWork(scene)>MAX_BAKE_PIXELS)return null
-  const headers=[],offsets=[0],runs=[]
-  const phases=Object.fromEntries(scene.clocks.map(({id})=>[id,[0,1]]))
+  if(scene.version!==2||paintingBakeWork(scene)>MAX_BAKE_PIXELS)return null
+  const size=scene.width+'x'+scene.height,layers=[]
+  let words=0
   for(const layer of scene.layers){
-    const count=poseCount(layer)??1
-    const crop=layer.coverage&&decodeCoverage(layer.coverage,layer.rect[2],layer.rect[3])
-    const [r,g,b]=rgba(layer.color)
-    headers.push(r|g<<8|b<<16|0xff000000,offsets.length-1,count,
-      1+scene.clocks.findIndex(c=>c.id===layer.clock))
-    for(let i=0;i<count;i++){
-      if(crop){
-        if(!appendCropped(runs,crop,layer,i,scene.width))return null
-        offsets.push(runs.length/2)
-        continue
-      }
-      if(layer.clock)phases[layer.clock]=[i,count]
-      const frame=renderValidated(scene,phases,layer.id)
-      let start=-1
-      for(let j=0;j<=area;j++){
-        if(j<area&&frame[4*j+3]){
-          if(start===-1)start=j
-        }else if(start>=0){
-          if(runs.length>=MAX_RUN_WORDS)return null
-          runs.push(start,j)
-          start=-1
-        }
-      }
-      offsets.push(runs.length/2)
+    let baked=cache?.get(layer)
+    if(baked?.size!==size){
+      baked=layerRuns(scene,layer)
+      if(!baked)return null
+      baked.size=size
+      cache?.set(layer,baked)
     }
+    words+=baked.runs.length
+    if(words>MAX_RUN_WORDS)return null
+    const [r,g,b]=rgba(layer.color)
+    layers.push({ink:(r|g<<8|b<<16|0xff000000)>>>0,clock:scene.clocks.findIndex(c=>c.id===layer.clock),...baked})
+  }
+  return layers
+}
+
+export function compilePainting(scene,module,cache){
+  const baked=bakePainting(scene,cache)
+  if(!baked)return null
+  const area=scene.width*scene.height
+  const headers=[],offsets=[0],lists=[]
+  let total=0
+  for(const {ink,clock,ends,runs} of baked){
+    headers.push(ink,offsets.length-1,ends.length,1+clock)
+    for(const end of ends)offsets.push(total/2+end)
+    lists.push(runs)
+    total+=runs.length
   }
   const e=new WebAssembly.Instance(module).exports
   e.__wasm_call_ctors?.()
   const inputWords=2+2*scene.clocks.length
-  const size=area+headers.length+offsets.length+runs.length+inputWords
+  const size=area+headers.length+offsets.length+total+inputWords
   let cursor=e.memory.grow(Math.ceil(size/16384))*65536
   function take(n,src){
     const view=new Uint32Array(e.memory.buffer,cursor,n)
@@ -90,7 +119,9 @@ export function compilePainting(scene,module){
     return view
   }
   const pixels=take(area),layers=take(headers.length,headers),index=take(offsets.length,offsets)
-  const spans=take(runs.length,runs),input=take(inputWords)
+  const spans=take(total),input=take(inputWords)
+  let filled=0
+  for(const list of lists){spans.set(list,filled);filled+=list.length}
   input[1]=1
   const bytes=new Uint8ClampedArray(e.memory.buffer,pixels.byteOffset,area*4)
   // The returned view remains valid until the next call on this painting.

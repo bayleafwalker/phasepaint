@@ -36,7 +36,7 @@ test('original, held geometry and baked lights agree with Blood at seams and dis
 })
 
 test('rejected inputs never silently rebind ink, clock, profile or program',async()=>{
-  await assert.rejects(open(wasm,data.slice(0,-4)),/LFB1/)
+  await assert.rejects(open(wasm,data.slice(0,-4)),/damaged/)
   for (const corrupt of [
     q=>q.digest=packs[1].pack.digest,q=>q.profile='new',q=>q.inks.reverse(),
     q=>q.inks[0].cycle='clock-2',q=>q.inks[0].weather='hail',q=>q.inks[0].base=[0,null,0],

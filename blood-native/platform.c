@@ -286,7 +286,15 @@ uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     int end = gzgetc(input), status;
     gzerror(input, &status);
     int ok = words && end == -1 && status == Z_OK && gzeof(input) && !gzdirect(input);
-    if (gzclose(input) != Z_OK || !ok) return 0;
+    int plain = gzdirect(input);
+    if (gzclose(input) != Z_OK || !ok) {
+        // A file named on the command line deserves a reason. A direct read
+        // means it was never gzip, which every painting is.
+        if (*file_path) fprintf(stderr, plain ?
+            "%s is not a finished painting. Open scenes and .living bundles in the Scene editor, or compile one with --compile 144.\n" :
+            "%s is damaged, incomplete or not a painting.\n", file_path);
+        return 0;
+    }
     uploaded = UINT64_MAX;
     return words;
 }

@@ -90,6 +90,16 @@ composite comparison.
 
 ### Local edit recovery
 
+The editor keeps every edit on this browser and brings it back when you reopen
+the painting. **Undo** still steps through the recovered edits. Clear **Keep
+every edit on this browser** under **Layer → Local recovery** to save by hand.
+Ctrl+Z undoes and Ctrl+Shift+Z or Ctrl+Y redoes. Closing a tab with unsaved work
+asks first.
+
+**Finish → Export painting** writes a `.phasepaint` file with the same program as
+`phasepaint --compile 144`. The **Send to** buttons open the painting in another
+Studio tool in a new tab.
+
 Open **Layer → Local recovery → Checkpoint** to keep the current painting
 edits, undo and redo in this browser. Check **Save after each edit this
 session** to update that copy on edits, undo and redo while this painting is
@@ -170,8 +180,10 @@ separate from scene data and the event journal.
   pixels. Exact binary crops total at most 16 million bytes. Articulated layers
   have 1–16 joints, 1–32 parts and 1–4,096 matching poses. Validation limits
   covered-mask pose checks to 16 million pixel samples across a scene.
-- Interactive preview is limited to two million canvas pixels times layer
-  count. A `.living` file or collection is at most 1 MiB. A collection holds up
+- Interactive preview accepts 64 million canvas pixels summed over layer poses,
+  the same budget as the browser compiler. Version 1 scenes, and browsers
+  without WebAssembly, stop at eight million. A `.living` file or collection
+  is at most 32 MiB. A collection holds up
   to eight distinct scenes and verifies each scene's SHA-256 digest.
 - The offline native compiler accepts scenes up to 256 × 128 pixels. Static
   layers are folded in order. Overlapping animated regions retain draw order
