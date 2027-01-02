@@ -1,0 +1,233 @@
+// The planner and the stand-in for the board. Every decision comes from
+// core.blood; this file reads files, names panels and prints.
+priv struct Job {
+    data: Vec<u32>,
+    panel: Vec<u32>,
+    clocks: Vec<u32>,
+    table: Vec<u64>,
+    bytes: Vec<u8>,
+    plan: Vec<u64>,
+}
+
+priv fn words_of(raw: [u8]) -> Vec<u32> {
+    let words = Vec.filled<u32>(raw.len()/4,0)
+    for i in 0..words.len() {
+        words[i] = raw[4*i].to_u32() | (raw[4*i+1].to_u32() << 8) | (raw[4*i+2].to_u32() << 16) | (raw[4*i+3].to_u32() << 24)
+    }
+    words
+}
+
+priv fn painting(path: str) -> Vec<u32> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let raw = std.sys.Fs.read(path)?
+    if raw.len() > 18 && raw[0] == 31 && raw[1] == 139 {
+        let plain = gunzip(raw)
+        return words_of(plain)
+    }
+    words_of(raw)
+}
+
+// "l,h0,s5760": live, held sample, stretched turn in seconds.
+priv fn parse_clocks(text: str) -> Vec<u32> fails { std.Malformed, std.Overflow } {
+    let clocks = Vec.new<u32>()
+    for part in text.split(",") {
+        let mode: u32 = if part.starts_with("s") { STRETCH } else if part.starts_with("h") { HOLD } else { LIVE }
+        let value: u64 = if mode == LIVE { 0u64 } else { std.num.parse_u64(part[1..part.len()])? }
+        clocks.push(mode)
+        clocks.push(value.to_u32())
+    }
+    clocks
+}
+
+priv fn clock_text(clocks: [u32]) -> str {
+    let out = ""
+    for i in 0..clocks.len()/2 {
+        if i > 0 { out.push(",") }
+        if clocks[2*i] == LIVE { out.push("l") }
+        else {
+            out.push(if clocks[2*i] == HOLD { "h" } else { "s" })
+            std.text.push_u64(mut out,clocks[2*i+1].to_u64())
+        }
+    }
+    out
+}
+
+// The most poses any layer holds on a clock.
+priv fn clock_poses(data: [u32], c: u64) -> u64 {
+    let at = 8+3*data[4].to_u64()+EVENT_WORDS*data[6].to_u64()
+    let most: u64 = 1
+    for _ in 0..data[5].to_u64() {
+        let count = data[at+2].to_u64()
+        if data[at+1].to_u64() == c { most = std.num.max(most,count) }
+        at = data[at+3+count].to_u64()
+    }
+    most
+}
+
+// Default slow-panel policy: the clock with the longest turn (the story)
+// advances one pose per interval; every other clock (the texture) holds.
+priv fn default_clocks(data: [u32], interval: u64) -> Vec<u32> {
+    let clocks = Vec.new<u32>()
+    let story: u64 = NEVER
+    let longest: u64 = 0
+    for c in 0..data[4].to_u64() {
+        clocks.push(HOLD)
+        clocks.push(0u32)
+        if clock_poses(data,c) > 1 && data[9+3*c] != 0 && turn_of(data,c) > longest {
+            longest = turn_of(data,c)
+            story = c
+        }
+    }
+    if story != NEVER {
+        clocks[2*story] = STRETCH
+        clocks[2*story+1] = (clock_poses(data,story)*interval).to_u32()
+    }
+    clocks
+}
+
+priv fn job(move data: Vec<u32>, move panel: Vec<u32>, move clocks: Vec<u32>) -> Job fails { std.Malformed } {
+    let table = Vec.filled<u64>(TABLE_WORDS,0)
+    let w = if data.len() > 1 { data[1].to_u64() } else { 0u64 }
+    let bytes = Vec.filled<u8>(row_bytes(w,panel[0].to_u64()),0)
+    let why = core_open(data,panel,clocks,mut table,mut bytes)
+    if why != 0 { fail std.Malformed { at: why.to_u64() } }
+    Job { data: data, panel: panel, clocks: clocks, table: table, bytes: bytes, plan: Vec.filled<u64>(PLAN,0) }
+}
+
+priv fn Job.update(mut j: Job, now: u64, shown: u64, expect: u64) {
+    core_update(j.data,j.panel,j.clocks,mut j.table,mut j.bytes,now,shown,expect,mut j.plan)
+}
+
+// Panel colour indices of a rectangle at grid time g, appended to out.
+priv fn Job.pixels(mut j: Job, g: u64, x: u64, y: u64, w: u64, h: u64, mut out: std.bytes.Bytes) {
+    let row = Vec.filled<u8>(w,0)
+    choose(j.data,j.clocks,mut j.table,g,POSES)
+    for at in y..y+h {
+        core_row(j.data,j.panel,j.table,mut j.bytes,at,x,x+w,mut row)
+        out.push_bytes(row)
+    }
+}
+
+priv fn Job.image(mut j: Job, g: u64) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let w = j.panel[0].to_u64()
+    let h = j.panel[1].to_u64()
+    j.pixels(g,0,0,w,h,mut out)
+    out.into_vec()
+}
+
+// One wake as the board would do it: "grid full next count", then each
+// rectangle as "x y w h" and its bytes.
+priv fn wake(mut j: Job, now: u64, shown: u64, expect: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    j.update(now,shown,expect)
+    let out = std.bytes.Bytes.new()
+    let g = j.plan[0]
+    out.push_str("$g ${j.plan[1]} ${j.plan[2]} ${j.plan[3]}\n")
+    for i in 0..j.plan[3] {
+        let x = j.plan[4+4*i]
+        let y = j.plan[5+4*i]
+        let w = j.plan[6+4*i]
+        let h = j.plan[7+4*i]
+        out.push_str("$x $y $w $h\n")
+        j.pixels(g,x,y,w,h,mut out)
+    }
+    std.sys.Stdio.write_out(out.view_of())?
+}
+
+// The deterministic schedule for [from,to), starting from a cold panel.
+priv fn schedule(mut j: Job, from: u64, to: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let interval = j.panel[6].to_u64()
+    let g = from/interval*interval
+    let shown: u64 = 0
+    say("clocks ${clock_text(j.clocks)}")?
+    while g < to {
+        j.update(g,shown,g)
+        let line = iso(g)
+        line.push(if j.plan[1] != 0 { " full    pose " } else { " partial pose " })
+        for c in 0..j.data[4].to_u64() {
+            if c > 0 { line.push("/") }
+            std.text.push_u64(mut line,clock_pose(j.data,j.clocks,c,g))
+        }
+        line.push(" ")
+        for i in 0..j.plan[3] {
+            line.push("  ${j.plan[4+4*i]},${j.plan[5+4*i]} ${j.plan[6+4*i]}x${j.plan[7+4*i]}")
+        }
+        say(line)?
+        shown = g
+        g = j.plan[2]
+    }
+}
+
+priv fn clock_pose(data: [u32], clocks: [u32], c: u64, g: u64) -> u64 {
+    life_slot(phase_at(data,c,sample_at(data,clocks,c,g)),data[8+3*c].to_u64(),clock_poses(data,c))
+}
+
+priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let out = std.bytes.Bytes.new()
+    out.push_str(line)
+    out.push_byte(10)
+    std.sys.Stdio.write_out(out.view_of())?
+}
+
+priv fn run(args: [str]) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    if args.len() == 1 && args[0] == "panels" {
+        panels_json()?
+        return 0
+    }
+    if args.len() < 2 { return 2 }
+    let command = args[0].clone()
+    let data = painting(args[1].clone())?
+    if command == "wake" && args.len() == 7 {
+        let panel = panel_of(args[2].clone())?
+        let clocks = if args[3] == "auto" { default_clocks(data,panel[6].to_u64()) } else { parse_clocks(args[3].clone())? }
+        let j = job(data,panel,clocks)?
+        wake(mut j,std.num.parse_u64(args[4].clone())?,std.num.parse_u64(args[5].clone())?,std.num.parse_u64(args[6].clone())?)?
+        return 0
+    }
+    if command == "policy" && args.len() == 3 {
+        let panel = panel_of(args[2].clone())?
+        let clocks = default_clocks(data,panel[6].to_u64())
+        say(clock_text(clocks))?
+        return 0
+    }
+    if command == "schedule" && args.len() == 5 {
+        let panel = panel_of(args[2].clone())?
+        let clocks = default_clocks(data,panel[6].to_u64())
+        let from = time_of(args[3].clone())?
+        let j = job(data,panel,clocks)?
+        schedule(mut j,from,from+std.num.parse_u64(args[4].clone())?*3600)?
+        return 0
+    }
+    if command == "measure" {
+        measure(data)?
+        return 0
+    }
+    if command == "energy" {
+        energy(data)?
+        return 0
+    }
+    if command == "preview" && args.len() == 3 {
+        preview(data,args[2].clone())?
+        return 0
+    }
+    2
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        try { run(args)? } catch {
+            std.Malformed { at } => {
+                std.sys.Stdio.eprintln("eink: bad painting, panel or clocks (code $at)")
+                1u8
+            },
+            std.sys.IoError { .. } => {
+                std.sys.Stdio.eprintln("eink: input or output failed")
+                1u8
+            },
+            std.Overflow { .. } => {
+                std.sys.Stdio.eprintln("eink: expected a number")
+                1u8
+            },
+        }
+    }
+}

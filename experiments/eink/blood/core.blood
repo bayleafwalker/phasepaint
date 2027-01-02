@@ -1,0 +1,422 @@
+// The device side: pose choice, next change, ink mapping, rectangles, the full
+// or partial rule and row output. The caller owns every buffer and nothing here
+// allocates. build.sh puts this after the player's kernel, program validator and
+// edge_wait, which are used as they are.
+//
+// data   the uncompressed LFB1 or LFB2 painting
+// panel  width height colours gray xalign yalign interval block rects, then RGB
+// clocks (mode, value) per program clock: live, stretch seconds or held sample
+// table  257 words: layer offsets from life_index, then old and new poses
+// bytes  pp_bytes(painting width, panel width): ink tiles and four rows
+// plan   72 words: grid, full, next, count, then x y w h for each rectangle
+priv const DAY: u64 = 86400
+priv const LIVE: u32 = 0
+priv const STRETCH: u32 = 1
+priv const HOLD: u32 = 2
+priv const PANEL_WORDS: u64 = 17
+priv const MAX_PANEL: u64 = 1600
+priv const MAX_RECTS: u64 = 16
+priv const PLAN: u64 = 72
+priv const POSES: u64 = 129
+priv const TABLE_WORDS: u64 = 257
+priv const LUT: u64 = 1040
+priv const NEVER: u64 = 18446744073709551615
+
+priv fn row_bytes(w: u64, width: u64) -> u64 { LUT+2*w+2*width }
+
+priv fn luma(r: u64, g: u64, b: u64) -> u64 { (299*r+587*g+114*b+500)/1000 }
+
+priv fn channel(ink: u32, n: u64) -> u64 { ((ink >> (8*n).to_u32()) & 255).to_u64() }
+
+priv fn weight(n: u64) -> i64 { if n == 0 { 3i64 } else if n == 1 { 6i64 } else { 1i64 } }
+
+// For one ink: the pair of panel colours and the mix (in sixteenths) that comes
+// closest, with a small penalty for mixing colours that are far apart.
+priv fn dither(panel: [u32], r: u64, g: u64, b: u64, mut tile: [u8]) {
+    let bayer: [u8; 16] = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
+    let colours = panel[2].to_u64()
+    let best: i64 = 9223372036854775807
+    let first: u64 = 0
+    let second: u64 = 0
+    let mix: u64 = 0
+    for i in 0..colours {
+        for j in i..colours {
+            for k in 0..17u64 {
+                let err: i64 = 0
+                let far: i64 = 0
+                for n in 0..3u64 {
+                    let c = if n == 0 { r } else if n == 1 { g } else { b }
+                    let shift = (16-8*n).to_u32()
+                    let p = ((panel[9+i] >> shift) & 255).to_i64()
+                    let q = ((panel[9+j] >> shift) & 255).to_i64()
+                    let d = 16*c.to_i64() - (p*(16-k.to_i64()) + q*k.to_i64())
+                    err += weight(n)*d*d
+                    far += weight(n)*(p-q)*(p-q)
+                }
+                err += k.to_i64()*(16-k.to_i64())*far/8
+                if err < best {
+                    best = err
+                    first = i
+                    second = j
+                    mix = k
+                }
+            }
+        }
+    }
+    for n in 0..16u64 { tile[n] = if bayer[n].to_u64() < mix { second.to_u8() } else { first.to_u8() } }
+}
+
+priv fn painting_scale(data: [u32], panel: [u32]) -> u64 {
+    std.num.min(panel[0].to_u64()/data[1].to_u64(), panel[1].to_u64()/data[2].to_u64())
+}
+
+// 0, or why the painting, panel or buffers cannot be used.
+priv fn core_open(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8]) -> u32 {
+    if data.len() < 8 || panel.len() < PANEL_WORDS || table.len() < TABLE_WORDS { return 1 }
+    let stride: u64 = WIDTH
+    let widest: u64 = WIDTH
+    let tallest: u64 = HEIGHT
+    if data[0] == LFB2 {
+        stride = data[1].to_u64()
+        widest = MAX_EDGE
+        tallest = MAX_EDGE
+    } else if data[0] != LFB { return 1 }
+    if !life_index_on(data,data.len(),mut table,widest,tallest,stride) { return 1 }
+    let width = panel[0].to_u64()
+    let w = data[1].to_u64()
+    if panel[6] == 0 || panel[4] == 0 || panel[5] == 0 || panel[2] < 2 || panel[2] > 8 ||
+        panel[8] == 0 || panel[8].to_u64() > MAX_RECTS || width > MAX_PANEL || width < w ||
+        panel[1] < data[2] { return 2 }
+    let count = data[4].to_u64()
+    if clocks.len() < 2*count { return 3 }
+    for c in 0..count { if clocks[2*c] > HOLD || (clocks[2*c] == STRETCH && clocks[2*c+1] == 0) { return 3 } }
+    if bytes.len() < row_bytes(w,width) { return 4 }
+    let layers = data[5].to_u64()
+    let lo: u64 = 255
+    let hi: u64 = 0
+    for i in 0..layers+1 {
+        let ink = if i == 0 { data[7] } else { data[table[i-1]] }
+        let y = luma(channel(ink,0),channel(ink,1),channel(ink,2))
+        lo = std.num.min(lo,y)
+        hi = std.num.max(hi,y)
+    }
+    for i in 0..layers+1 {
+        let ink = if i == 0 { data[7] } else { data[table[i-1]] }
+        let r = channel(ink,0)
+        let g = channel(ink,1)
+        let b = channel(ink,2)
+        if panel[3] != 0 {
+            let y = luma(r,g,b)
+            let v = if hi > lo { (y-lo)*255/(hi-lo) } else { y }
+            r = v
+            g = v
+            b = v
+        }
+        dither(panel,r,g,b,mut bytes[16*i..16*i+16])
+    }
+    0
+}
+
+priv fn turn_of(data: [u32], c: u64) -> u64 {
+    let d = data[8+3*c].to_u64()
+    let a = d
+    let b = data[9+3*c].to_u64()
+    while b != 0 {
+        let t = a%b
+        a = b
+        b = t
+    }
+    d/a
+}
+
+// The sample a clock shows at grid time g: the whole slow-panel policy.
+priv fn sample_at(data: [u32], clocks: [u32], c: u64, g: u64) -> u64 {
+    if clocks[2*c] == HOLD { return clocks[2*c+1].to_u64() }
+    if clocks[2*c] == LIVE { return g*data[3].to_u64() }
+    g*turn_of(data,c)/clocks[2*c+1].to_u64()
+}
+
+priv fn phase_at(data: [u32], c: u64, sample: u64) -> u64 {
+    life_phase(sample,data[8+3*c].to_u64(),data[9+3*c].to_u64(),data[10+3*c].to_u64())
+}
+
+priv fn choose(data: [u32], clocks: [u32], mut table: [u64], g: u64, at: u64) {
+    for i in 0..data[5].to_u64() {
+        let layer = table[i]
+        let c = data[layer+1].to_u64()
+        let pose: u64 = 0
+        if c != 64 {
+            pose = life_slot(phase_at(data,c,sample_at(data,clocks,c,g)),data[8+3*c].to_u64(),data[layer+2].to_u64())
+        }
+        table[at+i] = pose
+    }
+}
+
+// One painting row of ink indices. Runs are sorted, so search for the first.
+priv fn compose_row(data: [u32], table: [u64], poses: u64, y: u64, mut row: [u8]) {
+    let w = data[1].to_u64()
+    let start = y*(if data[0] == LFB2 { w } else { WIDTH })
+    let end = start+w
+    for x in 0..w { row[x] = 0 }
+    for i in 0..data[5].to_u64() {
+        let layer = table[i]
+        let pose = table[poses+i]
+        let lo = data[layer+3+pose].to_u64()
+        let hi = data[layer+4+pose].to_u64()
+        let first: u64 = 0
+        let n = (hi-lo)/2
+        while n != 0 {
+            let half = n/2
+            if data[lo+2*(first+half)].to_u64() < start {
+                first += half+1
+                n -= half+1
+            } else { n = half }
+        }
+        let at = lo+2*first
+        while at < hi && data[at].to_u64() < end {
+            for x in data[at].to_u64()-start..data[at+1].to_u64()-start { row[x] = (i+1).to_u8() }
+            at += 2
+        }
+    }
+}
+
+priv fn inside(data: [u32], panel: [u32], y: u64) -> bool {
+    let scale = painting_scale(data,panel)
+    let tall = scale*data[2].to_u64()
+    let top = (panel[1].to_u64()-tall)/2
+    y >= top && y < top+tall
+}
+
+priv fn painting_row(data: [u32], panel: [u32], y: u64) -> u64 {
+    if !inside(data,panel,y) { return 0 }
+    let scale = painting_scale(data,panel)
+    (y-(panel[1].to_u64()-scale*data[2].to_u64())/2)/scale
+}
+
+// Panel row y from a composed painting row. Dither depends only on ink and
+// panel position, so an unchanged painting pixel cannot change on the panel.
+priv fn paint_row(data: [u32], panel: [u32], lut: [u8], ink: [u8], y: u64, x0: u64, x1: u64, mut out: [u8]) {
+    let scale = painting_scale(data,panel)
+    let wide = scale*data[1].to_u64()
+    let left = (panel[0].to_u64()-wide)/2
+    let shown = inside(data,panel,y)
+    for x in x0..x1 {
+        let i: u64 = 0
+        if shown && x >= left && x < left+wide { i = ink[(x-left)/scale].to_u64() }
+        out[x-x0] = lut[16*i+(y&3)*4+(x&3)]
+    }
+}
+
+// A composed row lives after the tiles; the caller has chosen the poses.
+priv fn core_row(data: [u32], panel: [u32], table: [u64], mut bytes: [u8], y: u64, x0: u64, x1: u64, mut out: [u8]) {
+    let w = data[1].to_u64()
+    compose_row(data,table,POSES,painting_row(data,panel,y),mut bytes[LUT..LUT+w])
+    paint_row(data,panel,bytes[0..LUT],bytes[LUT..LUT+w],y,x0,x1,mut out)
+}
+
+priv fn area(plan: [u64], i: u64) -> u64 { plan[4+4*i+2]*plan[4+4*i+3] }
+
+// The box around rectangles i and j of the plan.
+priv fn join(plan: [u64], i: u64, j: u64) -> (u64,u64,u64,u64) {
+    let a = 4+4*i
+    let b = 4+4*j
+    let x = std.num.min(plan[a],plan[b])
+    let y = std.num.min(plan[a+1],plan[b+1])
+    let r = std.num.max(plan[a]+plan[a+2],plan[b]+plan[b+2])
+    let t = std.num.max(plan[a+1]+plan[a+3],plan[b+1]+plan[b+3])
+    (x,y,r-x,t-y)
+}
+
+priv fn put(mut plan: [u64], i: u64, r: (u64,u64,u64,u64)) {
+    let a = 4+4*i
+    plan[a] = r.0
+    plan[a+1] = r.1
+    plan[a+2] = r.2
+    plan[a+3] = r.3
+}
+
+// Extend a rectangle that touches the segment, or start one; over the limit,
+// merge the pair that wastes least. One spare slot holds the newcomer.
+priv fn add_segment(mut plan: [u64], limit: u64, x0: u64, x1: u64, y: u64) {
+    let count = plan[3]
+    for i in 0..count {
+        let a = 4+4*i
+        if plan[a+1]+plan[a+3] >= y && x0 <= plan[a]+plan[a+2] && x1 >= plan[a] {
+            let x = std.num.min(plan[a],x0)
+            let right = std.num.max(plan[a]+plan[a+2],x1)
+            let bottom = std.num.max(plan[a+1]+plan[a+3],y+1)
+            let top = std.num.min(plan[a+1],y)
+            put(mut plan,i,(x,top,right-x,bottom-top))
+            return
+        }
+    }
+    put(mut plan,count,(x0,y,x1-x0,1))
+    count += 1
+    plan[3] = count
+    if count <= limit { return }
+    let best: i64 = 9223372036854775807
+    let a: u64 = 0
+    let b: u64 = 1
+    for i in 0..count {
+        for j in i+1..count {
+            let r = join(plan,i,j)
+            let waste = (r.2*r.3).to_i64() - area(plan,i).to_i64() - area(plan,j).to_i64()
+            if waste < best {
+                best = waste
+                a = i
+                b = j
+            }
+        }
+    }
+    put(mut plan,a,join(plan,a,b))
+    for i in b..count-1 {
+        let from = 4+4*(i+1)
+        put(mut plan,i,(plan[from],plan[from+1],plan[from+2],plan[from+3]))
+    }
+    plan[3] = count-1
+}
+
+// Compare the panel at two grid times, row by row. Collecting fills the plan's
+// rectangles; otherwise stop at the first difference and leave the plan alone.
+priv fn differs(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8],
+                before: u64, after: u64, mut plan: [u64], collect: bool) -> bool {
+    choose(data,clocks,mut table,before,POSES)
+    choose(data,clocks,mut table,after,POSES+64)
+    let same = true
+    for i in 0..data[5].to_u64() { if table[POSES+i] != table[POSES+64+i] { same = false } }
+    if same { return false }
+    let w = data[1].to_u64()
+    let width = panel[0].to_u64()
+    let xalign = panel[4].to_u64()
+    let limit = panel[8].to_u64()
+    let ink = LUT
+    let out = LUT+2*w
+    let scale = painting_scale(data,panel)
+    let top = (panel[1].to_u64()-scale*data[2].to_u64())/2
+    let composed: u64 = NEVER
+    let changed = false
+    let found = false
+    for y in top..top+scale*data[2].to_u64() {
+        let row = painting_row(data,panel,y)
+        if row != composed {
+            compose_row(data,table,POSES,row,mut bytes[ink..ink+w])
+            compose_row(data,table,POSES+64,row,mut bytes[ink+w..ink+2*w])
+            composed = row
+            changed = !std.slice.eq(bytes[ink..ink+w],bytes[ink+w..ink+2*w])
+        }
+        if !changed { continue }
+        // The two inputs and the output are disjoint parts of one buffer.
+        for x in 0..width {
+            let scale_left = (width-scale*w)/2
+            let old: u64 = 0
+            let new: u64 = 0
+            if x >= scale_left && x < scale_left+scale*w {
+                old = bytes[ink+(x-scale_left)/scale].to_u64()
+                new = bytes[ink+w+(x-scale_left)/scale].to_u64()
+            }
+            let cell = (y&3)*4+(x&3)
+            bytes[out+x] = bytes[16*old+cell]
+            bytes[out+width+x] = bytes[16*new+cell]
+        }
+        let open: u64 = NEVER
+        let x: u64 = 0
+        while x < width {
+            let end = std.num.min(width,x+xalign)
+            if !std.slice.eq(bytes[out+x..out+end],bytes[out+width+x..out+width+end]) {
+                found = true
+                if !collect { return true }
+                if open == NEVER { open = x }
+            } else if open != NEVER {
+                add_segment(mut plan,limit,open,x,y)
+                open = NEVER
+            }
+            x += xalign
+        }
+        if open != NEVER { add_segment(mut plan,limit,open,width,y) }
+    }
+    if collect {
+        let yalign = panel[5].to_u64()
+        for i in 0..plan[3] {
+            let a = 4+4*i
+            let y0 = plan[a+1]/yalign*yalign
+            let y1 = std.num.min(panel[1].to_u64(),(plan[a+1]+plan[a+3]+yalign-1)/yalign*yalign)
+            plan[a+1] = y0
+            plan[a+3] = y1-y0
+        }
+    }
+    found
+}
+
+// The first grid time after g at which any layer may hold another pose.
+priv fn pose_change(data: [u32], panel: [u32], clocks: [u32], table: [u64], g: u64) -> u64 {
+    let next: u64 = NEVER
+    let interval = panel[6].to_u64()
+    let hz = data[3].to_u64()
+    for i in 0..data[5].to_u64() {
+        let layer = table[i]
+        let c = data[layer+1].to_u64()
+        let poses = data[layer+2].to_u64()
+        if poses == 1 || clocks[2*c] == HOLD { continue }
+        let d = data[8+3*c].to_u64()
+        let sample = sample_at(data,clocks,c,g)
+        let n = phase_at(data,c,sample)
+        let slot = life_slot(n,d,poses)
+        let gap = edge_wait(n,d,data[9+3*c].to_u64(),(slot*d+poses-1)/poses,((slot+1)*d+poses-1)/poses)
+        if gap == 0 { continue }
+        let turn = turn_of(data,c)
+        let t = if clocks[2*c] == LIVE { (sample+gap+hz-1)/hz }
+                else { ((sample+gap)*clocks[2*c+1].to_u64()+turn-1)/turn }
+        t = (t+interval-1)/interval*interval
+        if t <= g { t = g+interval }
+        next = std.num.min(next,t)
+    }
+    next
+}
+
+// The next grid time with something to do: a visible change, or the daily refresh.
+priv fn next_refresh(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8], g: u64, mut plan: [u64]) -> u64 {
+    let interval = panel[6].to_u64()
+    let limit = ((g/DAY+1)*DAY+interval-1)/interval*interval
+    let at = g
+    loop {
+        at = pose_change(data,panel,clocks,table,at)
+        if at >= limit { return limit }
+        if differs(data,panel,clocks,mut table,mut bytes,g,at,mut plan,false) { return at }
+    }
+}
+
+// Full on the first refresh of each block of grid points, and once a day. Both
+// follow from the time alone, so no refresh counter has to survive sleep.
+priv fn full_at(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8], g: u64, mut plan: [u64]) -> bool {
+    let interval = panel[6].to_u64()
+    let span = interval*panel[7].to_u64()
+    if span == 0 || g/DAY != (g-interval)/DAY { return true }
+    let at = (g/span*span+interval-1)/interval*interval
+    while at < g {
+        if at/DAY != (at-interval)/DAY ||
+            differs(data,panel,clocks,mut table,mut bytes,at-interval,at,mut plan,false) { return false }
+        at += interval
+    }
+    true
+}
+
+// One wake. shown and expect are the grid time on the panel and the planned
+// wake, both kept across sleep; zero means unknown. Call core_open first.
+priv fn core_update(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8],
+                    now: u64, shown: u64, expect: u64, mut plan: [u64]) {
+    let interval = panel[6].to_u64()
+    let g = now/interval*interval
+    plan[0] = g
+    plan[3] = 0
+    // Late, early, reset or unknown: the panel gets a full refresh.
+    let full = shown == 0 || shown >= g || expect != g ||
+        full_at(data,panel,clocks,mut table,mut bytes,g,mut plan)
+    plan[1] = if full { 1u64 } else { 0u64 }
+    if full {
+        plan[3] = 1
+        put(mut plan,0,(0,0,panel[0].to_u64(),panel[1].to_u64()))
+    } else {
+        differs(data,panel,clocks,mut table,mut bytes,shown,g,mut plan,true)
+    }
+    plan[2] = next_refresh(data,panel,clocks,mut table,mut bytes,g,mut plan)
+}

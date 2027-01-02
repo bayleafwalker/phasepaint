@@ -1,0 +1,55 @@
+// UTC seconds and ISO text, by the usual civil calendar arithmetic (after 1970).
+priv fn days_of(year: u64, month: u64, day: u64) -> u64 {
+    let y = if month <= 2 { year-1 } else { year }
+    let era = y/400
+    let yoe = y%400
+    let shifted = if month > 2 { month-3 } else { month+9 }
+    let doy = (153*shifted+2)/5+day-1
+    era*146097+yoe*365+yoe/4-yoe/100+doy-719468
+}
+
+// "YYYY-MM-DDTHH:MM[:SS]Z" or a count of seconds.
+priv fn time_of(text: str) -> u64 fails { std.Malformed, std.Overflow } {
+    if !text.contains("T") { return std.num.parse_u64(text)? }
+    let halves = text.replace("Z","").split("T")
+    let date = halves[0].split("-")
+    let clock = halves[1].split(":")
+    let days = days_of(std.num.parse_u64(date[0].clone())?,std.num.parse_u64(date[1].clone())?,std.num.parse_u64(date[2].clone())?)
+    let seconds = days*86400+std.num.parse_u64(clock[0].clone())?*3600+std.num.parse_u64(clock[1].clone())?*60
+    if clock.len() > 2 { seconds += std.num.parse_u64(clock[2].split(".")[0].clone())? }
+    seconds
+}
+
+priv fn pad(mut out: str, v: u64, width: u64) {
+    let limit: u64 = 1
+    for _ in 1..width {
+        limit *= 10
+        if v < limit { out.push("0") }
+    }
+    std.text.push_u64(mut out,v)
+}
+
+priv fn iso(t: u64) -> str {
+    let z = t/86400+719468
+    let era = z/146097
+    let doe = z%146097
+    let yoe = (doe-doe/1460+doe/36524-doe/146096)/365
+    let doy = doe-(365*yoe+yoe/4-yoe/100)
+    let mp = (5*doy+2)/153
+    let month = if mp < 10 { mp+3 } else { mp-9 }
+    let year = yoe+era*400+(if month <= 2 { 1u64 } else { 0u64 })
+    let out = ""
+    pad(mut out,year,4)
+    out.push("-")
+    pad(mut out,month,2)
+    out.push("-")
+    pad(mut out,doy-(153*mp+2)/5+1,2)
+    out.push("T")
+    pad(mut out,t%86400/3600,2)
+    out.push(":")
+    pad(mut out,t%3600/60,2)
+    out.push(":")
+    pad(mut out,t%60,2)
+    out.push("Z")
+    out
+}

@@ -1,0 +1,160 @@
+// The authoring table, the energy estimate and the preview picture.
+
+// 2027-01-03T00:00:00Z, the day every figure uses.
+priv const REPORT_DAY: u64 = 1798934400
+
+// value/10^places with exactly that many decimals.
+priv fn fixed(value: f64, places: u64) -> str {
+    let scale: u64 = 1
+    for _ in 0..places { scale *= 10 }
+    let n = (value*scale.to_f64()+0.5).to_u64()
+    let out = "${n/scale}"
+    if places > 0 {
+        out.push(".")
+        pad(mut out,n%scale,places)
+    }
+    out
+}
+
+priv fn measure(data: Vec<u32>) needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let interval: u64 = 180
+    let names: [str; 4] = ["sampled as authored","every clock one pose per wake","story stretched, texture held (default)","all held"]
+    for policy in 0..4u64 {
+        let clocks = default_clocks(data,interval)
+        for c in 0..data[4].to_u64() {
+            if policy == 0 { clocks[2*c] = LIVE }
+            if policy == 1 {
+                clocks[2*c] = STRETCH
+                clocks[2*c+1] = (clock_poses(data,c)*interval).to_u32()
+            }
+            if policy == 3 {
+                clocks[2*c] = HOLD
+                clocks[2*c+1] = 0
+            }
+        }
+        let panel = try { panel_of("mono")? } catch { std.Malformed { .. } => Vec.new<u32>(), std.Overflow { .. } => Vec.new<u32>() }
+        let j = job(data.clone(),panel,clocks)?
+        let poses = clock_poses(data,0)
+        let g = REPORT_DAY
+        let shown: u64 = 0
+        let old = Vec.new<u8>()
+        let refreshes: u64 = 0
+        let full: u64 = 0
+        let changed: u64 = 0
+        let pairs: u64 = 0
+        let moved: u64 = 0
+        let last: u64 = 0
+        while g < REPORT_DAY+86400 {
+            j.update(g,shown,g)
+            refreshes += 1
+            if j.plan[1] != 0 { full += 1 }
+            let image = j.image(g)
+            let pose = clock_pose(j.data,j.clocks,0,g)
+            if shown != 0 {
+                for i in 0..image.len() { if image[i] != old[i] { changed += 1 } }
+                pairs += 1
+                let d = if pose > last { pose-last } else { last-pose }
+                moved += std.num.min(d,poses-d)
+            }
+            old = image
+            last = pose
+            shown = g
+            g = j.plan[2]
+        }
+        let n = std.num.max(pairs,1).to_f64()
+        say("${names[policy]}: $refreshes refreshes/day ($full full), ${fixed(100.0*changed.to_f64()/n/(800.0*480.0),2)}% pixels change, crossing moves ${fixed(moved.to_f64()/n,1)} of $poses poses per refresh")?
+    }
+    let out = "authored clocks (seconds, poses):"
+    for c in 0..data[4].to_u64() { out.push(" ${fixed(turn_of(data,c).to_f64()/data[3].to_f64(),3)}/${clock_poses(data,c)}") }
+    say(out)?
+    // Distinct pose sets over the first ten seconds at the authored rate.
+    let table = Vec.filled<u64>(TABLE_WORDS,0)
+    if !life_index_on(data,data.len(),mut table,WIDTH,HEIGHT,WIDTH) { fail std.Malformed { at: 1 } }
+    let live = Vec.filled<u32>(128,LIVE)
+    let changes: u64 = 0
+    // A one-second interval makes grid time count seconds; step samples instead.
+    let previous = Vec.filled<u64>(64,NEVER)
+    for sample in 0..10*data[3].to_u64() {
+        let same = true
+        for i in 0..data[5].to_u64() {
+            let layer = table[i]
+            let c = data[layer+1].to_u64()
+            if c == 64 { continue }
+            let pose = life_slot(phase_at(data,c,sample),data[8+3*c].to_u64(),data[layer+2].to_u64())
+            if previous[i] != pose { same = false }
+            previous[i] = pose
+        }
+        if !same { changes += 1 }
+    }
+    say("authored pose changes: ${fixed(changes.to_f64()/10.0,1)} per second")?
+}
+
+// A day of energy from the real schedule and the figures below. Nothing here
+// was measured on hardware.
+priv fn energy(data: Vec<u32>) needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let volts = 3.3
+    let awake_amps = 0.028          // datasheet: ESP32-C3 160 MHz running
+    let sleep_amps = 0.000005       // datasheet: deep sleep
+    let awake_seconds = 1.0         // estimated: boot, render, send, per wake
+    let battery = 2.0*3.7*3600.0    // estimated: a 2000 mAh cell, no losses
+    let names: [str; 2] = ["mono","spectra6"]
+    let watts: [f64; 2] = [0.0264, 0.070]  // datasheet: 26.4 mW typ; < 70 mW typ
+    let intervals: [u64; 3] = [180,900,3600]
+    for k in 0..2u64 {
+        for n in 0..3u64 {
+            let interval = intervals[n]
+            let panel = panel_of("${names[k]}:$interval")?
+            let clocks = default_clocks(data,interval)
+            let j = job(data.clone(),panel,clocks)?
+            let g = REPORT_DAY
+            let shown: u64 = 0
+            let wakes: u64 = 0
+            let full: u64 = 0
+            while g < REPORT_DAY+86400 {
+                j.update(g,shown,g)
+                wakes += 1
+                if j.plan[1] != 0 { full += 1 }
+                shown = g
+                g = j.plan[2]
+            }
+            let (full_ms,partial_ms) = refresh_ms(names[k].clone())
+            let drawn = watts[k]*(full*full_ms+(wakes-full)*partial_ms).to_f64()/1000.0
+            let awake = wakes.to_f64()*awake_seconds*awake_amps*volts
+            let sleep = (86400.0-wakes.to_f64()*awake_seconds)*sleep_amps*volts
+            let total = drawn+awake+sleep
+            say("${names[k]} every $interval s: $wakes refreshes ($full full); panel ${fixed(drawn,1)} J + awake ${fixed(awake,1)} J + sleep ${fixed(sleep,1)} J = ${fixed(total,0)} J/day; ${fixed(battery/total,0)} days")?
+        }
+    }
+    // EU product information sheet, QM43C: 74.0 W on (SDR), 0.5 W standby.
+    say("43-inch LCD sign: ${fixed(74.0*86400.0/1000000.0,1)} MJ/day on all day (${fixed(74.0*24.0/1000.0,2)} kWh); ${fixed(74.0*8760.0/1000.0,0)} kWh/year")?
+}
+
+// The same pose on the mono and Spectra 6 profiles, one above the other.
+priv fn preview(data: Vec<u32>, path: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let g: u64 = 1798891200  // 2027-01-02T12:00:00Z
+    let gap: u64 = 16
+    let width: u64 = 800
+    let height: u64 = 2*480+gap
+    let pixels = Vec.filled<u8>(height*(width+1),0)
+    let palette = std.bytes.Bytes.new()
+    let base: u64 = 0
+    let names: [str; 2] = ["mono","spectra6"]
+    for n in 0..2u64 {
+        let panel = panel_of(names[n].clone())?
+        for i in 0..panel[2].to_u64() {
+            palette.push_byte((panel[9+i] >> 16).to_u8())
+            palette.push_byte((panel[9+i] >> 8).to_u8())
+            palette.push_byte(panel[9+i].to_u8())
+        }
+        let colours = panel[2].to_u64()
+        let clocks = default_clocks(data,panel[6].to_u64())
+        let j = job(data.clone(),panel,clocks)?
+        let image = j.image(g)
+        for y in 0..480u64 {
+            let line = (n*(480+gap)+y)*(width+1)+1
+            for x in 0..width { pixels[line+x] = (base+image[y*width+x].to_u64()).to_u8() }
+        }
+        base += colours
+    }
+    std.sys.Fs.write(path,png(width,height,palette.view_of(),pixels))?
+}
