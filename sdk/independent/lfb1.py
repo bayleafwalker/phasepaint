@@ -11,6 +11,7 @@ from typing import NamedTuple
 
 LIMIT = 33_554_432
 PITCH = 1720
+EDGE, CELLS = 1 << 20, (1 << 32) - 1
 FIXED = 64
 PAIR = struct.Struct("<II")
 
@@ -112,33 +113,33 @@ class Program:
         require(len(palette) == len(self.layers) + 1 and all(map(opaque, palette)),
                 "expected one opaque ink for background and each layer")
         inks = [struct.pack("<I", ink) for ink in palette]
-        frame = bytearray(inks[0]) * (self.width * self.height)
+        out = bytearray(inks[0] * (cols * rows))
         hidden = frozenset(hidden)
         require(all(uint(i, 32) and i < len(self.clocks) for i in hidden), "invalid hidden clock")
+        # Invert the pixel-centre rule: the first output cell whose centre lies
+        # at or past a source edge. Only the view is ever allocated.
+        def first(edge, extent, count):
+            return min(count, max(0, (2 * count * edge - extent + 2 * extent - 1) // (2 * extent)))
         for layer, ink in zip(self.layers, inks[1:]):
             if layer.clock in hidden:
                 continue
             for a, b in layer.runs(self._data, pairs):
                 row, col = divmod(a, self.pitch)
-                start = 4 * (row * self.width + col)
-                frame[start:start + 4 * (b - a)] = ink * (b - a)
-        if (cols, rows) == (self.width, self.height) == (w, h):
-            return bytes(frame)
-
-        # Copy whole pixels as opaque native words, without channel conversion.
-        src = memoryview(frame).cast("I")
-        out = bytearray(4 * cols * rows)
-        dest = memoryview(out).cast("I")
-        xs = [x + (2 * i + 1) * w // (2 * cols) for i in range(cols)]
-        for j in range(rows):
-            base = (y + (2 * j + 1) * h // (2 * rows)) * self.width
-            for i, sx in enumerate(xs):
-                dest[j * cols + i] = src[base + sx]
+                if not y <= row < y + h:
+                    continue
+                top, bottom = first(row - y, h, rows), first(row - y + 1, h, rows)
+                if top == bottom:
+                    continue
+                left = first(max(0, col - x), w, cols)
+                right = first(min(w, max(0, col - x + b - a)), w, cols)
+                if left < right:
+                    for j in range(top, bottom):
+                        out[4 * (j * cols + left):4 * (j * cols + right)] = ink * (right - left)
         return bytes(out)
 
 
-def _expand_pose(source, dest, first, end, width, height):
-    """Expand one right-aligned LFD1 record from immutable input."""
+def _expand_pose(source, dest, first, end, width, height, pitch, shifts):
+    """Expand one right-aligned LFD1 or LFD2 record from immutable input."""
     pos = first
     while pos < end and source[pos] == 0:
         pos += 1
@@ -146,13 +147,13 @@ def _expand_pose(source, dest, first, end, width, height):
     def positive():
         nonlocal pos
         value = 0
-        for shift in (0, 7, 14):
+        for shift in shifts:
             require(pos < end, "truncated LFD1 integer")
             byte = source[pos]
             pos += 1
             value |= (byte & 127) << shift
             if byte < 128:
-                require(byte != 0, "zero or nonminimal LFD1 integer")
+                require(byte != 0 and value <= CELLS, "zero or nonminimal LFD1 integer")
                 return value
         raise ValueError("oversized LFD1 integer")
 
@@ -162,7 +163,7 @@ def _expand_pose(source, dest, first, end, width, height):
         length = positive()
         row, x = divmod(start, width)
         require(row < height and x + length <= width, "invalid LFD1 span")
-        a = row * PITCH + x
+        a = row * pitch + x
         PAIR.pack_into(dest, offset, a, a + length)
         previous = start + length
     require(pos == end, "trailing LFD1 data")
@@ -184,15 +185,15 @@ def decode(raw):
         return result
 
     magic, width, height, rate, nc, nl, ne, bg = take(8)
-    require(magic in (0x3142464C, 0x3144464C, 0x3242464C), "invalid layered magic")
-    expanded = bytearray(raw) if magic == 0x3144464C else None
+    require(magic in (0x3142464C, 0x3144464C, 0x3242464C, 0x3244464C), "invalid layered magic")
+    expanded = bytearray(raw) if magic in (0x3144464C, 0x3244464C) else None
     if expanded is not None:
-        expanded[:4] = b"LFB1"
+        expanded[:4] = b"LFB1" if magic == 0x3144464C else b"LFB2"
         data = memoryview(expanded)
-    large = magic == 0x3242464C
+    large = magic in (0x3242464C, 0x3244464C)
     pitch = width if large else PITCH
-    require(1 <= width <= (4096 if large else PITCH) and 1 <= height <= (4096 if large else 720)
-            and width * height <= 4_194_304 and 1 <= rate <= 1000,
+    require(1 <= width <= (EDGE if large else PITCH) and 1 <= height <= (EDGE if large else 720)
+            and width * height <= CELLS and 1 <= rate <= 1000,
             "invalid dimensions or rate")
     require(nc <= 64 and 1 <= nl <= 64 and ne <= 64, "invalid record counts")
     require(opaque(bg), "invalid background ink")
@@ -226,7 +227,8 @@ def decode(raw):
             require(cursor <= end <= words and (end - cursor) % 2 == 0,
                     f"invalid pose offset in layer {i}")
             if expanded is not None:
-                _expand_pose(raw, expanded, 4 * cursor, 4 * end, width, height)
+                _expand_pose(raw, expanded, 4 * cursor, 4 * end, width, height,
+                             pitch, range(0, 35 if large else 21, 7))
             previous = 0
             for a, b in PAIR.iter_unpack(data[4 * cursor:4 * end]):
                 row = a // pitch
@@ -234,7 +236,7 @@ def decode(raw):
                         f"invalid span in layer {i}")
                 previous = b
                 cells += b - a
-                require(cells <= 64_000_000, "span budget exceeded")
+                require(large or cells <= 64_000_000, "span budget exceeded")
             cursor = end
         layers.append(Layer(ink, clock, offsets))
     require(cursor == words, "trailing words")
@@ -244,7 +246,7 @@ def decode(raw):
 
 
 def load(path):
-    """Read bare LFB1, LFB2, LFD1 or gzip by signature, bounding the decoded length."""
+    """Read bare LFB1, LFB2, LFD1, LFD2 or gzip by signature, bounding the decoded length."""
     with open(path, "rb") as stream:
         if stream.peek(2)[:2] == b"\x1f\x8b":
             with gzip.GzipFile(fileobj=stream) as member:
