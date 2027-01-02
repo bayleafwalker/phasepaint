@@ -80,10 +80,14 @@ function large(art,c,ctx){
     cx=hold(cx,dw/s/2,width);cy=hold(cy,dh/s/2,height)
     // Whole painting pixels that cover the window.
     const w=Math.min(width,Math.max(1,Math.ceil(dw/s-1e-6))),h=Math.min(height,Math.max(1,Math.ceil(dh/s-1e-6)))
-    const x=Math.min(width-w,Math.max(0,Math.round(cx-w/2))),y=Math.min(height-h,Math.max(0,Math.round(cy-h/2)))
-    const cols=Math.max(1,Math.min(dw,Math.round(w*s))),rows=Math.max(1,Math.min(dh,Math.round(h*s)))
+    // Fitted, a painting no larger than the grid keeps its own pixels.
+    const own=!zoom&&width<=3440&&height<=1440
+    const x=own?0:Math.min(width-w,Math.max(0,Math.round(cx-w/2))),y=own?0:Math.min(height-h,Math.max(0,Math.round(cy-h/2)))
+    const view=own?{x,y,width,height,w:width,h:height}:
+      {x,y,width:w,height:h,w:Math.max(1,Math.min(dw,Math.round(w*s))),h:Math.max(1,Math.min(dh,Math.round(h*s)))}
+    const {w:cols,h:rows}=view
     if(c.width!==cols||c.height!==rows){c.width=cols;c.height=rows;art.invalidate()}
-    const result=art.project(Math.floor(now*art.hz/player.rate),null,undefined,0n,{x,y,width:w,height:h,w:cols,h:rows},null)
+    const result=art.project(Math.floor(now*art.hz/player.rate),null,undefined,0n,view,null)
     if(!result.rects.length)return
     const image=new ImageData(result.rgba,cols,rows)
     for(let i=0;i<result.rects.length;i+=4)ctx.putImageData(image,0,0,...result.rects.slice(i,i+4))

@@ -45,7 +45,6 @@ function turns(program,clocks,r){
 // Compatibility with players built before the Blood bounds export.
 function legacySummary(p){
   const words=new Uint32Array(p.copyProgram().buffer)
-  const stride=words[0]===0x3242464c?p.width:1720
   let at=8+3*p.clockCount+54*words[6]
   const bounds=p.layers.map(({clock,poses})=>{
     const base=at+3
@@ -56,7 +55,7 @@ function legacySummary(p){
       spans=Math.max(spans,(end-words[base+i])/2)
       let count=0,l=p.width,t=p.height,r=0,b=0
       for(let j=words[base+i];j<end;j+=2){
-        const x=words[j]%stride,y=Math.floor(words[j]/stride),length=words[j+1]-words[j]
+        const x=words[j]%1720,y=Math.floor(words[j]/1720),length=words[j+1]-words[j]
         count+=length
         l=Math.min(l,x);t=Math.min(t,y)
         r=Math.max(r,x+length);b=Math.max(b,y+1)
