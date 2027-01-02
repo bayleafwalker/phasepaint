@@ -262,6 +262,9 @@ replay on the whole-canvas view and on a detail of the far corner.
 
 [large.blood](large.blood) holds the expansion and view drawing that the
 player and [libphasepaint](../../sdk/native/README.md#large-paintings) share.
+The browser player, Light desk and Remix read LFB2 through
+[painting-file.mjs](../../experiments/living/lifeblood/painting-file.mjs), as do
+the browser SDK, its embed element and the independent Python reader.
 
 ## Event delivery
 
