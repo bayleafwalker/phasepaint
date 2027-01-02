@@ -47,6 +47,10 @@ in pkgs.stdenv.mkDerivation {
     mv life "$TMPDIR/life-parts"
     blood build --release -o phasepaint
   '';
+  doCheck = true;
+  checkPhase = ''
+    blood test
+  '';
   installPhase = ''
     install -Dm755 phasepaint -t "$out/bin"
     install -Dm644 packs/*.qfp.gz -t "$out/share/phasepaint"

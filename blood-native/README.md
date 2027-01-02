@@ -44,6 +44,10 @@ with about 96 MiB resident. Over three rounds of 4.5 seconds, GPU power and Hypr
 CPU time differed no more with it on than between rounds with it off. Other programs were
 running, so this says little about an otherwise idle desktop.
 
+[life/wallpaper.blood](life/wallpaper.blood) decides which players run, what is covered
+and how the painting fits. [wallpaper.c](wallpaper.c) holds the Wayland, process and
+socket calls it needs.
+
 `wallpaper-test.py` runs a headless sway and compares screenshots of both outputs
 with `--seek` pixel for pixel. It also checks fullscreen cover against a stand-in for
 Hyprland's sockets, unplugging, and a killed player.

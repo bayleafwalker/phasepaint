@@ -1,0 +1,129 @@
+
+// Wallpaper policy. C supplies Wayland objects, processes and socket bytes.
+// Everything that is decided from them is decided here.
+priv const OUTPUTS: u64 = 16
+
+// One small process watches the outputs and runs a player for each. Returns
+// true in a new player and false when the whole wallpaper has to stop.
+priv fn wall_supervise() -> bool needs { Platform } {
+    if Platform.wall_connect() == 0 { return false }
+    let running = Vec.filled<u64>(OUTPUTS, 0)
+    while true {
+        for i in 0..OUTPUTS {
+            // An output that is unplugged and returns has a new identity.
+            let id = Platform.wall_output(i.to_u32())
+            if id == running[i] { continue }
+            if running[i] != 0 { Platform.wall_stop(i.to_u32()) }
+            running[i] = id
+            if id == 0 { continue }
+            let side = Platform.wall_fork(i.to_u32())
+            if side == 0 { return false }
+            if side == 2 { return true }
+        }
+        // A player that fails ends the parent too, so that a service
+        // manager sees it. One that leaves with its output is expected.
+        if Platform.wall_wait() == 0 { return false }
+    }
+    false
+}
+
+priv fn wall_word(text: [u8], at: u64, word: [u8]) -> bool {
+    if word.len() > text.len() || at > text.len()-word.len() { return false }
+    for i in 0..word.len() { if text[at+i] != word[i] { return false } }
+    true
+}
+
+priv fn wall_line(text: [u8], at: u64) -> u64 {
+    let end = at
+    while end < text.len() && text[end] != 10 { end += 1 }
+    end
+}
+
+priv fn wall_start(text: [u8], at: u64) -> u64 {
+    let start = at
+    while start < text.len() && (text[start] == 9 || text[start] == 32) { start += 1 }
+    start
+}
+
+// A decimal as an offset from 2^32, so special workspaces stay distinct.
+// Zero means there is no number.
+priv fn wall_number(text: [u8], at: u64) -> u64 {
+    let first = at
+    while first < text.len() && text[first] == 32 { first += 1 }
+    let minus = first < text.len() && text[first] == 45
+    if minus { first += 1 }
+    let value: u64 = 0
+    let i = first
+    while i < text.len() && text[i] >= 48 && text[i] <= 57 && value < 400000000 {
+        value = value*10+(text[i]-48).to_u64()
+        i += 1
+    }
+    if i == first { 0 } else if minus { 4294967296-value } else { 4294967296+value }
+}
+
+// The workspace an output shows, from Hyprland's monitor list.
+@export("pp_wall_space")
+pub fn wall_space(text: [u8], output: [u8]) -> u64 {
+    let at: u64 = 0
+    let here = false
+    while at < text.len() {
+        if wall_word(text,at,b"Monitor ") {
+            let end = at+8+output.len()
+            here = wall_word(text,at+8,output) && wall_word(text,end,b" (")
+        } else if here {
+            let start = wall_start(text,at)
+            if wall_word(text,start,b"active workspace:") { return wall_number(text,start+17) }
+        }
+        at = wall_line(text,at)+1
+    }
+    0
+}
+
+// Does a window on that workspace fill the screen? Hyprland's mode is a mask
+// where bit 1 is fullscreen. Bit 0 is maximized, which leaves gaps and panels.
+@export("pp_wall_covered")
+pub fn wall_covered(text: [u8], space: u64) -> u32 {
+    let at: u64 = 0
+    let home: u64 = 0
+    while space != 0 && at < text.len() {
+        let start = wall_start(text,at)
+        if wall_word(text,at,b"Window ") { home = 0 }
+        else if wall_word(text,start,b"workspace:") { home = wall_number(text,start+10) }
+        else if wall_word(text,start,b"fullscreen:") && home == space {
+            let mode = wall_number(text,start+11)
+            if mode > 4294967296 && (mode & 2) != 0 { return 1 }
+        }
+        at = wall_line(text,at)+1
+    }
+    0
+}
+
+// Can this compositor event change which outputs are covered?
+@export("pp_wall_event")
+pub fn wall_event(line: [u8]) -> u32 {
+    if wall_word(line,0,b"fullscreen>>") || wall_word(line,0,b"workspace>>") ||
+        wall_word(line,0,b"focusedmon>>") || wall_word(line,0,b"openwindow>>") ||
+        wall_word(line,0,b"closewindow>>") || wall_word(line,0,b"movewindow>>") ||
+        wall_word(line,0,b"moveworkspace>>") { 1 } else { 0 }
+}
+
+// Cover the output and crop the overhang evenly.
+@export("pp_wall_scale")
+pub fn wall_scale(w: f32, h: f32, art_w: f32, art_h: f32) -> f32 {
+    if w/art_w > h/art_h { w/art_w } else { h/art_h }
+}
+
+test "hyprland replies" {
+    let monitors = b"Monitor DP-1 (ID 0):\n\t3440x1440@143.9 at 0x0\n\tactive workspace: 1 (1)\n\nMonitor DP-10 (ID 1):\n\tactive workspace: -98 (special)\n\n"
+    let one = wall_space(monitors,b"DP-1")
+    let ten = wall_space(monitors,b"DP-10")
+    assert(one == 4294967297)
+    assert(ten == 4294967198)
+    assert(wall_space(monitors,b"DP-2") == 0)
+    let clients = b"Window a -> fullscreen: 2:\n\tworkspace: 1 (1)\n\tfullscreen: 1\n\ttitle: fullscreen: 2\n\nWindow b -> x:\n\tworkspace: -98 (special)\n\tfullscreen: 3\n"
+    assert(wall_covered(clients,one) == 0)
+    assert(wall_covered(clients,ten) == 1)
+    assert(wall_covered(clients,0) == 0)
+    assert(wall_event(b"fullscreen>>1") == 1)
+    assert(wall_event(b"activewindow>>x") == 0)
+}
