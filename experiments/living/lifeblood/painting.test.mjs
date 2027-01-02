@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {compilePainting,paintingBakeWork,MAX_BAKE_PIXELS,MAX_RUN_WORDS} from './painting.mjs'
+import {compilePainting,bakePainting,bakeSamples,paintingBakeWork,MAX_BAKE_PIXELS,MAX_RUN_WORDS} from './painting.mjs'
 import {beacon} from '../beacon.mjs'
 import {enumerateBoundaryFrames} from '../phase-proof.mjs'
 import {render} from '../render.mjs'
@@ -29,10 +29,8 @@ test('over-budget baking leaves the scalar preview available',()=>{
   const s={...reed,width:256,height:256}
   assert.ok(paintingBakeWork(s)<=MAX_BAKE_PIXELS)
   assert.ok(compilePainting(s,module))
-  // The canvas area costs nothing to bake, but the Blood painter holds all of it.
-  const wide={version:2,id:'sky',width:4097,height:1025,clocks:[],events:[],
-    layers:[{kind:'plate',id:'ground',rect:[0,0,4097,1025],color:'#192c59'}]}
-  assert.equal(paintingBakeWork(wide),1025)
+  const wide={...reed,width:1720,height:720}
+  assert.ok(paintingBakeWork(wide)>MAX_BAKE_PIXELS)
   assert.equal(compilePainting(wide,module),null)
 })
 
@@ -102,4 +100,12 @@ test('raw span interpreter validates all selected layers before changing pixels'
   assert.deepEqual([...pixels],[42,0,0,0,0,0,99,0])
   assert.equal(e.paint(p,8,p+32,8,p+64,4,p+96,4,p+128,2,2),1)
   assert.deepEqual([...pixels],[0,0,0,0,0,0,99,0])
+})
+
+test('compiling reads layer rectangles, never the canvas area',()=>{
+  const sky={version:2,id:'sky',width:65537,height:65535,clocks:[],events:[],
+    layers:[{kind:'plate',id:'ground',rect:[0,0,65537,65535],color:'#192c59'}]}
+  assert.equal(bakeSamples(sky),65535)
+  assert.equal(bakePainting(sky)[0].runs.length,2*65535)
+  assert.equal(compilePainting(sky,module),null,'the Blood painter holds the whole canvas')
 })

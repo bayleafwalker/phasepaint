@@ -2,7 +2,7 @@
 // LFB1 and LFD1 go to the verified Blood reader, LFB2 and LFD2 to large.mjs.
 import {openProgram} from './program.mjs'
 import {openLarge,readLayers,viewPainter,expandDelta,assemble,wordsOf,need,gcd,LFB1,LFB2,LFD1,LFD2,PLATE,BYTES,FRAME} from './large.mjs'
-import {bakePainting,paintingBakeWork,MAX_BAKE_PIXELS} from './painting.mjs'
+import {bakePainting,bakeSamples,MAX_BAKE_PIXELS} from './painting.mjs'
 import {driversFor} from '../drivers.mjs'
 import {validate} from '../validate.mjs'
 
@@ -52,7 +52,7 @@ export function compileProgram(scene,{drivers=driversFor(scene),hz=144,cache}={}
   need(ground?.kind==='plate'&&ground.rect[2]===width&&ground.rect[3]===height,
     'The first layer must be a plate covering the canvas.')
   need(drivers.length===scene.clocks.length,'Every clock needs one loop length.')
-  need(paintingBakeWork(scene)<=MAX_BAKE_PIXELS,'This painting has too many poses for its size to export here. Save a bundle and compile it with Phasepaint Player.')
+  need(bakeSamples(scene)<=MAX_BAKE_PIXELS,'This painting has too many poses for its size to export here. Save a bundle and compile it with Phasepaint Player.')
   const baked=bakePainting(scene,cache)
   need(baked,'This painting exceeds 32 MiB once compiled.')
   const wide=width>PLATE[0]||height>PLATE[1],stride=wide?width:PLATE[0]

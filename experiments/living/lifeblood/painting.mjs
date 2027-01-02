@@ -9,10 +9,19 @@ import {decodeCoverage} from '../masks.mjs'
 export const MAX_BAKE_PIXELS=64_000_000
 export const MAX_RUN_WORDS=8_000_000
 
-// Layers are lowered to spans from their own rectangles, so the work follows
-// what is painted and never the canvas area. Binary masks and translated
-// cutouts already hold exact cropped coverage. Validation keeps them inside.
+// Hosts that render whole frames budget every sample of the canvas. Binary
+// mask layers and translated cutouts already contain exact cropped coverage.
 export function paintingBakeWork(scene){
+  const area=scene.width*scene.height
+  const work=scene.layers.reduce((n,l)=>{
+    const samples=l.coverage?l.rect[2]*l.rect[3]:area
+    return n+samples*(poseCount(l)??1)
+  },0)
+  return Math.max(area,work)
+}
+
+// Baking itself reads only each layer's own rectangle, never the canvas area.
+export function bakeSamples(scene){
   return scene.layers.reduce((n,l)=>{
     const [,,w,h]=l.rect
     const samples=l.coverage||l.kind==='ripple'?w*h:
@@ -77,7 +86,7 @@ function layerRuns(scene,layer){
 // layer that changed. Returns null when the painting exceeds a budget.
 export function bakePainting(scene,cache){
   prepare(scene)
-  if(scene.version!==2||paintingBakeWork(scene)>MAX_BAKE_PIXELS)return null
+  if(scene.version!==2||bakeSamples(scene)>MAX_BAKE_PIXELS)return null
   const size=scene.width+'x'+scene.height,layers=[]
   let words=0
   for(const layer of scene.layers){
@@ -99,7 +108,7 @@ export function bakePainting(scene,cache){
 // A whole editable frame for the Studio preview, through the Blood painter.
 export function compilePainting(scene,module,cache){
   // The Blood painter holds the whole canvas.
-  if(scene.width*scene.height>4194304)return null
+  if(scene.width*scene.height>4194304||paintingBakeWork(scene)>MAX_BAKE_PIXELS)return null
   const baked=bakePainting(scene,cache)
   if(!baked)return null
   const area=scene.width*scene.height
