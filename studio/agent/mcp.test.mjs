@@ -237,6 +237,8 @@ const keepInput = ['--disable-features=DiscardInputEventsToRecentlyMovedFrames']
 // The preview ignores input until its picture has pixels.
 const loaded = frame => frame.evaluate(async img => {
   while (!img.naturalWidth) await new Promise(requestAnimationFrame)
+  // Newer Chromium drops input to a frame for half a second after it moves.
+  await new Promise(done => setTimeout(done, 600))
 })
 
 async function host(t,rpc,html,result) {
