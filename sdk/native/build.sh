@@ -51,7 +51,7 @@ soname=
 if [ "${PP_VERSIONED:-0}" = 1 ]; then
     soname=-Wl,-soname,libphasepaint.so.1
 fi
-"$cc" -shared -pthread -Wl,-z,defs -Wl,--version-script="$work/exports.map" $soname \
+"$cc" -shared -pthread -Wl,--gc-sections -Wl,-z,defs -Wl,--version-script="$work/exports.map" $soname \
     -o "$out/libphasepaint.so" "$@" -lm $libs
 if [ -n "$soname" ]; then
     ln -sf libphasepaint.so "$out/libphasepaint.so.1"

@@ -49,7 +49,7 @@ loader=ld-linux-x86-64.so.2
 if [[ $arch == aarch64 ]]; then loader=ld-linux-aarch64.so.1; fi
 # Keep the C SDK on the glibc ABI. Resolve only by SONAME at run time.
 echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > "$d/exports.map"
-ld.lld -shared -z defs --version-script="$d/exports.map" --soname=libphasepaint.so.1 \
+ld.lld -shared --gc-sections -z defs --version-script="$d/exports.map" --soname=libphasepaint.so.1 \
     -o "$root/lib/libphasepaint.so.1" --whole-archive "$root/lib/libphasepaint.a" \
     --no-whole-archive "$libc/libc_nonshared.a" "$libc/libc.so.6" "$libc/libm.so.6" \
     "${inputs[7]}/lib/libz.so.1" --as-needed "$libc/$loader"

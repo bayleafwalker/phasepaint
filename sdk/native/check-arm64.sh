@@ -44,7 +44,7 @@ done
 (
     cd "$d"
     echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > exports.map
-    ld.lld -shared -z defs --version-script=exports.map -o libphasepaint.so \
+    ld.lld -shared --gc-sections -z defs --version-script=exports.map -o libphasepaint.so \
         panorama.o media.o --whole-archive package/liblife.a --no-whole-archive "$c/libc_nonshared.a" \
         -rpath "$c:$z:$g" "$c/libc.so.6" "$c/libm.so.6" "$g/libgcc_s.so.1" "$z/libz.so.1"
     readelf -h libphasepaint.so | grep -E 'Machine:.*AArch64'
