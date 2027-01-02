@@ -370,6 +370,41 @@ test('Studio',all,async t=>{
     }
     assert.deepEqual(errors,[])
   }),
+  t.test('a finger moves the window, and Ctrl with the wheel zooms where it points',async t=>{
+    const {page,context,errors}=await visit(t,'/experiments/living/',{hasTouch:true})
+    await editorReady(page)
+    await page.setInputFiles('#load',{name:'a.living',mimeType:'application/json',buffer:Buffer.from(await pack(scene(60000,40000)))})
+    await page.waitForSelector('#window:not([hidden])')
+    const canvas=page.locator('canvas'),whole=await text(page,'shown')
+    const view=async()=>(await text(page,'shown')).match(/from (\d+), (\d+) · (\d+) × (\d+)/)?.slice(1).map(Number)
+    await canvas.scrollIntoViewIfNeeded()
+    let box=await canvas.boundingBox()
+    const at=(u,v)=>({x:box.x+box.width*u,y:box.y+box.height*v})
+    const middle=at(.75,.5)
+    await page.mouse.move(middle.x,middle.y)
+    await page.keyboard.down('Control')
+    for(let i=0;i<4;i++)await page.mouse.wheel(0,-240)
+    await page.keyboard.up('Control')
+    await page.waitForFunction(was=>document.querySelector('#shown').textContent!==was,whole)
+    await page.waitForTimeout(100)
+    const near=await view()
+    // The pixel under the pointer stays there, though the window changes shape on the page.
+    box=await canvas.boundingBox()
+    const held=(middle.y-box.y)/box.height
+    assert.ok(near[2]<60000)
+    assert.ok(Math.abs(near[0]+near[2]*.75-45000)<=near[2]/50,near.join())
+    assert.ok(Math.abs(near[1]+near[3]*held-20000)<=near[3]/50,near.join())
+    const touch=await context.newCDPSession(page),send=(type,...points)=>touch.send('Input.dispatchTouchEvent',{type,touchPoints:points})
+    await send('touchStart',at(.7,.5))
+    for(const u of [.6,.5,.4])await send('touchMove',at(u,.5))
+    await send('touchEnd')
+    await page.waitForTimeout(100)
+    const after=await view()
+    assert.ok(Math.abs(after[0]-near[0]-near[2]*.3)<=near[2]/50,near.join()+' '+after.join())
+    assert.deepEqual(after.slice(1),near.slice(1))
+    assert.equal(await text(page,'owners'),'')
+    assert.deepEqual(errors,[])
+  }),
   t.test('the editor shows a huge scene through a window',async t=>{
     const {page,errors}=await visit(t,'/experiments/living/')
     await page.waitForFunction(()=>document.querySelector('#scene').value==='last-ferry')

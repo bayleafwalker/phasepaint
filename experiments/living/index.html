@@ -545,8 +545,11 @@ function connect(){
   canvas.addEventListener('wheel',e=>{
     if(!pane||!e.ctrlKey)return
     e.preventDefault()
-    const [u,v]=place01(e)
-    zoom(Math.exp(Math.max(-50,Math.min(50,e.deltaY))/100),[pane.x+u*pane.w,pane.y+v*pane.h],[u,v])
+    const [u,v]=place01(e),at=[pane.x+u*pane.w,pane.y+v*pane.h]
+    zoom(Math.exp(Math.max(-50,Math.min(50,e.deltaY))/100),at,[u,v])
+    // The window may have changed shape on the page, and moved away from the pointer.
+    const now=place01(e)
+    if(now[0]!==u||now[1]!==v)zoom(1,at,now)
   },{passive:false})
   $('closer').onclick=()=>zoom(.5,point??undefined)
   $('wider').onclick=()=>zoom(2)
