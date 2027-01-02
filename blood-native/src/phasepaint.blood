@@ -33,7 +33,7 @@ extern service Platform {
     fn name(words: [u32], at: u64) -> u32 = "pp_name";
     fn sin(x: f64) -> f64 = "pp_sin";
     fn view(w: u32, h: u32) = "pp_view";
-    fn frame(cols: u32, rows: u32, x: i32, y: i32, w: u32, h: u32) = "pp_frame";
+    fn frame(cols: u32, rows: u32, x: i32, y: i32, w: u32, h: u32, moved: u32) = "pp_frame";
     fn output(mut size: [u32]) = "pp_output";
     fn pointer(mut state: [i32]) = "pp_pointer";
     fn stage(w: u32, h: u32) -> u32 = "pp_stage";
@@ -553,10 +553,12 @@ priv fn camera(data: [u32], mut table: [u64], mut window: [u32], capacity: u64) 
     table[CENTRE+1] = y+vh/2
     let shown_w = std.num.max(1u64,vw*num/den)
     let shown_h = std.num.max(1u64,vh*num/den)
+    let moved = x != table[VIEW] || y != table[VIEW+1] || vw != table[VIEW+2] || vh != table[VIEW+3] ||
+        cols != table[STAGE] || rows != table[STAGE+1]
     Platform.frame(cols.to_u32(),rows.to_u32(),((out_w.to_i64()-shown_w.to_i64())/2).to_i32(),
-        ((out_h.to_i64()-shown_h.to_i64())/2).to_i32(),shown_w.to_u32(),shown_h.to_u32())
-    if x == table[VIEW] && y == table[VIEW+1] && vw == table[VIEW+2] && vh == table[VIEW+3] &&
-        cols == table[STAGE] && rows == table[STAGE+1] { return false }
+        ((out_h.to_i64()-shown_h.to_i64())/2).to_i32(),shown_w.to_u32(),shown_h.to_u32(),
+        if moved { 1u32 } else { 0u32 })
+    if !moved { return false }
     set_view(mut table,x,y,vw,vh)
     set_stage(mut table,cols,rows)
     if Platform.stage(cols.to_u32(),rows.to_u32()) == 0 { return false }

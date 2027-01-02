@@ -488,14 +488,12 @@ uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, si
     return 0;
 }
 
-// A new frame needs a whole upload even when the sample has not moved.
-void pp_frame(uint32_t cols, uint32_t rows, int32_t x, int32_t y, uint32_t w, uint32_t h) {
-    SDL_FRect source = {0,0,cols,rows}, destination = {x,y,w,h};
-    if (placed && !memcmp(&source,&view,sizeof view) && !memcmp(&destination,&target,sizeof target)) return;
-    view = source;
-    target = destination;
+// A moved view needs a whole upload even when the sample has not changed.
+void pp_frame(uint32_t cols, uint32_t rows, int32_t x, int32_t y, uint32_t w, uint32_t h, uint32_t moved) {
+    view = (SDL_FRect){0,0,cols,rows};
+    target = (SDL_FRect){x,y,w,h};
     placed = true;
-    uploaded = UINT64_MAX;
+    if (moved) uploaded = UINT64_MAX;
 }
 
 // Screen pixels for camera arithmetic: the window, or the fixed logical plate.
