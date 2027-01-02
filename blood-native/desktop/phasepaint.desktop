@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Phasepaint Player
+Comment=Play a Phasepaint painting
+Exec=phasepaint %f
+Icon=phasepaint
+Terminal=false
+NoDisplay=true
+Categories=Graphics;Viewer;
+MimeType=application/x-phasepaint;

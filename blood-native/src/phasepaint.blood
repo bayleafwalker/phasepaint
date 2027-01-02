@@ -1,7 +1,12 @@
 namespace phasepaint
 
 priv const RATE: u64 = Q_RATE
-priv const TABLE: u64 = Q_TABLE
+// Desktop state follows the QFP table: the stage size, then the left and right
+// repaint edge of every possible row.
+priv const STAGE: u64 = Q_TABLE
+priv const EDGES: u64 = STAGE+2
+priv const NO_EDGE: u64 = 4294967295
+priv const TABLE: u64 = EDGES+8192
 
 extern service Platform {
     fn record(data: [u32], name: u64, sample: u64) -> u32 = "pp_record";
@@ -13,7 +18,10 @@ extern service Platform {
     fn name(words: [u32], at: u64) -> u32 = "pp_name";
     fn sin(x: f64) -> f64 = "pp_sin";
     fn view(w: u32, h: u32) = "pp_view";
+    fn stage(w: u32, h: u32) -> u32 = "pp_stage";
+    fn area() -> u64 = "pp_area";
     fn load(scene: u32, mut data: [u32]) -> u64 = "pp_load";
+    fn file(name: [u8]) -> u32 = "pp_file";
     fn pack_count() -> u32 = "pp_pack_count";
     fn demo_pack() -> u32 = "pp_demo_pack";
     fn set_scene(scene: u32) -> u32 = "pp_set_scene";
@@ -51,16 +59,25 @@ priv fn load(mut source: [u32], scene: u32, mut data: [u32], mut table: [u64]) -
         std.sys.Stdio.eprintln("Invalid span transport")
         return false
     }
-    if n >= 8 && data[0] == LFB {
-        if !life_index(data, n, mut table) {
+    if n >= 8 && (data[0] == LFB || data[0] == LFB2) {
+        if !life_open(data, n, mut table) {
             std.sys.Stdio.eprintln("Invalid Lifeblood program")
             return false
         }
+        if stage_area(table) > source.len() {
+            std.sys.Stdio.eprintln("Painting is larger than this host's surface")
+            return false
+        }
         if Platform.logging() != 0 && Platform.identify(data[0..n]) == 0 { return false }
+        // Past validation the stage carries the only difference.
+        data[0] = LFB
+        if Platform.stage(table[STAGE].to_u32(),table[STAGE+1].to_u32()) == 0 { return false }
         Platform.view(data[1],data[2])
         return Platform.set_scene(scene) != 0
     }
+    if Platform.stage(1720,720) == 0 { return false }
     Platform.view(1720,720)
+    set_stage(mut table,WIDTH,HEIGHT)
     if !index_pack(data, n, mut table) {
         std.sys.Stdio.eprintln("Invalid or missing scene pack $scene")
         return false
@@ -120,7 +137,7 @@ priv fn switch_check(first: u32, second: u32, mut source: [u32], mut pixels: [u3
 }
 
 priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [u64]) -> u8 needs { Platform, std.sys.Stdio } {
-    let first = Vec.filled<u32>(SIZE, 0)
+    let first = Vec.filled<u32>(pixels.len(), 0)
     for i in 0..1 {
         if !load(mut source, i.to_u32(), mut data, mut table) { return 1 }
         draw(mut source, mut first, data, mut table, 0, false)
@@ -128,8 +145,11 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
         let moved = false
         // Simulate a persistent texture using only the marked tiles.
         // Compare with a fresh composition at every step including wrap.
-        let texture = Vec.filled<u32>(SIZE, 0)
-        for j in 0..SIZE { texture[j] = first[j]; pixels[j] = first[j] }
+        let texture = Vec.filled<u32>(pixels.len(), 0)
+        let stride = table[STAGE]
+        let tile = tile_width(table)
+        let tall = tile_height(table)
+        for j in 0..pixels.len() { texture[j] = first[j]; pixels[j] = first[j] }
         for step in 1..(PERIOD+1) {
             let tick = step
             draw(mut source, mut pixels, data, mut table, tick, true)
@@ -137,9 +157,9 @@ priv fn check(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: 
                 let bits = table[ACTIVE+row]
                 for col in 0..54 {
                     if ((bits >> col) & 1) == 0 { continue }
-                    let right = std.num.min(WIDTH,(col+1)*32)
-                    for y in (row*24)..(row*24+24) {
-                        for x in (col*32)..right { texture[y*WIDTH+x] = pixels[y*WIDTH+x] }
+                    let right = std.num.min(stride,(col+1)*tile)
+                    for y in (row*tall)..std.num.min(table[STAGE+1],(row+1)*tall) {
+                        for x in (col*tile)..right { texture[y*stride+x] = pixels[y*stride+x] }
                     }
                 }
             }
@@ -387,7 +407,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             for row in 0..BANDS { damage[row] = table[ACTIVE+row] }
             let target: u64 = if paused { 0 } else if flowing { data[3].to_u64() } else { hz }
             let start: u64 = if stats { now } else { 0 }
-            if Platform.present(pixels, damage, start, tick, target, prior) == 0 { return 1 }
+            if Platform.present(pixels[0..stage_area(table)], damage, start, tick, target, prior) == 0 { return 1 }
             shown += 1
             if shown == 1 { began = Platform.now() }
             if shown == limit { break }
@@ -453,12 +473,26 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --trace demo X Y START COUNT | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [FILE.phasepaint] [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --trace demo X Y START COUNT | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK | --compare SCENE")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
 }
 
-priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
+// Scene and option names never contain a dot or a slash, so a first argument
+// with either is a painting file. Later arguments address it as demo.
+priv fn names_file(arg: str) -> bool {
+    if arg.len() == 0 || arg.byte(0) == 45 { return false }
+    for i in 0..arg.len() { if arg.byte(i) == 46 || arg.byte(i) == 47 { return true } }
+    false
+}
+
+priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
+    if args.len() >= 1 && names_file(args[0]) {
+        let name = Vec.filled<u8>(args[0].len(), 0)
+        for i in 0..args[0].len() { name[i] = args[0].byte(i) }
+        if Platform.file(name) == 0 { return usage() }
+        return run(args[1..args.len()])
+    }
     let data = Vec.filled<u32>(8388608, 0)
     if args.len() >= 1 && args[0] == "--compile" {
         if args.len() != 2 && args.len() != 3 { return usage() }
@@ -467,8 +501,9 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         let wanted = if args.len() == 3 { args[2] } else { "" }
         return compile_scene(mut data,rate,wanted)
     }
-    let source = Vec.filled<u32>(SIZE, 0)
-    let pixels = Vec.filled<u32>(SIZE, 0)
+    let capacity = std.num.max(SIZE,std.num.min(MAX_AREA,Platform.area()))
+    let source = Vec.filled<u32>(capacity, 0)
+    let pixels = Vec.filled<u32>(capacity, 0)
     let table = Vec.filled<u64>(TABLE, 0)
     if args.len() == 0 { return play(mut source, mut pixels, mut data, mut table, 0, 0, 0, 0, 101, 0) }
     if args.len() == 1 {
@@ -516,17 +551,19 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if !load(mut source, id, mut data, mut table) { return 1 }
     if args[0] == "--trace" {
         if data[0] != LFB || args.len() != 6 { return usage() }
-        let x = std.num.parse_u64(args[2]) ?? WIDTH
-        let y = std.num.parse_u64(args[3]) ?? HEIGHT
+        let x = std.num.parse_u64(args[2]) ?? MAX_EDGE
+        let y = std.num.parse_u64(args[3]) ?? MAX_EDGE
         // Both endpoints are legal. Distinct parse fallbacks distinguish a failure.
         let start = std.num.parse_u64(args[4]) ?? 0
         let count = std.num.parse_u64(args[5]) ?? 0
         if (std.num.parse_u64(args[4]) ?? 1) != start || count == 0 || count > 1000000 ||
            start > 18446744073709551615u64-(count-1) { return usage() }
+        if x >= data[1].to_u64() || y >= data[2].to_u64() { return usage() }
+        let point = y*table[STAGE]+x
         let done: u64 = 0
         while done < count {
             let n = if count-done > 4096 { 4096u64 } else { count-done }
-            if !life_trace(data,mut table,x,y,start+done,mut pixels[0..4*n]) { return usage() }
+            if !life_trace_at(data,mut table,point,start+done,mut pixels[0..4*n]) { return usage() }
             if Platform.write(pixels[0..4*n]) == 0 { return 1 }
             done += n
         }
@@ -552,17 +589,17 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         if args[0] == "--events-phases" { return life_events(data,0,inputs) }
         let _ = life_choose(data,mut table,0,inputs,false)
         if stack {
-            let x = std.num.parse_u64(args[2]) ?? WIDTH
-            let y = std.num.parse_u64(args[3]) ?? HEIGHT
+            let x = std.num.parse_u64(args[2]) ?? MAX_EDGE
+            let y = std.num.parse_u64(args[3]) ?? MAX_EDGE
             if x >= data[1].to_u64() || y >= data[2].to_u64() { return usage() }
-            let bits = life_stack(data,table,x,y)
+            let bits = life_stack_at(data,table,y*table[STAGE]+x)
             pixels[0] = (bits & 4294967295).to_u32()
             pixels[1] = (bits >> 32).to_u32()
             if Platform.write(pixels[0..2]) == 0 { return 1 }
             return 0
         }
-        life_paint(mut pixels,data,table,WIDTH)
-        if Platform.crop(pixels,data[1],data[2]) == 0 { return 1 }
+        life_compose(mut pixels,data,table)
+        if Platform.crop(pixels[0..stage_area(table)],data[1],data[2]) == 0 { return 1 }
         return 0
     }
     if args.len() == 3 && (args[0] == "--phase-stream" || args[0] == "--membership-stream") {
@@ -585,7 +622,8 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
             } else {
                 // Slots describe the entire composite even after a backward seek.
                 if life_choose(data,mut table,0,inputs,frame != 0) {
-                    life_paint(mut pixels,data,table,pitch)
+                    if table[STAGE] == pitch { life_compose(mut pixels,data,table) }
+                    else { life_paint(mut pixels,data,table,pitch) }
                 }
                 if Platform.write(pixels[0..area]) == 0 { return 1 }
             }
@@ -650,7 +688,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
                 }
                 previous = time
             }
-            if Platform.crop(pixels[y*WIDTH+x..SIZE],w.to_u32(),h.to_u32()) == 0 { return 1 }
+            if Platform.crop(pixels[y*table[STAGE]+x..stage_area(table)],w.to_u32(),h.to_u32()) == 0 { return 1 }
         }
         return 0
     }
@@ -661,7 +699,7 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         if data[0] != LFB || count == 0 || count > 1000000 { return usage() }
         for tick in 0..count {
             draw(mut source, mut pixels, data, mut table, tick*stride, tick != 0)
-            if Platform.crop(pixels,data[1],data[2]) == 0 { return 1 }
+            if Platform.crop(pixels[0..stage_area(table)],data[1],data[2]) == 0 { return 1 }
         }
         return 0
     }
@@ -688,24 +726,28 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     if args.len() == 3 && args[0] == "--check" {
         let tick = std.num.parse_u64(args[2]) ?? 0
         if tick == 0 || tick >= 9007199254740992 { return usage() }
-        let prior = Vec.filled<u32>(SIZE, 0)
+        let area = stage_area(table)
+        let prior = Vec.filled<u32>(pixels.len(), 0)
         draw(mut source, mut prior, data, mut table, tick-1, false)
         // Incremental drawing retains untouched rows of the previous image.
-        for i in 0..SIZE { pixels[i] = prior[i] }
+        for i in 0..area { pixels[i] = prior[i] }
         draw(mut source, mut pixels, data, mut table, tick, true)
         let changes: u64 = 0
         let tiles: u64 = 0
         for row in 0..BANDS {
             for col in 0..54 { tiles += (table[ACTIVE+row] >> col) & 1 }
         }
-        for i in 0..SIZE {
+        let stride = table[STAGE]
+        let tile = tile_width(table)
+        let tall = tile_height(table)
+        for i in 0..area {
             if prior[i] != pixels[i] {
                 changes += 1
-                if ((table[ACTIVE+i/(WIDTH*24)] >> ((i%WIDTH)/32)) & 1) == 0 { return 1 }
+                if ((table[ACTIVE+i/(stride*tall)] >> ((i%stride)/tile)) & 1) == 0 { return 1 }
             }
         }
         draw(mut source, mut prior, data, mut table, tick, false)
-        if !std.slice.eq(prior,pixels) { return 1 }
+        if !std.slice.eq(prior[0..area],pixels[0..area]) { return 1 }
         std.sys.Stdio.eprintln("changed $changes tiles $tiles")
         return 0
     }
@@ -714,23 +756,24 @@ priv fn run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
         if tick >= 9007199254740992 { return usage() }
         if args[0] == "--dump" && tick >= PERIOD { return usage() }
         draw(mut source, mut pixels, data, mut table, tick, false)
-        if Platform.write(pixels) == 0 { return 1 }
+        if Platform.write(pixels[0..stage_area(table)]) == 0 { return 1 }
         return 0
     }
     if args.len() != 2 || (args[0] != "--stream" && args[0] != "--compare") { return usage() }
     let compare = args[0] == "--compare"
-    let reference = Vec.filled<u32>(if compare { SIZE } else { 0 }, 0)
+    let area = stage_area(table)
+    let reference = Vec.filled<u32>(if compare { area } else { 0 }, 0)
     let elapsed: u64 = 0
     for tick in 0..PERIOD {
         let start = Platform.now()
         draw(mut source, mut pixels, data, mut table, tick, tick != 0)
         elapsed += Platform.now() - start
         if compare {
-            if Platform.read(mut reference) == 0 || !std.slice.eq(pixels,reference) {
+            if Platform.read(mut reference) == 0 || !std.slice.eq(pixels[0..area],reference) {
                 std.sys.Stdio.eprintln("Reference mismatch at tick $tick")
                 return 1
             }
-        } else if Platform.write(pixels) == 0 { return 1 }
+        } else if Platform.write(pixels[0..area]) == 0 { return 1 }
     }
     if compare && Platform.eof() == 0 { return 1 }
     std.sys.Stdio.eprintln("${args[1]}: $PERIOD frames, mean draw ${elapsed / PERIOD} ns")

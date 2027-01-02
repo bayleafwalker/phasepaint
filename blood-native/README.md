@@ -5,6 +5,20 @@ Run `nix run .` from the checkout on x86-64 Linux under Wayland. Space pauses, F
 
 A checked-in pack lets the normal build and playback skip JavaScript, Node, QuickJS, Rust, Wasm and PNG decoding. The [Blood author](../author/) builds packs with up to 64 independent palette tracks directly. For the JavaScript recorder, after changing art or a score, run `npm ci`, then `node blood-native/pack.cjs` and stage the packs before building this Git flake. The recorder expects palette patches, optional full-width drift fields and ordered sprites. It cannot infer arbitrary Canvas operations. Compare the entire result before shipping.
 
+## Painting files
+
+`phasepaint --compile 144 < scene.json > name.phasepaint` writes a painting
+as one file, and `phasepaint name.phasepaint` plays it. The input is a scene or
+`{"scene":…,"drivers":[{"id":"tide","seconds":[5,4],"offset":[0,1]}]}` with a
+loop length per clock. The window opens at the painting's own shape and scales
+in whole pixels. Every command that takes `demo` also accepts a file first, as in
+`phasepaint ./name.phasepaint --seek demo 300`.
+
+To open these files with a double click, run `blood-native/desktop/install.sh`
+from the checkout. It builds the player, registers the `.phasepaint` type and sets
+its icon for the current user. `--remove` undoes this. Installing the Nix package
+in a profile provides the same desktop entry and type.
+
 ## When the painting can sleep
 
 During ordinary LFB playback, Blood calculates the distance to the next

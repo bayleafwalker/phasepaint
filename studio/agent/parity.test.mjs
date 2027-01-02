@@ -67,7 +67,7 @@ test('refuse missing, out-of-range and oversized witnesses', async () => {
   for (const bad of [[], Array(17).fill(vectors[0]), [{}], [{...vectors[0],x:[0,1]}],
     ...[[0,0],[1,1],[0.2,1],[0,2**32],[-1,2],[0n,1n]].map(train => [{...vectors[0],train}])])
     await assert.rejects(verifyPlayback(scene, bad), /phase/)
-  await assert.rejects(verifyPlayback({...scene,width:1000}, vectors), /budget/)
+  await assert.rejects(verifyPlayback({...scene,width:1720,height:720}, vectors), /budget/)
 })
 
 test('bounded cropped motion can use the Wasm reader while scalar checks stay within their own budget', async () => {

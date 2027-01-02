@@ -197,20 +197,20 @@ justify cache storage and initialization.
 
 The JSON reader accepts unescaped printable ASCII strings, signed integers,
 arrays, objects and null. It rejects duplicate keys, fractions, exponents
-and trailing input. Limits include 1 MiB source, depth 32, 278,528 nodes,
-a one-million-step parser work guard and 32 MiB decompressed program.
-The canvas fits 1720 × 720 with an opaque full-canvas first plate. Up to
-64 layers, clocks and events each, 4,096 poses per layer, 1–1000 Hz and
-64 million canvas pixels summed over layer poses are accepted, subject
-to the other limits. Poses, binary cutouts and articulated quarter-turn
+and trailing input. Limits include 32 MiB source, depth 32, 278,528 nodes,
+one million duplicate-key comparisons and 32 MiB decompressed program.
+The canvas may be up to 4,096 pixels on an edge and 4,194,304 pixels in
+all, with an opaque full-canvas first plate. Up to 64 layers, clocks and
+events each, 4,096 poses per layer, 1–1000 Hz and 1,073,741,824 canvas
+pixels summed over layer poses are accepted, subject to the other limits. Poses, binary cutouts and articulated quarter-turn
 rigs use the [editor conventions](../../experiments/living/MASKS-AND-JOINTS.md).
 
 The authoring tool, binary LFB1 reader and LFD1 expander share a
 4,096-pose ceiling. A minute at 60 Hz requires 3,600 poses for an update
 on every sample. The indexed QFP and LIFT tables still hold 384 slots.
-The JSON compiler scans each full canvas per pose. Large paintings can
-use the direct span path to pay the independent binary work budget of
-64 million painted cells across all poses.
+The JSON compiler scans each full canvas per pose, which costs time once.
+Playback has its own limit of 64 million painted cells across all poses,
+checked in the finished program however it was made.
 
 The JSON parser allocates from input length, with at most 278,528
 eleven-word slots plus one word (23.375 MiB plus eight bytes). Ten words
@@ -218,8 +218,20 @@ describe each node. A tail index records direct array children so seeking
 a joint at pose 4,095 no longer walks through the previous 4,095 entries.
 The aggregate limit fits sixteen 4,096-entry joint paths and a separate
 translation path on the tested small scene. Additional paths can still
-exceed it before the source reaches 1 MiB. Duplicate-key checks charge
-every comparison to the work guard, including different-length keys.
+exceed it in a source under 1 MiB. Duplicate-key checks charge every
+comparison to the work guard, including different-length keys. Scanning
+is linear and bounded by the source size, so masks cost no guard steps.
+
+### Larger canvases
+
+A canvas wider than 1720 or taller than 720 compiles to LFB2. It is the
+LFB1 layout with the magic `LFB2` and run addresses that use the
+painting's own width as their stride. The compiler keeps LFB1 for every
+canvas that fits it, so existing packs and their readers are unaffected.
+`--seek` writes the painting's own canvas for LFB2. Damage stays a grid
+of 54 × 30 tiles, whose size follows the canvas. The desktop player reads
+LFB2. The Wasm runtime, SDK readers and LFD1 transport do not and reject
+its magic. Browsers play the same scene JSON at any size within the bake budget.
 
 ## Event delivery
 

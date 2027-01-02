@@ -3,19 +3,29 @@
 // validates every run, including poses unreachable on the requested grid.
 priv const LFB: u32 = 0x3142464c
 priv const EVENT_WORDS: u64 = 54
+// LFB2 has the same layout. Its span addresses count rows of the painting's own
+// width, so a canvas is bounded by area instead of the 1720 x 720 LFB1 plate.
+priv const LFB2: u32 = 0x3242464c
+priv const MAX_EDGE: u64 = 4096
+priv const MAX_AREA: u64 = 4194304
 
 priv fn slug_byte(b: u32, i: u64) -> bool {
     (b >= 97 && b <= 122) || (i > 0 && ((b >= 48 && b <= 57) || b == 45))
 }
 
 priv fn life_index(data: [u32], n: u64, mut table: [u64]) -> bool {
-    if n < 8 || n > data.len() || data[0] != LFB { return false }
+    if n < 8 || data.len() < 8 || data[0] != LFB { return false }
+    life_index_on(data,n,mut table,WIDTH,HEIGHT,WIDTH)
+}
+
+priv fn life_index_on(data: [u32], n: u64, mut table: [u64], widest: u64, tallest: u64, stride: u64) -> bool {
+    if n < 8 || n > data.len() { return false }
     let w = data[1].to_u64()
     let h = data[2].to_u64()
     let clocks = data[4].to_u64()
     let layers = data[5].to_u64()
     let events = data[6].to_u64()
-    if w == 0 || w > WIDTH || h == 0 || h > HEIGHT || data[3] < 1 || data[3] > 1000 ||
+    if w == 0 || w > widest || h == 0 || h > tallest || data[3] < 1 || data[3] > 1000 ||
         clocks > 64 || layers == 0 || layers > 64 || events > 64 || data[7] >> 24 != 255 { return false }
     for i in 0..TABLE { table[i] = 0 }
     table[RATE] = data[3].to_u64()
@@ -58,7 +68,7 @@ priv fn life_index(data: [u32], n: u64, mut table: [u64]) -> bool {
             while at < end {
                 let a = data[at].to_u64()
                 let b = data[at+1].to_u64()
-                if a < last || b <= a || a/WIDTH >= h || b > (a/WIDTH)*WIDTH+w { return false }
+                if a < last || b <= a || a/stride >= h || b > (a/stride)*stride+w { return false }
                 last = b
                 work += b-a
                 if work > 64000000 { return false }
@@ -149,7 +159,10 @@ priv fn life_visible(mut source: [u32], data: [u32], table: [u64], pitch: u64, h
 // Query the complete back-to-front stack after life_choose. Validated
 // spans are sorted and disjoint, so only one run per layer can own a cell.
 priv fn life_stack(data: [u32], table: [u64], x: u64, y: u64) -> u64 {
-    let point = y*WIDTH+x
+    life_stack_at(data,table,y*WIDTH+x)
+}
+
+priv fn life_stack_at(data: [u32], table: [u64], point: u64) -> u64 {
     let bits: u64 = 0
     for layer in 0..data[5].to_u64() {
         let slot = table[layer]+3+table[64+layer]
@@ -177,14 +190,18 @@ priv fn event_bits(data: [u32], time: u64, inputs: [u32]) -> u64 {
 // Interleaved layer and event membership, two little-endian u64 per sample.
 // The host supplies a verified index and an output slice. Never wrap time.
 priv fn life_trace(data: [u32], mut table: [u64], x: u64, y: u64, start: u64, mut out: [u32]) -> bool {
-    if data.len() < 8 || table.len() < TABLE || x >= data[1].to_u64() || y >= data[2].to_u64() ||
-        out.len() == 0 || out.len()%4 != 0 { return false }
+    if data.len() < 8 || table.len() < TABLE || x >= data[1].to_u64() || y >= data[2].to_u64() { return false }
+    life_trace_at(data,mut table,y*WIDTH+x,start,mut out)
+}
+
+priv fn life_trace_at(data: [u32], mut table: [u64], point: u64, start: u64, mut out: [u32]) -> bool {
+    if out.len() == 0 || out.len()%4 != 0 { return false }
     let count = out.len()/4
     if start > 18446744073709551615u64-(count-1) { return false }
     let stack: u64 = 0
     for i in 0..count {
         let t = start+i
-        if life_choose(data,mut table,t,data[0..0],i != 0) { stack = life_stack(data,table,x,y) }
+        if life_choose(data,mut table,t,data[0..0],i != 0) { stack = life_stack_at(data,table,point) }
         let events = event_bits(data,t,data[0..0])
         out[4*i] = (stack & 4294967295).to_u32()
         out[4*i+1] = (stack >> 32).to_u32()

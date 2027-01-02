@@ -18,6 +18,8 @@ priv fn viewport_run(args: Vec<str>) -> u8 needs { Platform, std.sys.Stdio } {
     let pixels = Vec.filled<u32>(SIZE,0)
     let table = Vec.filled<u64>(TABLE,0)
     if !load(mut source,scene,mut data,mut table) { return 1 }
+    // The viewport copies rows of the original plate, not LFB2 canvases.
+    if table[STAGE] != WIDTH || table[STAGE+1] != HEIGHT { return 2 }
     let width = if data[0] == LFB { data[1].to_u64() } else { WIDTH }
     let height = if data[0] == LFB { data[2].to_u64() } else { HEIGHT }
     for i in 0..n {

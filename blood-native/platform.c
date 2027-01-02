@@ -10,6 +10,8 @@
 #include <openssl/sha.h>
 #include <math.h>
 
+// QFP and LFB1 use the 1720 x 720 plate. LFB2 supplies its own dimensions.
+static int stage_w = 1720, stage_h = 720;
 static SDL_FRect view = {0,0,1720,720}, target = {0,0,1720,720};
 
 void pp_view(uint32_t w, uint32_t h) {
@@ -74,6 +76,19 @@ static bool valid_pack_name(const char *name, size_t n) {
     return true;
 }
 
+// A painting named on the command line is the whole catalogue. It answers to
+// "demo", so every existing command can address it.
+static char file_path[4096];
+uint32_t pp_file(const uint8_t *name, size_t n) {
+    if (!n || n >= sizeof(file_path) || memchr(name, 0, n)) return 0;
+    memcpy(file_path, name, n);
+    file_path[n] = '\0';
+    memcpy(pack_names[0], "demo", 5);
+    pack_count = 1;
+    pack_catalogued = true;
+    return 1;
+}
+
 static uint32_t catalogue(void) {
     if (pack_catalogued) return pack_count;
     pack_catalogued = true;
@@ -117,16 +132,16 @@ static uint32_t catalogue(void) {
 
 // Damage is relative to the last composed absolute sample, even after a stall.
 // A reset, pack load or mismatched baseline requires a full transfer.
-enum { WIDTH = 1720, HEIGHT = 720, BANDS = 30, MAX_RECTS = 24 };
+enum { BANDS = 30, MAX_RECTS = 24 };
 static uint64_t uploaded = UINT64_MAX;
 static bool force_full, report;
 static int call_tiles = 48;
 static uint64_t upload_bytes, upload_calls, upload_ns;
 
 static bool transfer(const uint32_t *pixels, SDL_Rect *rect) {
-    if (rect) pixels += rect->y * WIDTH + rect->x;
-    if (!SDL_UpdateTexture(texture, rect, pixels, WIDTH*4)) return false;
-    upload_bytes += rect ? 4*rect->w*rect->h : 4*WIDTH*HEIGHT;
+    if (rect) pixels += rect->y * stage_w + rect->x;
+    if (!SDL_UpdateTexture(texture, rect, pixels, stage_w*4)) return false;
+    upload_bytes += rect ? 4*rect->w*rect->h : 4ull*stage_w*stage_h;
     upload_calls++;
     return true;
 }
@@ -156,6 +171,7 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
     }
     // Decide before issuing any calls, so fallback never transfers twice.
     SDL_Rect rects[MAX_RECTS];
+    const int wide = (stage_w+53)/54, tall = (stage_h+BANDS-1)/BANDS;
     int count = 0, area = 0;
     for (int row = 0; row < BANDS;) {
         uint64_t bits = damage[row];
@@ -165,11 +181,11 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
         for (int col = 0; bits; ) {
             if (count == MAX_RECTS) return transfer(pixels,NULL);
             while (!(bits & 1)) { bits >>= 1; col++; }
-            int x = col*32;
+            int x = col*wide;
             while (bits & 1) { bits >>= 1; col++; }
-            SDL_Rect r = {x, first*24, SDL_min(col*32, WIDTH)-x, (row-first)*24};
+            SDL_Rect r = {x, first*tall, SDL_min(col*wide, stage_w)-x, SDL_min(row*tall, stage_h)-first*tall};
             area += r.w*r.h;
-            if (area >= WIDTH*HEIGHT*4/5) return transfer(pixels,NULL);
+            if (area >= stage_w*stage_h*4/5) return transfer(pixels,NULL);
             rects[count++] = r;
         }
     }
@@ -183,7 +199,7 @@ static bool upload(const uint32_t *pixels, const uint64_t *damage, uint64_t tick
 static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
     uint32_t table[256], planes[8192], header[2];
     if (capacity < 2 || gzread(input, header, 8) != 8) return 0;
-    if (header[0] == 0x31504651 || header[0] == 0x3142464c || header[0] == 0x3144464c) {
+    if (header[0] == 0x31504651 || header[0] == 0x3142464c || header[0] == 0x3242464c || header[0] == 0x3144464c) {
         buffer[0] = header[0];
         buffer[1] = header[1];
         int bytes = gzread(input, buffer + 2, (unsigned)(4 * (capacity - 2)));
@@ -233,14 +249,36 @@ static size_t read_words(gzFile input, uint32_t *buffer, size_t capacity) {
 static char program_id[65];
 uint32_t pp_logging(void) { const char *p=getenv("PP_EVENT_LOG"); return p && *p; }
 
-uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
-    if (scene >= catalogue() || capacity > 0x1000000) return 0;
-    char path[4096];
+static bool pack_path(uint32_t scene, char path[4096]) {
     const char *dir = getenv("PP_PACK_DIR");
     const char *base = dir ? dir : SDL_GetBasePath();
-    if (!base || snprintf(path, sizeof(path), dir ? "%s/%s.qfp.gz" : "%s/../share/phasepaint/%s.qfp.gz",
-                         base, pack_names[scene]) >= (int)sizeof(path))
-        return 0;
+    if (*file_path) memcpy(path, file_path, sizeof(file_path));
+    else if (!base || snprintf(path, 4096, dir ? "%s/%s.qfp.gz" : "%s/../share/phasepaint/%s.qfp.gz",
+                         base, pack_names[scene]) >= 4096)
+        return false;
+    return true;
+}
+
+// The largest LFB2 canvas in the catalogue, so its surface can be reserved
+// before loading. Loading checks the same header again.
+uint64_t pp_area(void) {
+    uint64_t largest = 0;
+    for (uint32_t i = 0; i < catalogue(); i++) {
+        char path[4096];
+        uint32_t header[3];
+        if (!pack_path(i, path)) continue;
+        gzFile input = gzopen(path, "rb");
+        if (!input) continue;
+        if (gzread(input, header, 12) == 12 && header[0] == 0x3242464c)
+            largest = SDL_max(largest, (uint64_t)header[1]*header[2]);
+        gzclose(input);
+    }
+    return largest;
+}
+
+uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
+    char path[4096];
+    if (scene >= catalogue() || capacity > 0x1000000 || !pack_path(scene, path)) return 0;
     gzFile input = gzopen(path, "rb");
     if (!input) { perror(path); return 0; }
     size_t words = read_words(input, buffer, capacity);
@@ -269,13 +307,24 @@ uint32_t pp_demo_pack(void) {
 }
 uint32_t pp_set_scene(uint32_t scene) {
     if (scene >= catalogue()) return 0;
-    if (window) SDL_SetWindowTitle(window, strcmp(pack_names[scene], "demo") == 0 ? "The Passing Light" : pack_names[scene]);
+    if (window && *file_path) {
+        const char *slash = strrchr(file_path, '/');
+        char title[256];
+        snprintf(title, sizeof(title), "%s", slash ? slash + 1 : file_path);
+        char *dot = strchr(title, '.');
+        if (dot && dot != title) *dot = '\0';
+        SDL_SetWindowTitle(window, title);
+        // Open at the largest whole multiple that fits a 960-pixel square.
+        float scale = SDL_min(960 / view.w, 960 / view.h);
+        if (scale >= 1) scale = SDL_floorf(scale);
+        SDL_SetWindowSize(window, SDL_max(1, (int)(view.w * scale)), SDL_max(1, (int)(view.h * scale)));
+    } else if (window) SDL_SetWindowTitle(window, strcmp(pack_names[scene], "demo") == 0 ? "The Passing Light" : pack_names[scene]);
     return 1;
 }
 
 uint32_t pp_crop(const uint32_t *p, size_t n, uint32_t w, uint32_t h) {
-    if (!w || !h || w > WIDTH || h > HEIGHT || n < (h-1)*WIDTH+w) return 0;
-    for (uint32_t y=0;y<h;y++) if (fwrite(p+WIDTH*y,4,w,stdout)!=w) return 0;
+    if (!w || !h || w > (uint32_t)stage_w || h > (uint32_t)stage_h || n < (size_t)(h-1)*stage_w+w) return 0;
+    for (uint32_t y=0;y<h;y++) if (fwrite(p+(size_t)stage_w*y,4,w,stdout)!=w) return 0;
     return fflush(stdout)==0;
 }
 
@@ -291,9 +340,20 @@ static int new_texture(void) {
     // Software updates are memory copies. Keep submissions coarser on GPU.
     call_tiles = SDL_strcmp(SDL_GetRendererName(renderer), "software") == 0 ? 12 : 48;
     uploaded = UINT64_MAX;
-    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, 1720, 720);
+    texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, stage_w, stage_h);
     return texture && SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST)
         && SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_NONE);
+}
+
+uint32_t pp_stage(uint32_t w, uint32_t h) {
+    if ((int)w == stage_w && (int)h == stage_h) return 1;
+    stage_w = w;
+    stage_h = h;
+    if (!renderer) return 1;
+    SDL_DestroyTexture(texture);
+    if (new_texture()) return 1;
+    fprintf(stderr, "SDL: %s\n", SDL_GetError());
+    return 0;
 }
 
 uint32_t pp_open(void) {
@@ -309,7 +369,9 @@ uint32_t pp_open(void) {
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window) goto error;
     renderer = SDL_CreateRenderer(window, NULL);
-    if (!renderer || !SDL_SetRenderLogicalPresentation(renderer,1720,720,SDL_LOGICAL_PRESENTATION_LETTERBOX)
+    // A painting file fits itself to the real output in whole pixels.
+    if (!renderer || (!*file_path &&
+        !SDL_SetRenderLogicalPresentation(renderer,1720,720,SDL_LOGICAL_PRESENTATION_LETTERBOX))
         || !new_texture()) goto error;
     fprintf(stderr, "Video %s, renderer %s\n", SDL_GetCurrentVideoDriver(),SDL_GetRendererName(renderer));
     return 1;
@@ -368,7 +430,8 @@ static bool overlay(uint64_t tick, uint64_t hz) {
     SDL_FRect art;
     if (!SDL_GetRenderLogicalPresentationRect(renderer, &art) || art.w <= 0) return false;
     // Keep at least one display pixel per glyph pixel when the line fits.
-    float scale = SDL_min(1720.0f / (box.w + 16), SDL_max(2.0f, 1720.0f / art.w));
+    float width = *file_path ? art.w : 1720.0f;
+    float scale = SDL_min(width / (box.w + 16), SDL_max(2.0f, width / art.w));
     return SDL_SetRenderScale(renderer, scale, scale)
         && SDL_SetRenderDrawColor(renderer, 12, 21, 33, 255)
         && SDL_RenderFillRect(renderer, &box)
@@ -378,17 +441,29 @@ static bool overlay(uint64_t tick, uint64_t hz) {
         && SDL_SetRenderScale(renderer, 1, 1);
 }
 
+// An opened file fills its window at a whole-number scale, so every painted
+// pixel stays square. A window smaller than the painting shrinks it to fit.
+static bool fit(void) {
+    int w, h;
+    if (!SDL_GetCurrentRenderOutputSize(renderer, &w, &h)) return false;
+    float scale = SDL_min(w / view.w, h / view.h);
+    if (scale >= 1) scale = SDL_floorf(scale);
+    target = (SDL_FRect){SDL_floorf((w - view.w * scale) / 2), SDL_floorf((h - view.h * scale) / 2),
+                         view.w * scale, view.h * scale};
+    return true;
+}
+
 uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, size_t bands, uint64_t start, uint64_t tick, uint64_t hz, uint64_t prior) {
     uint64_t submitted = start ? SDL_GetTicksNS() : 0;
     uint64_t before = report ? SDL_GetTicksNS() : 0;
-    if (n == WIDTH*HEIGHT && bands == BANDS && upload(pixels,damage,tick,prior)) {
+    if (n == (size_t)stage_w*stage_h && bands == BANDS && upload(pixels,damage,tick,prior)) {
         if (report) upload_ns += SDL_GetTicksNS() - before;
         uploaded = tick;
     } else {
         uploaded = UINT64_MAX;
         return 0;
     }
-    if (SDL_RenderClear(renderer)
+    if ((!*file_path || fit()) && SDL_RenderClear(renderer)
         && SDL_RenderTexture(renderer, texture, &view, &target)
         && (!start || overlay(tick % 384, hz)) && SDL_RenderPresent(renderer)) {
         if (start && hz) sample(start, submitted, SDL_GetTicksNS());

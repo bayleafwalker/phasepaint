@@ -2,6 +2,9 @@
 #include "platform.c"
 #include <assert.h>
 
+// These drive the original plate.
+enum { WIDTH = 1720, HEIGHT = 720 };
+
 static void press(SDL_Keycode key, int expected) {
     SDL_Event e = {.type = SDL_EVENT_KEY_DOWN};
     e.key.key = key;

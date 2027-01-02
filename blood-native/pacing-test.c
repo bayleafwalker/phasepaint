@@ -6,6 +6,9 @@
 #define pp_present real_present
 #define pp_visible real_visible
 #include "platform.c"
+
+// These drive the original plate.
+enum { WIDTH = 1720, HEIGHT = 720 };
 #undef pp_now
 #undef pp_wait
 #undef pp_open

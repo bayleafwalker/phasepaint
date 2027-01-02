@@ -1,3 +1,36 @@
+// The stage is the pixel surface. QFP and LFB1 keep the 1720 x 720 plate; an
+// LFB2 painting brings its own. Damage stays 54 x 30 tiles at any size.
+priv fn set_stage(mut table: [u64], w: u64, h: u64) {
+    table[STAGE] = w
+    table[STAGE+1] = h
+}
+priv fn stage_area(table: [u64]) -> u64 { table[STAGE]*table[STAGE+1] }
+priv fn tile_width(table: [u64]) -> u64 { (table[STAGE]+53)/54 }
+priv fn tile_height(table: [u64]) -> u64 { (table[STAGE+1]+BANDS-1)/BANDS }
+
+priv fn life_open(data: [u32], n: u64, mut table: [u64]) -> bool {
+    if n < 8 || data.len() < 8 { return false }
+    if data[0] != LFB2 {
+        if !life_index(data,n,mut table) { return false }
+        set_stage(mut table,WIDTH,HEIGHT)
+        return true
+    }
+    let w = data[1].to_u64()
+    let h = data[2].to_u64()
+    if w*h > MAX_AREA || !life_index_on(data,n,mut table,MAX_EDGE,MAX_EDGE,w) { return false }
+    set_stage(mut table,w,h)
+    true
+}
+
+priv fn life_compose(mut source: [u32], data: [u32], table: [u64]) {
+    let stride = table[STAGE]
+    for y in 0..data[2].to_u64() {
+        for x in 0..data[1].to_u64() { source[y*stride+x] = data[7] }
+    }
+    // Equal source and destination rows need no address conversion.
+    life_strokes(mut source,data,table,WIDTH)
+}
+
 priv fn life_events(data: [u32], time: u64, inputs: [u32]) -> u8 needs { Platform } {
     for i in 0..data[6].to_u64() {
         let at = 8+3*data[4].to_u64()+EVENT_WORDS*i
@@ -12,9 +45,10 @@ priv fn life_events(data: [u32], time: u64, inputs: [u32]) -> u8 needs { Platfor
 priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table: [u64]) -> bool {
     let h = data[2].to_u64()
     let layers = data[5].to_u64()
+    let stride = table[STAGE]
     for y in 0..h {
-        table[ROWS+y] = SIZE
-        table[ROWS+HEIGHT+y] = 0
+        table[EDGES+y] = NO_EDGE
+        table[EDGES+MAX_EDGE+y] = 0
     }
     for i in 0..layers {
         let old = table[128+i]
@@ -27,23 +61,23 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
             while start < end {
                 let a = data[start].to_u64()
                 let b = data[start+1].to_u64()
-                let row = ROWS+a/WIDTH
+                let row = EDGES+a/stride
                 table[row] = std.num.min(table[row],a)
-                table[row+HEIGHT] = std.num.max(table[row+HEIGHT],b)
+                table[row+MAX_EDGE] = std.num.max(table[row+MAX_EDGE],b)
                 start += 2
             }
         }
     }
     let area: u64 = 0
     for y in 0..h {
-        let left = table[ROWS+y]
-        if left < SIZE { area += table[ROWS+HEIGHT+y]-left }
+        let left = table[EDGES+y]
+        if left < NO_EDGE { area += table[EDGES+MAX_EDGE+y]-left }
     }
     if area == 0 { return true }
     if area*2 > h*data[1].to_u64() { return false }
     for y in 0..h {
-        if table[ROWS+y] == SIZE { continue }
-        for x in table[ROWS+y]..table[ROWS+HEIGHT+y] { source[x] = data[7] }
+        if table[EDGES+y] == NO_EDGE { continue }
+        for x in table[EDGES+y]..table[EDGES+MAX_EDGE+y] { source[x] = data[7] }
     }
     for i in 0..layers {
         let at = table[i]
@@ -52,21 +86,23 @@ priv fn life_patch(mut source: [u32], mut pixels: [u32], data: [u32], mut table:
         let end = data[slot+1].to_u64()
         while start < end {
             let a = data[start].to_u64()
-            let row = ROWS+a/WIDTH
+            let row = EDGES+a/stride
             let left = std.num.max(a,table[row])
-            let right = std.num.min(data[start+1].to_u64(),table[row+HEIGHT])
+            let right = std.num.min(data[start+1].to_u64(),table[row+MAX_EDGE])
             if left < right {
                 for x in left..right { source[x] = data[at] }
             }
             start += 2
         }
     }
+    let tile = tile_width(table)
+    let tall = tile_height(table)
     for y in 0..h {
-        if table[ROWS+y] == SIZE { continue }
-        let band = ACTIVE+y/24
-        for x in table[ROWS+y]..table[ROWS+HEIGHT+y] {
+        if table[EDGES+y] == NO_EDGE { continue }
+        let band = ACTIVE+y/tall
+        for x in table[EDGES+y]..table[EDGES+MAX_EDGE+y] {
             if pixels[x] != source[x] {
-                table[band] = table[band] | (1u64 << ((x%WIDTH)/32))
+                table[band] = table[band] | (1u64 << ((x%stride)/tile))
                 pixels[x] = source[x]
             }
         }
@@ -85,16 +121,19 @@ priv fn life_draw(mut source: [u32], mut pixels: [u32], data: [u32], mut table: 
     if sequential && !relit && life_patch(mut source,mut pixels,data,mut table) { return }
     let w = data[1].to_u64()
     let h = data[2].to_u64()
-    if !sequential { for i in 0..SIZE { pixels[i] = data[7] } }
-    life_paint(mut source,data,table,WIDTH)
+    if !sequential { for i in 0..stage_area(table) { pixels[i] = data[7] } }
+    life_compose(mut source,data,table)
+    let stride = table[STAGE]
+    let tile = tile_width(table)
+    let tall = tile_height(table)
     // Dense plates often change an entire tile. Compare and copy by
     // horizontal tile strips, issuing one mask update per strip.
     for y in 0..h {
-        let band = ACTIVE+y/24
-        let base = y*WIDTH
-        for col in 0..((w+31)/32) {
-            let left = base+col*32
-            let right = base+std.num.min(w,(col+1)*32)
+        let band = ACTIVE+y/tall
+        let base = y*stride
+        for col in 0..((w+tile-1)/tile) {
+            let left = base+col*tile
+            let right = base+std.num.min(w,(col+1)*tile)
             if !sequential || !std.slice.eq(pixels[left..right],source[left..right]) {
                 table[band] = table[band] | (1u64 << col)
                 for x in left..right { pixels[x] = source[x] }

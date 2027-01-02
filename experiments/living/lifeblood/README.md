@@ -148,8 +148,8 @@ the latest visible sample and pauses after a stall over two seconds. A very
 short event can fall entirely between samples. Rate-specific journals keep
 sample numbers from different grids separate.
 
-The browser falls back to scalar drawing above four million layer-pose pixels
-or 500,000 runs. Binary masks and masked poses are scanned in their cropped
+The browser falls back to scalar drawing above 64 million layer-pose pixels
+or four million runs. Binary masks and masked poses are scanned in their cropped
 rectangles. The other layers use a full canvas per pose. The output canvas
 must itself fit the pixel budget. The browser can also use BigInt clocks
 when Wasm is unavailable.

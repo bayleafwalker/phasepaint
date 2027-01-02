@@ -3,7 +3,10 @@ import {poseCount} from '../drivers.mjs'
 import {rgba} from '../materials.mjs'
 import {decodeCoverage} from '../masks.mjs'
 
-export const MAX_BAKE_PIXELS=4_000_000
+// Match the native player's bound on painted samples. Runs cost eight bytes
+// each once compiled, so this also keeps a program under 32 MiB.
+export const MAX_BAKE_PIXELS=64_000_000
+export const MAX_RUN_WORDS=8_000_000
 
 // Binary mask layers and translated cutouts already contain exact cropped
 // coverage. Validation guarantees every translated rect stays on the canvas.
@@ -31,7 +34,7 @@ function appendCropped(runs,coverage,layer,pose,stride){
       // Join contiguous full-width runs, never across two poses.
       if(runs.length>initial&&runs.at(-1)===start)runs[runs.length-1]=base+col
       else {
-        if(runs.length>=1_000_000)return false
+        if(runs.length>=MAX_RUN_WORDS)return false
         runs.push(start,base+col)
       }
     }
@@ -67,7 +70,7 @@ export function compilePainting(scene,module){
         if(j<area&&frame[4*j+3]){
           if(start===-1)start=j
         }else if(start>=0){
-          if(runs.length>=1_000_000)return null
+          if(runs.length>=MAX_RUN_WORDS)return null
           runs.push(start,j)
           start=-1
         }

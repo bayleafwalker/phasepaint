@@ -6,7 +6,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {gunzipSync,gzipSync} from 'node:zlib'
 import {activeEvents,sample} from './drivers.mjs'
-import {render} from './render.mjs'
+import {prepare,render,renderValidated} from './render.mjs'
+import {phasesAt} from './phases.mjs'
 import {validate} from './validate.mjs'
 import {beacon} from './beacon.mjs'
 import {collect} from './collection.mjs'
@@ -248,8 +249,8 @@ test('Blood JSON reader rejects ambiguous syntax and exhausted budgets',native,(
     ['exponent spelling',text.replace('"width": 64','"width": 64e0')],
     ['deep nesting','['.repeat(34)+'0'+']'.repeat(34)],
     ['too many tokens','['+'0,'.repeat(278528)+'0]'],
-    ['reader work budget',text+' '.repeat(1000001)],
-    ['byte budget',text+' '.repeat(1048576)]
+    ['duplicate key search budget','{'+Array.from({length:3000},(_,i)=>`"k${i}":0`).join()+'}'],
+    ['byte budget',text+' '.repeat(33554432)]
   ]
   for(const [name,input] of cases){
     assert.notEqual(input,text,name)
@@ -316,4 +317,62 @@ test('the aggregate node limit still rejects a valid, sub-MiB scene before compi
   assert.notEqual(result.status,0)
   assert.equal(result.stdout.length,0)
   assert.match(result.stderr.toString(),/exceeds reader budget/)
+})
+
+// The reader admits anything the scene format can hold. Padding and masks are
+// scanned once, so neither may run out of a work allowance.
+test('Blood reads scenes far beyond one MiB',native,t=>{
+  const size=[1720,720], coverage=Buffer.alloc(size[0]*size[1])
+  for(let i=0;i<coverage.length;i+=7)coverage[i]=255
+  const scene={version:2,id:'large-masks',width:size[0],height:size[1],clocks:[],events:[],layers:[
+    {id:'ground',kind:'plate',rect:[0,0,...size],color:'#102030'},
+    ...['#aa0000','#00aa00','#0000aa'].map((color,i)=>({id:'mask-'+i,kind:'mask',rect:[0,0,...size],color,
+      coverage:(i?Buffer.concat([coverage.subarray(i),Buffer.alloc(i)]):coverage).toString('base64')}))]}
+  const input=JSON.stringify({scene,drivers:[]})
+  assert.ok(input.length>4*1048576)
+  const run=compile(t,input,12)
+  verify(run,validate(scene),12,[0],[],[])
+  const padded=success(['--compile','144'],Buffer.concat([raw,Buffer.alloc(2_000_000,32)]))
+  assert.deepEqual(padded.stdout,success(['--compile','144'],raw).stdout)
+})
+
+test('a painting file plays at its own size, including portrait and wide canvases',native,t=>{
+  const folder=mkdtempSync(join(tmpdir(),'phasepaint-file-'))
+  t.after(()=>rmSync(folder,{recursive:true,force:true}))
+  for(const [width,height,magic] of [[110,111,0x3142464c],[1720,720,0x3142464c],[900,960,0x3242464c],[2560,1440,0x3242464c],[31,4096,0x3242464c]]){
+    const w=Math.min(width,40), h=Math.min(height,60)
+    const scene={version:2,id:'canvas',width,height,clocks:[{id:'walk'},{id:'tide'}],events:[],layers:[
+      {id:'ground',kind:'plate',rect:[0,0,width,height],color:'#223344'},
+      {id:'edge',kind:'plate',rect:[width-1,0,1,height],color:'#ff8800'},
+      {id:'walker',kind:'pose',clock:'walk',rect:[0,0,w-9,h-9],color:'#ccddee',
+        path:Array.from({length:8},(_,i)=>[Math.floor((width-w+9)*i/7),Math.floor((height-h+9)*i/7)])},
+      {id:'foam',kind:'ripple',clock:'tide',rect:[0,height-12,width,12],color:'#ffffff',seed:9,poses:5}]}
+    const drivers=[{id:'walk',seconds:[2,1],offset:[0,1]},{id:'tide',seconds:[5,4],offset:[1,5]}]
+    validate(scene); prepare(scene)
+    const file=join(folder,`canvas ${width}.phasepaint`)
+    const pack=success(['--compile','12'],JSON.stringify({scene,drivers})).stdout
+    writeFileSync(file,pack)
+    assert.equal(gunzipSync(pack).readUInt32LE(0),magic)
+    for(const tick of [1,7,13,24,29]){
+      // Two presentations: a fresh draw, then a retained one.
+      const frames=success([file,'--crop-stream','demo','2',String(tick)]).stdout
+      const size=width*height*4
+      assert.equal(frames.length,2*size)
+      for(const [i,at] of [0,tick].entries()){
+        const expected=renderValidated(scene,phasesAt(drivers,at,12))
+        assert.equal(Buffer.compare(frames.subarray(i*size,(i+1)*size),Buffer.from(expected.buffer)),0,`${width}x${height} at ${at}`)
+      }
+    }
+    // Every dirty tile must be marked, or a window would keep stale paint.
+    success([file,'--check'])
+    success([file,'--check','demo','8'])
+  }
+  const damaged=gunzipSync(readFileSync(join(folder,'canvas 900.phasepaint')))
+  for(const [word,value] of [[1,4097],[2,0],[2,4096]]){
+    const copy=Buffer.from(damaged); copy.writeUInt32LE(value,word*4)
+    if(word===2&&value===4096)copy.writeUInt32LE(4096,4)
+    const file=join(folder,'damaged.phasepaint'); writeFileSync(file,gzipSync(copy))
+    assert.notEqual(invoke([file,'--crop-stream','demo','1']).status,0)
+  }
+  assert.notEqual(invoke([join(folder,'missing.phasepaint'),'--check']).status,0)
 })

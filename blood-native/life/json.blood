@@ -2,9 +2,13 @@ priv const JSON_NODE_WORDS: u64 = 10
 // Sixteen joint tracks use 16 * 4096 * 4 nodes. Leave room for a
 // translation track and the rest of the scene under the same byte ceiling.
 priv const JSON_MAX_NODES: u64 = 278528
-priv const JSON_MAX_BYTES: u64 = 1048576
+// A scene may carry 16 million mask samples. Base64 makes that 21.4 million
+// bytes, so 32 MiB admits every valid scene with room for its paths.
+priv const JSON_MAX_BYTES: u64 = 33554432
 priv const JSON_MAX_DEPTH: u64 = 32
-priv const JSON_MAX_WORK: u64 = 1000000
+// Scanning is linear and bounded by the byte ceiling. Only the duplicate key
+// search can grow faster than its input, so only key comparisons are charged.
+priv const JSON_MAX_KEY_WORK: u64 = 1000000
 priv const JSON_BAD_NUMBER: i64 = -9999999999
 
 // j[0] is the allocated node count. Handles are one-based; each record is:
@@ -28,18 +32,16 @@ priv fn json_new(mut j: [u64], mut used: u64, kind: u64, start: u64, len: u64) -
     used
 }
 
-priv fn json_skip(src: [u8], n: u64, mut pos: u64, mut work: u64) -> bool {
+priv fn json_skip(src: [u8], n: u64, mut pos: u64) -> bool {
     while pos < n {
         let c = src[pos]
         if c != 32 && c != 9 && c != 10 && c != 13 { break }
         pos += 1
-        work += 1
-        if work > JSON_MAX_WORK { return false }
     }
     true
 }
 
-priv fn json_string_span(src: [u8], n: u64, mut pos: u64, mut work: u64,
+priv fn json_string_span(src: [u8], n: u64, mut pos: u64,
                          mut begin: u64, mut length: u64) -> bool {
     if pos >= n || src[pos] != 34 { return false }
     pos += 1
@@ -47,8 +49,6 @@ priv fn json_string_span(src: [u8], n: u64, mut pos: u64, mut work: u64,
     while pos < n {
         let c = src[pos]
         pos += 1
-        work += 1
-        if work > JSON_MAX_WORK { return false }
         if c == 34 {
             length = pos-begin-1
             return true
@@ -68,7 +68,7 @@ priv fn json_key_equal(src: [u8], j: [u64], node: u64, begin: u64, length: u64, 
         if begin+i >= src.len() || j[base+7]+i >= src.len() { return false }
         if src[begin+i] != src[j[base+7]+i] { return false }
         work += 1
-        if work > JSON_MAX_WORK { return false }
+        if work > JSON_MAX_KEY_WORK { return false }
     }
     true
 }
@@ -81,7 +81,7 @@ priv fn json_has_duplicate(src: [u8], j: [u64], object: u64, begin: u64, length:
         // Charge even mismatched lengths and first characters.
         work += 1
         if json_key_equal(src,j,child,begin,length,mut work) { return true }
-        if work > JSON_MAX_WORK { return true }
+        if work > JSON_MAX_KEY_WORK { return true }
         child = j[json_base(child)+6]
     }
     false
@@ -100,12 +100,12 @@ priv fn json_link(mut j: [u64], parent: u64, child: u64) -> bool {
 priv fn json_value(src: [u8], n: u64, mut pos: u64, mut j: [u64], mut used: u64,
                    mut work: u64, depth: u64) -> u64 {
     if depth > JSON_MAX_DEPTH || pos >= n { return 0 }
-    if !json_skip(src,n,mut pos,mut work) || pos >= n { return 0 }
+    if !json_skip(src,n,mut pos) || pos >= n { return 0 }
     let first = src[pos]
     if first == 34 {
         let start: u64 = 0
         let length: u64 = 0
-        if !json_string_span(src,n,mut pos,mut work,mut start,mut length) { return 0 }
+        if !json_string_span(src,n,mut pos,mut start,mut length) { return 0 }
         let node = json_new(mut j,mut used,4,start,length)
         return node
     }
@@ -115,7 +115,7 @@ priv fn json_value(src: [u8], n: u64, mut pos: u64, mut j: [u64], mut used: u64,
         let node = json_new(mut j,mut used,kind,nodeStart,0)
         if node == 0 { return 0 }
         pos += 1
-        if !json_skip(src,n,mut pos,mut work) { return 0 }
+        if !json_skip(src,n,mut pos) { return 0 }
         let closing: u8 = if kind == 1 { 125 } else { 93 }
         if pos < n && src[pos] == closing {
             pos += 1
@@ -126,9 +126,9 @@ priv fn json_value(src: [u8], n: u64, mut pos: u64, mut j: [u64], mut used: u64,
             let keyStart: u64 = 0
             let keyLen: u64 = 0
             if kind == 1 {
-                if !json_string_span(src,n,mut pos,mut work,mut keyStart,mut keyLen) { return 0 }
-                if json_has_duplicate(src,j,node,keyStart,keyLen,mut work) || work > JSON_MAX_WORK { return 0 }
-                if !json_skip(src,n,mut pos,mut work) || pos >= n || src[pos] != 58 { return 0 }
+                if !json_string_span(src,n,mut pos,mut keyStart,mut keyLen) { return 0 }
+                if json_has_duplicate(src,j,node,keyStart,keyLen,mut work) || work > JSON_MAX_KEY_WORK { return 0 }
+                if !json_skip(src,n,mut pos) || pos >= n || src[pos] != 58 { return 0 }
                 pos += 1
             }
             let child = json_value(src,n,mut pos,mut j,mut used,mut work,depth+1)
@@ -139,7 +139,7 @@ priv fn json_value(src: [u8], n: u64, mut pos: u64, mut j: [u64], mut used: u64,
                 j[childBase+8] = keyLen
             }
             if !json_link(mut j,node,child) { return 0 }
-            if !json_skip(src,n,mut pos,mut work) || pos >= n { return 0 }
+            if !json_skip(src,n,mut pos) || pos >= n { return 0 }
             if src[pos] == closing {
                 pos += 1
                 j[json_base(node)+2] = pos-nodeStart
@@ -147,14 +147,12 @@ priv fn json_value(src: [u8], n: u64, mut pos: u64, mut j: [u64], mut used: u64,
             }
             if src[pos] != 44 { return 0 }
             pos += 1
-            if !json_skip(src,n,mut pos,mut work) || pos >= n { return 0 }
+            if !json_skip(src,n,mut pos) || pos >= n { return 0 }
         }
     }
     if first == 110 && pos+4 <= n && src[pos+1] == 117 && src[pos+2] == 108 && src[pos+3] == 108 {
         let node = json_new(mut j,mut used,5,pos,4)
         pos += 4
-        work += 4
-        if work > JSON_MAX_WORK { return 0 }
         return node
     }
     if first == 45 || (first >= 48 && first <= 57) {
@@ -174,8 +172,6 @@ priv fn json_value(src: [u8], n: u64, mut pos: u64, mut j: [u64], mut used: u64,
                 if magnitude > (limit-next)/10 { return 0 }
                 magnitude = magnitude*10+next
                 pos += 1
-                work += 1
-                if work > JSON_MAX_WORK { return 0 }
             }
         }
         let value: i64 = if negative {
@@ -197,7 +193,7 @@ priv fn json_parse(src: [u8], n: u64, mut j: [u64]) -> u64 {
     let used: u64 = 0
     let work: u64 = 0
     let root = json_value(src,n,mut pos,mut j,mut used,mut work,0)
-    if root == 0 || !json_skip(src,n,mut pos,mut work) || pos != n { return 0 }
+    if root == 0 || !json_skip(src,n,mut pos) || pos != n { return 0 }
     // Compact direct child index. Array nodes reuse their unused number
     // slot for a pointer into this tail. Each child has just one parent.
     let cursor = 1+used*JSON_NODE_WORDS

@@ -121,7 +121,11 @@ priv fn compile_clock(src: [u8], j: [u64], scene: u64, id: u64, drivers: u64, hz
     true
 }
 
-priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h: u64, mut out: [u32], start: u64) -> u64 needs { Platform, std.sys.Stdio } {
+// Baking scans the whole canvas once per pose. Playback has its own, smaller
+// bound on painted samples, which life_index checks in the finished program.
+priv const MAX_BAKE: u64 = 1073741824
+
+priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h: u64, stride: u64, mut out: [u32], start: u64) -> u64 needs { Platform, std.sys.Stdio } {
     let mask = Vec.filled<u8>(w*h,0)
     let at = start
     let work: u64 = 0
@@ -137,7 +141,10 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
         } else if channel == 64 { return 0 }
         if k == 0 {
             let r = json_field(src,j,layer,"rect")
-            if !text_is(src,j,kind,"plate") || layer_num(j,r,2) != w.to_i64() || layer_num(j,r,3) != h.to_i64() { return 0 }
+            if !text_is(src,j,kind,"plate") || layer_num(j,r,2) != w.to_i64() || layer_num(j,r,3) != h.to_i64() {
+                std.sys.Stdio.eprintln("The first layer must be a plate covering the canvas")
+                return 0
+            }
             out[7] = color
         }
         let base = at
@@ -145,7 +152,10 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
         let p: u64 = 0
         while p < count {
             work += w*h
-            if work > 64000000 { return 0 }
+            if work > MAX_BAKE {
+                std.sys.Stdio.eprintln("Canvas area times poses exceeds the bake budget at layer $k")
+                return 0
+            }
             for i in 0..(w*h) { mask[i] = 0 }
             let poses = life_mask(src,j,layer,p,w,h,mut mask)
             if poses == 0 || poses > MAX_POSES {
@@ -168,8 +178,8 @@ priv fn compile_layers(src: [u8], j: [u64], layers: u64, clocks: u64, w: u64, h:
                     let left = x
                     while x < w && mask[y*w+x] != 0 { x += 1 }
                     if at+2 > out.len() { return 0 }
-                    out[at] = (y*WIDTH+left).to_u32()
-                    out[at+1] = (y*WIDTH+x).to_u32()
+                    out[at] = (y*stride+left).to_u32()
+                    out[at+1] = (y*stride+x).to_u32()
                     at += 2
                 }
             }
@@ -188,10 +198,13 @@ priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut 
     let layers = json_field(src,j,root,"layers")
     let events = json_field(src,j,root,"events")
     if json_count(j,root) != 7 || json_num(j,json_field(src,j,root,"version")) != 2 || !valid_slug(src,j,id) ||
-       width < 1 || width > 1720 || height < 1 || height > 720 || !named_list(src,j,clocks) ||
+       width < 1 || width > MAX_EDGE.to_i64() || height < 1 || height > MAX_EDGE.to_i64() || width*height > MAX_AREA.to_i64() || !named_list(src,j,clocks) ||
        !named_list(src,j,layers) || json_count(j,layers) < 1 || !named_list(src,j,events) { return 0 }
     if drivers != 0 && (!named_list(src,j,drivers) || json_count(j,drivers) != json_count(j,clocks)) { return 0 }
-    out[0] = LFB
+    // Prefer the original format whenever it can hold the canvas.
+    let wide = width > WIDTH.to_i64() || height > HEIGHT.to_i64()
+    let stride = if wide { width.to_u64() } else { WIDTH }
+    out[0] = if wide { LFB2 } else { LFB }
     out[1] = width.to_u32()
     out[2] = height.to_u32()
     out[3] = hz.to_u32()
@@ -219,7 +232,7 @@ priv fn life_compile(src: [u8], j: [u64], root: u64, drivers: u64, hz: u64, mut 
         for k in 0..json_len(j,name) { out[at+6+k] = src[json_start(j,name)+k].to_u32() }
         at += EVENT_WORDS
     }
-    compile_layers(src,j,layers,clocks,width.to_u64(),height.to_u64(),mut out,at)
+    compile_layers(src,j,layers,clocks,width.to_u64(),height.to_u64(),stride,mut out,at)
 }
 
 priv fn envelope_scene(src: [u8], j: [u64], envelope: u64) -> u64 needs { Platform } {
@@ -261,7 +274,7 @@ priv fn select_scene(src: [u8], j: [u64], root: u64, wanted: str) -> u64 needs {
 }
 
 priv fn compile_scene(mut out: [u32], hz: u64, wanted: str) -> u8 needs { Platform, std.sys.Stdio } {
-    let src = Vec.filled<u8>(1048576,0)
+    let src = Vec.filled<u8>(JSON_MAX_BYTES,0)
     let n = Platform.input(mut src)
     // Even the densest JSON value uses at least two bytes per additional
     // node (a comma and a digit or a pair of enclosing brackets).
@@ -279,7 +292,7 @@ priv fn compile_scene(mut out: [u32], hz: u64, wanted: str) -> u8 needs { Platfo
     }
     let size = life_compile(src,j,scene,json_field(src,j,root,"drivers"),hz,mut out)
     let table = Vec.filled<u64>(TABLE,0)
-    if !life_index(out,size,mut table) {
+    if !life_open(out,size,mut table) {
         std.sys.Stdio.eprintln("Invalid v2 scene, clock profile or program budget")
         return 1
     }

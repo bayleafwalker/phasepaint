@@ -29,7 +29,7 @@ in pkgs.stdenv.mkDerivation {
   version = "0.1.0";
   src = pkgs.lib.fileset.toSource {
     root = ./.;
-    fileset = pkgs.lib.fileset.unions [ ./src ./life ./package.blood ./platform.c ./packs ];
+    fileset = pkgs.lib.fileset.unions [ ./src ./life ./package.blood ./platform.c ./packs ./desktop ];
   };
   nativeBuildInputs = [ compiler pkgs.clang ];
   buildInputs = [ pkgs.sdl3 pkgs.zlib pkgs.openssl ];
@@ -44,6 +44,9 @@ in pkgs.stdenv.mkDerivation {
   installPhase = ''
     install -Dm755 phasepaint -t "$out/bin"
     install -Dm644 packs/*.qfp.gz -t "$out/share/phasepaint"
+    install -Dm644 desktop/phasepaint.desktop -t "$out/share/applications"
+    install -Dm644 desktop/phasepaint.xml -t "$out/share/mime/packages"
+    install -Dm644 desktop/phasepaint.svg -t "$out/share/icons/hicolor/scalable/apps"
   '';
   doInstallCheck = true;
   installCheckPhase = ''

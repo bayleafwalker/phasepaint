@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {compilePainting} from './painting.mjs'
+import {compilePainting,paintingBakeWork,MAX_BAKE_PIXELS,MAX_RUN_WORDS} from './painting.mjs'
 import {beacon} from '../beacon.mjs'
 import {enumerateBoundaryFrames} from '../phase-proof.mjs'
 import {render} from '../render.mjs'
@@ -27,7 +27,11 @@ for(const scene of [reed,beacon()]){
 }
 test('over-budget baking leaves the scalar preview available',()=>{
   const s={...reed,width:256,height:256}
-  assert.equal(compilePainting(s,module),null)
+  assert.ok(paintingBakeWork(s)<=MAX_BAKE_PIXELS)
+  assert.ok(compilePainting(s,module))
+  const wide={...reed,width:1720,height:720}
+  assert.ok(paintingBakeWork(wide)>MAX_BAKE_PIXELS)
+  assert.equal(compilePainting(wide,module),null)
 })
 
 test('bake small translated masks at the canvas edges without scanning their whole canvas per pose',()=>{
@@ -47,15 +51,16 @@ test('bake small translated masks at the canvas edges without scanning their who
 
 test('the cropped compiler still refuses excessive coverage and span counts',()=>{
   const layer={id:'cloud',kind:'pose',rect:[0,0,200,200],clock:'wind',color:'#abcdef',
-    path:Array(100).fill([0,0]),coverage:Buffer.alloc(40000,255).toString('base64')}
+    path:Array(MAX_BAKE_PIXELS/40000).fill([0,0]),coverage:Buffer.alloc(40000,255).toString('base64')}
   const s={version:2,id:'sky',width:200,height:200,clocks:[{id:'wind'}],events:[],layers:[layer]}
   const paint=compilePainting(s,module)
   assert.ok(paint)
-  const phases={wind:[99,100]}
+  const phases={wind:[1599,1600]}
   assert.deepEqual(paint(phases),render(s,phases))
   layer.path.push([0,0])
   assert.equal(compilePainting(s,module),null)
-  layer.path=layer.path.slice(0,26)
+  // 20,000 single-pixel runs per pose.
+  layer.path=layer.path.slice(0,MAX_RUN_WORDS/40000+1)
   layer.coverage=Buffer.from(Array.from({length:40000},(_,i)=>i%2*255)).toString('base64')
   assert.equal(compilePainting(s,module),null)
 })
