@@ -318,6 +318,28 @@ test('Studio',all,async t=>{
     }
     assert.deepEqual(errors,[])
   }),
+  t.test('huge paintings open in Remix, the Light desk and Ambient',async t=>{
+    const {page,context,errors}=await visit(t,'/studio/remix/')
+    await page.waitForFunction(()=>document.querySelector('canvas').width===160)
+    await page.setInputFiles('#file',painting(200000,900))
+    await page.waitForFunction(()=>document.querySelector('#size').textContent==='200000 × 900, shown at 4096 × 18')
+    // A square crop is small enough to show and save at its own size.
+    await page.locator('#shapes button[value=square]').click()
+    await page.waitForFunction(()=>document.querySelector('canvas').width===900&&document.querySelector('canvas').height===900)
+    const {bytes}=await download(page,'save')
+    const saved=await openPaintingFile(wasm,new Uint8Array(gunzipSync(bytes)))
+    assert.deepEqual([saved.width,saved.height],[900,900])
+    await page.goto(base+'/studio/light/')
+    await page.waitForSelector('main:not([hidden])')
+    await page.setInputFiles('#file',painting(60000,60000))
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('60000 × 60000, shown at 2048 × 2048'))
+    const wait=context.waitForEvent('page')
+    await page.click('#to-ambient')
+    const ambient=await wait
+    await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===2048&&document.querySelector('#scene').value==='own')
+    assert.equal(await text(ambient,'notice'),'')
+    assert.deepEqual(errors,[])
+  }),
   t.test('every tool fits a phone',async t=>{
     const {page}=await visit(t,'/studio/remix/',{viewport:{width:375,height:780}})
     for(const path of ['/studio/remix/','/studio/ambient/','/studio/light/','/experiments/living/','/experiments/living/rig/']){

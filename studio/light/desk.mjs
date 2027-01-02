@@ -150,7 +150,7 @@ function draw() {
   view.draw(pack.width,pack.height,owners,show?active.map((c,i)=>flags[i]?marker:c):active)
   const count=flags.filter(Boolean).length
   const headroom=active.filter(c=>c.linear.some(v=>v>1+1e-6)).length
-  $('status').textContent=pack.width+' × '+pack.height+' · '+view.label+' · '+count+' clipped inks'+
+  $('status').textContent=pack.full.width+' × '+pack.full.height+(pack.full.width===pack.width?'':', shown at '+pack.width+' × '+pack.height)+' · '+view.label+' · '+count+' clipped inks'+
     (show?' in magenta':'')+' · '+palette.filter(c=>clipped(rec2020(c.linear),10000/203)).length+' outside PQ export · '+headroom+' above reference white'
   const c=palette[selected]
   $('gamut').textContent=clipped(c.sdr)?'sRGB clips':clipped(c.wide)?'P3 clips':'In SDR gamut'

@@ -1,4 +1,4 @@
-import {openPaintingFile as openProgram} from '../../experiments/living/lifeblood/painting-file.mjs'
+import {openPaintingFile as openProgram,fitPicture} from '../../experiments/living/lifeblood/painting-file.mjs'
 
 const limit = 32 * 1024 ** 2
 // Older browsers, including Chrome 123, cannot iterate a ReadableStream directly.
@@ -59,10 +59,13 @@ export async function open(wasm, source) {
   const ids = data.slice()
   slots.forEach((s,i) => ids.set([i,0,0],s*4))
   const reader = await openProgram(wasm,ids)
-  const {width,height,hz} = reader
-  return {digest,width,height,hz,original,clocks,
+  // Width and height are those of the picture. A huge canvas is shown shrunk.
+  const {hz} = reader, full = {width:reader.width,height:reader.height}
+  const {columns:width,rows:height} = fitPicture(full.width,full.height)
+  const whole = width===full.width && height===full.height
+  return {digest,width,height,full,hz,original,clocks,
     owners(t) {
-      const frame = reader.draw(t)
+      const frame = whole ? reader.draw(t) : reader.view({sample:t,columns:width,rows:height})
       const ids = new Uint8Array(width*height)
       for (let i=0;i<ids.length;i++) ids[i]=frame[4*i]
       return ids

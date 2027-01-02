@@ -8,6 +8,11 @@ import {validate} from '../validate.mjs'
 
 export {LFB1,LFB2,LFD1,LFD2,FRAME}
 
+/** The picture size for showing all of a canvas: its own size up to 4,194,304 pixels, then shrunk to fit. */
+export function fitPicture(width,height){
+  const k=Math.min(1,width*height>4194304?Math.min(4096/Math.max(width,height),Math.sqrt(4194304/(width*height))):1)
+  return {columns:Math.max(1,Math.floor(width*k)),rows:Math.max(1,Math.floor(height*k))}
+}
 export async function unpackPainting(blob){
   need(blob.size<=BYTES+65536,'This file is larger than any painting (32 MiB).')
   const head=new Uint8Array(await blob.slice(0,2).arrayBuffer())

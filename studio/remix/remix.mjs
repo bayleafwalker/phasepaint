@@ -1,4 +1,4 @@
-import {openPaintingFile,unpackPainting,gzipPainting,remixProgram} from '../../experiments/living/lifeblood/painting-file.mjs'
+import {openPaintingFile,unpackPainting,gzipPainting,remixProgram,fitPicture} from '../../experiments/living/lifeblood/painting-file.mjs'
 import {ferry} from '../../experiments/living/ferry/scene.mjs'
 import {glasswater} from '../../experiments/living/crossing/glasswater.mjs'
 import {beacon} from '../../experiments/living/beacon.mjs'
@@ -44,9 +44,10 @@ function draw(){
   if(key===shown)return
   shown=key
   const {x,y,w,h}=frame(reader.width,reader.height,recipe.shape,recipe.position)
-  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
-  ctx.putImageData(new ImageData(reader.drawPhases(phases,inks()),reader.width,reader.height),-x,-y)
-  $('size').textContent=w+' × '+h
+  const {columns,rows}=fitPicture(w,h)
+  if(canvas.width!==columns||canvas.height!==rows){canvas.width=columns;canvas.height=rows}
+  ctx.putImageData(new ImageData(reader.view({x,y,w,h,columns,rows,phases,inks:inks()}),columns,rows),0,0)
+  $('size').textContent=w+' × '+h+(columns<w?', shown at '+columns+' × '+rows:'')
 }
 function loop(now){
   if(playing&&reader){
@@ -84,8 +85,12 @@ function sync(){
 async function install(next,bytes,names,title=null){
   const opened=await openPaintingFile(await wasm,bytes)
   const packed=title===null?null:pack(await gzipPainting(opened.copyProgram()))
+  next.speeds=opened.schedule.map((_,i)=>next.speeds[i]??normal)
+  const timed=await openPaintingFile(await wasm,remixProgram(opened.copyProgram(),{speeds:next.speeds.map(s=>speeds[s][1])}))
+  // Nothing below waits, so a frame never mixes two paintings.
   clearTimeout(addressing)
   serial++
+  reader=null
   art=packed?.length<=ART?packed:null
   custom=title;recipe=next;program=opened.copyProgram()
   // Layers sharing a colour change together. A full first plate covers the
@@ -99,7 +104,6 @@ async function install(next,bytes,names,title=null){
   groups=[...found.values()]
   for(const g of Object.keys(recipe.inks))if(!groups[g])throw Error('This Remix link is damaged.')
   clockNames=opened.schedule.map((_,i)=>names?.clocks[i]?.id??'Clock '+(i+1))
-  recipe.speeds=clockNames.map((_,i)=>recipe.speeds[i]??normal)
   $('swatches').replaceChildren(...groups.map(({at},g)=>{
     const input=document.createElement('input')
     input.type='color'
@@ -122,7 +126,8 @@ async function install(next,bytes,names,title=null){
   $('painting').value=custom===null?recipe.painting:''
   $('share').disabled=custom!==null&&!art
   $('share').title=$('share').disabled?'This painting is too large for a link. Save it instead.':''
-  await retime()
+  reader=timed;shown=null
+  redraw()
   sync()
 }
 async function builtin(next){
