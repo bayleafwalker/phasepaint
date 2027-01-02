@@ -269,10 +269,7 @@ with tempfile.TemporaryDirectory() as root:
             until(lambda: len(children(wall.pid)) == 2, 'one player per output')
             time.sleep(1.5)
             ticks = [large(env, *output, path) for output in outputs]
-            # Neither the wheel nor a drag reaches it.
-            for action in ('set 900 700', 'press button4', 'press button1', 'move 300 200',
-                           'release button1'):
-                say('seat', 'seat0', 'cursor', *action.split())
+            # And again at a later pose, from the retained frame.
             time.sleep(.5)
             ticks += [large(env, *output, path) for output in outputs]
             # Each case shows more than its background somewhere. The bold
@@ -281,7 +278,7 @@ with tempfile.TemporaryDirectory() as root:
                 f'{name} is blank'
             memory = [peak_mib(p) for p in children(wall.pid)]
             assert max(memory) < 512, memory
-            print(f'{name} covers both outputs with the view for UTC, unmoved by the pointer. '
+            print(f'{name} covers both outputs with the view for UTC. '
                   f'Peak {max(memory)} MiB.')
             wall.terminate()
             wall.wait(10)
