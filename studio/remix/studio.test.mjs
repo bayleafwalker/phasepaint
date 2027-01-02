@@ -296,6 +296,8 @@ test('Studio',all,async t=>{
     const ambient=await wait
     await ambient.waitForLoadState('domcontentloaded')
     await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===220&&document.querySelector('#scene').value==='own')
+    // It shows first and is kept a moment later. Leaving before that loses it.
+    await ambient.waitForFunction(()=>localStorage.getItem('phasepaint.ambient.scene')==='own')
     const look=async()=>{await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===220&&document.querySelector('#time').textContent==='12:00');return shot(ambient)}
     await ambient.goto(base+'/studio/ambient/?time=12:00')
     const lit=await look()
