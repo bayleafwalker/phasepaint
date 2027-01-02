@@ -26,7 +26,11 @@ mkdir -p "$(dirname "$link")" "$(dirname "$unit")"
 # The link is a garbage collection root, so the player outlives nix-collect-garbage.
 nix build .#blood --out-link "$link"
 # Refuse a file the player cannot draw before replacing a working wallpaper.
-if [ -n "$painting" ]; then "$link/bin/phasepaint" "$painting" --seek demo 0 > /dev/null; fi
+# A large painting has no whole frame to seek, so it is opened for its events.
+if [ -n "$painting" ]; then
+  "$link/bin/phasepaint" "$painting" --seek demo 0 > /dev/null 2>&1 ||
+    "$link/bin/phasepaint" "$painting" --events demo 0 > /dev/null
+fi
 cat > "$unit" <<UNIT
 [Unit]
 Description=Phasepaint wallpaper

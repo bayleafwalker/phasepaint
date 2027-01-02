@@ -1,12 +1,16 @@
 """Check wallpaper mode in a headless sway. Nothing appears on your screen.
+Large paintings come from assurance/large, so this runs from a checkout.
 
 nix shell --inputs-from . nixpkgs#sway-unwrapped nixpkgs#grim -c \\
   python3 blood-native/wallpaper-test.py "$PLAYER"
 """
+import gzip
+import json
 import os
 from pathlib import Path
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -82,6 +86,78 @@ def capture(env, output, columns):
         if rgb(seek(tick), columns) == got:
             return tick
     raise AssertionError(f'{output} shows no pose from ticks {before-2} to {after}')
+
+
+def cover(w, h, out_w, out_h):
+    """The view a large painting shows on an output, and where it lands."""
+    num, den = (out_h, h) if out_h*w > out_w*h else (out_w, w)
+    if num >= den:
+        vw, vh = min(w, -(-out_w*den//num)), min(h, -(-out_h*den//num))
+        cols, rows = vw, vh
+        shown = -(-vw*num//den), -(-vh*num//den)
+    else:
+        vw, vh = min(w, out_w*den//num), min(h, out_h*den//num)
+        cols, rows = min(out_w, vw), min(out_h, vh)
+        shown = out_w, out_h
+    at = tuple(-((size-out)//2) for size, out in zip(shown, (out_w, out_h)))
+    return ((w-vw)//2, (h-vh)//2, vw, vh), (cols, rows), shown, at
+
+
+def large(env, output, out_w, out_h, path, memo={}):
+    """Match a screenshot with a view of a large painting at UTC. Whole and
+    unit scales compare every pixel. Others compare the middle of every cell
+    in a seventh of the rows and columns, which no blending reaches."""
+    header = gzip.decompress(path.read_bytes())[:16]
+    _, w, h, hz = struct.unpack('<4I', header)
+    view, (cols, rows), shown, (dx, dy) = cover(w, h, out_w, out_h)
+    before = int(time.time()*hz)
+    data = subprocess.check_output(['grim', '-t', 'ppm', '-o', output, '-'], env=env)
+    after = int(time.time()*hz)
+    magic, width, height, peak, pixels = parse(data)
+    assert (magic, width, height, peak) == (b'P6', out_w, out_h, 255)
+    exact = shown[0] % cols == 0 and shown[1] % rows == 0
+    step = 1 if exact else 7
+    for tick in range(before-2, after+1):
+        key = path, tick, view, cols, rows
+        if key not in memo:
+            memo[key] = subprocess.check_output(
+                [player, path, '--seek', 'demo', str(tick), *map(str, (*view, cols, rows))])
+        rgba = memo[key]
+        want = bytearray(3*cols*rows)
+        for c in range(3):
+            want[c::3] = rgba[c::4]
+        if exact and shown == (cols, rows) == (out_w, out_h):
+            same = pixels == want
+        else:
+            def cells():
+                for j in range(0, rows, step):
+                    sy = dy + (2*j+1)*shown[1]//(2*rows)
+                    for i in range(0, cols, step):
+                        sx = dx + (2*i+1)*shown[0]//(2*cols)
+                        if 0 <= sx < out_w and 0 <= sy < out_h:
+                            at, cell = 3*(out_w*sy+sx), 3*(cols*j+i)
+                            yield pixels[at:at+3] == want[cell:cell+3]
+            same = all(cells())
+        if same:
+            return tick, want != want[:3]*(cols*rows)
+    raise AssertionError(f'{output} does not show {path.name} view {view} as {cols} x {rows}')
+
+
+def bold(w, h):
+    """Bands and a walker as large as the canvas, which any reduction shows."""
+    plates = [{'kind': 'plate', 'id': f'band{i}', 'rect': [i*w//8, h//8*(i % 3), w//16, h//2],
+               'color': color} for i, color in enumerate(('#ee4466', '#8899aa', '#55ffee') * 2)]
+    return {'version': 2, 'id': 'bold', 'width': w, 'height': h, 'clocks': [{'id': 'walk'}],
+            'events': [], 'layers': [
+                {'kind': 'plate', 'id': 'ground', 'rect': [0, 0, w, h], 'color': '#123456'}, *plates,
+                {'kind': 'pose', 'id': 'walker', 'clock': 'walk', 'rect': [0, 0, w//6, h//4],
+                 'path': [[i*w//8, h*3//4 - i*h//16] for i in range(6)], 'color': '#ffcc44'}]}
+
+
+def peak_mib(pid):
+    for line in Path(f'/proc/{pid}/status').read_text().splitlines():
+        if line.startswith('VmHWM:'):
+            return int(line.split()[1])//1024
 
 
 def parse(data):
@@ -171,6 +247,44 @@ with tempfile.TemporaryDirectory() as root:
         os.kill(int(children(wall.pid)[0]), signal.SIGKILL)
         assert wall.wait(10) == 1
         print('A killed player stops the parent with an error, for systemd to restart')
+
+        vectors = Path(__file__).resolve().parents[1] / 'assurance/large/vectors.py'
+        subprocess.run([sys.executable, vectors, 'write', run / 'large'], check=True,
+                       stdout=subprocess.DEVNULL)
+        env.pop('HYPRLAND_INSTANCE_SIGNATURE')
+        outputs = (('HEADLESS-1', 3440, 1440), ('HEADLESS-2', 2560, 1440))
+        # The vectors at 4.3 billion pixels, one step past the plate and a
+        # portrait, which is enlarged by an uneven amount. Their strokes are
+        # too small to survive the reductions, so two bold canvases join them.
+        paintings = [run / f'large/{name}.phasepaint' for name in ('area', 'limit', 'edge', 'portrait')]
+        for name, size in (('bold-area', (65537, 65535)), ('bold-strip', (1048576, 4095))):
+            scene = {**bold(*size), 'clocks': [{'id': 'walk'}]}
+            path = run / f'large/{name}.phasepaint'
+            path.write_bytes(subprocess.check_output(
+                [player, '--compile', '12'], input=json.dumps(scene).encode()))
+            paintings.append(path)
+        for path in paintings:
+            name = path.stem
+            wall = subprocess.Popen([player, path, '--wallpaper'], env=env, stderr=log)
+            until(lambda: len(children(wall.pid)) == 2, 'one player per output')
+            time.sleep(1.5)
+            ticks = [large(env, *output, path) for output in outputs]
+            # Neither the wheel nor a drag reaches it.
+            for action in ('set 900 700', 'press button4', 'press button1', 'move 300 200',
+                           'release button1'):
+                say('seat', 'seat0', 'cursor', *action.split())
+            time.sleep(.5)
+            ticks += [large(env, *output, path) for output in outputs]
+            # Each case shows more than its background somewhere. The bold
+            # canvases do so on both outputs.
+            assert (all if name.startswith('bold') else any)(p for _, p in ticks) or name in ('area', 'limit'), \
+                f'{name} is blank'
+            memory = [peak_mib(p) for p in children(wall.pid)]
+            assert max(memory) < 512, memory
+            print(f'{name} covers both outputs with the view for UTC, unmoved by the pointer. '
+                  f'Peak {max(memory)} MiB.')
+            wall.terminate()
+            wall.wait(10)
     except BaseException:
         print((run / 'sway.log').read_text()[-3000:], file=sys.stderr)
         raise
