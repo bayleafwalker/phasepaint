@@ -22,11 +22,41 @@ The library is Blood. [sdk/blood/lib](../blood/lib) holds the scenes, renderers,
 What stays in C or outside the library:
 
 - The public headers, so that C and C++ callers compile as before.
-- [panorama.c](panorama.c), the PN01 parser and renderer driver. A Blood port gave the same results but opened scenes and drew retained frames up to about 25% slower, mostly because each read or write through a raw address is an out-of-line null check in Blood 0.0.25.
+- [panorama.c](panorama.c), the PN01 parser and renderer driver. See below.
 - zlib, linked as before. Gallery limits count its allocations.
 - `package-internal.h` and `strings-json.h`, which the desktop player builds, and `collection.h` and `collection-digest.h`, which belong to the `mole` example.
 
 The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
+
+### Why panorama.c is still C
+
+A Blood port (branch `wip/blood-panorama-2`) returned the same results as C over the differential test. Measured against the C library on one x86-64 host:
+
+| Panorama work | Blood against C |
+|---|---|
+| Full render | 0 to 3% slower |
+| Retained frame | 11 to 14% slower |
+| Open and parse | 22 to 28% slower |
+
+The three share one parsed scene and one scanline walk, so keeping only the full render in Blood would mean two copies of the walk.
+
+Reads and writes through a raw address are null checked by `std.ffi.ffi_ptr_nonnull`. In this library's module Blood 0.0.25 often leaves that check as a call: `reserve` in [base.blood](../blood/lib/base.blood), a few lines long, calls it out of line. In a standalone package the same accesses are inlined and this loop runs as fast as C (0.41 ns per 32-byte record for both), so the cost depends on how a large module is split and has no smaller reproduction yet:
+
+```blood
+@export("x_peek")
+pub fn x_peek(at: u64, n: u64) -> u32 {
+    provide { std.Unsafe } {
+        let sum: u32 = 0
+        for i in 0..n {
+            let r = std.ffi.Ptr.from_raw<Rec>(at + 32u64 * i).read()
+            sum = sum.wrapping_add(r.l.to_u32())
+        }
+        sum
+    }
+}
+```
+
+The same field summed through one slice view of the records takes 0.12 ns. A view checks its pointer once, so hot loops take slices ([loops.blood](../blood/lib/loops.blood)).
 
 ## Continuous playback from a browser request
 
