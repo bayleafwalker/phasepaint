@@ -17,7 +17,7 @@ fi
 (cd "$work"; blood build life --release $blood_sanitize --emit staticlib --emit-header abi.h -o liblife.a)
 cc=${CC:-clang}
 # panorama.c wants the kernel declarations only.
-sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$work/abi.h"
+sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$work/abi.h"
 "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -ffp-contract=off -fno-math-errno $c_sanitize -I"$work" -c panorama.c -o "$work/pn.o"
 # Hide every generated Blood helper, including generic names like "phase",
 # in both the static archive and the shared object.

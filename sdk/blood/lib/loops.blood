@@ -1,0 +1,118 @@
+namespace pp
+
+// The per-pixel loops of the host layer. Each read or write through a raw
+// address is a call in Blood 0.0.25, so these are kernels over slices, which
+// the caller reaches through their exports after checking every bound.
+extern service Loop {
+    fn columns(columns: u64, w: u64, from: u64) = "ppk_columns"
+    fn rows(columns: u64, w: u64, frame: u64, words: u64, pitch: u64, x: u64, y: u64, width: u64, height: u64,
+            h: u64, out: u64, room: u64, stride: u64, base: u64) = "ppk_rows"
+    fn scale(columns: u64, w: u64, src: u64, words: u64, row: u64, room: u64) = "ppk_scale"
+    fn scale_bytes(columns: u64, w: u64, src: u64, words: u64, row: u64, room: u64) = "ppk_scale_bytes"
+    fn retain(columns: u64, w: u64, src: u64, words: u64, prior: u64, length: u64, cells: u64, count: u64,
+              mark: u32) = "ppk_retain"
+    fn opaque(rows: u64, room: u64, width: u64, h: u64, stride: u64) -> u32 = "ppk_opaque"
+}
+
+// A row at any alignment.
+priv fn sample_row(columns: u64, w: u64, src: u64, words: u64, row: u64) needs { Loop } {
+    if (row & 3u64) == 0u64 { Loop.scale(columns, w, src, words, row, w) }
+    else { Loop.scale_bytes(columns, w, src, words, row, 4u64 * w) }
+}
+
+// Four pixels a turn: the hot loop of every scaled draw.
+priv fn scale_row(columns: [u16], src: [u32], mut row: [u32]) {
+    let w = row.len()
+    let x: u64 = 0
+    while x + 4u64 <= w {
+        let c = columns[x..x + 4u64]
+        let a = src[c[0u64].to_u64()]
+        let b = src[c[1u64].to_u64()]
+        let d = src[c[2u64].to_u64()]
+        let e = src[c[3u64].to_u64()]
+        std.simd.u32x4.from_array([a, b, d, e]).store_slice(mut row, x)
+        x += 4u64
+    }
+    while x < w {
+        row[x] = src[columns[x].to_u64()]
+        x += 1u64
+    }
+}
+
+// Nearest source index of every output column.
+@export("ppk_columns")
+pub fn ppk_columns(mut columns: [u16], from: u64) {
+    let w = columns.len()
+    for x in 0..w { columns[x] = ((2u64 * x + 1u64) * from / (2u64 * w)).to_u16() }
+}
+
+// Every output row of a scaled crop into word-aligned pixels, which start at
+// base. A row that samples the source row of the one above it is copied from
+// there at once, while it is still in cache. stride counts words.
+@export("ppk_rows")
+pub fn ppk_rows(columns: [u16], frame: [u32], pitch: u64, x: u64, y: u64, width: u64, height: u64, h: u64,
+                mut out: [u32], stride: u64, base: u64) {
+    let w = columns.len()
+    let previous: u64 = 0xffffffffffffffffu64
+    for j in 0..h {
+        let line = y + (2u64 * j + 1u64) * height / (2u64 * h)
+        let at = j * stride
+        if line == previous {
+            provide { std.Unsafe } { provide { C } {
+                C.memcpy(base + 4u64 * at, base + 4u64 * (at - stride), 4u64 * w)
+            } }
+        } else {
+            let start = line * pitch + x
+            scale_row(columns, frame[start..start + width], mut out[at..at + w])
+        }
+        previous = line
+    }
+}
+
+// One output row sampled from a source row.
+@export("ppk_scale")
+pub fn ppk_scale(columns: [u16], src: [u32], mut row: [u32]) { scale_row(columns, src, mut row) }
+
+// The same for a row that is not word aligned.
+@export("ppk_scale_bytes")
+pub fn ppk_scale_bytes(columns: [u16], src: [u32], mut row: [u8]) {
+    for i in 0..columns.len() {
+        let ink = src[columns[i].to_u64()]
+        let o = 4u64 * i
+        row[o] = (ink & 255u32).to_u8()
+        row[o + 1u64] = ((ink >> 8u32) & 255u32).to_u8()
+        row[o + 2u64] = ((ink >> 16u32) & 255u32).to_u8()
+        row[o + 3u64] = (ink >> 24u32).to_u8()
+    }
+}
+
+// One output row into a retained frame. With mark, set the damage cell of
+// every pixel that changes.
+@export("ppk_retain")
+pub fn ppk_retain(columns: [u16], src: [u32], mut prior: [u32], mut cells: [u32], mark: u32) {
+    if mark != 0u32 {
+        for i in 0..prior.len() {
+            let ink = src[columns[i].to_u64()]
+            if prior[i] != ink { cells[i / 8u64] = 1u32 }
+            prior[i] = ink
+        }
+    } else {
+        scale_row(columns, src, mut prior)
+    }
+}
+
+// Whether every pixel of the packed RGBA rows is opaque. width counts bytes.
+@export("ppk_opaque")
+pub fn ppk_opaque(rows: [u8], width: u64, h: u64, stride: u64) -> u32 {
+    for y in 0..h {
+        let row = rows[y * stride..y * stride + width]
+        let every: u8 = 255
+        let i: u64 = 3
+        while i < width {
+            every = every & row[i]
+            i += 4u64
+        }
+        if every != 255u8 { return 0u32 }
+    }
+    1u32
+}

@@ -359,8 +359,9 @@ priv fn draw_strips(r: u64, out: Sink, target: Target, q: Request, cols: u64, ro
     let h = q.output_height.to_u64()
     let step = grid / cols
     let row: u64 = 0
-    let column: [u16; 3440] = [0u16; 3440]
-    for i in 0..w { column[i] = ((2u64 * i + 1u64) * cols / (2u64 * w)).to_u16() }
+    let block: [u64; 860] = [0u64; 860]
+    let columns = Local.address(mut block, 0u64)
+    for i in 0..w { poke<u16>(columns + 2u64 * i, ((2u64 * i + 1u64) * cols / (2u64 * w)).to_u16()) }
     if out.prior != 0u64 && out.state == 0u64 { C.memset(out.cells, 0i32, 4u64 * out.count) }
     let first: u64 = 0
     while first < rows {
@@ -373,17 +374,15 @@ priv fn draw_strips(r: u64, out: Sink, target: Target, q: Request, cols: u64, ro
             let line = ((2u64 * row + 1u64) * rows / (2u64 * h)).wrapping_sub(first)
             if line >= n { break }
             let src = frame + 4u64 * line * cols
-            for i in 0..w {
-                let ink = peek<u32>(src + 4u64 * column[i].to_u64())
-                if out.prior != 0u64 {
-                    let pos = row * w + i
-                    if out.state == 0u64 && (out.reset != 0i32 || peek<u32>(out.prior + 4u64 * pos) != ink) {
-                        poke<u32>(out.cells + 4u64 * ((row / 8u64) * ((w + 7u64) / 8u64) + i / 8u64), 1u32)
-                    }
-                    poke<u32>(out.prior + 4u64 * pos, ink)
-                } else {
-                    poke<[u8; 4]>(target.rgba + row * target.stride + 4u64 * i, peek<[u8; 4]>(src + 4u64 * column[i].to_u64()))
+            if out.prior != 0u64 {
+                let band = out.cells + 4u64 * (row / 8u64) * ((w + 7u64) / 8u64)
+                Loop.retain(columns, w, src, cols, out.prior + 4u64 * row * w, w, band, (w + 7u64) / 8u64,
+                            if out.state == 0u64 && out.reset == 0i32 { 1u32 } else { 0u32 })
+                if out.state == 0u64 && out.reset != 0i32 {
+                    for i in 0..(w + 7u64) / 8u64 { poke<u32>(band + 4u64 * i, 1u32) }
                 }
+            } else {
+                sample_row(columns, w, src, cols, target.rgba + row * target.stride)
             }
             row += 1u64
         }
@@ -654,32 +653,32 @@ priv fn fit_playback(s: u64, q: u64, max_output_bytes: u64, limit: u64, out: u64
 
 @export("ppi_create_renderer")
 pub fn create_renderer_entry(s: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_renderer(s, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { create_renderer(s, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_create_layer_view")
 pub fn create_layer_view_entry(s: u64, max_pixels: u32, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_layer_view(s, max_pixels, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { create_layer_view(s, max_pixels, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_create_strips")
 pub fn create_strips_entry(s: u64, max_pixels: u32, grid: u32, strips: u32, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_strips(s, max_pixels, grid, strips, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { create_strips(s, max_pixels, grid, strips, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_set_ground")
 pub fn set_ground_entry(r: u64, src: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { set_ground(r, src)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { set_ground(r, src)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_update_ground")
 pub fn update_ground_entry(r: u64, move rect: Rect, src: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { update_ground(r, rect, src)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { update_ground(r, rect, src)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_render_filtered")
 pub fn render_filtered_entry(r: u64, q: u64, target: u64, bits: u64, hidden: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { render_filtered(r, q, target, bits, hidden)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { render_filtered(r, q, target, bits, hidden)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_patch_view")
 pub fn patch_view_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, reset: i32, bits: u64,
                         hidden: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try {
             ensure(r != 0u64 && q != 0u64 && prior != 0u64 && cells != 0u64 && (reset == 0i32 || reset == 1i32), INVALID)?
             patch_view(r, q, prior, length, cells, count, reset, false, bits, hidden)?
@@ -690,26 +689,26 @@ pub fn patch_view_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, cou
 @export("ppi_patch_sequence")
 pub fn patch_sequence_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, layout: u64, bits: u64,
                             hidden: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { patch_sequence(r, q, prior, length, cells, count, layout, bits, hidden)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_update_panorama")
 pub fn update_panorama_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { update_panorama(r, q, prior, length, cells, count, state)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_update_indexed")
 pub fn update_indexed_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { update_indexed(r, q, prior, length, cells, count, state)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_expand_patch")
 pub fn expand_patch_entry(source: u64, cols: u32, rows: u32, damage: u64, damage_count: u64, prior: u64, length: u64,
                           width: u32, height: u32, cells: u64, count: u64, reset: i32) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try {
             expand_patch(source, cols, rows, damage, damage_count, prior, length, width, height, cells, count, reset)?
             0u32
@@ -718,23 +717,23 @@ pub fn expand_patch_entry(source: u64, cols: u32, rows: u32, damage: u64, damage
 }
 @export("ppi_patch_filtered")
 pub fn patch_filtered_entry(r: u64, q: u64, cells: u64, count: u64, surface: u64, bits: u64, hidden: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { patch_filtered(r, q, cells, count, surface, bits, hidden)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_indexed_work")
 pub fn indexed_work_entry(s: u64, q: u64, cells: u32, strips: u32, work: u64, passes: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { indexed_work(s, q, cells, strips, work, passes)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_fit_strips")
 pub fn fit_strips_entry(s: u64, q: u64, bytes: u64, cells: u32, strips: u32, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { fit_strips(s, q, bytes, cells, strips, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { fit_strips(s, q, bytes, cells, strips, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_fit_playback")
 pub fn fit_playback_entry(s: u64, q: u64, bytes: u64, limit: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { fit_playback(s, q, bytes, limit, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { fit_playback(s, q, bytes, limit, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("pp_create_renderer")
 pub fn pp_create_renderer(s: u64, out: u64) -> u32 { provide { In } { done(In.create_renderer(s, out)) } }
@@ -756,7 +755,7 @@ pub fn pp_create_indexed_strips(s: u64, max_pixels: u32, grid: u32, strips: u32,
 }
 @export("pp_destroy_renderer")
 pub fn pp_destroy_renderer(r: u64) {
-    provide { std.Unsafe } { provide { C, Kernel } { destroy_renderer(r) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop } { destroy_renderer(r) } }
 }
 @export("pp_set_ground")
 pub fn pp_set_ground(r: u64, src: u64) -> u32 { provide { In } { done(In.set_ground(r, src)) } }
@@ -821,7 +820,7 @@ pub fn pp_fit_playback(s: u64, q: u64, bytes: u64, limit: u64, out: u64) -> u32 
 }
 @export("pp_ink")
 pub fn pp_ink(frame: u64, area: u64, width: u32, clear: u32, ink: u32, runs: u64, words: u64) -> u32 {
-    provide { std.Unsafe } { provide { C, Kernel } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop } {
         if frame == 0u64 || runs == 0u64 || area > MAX_PIXELS || words > 2u64 * area { return INVALID.code }
         if Kernel.program_ink(frame, area, width, clear, ink, runs, words) != 0u32 { 0u32 } else { INVALID.code }
     } }

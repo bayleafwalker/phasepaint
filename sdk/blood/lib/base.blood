@@ -17,7 +17,7 @@ extern service C {
     @indirect fn read_at(fp: u64, ctx: u64, offset: u64, dst: u64, n: u64) -> u32
 }
 
-bundle Lib = { C, Kernel, std.Unsafe }
+bundle Lib = { C, Kernel, Local, Loop, std.Unsafe }
 
 // pp_result, or whatever a caller's reader returned.
 @derive(Copy)

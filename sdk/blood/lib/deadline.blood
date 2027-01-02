@@ -199,17 +199,17 @@ priv fn control(s: u64, q: u64, out: u64) needs { Lib } fails { Fault } {
 
 @export("ppi_next")
 pub fn next_entry(s: u64, q: u64, delta: u64, events: i32, hidden: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { next_change(s, q, delta, events != 0i32, hidden)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_next_filtered")
 pub fn next_filtered_entry(r: u64, q: u64, delta: u64, hidden: u64, events: i32) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { next_filtered(r, q, delta, hidden, events)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { next_filtered(r, q, delta, hidden, events)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_control")
 pub fn control_entry(s: u64, q: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { control(s, q, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { control(s, q, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("pp_next_filtered")
 pub fn pp_next_filtered(r: u64, q: u64, delta: u64, hidden: u64, events: i32) -> u32 {

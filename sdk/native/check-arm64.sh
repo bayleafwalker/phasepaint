@@ -30,7 +30,7 @@ done <"$d/paths"
  HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
     --release --emit staticlib --emit-header abi.h -o liblife.a)
 # panorama.c wants the kernel declarations only.
-sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$d/package/abi.h"
+sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$d/package/abi.h"
 # Avoid injecting the build machine's glibc through the Nix compiler wrapper.
 cc=${CLANG:-clang}
 orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc

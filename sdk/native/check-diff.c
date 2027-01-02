@@ -456,10 +456,11 @@ static int side;
 static pp_target target(const pp_request *q) {
     size_t w = q->output_width < 4096 ? q->output_width : 4096;
     size_t h = q->output_height < 4096 ? q->output_height : 4096;
-    size_t stride = w * 4 + (one_in(4) ? 4 * below(5) : 0);
+    size_t stride = w * 4 + (one_in(4) ? 4 * below(5) : 0) + (one_in(8) ? 1 + below(3) : 0);
+    size_t skew = one_in(6) ? 1 + below(3) : 0;
     size_t need = h ? stride * (h - 1) + w * 4 : 0;
     if (need > sizeof pixels[0] - 64) need = sizeof pixels[0] - 64;
-    pp_target t = {pixels[side], need, stride};
+    pp_target t = {pixels[side] + skew, need, stride};
     if (one_in(25)) t.capacity = need ? need - 1 : 0;
     if (one_in(30)) t.stride = w ? w * 4 - 1 : 0;
     if (one_in(50)) t.rgba = NULL;

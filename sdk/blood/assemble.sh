@@ -15,7 +15,7 @@ set -- "$abi" $extra
 lib=; imports=
 if [ -n "$extra" ]; then
     lib=$(ls sdk/blood/lib/*.blood)
-    imports=', "pp_*", "ppi_*", "malloc", "calloc", "realloc", "free", "memcpy", "memmove", "memset", "memcmp", "crc32", "blood_last_trap_code", "@indirect"'
+    imports=', "pp_*", "ppi_*", "ppk_*", "malloc", "calloc", "realloc", "free", "memcpy", "memmove", "memset", "memcmp", "crc32", "blood_last_trap_code", "@indirect"'
 fi
 exports=$(awk -F '"' '/^@export\("[a-z_]+"\)$/ {printf "%s\"%s\"",sep,$2; sep=", "} END {if(!sep) exit 1}' "$@" $lib)
 cat > "$work/package.blood" <<PACKAGE

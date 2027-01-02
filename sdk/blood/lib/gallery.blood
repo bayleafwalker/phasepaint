@@ -273,19 +273,19 @@ priv fn release_view(v: u64) needs { Lib } {
 
 @export("ppi_gallery_create")
 pub fn gallery_create_entry(bytes: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_gallery(bytes, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { create_gallery(bytes, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_gallery_attach")
 pub fn gallery_attach_entry(g: u64, s: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { attach(g, s)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { attach(g, s)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_gallery_detach")
 pub fn gallery_detach_entry(g: u64, s: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { detach(g, s)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { detach(g, s)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_gallery_preflight")
 pub fn gallery_preflight_entry(g: u64, s: u64, q: u64, passes: u32, fit: i32, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try {
             ensure(out != 0u64, INVALID)?
             let resident = if g != 0u64 { gallery(g).usage.resident } else { 0u64 }
@@ -296,15 +296,15 @@ pub fn gallery_preflight_entry(g: u64, s: u64, q: u64, passes: u32, fit: i32, ou
 }
 @export("ppi_gallery_acquire")
 pub fn gallery_acquire_entry(g: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { acquire(g, s, q, passes, fit, plan, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { acquire(g, s, q, passes, fit, plan, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_gallery_draw")
 pub fn gallery_draw_entry(v: u64, q: u64, rgba: u64, events: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { draw_view(v, q, rgba, events)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { draw_view(v, q, rgba, events)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_reuse")
 pub fn reuse_entry(v: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, events: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { reuse(v, s, q, passes, fit, plan, events)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { reuse(v, s, q, passes, fit, plan, events)?; 0u32 } catch { e => e.code }) } }
 }
 @export("pp_gallery_create")
 pub fn pp_gallery_create(bytes: u64, out: u64) -> u32 { provide { In } { done(In.gallery_create(bytes, out)) } }
@@ -334,12 +334,12 @@ pub fn pp_gallery_draw(v: u64, q: u64, rgba: u64, events: u64) -> u32 {
 }
 @export("pp_gallery_release")
 pub fn pp_gallery_release(v: u64) {
-    provide { std.Unsafe } { provide { C, Kernel } { release_view(v) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop } { release_view(v) } }
 }
 @export("pp_gallery_destroy")
 pub fn pp_gallery_destroy(g: u64) {
     provide { std.Unsafe } {
-        provide { C, Kernel, In } {
+        provide { C, Kernel, Local, Loop, In } {
             if g == 0u64 { return }
             while gallery(g).views != 0u64 { In.release(gallery(g).views) }
             while gallery(g).scenes != 0u64 { let _ = In.detach(g, peek<Registration>(gallery(g).scenes).scene) }

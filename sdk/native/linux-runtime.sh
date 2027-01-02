@@ -22,7 +22,7 @@ if [[ $arch == aarch64 ]]; then
     (cd "$d/gnu"
      HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
         --release --emit staticlib --emit-header abi.h -o liblife.a)
-    sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$d/gnu/abi.h"
+    sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$d/gnu/abi.h"
     for f in media panorama; do
         "$cc" --target=aarch64-unknown-linux-gnu -I"$d/gnu" -isystem "${inputs[8]}/include" \
             -isystem "${inputs[9]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \
@@ -59,7 +59,7 @@ ld.lld -shared -z defs --version-script="$d/exports.map" --soname=libphasepaint.
 (cd "$d/musl"
  HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target "${arch}-unknown-linux-musl" \
     --release --emit staticlib --emit-header abi.h -o liblife.a)
-sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$d/musl/abi.h"
+sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$d/musl/abi.h"
 for f in media panorama mole; do
     "$cc" --target="${arch}-unknown-linux-musl" -I"$d/musl" -isystem "${inputs[1]}/include" \
         -isystem "${inputs[4]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \

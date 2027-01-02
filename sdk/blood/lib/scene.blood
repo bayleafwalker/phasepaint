@@ -449,33 +449,33 @@ priv fn describe_work(s: u64, out: u64) needs { Lib } fails { Fault } {
 
 @export("ppi_open_bounded")
 pub fn open_bounded_entry(bytes: u64, n: u64, limits: u64, budget: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { open_bounded(bytes, n, limits, budget, out)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_internal_load")
 pub fn load_entry(heap: u64, data: u64, n: u64, read: u64, ctx: u64, limits: u64, budget: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { load(heap, data, n, read, ctx, limits, budget, out)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_internal_indexed")
 pub fn indexed_entry(read: u64, ctx: u64, packed: i32, decoded: u64, hint: u64, limits: u64, budget: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } {
         answer(try { indexed_stream(read, ctx, packed, decoded, hint, limits, budget, out)?; 0u32 } catch { e => e.code })
     } }
 }
 @export("ppi_describe")
 pub fn describe_entry(s: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { describe(s, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { describe(s, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_event_name")
 pub fn event_name_entry(s: u64, index: u32, name: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { event_name(s, index, name)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { event_name(s, index, name)?; 0u32 } catch { e => e.code }) } }
 }
 @export("ppi_describe_work")
 pub fn describe_work_entry(s: u64, out: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { describe_work(s, out)?; 0u32 } catch { e => e.code }) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan, In } { answer(try { describe_work(s, out)?; 0u32 } catch { e => e.code }) } }
 }
 @export("pp_abi_version")
 pub fn pp_abi_version() -> u32 { 1u32 }
@@ -499,7 +499,7 @@ pub fn pp_internal_indexed(read: u64, ctx: u64, packed: i32, decoded: u64, hint:
 }
 @export("pp_internal_alloc")
 pub fn pp_internal_alloc(heap: u64, bytes: u64) -> u64 {
-    provide { std.Unsafe } { provide { C, Kernel } { reserve(heap, bytes) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop } { reserve(heap, bytes) } }
 }
 @export("pp_describe")
 pub fn pp_describe(s: u64, out: u64) -> u32 { provide { In } { done(In.describe(s, out)) } }
@@ -513,5 +513,5 @@ pub fn pp_scene_panorama(s: u64) -> u64 {
 }
 @export("pp_close")
 pub fn pp_close(s: u64) {
-    provide { std.Unsafe } { provide { C, Kernel, Pan } { drop_scene(s) } }
+    provide { std.Unsafe } { provide { C, Kernel, Local, Loop, Pan } { drop_scene(s) } }
 }
