@@ -30,33 +30,19 @@ The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive l
 
 ### Why panorama.c is still C
 
-A Blood port (branch `wip/blood-panorama-2`) returned the same results as C in testing. Measured against the C library on one x86-64 host:
+A Blood port built as its own package and archive member (branch `wip/blood-panorama-3`) matched the C library over the differential test. Measured against it on one x86-64 host:
 
-| Panorama work | Blood against C |
+| Panorama | Blood against C |
 |---|---|
-| Full render | 0 to 5% slower |
-| Retained frame | 9 to 17% slower |
-| Open and parse | 13 to 28% slower |
+| Full render | no slower |
+| Retained frame | 4 to 6% slower |
+| Open and parse | 3% faster to 12% slower, by scene |
+| Peak memory of an open and render | 320 to 420 KiB higher |
+| libphasepaint.so | 823 KB, against 682 KB with panorama.c |
 
-The three share one parsed scene and one scanline walk, so keeping only the full render in Blood would mean two copies of the walk.
+The bar was no slower beyond noise, about 2%.
 
-Reads and writes through a raw address are null checked by `std.ffi.ffi_ptr_nonnull`. In this library's module Blood 0.0.25 often leaves that check as a call: `reserve` in [base.blood](../blood/lib/base.blood), a few lines long, calls it out of line. In a standalone package the same accesses are inlined and this loop runs as fast as C (0.41 ns per 32-byte record for both), so the cost depends on how a large module is split and has no smaller reproduction yet:
-
-```blood
-@export("x_peek")
-pub fn x_peek(at: u64, n: u64) -> u32 {
-    provide { std.Unsafe } {
-        let sum: u32 = 0
-        for i in 0..n {
-            let r = std.ffi.Ptr.from_raw<Rec>(at + 32u64 * i).read()
-            sum = sum.wrapping_add(r.l.to_u32())
-        }
-        sum
-    }
-}
-```
-
-The same field summed through one slice view of the records takes 0.12 ns. A view checks its pointer once, so hot loops take slices ([loops.blood](../blood/lib/loops.blood)).
+In one large module Blood 0.0.25 often leaves the null check on a raw-address read or write as a call to `std.ffi.ffi_ptr_nonnull`. `reserve` in [base.blood](../blood/lib/base.blood) does. A smaller package inlines it, which is why the panorama got closer as a package of its own. A view checks its pointer once, so hot loops take slices ([loops.blood](../blood/lib/loops.blood)). Do not write through a raw address into a local array that is also read through a view: the port read stale values that way.
 
 ## Continuous playback from a browser request
 
