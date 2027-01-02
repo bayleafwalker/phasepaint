@@ -24,6 +24,68 @@ const server=createServer((req,res)=>{
   try{res.setHeader('content-type',types[path.split('.').at(-1)]??'application/octet-stream').end(readFileSync(join(dir,path)))}
   catch{res.writeHead(404).end()}
 })
+// web/index.html: fit, zoom, pan by keys and pointer, and stay idle when paused.
+async function player(browser,program){
+  const root=new URL('..',import.meta.url).pathname
+  const site=createServer((req,res)=>{
+    const path=new URL(req.url,'http://x').pathname
+    try{res.setHeader('content-type',types[path.split('.').at(-1)]??(path.endsWith('.js')?'text/javascript':'application/octet-stream'))
+      .end(readFileSync(join(root,path)))}
+    catch{res.writeHead(404).end()}
+  })
+  site.listen(0,'127.0.0.1');await once(site,'listening')
+  try{
+    const page=await browser.newPage({viewport:{width:800,height:600},reducedMotion:'reduce'}),errors=[]
+    page.on('pageerror',e=>errors.push(e.message))
+    await page.addInitScript(()=>{
+      const put=CanvasRenderingContext2D.prototype.putImageData
+      window.uploads=0
+      CanvasRenderingContext2D.prototype.putImageData=function(...args){window.uploads++;return put.apply(this,args)}
+    })
+    await page.goto('http://127.0.0.1:'+site.address().port+'/web/index.html')
+    await page.locator('#play:enabled').waitFor()
+    await page.locator('input[type=file]').setInputFiles({name:'street.phasepaint',mimeType:'application/gzip',buffer:gzipSync(program)})
+    await page.locator('canvas.large').waitFor()
+    const size=()=>page.evaluate(()=>{const c=document.querySelector('canvas');return [c.width,c.height]})
+    const settle=()=>page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+    const shot=()=>page.evaluate(()=>document.querySelector('canvas').toDataURL())
+    assert.deepEqual(await size(),[800,4],'fitted')
+    for(let i=0;i<20;i++)await page.keyboard.press('+')
+    await settle()
+    assert.deepEqual(await size(),[800,600],'zoomed')
+    // Zooming about the window's corner keeps that point of the painting there.
+    await page.keyboard.press('0');await page.mouse.move(0,0);await page.mouse.wheel(0,-6000)
+    await settle()
+    // The top left of the street holds the walker's first pose.
+    const corner=await page.evaluate(()=>Array.from(document.querySelector('canvas').getContext('2d').getImageData(0,0,1,1).data))
+    assert.deepEqual(corner,[240,192,96,255],'the walker in the corner')
+    const held=await shot()
+    for(let i=0;i<10;i++)await page.keyboard.press('Shift+ArrowRight')
+    await settle()
+    assert.notEqual(await shot(),held,'arrows pan')
+    await page.mouse.move(100,300);await page.mouse.down();await page.mouse.move(700,300);await page.mouse.up()
+    await page.mouse.wheel(0,-300)
+    await settle()
+    const before=await page.evaluate(()=>window.uploads)
+    await page.waitForTimeout(300)
+    assert.equal(await page.evaluate(()=>window.uploads),before,'a paused view draws nothing')
+    await page.keyboard.press('0');await settle()
+    assert.deepEqual(await size(),[800,4],'fit again')
+    await page.keyboard.press('+');await page.locator('#fit').click();await settle()
+    assert.deepEqual(await size(),[800,4],'the Fit button')
+    // Two fingers moving apart zoom in.
+    const touch=await page.context().newCDPSession(page)
+    const fingers=(type,gap)=>touch.send('Input.dispatchTouchEvent',{type,
+      touchPoints:type==='touchEnd'?[]:[{x:400-gap,y:300,id:1},{x:400+gap,y:300,id:2}]})
+    await fingers('touchStart',50);await fingers('touchMove',100);await fingers('touchMove',200);await fingers('touchEnd')
+    await settle()
+    assert.ok((await size())[1]>=12,'pinched to '+await size())
+    await page.locator('canvas').press(' ')
+    assert.equal(await page.locator('#play').textContent(),'Pause')
+    assert.deepEqual(errors,[])
+    await page.close()
+  }finally{site.close()}
+}
 let browser
 try{
   buildLayers(dir)
@@ -63,6 +125,7 @@ try{
       await page.close()
     }
   }
+  await player(browser,compileProgram(street,{drivers,hz:12}))
   await Promise.all(Object.entries(scenes).flatMap(([name,scene])=>[{},{portable:''},{portable:'',quality:'responsive'}].map(async attributes=>{
     const page=await browser.newPage({viewport:{width:900,height:900}}),errors=[]
     page.on('pageerror',e=>errors.push(e.message))

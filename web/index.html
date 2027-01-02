@@ -8,11 +8,12 @@ nav{display:flex;flex-wrap:wrap;gap:.5em;position:fixed;top:.8em;left:.8em}
 button,label,nav a,output{border:1px solid #afa07777;border-radius:4px;padding:.52em .85em;background:#111426e8;color:inherit;font:inherit;text-decoration:none}
 button,label{cursor:pointer}button:focus-visible,label:focus-within,nav a:focus-visible{outline:2px solid gold}
 input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+canvas.large{touch-action:none;cursor:grab;user-select:none}canvas.large:active{cursor:grabbing}
 #error{position:fixed;top:4.2em;left:.8em;right:.8em;max-width:44em;margin:0;padding:.7em 1em;border-radius:4px;background:#5a2018;color:#ffe3d8}#error:empty{display:none}
 output{position:fixed;bottom:1rem;font:14px monospace;max-width:95vw}
 </style>
 <main></main>
-<nav><button id="play" disabled>Play</button><button id="swap" disabled>Switch renderer</button>
+<nav><button id="play" disabled>Play</button><button id="fit" hidden>Fit</button><button id="swap" disabled>Switch renderer</button>
 <label>Open painting<input type="file" accept=".phasepaint,.gz"></label><button id="jump" disabled>Skip 1 hour</button><a href="../experiments/living/">Studio</a></nav>
 <p id="error" role="alert"></p>
 <output aria-live="off">Loading painting…</output>
@@ -22,7 +23,7 @@ const main=document.querySelector('main'),note=document.querySelector('output')
 const play=document.querySelector('#play'),swap=document.querySelector('#swap')
 const reduced=matchMedia('(prefers-reduced-motion: reduce)')
 let paused=reduced.matches,gpu=new URLSearchParams(location.search).has('gpu')
-const jump=document.querySelector('#jump')
+const jump=document.querySelector('#jump'),fit=document.querySelector('#fit')
 const longForm=new URLSearchParams(location.search).has('long')
 const rate=()=>active?.rate??12
 const stamp=()=>[Math.floor(tick/rate()/3600),Math.floor(tick/rate()/60)%60,Math.floor(tick/rate())%60].map(n=>String(n).padStart(2,'0')).join(':')
@@ -51,15 +52,93 @@ function schedule(){
 async function finished(blob,c){
   const file=await import('../experiments/living/lifeblood/painting-file.mjs')
   const bytes=await file.unpackPainting(blob),magic=file.magicOf(bytes)
-  if(![file.LFB1,file.LFB2,file.LFD1].includes(magic)){
+  if(![file.LFB1,file.LFB2,file.LFD1,file.LFD2].includes(magic)){
     if(magic===0x31504651||magic===0x32504651)return null
     return file.openPaintingFile(null,bytes) // Explains what the file is.
   }
   const wasm=await fetch(new URL('../experiments/living/lifeblood/life.wasm',document.baseURI)).then(r=>r.arrayBuffer())
   const art=await file.openPaintingFile(wasm,bytes),ctx=c.getContext('2d',{alpha:false})
+  if(magic===file.LFB2||magic===file.LFD2)return large(art,c,ctx)
   c.width=art.width;c.height=art.height
   return {name:'Painting',size:art.width+' × '+art.height,rate:Math.min(art.hz,60),
     draw(t){ctx.putImageData(new ImageData(art.draw(Math.floor(t*art.hz/this.rate)),art.width,art.height),0,0)}}
+}
+// A large painting is drawn a view at a time, at the screen's resolution.
+// Only what changed is repainted and uploaded, and a held view draws nothing.
+function large(art,c,ctx){
+  const {width,height}=art,pointers=new Map()
+  let cx=width/2,cy=height/2,zoom=0,now=0,queued=0
+  // The drawing grid follows the window, in device pixels up to 3440 × 1440.
+  const density=()=>Math.min(devicePixelRatio,3440/innerWidth,1440/innerHeight)
+  const grid=()=>[innerWidth,innerHeight].map(n=>Math.max(1,Math.round(n*density())))
+  // Zoom 0 means fitted. Otherwise device pixels per painting pixel.
+  const fitted=()=>{const [w,h]=grid();return Math.min(w/width,h/height)}
+  const scale=()=>Math.max(fitted(),zoom)
+  const hold=(at,half,size)=>2*half>=size?size/2:Math.min(size-half,Math.max(half,at))
+  function draw(){
+    const [dw,dh]=grid(),s=scale()
+    cx=hold(cx,dw/s/2,width);cy=hold(cy,dh/s/2,height)
+    // Whole painting pixels that cover the window.
+    const w=Math.min(width,Math.max(1,Math.ceil(dw/s-1e-6))),h=Math.min(height,Math.max(1,Math.ceil(dh/s-1e-6)))
+    const x=Math.min(width-w,Math.max(0,Math.round(cx-w/2))),y=Math.min(height-h,Math.max(0,Math.round(cy-h/2)))
+    const cols=Math.max(1,Math.min(dw,Math.round(w*s))),rows=Math.max(1,Math.min(dh,Math.round(h*s)))
+    if(c.width!==cols||c.height!==rows){c.width=cols;c.height=rows;art.invalidate()}
+    const result=art.project(Math.floor(now*art.hz/player.rate),null,undefined,0n,{x,y,width:w,height:h,w:cols,h:rows},null)
+    if(!result.rects.length)return
+    const image=new ImageData(result.rgba,cols,rows)
+    for(let i=0;i<result.rects.length;i+=4)ctx.putImageData(image,0,0,...result.rects.slice(i,i+4))
+  }
+  // Input only moves the camera. The next frame draws the newest one.
+  const redraw=()=>{queued||=requestAnimationFrame(()=>{queued=0;if(c.isConnected)draw()})}
+  // Keep the painting point under (u, v), in window pixels, where it is.
+  function zoomTo(next,u=innerWidth/2,v=innerHeight/2){
+    const before=scale(),after=Math.min(Math.max(32,fitted()),Math.max(fitted(),next))
+    const dx=(u-innerWidth/2)*density(),dy=(v-innerHeight/2)*density()
+    cx+=dx/before-dx/after;cy+=dy/before-dy/after
+    zoom=after>fitted()?after:0
+    redraw()
+  }
+  function pan(du,dv){
+    const s=scale()
+    cx-=du*density()/s;cy-=dv*density()/s
+    redraw()
+  }
+  const gesture=()=>{
+    const [a,b=a]=[...pointers.values()]
+    return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(a[0]-b[0],a[1]-b[1])]
+  }
+  c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY])}
+  c.onpointermove=e=>{
+    if(!pointers.has(e.pointerId))return
+    const [u,v,span]=gesture()
+    pointers.set(e.pointerId,[e.clientX,e.clientY])
+    const [x,y,next]=gesture()
+    pan(x-u,y-v)
+    if(span&&next)zoomTo(scale()*next/span,x,y)
+  }
+  c.onpointerup=c.onpointercancel=e=>pointers.delete(e.pointerId)
+  c.onwheel=e=>{e.preventDefault();zoomTo(scale()*Math.exp(-e.deltaY*(e.deltaMode?0.05:0.0015)),e.clientX,e.clientY)}
+  c.ondblclick=e=>zoomTo(scale()*4,e.clientX,e.clientY)
+  c.oncontextrestored=()=>{art.invalidate();redraw()}
+  c.tabIndex=0
+  c.className='large'
+  c.ariaLabel='Large painting. Arrows pan, plus and minus zoom, 0 fits.'
+  const home=()=>{zoom=0;cx=width/2;cy=height/2;redraw()}
+  const player={name:'Painting',size:width+' × '+height,rate:Math.min(art.hz,60),
+    draw(t){now=t;draw()},redraw,home,close(){art.close()},
+    key(e){
+      if(e.ctrlKey||e.metaKey||e.altKey)return
+      const step=e.shiftKey?.5:.1
+      const move={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key]
+      if(move)pan(move[0]*innerWidth*step,move[1]*innerHeight*step)
+      else if(e.key==='+'||e.key==='=')zoomTo(scale()*1.5)
+      else if(e.key==='-')zoomTo(scale()/1.5)
+      else if(e.key==='0'||e.key==='Escape'||e.key==='Home')home()
+      else if(e.key===' '&&!e.target.closest('button,a,label'))play.onclick()
+      else return
+      e.preventDefault()
+    }}
+  return player
 }
 async function load(file,accelerated){
   const revision=++generation
@@ -77,7 +156,9 @@ async function load(file,accelerated){
     tick=from
     active?.gl?.getExtension('WEBGL_lose_context')?.loseContext()
     main.replaceChildren(c)
+    if(active!==next)active?.close?.()
     source=await file;active=next;gpu=!!next.gl
+    fit.hidden=!next.home
     swap.textContent=gpu?'Switch to CPU':'Switch to GPU'
     swap.hidden=!!active.size
     c.onwebglcontextlost=()=>{if(main.contains(c))load(source,false)}
@@ -91,6 +172,9 @@ async function load(file,accelerated){
     if(!active)note.textContent='No painting open'
   }finally{if(revision===generation)jump.disabled=play.disabled=swap.disabled=!active}
 }
+fit.onclick=()=>active.home()
+addEventListener('keydown',e=>active?.key?.(e))
+addEventListener('resize',()=>active?.redraw?.())
 jump.onclick=()=>{tick+=3600*rate();active.draw(tick);schedule()}
 play.onclick=()=>{paused=!paused;schedule()}
 swap.onclick=()=>load(source,!gpu)
