@@ -1,5 +1,6 @@
 // The bridge handles ABI-specific SDL events and byte I/O only. It never keeps
 // Blood's slice pointers across a call. No scene instructions run here.
+#define _GNU_SOURCE // memfd_create
 #include <SDL3/SDL.h>
 #include <dirent.h>
 #include <fcntl.h>
@@ -8,6 +9,7 @@
 #include <string.h>
 #include <zlib.h>
 #include <unistd.h>
+#include <sys/mman.h>
 #include <openssl/sha.h>
 #include <math.h>
 #include "wallpaper.h"
@@ -268,12 +270,22 @@ static bool pack_path(uint32_t scene, char path[4096]) {
 }
 
 // A named painting file is what libphasepaint opens: a program, raw or
-// gzipped, alone or as the DATA of a PP01 package. DATA runs to the end of the
-// file, so one stream that starts there serves every form.
+// gzipped, alone or as the DATA of a PP01 package. Its framing is checked and
+// removed here, and the bare program is read from memory.
 static gzFile open_from(const char *path, size_t at) {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return NULL;
     gzFile input = lseek(fd, at, SEEK_SET) == (off_t)at ? gzdopen(fd, "rb") : NULL;
+    if (!input) close(fd);
+    return input;
+}
+
+static gzFile open_bytes(const uint8_t *p, size_t n) {
+    int fd = memfd_create("painting", MFD_CLOEXEC);
+    if (fd < 0) return NULL;
+    size_t done = 0;
+    for (ssize_t wrote; done < n && (wrote = write(fd, p + done, n - done)) > 0;) done += wrote;
+    gzFile input = done == n && !lseek(fd, 0, SEEK_SET) ? gzdopen(fd, "rb") : NULL;
     if (!input) close(fd);
     return input;
 }
@@ -285,26 +297,24 @@ static bool painting_magic(const uint8_t *p, size_t n) {
     return false;
 }
 
-// zlib's file reader passes over whatever follows a member. A painting may
-// not be followed by anything.
-static bool one_member(const uint8_t *p, size_t n) {
-    static uint8_t spare[1 << 16];
-    z_stream z = {.next_in = (Bytef *)p, .avail_in = n};
-    if (inflateInit2(&z, 16 + MAX_WBITS) != Z_OK) return false;
-    int status;
-    do {
-        z.next_out = spare;
-        z.avail_out = sizeof spare;
-        status = inflate(&z, Z_NO_FLUSH);
-    } while (status == Z_OK && z.total_out <= 35u << 20);
-    bool whole = status == Z_STREAM_END && !z.avail_in;
+// zlib's file reader passes over whatever follows a member, and a painting may
+// not be followed by anything. So one member is inflated here, to the size its
+// last word gives, as the library does.
+static uint8_t *inflate_member(const uint8_t *p, size_t n, size_t *size) {
+    if (n < 18 || word(p + n - 4) > 35u << 20) return NULL;
+    *size = word(p + n - 4);
+    uint8_t *out = malloc(*size + 1);
+    z_stream z = {.next_in = (Bytef *)p, .avail_in = n, .next_out = out, .avail_out = *size + 1};
+    if (!out || inflateInit2(&z, 16 + MAX_WBITS) != Z_OK) { free(out); return NULL; }
+    bool whole = inflate(&z, Z_FINISH) == Z_STREAM_END && !z.avail_in && z.total_out == *size;
     inflateEnd(&z);
-    return whole;
+    if (!whole) { free(out); return NULL; }
+    return out;
 }
 
-// The checked framing of one file. meta is a copy, and plain means the file
+// The checked content of one file. meta is a copy, and plain means the file
 // was never a painting in any form, which deserves its own message.
-typedef struct { size_t at, meta_length; uint8_t meta[8192]; bool plain; } framing;
+typedef struct { uint8_t *program; size_t size, meta_length; uint8_t meta[8192]; bool plain; } framing;
 
 static bool frame_file(const char *path, framing *f) {
     const size_t limit = 36u << 20; // As pp_open_media accepts.
@@ -314,19 +324,21 @@ static bool frame_file(const char *path, framing *f) {
     bool read = n && n <= limit && !ferror(file);
     if (file) fclose(file);
     const uint8_t *data = bytes, *meta = NULL;
-    size_t size = n;
-    bool ok = read && unwrap(&data, &size, &meta, &f->meta_length);
+    size_t size = n, meta_length = 0;
+    bool ok = read && unwrap(&data, &size, &meta, &meta_length);
     bool gzip = ok && size >= 2 && data[0] == 31 && data[1] == 139;
     f->plain = read && !(n >= 4 && !memcmp(bytes, "PP01", 4)) && !painting_magic(bytes, n) &&
         !(n >= 2 && bytes[0] == 31 && bytes[1] == 139);
-    ok = ok && (gzip ? one_member(data, size) : painting_magic(data, size));
-    if (ok) {
-        f->at = data - bytes;
-        if (meta) memcpy(f->meta, meta, f->meta_length);
-        else f->meta_length = 0;
+    if (ok && meta) memcpy(f->meta, meta, f->meta_length = meta_length);
+    if (gzip) {
+        f->program = inflate_member(data, size, &f->size);
+    } else if (ok && painting_magic(data, size)) {
+        memmove(bytes, data, f->size = size);
+        f->program = bytes;
+        bytes = NULL;
     }
     free(bytes);
-    return ok;
+    return f->program && painting_magic(f->program, f->size);
 }
 
 // META names one clock for each of the program's, in every layered form.
@@ -370,19 +382,21 @@ uint64_t pp_load(uint32_t scene, uint32_t *buffer, size_t capacity) {
     size_t words = 0;
     bool ok = false;
     if (framed) {
-        gzFile input = open_from(path, f.at);
-        if (!input) { perror(path); return 0; }
+        gzFile input = named ? open_bytes(f.program, f.size) : open_from(path, 0);
+        if (!input) { perror(path); free(f.program); return 0; }
         words = read_words(input, buffer, capacity);
         // Force the trailer read even when the last block filled its output exactly.
         int end = gzgetc(input), status;
         gzerror(input, &status);
+        // A named file arrives bare. A pack must have been gzip.
         ok = words && end == -1 && status == Z_OK && gzeof(input) && (named || !gzdirect(input));
-        f.plain = !named && gzdirect(input);
+        if (!named) f.plain = gzdirect(input);
         ok = gzclose(input) == Z_OK && ok && metadata_fits(&f, buffer, words);
     } else if (access(path, R_OK)) {
         perror(path);
         return 0;
     }
+    free(f.program);
     if (!ok) {
         // A file named on the command line deserves a reason.
         if (named) fprintf(stderr, f.plain ?
