@@ -45,6 +45,16 @@ filename rules. Converting a file changes its distribution digest. Regenerate
 any manifest or revision binding that addresses the gzip bytes before
 distributing the result.
 
+## LFD2
+
+LFD2 is the same transform of an LFB2 program, with magic `LFD2`. A span's
+position is already its address `y*width + x`. Gap and length are shortest
+unsigned LEB128 values of at most five bytes and at most 4,294,967,295.
+Expansion still never overlaps unread bytes. The desktop player and
+libphasepaint expand it with [large.blood](../life/large.blood). The tool
+here packs LFB1 only. [The reference writer](../../assurance/large/vectors.py)
+produces LFD2 test files.
+
 ## Measurements
 
 Both columns use Python gzip level 6 on the same program. Times are medians

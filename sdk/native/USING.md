@@ -99,6 +99,8 @@ For the other four profiles the scene bounds already cover playback.
 `--save` writes binary PR01 bytes for the same edition. Both commands
 accept the same edits. If present, `--from file.pr` must come first.
 Without a record, start at sample zero with the entire world visible.
+LFB2 and LFD2 paintings take the same commands. Their canvas is usually
+larger than any output, so give a `--view` to see detail.
 Large worlds use the smallest integral downsampling factor fitting
 3440 × 1440, rounding each output extent up. Apply subsequent options
 in order. `--view` takes the six crop arguments above. `--hold` takes a
@@ -109,8 +111,8 @@ budget. Keep output separate from the input file to avoid truncation.
 
 ## Share a native playback budget
 
-Use one `pp_gallery` for several simultaneous QFP1, QFP2, LFB1, LFD1, PN01 or PV01
-views. Open scenes first with the usual input and work limits. Attach each
+Use one `pp_gallery` for several simultaneous QFP1, QFP2, LFB1, LFD1, LFB2, LFD2,
+PN01 or PV01 views. Open scenes first with the usual input and work limits. Attach each
 once. The gallery borrows each scene until detach or gallery destruction.
 Serialize its operations. Holding a scene in two galleries charges it in
 each. A host should close its scene only after all borrowers have finished.

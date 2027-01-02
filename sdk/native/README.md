@@ -509,10 +509,47 @@ and independent third-party implementations remain open.
 ## Layered ownership and limits
 
 - Supply a decoded LFB1 or LFD1 byte slice. The host owns decompression and file I/O. Use a bounded decompressor for untrusted input. The example uses local fixtures. The library copies at most 32 MiB at open, expands LFD1 in place and applies the Blood index checks. Pass NULL limits for profile maxima or set both fields to tighter ceilings for input bytes and source pixels.
-- The scene is immutable. It can supply many independent renderers. All renderers share the scene’s 512-byte layer bounds index. Each retains one RGBA working surface at the painting's native size, up to 1,720 × 720, and a private pose index. Serialize access to each renderer. Destroy all renderers before closing their scene.
+- The scene is immutable. It can supply many independent renderers. All renderers share the scene’s 512-byte layer bounds index. Each retains one RGBA working surface at the painting's native size, up to 1,720 × 720, and a private pose index. [Large paintings](#large-paintings) size it by the output instead. Serialize access to each renderer. Destroy all renderers before closing their scene.
 - Supply an unsigned 64-bit sample and an optional prefix of phase pairs in file order. Omitted entries and {0,0} follow the sample. Other entries hold a phase with numerator below denominator. [PR01](../media/PR01.md) carries these holds by name between hosts. Supply a positive integer world rectangle inside the source and an output up to 3,440 × 1,440. For destination column i, evaluate `x + floor((2*i+1)*world.width/(2*output_width))`. The same rule applies vertically.
 - Destination bytes, request, phases and optional event mask must be valid, nonoverlapping host storage. Stride and capacity count bytes. The library checks the last row, writes opaque RGBA8 and leaves padding untouched. The caller retains the result across future draws. Events occupy bits in declaration order. `pp_event_name` writes to a caller-supplied 49-byte buffer.
 - `pp_next_change` returns the number of samples to a possible pose or event edge. The query filters moving layers by bounds and compares projected coverage along the direction of each clock. An event always counts even if its subject is offscreen. Use `pp_next_visual_change` to skip event-only wakeups. Both queries account for the exact pixel centres sampled by the output. Occlusion, palette collisions and jumps over short poses can still cause early wakes. Use pp_next_filtered with a renderer to apply the same mask as pp_render_filtered. Its include_events flag keeps event delivery independent of ink visibility. A zero result means there is no later deadline through the last representable sample given the current holds. Recompute the deadline after every camera move, seek or external input change.
+
+## Large paintings
+
+LFB2 and LFD2 open through the same calls as LFB1, raw, gzipped or in a
+PP01 package, up to the [contract's limits](../../assurance/large/CONTRACT.md).
+A scene holds only its program. Nothing is sized by the canvas: a general
+renderer allocates its frame on the first draw, as large as the sampled
+output needs, at most 3440 × 1440 cells. `pp_limits.max_pixels` still
+counts source pixels, so a caller can refuse by canvas area.
+
+Drawing, holds, events, both next-change queries, `pp_control`,
+`pp_patch_view`, `pp_patch_sequence`, fitting, saved requests, takes, the
+gallery and `pp_describe_work` work as they do for LFB1. `max_source_writes`
+keeps its definition of canvas area plus peak painted cells, which bounds any
+view from above. A host that budgets it should expect values up to 2.8e11.
+
+Two calls differ:
+
+- `pp_set_ground`, `pp_update_ground`, `pp_patch` and `pp_patch_filtered`
+  need a buffer the size of the canvas and return `PP_UNSUPPORTED`. Use
+  `pp_patch_view` or `pp_patch_sequence`.
+- A hidden-clock mask needs no ground. Hidden strokes show the flat
+  background.
+
+`pp_ink` and `pp_expand_patch` keep their 1720 × 720 source limit.
+
+`./check-large.sh` holds the library, under address and undefined-behaviour
+sanitizers, and the desktop player to every answer and refusal in
+[vectors.json](../../assurance/large/vectors.json). It also holds deadlines,
+patches, the gallery and work counts to full draws or brute force.
+`check.sh` runs it.
+
+On 2027-01-02, on a shared 16-thread x86-64 machine at load 4, the
+vector paintings from 1721 × 720 to 65537 × 65535 opened in under 1 ms and
+drew the whole canvas at 1720 × 720 in a median 0.53 to 0.59 ms, and a
+320 × 180 detail at 1280 × 720 in 0.11 ms. Peak process memory for the
+vector views was 3 to 6 MiB, and 26 to 42 MiB at 3440 × 1440.
 
 ## Editing a retained surface
 

@@ -28,7 +28,12 @@ typedef struct { uint8_t *rgba; size_t capacity, stride; } pp_target;
 pp_result pp_ink(uint32_t *frame,size_t area,uint32_t width,uint32_t clear,
                  uint32_t ink,const uint32_t *runs,size_t words);
 uint32_t pp_abi_version(void);
-/* Input is uncompressed LFB1, LFD1, QFP1, QFP2 or PN01/PV01. For PN01 max_pixels limits
+/* LFB2 and LFD2 carry canvases up to 1,048,576 on an edge and UINT32_MAX
+   pixels. Nothing is allocated in proportion to their area. Calls that need
+   a canvas-sized buffer return PP_UNSUPPORTED for them: pp_set_ground,
+   pp_update_ground, pp_patch and pp_patch_filtered. Their hidden-clock
+   masks need no ground.
+   Input is uncompressed LFB1, LFB2, LFD1, LFD2, QFP1, QFP2 or PN01/PV01. For PN01 max_pixels limits
    destination area. Layer-only operations do not apply to spatial scenes. NULL limits select the profile maxima.
    The immutable scene owns a copy. Close after destroying all renderers. */
 pp_result pp_open(const uint8_t *, size_t, const pp_limits *, pp_scene **);
@@ -79,7 +84,7 @@ pp_result pp_open_bounded(const uint8_t *, size_t, const pp_limits *, const pp_w
 pp_result pp_describe(const pp_scene *, pp_scene_info *);
 pp_result pp_event_name(const pp_scene *, uint32_t index, char name[49]);
 pp_result pp_create_renderer(const pp_scene *, pp_renderer **);
-/* LFB1/LFD1 only. Reserve four bytes per output pixel up to source
+/* Layered paintings only. Reserve four bytes per output pixel up to source
    area. The output cap is inclusive. Optional grounds require one full
    source copy. Source patches require a general renderer. */
 pp_result pp_create_layer_view(const pp_scene *, uint32_t max_pixels, pp_renderer **);
@@ -120,7 +125,7 @@ pp_result pp_update_ground(pp_renderer *, pp_rect64 rect, const pp_target *src);
    Requires an opaque ground for nonzero masks. Events are unchanged. */
 pp_result pp_render_filtered(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits, uint64_t hidden);
 pp_result pp_render(pp_renderer *, const pp_request *, const pp_target *, uint64_t *event_bits);
-/* LFB1/LFD1, PN01 and QFP projected patches, including compact views.
+/* Layered, PN01 and QFP projected patches, including compact views.
    PN01 retains up to 1 MiB strip scratch after a non-reset patch.
    PN01 and QFP accept no hidden clocks and return zero event bits. Supply disjoint
    caller-owned packed RGBA words (w*h) and ceil(w/8)*ceil(h/8) cells.

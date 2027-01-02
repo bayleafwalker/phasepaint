@@ -199,18 +199,21 @@ The JSON reader accepts unescaped printable ASCII strings, signed integers,
 arrays, objects and null. It rejects duplicate keys, fractions, exponents
 and trailing input. Limits include 32 MiB source, depth 32, 278,528 nodes,
 one million duplicate-key comparisons and 32 MiB decompressed program.
-The canvas may be up to 4,096 pixels on an edge and 4,194,304 pixels in
+The canvas may be up to 1,048,576 pixels on an edge and 4,294,967,295 in
 all, with an opaque full-canvas first plate. Up to 64 layers, clocks and
-events each, 4,096 poses per layer, 1–1000 Hz and 1,073,741,824 canvas
-pixels summed over layer poses are accepted, subject to the other limits. Poses, binary cutouts and articulated quarter-turn
+events each, 4,096 poses per layer and 1–1000 Hz are accepted, subject to
+the other limits. A coverage mask holds at most 4,194,304 pixels. Pose paths
+and joint offsets reach 1,048,576 pixels either way. Poses, binary cutouts and articulated quarter-turn
 rigs use the [editor conventions](../../experiments/living/MASKS-AND-JOINTS.md).
 
 The authoring tool, binary LFB1 reader and LFD1 expander share a
 4,096-pose ceiling. A minute at 60 Hz requires 3,600 poses for an update
 on every sample. The indexed QFP and LIFT tables still hold 384 slots.
-The JSON compiler scans each full canvas per pose, which costs time once.
-Playback has its own limit of 64 million painted cells across all poses,
-checked in the finished program however it was made.
+The JSON compiler writes spans from solid rectangles and cropped masks, so
+its work never follows the canvas area. Over all poses it accepts
+1,073,741,824 painted rows of solid rectangles and mask pixels together.
+Playback of an LFB1 program has its own limit of 64 million painted cells
+across all poses, checked in the finished program however it was made.
 
 The JSON parser allocates from input length, with at most 278,528
 eleven-word slots plus one word (23.375 MiB plus eight bytes). Ten words
@@ -228,12 +231,37 @@ A canvas wider than 1720 or taller than 720 compiles to LFB2. It is the
 LFB1 layout with the magic `LFB2` and run addresses that use the
 painting's own width as their stride. The compiler keeps LFB1 for every
 canvas that fits it, so existing packs and their readers are unaffected.
-`--seek` writes the painting's own canvas for LFB2. Damage stays a grid
-of 54 × 30 tiles, whose size follows the canvas. The desktop player reads
-LFB2. So do the browser player, Light desk and Remix, through
-[painting-file.mjs](../../experiments/living/lifeblood/painting-file.mjs). The
-browser SDK, its embed element and the independent Python reader read it too.
-The native C SDK and LFD1 transport reject its magic. Browsers play the same scene JSON at any size within the bake budget.
+[The contract](../../assurance/large/CONTRACT.md) gives the limits.
+LFB2 has no limit on painted cells, only the 32 MiB that hold its spans.
+[LFD2](../transport/README.md#lfd2) is its span transport. As with every
+painting, the player reads these gzipped.
+
+The desktop player draws a view of an LFB2 painting, never a buffer the size
+of its canvas. Arrows or a drag pan, `+`, `-` or the wheel zoom, and `0`
+fits the whole painting. Arrows still switch scenes in a folder of several.
+A window draws at most one cell for each painted or screen pixel.
+Zooming starts at the fit, a whole number of screen pixels where the
+painting is smaller than the window.
+
+`--seek demo N` writes the whole canvas when it is at most 4,096 pixels on
+an edge and 4,194,304 in all. Beyond that, and for any detail, name a view:
+the world rectangle, the output size up to 3440 × 1440 and optionally a
+mask of clocks to hide. Output cells sample the rectangle by the contract's
+pixel-centre rule.
+
+```sh
+"$player" large.phasepaint --seek demo 7 65473 65499 64 36 1280 720
+"$player" large.phasepaint --draw-phases demo 2 6 1 2 --view 0 0 65537 65535 320 180 1
+```
+
+The other commands that write whole frames (`--dump`, `--stream`,
+`--compare`, `--crop-stream`, `--sample-stream`, `--phase-stream`, `--flow-stream`)
+keep the same surface limit. `--check` on a large painting checks damage and
+replay on the whole-canvas view and on a detail of the far corner.
+`--events`, `--trace`, `--stack-phases` and the event commands work at any size.
+
+[large.blood](large.blood) holds the expansion and view drawing that the
+player and [libphasepaint](../../sdk/native/README.md#large-paintings) share.
 
 ## Event delivery
 
