@@ -1,4 +1,6 @@
 // Standalone test of the SDL presentation layer, no window or pack required.
+#define PP_NO_WALLPAPER
+#define PP_NO_BLOOD
 #include "platform.c"
 #include <assert.h>
 

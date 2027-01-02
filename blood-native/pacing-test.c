@@ -1,4 +1,5 @@
 // Test host for the real Blood play loop. Keep the loader and journal intact.
+#define PP_NO_WALLPAPER
 #define pp_now real_now
 #define pp_wait real_wait
 #define pp_open real_open

@@ -9,6 +9,7 @@
 #include <unistd.h>
 #include <openssl/sha.h>
 #include <math.h>
+#include "wallpaper.h"
 
 // QFP and LFB1 use the 1720 x 720 plate. LFB2 supplies its own dimensions.
 static int stage_w = 1720, stage_h = 720;
@@ -320,6 +321,7 @@ uint32_t pp_demo_pack(void) {
 }
 uint32_t pp_set_scene(uint32_t scene) {
     if (scene >= catalogue()) return 0;
+    if (wall_on) return 1;
     if (window && *file_path) {
         const char *slash = strrchr(file_path, '/');
         char title[256];
@@ -349,7 +351,7 @@ uint32_t pp_write(const uint32_t *p, size_t n) {
 
 uint32_t pp_read(uint32_t *p, size_t n) { return fread(p,4,n,stdin) == n; }
 uint32_t pp_eof(void) { return fgetc(stdin) == EOF && !ferror(stdin); }
-uint64_t pp_now(void) { return SDL_GetTicksNS(); }
+uint64_t pp_now(void) { return wall_on ? wall_now() : SDL_GetTicksNS(); }
 
 static int new_texture(void) {
     // Software updates are memory copies. Keep submissions coarser on GPU.
@@ -377,17 +379,20 @@ uint32_t pp_open(void) {
     const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
     if ((!driver || strcmp(driver, "wayland") != 0) &&
         !SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland")) goto error;
+    // SDL blocks the screen saver by default. A wallpaper never should.
+    if (wall_on) SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
     if (!SDL_Init(SDL_INIT_VIDEO)) goto error;
     force_full = SDL_getenv("PP_FULL_UPLOAD") != NULL;
     report = SDL_getenv("PP_UPLOAD_REPORT") != NULL;
-    window = SDL_CreateWindow("Phasepaint", 1290, 540,
+    window = wall_on ? wall_window() : SDL_CreateWindow("Phasepaint", 1290, 540,
                               SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window) goto error;
     renderer = SDL_CreateRenderer(window, NULL);
     // A painting file fits itself to the real output in whole pixels.
-    if (!renderer || (!*file_path &&
+    if (!renderer || (!*file_path && !wall_on &&
         !SDL_SetRenderLogicalPresentation(renderer,1720,720,SDL_LOGICAL_PRESENTATION_LETTERBOX))
         || !new_texture()) goto error;
+    if (wall_on && !wall_attach()) return 0;
     fprintf(stderr, "Video %s, renderer %s\n", SDL_GetCurrentVideoDriver(),SDL_GetRendererName(renderer));
     return 1;
 error:
@@ -400,13 +405,14 @@ void pp_close(void) {
         (unsigned long long)upload_calls, (unsigned long long)upload_bytes, (unsigned long long)upload_ns);
     SDL_DestroyTexture(texture);
     SDL_DestroyRenderer(renderer);
+    wall_close();
     SDL_DestroyWindow(window);
     SDL_Quit();
 }
 
 uint32_t pp_stats(void) {
     const char *value = getenv("PP_STATS");
-    return value && SDL_strcmp(value, "1") == 0;
+    return !wall_on && value && SDL_strcmp(value, "1") == 0;
 }
 
 // Measure completed submission intervals, excluding the initial warmup frame.
@@ -456,16 +462,36 @@ static bool overlay(uint64_t tick, uint64_t hz) {
         && SDL_SetRenderScale(renderer, 1, 1);
 }
 
+// A wallpaper's uneven scale blends only the seams between painted pixels,
+// and a reduction blends them all.
+static void wall_filter(float scale) {
+    SDL_SetTextureScaleMode(texture, scale < 1 ? SDL_SCALEMODE_LINEAR :
+        scale == SDL_floorf(scale) ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_PIXELART);
+}
+
 // An opened file fills its window at a whole-number scale, so every painted
 // pixel stays square. A window smaller than the painting shrinks it to fit.
 static bool fit(void) {
     int w, h;
     if (!SDL_GetCurrentRenderOutputSize(renderer, &w, &h)) return false;
     float scale = SDL_min(w / view.w, h / view.h);
-    if (scale >= 1) scale = SDL_floorf(scale);
+    if (wall_on) {
+        // Cover the output and crop the overhang.
+        scale = pp_wall_scale(w, h, view.w, view.h);
+        wall_filter(scale);
+    } else if (scale >= 1) scale = SDL_floorf(scale);
     target = (SDL_FRect){SDL_floorf((w - view.w * scale) / 2), SDL_floorf((h - view.h * scale) / 2),
                          view.w * scale, view.h * scale};
     return true;
+}
+
+// Where the picture goes on this output. An LFB2 view arrives already placed.
+static bool place(void) {
+    if (placed) {
+        if (wall_on) wall_filter(target.w / view.w);
+        return true;
+    }
+    return (!*file_path && !wall_on) || fit();
 }
 
 uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, size_t bands, uint64_t start, uint64_t tick, uint64_t hz, uint64_t prior) {
@@ -478,7 +504,8 @@ uint32_t pp_present(const uint32_t *pixels, size_t n, const uint64_t *damage, si
         uploaded = UINT64_MAX;
         return 0;
     }
-    if ((!*file_path || placed || fit()) && SDL_RenderClear(renderer)
+    if (wall_on) wall_frame();
+    if (place() && SDL_RenderClear(renderer)
         && SDL_RenderTexture(renderer, texture, &view, &target)
         && (!start || overlay(tick % 384, hz)) && SDL_RenderPresent(renderer)) {
         if (start && hz) sample(start, submitted, SDL_GetTicksNS());
@@ -517,11 +544,15 @@ uint32_t pp_fullscreen(void) {
 }
 
 uint32_t pp_visible(void) {
+    if (wall_on) return wall_ready();
     return !(SDL_GetWindowFlags(window) & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED));
 }
 
 uint32_t pp_wait(int32_t timeout) {
     SDL_Event e;
+    // The wait runs on a clock that stops in suspend and ignores clock changes.
+    // Look at UTC at least once a minute.
+    if (wall_on && (timeout < 0 || timeout > 60000)) timeout = 60000;
     if (timeout < 0) {
         if (!SDL_WaitEvent(&e)) return 7;
     } else if (!SDL_WaitEventTimeout(&e,timeout)) return 0;

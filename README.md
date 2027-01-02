@@ -11,6 +11,7 @@ Phasepaint is an interactive visual medium and a family of tools for making and 
 | Paint pixels, palettes and masks | [Rillpaint](https://github.com/bayleafwalker/rillpaint) is an independent editor. Keep the editable `.rill` project and export a QFP painting or a map PNG. |
 | Direct a scene and record a performance | [Phasepaint Studio](studio/WORKSHOP.md) brings together the scene editor, maps, lighting and motion tools. |
 | Recolour a painting and share it | [Remix](studio/remix/) changes inks, speeds and shape, then gives you a link, a picture or a playable file. |
+| Keep a painting on your desktop | [Wallpaper mode](blood-native/README.md#desktop-wallpaper) in the native player draws behind your windows on Hyprland, sway and similar. |
 | Keep a painting on a screen | [Ambient](studio/ambient/) follows your local time and, if you ask, your weather. |
 | Create or review a work with an agent | [Studio for agents](studio/agent/) shares editing, pixel inspection and review between the browser, CLI, SDK and MCP. See how [three sessions](studio/agent/rehearsal/) repaired a [night train](studio/agent/night-train.md) and [voltage controller](studio/agent/timing.md), then authored a river painting. |
 | Give a talk or explain a mechanism | [Phasepaint Present](present/stage/) lets you frame a painting, change a recording and export a talk. [Try the six-file website](present/stage/counter/) with its own player. |
@@ -21,7 +22,7 @@ Phasepaint is an interactive visual medium and a family of tools for making and 
 
 ## Explore the collection
 
-[Embed a painting](sdk/) · [Build the static gallery](web/exhibit/) · [Living image research](LIVING-IMAGE.md)
+[Paintings on e-paper, simulated](experiments/eink/) · [Embed a painting](sdk/) · [Build the static gallery](web/exhibit/) · [Living image research](LIVING-IMAGE.md)
 [The rainy trail](studio/trail/) · [4K firelight](studio/ember/) · [A painted fjord](sdk/panorama/) · [Two-minute ultrawide study](sdk/study/)
 
 [Build the workshop](studio/WORKSHOP.md) for a five-painting gallery, a live camera, a crossing inspector and native replay checks. Run `node studio/serve.mjs` with Node 24 to [direct Last Ferry locally](http://127.0.0.1:8765/). [Record a performance](experiments/living/) or [build an offline gallery](experiments/applications/collection/).

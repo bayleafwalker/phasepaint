@@ -285,6 +285,38 @@ test('Studio',all,async t=>{
     assert.equal(await page.locator('#panel').evaluate(e=>getComputedStyle(e).pointerEvents),'none')
     assert.deepEqual(errors,[])
   }),
+  t.test('ambient keeps a painting lit in the Light desk',async t=>{
+    const {page,context,errors}=await visit(t,'/studio/light/',{reducedMotion:'reduce'})
+    await page.waitForSelector('main:not([hidden])')
+    await page.setInputFiles('#file',painting(220,200))
+    await page.waitForFunction(()=>document.querySelector('canvas').width===220)
+    await page.locator('#exposure').fill('1');await page.locator('#exposure').press('Tab')
+    const wait=context.waitForEvent('page')
+    await page.click('#to-ambient')
+    const ambient=await wait
+    await ambient.waitForFunction(()=>document.querySelector('canvas').width===220&&document.querySelector('#scene').value==='own')
+    const look=async()=>{await ambient.waitForFunction(()=>document.querySelector('canvas').width===220&&document.querySelector('#time').textContent==='12:00');return shot(ambient)}
+    await ambient.goto(base+'/studio/ambient/?time=12:00')
+    const lit=await look()
+    assert.equal(await text(ambient,'notice'),'')
+    // The same painting without its lighting is darker, so the lighting came along.
+    await ambient.setInputFiles('#file',painting(220,200))
+    await ambient.waitForFunction(was=>document.querySelector('canvas').toDataURL()!==was,lit)
+    await ambient.setInputFiles('#file',[painting(300,200),{name:'wrong.light.json',mimeType:'application/json',buffer:Buffer.from('{}')}])
+    await ambient.waitForFunction(()=>document.querySelector('#notice').textContent.includes('another painting'))
+    for(const id of ['last-ferry','glasswater']){
+      await ambient.selectOption('#scene',id)
+      await ambient.waitForFunction(()=>document.querySelector('canvas').width!==220)
+      const noon=await shot(ambient)
+      await ambient.goto(base+'/studio/ambient/?time=00:30&scene='+id)
+      await ambient.waitForFunction(()=>document.querySelector('#time').textContent==='00:30')
+      assert.notEqual(await shot(ambient),noon,id+' follows the hour')
+      await ambient.goto(base+'/studio/ambient/?time=12:00')
+      await ambient.waitForFunction(id=>document.querySelector('#scene').value===id&&document.querySelector('#time').textContent==='12:00',id)
+      if(id==='last-ferry'){await ambient.selectOption('#scene','own');await look()}
+    }
+    assert.deepEqual(errors,[])
+  }),
   t.test('every tool fits a phone',async t=>{
     const {page}=await visit(t,'/studio/remix/',{viewport:{width:375,height:780}})
     for(const path of ['/studio/remix/','/studio/ambient/','/studio/light/','/experiments/living/','/experiments/living/rig/']){

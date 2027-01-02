@@ -48,6 +48,13 @@ extern service Platform {
     fn read(mut pixels: [u32]) -> u32 = "pp_read";
     fn eof() -> u32 = "pp_eof";
     fn now() -> u64 = "pp_now";
+    fn wall(output: [u8]) -> u32 = "pp_wall";
+    fn walled() -> u32 = "pp_walled";
+    fn wall_connect() -> u32 = "pp_wall_connect";
+    fn wall_output(slot: u32) -> u64 = "pp_wall_output";
+    fn wall_fork(slot: u32) -> u32 = "pp_wall_fork";
+    fn wall_stop(slot: u32) = "pp_wall_stop";
+    fn wall_wait() -> u32 = "pp_wall_wait";
     fn open_window() -> u32 = "pp_open";
     fn close_window() = "pp_close";
     fn stats() -> u32 = "pp_stats";
@@ -352,6 +359,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     let hz: u64 = 12
     let paused = false
     let stats = Platform.stats() != 0
+    let walled = Platform.walled() != 0
     let anchored = false
     let epoch: u64 = 0
     let base: u64 = 0
@@ -363,6 +371,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
     let damage = Vec.filled<u64>(BANDS, 0)
     let window = Vec.filled<u32>(2,0)
     let pointer = Vec.filled<i32>(5,0)
+    let placing = Vec.filled<u64>(8,0)
     while true {
         if reload {
             if !load(mut source, scene, mut data, mut table) { return 1 }
@@ -378,7 +387,7 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
         }
         hz = if flowing { 1000 } else if requested != 0 { requested } else if table[RATE] != 0 { table[RATE] } else { 12 }
         let visible = Platform.visible() != 0
-        if visible && dirty && wide(table) && camera(data,mut table,mut window,source.len()) { full = true }
+        if visible && dirty && wide(table) && camera(data,mut table,mut window,mut placing,source.len()) { full = true }
         let now = Platform.now()
         let scaled: u64 = 0
         let draining = false
@@ -393,8 +402,9 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             anchored = false
         } else {
             if !anchored {
-                epoch = now
-                base = tick
+                // A wallpaper counts samples from the Unix epoch.
+                epoch = if walled { 0 } else { now }
+                base = if walled { 0 } else { tick }
                 anchored = true
             }
             // Sample elapsed active time. Split whole seconds before multiplying
@@ -408,6 +418,8 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
                 draining = true
             }
             if wake != 0 && tick >= wake { dirty = true }
+            // UTC can be set back. Compose that earlier pose from scratch.
+            if walled && tick < previous { dirty = true; full = true }
         }
         if visible && dirty {
             let prior = previous
@@ -475,9 +487,9 @@ priv fn play(mut source: [u32], mut pixels: [u32], mut data: [u32], mut table: [
             stats = !stats
             dirty = true
         }
-        // A painting larger than the window pans and zooms. Arrows still
-        // switch scenes where there are several.
-        if wide(table) && (event >= 11 || ((event == 9 || event == 10) && Platform.pack_count() == 1)) {
+        // A painting larger than the window pans and zooms, though not as a
+        // wallpaper. Arrows still switch scenes where there are several.
+        if wide(table) && !walled && (event >= 11 || ((event == 9 || event == 10) && Platform.pack_count() == 1)) {
             Platform.pointer(mut pointer)
             move_camera(data,mut table,window,event,pointer)
             dirty = true
@@ -529,34 +541,49 @@ priv fn camera_scale(w: u64, h: u64, out_w: u64, out_h: u64, zoom: i64) -> (u64,
     (num,den)
 }
 
-// Point the stage at what the window shows: the world rectangle around the
-// centre, sampled at no more than one cell per painted or screen pixel. The
-// host magnifies the rest. Returns whether the picture must be redrawn.
-priv fn camera(data: [u32], mut table: [u64], mut window: [u32], capacity: u64) -> bool needs { Platform } {
+// The world rectangle around the centre, sampled at no more than one cell per
+// painted or screen pixel. The host magnifies the rest. frame: x, y, width and
+// height of the view, columns, rows, then the width and height it is shown at.
+priv fn window_view(w: u64, h: u64, out_w: u64, out_h: u64, mut table: [u64], mut frame: [u64]) {
+    let zoom = table[ZOOM].to_i64()-FITTED
+    let (num,den) = camera_scale(w,h,out_w,out_h,zoom)
+    let vw = std.num.max(1u64,std.num.min(w,(out_w*den+num-1)/num))
+    let vh = std.num.max(1u64,std.num.min(h,(out_h*den+num-1)/num))
+    frame[0] = std.num.min(w-vw,table[CENTRE]-std.num.min(table[CENTRE],vw/2))
+    frame[1] = std.num.min(h-vh,table[CENTRE+1]-std.num.min(table[CENTRE+1],vh/2))
+    frame[2] = vw
+    frame[3] = vh
+    frame[4] = std.num.max(1u64,std.num.min(vw,vw*num/den))
+    frame[5] = std.num.max(1u64,std.num.min(vh,vh*num/den))
+    frame[6] = std.num.max(1u64,vw*num/den)
+    frame[7] = std.num.max(1u64,vh*num/den)
+    // Keep the centre on the canvas, where dragging can reach it again.
+    table[CENTRE] = frame[0]+vw/2
+    table[CENTRE+1] = frame[1]+vh/2
+}
+
+// Point the stage at what the window or the wallpaper shows. Returns whether
+// the picture must be redrawn.
+priv fn camera(data: [u32], mut table: [u64], mut window: [u32], mut frame: [u64], capacity: u64) -> bool needs { Platform } {
     let w = data[1].to_u64()
     let h = data[2].to_u64()
     Platform.output(mut window)
     let out_w = window[0].to_u64()
     let out_h = window[1].to_u64()
     if out_w == 0 || out_h == 0 { return false }
-    let zoom = table[ZOOM].to_i64()-FITTED
-    let (num,den) = camera_scale(w,h,out_w,out_h,zoom)
-    let vw = std.num.max(1u64,std.num.min(w,(out_w*den+num-1)/num))
-    let vh = std.num.max(1u64,std.num.min(h,(out_h*den+num-1)/num))
-    let cols = std.num.max(1u64,std.num.min(vw,vw*num/den))
-    let rows = std.num.max(1u64,std.num.min(vh,vh*num/den))
+    if Platform.walled() != 0 { wall_view(w,h,out_w,out_h,mut frame) }
+    else { window_view(w,h,out_w,out_h,mut table,mut frame) }
+    let x = frame[0]
+    let y = frame[1]
+    let vw = frame[2]
+    let vh = frame[3]
+    let cols = frame[4]
+    let rows = frame[5]
     while cols*rows > capacity { cols = (cols*7+7)/8; rows = (rows*7+7)/8 }
-    let x = std.num.min(w-vw,table[CENTRE]-std.num.min(table[CENTRE],vw/2))
-    let y = std.num.min(h-vh,table[CENTRE+1]-std.num.min(table[CENTRE+1],vh/2))
-    // Keep the centre on the canvas, where dragging can reach it again.
-    table[CENTRE] = x+vw/2
-    table[CENTRE+1] = y+vh/2
-    let shown_w = std.num.max(1u64,vw*num/den)
-    let shown_h = std.num.max(1u64,vh*num/den)
     let moved = x != table[VIEW] || y != table[VIEW+1] || vw != table[VIEW+2] || vh != table[VIEW+3] ||
         cols != table[STAGE] || rows != table[STAGE+1]
-    Platform.frame(cols.to_u32(),rows.to_u32(),((out_w.to_i64()-shown_w.to_i64())/2).to_i32(),
-        ((out_h.to_i64()-shown_h.to_i64())/2).to_i32(),shown_w.to_u32(),shown_h.to_u32(),
+    Platform.frame(cols.to_u32(),rows.to_u32(),((out_w.to_i64()-frame[6].to_i64())/2).to_i32(),
+        ((out_h.to_i64()-frame[7].to_i64())/2).to_i32(),frame[6].to_u32(),frame[7].to_u32(),
         if moved { 1u32 } else { 0u32 })
     if !moved { return false }
     set_view(mut table,x,y,vw,vh)
@@ -652,7 +679,7 @@ priv fn scene_number(s: str) -> u32 needs { Platform } {
 
 priv fn usage() -> u8 needs { std.sys.Stdio } {
     std.sys.Stdio.eprintln("F3 toggles live statistics. Set PP_STATS=1 to start with the overlay.")
-    std.sys.Stdio.eprintln("phasepaint [FILE.phasepaint] [demo] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --trace demo X Y START COUNT | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK [X Y WIDTH HEIGHT COLUMNS ROWS [HIDDEN]] | --compare SCENE")
+    std.sys.Stdio.eprintln("phasepaint [FILE.phasepaint] [demo] | [FILE.phasepaint] --wallpaper [OUTPUT] | --compile HZ [SCENE_ID] | --events demo SAMPLE | --draw-phases demo [N D ...] | --trace demo X Y START COUNT | --stack-phases demo X Y [N D ...] | --events-phases demo [N D ...] | --deliver demo COUNT | --phase-stream demo COUNT | --membership-stream demo COUNT | --crop-stream demo FRAMES [STRIDE] | --sample-stream demo COUNT X Y WIDTH HEIGHT | --flow demo SEED STRENGTH [DAY_SECONDS] | --flow-stream demo COUNT SEED STRENGTH [DAY_SECONDS] | --hz RATE | --switch-check FIRST SECOND | --frames N | --check [SCENE TICK] | --bench SCENE | --stress SCENE HZ FRAMES | --stream SCENE | --dump SCENE TICK | --seek SCENE ABSOLUTE_TICK [X Y WIDTH HEIGHT COLUMNS ROWS [HIDDEN]] | --compare SCENE")
     std.sys.Stdio.eprintln("A painting larger than 1720 x 720 pans with arrows or a drag, zooms with + and - or the wheel, and fits with 0. --draw-phases also takes --view X Y WIDTH HEIGHT COLUMNS ROWS [HIDDEN].")
     std.sys.Stdio.eprintln("With PP_PACK_DIR set: Left/Right switches compiled collection scenes; --switch-check FIRST SECOND tests a switch.")
     2
@@ -673,6 +700,14 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         if Platform.file(name) == 0 { return usage() }
         return run(args[1..args.len()])
     }
+    if args.len() >= 1 && args.len() <= 2 && args[0] == "--wallpaper" {
+        let output = if args.len() == 2 { args[1] } else { "" }
+        let name = Vec.filled<u8>(output.len(), 0)
+        for i in 0..output.len() { name[i] = output.byte(i) }
+        if name.len() == 0 && !wall_supervise() { return 1 }
+        if Platform.wall(name) == 0 { return 1 }
+        return run(args[0..0])
+    }
     let data = Vec.filled<u32>(8388608, 0)
     if args.len() >= 1 && args[0] == "--compile" {
         if args.len() != 2 && args.len() != 3 { return usage() }
@@ -682,7 +717,9 @@ priv fn run(args: [str]) -> u8 needs { Platform, std.sys.Stdio } {
         return compile_scene(mut data,rate,wanted)
     }
     // An LFB2 window never draws more cells than its canvas or its view.
-    let capacity = std.num.max(SIZE,std.num.min(VIEW_COLUMNS*VIEW_ROWS,Platform.area()))
+    // A wallpaper samples one cell per screen pixel up to 3840 x 2160.
+    let largest: u64 = if Platform.walled() != 0 { 3840u64*2160u64 } else { VIEW_COLUMNS*VIEW_ROWS }
+    let capacity = std.num.max(SIZE,std.num.min(largest,Platform.area()))
     let source = Vec.filled<u32>(capacity, 0)
     let pixels = Vec.filled<u32>(capacity, 0)
     let table = Vec.filled<u64>(TABLE, 0)

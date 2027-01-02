@@ -334,6 +334,8 @@ $('export').onclick=()=>run(async()=>{
   download(await png(pack,owners,palette,mode),'painting-'+mode+'.png')
 })
 $('to-remix').onclick=()=>run(()=>send('remix','lit painting',async()=>pack.bake(palette)))
+// The unlit painting goes along, so its lighting keeps following the day.
+$('to-ambient').onclick=()=>run(()=>send('ambient',$('scene').selectedOptions[0].textContent,async()=>({bytes:pack.source(),light:JSON.stringify(p)})))
 // Time, sample and shimmer are where you are looking. Everything else is work.
 const light=()=>({...p,minute:0,sample:'0',shimmer:0})
 let saved
