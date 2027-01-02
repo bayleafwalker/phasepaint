@@ -67,6 +67,7 @@ export async function open(wasm, source) {
       for (let i=0;i<ids.length;i++) ids[i]=frame[4*i]
       return ids
     },
+    source:()=>data.slice(),
     bake(palette) {
       if (palette.length !== slots.length) throw Error('Wrong palette length')
       const copy = data.slice()
@@ -128,6 +129,22 @@ export function demo(pack,names) {
       Object.assign(ink,{curve:mole?1:0,sky:.77,wet:.2,emission:.03,gains:[1,[.8,.74,.66],.91,[1.12,1.14,1.2]],offset:mole ? (i-15)%4 : 0})
     }
   })
+  return p
+}
+
+/** Gentle daylight for a painting nobody has lit: its own colours from morning to late afternoon. */
+export function daylight(pack) {
+  const p=project(pack)
+  const clear=[[0,[.42,.5,.78]],[300,[.45,.53,.8]],[390,[1.06,.84,.74]],[540,[1,1,1]],
+    [1000,[1,1,1]],[1110,[1.1,.8,.62]],[1210,[.6,.58,.82]],[1300,[.44,.52,.78]]]
+  const bank=tint=>clear.map(([t,rgb])=>[t,rgb.map((c,i)=>c*tint[i])])
+  Object.assign(p.curves[0],{clear,rain:bank([.62,.7,.84]),fog:bank([.78,.84,.9]),cloud:bank([.8,.85,.92]),snow:bank([.86,.93,1.05])})
+  p.shoulder=.2
+  for(const ink of p.inks){
+    ink.haze=.2
+    // Bright paint is usually a lamp, a window or the moon. Half its light stays on.
+    if(ink.base[0]*.229+ink.base[1]*.692+ink.base[2]*.079>.5)Object.assign(ink,{sky:.5,emission:.5})
+  }
   return p
 }
 

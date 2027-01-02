@@ -19,6 +19,35 @@ from the checkout. It builds the player, registers the `.phasepaint` type and se
 its icon for the current user. `--remove` undoes this. Installing the Nix package
 in a profile provides the same desktop entry and type.
 
+## Desktop wallpaper
+
+`phasepaint [FILE] --wallpaper` keeps a painting behind your windows on every
+monitor. Add an output name such as `DP-1` to use just one. It needs a compositor
+with `wlr-layer-shell`, such as Hyprland or sway. GNOME has none.
+
+To start it with your session, run `blood-native/desktop/wallpaper.sh [FILE]`.
+Run it again with another file to change the painting. `--remove` undoes it.
+
+- The painting covers the monitor and is cropped around its centre. Whole-number
+  scales keep hard pixel edges. Other scales blend only the seams between pixels.
+- The pose comes from UTC. Monitors, and machines whose clocks agree, show the same moment,
+  and a restart or a resume lands where the painting should be by now.
+- It draws when a pose changes and the compositor wants a frame. On Hyprland it also
+  stops behind a fullscreen window. It takes no pointer or keyboard input and never
+  holds off the screen saver.
+- It sits on the `bottom` layer, above hyprpaper or swaybg. If it stops, your
+  still wallpaper shows again.
+
+On a Ryzen and Radeon RX 9070 desktop with a 3440 × 1440 and a 2560 × 1440 monitor, each
+monitor's player used 1.5% of one core for The Passing Light and 0.3% for Last Ferry,
+with about 96 MiB resident. Over three rounds of 4.5 seconds, GPU power and Hyprland's
+CPU time differed no more with it on than between rounds with it off. Other programs were
+running, so this says little about an otherwise idle desktop.
+
+`wallpaper-test.py` runs a headless sway and compares screenshots of both outputs
+with `--seek` pixel for pixel. It also checks fullscreen cover against a stand-in for
+Hyprland's sockets, unplugging, and a killed player.
+
 ## When the painting can sleep
 
 During ordinary LFB playback, Blood calculates the distance to the next

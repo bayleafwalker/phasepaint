@@ -11,10 +11,11 @@ export async function send(tool,name,make){
   const tab=open('about:blank','_blank')
   if(!tab)throw Error('Your browser blocked the new tab. Allow pop-ups for this site and try again.')
   try{
-    const bytes=await make()
+    // A painting, or a painting with the lighting made for it.
+    const made=await make(),{bytes,light}=made instanceof Uint8Array?{bytes:made}:made
     if(!(bytes instanceof Uint8Array)||!bytes.length||bytes.length>maximum)throw Error('This painting is too large to send. Save it as a file instead.')
     const id=crypto.randomUUID()
-    await transact(database,slot,()=>({snapshot:{id,name,bytes},write:true}))
+    await transact(database,slot,()=>({snapshot:{id,name,bytes,light},write:true}))
     const url=toolUrl(tool)
     url.searchParams.set('from',id)
     tab.location.replace(url)
