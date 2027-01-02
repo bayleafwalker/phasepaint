@@ -3,6 +3,9 @@
 #include "abi.h"
 #include "surface.h"
 #include "stream-internal.h"
+// Blood's decoder entry is for this library only. Hidden here, as every build
+// links this file, it stays out of the exported symbols.
+__asm__(".hidden pp_internal_indexed");
 #include <math.h>
 
 enum {

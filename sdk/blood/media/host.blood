@@ -1,0 +1,56 @@
+namespace pp
+
+// What the media entries call: zlib, the C library, the panorama code that is
+// still C, and the decoder, which is a separate package.
+extern service Zlib {
+    fn start(stream: u64, bits: i32, version: u64, size: i32) -> i32 = "inflateInit2_"
+    fn version() -> u64 = "zlibVersion"
+    fn inflate(stream: u64, flush: i32) -> i32 = "inflate"
+    fn finish(stream: u64) -> i32 = "inflateEnd"
+    fn reset(stream: u64) -> i32 = "inflateReset"
+}
+
+extern service Host {
+    fn strlen(s: u64) -> u64 = "strlen"
+    // The Blood functions C calls back.
+    @c_symbol("ppi_stream_read") fn stream_read() -> std.ffi.CFn<fn(u64, u64, u64) -> u32>
+    @c_symbol("ppi_gallery_read") fn gallery_read() -> std.ffi.CFn<fn(u64, u64, u64) -> u32>
+    @c_symbol("ppi_lend") fn lend() -> std.ffi.CFn<fn(u64, u32, u32) -> u64>
+    @c_symbol("ppi_reclaim") fn reclaim() -> std.ffi.CFn<fn(u64, u64)>
+
+    fn world_open(bytes: u64, n: u64, out: u64) -> u32 = "pp_panorama_open"
+    fn world_close(p: u64) = "pp_panorama_close"
+    fn world_title(p: u64) -> u64 = "pp_panorama_title"
+    fn world_clock(p: u64, index: u32, name: u64, period: u64) -> u32 = "pp_panorama_clock"
+    fn contains(boxes: u64, count: u64, move view: Rect) -> i32 = "pp_coverage_contains"
+}
+
+extern service Core {
+    fn open_bounded(bytes: u64, n: u64, limits: u64, budget: u64, out: u64) -> u32 = "pp_open_bounded"
+    fn load(heap: u64, data: u64, n: u64, read: u64, ctx: u64, limits: u64, budget: u64, out: u64) -> u32 = "ppm_load"
+    fn indexed(read: u64, ctx: u64, packed: i32, decoded: u64, hint: u64, limits: u64, budget: u64, out: u64) -> u32 = "pp_internal_indexed"
+    fn describe(s: u64, out: u64) -> u32 = "pp_describe"
+    fn world(s: u64) -> u64 = "pp_scene_panorama"
+    fn close(s: u64) = "pp_close"
+    fn next_change(s: u64, q: u64, delta: u64) -> u32 = "pp_next_change"
+    fn next_visual(s: u64, q: u64, delta: u64) -> u32 = "pp_next_visual_change"
+    fn measure(g: u64, out: u64) -> u32 = "pp_gallery_measure"
+    fn attach(g: u64, s: u64) -> u32 = "pp_gallery_attach"
+    fn detach(g: u64, s: u64) -> u32 = "pp_gallery_detach"
+    fn acquire(g: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, out: u64) -> u32 = "pp_gallery_acquire"
+    fn draw(v: u64, q: u64, rgba: u64, events: u64) -> u32 = "pp_gallery_draw"
+    fn release(v: u64) = "pp_gallery_release"
+    fn exclusive(g: u64, scene: u64, own: u64) -> i32 = "ppm_exclusive"
+    fn observe(g: u64, heap: u64) = "ppm_observe"
+    fn reuse(v: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, events: u64) -> u32 = "ppm_reuse"
+
+    // TK01, TD01, TC01, TG01 and ZIP record checks, shared with the web player.
+    fn template_valid(b: u64, n: u64) -> u32 = "ppm_template_valid"
+    fn column_hold(b: u64, n: u64, key: u32, slot: u32) -> u64 = "ppm_column_hold"
+    fn find(b: u64, n: u64, count: u32, us: u64) -> u32 = "ppm_take_find"
+    fn sample(base: u64, elapsed: u64, hz: u32) -> u64 = "ppm_take_sample"
+    fn deadline(us: u64, origin: u64, delta: u64, hz: u32) -> u64 = "ppm_take_deadline"
+    fn gallery_find(b: u64, n: u64, key: u64, len: u64) -> u32 = "ppm_gallery_find"
+    fn archive(b: u64, n: u64, offsets: u64) -> u32 = "ppm_archive"
+    fn gallery_row(b: u64, n: u64, key: u64, len: u64) -> u32 = "ppm_gallery_row"
+}

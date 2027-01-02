@@ -22,8 +22,12 @@ if [[ $arch == aarch64 ]]; then
     (cd "$d/gnu"
      HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
         --release --emit staticlib --emit-header abi.h -o liblife.a)
+    ../blood/assemble.sh "$d/gnu-media" media
+    (cd "$d/gnu-media"
+     HOME="$d" XDG_CACHE_HOME="$d/cache" blood build media --target aarch64-unknown-linux-gnu \
+        --release --emit staticlib -o libmedia.a)
     sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$d/gnu/abi.h"
-    for f in media panorama; do
+    for f in panorama; do
         "$cc" --target=aarch64-unknown-linux-gnu -I"$d/gnu" -isystem "${inputs[8]}/include" \
             -isystem "${inputs[9]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \
             -ffp-contract=off -fno-math-errno -c "$f.c" -o "$d/gnu/$f.o"
@@ -31,7 +35,10 @@ if [[ $arch == aarch64 ]]; then
     (
         cd "$d/gnu"
         ld.lld -r -o combined.o panorama.o --whole-archive liblife.a --no-whole-archive
-        "${LLVM_OBJCOPY:-llvm-objcopy}" --wildcard --keep-global-symbol='pp_*' combined.o kernel.o
+        "${LLVM_OBJCOPY:-llvm-objcopy}" --wildcard --keep-global-symbol='pp_*' --keep-global-symbol='ppm_*' \
+            combined.o kernel.o
+        ld.lld -r --force-group-allocation -o media-all.o --whole-archive ../gnu-media/libmedia.a --no-whole-archive
+        "${LLVM_OBJCOPY:-llvm-objcopy}" --wildcard --keep-global-symbol='pp_*' media-all.o media.o
         ar rcsD "$root/lib/libphasepaint.a" kernel.o media.o
     )
 else
@@ -60,7 +67,14 @@ ld.lld -shared --gc-sections -z defs --version-script="$d/exports.map" --soname=
  HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target "${arch}-unknown-linux-musl" \
     --release --emit staticlib --emit-header abi.h -o liblife.a)
 sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$d/musl/abi.h"
-for f in media panorama mole; do
+../blood/assemble.sh "$d/musl-media" media
+(cd "$d/musl-media"
+ HOME="$d" XDG_CACHE_HOME="$d/cache" blood build media --target "${arch}-unknown-linux-musl" \
+    --release --emit staticlib -o libmedia.a)
+# Both libraries carry the Blood runtime: keep only the API of this one.
+ld.lld -r --force-group-allocation -o "$d/musl-media/combined.o" --whole-archive "$d/musl-media/libmedia.a" --no-whole-archive
+"${LLVM_OBJCOPY:-llvm-objcopy}" --wildcard --keep-global-symbol='pp_*' "$d/musl-media/combined.o" "$d/media.o"
+for f in panorama mole; do
     "$cc" --target="${arch}-unknown-linux-musl" -I"$d/musl" -isystem "${inputs[1]}/include" \
         -isystem "${inputs[4]}/include" -std=c11 -O2 -Wall -Wextra -Werror -fPIC \
         -ffunction-sections -fdata-sections -ffp-contract=off -fno-math-errno \

@@ -347,15 +347,3 @@ pub fn pp_gallery_destroy(g: u64) {
         }
     }
 }
-
-// Used by the media entries while they are C.
-@export("pp_internal_exclusive")
-pub fn pp_internal_exclusive(g: u64, scene: u64, own: u64) -> i32 {
-    provide { std.Unsafe } { if exclusive(g, scene, own) { 1i32 } else { 0i32 } }
-}
-@export("pp_internal_observe")
-pub fn pp_internal_observe(g: u64, heap: u64) { provide { std.Unsafe } { observe(g, heap) } }
-@export("pp_internal_reuse")
-pub fn pp_internal_reuse(v: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, events: u64) -> u32 {
-    provide { In } { done(In.reuse(v, s, q, passes, fit, plan, events)) }
-}

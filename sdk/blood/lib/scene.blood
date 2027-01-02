@@ -20,8 +20,6 @@ pub struct Work { spans: u64, writes: u64, wake_edges: u64, wake_spans: u64 }
 @repr(C) @derive(Copy)
 pub struct Limits { max_bytes: u64, max_pixels: u32 }
 @repr(C) @derive(Copy)
-pub struct SceneInfo { width: u32, height: u32, hz: u32, clocks: u32, layers: u32, events: u32 }
-@repr(C) @derive(Copy)
 pub struct Bounds { left: u16, top: u16, right: u16, bottom: u16 }
 @repr(C) @derive(Copy)
 pub struct Area { left: u32, top: u32, right: u32, bottom: u32 }
@@ -487,10 +485,6 @@ pub fn pp_open(bytes: u64, n: u64, limits: u64, out: u64) -> u32 {
 @export("pp_open_bounded")
 pub fn pp_open_bounded(bytes: u64, n: u64, limits: u64, budget: u64, out: u64) -> u32 {
     provide { In } { done(In.open_bounded(bytes, n, limits, budget, out)) }
-}
-@export("pp_internal_load")
-pub fn pp_internal_load(heap: u64, data: u64, n: u64, read: u64, ctx: u64, limits: u64, budget: u64, out: u64) -> u32 {
-    provide { In } { done(In.load(heap, data, n, read, ctx, limits, budget, out)) }
 }
 @export("pp_internal_indexed")
 pub fn pp_internal_indexed(read: u64, ctx: u64, packed: i32, decoded: u64, hint: u64, limits: u64, budget: u64,

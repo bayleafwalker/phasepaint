@@ -29,6 +29,13 @@ done <"$d/paths"
 (cd "$d/package"
  HOME="$d" XDG_CACHE_HOME="$d/cache" blood build life --target aarch64-unknown-linux-gnu \
     --release --emit staticlib --emit-header abi.h -o liblife.a)
+../blood/assemble.sh "$d/media" media
+(cd "$d/media"
+ HOME="$d" XDG_CACHE_HOME="$d/cache" blood build media --target aarch64-unknown-linux-gnu \
+    --release --emit staticlib -o libmedia.a
+ # Both libraries carry the Blood runtime: keep only the API of this one.
+ ld.lld -r --force-group-allocation -o combined.o --whole-archive libmedia.a --no-whole-archive
+ "${LLVM_OBJCOPY:-llvm-objcopy}" --wildcard --keep-global-symbol='pp_*' combined.o ../media.o)
 # panorama.c wants the kernel declarations only.
 sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$d/package/abi.h"
 # Avoid injecting the build machine's glibc through the Nix compiler wrapper.
@@ -36,7 +43,7 @@ cc=${CLANG:-clang}
 orig=$(dirname "$(command -v "$cc")")/../nix-support/orig-cc
 if [[ -f $orig ]]; then cc=$(cat "$orig")/bin/clang; fi
 hosts=(check-media check-request check-panorama check-take check-backup mole)
-for f in media panorama "${hosts[@]}"; do
+for f in panorama "${hosts[@]}"; do
     "$cc" --target=aarch64-unknown-linux-gnu -I"$d/package" -isystem "$headers" -isystem "$zh" \
         -std=c11 -O2 -Wall -Wextra -Werror -fPIC -ffp-contract=off -fno-math-errno \
         -c "$f.c" -o "$d/$f.o"

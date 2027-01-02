@@ -1,0 +1,52 @@
+namespace pp
+
+// What the media package calls in the decoder. The two are separate archive
+// members, so that only programs using media need zlib. The ppm_ names are
+// hidden from the shared library by its version script.
+extern service Take {
+    fn template_valid(b: u64, n: u64) -> u32 = "tk_template_valid"
+    fn column_hold(b: u64, n: u64, key: u32, slot: u32) -> u64 = "tc_hold"
+    fn find(b: u64, n: u64, count: u32, us: u64) -> u32 = "tk_find"
+    fn sample(base: u64, elapsed: u64, hz: u32) -> u64 = "tk_sample"
+    fn deadline(us: u64, origin: u64, delta: u64, hz: u32) -> u64 = "tk_deadline"
+    fn gallery_find(b: u64, n: u64, key: u64, len: u64) -> u32 = "tg_find"
+    fn archive(b: u64, n: u64, offsets: u64, count: u64) -> u32 = "tg_archive"
+    fn gallery_row(b: u64, n: u64, key: u64, len: u64) -> u32 = "tg_row"
+}
+
+@export("ppm_template_valid")
+pub fn ppm_template_valid(b: u64, n: u64) -> u32 { provide { Take } { Take.template_valid(b, n) } }
+@export("ppm_column_hold")
+pub fn ppm_column_hold(b: u64, n: u64, key: u32, slot: u32) -> u64 {
+    provide { Take } { Take.column_hold(b, n, key, slot) }
+}
+@export("ppm_take_find")
+pub fn ppm_take_find(b: u64, n: u64, count: u32, us: u64) -> u32 { provide { Take } { Take.find(b, n, count, us) } }
+@export("ppm_take_sample")
+pub fn ppm_take_sample(base: u64, elapsed: u64, hz: u32) -> u64 { provide { Take } { Take.sample(base, elapsed, hz) } }
+@export("ppm_take_deadline")
+pub fn ppm_take_deadline(us: u64, origin: u64, delta: u64, hz: u32) -> u64 {
+    provide { Take } { Take.deadline(us, origin, delta, hz) }
+}
+@export("ppm_gallery_find")
+pub fn ppm_gallery_find(b: u64, n: u64, key: u64, len: u64) -> u32 {
+    provide { Take } { Take.gallery_find(b, n, key, len) }
+}
+@export("ppm_archive")
+pub fn ppm_archive(b: u64, n: u64, offsets: u64) -> u32 { provide { Take } { Take.archive(b, n, offsets, 257u64) } }
+@export("ppm_gallery_row")
+pub fn ppm_gallery_row(b: u64, n: u64, key: u64, len: u64) -> u32 {
+    provide { Take } { Take.gallery_row(b, n, key, len) }
+}
+@export("ppm_exclusive")
+pub fn ppm_exclusive(g: u64, scene: u64, own: u64) -> i32 { provide { std.Unsafe } { if exclusive(g, scene, own) { 1i32 } else { 0i32 } } }
+@export("ppm_observe")
+pub fn ppm_observe(g: u64, heap: u64) { provide { std.Unsafe } { observe(g, heap) } }
+@export("ppm_reuse")
+pub fn ppm_reuse(v: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, events: u64) -> u32 {
+    provide { In } { done(In.reuse(v, s, q, passes, fit, plan, events)) }
+}
+@export("ppm_load")
+pub fn ppm_load(heap: u64, data: u64, n: u64, read: u64, ctx: u64, limits: u64, budget: u64, out: u64) -> u32 {
+    provide { In } { done(In.load(heap, data, n, read, ctx, limits, budget, out)) }
+}

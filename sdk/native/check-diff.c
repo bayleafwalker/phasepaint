@@ -72,6 +72,21 @@ void *calloc(size_t n, size_t m) {
     if (armed && p) live++;
     return p;
 }
+// The C library ordered region shapes with qsort, and glibc's takes a scratch
+// buffer of its own. That allocation is not the library's, so sort without one.
+void qsort(void *base, size_t n, size_t size, int (*order)(const void *, const void *)) {
+    unsigned char *a = base, *held = __libc_malloc(size);
+    if (!held) die("qsort");
+    for (size_t gap = n / 2; gap; gap /= 2)
+        for (size_t i = gap; i < n; i++) {
+            memcpy(held, a + i * size, size);
+            size_t j = i;
+            for (; j >= gap && order(a + (j - gap) * size, held) > 0; j -= gap)
+                memcpy(a + j * size, a + (j - gap) * size, size);
+            memcpy(a + j * size, held, size);
+        }
+    __libc_free(held);
+}
 void *realloc(void *old, size_t n) {
     if (armed && !admit(n)) return NULL;
     void *p = __libc_realloc(old, n);

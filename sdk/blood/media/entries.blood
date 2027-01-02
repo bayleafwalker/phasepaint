@@ -1,0 +1,264 @@
+namespace pp
+
+// Each public call crosses into its work through a second export boundary.
+extern service Entry {
+    fn read_region(read_at: u64, ctx: u64, length: u64, max_read: u64, move rect: Rect, dst: u64, capacity: u64, written: u64) -> u64 = "ppi_read_region"
+    fn read_covered_region(read_at: u64, ctx: u64, length: u64, max_read: u64, move rect: Rect, dst: u64, capacity: u64, written: u64) -> u64 = "ppi_read_covered_region"
+    fn open_media(b: u64, n: u64, max_wire: u64, limits: u64, work: u64, info: u64, out: u64) -> u64 = "ppi_open_media"
+    fn open_edition(b: u64, n: u64, max_wire: u64, limits: u64, work: u64, edition: u64, out: u64) -> u64 = "ppi_open_edition"
+    fn gallery_open_edition(g: u64, b: u64, n: u64, max_wire: u64, limits: u64, work: u64, edition: u64, out: u64) -> u64 = "ppi_gallery_open_edition"
+    fn gallery_clear(g: u64, slot: u64) -> u64 = "ppi_gallery_clear"
+    fn gallery_replace(g: u64, slot: u64, b: u64, n: u64, max_wire: u64, limits: u64, work: u64, q: u64, passes: u32, fit: i32) -> u64 = "ppi_gallery_replace"
+    fn save_request(e: u64, q: u64, out: u64, cap: u64, written: u64) -> u64 = "ppi_save_request"
+    fn restore_request(e: u64, b: u64, n: u64, storage: u64, out: u64) -> u64 = "ppi_restore_request"
+    fn open_take(e: u64, hz: u32, b: u64, n: u64, out: u64) -> u64 = "ppi_open_take"
+    fn save_take_mark(t: u64, us: u64, dst: u64, capacity: u64) -> u64 = "ppi_save_take_mark"
+    fn restore_take_mark(t: u64, src: u64, length: u64, us: u64) -> u64 = "ppi_restore_take_mark"
+    fn gallery_mark_advance(bytes: u64, n: u64, elapsed: u64) -> u64 = "ppi_gallery_mark_advance"
+    fn gallery_mark_find(b: u64, n: u64, key: u64, painting: u64, size: u64, mark: u64) -> u64 = "ppi_gallery_mark_find"
+    fn take_at(t: u64, us: u64, storage: u64, out: u64) -> u64 = "ppi_take_at"
+    fn take_next(t: u64, s: u64, us: u64, events: i32, next: u64) -> u64 = "ppi_take_next"
+    fn backup_open(b: u64, n: u64, limits: u64, out: u64, capacity: u64, count: u64) -> u64 = "ppi_backup_open"
+    fn backup_advance(b: u64, n: u64, limits: u64, elapsed: u64) -> u64 = "ppi_backup_advance"
+}
+
+@export("ppi_open_media")
+pub fn open_media_entry(b: u64, n: u64, max_wire: u64, limits: u64, work: u64, info: u64, out: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                open_media(0u64, b, n, max_wire, limits, work, info, out)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_open_media")
+pub fn pp_open_media(b: u64, n: u64, max_wire: u64, limits: u64, work: u64, info: u64, out: u64) -> u32 {
+    provide { Entry } { done(Entry.open_media(b, n, max_wire, limits, work, info, out)) }
+}
+@export("ppi_open_edition")
+pub fn open_edition_entry(b: u64, n: u64, max_wire: u64, limits: u64, work: u64, edition: u64, out: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                open_edition(0u64, b, n, max_wire, limits, work, edition, out)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_open_edition")
+pub fn pp_open_edition(b: u64, n: u64, max_wire: u64, limits: u64, work: u64, edition: u64, out: u64) -> u32 {
+    provide { Entry } { done(Entry.open_edition(b, n, max_wire, limits, work, edition, out)) }
+}
+@export("ppi_gallery_open_edition")
+pub fn gallery_open_edition_entry(g: u64, b: u64, n: u64, max_wire: u64, limits: u64, work: u64, edition: u64, out: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                gallery_open(g, b, n, max_wire, limits, work, edition, out)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_gallery_open_edition")
+pub fn pp_gallery_open_edition(g: u64, b: u64, n: u64, max_wire: u64, limits: u64, work: u64, edition: u64, out: u64) -> u32 {
+    provide { Entry } { done(Entry.gallery_open_edition(g, b, n, max_wire, limits, work, edition, out)) }
+}
+@export("ppi_gallery_clear")
+pub fn gallery_clear_entry(g: u64, slot: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                clear_slot(g, slot)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_gallery_clear")
+pub fn pp_gallery_clear(g: u64, slot: u64) -> u32 {
+    provide { Entry } { done(Entry.gallery_clear(g, slot)) }
+}
+@export("ppi_gallery_replace")
+pub fn gallery_replace_entry(g: u64, slot: u64, b: u64, n: u64, max_wire: u64, limits: u64, work: u64, q: u64, passes: u32, fit: i32) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                replace_slot(g, slot, b, n, max_wire, limits, work, q, passes, fit)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_gallery_replace")
+pub fn pp_gallery_replace(g: u64, slot: u64, b: u64, n: u64, max_wire: u64, limits: u64, work: u64, q: u64, passes: u32, fit: i32) -> u32 {
+    provide { Entry } { done(Entry.gallery_replace(g, slot, b, n, max_wire, limits, work, q, passes, fit)) }
+}
+@export("ppi_save_request")
+pub fn save_request_entry(e: u64, q: u64, out: u64, cap: u64, written: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                save_request(e, q, out, cap, written)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_save_request")
+pub fn pp_save_request(e: u64, q: u64, out: u64, cap: u64, written: u64) -> u32 {
+    provide { Entry } { done(Entry.save_request(e, q, out, cap, written)) }
+}
+@export("ppi_restore_request")
+pub fn restore_request_entry(e: u64, b: u64, n: u64, storage: u64, out: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                restore_request(e, b, n, storage, out)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_restore_request")
+pub fn pp_restore_request(e: u64, b: u64, n: u64, storage: u64, out: u64) -> u32 {
+    provide { Entry } { done(Entry.restore_request(e, b, n, storage, out)) }
+}
+@export("ppi_open_take")
+pub fn open_take_entry(e: u64, hz: u32, b: u64, n: u64, out: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                open_take(e, hz, b, n, out)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_open_take")
+pub fn pp_open_take(e: u64, hz: u32, b: u64, n: u64, out: u64) -> u32 {
+    provide { Entry } { done(Entry.open_take(e, hz, b, n, out)) }
+}
+@export("ppi_save_take_mark")
+pub fn save_take_mark_entry(t: u64, us: u64, dst: u64, capacity: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                save_mark(t, us, dst, capacity)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_save_take_mark")
+pub fn pp_save_take_mark(t: u64, us: u64, dst: u64, capacity: u64) -> u32 {
+    provide { Entry } { done(Entry.save_take_mark(t, us, dst, capacity)) }
+}
+@export("ppi_restore_take_mark")
+pub fn restore_take_mark_entry(t: u64, src: u64, length: u64, us: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                restore_mark(t, src, length, us)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_restore_take_mark")
+pub fn pp_restore_take_mark(t: u64, src: u64, length: u64, us: u64) -> u32 {
+    provide { Entry } { done(Entry.restore_take_mark(t, src, length, us)) }
+}
+@export("ppi_gallery_mark_advance")
+pub fn gallery_mark_advance_entry(bytes: u64, n: u64, elapsed: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                mark_advance(bytes, n, elapsed)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_gallery_mark_advance")
+pub fn pp_gallery_mark_advance(bytes: u64, n: u64, elapsed: u64) -> u32 {
+    provide { Entry } { done(Entry.gallery_mark_advance(bytes, n, elapsed)) }
+}
+@export("ppi_gallery_mark_find")
+pub fn gallery_mark_find_entry(b: u64, n: u64, key: u64, painting: u64, size: u64, mark: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                mark_find(b, n, key, painting, size, mark)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_gallery_mark_find")
+pub fn pp_gallery_mark_find(b: u64, n: u64, key: u64, painting: u64, size: u64, mark: u64) -> u32 {
+    provide { Entry } { done(Entry.gallery_mark_find(b, n, key, painting, size, mark)) }
+}
+@export("ppi_take_at")
+pub fn take_at_entry(t: u64, us: u64, storage: u64, out: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                take_request(t, us, storage, out)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_take_at")
+pub fn pp_take_at(t: u64, us: u64, storage: u64, out: u64) -> u32 {
+    provide { Entry } { done(Entry.take_at(t, us, storage, out)) }
+}
+@export("ppi_take_next")
+pub fn take_next_entry(t: u64, s: u64, us: u64, events: i32, next: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                take_next(t, s, us, events, next)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_take_next")
+pub fn pp_take_next(t: u64, s: u64, us: u64, events: i32, next: u64) -> u32 {
+    provide { Entry } { done(Entry.take_next(t, s, us, events, next)) }
+}
+@export("ppi_backup_open")
+pub fn backup_open_entry(b: u64, n: u64, limits: u64, out: u64, capacity: u64, count: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                let _ = backup_index(b, n, limits, out, capacity, count)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_backup_open")
+pub fn pp_backup_open(b: u64, n: u64, limits: u64, out: u64, capacity: u64, count: u64) -> u32 {
+    provide { Entry } { done(Entry.backup_open(b, n, limits, out, capacity, count)) }
+}
+@export("ppi_backup_advance")
+pub fn backup_advance_entry(b: u64, n: u64, limits: u64, elapsed: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                backup_advance(b, n, limits, elapsed)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_backup_advance")
+pub fn pp_backup_advance(b: u64, n: u64, limits: u64, elapsed: u64) -> u32 {
+    provide { Entry } { done(Entry.backup_advance(b, n, limits, elapsed)) }
+}

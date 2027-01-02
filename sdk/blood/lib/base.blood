@@ -1,5 +1,6 @@
 namespace pp
 
+// Shared by the decoder and the media package.
 // The library's boundary with C. Objects live in the C heap, so their sizes,
 // the gallery's accounting and failing allocations stay observable.
 extern service C {
@@ -16,8 +17,6 @@ extern service C {
     @indirect fn read_exact(fp: u64, ctx: u64, dst: u64, n: u64) -> u32
     @indirect fn read_at(fp: u64, ctx: u64, offset: u64, dst: u64, n: u64) -> u32
 }
-
-bundle Lib = { C, Kernel, Local, Loop, std.Unsafe }
 
 // pp_result, or whatever a caller's reader returned.
 @derive(Copy)
@@ -87,7 +86,7 @@ pub struct Heap { usage: Usage, limited: i32 }
 pub struct Usage { limit: u64, resident: u64, peak: u64 }
 
 // Zeroed memory, or zero. heap is the address of a Heap, or zero.
-priv fn reserve(heap: u64, bytes: u64) -> u64 needs { Lib } {
+priv fn reserve(heap: u64, bytes: u64) -> u64 needs { C, std.Unsafe } {
     if heap != 0u64 {
         let h = peek<Heap>(heap)
         if bytes > h.usage.limit - h.usage.resident {
@@ -111,4 +110,39 @@ priv fn refund(heap: u64, bytes: u64) needs { std.Unsafe } {
         h.usage.resident = h.usage.resident - bytes
         poke<Heap>(heap, h)
     }
+}
+
+// The address of a local array, which heap and caller memory already have.
+// memmove of no bytes returns its first argument and touches nothing.
+extern service Local {
+    fn address(mut words: [u64], zero: u64) -> u64 = "memmove"
+}
+
+// Caller structures.
+@repr(C) @derive(Copy)
+pub struct SceneInfo { width: u32, height: u32, hz: u32, clocks: u32, layers: u32, events: u32 }
+@repr(C) @derive(Copy)
+pub struct Rect { x: u64, y: u64, width: u64, height: u64 }
+@repr(C) @derive(Copy)
+pub struct Phase { numerator: u32, denominator: u32 }
+@repr(C) @derive(Copy)
+pub struct Request {
+    sample: u64, world: Rect, output_width: u32, output_height: u32, phases: u64, phase_count: u32
+}
+const OUTPUT_WIDTH: u64 = 3440
+const OUTPUT_HEIGHT: u64 = 1440
+
+priv fn phase_at(q: Request, i: u64) -> Phase needs { std.Unsafe } { peek<Phase>(q.phases + 8u64 * i) }
+priv fn held(q: Request, i: u64) -> bool needs { std.Unsafe } {
+    i < q.phase_count.to_u64() && phase_at(q, i).denominator != 0u32
+}
+// Every supplied phase is either unset or a proper fraction.
+priv fn proper(p: Phase) -> bool { p.numerator == 0u32 || p.numerator < p.denominator }
+
+priv fn view_fits(q: Request, width: u64, height: u64) -> bool {
+    let v = q.world
+    !(v.width == 0u64 || v.height == 0u64 || v.width > width || v.height > height ||
+      v.x > width - v.width || v.y > height - v.height ||
+      q.output_width == 0u32 || q.output_height == 0u32 ||
+      q.output_width.to_u64() > OUTPUT_WIDTH || q.output_height.to_u64() > OUTPUT_HEIGHT)
 }

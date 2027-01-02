@@ -126,11 +126,7 @@ extern service Pan {
     fn playback(p: u64, q: Request, mut work: PanWork) -> u32 = "pp_panorama_playback"
 }
 
-// The address of a local array, which heap and caller memory already have.
-// memmove of no bytes returns its first argument and touches nothing.
-extern service Local {
-    fn address(mut words: [u64], zero: u64) -> u64 = "memmove"
-}
-
 @repr(C) @derive(Copy)
 pub struct PanWork { writes: u64, edges: u64 }
+
+bundle Lib = { C, Kernel, Local, Loop, std.Unsafe }

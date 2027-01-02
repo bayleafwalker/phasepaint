@@ -34,5 +34,5 @@ if [ -z "${ZLIB_CFLAGS:-}" ] && ! echo '#include <zlib.h>' | "$cc" -E -x c - >/d
         break
     done
 fi
-"$cc" -std=gnu11 -O2 -Wall -Wextra -Werror ${ZLIB_CFLAGS:-} -I. check-diff.c -o "$tmp/check-diff" $libs -ldl
+"$cc" -std=gnu11 -O2 -Wall -Wextra -Werror ${ZLIB_CFLAGS:-} -I. check-diff.c -o "$tmp/check-diff" -Wl,--export-dynamic-symbol=qsort $libs -ldl
 "$tmp/check-diff" "$old" "$new" "$tmp/corpus" "${1:-60}" "${2:-}"

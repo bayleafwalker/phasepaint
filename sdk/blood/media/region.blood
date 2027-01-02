@@ -1,0 +1,601 @@
+namespace pp
+
+// PI01 selects whole motion envelopes, then restores PN01 paint order. A view
+// is usable at any clock setting. PS01 is a stored strip of one.
+const PI_MAX: u64 = 8388608
+const PI_PROGRAM: u64 = 3145728
+const PI_PAGE: i64 = 524288
+const PI01: u32 = 0x31304950u32
+const PS01: u32 = 0x31305350u32
+
+@repr(C) @derive(Copy)
+pub struct Extent { l: i32, t: i32, r: i32, b: i32 }
+@repr(C) @derive(Copy)
+pub struct Motion { side: i64, transform: u64, length: u64, path: Extent }
+@repr(C) @derive(Copy)
+pub struct Shape { group: i32, ordinal: i32, at: u64, length: u64 }
+// A section of the file: where it is, how it is packed and its decoded copy.
+@repr(C) @derive(Copy)
+pub struct Page { side: i32, box: Extent, start: u64, n: u64, decoded: u64, crc: u32, data: u64 }
+// The directory. Arrays of motions, shapes, pages and used ordinals follow.
+@repr(C) @derive(Copy)
+pub struct Index {
+    head: u64, head_length: u64, mirror: u64, mirror_length: u64,
+    width: i32, height: i32, line: i32, reach: i32,
+    groups: u32, items: u32, pages: u32
+}
+const MOTIONS: u64 = 2048
+const SHAPES: u64 = 20000
+const PAGES: u64 = 4096
+const PAGE_BYTES: u64 = 64
+const D_MOTION: u64 = 64
+const D_SHAPE: u64 = 81984
+const D_PAGE: u64 = 561984
+const D_USED: u64 = 824128
+const D_BYTES: u64 = 844128
+
+priv fn index(d: u64) -> Index needs { std.Unsafe } { peek<Index>(d) }
+priv fn motion(d: u64, i: u64) -> Motion needs { std.Unsafe } { peek<Motion>(d + D_MOTION + 40u64 * i) }
+priv fn shape_at(d: u64, i: u64) -> u64 { d + D_SHAPE + 24u64 * i }
+priv fn page_at(d: u64, i: u64) -> u64 { d + D_PAGE + PAGE_BYTES * i }
+
+// Fetch a section and inflate it if it is gzip.
+priv fn section(read_at: u64, ctx: u64, at: u64) -> u32 needs { C, Zlib, Local, std.Unsafe } {
+    let p = peek<Page>(at)
+    let buf = C.malloc(p.n)
+    if buf == 0u64 { return NOMEM.code }
+    let rc = C.read_at(read_at, ctx, p.start, buf, p.n)
+    if rc == 0u32 && checksum(buf, p.n) != p.crc { rc = INVALID.code }
+    if rc == 0u32 && p.n >= 2u64 && u8_at(buf) == 31u8 && u8_at(buf + 1u64) == 139u8 {
+        p.data = C.malloc(p.decoded)
+        poke<Page>(at, p)
+        if p.data == 0u64 { rc = NOMEM.code }
+        else {
+            let words: [u64; 16] = [0u64; 16]
+            let z = Local.address(mut words, 0u64)
+            feed(z, buf, p.n)
+            poke<u64>(z + I_SIZE, p.decoded)
+            let init = begin(z)
+            if init != 0i32 { rc = if init == -4i32 { NOMEM.code } else { INVALID.code } }
+            else {
+                rc = inflate_exact(z, p.data, p.decoded)
+                if rc == 0u32 { rc = inflate_exact(z, 0u64, 0u64) }
+                let _ = Zlib.finish(z)
+            }
+        }
+    } else if rc == 0u32 && p.n == p.decoded {
+        p.data = buf
+        poke<Page>(at, p)
+        return 0u32
+    } else if rc == 0u32 {
+        rc = INVALID.code
+    }
+    C.free(buf)
+    rc
+}
+
+priv fn digit(c: u8) -> bool { c >= 48u8 && c <= 57u8 }
+
+priv fn integer(mut r: Reader, text: [u8], low: i64, high: i64) -> i64 {
+    let negative = look(mut r, text) == 45i32
+    if negative { r.s += 1u64 }
+    if r.bad || r.s == r.end || !digit(text[r.s]) {
+        r.bad = true
+        return 0i64
+    }
+    let x = (text[r.s] - 48u8).to_i64()
+    r.s += 1u64
+    if x != 0i64 {
+        while r.s < r.end && digit(text[r.s]) {
+            x = x * 10i64 + (text[r.s] - 48u8).to_i64()
+            r.s += 1u64
+            if x > 0xffffffffi64 {
+                r.bad = true
+                return 0i64
+            }
+        }
+    }
+    if negative { x = -x }
+    if x < low || x > high {
+        r.bad = true
+        return 0i64
+    }
+    x
+}
+priv fn field(mut r: Reader, text: [u8], low: i64, high: i64) -> i64 {
+    take_byte(mut r, text, 44u8)
+    integer(mut r, text, low, high)
+}
+priv fn extend(mut b: Extent, x: i32, y: i32) {
+    if x < b.l { b.l = x }
+    if x > b.r { b.r = x }
+    if y < b.t { b.t = y }
+    if y > b.b { b.b = y }
+}
+priv fn nowhere() -> Extent { Extent { l: 9000000i32, t: 9000000i32, r: -9000000i32, b: -9000000i32 } }
+
+// The bounds of a point list, or of its first point only when fixed.
+priv fn points(mut r: Reader, text: [u8], fixed: bool) -> Extent {
+    let b = nowhere()
+    let j: u64 = 0
+    while true {
+        if j >= 64u64 {
+            r.bad = true
+            break
+        }
+        let x = integer(mut r, text, -4000000i64, 4000000i64)
+        let y = field(mut r, text, -4000000i64, 4000000i64)
+        if j == 0u64 || !fixed { extend(mut b, x.to_i32(), y.to_i32()) }
+        if r.bad || look(mut r, text) != 44i32 { break }
+        take_byte(mut r, text, 44u8)
+        j += 1u64
+    }
+    take_byte(mut r, text, 93u8)
+    b
+}
+
+// Only the clock and paint arrays are skipped. The PN01 parser checks their
+// full grammar before any shape pages are requested.
+priv fn skip_array(mut r: Reader, text: [u8]) needs { Local, std.Unsafe } {
+    take_byte(mut r, text, 91u8)
+    let depth: u32 = 1
+    let space: [u64; 19] = [0u64; 19]
+    let name = Local.address(mut space, 0u64)
+    while !r.bad && depth != 0u32 {
+        let c = look(mut r, text)
+        if c < 0i32 {
+            r.bad = true
+        } else if c == 34i32 {
+            if !read_text(mut r, text, name, 48u32, true) { r.bad = true }
+        } else {
+            r.s += 1u64
+            if c == 91i32 {
+                depth += 1u32
+                if depth > 2u32 { r.bad = true }
+            }
+            if c == 93i32 { depth -= 1u32 }
+        }
+    }
+}
+
+priv fn directory(d: u64, header: Page, length: u64, v: Rect) -> bool needs { Local, std.Unsafe } {
+    let data = header.data
+    let span: [u64; 2] = [data, header.decoded]
+    let text: [u8] = std.ffi.Ptr.from_raw<[u8]>(Local.address(mut span, 0u64)).read()
+    let r = Reader { s: 0u64, end: header.decoded, bad: false }
+    let x = index(d)
+    take_byte(mut r, text, 91u8)
+    let start = r.s
+    take_byte(mut r, text, 91u8)
+    let title: [u64; 61] = [0u64; 61]
+    if !read_text(mut r, text, Local.address(mut title, 0u64), 160u32, false) { return false }
+    let w = field(mut r, text, 1i64, 4000000i64)
+    let h = field(mut r, text, 1i64, 4000000i64)
+    if r.bad || v.width == 0u64 || v.height == 0u64 || v.x >= w.to_u64() || v.y >= h.to_u64() ||
+       v.width > w.to_u64() - v.x || v.height > h.to_u64() - v.y { return false }
+    x.width = w.to_i32()
+    x.height = h.to_i32()
+    field(mut r, text, 1i64, 240i64)
+    take_byte(mut r, text, 44u8)
+    skip_array(mut r, text)
+    take_byte(mut r, text, 44u8)
+    skip_array(mut r, text)
+    take_byte(mut r, text, 44u8)
+    x.head = data + start
+    x.head_length = r.s - start
+    take_byte(mut r, text, 91u8)
+    take_byte(mut r, text, 93u8)
+    take_byte(mut r, text, 44u8)
+    start = r.s
+    if look(mut r, text) == 91i32 {
+        take_byte(mut r, text, 91u8)
+        x.line = integer(mut r, text, 1i64, h - 1i64).to_i32()
+        field(mut r, text, 0i64, 31i64)
+        x.reach = ((3i64 * field(mut r, text, 0i64, w) + 1i64) / 2i64).to_i32()
+        field(mut r, text, 1i64, h)
+        take_byte(mut r, text, 93u8)
+    } else {
+        take_byte(mut r, text, 110u8)
+        take_byte(mut r, text, 117u8)
+        take_byte(mut r, text, 108u8)
+        take_byte(mut r, text, 108u8)
+    }
+    x.mirror = data + start
+    x.mirror_length = r.s - start
+    take_byte(mut r, text, 44u8)
+    take_byte(mut r, text, 91u8)
+    take_byte(mut r, text, 93u8)
+    take_byte(mut r, text, 93u8)
+    take_byte(mut r, text, 44u8)
+    take_byte(mut r, text, 91u8)
+    if look(mut r, text) != 93i32 {
+        while true {
+            if r.bad || x.groups.to_u64() >= MOTIONS { return false }
+            let at = d + D_MOTION + 40u64 * x.groups.to_u64()
+            x.groups += 1u32
+            take_byte(mut r, text, 91u8)
+            let side = integer(mut r, text, 6i64, 8i64)
+            if side == 7i64 { return false }
+            take_byte(mut r, text, 44u8)
+            start = r.s
+            let clock = integer(mut r, text, -1i64, 31i64)
+            field(mut r, text, 0i64, 10000000i64)
+            take_byte(mut r, text, 44u8)
+            take_byte(mut r, text, 91u8)
+            let path = points(mut r, text, clock == -1i64)
+            poke<Motion>(at, Motion { side: side, transform: data + start, length: r.s - start, path: path })
+            take_byte(mut r, text, 93u8)
+            if look(mut r, text) != 44i32 { break }
+            take_byte(mut r, text, 44u8)
+        }
+    }
+    take_byte(mut r, text, 93u8)
+    take_byte(mut r, text, 44u8)
+    take_byte(mut r, text, 91u8)
+    let offset = 16u64 + header.n
+    let total: u64 = 0
+    if look(mut r, text) != 93i32 {
+        while true {
+            if r.bad || x.pages.to_u64() >= PAGES { return false }
+            let at = page_at(d, x.pages.to_u64())
+            x.pages += 1u32
+            take_byte(mut r, text, 91u8)
+            let side = integer(mut r, text, 6i64, 8i64)
+            let l = field(mut r, text, -8000000i64, 8000000i64)
+            let t = field(mut r, text, -8000000i64, 8000000i64)
+            let right = field(mut r, text, l, 8000000i64)
+            let bottom = field(mut r, text, t, 8000000i64)
+            let n = field(mut r, text, 1i64, PI_PAGE)
+            let decoded = field(mut r, text, n, PI_PAGE)
+            let crc = field(mut r, text, 0i64, 0xffffffffi64)
+            poke<Page>(at, Page { side: side.to_i32(), box: Extent { l: l.to_i32(), t: t.to_i32(), r: right.to_i32(), b: bottom.to_i32() },
+                                  start: offset,
+                                  n: n.to_u64(), decoded: decoded.to_u64(), crc: crc.to_u32(), data: 0u64 })
+            take_byte(mut r, text, 93u8)
+            if r.bad || side == 7i64 { return false }
+            offset += n.to_u64()
+            if offset > length { return false }
+            total += decoded.to_u64()
+            if total > PI_MAX { return false }
+            if look(mut r, text) != 44i32 { break }
+            take_byte(mut r, text, 44u8)
+        }
+    }
+    take_byte(mut r, text, 93u8)
+    take_byte(mut r, text, 93u8)
+    poke<Index>(d, x)
+    !r.bad && r.s == r.end && offset == length
+}
+
+// Whether a page can show in the view, directly or in the mirror below a
+// water line.
+priv fn selected(x: Index, p: Page, v: Rect) -> bool {
+    let left = v.x.to_i64()
+    let top = v.y.to_i64()
+    let right = left + v.width.to_i64()
+    let bottom = top + v.height.to_i64()
+    let l = p.box.l.to_i64()
+    let t = p.box.t.to_i64()
+    let r = p.box.r.to_i64()
+    let b = p.box.b.to_i64()
+    let line = x.line.to_i64()
+    let reach = x.reach.to_i64()
+    if r > left && l < right && b > top && t < bottom { return true }
+    if line == 0i64 || p.side != 6i32 || bottom <= line { return false }
+    let under = if top > line { top } else { line }
+    r > left - reach && l < right + reach && b > 2i64 * line - bottom && t < 2i64 * line - under
+}
+
+priv fn page_rows(d: u64, at: u64) -> bool needs { Local, std.Unsafe } {
+    let p = peek<Page>(at)
+    let span: [u64; 2] = [p.data, p.decoded]
+    let text: [u8] = std.ffi.Ptr.from_raw<[u8]>(Local.address(mut span, 0u64)).read()
+    let r = Reader { s: 0u64, end: p.decoded, bad: false }
+    let x = index(d)
+    let extent = nowhere()
+    take_byte(mut r, text, 91u8)
+    let j: u64 = 0
+    while true {
+        if j >= 256u64 || x.items.to_u64() >= SHAPES { return false }
+        let item = shape_at(d, x.items.to_u64())
+        x.items += 1u32
+        take_byte(mut r, text, 91u8)
+        let group = integer(mut r, text, 0i64, x.groups.to_i64() - 1i64)
+        let ordinal = field(mut r, text, 0i64, 19999i64)
+        if r.bad || u8_at(d + D_USED + ordinal.to_u64()) != 0u8 { return false }
+        poke<u8>(d + D_USED + ordinal.to_u64(), 1u8)
+        let g = motion(d, group.to_u64())
+        if g.side != p.side.to_i64() { return false }
+        take_byte(mut r, text, 44u8)
+        let start = r.s
+        take_byte(mut r, text, 91u8)
+        integer(mut r, text, 0i64, 2047i64)
+        field(mut r, text, 0i64, 2i64)
+        take_byte(mut r, text, 44u8)
+        let b = points(mut r, text, false)
+        extend(mut extent, b.l + g.path.l, b.t + g.path.t)
+        extend(mut extent, b.r + g.path.r, b.b + g.path.b)
+        poke<Shape>(item, Shape { group: group.to_i32(), ordinal: ordinal.to_i32(), at: p.data + start,
+                                  length: r.s - start })
+        take_byte(mut r, text, 93u8)
+        if r.bad { return false }
+        if look(mut r, text) != 44i32 { break }
+        take_byte(mut r, text, 44u8)
+        j += 1u64
+    }
+    take_byte(mut r, text, 93u8)
+    poke<Index>(d, x)
+    !r.bad && r.s == r.end && extent.l == p.box.l && extent.r == p.box.r && extent.t == p.box.t &&
+    extent.b == p.box.b
+}
+
+// Shapes go into paint order: by motion, then by ordinal, which is unique.
+priv fn rank(at: u64) -> u64 needs { std.Unsafe } {
+    let x = peek<Shape>(at)
+    (x.group.to_u64() << 32u32) | x.ordinal.to_u64()
+}
+priv fn sift(base: u64, root: u64, n: u64) needs { std.Unsafe } {
+    let moving = peek<Shape>(base + 24u64 * root)
+    let key = rank(base + 24u64 * root)
+    let at = root
+    while 2u64 * at + 1u64 < n {
+        let child = 2u64 * at + 1u64
+        if child + 1u64 < n && rank(base + 24u64 * child) < rank(base + 24u64 * (child + 1u64)) { child += 1u64 }
+        if key >= rank(base + 24u64 * child) { break }
+        poke<Shape>(base + 24u64 * at, peek<Shape>(base + 24u64 * child))
+        at = child
+    }
+    poke<Shape>(base + 24u64 * at, moving)
+}
+priv fn sort_shapes(base: u64, n: u64) needs { std.Unsafe } {
+    let i = n / 2u64
+    while i != 0u64 {
+        i -= 1u64
+        sift(base, i, n)
+    }
+    let end = n
+    while end > 1u64 {
+        end -= 1u64
+        let first = peek<Shape>(base)
+        poke<Shape>(base, peek<Shape>(base + 24u64 * end))
+        poke<Shape>(base + 24u64 * end, first)
+        sift(base, 0u64, end)
+    }
+}
+
+// "[0,0,0,0,1,1]"
+const DOT: [u8; 13] = [91u8, 48u8, 44u8, 48u8, 44u8, 48u8, 44u8, 48u8, 44u8, 49u8, 44u8, 49u8, 93u8]
+
+// A bounded output.
+struct Output { at: u64, n: u64, capacity: u64 }
+
+priv fn append(mut o: Output, from: u64, n: u64) needs { C } fails { Fault } {
+    ensure(n <= o.capacity - o.n, LIMIT)?
+    C.memcpy(o.at + o.n, from, n)
+    o.n += n
+}
+priv fn mark(mut o: Output, byte: u8) needs { std.Unsafe } fails { Fault } {
+    ensure(o.n != o.capacity, LIMIT)?
+    poke<u8>(o.at + o.n, byte)
+    o.n += 1u64
+}
+
+// Write the PN01 program of the loaded shapes and check that it opens. A
+// probe stands one dot in for each motion's shapes.
+priv fn assemble(d: u64, probe: bool, dst: u64, capacity: u64, written: u64)
+        needs { C, Local, Host, std.Unsafe } fails { Fault } {
+    let o = Output { at: dst, n: 0u64, capacity: capacity }
+    let x = index(d)
+    let magic: [u64; 1] = [PN01.to_u64()]
+    append(mut o, Local.address(mut magic, 0u64), 4u64)?
+    append(mut o, x.head, x.head_length)?
+    let space_dot: [u64; 2] = [0u64; 2]
+    let dot = Local.address(mut space_dot, 0u64)
+    for i in 0..13u64 { poke<u8>(dot + i, DOT[i]) }
+    for pass in 0..2u64 {
+        let side: i64 = if pass == 0u64 { 6i64 } else { 8i64 }
+        if side == 8i64 {
+            mark(mut o, 44u8)?
+            append(mut o, x.mirror, x.mirror_length)?
+            mark(mut o, 44u8)?
+        }
+        mark(mut o, 91u8)?
+        let first = true
+        let at: u64 = 0
+        for i in 0..x.groups.to_u64() {
+            let g = motion(d, i)
+            if g.side != side { continue }
+            let group = i.to_i32()
+            while at < x.items.to_u64() && peek<Shape>(shape_at(d, at)).group < group { at += 1u64 }
+            if !probe && (at == x.items.to_u64() || peek<Shape>(shape_at(d, at)).group != group) { continue }
+            if !first { mark(mut o, 44u8)? }
+            first = false
+            mark(mut o, 91u8)?
+            append(mut o, g.transform, g.length)?
+            mark(mut o, 44u8)?
+            mark(mut o, 91u8)?
+            if probe {
+                append(mut o, dot, 13u64)?
+            } else {
+                let begin = at
+                while at < x.items.to_u64() && peek<Shape>(shape_at(d, at)).group == group {
+                    if at != begin { mark(mut o, 44u8)? }
+                    let item = peek<Shape>(shape_at(d, at))
+                    append(mut o, item.at, item.length)?
+                    at += 1u64
+                }
+            }
+            mark(mut o, 93u8)?
+            mark(mut o, 93u8)?
+        }
+        mark(mut o, 93u8)?
+    }
+    mark(mut o, 93u8)?
+    let space: [u64; 1] = [0u64]
+    let world = Local.address(mut space, 0u64)
+    check(Host.world_open(dst, o.n, world))?
+    Host.world_close(peek<u64>(world))
+    if !probe { poke<u64>(written, o.n) }
+}
+
+// Check horizontal interval coverage at every strip boundary, and place the
+// pages the strips hold. All inputs have already been checked against the
+// world, so endpoints fit in u32.
+priv fn layout(d: u64, table: u64, count: u64, v: Rect, first: u64, length: u64)
+        -> bool needs { Host, Local, std.Unsafe } {
+    let x = index(d)
+    let offset = first
+    let space: [u64; 512] = [0u64; 512]
+    let boxes = Local.address(mut space, 0u64)
+    for i in 0..count {
+        let at = table + 16u64 * i
+        let b = Rect { x: word(at).to_u64(), y: word(at + 4u64).to_u64(),
+                       width: word(at + 8u64).to_u64(), height: word(at + 12u64).to_u64() }
+        if b.width == 0u64 || b.height == 0u64 || b.x + b.width > x.width.to_u64() ||
+           b.y + b.height > x.height.to_u64() { return false }
+        poke<Rect>(boxes + 32u64 * i, b)
+    }
+    if Host.contains(boxes, count, v) == 0i32 { return false }
+    for i in 0..x.pages.to_u64() {
+        let p = peek<Page>(page_at(d, i))
+        let j: u64 = 0
+        while j < count && !selected(x, p, peek<Rect>(boxes + 32u64 * j)) { j += 1u64 }
+        if j == count {
+            if selected(x, p, v) { return false }
+            continue
+        }
+        p.start = offset
+        offset += p.n
+        poke<Page>(page_at(d, i), p)
+    }
+    offset == length
+}
+
+priv fn load_region(read_at: u64, ctx: u64, d: u64, header: u64, logical: u64, length: u64, max_read: u64,
+                    before: u64, table: u64, count: u64, rect: Rect, dst: u64, capacity: u64, written: u64)
+        needs { Media } fails { Fault } {
+    check(section(read_at, ctx, header))?
+    ensure(directory(d, peek<Page>(header), logical, rect), INVALID)?
+    ensure(count == 0u64 || layout(d, table, count, rect, before, length), INVALID)?
+    let probe = C.malloc(PI_PROGRAM)
+    ensure(probe != 0u64, NOMEM)?
+    let rc = try { assemble(d, true, probe, PI_PROGRAM, written)?; 0u32 } catch { e => e.code }
+    C.free(probe)
+    check(rc)?
+    let x = index(d)
+    let total = before
+    for i in 0..x.pages.to_u64() {
+        let p = peek<Page>(page_at(d, i))
+        if selected(x, p, rect) {
+            total += p.n
+            ensure(total <= max_read, LIMIT)?
+        }
+    }
+    for i in 0..x.pages.to_u64() {
+        let at = page_at(d, i)
+        if !selected(x, peek<Page>(at), rect) { continue }
+        check(section(read_at, ctx, at))?
+        ensure(page_rows(d, at), INVALID)?
+    }
+    sort_shapes(d + D_SHAPE, index(d).items.to_u64())
+    assemble(d, false, dst, capacity, written)?
+}
+
+priv fn read_region(read_at: u64, ctx: u64, length: u64, max_read: u64, rect: Rect, dst: u64, capacity: u64,
+                    written: u64) needs { Media } fails { Fault } {
+    ensure(written != 0u64, INVALID)?
+    poke<u64>(written, 0u64)
+    ensure(read_at != 0u64 && dst != 0u64 && length >= 16u64 && length <= PI_MAX + 2064u64, INVALID)?
+    ensure(max_read >= 16u64, LIMIT)?
+    let first: [u64; 2] = [0u64; 2]
+    let bytes = Local.address(mut first, 0u64)
+    check(C.read_at(read_at, ctx, 0u64, bytes, 16u64))?
+    let logical = length
+    let prefix: u64 = 0
+    let strips: [u64; 256] = [0u64; 256]
+    let table = Local.address(mut strips, 0u64)
+    let count: u64 = 0
+    if word(bytes) == PS01 {
+        count = word(bytes + 4u64).to_u64()
+        logical = word(bytes + 8u64).to_u64()
+        ensure(count != 0u64 && count <= 128u64 && logical >= 16u64, INVALID)?
+        prefix = 16u64 + count * 16u64
+        ensure(prefix + 16u64 <= length, INVALID)?
+        ensure(prefix + 16u64 <= max_read, LIMIT)?
+        check(C.read_at(read_at, ctx, 16u64, table, count * 16u64))?
+        ensure(word(bytes + 12u64) == checksum(table, count * 16u64), INVALID)?
+        check(C.read_at(read_at, ctx, prefix, bytes, 16u64))?
+    }
+    ensure(logical <= PI_MAX, INVALID)?
+    let page: [u64; 10] = [0u64; 10]
+    let header = Local.address(mut page, 0u64)
+    let n = word(bytes + 4u64).to_u64()
+    let decoded = word(bytes + 8u64).to_u64()
+    poke<Page>(header, Page { side: 0i32, box: nowhere(), start: prefix + 16u64, n: n, decoded: decoded,
+                              crc: word(bytes + 12u64), data: 0u64 })
+    ensure(word(bytes) == PI01 && n != 0u64 && n <= length.wrapping_sub(prefix + 16u64) && decoded >= n &&
+           decoded <= PI_PROGRAM, INVALID)?
+    let total = prefix + 16u64 + n
+    ensure(total <= max_read, LIMIT)?
+    let d = C.calloc(1u64, D_BYTES)
+    ensure(d != 0u64, NOMEM)?
+    let rc = try {
+        load_region(read_at, ctx, d, header, logical, length, max_read, total, table, count, rect, dst, capacity,
+                    written)?
+        0u32
+    } catch { e => e.code }
+    for i in 0..index(d).pages.to_u64() { C.free(peek<Page>(page_at(d, i)).data) }
+    C.free(peek<Page>(header).data)
+    C.free(d)
+    check(rc)?
+}
+
+// As above with a 20-byte PV01 prefix enforcing the selected world bounds.
+priv fn read_covered(read_at: u64, ctx: u64, length: u64, max_read: u64, rect: Rect, dst: u64, capacity: u64,
+                     written: u64) needs { Media } fails { Fault } {
+    ensure(written != 0u64, INVALID)?
+    poke<u64>(written, 0u64)
+    ensure(dst != 0u64, INVALID)?
+    ensure(capacity >= 20u64, LIMIT)?
+    let space: [u64; 1] = [0u64]
+    let n = Local.address(mut space, 0u64)
+    read_region(read_at, ctx, length, max_read, rect, dst + 20u64, capacity - 20u64, n)?
+    put_word(dst, PV01)
+    put_word(dst + 4u64, rect.x.to_u32())
+    put_word(dst + 8u64, rect.y.to_u32())
+    put_word(dst + 12u64, rect.width.to_u32())
+    put_word(dst + 16u64, rect.height.to_u32())
+    poke<u64>(written, peek<u64>(n) + 20u64)
+}
+
+@export("ppi_read_region")
+pub fn read_region_entry(read_at: u64, ctx: u64, length: u64, max_read: u64, move rect: Rect, dst: u64, capacity: u64, written: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                read_region(read_at, ctx, length, max_read, rect, dst, capacity, written)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_read_region")
+pub fn pp_read_region(read_at: u64, ctx: u64, length: u64, max_read: u64, move rect: Rect, dst: u64, capacity: u64, written: u64) -> u32 {
+    provide { Entry } { done(Entry.read_region(read_at, ctx, length, max_read, rect, dst, capacity, written)) }
+}
+
+@export("ppi_read_covered_region")
+pub fn read_covered_region_entry(read_at: u64, ctx: u64, length: u64, max_read: u64, move rect: Rect, dst: u64, capacity: u64, written: u64) -> u64 {
+    provide { std.Unsafe } {
+        provide { C, Local, Zlib, Host, Core } {
+            answer(try {
+                read_covered(read_at, ctx, length, max_read, rect, dst, capacity, written)?
+                0u32
+            } catch { e => e.code })
+        }
+    }
+}
+@export("pp_read_covered_region")
+pub fn pp_read_covered_region(read_at: u64, ctx: u64, length: u64, max_read: u64, move rect: Rect, dst: u64, capacity: u64, written: u64) -> u32 {
+    provide { Entry } { done(Entry.read_covered_region(read_at, ctx, length, max_read, rect, dst, capacity, written)) }
+}

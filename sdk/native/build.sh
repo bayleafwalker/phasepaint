@@ -22,7 +22,7 @@ sed -i '/^extern [^(]*[ *]pp[ik]\?_[a-z_]*(/d' "$work/abi.h"
 # Hide every generated Blood helper, including generic names like "phase",
 # in both the static archive and the shared object.
 "$cc" -nostdlib -r -o "$work/combined.o" "$work/pn.o" -Wl,--whole-archive "$work/liblife.a" -Wl,--no-whole-archive
-objcopy --wildcard --keep-global-symbol='pp_*' "$work/combined.o" "$work/phasepaint.o"
+objcopy --wildcard --keep-global-symbol='pp_*' --keep-global-symbol='ppm_*' "$work/combined.o" "$work/phasepaint.o"
 set -- "$work/phasepaint.o"
 libs=
 flags=-DPP_DECODED_ONLY
@@ -40,7 +40,11 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
             break
         done
     fi
-    "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC $c_sanitize ${ZLIB_CFLAGS:-} -c media.c -o "$work/media.o"
+    # Media is a second archive member, so only its users need zlib.
+    ../blood/assemble.sh "$work/media" media
+    (cd "$work/media"; blood build media --release $blood_sanitize --emit staticlib -o libmedia.a)
+    "$cc" -nostdlib -r -Wl,--force-group-allocation -o "$work/media/combined.o" -Wl,--whole-archive "$work/media/libmedia.a" -Wl,--no-whole-archive
+    objcopy --wildcard --keep-global-symbol='pp_*' "$work/media/combined.o" "$work/media.o"
     set -- "$@" "$work/media.o"
 fi
 ar rcs "$work/libphasepaint.a" "$@"

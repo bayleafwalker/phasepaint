@@ -15,6 +15,17 @@ cc sdk/native/mole.c $(pkg-config --cflags --libs phasepaint) -Wl,-rpath,"$PKG_C
 cc sdk/native/mole.c sdk/native/out/libphasepaint.a -pthread -lm -lz -o /tmp/read-scene-static
 ```
 
+## How it is built
+
+The library is Blood. [sdk/blood/lib](../blood/lib) holds the scenes, renderers, deadlines and gallery, and [sdk/blood/media](../blood/media) holds gzip and PP01 framing, editions, saved requests, takes, marks, collections and region reads. They build as two Blood packages and become two members of the static archive, so a program that uses no media call needs no zlib.
+
+What stays in C or outside the library:
+
+- The public headers, so that C and C++ callers compile as before.
+- [panorama.c](panorama.c), the PN01 parser and renderer driver. A Blood port gave the same results but opened scenes and drew retained frames up to about 25% slower, mostly because each read or write through a raw address is an out-of-line null check in Blood 0.0.25.
+- zlib, linked as before. Gallery limits count its allocations.
+- `package-internal.h` and `strings-json.h`, which the desktop player builds, and `collection.h` and `collection-digest.h`, which belong to the `mole` example.
+
 The shared object exports the `pp_*` symbols under `PHASEPAINT_1`. The archive localizes generated runtime symbols. No windowing library is needed. ABI revision 1 is under development. The browser and native SDK consume the same [Blood package assembly](../blood/assemble.sh), which consumes the portable kernel, span program and transport files in full. The desktop event and patch code lives separately.
 
 ## Continuous playback from a browser request
@@ -490,7 +501,7 @@ exponents. PP01 extraction and gzip decompression stay with the host.
 
 [Blood](../blood/panorama.blood) handles projection rounding, ripple
 displacement, polygon crossings, colour mixing, pixel writes and
-segment and colour deadlines. [C](panorama.c) handles parsing, bounds,
+segment and colour deadlines. [C](panorama.c) still handles parsing, bounds,
 pass traversal, ellipse math and the library interface. This extension
 builds into the native library only. Browser PN01 uses the independent
 JavaScript implementation.

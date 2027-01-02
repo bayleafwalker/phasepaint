@@ -2,33 +2,7 @@ namespace pp
 
 // Caller structures and the checks and row copies shared by every surface.
 @repr(C) @derive(Copy)
-pub struct Rect { x: u64, y: u64, width: u64, height: u64 }
-@repr(C) @derive(Copy)
-pub struct Phase { numerator: u32, denominator: u32 }
-@repr(C) @derive(Copy)
-pub struct Request {
-    sample: u64, world: Rect, output_width: u32, output_height: u32, phases: u64, phase_count: u32
-}
-@repr(C) @derive(Copy)
 pub struct Target { rgba: u64, capacity: u64, stride: u64 }
-
-const OUTPUT_WIDTH: u64 = 3440
-const OUTPUT_HEIGHT: u64 = 1440
-
-priv fn phase_at(q: Request, i: u64) -> Phase needs { std.Unsafe } { peek<Phase>(q.phases + 8u64 * i) }
-priv fn held(q: Request, i: u64) -> bool needs { std.Unsafe } {
-    i < q.phase_count.to_u64() && phase_at(q, i).denominator != 0u32
-}
-// Every supplied phase is either unset or a proper fraction.
-priv fn proper(p: Phase) -> bool { p.numerator == 0u32 || p.numerator < p.denominator }
-
-priv fn view_fits(q: Request, width: u64, height: u64) -> bool {
-    let v = q.world
-    !(v.width == 0u64 || v.height == 0u64 || v.width > width || v.height > height ||
-      v.x > width - v.width || v.y > height - v.height ||
-      q.output_width == 0u32 || q.output_height == 0u32 ||
-      q.output_width.to_u64() > OUTPUT_WIDTH || q.output_height.to_u64() > OUTPUT_HEIGHT)
-}
 
 priv fn target_fits(t: Target, w: u64, h: u64) -> bool {
     !(t.stride < 4u64 * w || t.capacity < 4u64 * w || h - 1u64 > (t.capacity - 4u64 * w) / t.stride)
