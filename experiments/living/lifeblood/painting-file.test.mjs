@@ -93,3 +93,18 @@ test('a remix crops, recolours and retimes without changing paint order',async()
   }
   assert.throws(()=>remixProgram(compileProgram(ferry()),{crop:{x:0,y:0,w:9999,h:1}}),/inside the painting/)
 })
+
+test('view draws any rectangle into any grid, at every painting size',async()=>{
+  for(const [width,height] of [[96,90],[2000,760]]){
+    const painting=await openPaintingFile(wasm,compileProgram(canvas(width,height),{drivers,hz:12}))
+    for(const [x,y,w,h,columns,rows,sample] of [[0,0,width,height,31,17,0],[5,9,40,30,111,77,7],[width-64,height-36,64,36,64,36,29]]){
+      const full=new Uint32Array(Uint8Array.from(painting.draw(sample)).buffer)
+      const seen=new Uint32Array(painting.view({x,y,w,h,columns,rows,sample}).buffer)
+      for(let j=0;j<rows;j++)for(let i=0;i<columns;i++)
+        assert.equal(seen[j*columns+i],full[(y+Math.floor((2*j+1)*h/(2*rows)))*width+x+Math.floor((2*i+1)*w/(2*columns))])
+    }
+    assert.throws(()=>painting.view({x:1,w:width}),/inside the painting/)
+    const inks=painting.palette.map(()=>0xff010203),hidden=1n
+    assert.equal(painting.view({columns:1,rows:1,inks,hidden})[0],3)
+  }
+})

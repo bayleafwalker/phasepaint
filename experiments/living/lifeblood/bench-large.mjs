@@ -38,7 +38,7 @@ function scene(width,height){
   return {version:2,id:'bench',width,height,clocks:[0,1,2,3].map(i=>({id:'c'+i})),events:[],layers}
 }
 const drivers=[0,1,2,3].map(i=>({id:'c'+i,seconds:[i+1,1],offset:[0,1]}))
-const sizes={'1920x1080':[1920,1080],'4096x1024':[4096,1024],street:[200000,900],area:[65537,65535]}
+const sizes={'1920x1080':[1920,1080],'4096x1024':[4096,1024],street:[200000,900],area:[65537,65535],limit:[1048576,4095]}
 for(const [name,[w,h]] of Object.entries(sizes))writeFileSync(join(dir,name+'.lfb'),compileProgram(scene(w,h),{drivers,hz:24}))
 if(revision)for(const name of ['large.mjs','program.mjs'])
   writeFileSync(join(dir,name),execFileSync('git',['-C',repo,'show',revision+':experiments/living/lifeblood/'+name]))
@@ -79,14 +79,16 @@ try{
         full:()=>({x:0,y:0,width,height,w:Math.max(1,Math.round(width*fit)),h:Math.max(1,Math.round(height*fit))}),
         detail:()=>({x:Math.max(0,(width>>1)-800),y:Math.max(0,(height>>1)-450),width:detail[0],height:detail[1],w:detail[0],h:detail[1]})
       }
-      for(const [label,view,moving] of [['full playing',views.full,false],['detail playing',views.detail,false],['detail panning',views.detail,true]]){
+      for(const [label,view,moving] of [['full playing',views.full,false],['full redraw',views.full,false],['detail playing',views.detail,false],['detail panning',views.detail,true]]){
         const times=[],first=view()
         canvas.width=first.w;canvas.height=first.h
         let target=null,image=null
         for(let i=0;i<150;i++){
           const v={...first}
           if(moving)v.x=Math.max(0,Math.min(width-v.width,first.x+(i%60-30)*7))
-          const t=moving?0:i
+          // Two samples a frame changes at least one clock's pose every time.
+          const t=moving?0:2*i
+          if(label==='full redraw'&&reader==='after')art.invalidate()
           start=performance.now()
           if(reader==='before'){
             image??=new ImageData(v.w,v.h)

@@ -196,3 +196,39 @@ test('patches are partial updates that equal a full draw',async()=>{
   assert.ok(partial>10)
   opened.close();p.close()
 })
+// Brute force on canvases far larger than any frame: look near the moving parts.
+test('next change, damage, suspension and work limits hold on huge canvases',async()=>{
+  for(const name of ['street','area']){
+    const opened=await open(file(name+'.lfb'),{life}),r=await opened.createRenderer(),{width,height}=opened.info
+    for(const viewport of [{x:0,y:0,width:64,height:48},{x:width-64,y:height-48,width:64,height:48},
+      {x:(width>>1)-20,y:(height>>1)-20,width:80,height:60}]){
+      for(let t=0;t<14;t++){
+        const q={viewport,sample:BigInt(t)},now=Buffer.from(r.draw(q))
+        let change=null
+        for(let n=t+1;n<t+80&&change===null;n++)if(!now.equals(Buffer.from(r.draw({viewport,sample:BigInt(n)}))))change=BigInt(n)
+        assert.equal(r.nextChange(q,false),change,name+JSON.stringify(viewport)+t)
+        const after=Buffer.from(r.draw({viewport,sample:BigInt(t+1)})),box=r.damage(BigInt(t),BigInt(t+1))
+        for(let i=0;i<now.length;i+=4){
+          if(now.readUInt32LE(i)===after.readUInt32LE(i))continue
+          const x=viewport.x+i/4%viewport.width,y=viewport.y+Math.floor(i/4/viewport.width)
+          assert.ok(box&&x>=box.x&&x<box.x+box.width&&y>=box.y&&y<box.y+box.height,name+' damage at '+[x,y])
+        }
+      }
+    }
+    opened.close()
+  }
+  const raw=file('area.lfb'),view={viewport:{x:0,y:0,width:64,height:48}}
+  const p=await openEdition(raw,{life,privateRenderer:true}),r=await p.createRenderer()
+  const before=Buffer.from(r.draw(view))
+  assert.ok(r.suspend()>0)
+  await r.resume()
+  assert.deepEqual(Buffer.from(r.draw(view)),before)
+  const work=p.preflight(view)
+  assert.ok(work.maxSourceWrites>0&&work.maxSourceWrites<=66000000)
+  assert.throws(()=>p.preflight(view,{maxSourceWrites:work.maxSourceWrites-1}),{code:'PP_WORK_LIMIT'})
+  p.close()
+  await assert.rejects(open(raw,{life,limits:{maxSpans:100}}),{code:'PP_WORK_LIMIT'})
+  await assert.rejects(open(raw,{life,limits:{maxSourceWrites:100}}),{code:'PP_WORK_LIMIT'})
+  const small=await (await open(raw,{life,limits:{maxPixels:64*48}})).createRenderer()
+  assert.throws(()=>small.draw({viewport:view.viewport,outputWidth:65,outputHeight:48}),/Invalid viewport or output/)
+})

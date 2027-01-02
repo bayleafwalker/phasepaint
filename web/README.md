@@ -2,7 +2,12 @@
 
 Open a `.phasepaint` file or any `.qfp.gz` painting. Palette packs (QFP) use the
 runtime described below. Layered paintings play at their own shape through the
-[Studio reader](../experiments/living/lifeblood/painting-file.mjs), on the CPU. For a living painting
+[Studio reader](../experiments/living/lifeblood/painting-file.mjs), on the CPU.
+Paintings larger than 1720 × 720 can be explored: wheel or pinch to zoom, drag
+to pan, and double-click to zoom in. With the keyboard use the arrows (Shift for
+longer steps), plus, minus and 0 to fit. A paused view draws nothing. Any
+[contract size](../assurance/large/CONTRACT.md) opens, and only the visible
+rectangle is drawn. [Measurements](../experiments/living/lifeblood/LARGE.md). For a living painting
 with independent layer clocks, try the [standalone viewer](https://kotona.app/phasepaint/painting/).
 Both are ways to use Phasepaint Player. [Engine and format boundaries](../ARCHITECTURE.md).
 
