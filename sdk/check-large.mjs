@@ -32,6 +32,37 @@ try{
     writeFileSync(join(dir,name+'.pp'),await packMedia(gzipSync(compileProgram(scene,{drivers,hz:12})),{title:name,clocks:['walk']}))
   server.listen(0,'127.0.0.1');await once(server,'listening')
   browser=await chromium.launch({executablePath:process.env.CHROME})
+  // Too large to show cell for cell: the element fits it.
+  const street=painting(200000,900),area=painting(65537,65535)
+  for(const [name,scene,size] of [['street',street,[900,4]],['area',area,[900,900]]]){
+    writeFileSync(join(dir,name+'.pp'),await packMedia(gzipSync(compileProgram(scene,{drivers,hz:12})),{title:name,clocks:['walk']}))
+    for(const attributes of [{},{updates:'auto'},{portable:'',quality:'responsive'}]){
+      const page=await browser.newPage({viewport:{width:900,height:900}}),errors=[]
+      page.on('pageerror',e=>errors.push(e.message))
+      await page.goto('http://127.0.0.1:'+server.address().port+'/')
+      const shown=await page.evaluate(async([name,attributes])=>{
+        await import('/element.mjs')
+        const el=document.createElement('phase-paint')
+        for(const [k,v] of Object.entries({src:'/'+name+'.pp',autoplay:'',...attributes}))el.setAttribute(k,v)
+        let failure
+        el.addEventListener('error',e=>{failure=String(e.detail?.message??'error')})
+        document.body.append(el)
+        for(let i=0;i<300&&!failure;i++){
+          await new Promise(requestAnimationFrame)
+          const c=el.querySelector('canvas')
+          if(c&&c.width!==300&&c.getContext('2d').getImageData(0,0,1,1).data[3])break
+        }
+        if(failure)throw Error(failure)
+        const c=el.querySelector('canvas')
+        return {width:c.width,height:c.height,first:Array.from(c.getContext('2d').getImageData(c.width>>1,0,1,1).data)}
+      },[name,attributes])
+      const label=name+' '+JSON.stringify(attributes)
+      assert.deepEqual([shown.width,shown.height],size,label)
+      assert.deepEqual(shown.first,[16,32,48,255],label)
+      assert.deepEqual(errors,[],label)
+      await page.close()
+    }
+  }
   await Promise.all(Object.entries(scenes).flatMap(([name,scene])=>[{},{portable:''},{portable:'',quality:'responsive'}].map(async attributes=>{
     const page=await browser.newPage({viewport:{width:900,height:900}}),errors=[]
     page.on('pageerror',e=>errors.push(e.message))

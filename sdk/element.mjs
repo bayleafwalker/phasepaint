@@ -479,7 +479,10 @@ export class PhasePaint extends HTMLElement {
         attempt=0
       }
       signal.addEventListener('abort',resetRetry,{once:true})
-      const scale=profile==='spatial'||fit?Math.min(1,
+      // A large canvas that the host or browser cannot hold is shown fitted.
+      const oversized=(scene.info.format==='LFB2'||scene.info.format==='LFD2')&&
+        (vw>8192||vh>8192||vw*vh>(limits.maxPixels??3440*1440))
+      const scale=profile==='spatial'||fit||oversized?Math.min(1,
         measured/vw,
         (fit||id==='panorama'?cap:3440)/vw,1440/vh):1
       let outputWidth=saved?.outputWidth??Math.max(1,Math.round(vw*scale))
