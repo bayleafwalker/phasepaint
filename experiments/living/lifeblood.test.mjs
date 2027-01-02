@@ -179,6 +179,6 @@ test('both downloadable 144 Hz packs rebuild exactly', async()=>{
     assert.ok(gunzipSync(pack).equals(program),s.id+' decodes to a different program')
     // Node builds link different zlibs. Hold the compressed bytes too wherever
     // this one reproduces the shipped stream from the shipped program.
-    if(gzipSync(program,{level:9}).equals(shipped))assert.ok(pack.equals(shipped),s.id+' compresses differently')
+    if(gzipSync(program).equals(shipped))assert.ok(pack.equals(shipped),s.id+' compresses differently')
   }
 })
