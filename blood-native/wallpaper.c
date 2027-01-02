@@ -1,6 +1,5 @@
-// One process draws one output. Without an output name, a small parent that
-// never opens SDL or a GPU context starts a child per output and follows
-// hotplug. Every child reads UTC, so outputs agree without talking.
+// Wayland, process and socket calls for wallpaper mode. One process draws one
+// output. life/wallpaper.blood decides what runs, what is covered and the scale.
 #include "wallpaper.h"
 #include <errno.h>
 #include <poll.h>
@@ -18,11 +17,15 @@
 #include <wayland-client.h>
 #include "wlr-layer-shell-unstable-v1-client-protocol.h"
 
+// Decisions, in life/wallpaper.blood.
+uint64_t pp_wall_space(const uint8_t *text, size_t n, const uint8_t *output, size_t length);
+uint32_t pp_wall_covered(const uint8_t *text, size_t n, uint64_t space);
+uint32_t pp_wall_event(const uint8_t *line, size_t n);
+
 enum { OUTPUTS = 16, NAME = 128 };
 typedef struct {
     struct wl_output *output;
     uint32_t id;
-    pid_t child;
     char name[NAME];
     bool described;
 } Output;
@@ -62,7 +65,6 @@ static void added(void *d, struct wl_registry *r, uint32_t id, const char *type,
 
 static void removed(void *d, struct wl_registry *r, uint32_t id) {
     for (int i = 0; i < OUTPUTS; i++) if (outputs[i].output && outputs[i].id == id) {
-        if (outputs[i].child > 0) kill(outputs[i].child, SIGTERM);
         wl_output_release(outputs[i].output);
         outputs[i] = (Output){0};
     }
@@ -79,57 +81,68 @@ static bool discover(struct wl_display *display) {
     return false;
 }
 
-// 1 continues as the player for one output, 0 is failure.
-static uint32_t supervise(void) {
-    struct wl_display *display = wl_display_connect(NULL);
-    if (!display) { fprintf(stderr, "No Wayland display.\n"); return 0; }
-    if (!discover(display)) return 0;
-    sigset_t set, old;
+// Primitives for the parent loop in life/wallpaper.blood.
+static struct wl_display *watched;
+static pid_t children[OUTPUTS], parent;
+static sigset_t before;
+static int exits = -1;
+
+uint32_t pp_wall_connect(void) {
+    if (!(watched = wl_display_connect(NULL))) { fprintf(stderr, "No Wayland display.\n"); return 0; }
+    if (!discover(watched)) return 0;
+    sigset_t set;
     sigemptyset(&set);
     sigaddset(&set, SIGCHLD);
-    sigprocmask(SIG_BLOCK, &set, &old);
-    int child = signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
-    if (child < 0) return 0;
-    pid_t parent = getpid();
-    while (true) {
-        for (int i = 0; i < OUTPUTS; i++) {
-            Output *o = &outputs[i];
-            if (!o->described || !*o->name || o->child) continue;
-            o->child = fork();
-            if (o->child < 0) return 0;
-            if (o->child) continue;
-            prctl(PR_SET_PDEATHSIG, SIGTERM);
-            if (getppid() != parent) _exit(0);
-            sigprocmask(SIG_SETMASK, &old, NULL);
-            memcpy(wanted, o->name, NAME);
-            close(child);
-            close(wl_display_get_fd(display)); // The parent still owns this connection.
-            memset(outputs, 0, sizeof(outputs));
-            shell = NULL;
-            compositor = NULL;
-            return 1;
-        }
-        if (wl_display_dispatch_pending(display) < 0) return 0;
-        wl_display_flush(display);
-        struct pollfd fds[] = {{wl_display_get_fd(display), POLLIN, 0}, {child, POLLIN, 0}};
-        if (poll(fds, 2, -1) < 0 && errno != EINTR) return 0;
-        if (fds[0].revents && wl_display_dispatch(display) < 0) return 0;
-        struct signalfd_siginfo info;
-        while (read(child, &info, sizeof(info)) > 0) {}
-        int status;
-        for (pid_t pid; (pid = waitpid(-1, &status, WNOHANG)) > 0;) {
-            // A clean exit means the output went away. Anything else is a
-            // failure that a service manager should see and restart.
-            if (!WIFEXITED(status) || WEXITSTATUS(status)) return 0;
-            for (int i = 0; i < OUTPUTS; i++) if (outputs[i].child == pid) outputs[i].child = -1;
-        }
+    sigprocmask(SIG_BLOCK, &set, &before);
+    exits = signalfd(-1, &set, SFD_CLOEXEC | SFD_NONBLOCK);
+    parent = getpid();
+    return exits >= 0;
+}
+
+uint64_t pp_wall_output(uint32_t i) {
+    return i < OUTPUTS && outputs[i].described && *outputs[i].name ? outputs[i].id : 0;
+}
+
+uint32_t pp_wall_fork(uint32_t i) {
+    if (i >= OUTPUTS) return 0;
+    pid_t pid = fork();
+    if (pid) { children[i] = pid; return pid > 0; }
+    prctl(PR_SET_PDEATHSIG, SIGTERM);
+    if (getppid() != parent) _exit(0);
+    sigprocmask(SIG_SETMASK, &before, NULL);
+    memcpy(wanted, outputs[i].name, NAME);
+    close(exits);
+    close(wl_display_get_fd(watched)); // The parent still owns this connection.
+    memset(outputs, 0, sizeof(outputs));
+    shell = NULL;
+    compositor = NULL;
+    return 2;
+}
+
+void pp_wall_stop(uint32_t i) {
+    if (i < OUTPUTS && children[i] > 0) kill(children[i], SIGTERM);
+    if (i < OUTPUTS) children[i] = 0;
+}
+
+uint32_t pp_wall_wait(void) {
+    if (wl_display_dispatch_pending(watched) < 0) return 0;
+    wl_display_flush(watched);
+    struct pollfd fds[] = {{wl_display_get_fd(watched), POLLIN, 0}, {exits, POLLIN, 0}};
+    if (poll(fds, 2, -1) < 0) return errno == EINTR;
+    if (fds[0].revents && wl_display_dispatch(watched) < 0) return 0;
+    struct signalfd_siginfo info;
+    while (read(exits, &info, sizeof(info)) > 0) {}
+    int status;
+    for (pid_t pid; (pid = waitpid(-1, &status, WNOHANG)) > 0;) {
+        for (int i = 0; i < OUTPUTS; i++) if (children[i] == pid) children[i] = 0;
+        if (!WIFEXITED(status) || WEXITSTATUS(status)) return 0;
     }
+    return 1;
 }
 
 uint32_t pp_wall(const uint8_t *output, size_t n) {
     if (n >= NAME) return 0;
-    memcpy(wanted, output, n);
-    if (!n && !supervise()) return 0;
+    if (n) memcpy(wanted, output, n); // Otherwise the fork chose the output.
     return wall_on = true;
 }
 
@@ -221,42 +234,27 @@ static int hyprland(const char *socket_name) {
     return fd;
 }
 
-static FILE *ask(const char *request) {
+static size_t ask(const char *request, uint8_t *reply, size_t capacity) {
+    size_t used = 0;
     int fd = hyprland(".socket.sock");
-    if (fd < 0) return NULL;
-    if (write(fd, request, strlen(request)) < 0) { close(fd); return NULL; }
-    return fdopen(fd, "r");
+    if (fd < 0) return 0;
+    if (write(fd, request, strlen(request)) > 0)
+        for (ssize_t n; used < capacity && (n = read(fd, reply+used, capacity-used)) > 0;) used += n;
+    close(fd);
+    return used;
 }
 
 static bool hidden(void) {
-    char line[1024], heading[NAME+16];
-    int active = 0, space = 0, state;
-    bool here = false, found = false;
-    FILE *f = ask("/monitors");
-    if (!f) return false;
-    snprintf(heading, sizeof(heading), "Monitor %s (", wanted);
-    while (fgets(line, sizeof(line), f)) {
-        if (!strncmp(line, "Monitor ", 8)) here = !strncmp(line, heading, strlen(heading));
-        if (here && sscanf(line, " active workspace: %d", &active) == 1) found = true;
-    }
-    fclose(f);
-    if (!found || !(f = ask("/clients"))) return false;
-    found = false;
-    while (fgets(line, sizeof(line), f)) {
-        if (!strncmp(line, "Window ", 7)) space = 0;
-        else if (sscanf(line, " workspace: %d", &space) != 1 &&
-            sscanf(line, " fullscreen: %d", &state) == 1 && (state & 2) && space == active) found = true;
-    }
-    fclose(f);
-    return found;
+    static uint8_t reply[1 << 20];
+    uint64_t space = pp_wall_space(reply, ask("/monitors", reply, sizeof(reply)),
+                                   (const uint8_t *)wanted, strlen(wanted));
+    return space && pp_wall_covered(reply, ask("/clients", reply, sizeof(reply)), space);
 }
 
 static int follow(void *data) {
-    static const char *const causes[] = {"fullscreen>>", "workspace>>", "focusedmon>>",
-        "openwindow>>", "closewindow>>", "movewindow>>", "moveworkspace>>"};
     // No FILE here. Exit waits for every stream, and this one is always reading.
     int fd = (int)(intptr_t)data;
-    char line[32], bytes[4096];
+    uint8_t line[32], bytes[4096];
     size_t used = 0;
     bool look = true;
     for (ssize_t n = 0; n >= 0;) {
@@ -272,11 +270,9 @@ static int follow(void *data) {
         if (!n || (n < 0 && errno != EINTR)) break;
         if (n < 0) n = 0;
         for (ssize_t i = 0; i < n; i++) {
-            if (bytes[i] != '\n') { if (used < sizeof(line)-1) line[used++] = bytes[i]; continue; }
-            line[used] = 0;
+            if (bytes[i] != '\n') { if (used < sizeof(line)) line[used++] = bytes[i]; continue; }
+            if (pp_wall_event(line, used)) look = true;
             used = 0;
-            for (size_t c = 0; c < SDL_arraysize(causes); c++)
-                if (!strncmp(line, causes[c], strlen(causes[c]))) look = true;
         }
     }
     // Without news from the compositor, keep painting.

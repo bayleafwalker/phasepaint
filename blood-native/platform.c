@@ -464,7 +464,7 @@ static bool fit(void) {
     if (wall_on) {
         // Cover the output and crop the overhang. An uneven scale blends only
         // the seams between painted pixels, and a reduction blends them all.
-        scale = SDL_max(w / view.w, h / view.h);
+        scale = pp_wall_scale(w, h, view.w, view.h);
         SDL_SetTextureScaleMode(texture, scale < 1 ? SDL_SCALEMODE_LINEAR :
             scale == SDL_floorf(scale) ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_PIXELART);
     } else if (scale >= 1) scale = SDL_floorf(scale);
