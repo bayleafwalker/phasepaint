@@ -1,0 +1,828 @@
+namespace pp
+
+// Renderers: one block of header, the layer index, mutable state and a
+// packed frame.
+@repr(C) @derive(Copy)
+pub struct Renderer {
+    strip: u64, strip_capacity: u64, ground: u64, max_view: u32, max_grid: u32, max_strips: u32,
+    indexed: u64, hidden: u64, edits: Bounds
+}
+const R_INDEX: u64 = 8
+const R_STATE: u64 = 1040
+const R_RETAINED: u64 = 1104
+const R_FRAME: u64 = 1108
+const R_BYTES: u64 = 1112
+const GRID_CELLS: u64 = 131072
+const VIEW_PIXELS: u64 = 4953600
+
+priv fn scene_of(r: u64) -> u64 needs { std.Unsafe } { peek<u64>(r) }
+priv fn state_of(r: u64) -> Renderer needs { std.Unsafe } { peek<Renderer>(r + R_STATE) }
+priv fn set_state(r: u64, x: Renderer) needs { std.Unsafe } { poke<Renderer>(r + R_STATE, x) }
+priv fn set_retained(r: u64, x: i32) needs { std.Unsafe } { poke<i32>(r + R_RETAINED, x) }
+
+@repr(C) @derive(Copy)
+pub struct PatchLayout { width: u32, height: u32, cols: u32, rows: u32 }
+// pp_indexed_state: layout, camera, 256 probes, full.
+const I_CAMERA: u64 = 16
+const I_PROBES: u64 = 48
+const I_FULL: u64 = 1072
+// pp_panorama_state begins with the camera, then the output size.
+const P_WIDTH: u64 = 32
+const P_HEIGHT: u64 = 36
+
+// Where a draw lands: a packed target, or a retained grid with damage cells.
+@derive(Copy)
+pub struct Sink {
+    target: u64, prior: u64, length: u64, cells: u64, count: u64, reset: i32, same: bool, state: u64
+}
+
+priv fn to_target(target: u64) -> Sink {
+    Sink { target: target, prior: 0u64, length: 0u64, cells: 0u64, count: 0u64, reset: 0i32, same: false, state: 0u64 }
+}
+priv fn to_grid(prior: u64, length: u64, cells: u64, count: u64, reset: i32, same: bool, state: u64) -> Sink {
+    Sink { target: 0u64, prior: prior, length: length, cells: cells, count: count, reset: reset, same: same, state: state }
+}
+
+priv fn create_renderer(s: u64, out: u64) needs { Lib } fails { Fault } {
+    ensure(out != 0u64, INVALID)?
+    poke<u64>(out, 0u64)
+    ensure(s != 0u64, INVALID)?
+    let h = peek<Scene>(s)
+    // LFB2 views size their frame on first use, from the output.
+    let frame: u64 = if h.world != 0u64 || h.large != 0u32 { 0u64 }
+                     else if h.indexed != 0u64 { 8u64 * MAX_PIXELS }
+                     else { header(s, 1u64).wrapping_mul(header(s, 2u64)).wrapping_mul(4u32).to_u64() }
+    let r = C.malloc(R_BYTES + frame)
+    ensure(r != 0u64, NOMEM)?
+    poke<u64>(r, s)
+    let x = state_of(r)
+    x.strip = 0u64
+    x.strip_capacity = 0u64
+    x.max_view = 0u32
+    x.indexed = 0u64
+    if h.indexed != 0u64 {
+        let bytes = 8u64 * Kernel.q_layout()
+        x.indexed = C.malloc(bytes)
+        if x.indexed == 0u64 { C.free(r); fail NOMEM }
+        C.memcpy(x.indexed, h.indexed, bytes)
+    }
+    x.ground = 0u64
+    x.hidden = 0u64
+    x.edits = Bounds { left: 0u16, top: 0u16, right: 0u16, bottom: 0u16 }
+    set_state(r, x)
+    set_retained(r, 0i32)
+    C.memcpy(r + R_INDEX, s + S_INDEX, 8u64 * INDEX)
+    poke<u64>(out, r)
+}
+
+priv fn zeroed_renderer(s: u64, bytes: u64, max_view: u32) -> u64 needs { Lib } fails { Fault } {
+    let r = C.calloc(1u64, R_BYTES + bytes)
+    ensure(r != 0u64, NOMEM)?
+    poke<u64>(r, s)
+    let x = state_of(r)
+    x.max_view = max_view
+    set_state(r, x)
+    r
+}
+
+priv fn create_layer_view(s: u64, max_pixels: u32, out: u64) needs { Lib } fails { Fault } {
+    ensure(out != 0u64, INVALID)?
+    poke<u64>(out, 0u64)
+    ensure(s != 0u64 && max_pixels != 0u32, INVALID)?
+    let h = peek<Scene>(s)
+    ensure(h.indexed == 0u64 && h.world == 0u64, UNSUPPORTED)?
+    ensure(max_pixels.to_u64() <= VIEW_PIXELS, LIMIT)?
+    let area = header(s, 1u64).wrapping_mul(header(s, 2u64)).to_u64()
+    let r = zeroed_renderer(s, 4u64 * std.num.min(max_pixels.to_u64(), area), max_pixels)?
+    C.memcpy(r + R_INDEX, s + S_INDEX, 8u64 * INDEX)
+    poke<u64>(out, r)
+}
+
+priv fn create_strips(s: u64, max_pixels: u32, grid: u32, strips: u32, out: u64) needs { Lib } fails { Fault } {
+    ensure(out != 0u64, INVALID)?
+    poke<u64>(out, 0u64)
+    ensure(s != 0u64 && max_pixels != 0u32 && grid != 0u32 && strips != 0u32, INVALID)?
+    let h = peek<Scene>(s)
+    ensure(h.indexed != 0u64, UNSUPPORTED)?
+    ensure(strips <= 64u32 && scene_work(s).spans <= h.span_limit / strips.to_u64(), LIMIT)?
+    ensure(grid.to_u64() <= GRID_CELLS && max_pixels.to_u64() <= VIEW_PIXELS, LIMIT)?
+    let cells = std.num.min(grid, max_pixels)
+    // The existing per-renderer layer index supplies 128 u64 scratch words.
+    // Zero cache tags mean no source position has been sampled yet.
+    let r = zeroed_renderer(s, 12u64 * cells.to_u64(), max_pixels)?
+    let x = state_of(r)
+    x.max_grid = cells
+    x.max_strips = strips
+    set_state(r, x)
+    poke<u64>(out, r)
+}
+
+priv fn destroy_renderer(r: u64) needs { Lib } {
+    if r != 0u64 {
+        let x = state_of(r)
+        C.free(x.strip)
+        C.free(x.indexed)
+        C.free(x.ground)
+    }
+    C.free(r)
+}
+
+priv fn set_ground(r: u64, src: u64) needs { Lib } fails { Fault } {
+    ensure(r != 0u64, INVALID)?
+    let s = scene_of(r)
+    let h = peek<Scene>(s)
+    // A ground is as large as its canvas.
+    ensure(h.world == 0u64 && h.indexed == 0u64 && h.large == 0u32, UNSUPPORTED)?
+    let x = state_of(r)
+    let width = header(s, 1u64).to_u64()
+    let height = header(s, 2u64).to_u64()
+    if src == 0u64 {
+        C.free(x.ground)
+        x.ground = 0u64
+        set_state(r, x)
+    } else {
+        let row = 4u64 * width
+        let t = peek<Target>(src)
+        ensure(opaque_rows(t, width, height), INVALID)?
+        if x.ground == 0u64 {
+            x.ground = C.malloc(row * height)
+            set_state(r, x)
+        }
+        ensure(x.ground != 0u64, NOMEM)?
+        for y in 0..height { C.memcpy(x.ground + y * row, t.rgba + y * t.stride, row) }
+    }
+    set_retained(r, 0i32)
+}
+
+priv fn update_ground(r: u64, v: Rect, src: u64) needs { Lib } fails { Fault } {
+    ensure(r == 0u64 || peek<Scene>(scene_of(r)).large == 0u32, UNSUPPORTED)?
+    ensure(r != 0u64 && state_of(r).ground != 0u64 && src != 0u64, INVALID)?
+    let s = scene_of(r)
+    let x = state_of(r)
+    let w = header(s, 1u64).to_u64()
+    let h = header(s, 2u64).to_u64()
+    let t = peek<Target>(src)
+    ensure(v.width != 0u64 && v.height != 0u64 && v.width <= w && v.height <= h &&
+           v.x <= w - v.width && v.y <= h - v.height && opaque_rows(t, v.width, v.height), INVALID)?
+    for y in 0..v.height {
+        C.memcpy(x.ground + 4u64 * ((v.y + y) * w + v.x), t.rgba + y * t.stride, v.width * 4u64)
+    }
+    if peek<i32>(r + R_RETAINED) != 0i32 {
+        let b = x.edits
+        if b.right == 0u16 || v.x < b.left.to_u64() { b.left = v.x.to_u16() }
+        if b.bottom == 0u16 || v.y < b.top.to_u64() { b.top = v.y.to_u16() }
+        if v.x + v.width > b.right.to_u64() { b.right = (v.x + v.width).to_u16() }
+        if v.y + v.height > b.bottom.to_u64() { b.bottom = (v.y + v.height).to_u16() }
+        x.edits = b
+        set_state(r, x)
+    }
+}
+
+priv fn valid_mask(r: u64, hidden: u64) -> bool needs { std.Unsafe } {
+    let s = scene_of(r)
+    let h = peek<Scene>(s)
+    if h.world != 0u64 || h.indexed != 0u64 { return hidden == 0u64 }
+    let clocks = header(s, 4u64)
+    // LFB2 has no editable ground, and hides over the flat background.
+    hidden == 0u64 || ((state_of(r).ground != 0u64 || h.large != 0u32) &&
+                       (clocks >= 64u32 || (hidden >> clocks) == 0u64))
+}
+
+// A layered scene and a request it can draw. q is the request's address.
+priv fn valid(s: u64, q: u64) -> bool needs { std.Unsafe } {
+    if s == 0u64 { return false }
+    let h = peek<Scene>(s)
+    if h.world != 0u64 || h.indexed != 0u64 || q == 0u64 { return false }
+    let x = peek<Request>(q)
+    if !view_fits(x, header(s, 1u64).to_u64(), header(s, 2u64).to_u64()) { return false }
+    if x.phase_count != 0u32 && (x.phases == 0u64 || x.phase_count > header(s, 4u64)) { return false }
+    for i in 0..x.phase_count.to_u64() {
+        if !proper(phase_at(x, i)) { return false }
+    }
+    true
+}
+
+// Resolve omitted clocks through the Blood schedule at the requested sample.
+priv fn resolve_pairs(s: u64, q: Request, mut pairs: [u32]) -> u64 needs { Lib } {
+    if q.phase_count == 0u32 { return 0 }
+    let clocks = header(s, 4u64).to_u64()
+    for i in 0..clocks {
+        let c = clock(s, i.to_u32())
+        let p = if held(q, i) { phase_at(q, i) } else {
+            Phase { numerator: Kernel.phase(q.sample, u32_at(c, 0u64), u32_at(c, 1u64), u32_at(c, 2u64)),
+                    denominator: u32_at(c, 0u64) }
+        }
+        pairs[2u64 * i] = p.numerator
+        pairs[2u64 * i + 1u64] = p.denominator
+    }
+    2u64 * clocks
+}
+
+priv fn over_capacity(r: u64, q: Request) -> bool needs { Lib } {
+    let x = state_of(r)
+    if x.max_view == 0u32 { return false }
+    let w = q.output_width
+    let h = q.output_height
+    if w.to_u64() * h.to_u64() > x.max_view.to_u64() { return true }
+    if peek<Scene>(scene_of(r)).indexed == 0u64 { return false }
+    let n = Kernel.life_indexed_passes(w, h, q.world.width.to_u32(), q.world.height.to_u32(), x.max_grid)
+    n == 0u32 || n > x.max_strips
+}
+
+priv fn render_filtered(r: u64, q: u64, target: u64, bits: u64, hidden: u64) needs { Lib, Pan } fails { Fault } {
+    if r != 0u64 {
+        let world = peek<Scene>(scene_of(r)).world
+        if world != 0u64 {
+            ensure(hidden == 0u64, UNSUPPORTED)?
+            ensure(q != 0u64, INVALID)?
+            status(Pan.render(world, q, 0u64, target))?
+            if bits != 0u64 { poke<u64>(bits, 0u64) }
+            return
+        }
+    }
+    ensure(target != 0u64 && peek<Target>(target).rgba != 0u64, INVALID)?
+    draw(r, q, bits, hidden, to_target(target))?
+}
+
+priv fn draw(r: u64, q: u64, bits: u64, hidden: u64, out: Sink) needs { Lib } fails { Fault } {
+    if r != 0u64 && peek<Scene>(scene_of(r)).indexed != 0u64 {
+        draw_indexed(r, q, bits, hidden, out)?
+    } else {
+        draw_layers(r, q, bits, hidden, out)?
+    }
+}
+
+priv fn draw_indexed(r: u64, q: u64, bits: u64, hidden: u64, out: Sink) needs { Lib } fails { Fault } {
+    let s = scene_of(r)
+    let scene = peek<Scene>(s)
+    ensure(q != 0u64 && view_fits(peek<Request>(q), PITCH, 720u64), INVALID)?
+    let local = peek<Request>(q)
+    ensure(hidden == 0u64 && local.phase_count == 0u32, UNSUPPORTED)?
+    let w = local.output_width.to_u64()
+    let h = local.output_height.to_u64()
+    let target = Target { rgba: 0u64, capacity: 0u64, stride: 0u64 }
+    if out.prior != 0u64 {
+        ensure(out.length == w * h && out.count == cell_count(w, h), INVALID)?
+    } else {
+        ensure(out.target != 0u64 && peek<Target>(out.target).rgba != 0u64, INVALID)?
+        target = peek<Target>(out.target)
+        ensure(target_fits(target, w, h), LIMIT)?
+    }
+    let v = local.world
+    let cols = std.num.min(v.width, w)
+    let rows = std.num.min(v.height, h)
+    let pitch = PITCH
+    ensure(!over_capacity(r, local), LIMIT)?
+    let x = state_of(r)
+    let frame = r + R_FRAME
+    let slots = Kernel.q_layout()
+    let grid = x.max_grid.to_u64()
+    let data = s + S_DATA
+    if x.max_view != 0u32 && cols * rows > grid {
+        draw_strips(r, out, target, local, cols, rows, bits)?
+        return
+    }
+    if out.prior != 0u64 || cols * rows <= GRID_CELLS {
+        if x.max_view != 0u32 {
+            ensure(Kernel.q_compact(data, scene.words, scene.indexed, slots, r + R_INDEX, INDEX,
+                       frame + 4u64 * grid, 2u64 * grid, frame, grid, local.sample, v.x.to_u32(), v.y.to_u32(),
+                       v.width.to_u32(), v.height.to_u32(), cols.to_u32(), rows.to_u32()) != 0u32, INTERNAL)?
+        } else {
+            ensure(Kernel.q_view(data, scene.words, x.indexed, slots, frame + 4u64 * MAX_PIXELS, MAX_PIXELS,
+                       frame, MAX_PIXELS, local.sample, v.x.to_u32(), v.y.to_u32(),
+                       v.width.to_u32(), v.height.to_u32(), cols.to_u32(), rows.to_u32()) != 0u32, INTERNAL)?
+        }
+        local.world = Rect { x: 0u64, y: 0u64, width: cols, height: rows }
+        pitch = cols
+    } else {
+        ensure(Kernel.q_draw(data, scene.words, x.indexed, slots, frame + 4u64 * MAX_PIXELS, MAX_PIXELS,
+                   frame, MAX_PIXELS, local.sample) != 0u32, INTERNAL)?
+    }
+    let same = out.same
+    let layout = PatchLayout { width: w.to_u32(), height: h.to_u32(), cols: cols.to_u32(), rows: rows.to_u32() }
+    if out.state != 0u64 {
+        let old = peek<PatchLayout>(out.state)
+        let camera = peek<Rect>(out.state + I_CAMERA)
+        let moving = v.x != camera.x || v.y != camera.y || v.width != camera.width || v.height != camera.height
+        let dense = Kernel.q_dense(frame, cols * rows, cols.to_u32(), rows.to_u32(), out.state + I_PROBES, 256u64,
+                                   if moving { 1u32 } else { 0u32 })
+        same = old.width == layout.width && old.height == layout.height && old.cols == layout.cols &&
+               old.rows == layout.rows
+        if !same || dense != 0u32 {
+            transfer(frame, pitch, local.world, w, h, out.prior, w * 4u64)
+            record_full(out.state, layout, v)
+            return
+        }
+    }
+    if out.prior != 0u64 {
+        compare(frame, cols, rows, w, h, out, same)?
+    } else {
+        transfer(frame, pitch, local.world, w, h, target.rgba, target.stride)
+    }
+    if out.state != 0u64 {
+        poke<u32>(out.state + I_FULL, 0u32)
+        poke<Rect>(out.state + I_CAMERA, v)
+    }
+    if bits != 0u64 { poke<u64>(bits, 0u64) }
+}
+
+priv fn record_full(state: u64, layout: PatchLayout, camera: Rect) needs { std.Unsafe } {
+    poke<u32>(state + I_FULL, 1u32)
+    poke<PatchLayout>(state, layout)
+    poke<Rect>(state + I_CAMERA, camera)
+}
+
+// Bring the retained grid up to the new source grid, marking damage cells.
+priv fn compare(frame: u64, cols: u64, rows: u64, w: u64, h: u64, out: Sink, same: bool)
+        needs { Lib } fails { Fault } {
+    let ok = if same {
+        Kernel.program_repeat(frame, cols * rows, cols.to_u32(), rows.to_u32(), out.prior, out.length,
+                              w.to_u32(), h.to_u32(), out.cells, out.count)
+    } else {
+        Kernel.program_delta(frame, cols * rows, cols.to_u32(), rows.to_u32(), out.prior, out.length,
+                             w.to_u32(), h.to_u32(), out.cells, out.count, out.reset.to_u32())
+    }
+    ensure(ok != 0u32, INTERNAL)?
+}
+
+// Global row centres can repeat across output rows. Select the strip in
+// sampled coordinates, never by rounding a subcamera.
+priv fn draw_strips(r: u64, out: Sink, target: Target, q: Request, cols: u64, rows: u64, bits: u64)
+        needs { Lib } fails { Fault } {
+    let s = scene_of(r)
+    let scene = peek<Scene>(s)
+    let x = state_of(r)
+    let frame = r + R_FRAME
+    let grid = x.max_grid.to_u64()
+    let v = q.world
+    let w = q.output_width.to_u64()
+    let h = q.output_height.to_u64()
+    let step = grid / cols
+    let row: u64 = 0
+    let column: [u16; 3440] = [0u16; 3440]
+    for i in 0..w { column[i] = ((2u64 * i + 1u64) * cols / (2u64 * w)).to_u16() }
+    if out.prior != 0u64 && out.state == 0u64 { C.memset(out.cells, 0i32, 4u64 * out.count) }
+    let first: u64 = 0
+    while first < rows {
+        let n = std.num.min(rows - first, step)
+        ensure(Kernel.q_strip(s + S_DATA, scene.words, scene.indexed, Kernel.q_layout(), r + R_INDEX, INDEX,
+                   frame + 4u64 * grid, 2u64 * grid, frame, grid, q.sample, v.x.to_u32(), v.y.to_u32(),
+                   v.width.to_u32(), v.height.to_u32(), cols.to_u32(), rows.to_u32(), first.to_u32(),
+                   n.to_u32()) != 0u32, INTERNAL)?
+        while row < h {
+            let line = ((2u64 * row + 1u64) * rows / (2u64 * h)).wrapping_sub(first)
+            if line >= n { break }
+            let src = frame + 4u64 * line * cols
+            for i in 0..w {
+                let ink = peek<u32>(src + 4u64 * column[i].to_u64())
+                if out.prior != 0u64 {
+                    let pos = row * w + i
+                    if out.state == 0u64 && (out.reset != 0i32 || peek<u32>(out.prior + 4u64 * pos) != ink) {
+                        poke<u32>(out.cells + 4u64 * ((row / 8u64) * ((w + 7u64) / 8u64) + i / 8u64), 1u32)
+                    }
+                    poke<u32>(out.prior + 4u64 * pos, ink)
+                } else {
+                    poke<[u8; 4]>(target.rgba + row * target.stride + 4u64 * i, peek<[u8; 4]>(src + 4u64 * column[i].to_u64()))
+                }
+            }
+            row += 1u64
+        }
+        first += step
+    }
+    if out.state != 0u64 {
+        record_full(out.state, PatchLayout { width: w.to_u32(), height: h.to_u32(), cols: cols.to_u32(),
+                                             rows: rows.to_u32() }, v)
+    }
+    if bits != 0u64 { poke<u64>(bits, 0u64) }
+}
+
+priv fn draw_layers(r: u64, q: u64, bits: u64, hidden: u64, out: Sink) needs { Lib } fails { Fault } {
+    ensure(r != 0u64 && valid(scene_of(r), q) && valid_mask(r, hidden), INVALID)?
+    let s = scene_of(r)
+    let scene = peek<Scene>(s)
+    let data = s + S_DATA
+    let local = peek<Request>(q)
+    let n = header(s, 1u64).wrapping_mul(header(s, 2u64)).to_u64()
+    let w = local.output_width.to_u64()
+    let h = local.output_height.to_u64()
+    let x = state_of(r)
+    ensure(x.max_view == 0u32 || w * h <= x.max_view.to_u64(), LIMIT)?
+    let target = Target { rgba: 0u64, capacity: 0u64, stride: 0u64 }
+    if out.prior != 0u64 {
+        ensure(out.length == w * h && out.count == cell_count(w, h), INVALID)?
+    } else {
+        target = peek<Target>(out.target)
+        ensure(target_fits(target, w, h), LIMIT)?
+    }
+    set_retained(r, 0i32)
+    let pairs: [u32; 128] = [0u32; 128]
+    let count = resolve_pairs(s, local, mut pairs)
+    let v = local.world
+    let cols = std.num.min(v.width, w)
+    let rows = std.num.min(v.height, h)
+    let pitch = header(s, 1u64).to_u64()
+    let frame = r + R_FRAME
+    let table = r + R_INDEX
+    let ground = if x.ground != 0u64 { x.ground } else { data }
+    let ground_words: u64 = if x.ground != 0u64 { n } else { 0 }
+    if scene.large != 0u32 {
+        if x.max_view == 0u32 {
+            if cols * rows > x.strip_capacity {
+                let grown = C.malloc(4u64 * cols * rows)
+                ensure(grown != 0u64, NOMEM)?
+                C.free(x.strip)
+                x.strip = grown
+                x.strip_capacity = cols * rows
+                set_state(r, x)
+            }
+            frame = x.strip
+        }
+        ensure(Kernel.large_view(data, scene.words, table, INDEX, frame, cols * rows, local.sample, pairs[0..count],
+                   v.x.to_u32(), v.y.to_u32(), v.width.to_u32(), v.height.to_u32(), cols.to_u32(), rows.to_u32(),
+                   hidden) != 0u32, INTERNAL)?
+        local.world = Rect { x: 0u64, y: 0u64, width: cols, height: rows }
+        pitch = cols
+    } else if cols * rows < n {
+        ensure(Kernel.program_view(data, scene.words, table, INDEX, frame, cols * rows, local.sample, pairs[0..count],
+                   v.x.to_u32(), v.y.to_u32(), v.width.to_u32(), v.height.to_u32(), cols.to_u32(), rows.to_u32(),
+                   ground, ground_words, hidden) != 0u32, INTERNAL)?
+        local.world = Rect { x: 0u64, y: 0u64, width: cols, height: rows }
+        pitch = cols
+    } else if x.ground != 0u64 {
+        ensure(Kernel.program_filtered(data, scene.words, table, INDEX, frame, n, x.ground, n,
+                   local.sample, pairs[0..count], hidden) != 0u32, INTERNAL)?
+    } else if count != 0u64 {
+        ensure(Kernel.program_draw_phases(data, scene.words, table, INDEX, frame, n, pairs[0..count]) != 0u32, INTERNAL)?
+    } else {
+        ensure(Kernel.program_draw(data, scene.words, table, INDEX, frame, n, local.sample) != 0u32, INTERNAL)?
+    }
+    let events: u64 = events_at(s, local.sample, pairs[0..count])?
+    if out.prior != 0u64 {
+        compare(frame, cols, rows, w, h, out, out.same)?
+    } else {
+        transfer(frame, pitch, local.world, w, h, target.rgba, target.stride)
+    }
+    if bits != 0u64 { poke<u64>(bits, events) }
+}
+
+priv fn events_at(s: u64, sample: u64, pairs: [u32]) -> u64 needs { Lib } fails { Fault } {
+    let words = peek<Scene>(s).words
+    if pairs.len() != 0u64 {
+        let mask: [u64; 1] = [0u64]
+        ensure(Kernel.program_events_phases(s + S_DATA, words, pairs, mut mask) != 0u32, INTERNAL)?
+        mask[0]
+    } else {
+        let events = Kernel.program_events(s + S_DATA, words, sample)
+        ensure(Kernel.trapped() == 0u32, INTERNAL)?
+        events
+    }
+}
+
+priv fn patch_view(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, reset: i32, same: bool,
+                   bits: u64, hidden: u64) needs { Lib, Pan } fails { Fault } {
+    let world = peek<Scene>(scene_of(r)).world
+    if world != 0u64 {
+        ensure(hidden == 0u64, UNSUPPORTED)?
+        status(Pan.patch(world, q, r + R_STATE, r + R_STATE + 8u64, prior, length, cells, count, reset, 0u64))?
+        if bits != 0u64 { poke<u64>(bits, 0u64) }
+        return
+    }
+    draw(r, q, bits, hidden, to_grid(prior, length, cells, count, reset, same, 0u64))?
+}
+
+priv fn patch_sequence(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, layout: u64, bits: u64,
+                       hidden: u64) needs { Lib, Pan } fails { Fault } {
+    ensure(r != 0u64 && q != 0u64 && prior != 0u64 && cells != 0u64 && layout != 0u64, INVALID)?
+    let x = peek<Request>(q)
+    let w = x.output_width
+    let h = x.output_height
+    let next = PatchLayout { width: w, height: h,
+                             cols: std.num.min(x.world.width, w.to_u64()).to_u32(),
+                             rows: std.num.min(x.world.height, h.to_u64()).to_u32() }
+    let old = peek<PatchLayout>(layout)
+    let reset = old.width != w || old.height != h
+    let same = !reset && old.cols == next.cols && old.rows == next.rows
+    // A panorama rewrites what it compares, so only reset applies to it.
+    patch_view(r, q, prior, length, cells, count, if reset { 1i32 } else { 0i32 }, same, bits, hidden)?
+    poke<PatchLayout>(layout, next)
+}
+
+priv fn update_panorama(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64)
+        needs { Lib, Pan } fails { Fault } {
+    ensure(r != 0u64 && q != 0u64 && prior != 0u64 && cells != 0u64 && state != 0u64, INVALID)?
+    let world = peek<Scene>(scene_of(r)).world
+    ensure(world != 0u64, UNSUPPORTED)?
+    let x = peek<Request>(q)
+    let reset = peek<u32>(state + P_WIDTH) != x.output_width || peek<u32>(state + P_HEIGHT) != x.output_height
+    status(Pan.patch(world, q, r + R_STATE, r + R_STATE + 8u64, prior, length, cells, count,
+                     if reset { 1i32 } else { 0i32 }, state))?
+}
+
+priv fn update_indexed(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64)
+        needs { Lib } fails { Fault } {
+    ensure(r != 0u64 && q != 0u64 && prior != 0u64 && cells != 0u64 && state != 0u64, INVALID)?
+    ensure(peek<Scene>(scene_of(r)).indexed != 0u64, UNSUPPORTED)?
+    draw(r, q, 0u64, 0u64, to_grid(prior, length, cells, count, 0i32, false, state))?
+}
+
+priv fn expand_patch(source: u64, cols: u32, rows: u32, damage: u64, damage_count: u64, prior: u64, length: u64,
+                     width: u32, height: u32, cells: u64, count: u64, reset: i32) needs { Lib } fails { Fault } {
+    ensure(source != 0u64 && damage != 0u64 && prior != 0u64 && cells != 0u64 && (reset == 0i32 || reset == 1i32) &&
+           cols != 0u32 && rows != 0u32 && cols.to_u64() <= PITCH && rows <= 720u32 && width >= cols &&
+           height >= rows && width.to_u64() <= OUTPUT_WIDTH && height.to_u64() <= OUTPUT_HEIGHT &&
+           length == width.to_u64() * height.to_u64() && damage_count == cell_count(cols.to_u64(), rows.to_u64()) &&
+           count == cell_count(width.to_u64(), height.to_u64()), INVALID)?
+    ensure(Kernel.program_expand(source, cols.to_u64() * rows.to_u64(), cols, rows, prior, length, width, height,
+                                 cells, count, damage, damage_count, reset.to_u32()) != 0u32, INTERNAL)?
+}
+
+priv fn patch_filtered(r: u64, q: u64, cells: u64, count: u64, surface: u64, bits: u64, hidden: u64)
+        needs { Lib } fails { Fault } {
+    // A borrowed source surface is as large as its canvas.
+    if r != 0u64 {
+        let h = peek<Scene>(scene_of(r))
+        ensure(h.large == 0u32 && (state_of(r).max_view == 0u32 || h.indexed != 0u64), UNSUPPORTED)?
+    }
+    ensure(r != 0u64 && valid(scene_of(r), q) && cells != 0u64 && surface != 0u64 && valid_mask(r, hidden), INVALID)?
+    let s = scene_of(r)
+    let scene = peek<Scene>(s)
+    let local = peek<Request>(q)
+    let w = header(s, 1u64).to_u64()
+    let h = header(s, 2u64).to_u64()
+    let area = header(s, 1u64).wrapping_mul(header(s, 2u64)).to_u64()
+    let v = local.world
+    ensure(v.x == 0u64 && v.y == 0u64 && v.width == w && v.height == h && local.output_width.to_u64() == w &&
+           local.output_height.to_u64() == h && count == cell_count(w, h), INVALID)?
+    let pairs: [u32; 128] = [0u32; 128]
+    let pair_count = resolve_pairs(s, local, mut pairs)
+    let reset = peek<i32>(r + R_RETAINED) == 0i32
+    set_retained(r, 0i32)
+    let x = state_of(r)
+    let b = x.edits
+    let edited = b.left.to_u64() | (b.top.to_u64() << 16u32) | (b.right.to_u64() << 32u32) | (b.bottom.to_u64() << 48u32)
+    let data = s + S_DATA
+    let frame = r + R_FRAME
+    ensure(Kernel.program_patch_filtered(data, scene.words, r + R_INDEX, INDEX, frame, area,
+               if x.ground != 0u64 { x.ground } else { data }, if x.ground != 0u64 { area } else { 0u64 },
+               local.sample, pairs[0..pair_count], cells, count, if reset { 1u32 } else { 0u32 },
+               if reset { 0u64 } else { x.hidden }, hidden, if reset { 0u64 } else { edited }) != 0u32, INTERNAL)?
+    if bits != 0u64 {
+        if local.phase_count == 0u32 {
+            poke<u64>(bits, Kernel.program_events(data, scene.words, local.sample))
+        } else {
+            let mask: [u64; 1] = [0u64]
+            ensure(Kernel.program_events_phases(data, scene.words, pairs[0..pair_count], mut mask) != 0u32, INTERNAL)?
+            poke<u64>(bits, mask[0])
+        }
+    }
+    x.hidden = hidden
+    x.edits = Bounds { left: 0u16, top: 0u16, right: 0u16, bottom: 0u16 }
+    set_state(r, x)
+    set_retained(r, 1i32)
+    poke<u64>(surface, frame)
+}
+
+priv fn indexed_work(s: u64, q: u64, cells: u32, strips: u32, work: u64, passes: u64) needs { Lib } fails { Fault } {
+    ensure(s != 0u64 && q != 0u64 && work != 0u64 && passes != 0u64 && cells != 0u32 && strips != 0u32, INVALID)?
+    let h = peek<Scene>(s)
+    ensure(h.indexed != 0u64, UNSUPPORTED)?
+    let x = peek<Request>(q)
+    ensure(view_fits(x, PITCH, 720u64) && x.phase_count == 0u32, INVALID)?
+    let cost = scene_work(s)
+    ensure(strips <= 64u32 && cost.spans <= h.span_limit / strips.to_u64(), LIMIT)?
+    let n = Kernel.life_indexed_passes(x.output_width, x.output_height, x.world.width.to_u32(),
+                                     x.world.height.to_u32(), cells)
+    ensure(n != 0u32 && n <= strips, LIMIT)?
+    cost.spans = cost.spans * strips.to_u64()
+    poke<Work>(work, cost)
+    poke<u32>(passes, n)
+}
+
+priv fn fit_strips(s: u64, q: u64, bytes: u64, cells: u32, strips: u32, out: u64) needs { Lib } fails { Fault } {
+    ensure(s != 0u64 && q != 0u64 && out != 0u64 && cells != 0u32 && strips != 0u32, INVALID)?
+    let h = peek<Scene>(s)
+    ensure(h.indexed != 0u64, UNSUPPORTED)?
+    let x = peek<Request>(q)
+    ensure(view_fits(x, PITCH, 720u64) && x.phase_count == 0u32, INVALID)?
+    ensure(cells.to_u64() <= GRID_CELLS && strips <= 64u32 && scene_work(s).spans <= h.span_limit / strips.to_u64(), LIMIT)?
+    let grid = Kernel.life_fit_indexed(x.output_width, x.output_height, x.world.width.to_u32(),
+                                     x.world.height.to_u32(), bytes, cells, strips)
+    ensure(grid != 0u32, LIMIT)?
+    x.output_width = grid >> 16u32
+    x.output_height = grid & 65535u32
+    poke<Request>(out, x)
+}
+
+// The first candidate grid the caller's budgets and the scene admit.
+priv fn fit_playback(s: u64, q: u64, max_output_bytes: u64, limit: u64, out: u64) needs { Lib, Pan } fails { Fault } {
+    ensure(q != 0u64 && out != 0u64, INVALID)?
+    let info = try { info_of(s)? } catch { _ => { fail INVALID } }
+    let x = peek<Request>(q)
+    ensure(view_fits(x, info.width.to_u64(), info.height.to_u64()) && x.phase_count <= info.clocks &&
+           (x.phase_count == 0u32 || x.phases != 0u64), INVALID)?
+    for i in 0..x.phase_count.to_u64() {
+        ensure(proper(phase_at(x, i)), INVALID)?
+    }
+    let world = peek<Scene>(s).world
+    ensure(limit == 0u64 || world != 0u64, UNSUPPORTED)?
+    let candidate = x
+    let previous: u32 = 0
+    for i in 0..24u32 {
+        let grid = Kernel.life_fit_grid(x.output_width, x.output_height, i)
+        ensure(grid != 0u32, INTERNAL)?
+        if grid == previous { continue }
+        previous = grid
+        candidate.output_width = grid >> 16u32
+        candidate.output_height = grid & 65535u32
+        if 4u64 * candidate.output_width.to_u64() * candidate.output_height.to_u64() > max_output_bytes { continue }
+        if world != 0u64 {
+            let work = PanWork { writes: 0u64, edges: 0u64 }
+            let rc = Pan.playback(world, candidate, mut work)
+            if rc == LIMIT.code { continue }
+            status(rc)?
+            if limit != 0u64 && (work.writes > peek<PanWork>(limit).writes || work.edges > peek<PanWork>(limit).edges) {
+                continue
+            }
+        }
+        poke<Request>(out, candidate)
+        return
+    }
+    fail LIMIT
+}
+
+// ---- exports ----
+
+@export("ppi_create_renderer")
+pub fn create_renderer_entry(s: u64, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_renderer(s, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_create_layer_view")
+pub fn create_layer_view_entry(s: u64, max_pixels: u32, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_layer_view(s, max_pixels, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_create_strips")
+pub fn create_strips_entry(s: u64, max_pixels: u32, grid: u32, strips: u32, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_strips(s, max_pixels, grid, strips, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_set_ground")
+pub fn set_ground_entry(r: u64, src: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { set_ground(r, src)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_update_ground")
+pub fn update_ground_entry(r: u64, move rect: Rect, src: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { update_ground(r, rect, src)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_render_filtered")
+pub fn render_filtered_entry(r: u64, q: u64, target: u64, bits: u64, hidden: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { render_filtered(r, q, target, bits, hidden)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_patch_view")
+pub fn patch_view_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, reset: i32, bits: u64,
+                        hidden: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try {
+            ensure(r != 0u64 && q != 0u64 && prior != 0u64 && cells != 0u64 && (reset == 0i32 || reset == 1i32), INVALID)?
+            patch_view(r, q, prior, length, cells, count, reset, false, bits, hidden)?
+            0u32
+        } catch { e => e.code })
+    } }
+}
+@export("ppi_patch_sequence")
+pub fn patch_sequence_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, layout: u64, bits: u64,
+                            hidden: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try { patch_sequence(r, q, prior, length, cells, count, layout, bits, hidden)?; 0u32 } catch { e => e.code })
+    } }
+}
+@export("ppi_update_panorama")
+pub fn update_panorama_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try { update_panorama(r, q, prior, length, cells, count, state)?; 0u32 } catch { e => e.code })
+    } }
+}
+@export("ppi_update_indexed")
+pub fn update_indexed_entry(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try { update_indexed(r, q, prior, length, cells, count, state)?; 0u32 } catch { e => e.code })
+    } }
+}
+@export("ppi_expand_patch")
+pub fn expand_patch_entry(source: u64, cols: u32, rows: u32, damage: u64, damage_count: u64, prior: u64, length: u64,
+                          width: u32, height: u32, cells: u64, count: u64, reset: i32) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try {
+            expand_patch(source, cols, rows, damage, damage_count, prior, length, width, height, cells, count, reset)?
+            0u32
+        } catch { e => e.code })
+    } }
+}
+@export("ppi_patch_filtered")
+pub fn patch_filtered_entry(r: u64, q: u64, cells: u64, count: u64, surface: u64, bits: u64, hidden: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try { patch_filtered(r, q, cells, count, surface, bits, hidden)?; 0u32 } catch { e => e.code })
+    } }
+}
+@export("ppi_indexed_work")
+pub fn indexed_work_entry(s: u64, q: u64, cells: u32, strips: u32, work: u64, passes: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try { indexed_work(s, q, cells, strips, work, passes)?; 0u32 } catch { e => e.code })
+    } }
+}
+@export("ppi_fit_strips")
+pub fn fit_strips_entry(s: u64, q: u64, bytes: u64, cells: u32, strips: u32, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { fit_strips(s, q, bytes, cells, strips, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_fit_playback")
+pub fn fit_playback_entry(s: u64, q: u64, bytes: u64, limit: u64, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { fit_playback(s, q, bytes, limit, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("pp_create_renderer")
+pub fn pp_create_renderer(s: u64, out: u64) -> u32 { provide { In } { done(In.create_renderer(s, out)) } }
+@export("pp_create_layer_view")
+pub fn pp_create_layer_view(s: u64, max_pixels: u32, out: u64) -> u32 {
+    provide { In } { done(In.create_layer_view(s, max_pixels, out)) }
+}
+@export("pp_create_indexed_view")
+pub fn pp_create_indexed_view(s: u64, max_pixels: u32, out: u64) -> u32 {
+    provide { In } { done(In.create_strips(s, max_pixels, max_pixels, 1u32, out)) }
+}
+@export("pp_create_indexed_grid")
+pub fn pp_create_indexed_grid(s: u64, max_pixels: u32, grid: u32, out: u64) -> u32 {
+    provide { In } { done(In.create_strips(s, max_pixels, grid, 1u32, out)) }
+}
+@export("pp_create_indexed_strips")
+pub fn pp_create_indexed_strips(s: u64, max_pixels: u32, grid: u32, strips: u32, out: u64) -> u32 {
+    provide { In } { done(In.create_strips(s, max_pixels, grid, strips, out)) }
+}
+@export("pp_destroy_renderer")
+pub fn pp_destroy_renderer(r: u64) {
+    provide { std.Unsafe } { provide { C, Kernel } { destroy_renderer(r) } }
+}
+@export("pp_set_ground")
+pub fn pp_set_ground(r: u64, src: u64) -> u32 { provide { In } { done(In.set_ground(r, src)) } }
+@export("pp_update_ground")
+pub fn pp_update_ground(r: u64, move rect: Rect, src: u64) -> u32 { provide { In } { done(In.update_ground(r, rect, src)) } }
+@export("pp_render")
+pub fn pp_render(r: u64, q: u64, target: u64, bits: u64) -> u32 {
+    provide { In } { done(In.render_filtered(r, q, target, bits, 0u64)) }
+}
+@export("pp_render_filtered")
+pub fn pp_render_filtered(r: u64, q: u64, target: u64, bits: u64, hidden: u64) -> u32 {
+    provide { In } { done(In.render_filtered(r, q, target, bits, hidden)) }
+}
+@export("pp_patch_view")
+pub fn pp_patch_view(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, reset: i32, bits: u64,
+                     hidden: u64) -> u32 {
+    provide { In } { done(In.patch_view(r, q, prior, length, cells, count, reset, bits, hidden)) }
+}
+@export("pp_patch_sequence")
+pub fn pp_patch_sequence(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, layout: u64, bits: u64,
+                         hidden: u64) -> u32 {
+    provide { In } { done(In.patch_sequence(r, q, prior, length, cells, count, layout, bits, hidden)) }
+}
+@export("pp_update_panorama")
+pub fn pp_update_panorama(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u32 {
+    provide { In } { done(In.update_panorama(r, q, prior, length, cells, count, state)) }
+}
+@export("pp_update_indexed")
+pub fn pp_update_indexed(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u32 {
+    provide { In } { done(In.update_indexed(r, q, prior, length, cells, count, state)) }
+}
+@export("pp_patch")
+pub fn pp_patch(r: u64, q: u64, cells: u64, count: u64, surface: u64, bits: u64) -> u32 {
+    provide { In } { done(In.patch_filtered(r, q, cells, count, surface, bits, 0u64)) }
+}
+@export("pp_patch_filtered")
+pub fn pp_patch_filtered(r: u64, q: u64, cells: u64, count: u64, surface: u64, bits: u64, hidden: u64) -> u32 {
+    provide { In } { done(In.patch_filtered(r, q, cells, count, surface, bits, hidden)) }
+}
+@export("pp_expand_patch")
+pub fn pp_expand_patch(source: u64, cols: u32, rows: u32, damage: u64, damage_count: u64, prior: u64, length: u64,
+                       width: u32, height: u32, cells: u64, count: u64, reset: i32) -> u32 {
+    provide { In } {
+        done(In.expand_patch(source, cols, rows, damage, damage_count, prior, length, width, height, cells, count, reset))
+    }
+}
+@export("pp_indexed_work")
+pub fn pp_indexed_work(s: u64, q: u64, cells: u32, strips: u32, work: u64, passes: u64) -> u32 {
+    provide { In } { done(In.indexed_work(s, q, cells, strips, work, passes)) }
+}
+@export("pp_fit_indexed_grid")
+pub fn pp_fit_indexed_grid(s: u64, q: u64, bytes: u64, cells: u32, out: u64) -> u32 {
+    provide { In } { done(In.fit_strips(s, q, bytes, cells, 1u32, out)) }
+}
+@export("pp_fit_indexed_strips")
+pub fn pp_fit_indexed_strips(s: u64, q: u64, bytes: u64, cells: u32, strips: u32, out: u64) -> u32 {
+    provide { In } { done(In.fit_strips(s, q, bytes, cells, strips, out)) }
+}
+@export("pp_fit_playback")
+pub fn pp_fit_playback(s: u64, q: u64, bytes: u64, limit: u64, out: u64) -> u32 {
+    provide { In } { done(In.fit_playback(s, q, bytes, limit, out)) }
+}
+@export("pp_ink")
+pub fn pp_ink(frame: u64, area: u64, width: u32, clear: u32, ink: u32, runs: u64, words: u64) -> u32 {
+    provide { std.Unsafe } { provide { C, Kernel } {
+        if frame == 0u64 || runs == 0u64 || area > MAX_PIXELS || words > 2u64 * area { return INVALID.code }
+        if Kernel.program_ink(frame, area, width, clear, ink, runs, words) != 0u32 { 0u32 } else { INVALID.code }
+    } }
+}

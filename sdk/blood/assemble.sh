@@ -11,13 +11,19 @@ cd "$(dirname "$0")/../.."
 mkdir -p "$work/src"
 abi=experiments/living/lifeblood/abi.blood
 set -- "$abi" $extra
-exports=$(awk -F '"' '/^@export\("[a-z_]+"\)$/ {printf "%s\"%s\"",sep,$2; sep=", "} END {if(!sep) exit 1}' "$@")
+# The native library adds its C-facing layer and the C functions it calls.
+lib=; imports=
+if [ -n "$extra" ]; then
+    lib=$(ls sdk/blood/lib/*.blood)
+    imports=', "pp_*", "ppi_*", "malloc", "calloc", "realloc", "free", "memcpy", "memmove", "memset", "memcmp", "crc32", "blood_last_trap_code", "@indirect"'
+fi
+exports=$(awk -F '"' '/^@export\("[a-z_]+"\)$/ {printf "%s\"%s\"",sep,$2; sep=", "} END {if(!sep) exit 1}' "$@" $lib)
 cat > "$work/package.blood" <<PACKAGE
 Package {
     name: "life",
     caps: [],
     ffi: Ffi {
-        symbols: [$exports],
+        symbols: [$exports$imports],
         $link
     },
 }
@@ -32,3 +38,4 @@ PACKAGE
   echo 'priv const TABLE: u64 = 129'
   cat blood-native/life/program.blood blood-native/life/transport.blood "$@"
 } > "$work/src/life.blood"
+for f in $lib; do cp "$f" "$work/src/"; done

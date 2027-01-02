@@ -1,0 +1,75 @@
+namespace pp
+
+// Caller structures and the checks and row copies shared by every surface.
+@repr(C) @derive(Copy)
+pub struct Rect { x: u64, y: u64, width: u64, height: u64 }
+@repr(C) @derive(Copy)
+pub struct Phase { numerator: u32, denominator: u32 }
+@repr(C) @derive(Copy)
+pub struct Request {
+    sample: u64, world: Rect, output_width: u32, output_height: u32, phases: u64, phase_count: u32
+}
+@repr(C) @derive(Copy)
+pub struct Target { rgba: u64, capacity: u64, stride: u64 }
+
+const OUTPUT_WIDTH: u64 = 3440
+const OUTPUT_HEIGHT: u64 = 1440
+
+priv fn phase_at(q: Request, i: u64) -> Phase needs { std.Unsafe } { peek<Phase>(q.phases + 8u64 * i) }
+priv fn held(q: Request, i: u64) -> bool needs { std.Unsafe } {
+    i < q.phase_count.to_u64() && phase_at(q, i).denominator != 0u32
+}
+// Every supplied phase is either unset or a proper fraction.
+priv fn proper(p: Phase) -> bool { p.numerator == 0u32 || p.numerator < p.denominator }
+
+priv fn view_fits(q: Request, width: u64, height: u64) -> bool {
+    let v = q.world
+    !(v.width == 0u64 || v.height == 0u64 || v.width > width || v.height > height ||
+      v.x > width - v.width || v.y > height - v.height ||
+      q.output_width == 0u32 || q.output_height == 0u32 ||
+      q.output_width.to_u64() > OUTPUT_WIDTH || q.output_height.to_u64() > OUTPUT_HEIGHT)
+}
+
+priv fn target_fits(t: Target, w: u64, h: u64) -> bool {
+    !(t.stride < 4u64 * w || t.capacity < 4u64 * w || h - 1u64 > (t.capacity - 4u64 * w) / t.stride)
+}
+
+priv fn opaque_rows(src: Target, width: u64, h: u64) -> bool needs { std.Unsafe } {
+    let row = 4u64 * width
+    if src.rgba == 0u64 || src.stride < row || src.capacity < row || h - 1u64 > (src.capacity - row) / src.stride {
+        return false
+    }
+    for y in 0..h {
+        let i: u64 = 3
+        while i < row {
+            if peek<u8>(src.rgba + y * src.stride + i) != 255u8 { return false }
+            i += 4u64
+        }
+    }
+    true
+}
+
+priv fn cell_count(w: u64, h: u64) -> u64 { ((w + 7u64) / 8u64) * ((h + 7u64) / 8u64) }
+
+// Nearest-centre scale of a source crop into a padded packed target.
+priv fn transfer(frame: u64, pitch: u64, v: Rect, w: u64, h: u64, rgba: u64, stride: u64) needs { Lib } {
+    // The view was checked against the 3440-column output cap.
+    // These are relative source indices, independent of row padding.
+    let columns: [u16; 3440] = [0u16; 3440]
+    if w != v.width {
+        for x in 0..w { columns[x] = ((2u64 * x + 1u64) * v.width / (2u64 * w)).to_u16() }
+    }
+    let previous: u64 = 0
+    for y in 0..h {
+        let row = rgba + y * stride
+        let src = frame + 4u64 * ((v.y + (2u64 * y + 1u64) * v.height / (2u64 * h)) * pitch + v.x)
+        if w == v.width {
+            C.memcpy(row, src, w * 4u64)
+        } else if src == previous {
+            C.memcpy(row, row - stride, w * 4u64)
+        } else {
+            for x in 0..w { poke<[u8; 4]>(row + 4u64 * x, peek<[u8; 4]>(src + 4u64 * columns[x].to_u64())) }
+        }
+        previous = src
+    }
+}

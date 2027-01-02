@@ -1,0 +1,225 @@
+namespace pp
+
+// When a picture or its events can next change, without drawing it.
+
+// A boundary with fractional residue b/d first includes ceil(b * modulus / d).
+// Walk towards each threshold in the shorter signed step direction. Rounding
+// up is conservative even when one step crosses several thresholds at once.
+priv fn edge(c: u64, time: u64, b: u64, den: u64, mut best: u64) needs { std.Unsafe } {
+    let modulus = u32_at(c, 0u64).to_u64()
+    let step = u32_at(c, 1u64).to_u64()
+    if step == 0u64 { return }
+    let now = ((time % modulus) * step + u32_at(c, 2u64).to_u64()) % modulus
+    let threshold = (b * modulus + den - 1u64) / den
+    let distance = if step <= modulus / 2u64 {
+        (threshold + modulus - 1u64 - now) % modulus + 1u64
+    } else {
+        let d = (now + modulus - threshold) % modulus + 1u64
+        step = modulus - step
+        d
+    }
+    let dt = (distance + step - 1u64) / step
+    if dt <= std.u64.MAX - time && (best == 0u64 || dt < best) { best = dt }
+}
+
+priv fn hides(hidden: u64, c: u32) -> bool { c < 64u32 && (hidden & (1u64 << c)) != 0u64 }
+
+priv fn box_of(s: u64, h: Scene, i: u64) -> Area needs { std.Unsafe } {
+    if h.large != 0u32 { return peek<Area>(wide_box(s, h, i)) }
+    let b = peek<Bounds>(s + S_EXTENTS + 8u64 * i)
+    Area { left: b.left.to_u32(), top: b.top.to_u32(), right: b.right.to_u32(), bottom: b.bottom.to_u32() }
+}
+
+priv fn next_change(s: u64, q: u64, delta: u64, events: bool, hidden: u64) needs { Lib, Pan } fails { Fault } {
+    if s != 0u64 && peek<Scene>(s).indexed != 0u64 {
+        let h = peek<Scene>(s)
+        ensure(q != 0u64 && delta != 0u64 && view_fits(peek<Request>(q), PITCH, 720u64), INVALID)?
+        let x = peek<Request>(q)
+        ensure(hidden == 0u64 && x.phase_count == 0u32, UNSUPPORTED)?
+        let v = x.world
+        let scratch: [u64; 94] = [0u64; 94]
+        poke<u64>(delta, Kernel.q_wake(s + S_DATA, h.words, h.indexed, Kernel.q_layout(), mut scratch, x.sample,
+                                       v.x.to_u32(), v.y.to_u32(), v.width.to_u32(), v.height.to_u32()))
+        return
+    }
+    if s != 0u64 && peek<Scene>(s).world != 0u64 {
+        status(Pan.next(peek<Scene>(s).world, q, delta))?
+        return
+    }
+    ensure(valid(s, q) && delta != 0u64, INVALID)?
+    let h = peek<Scene>(s)
+    let x = peek<Request>(q)
+    let data = s + S_DATA
+    let best: u64 = 0
+    for i in 0..header(s, 5u64).to_u64() {
+        let layer = data + 4u64 * peek<u64>(s + S_INDEX + 8u64 * i)
+        let b = box_of(s, h, i)
+        let v = x.world
+        let poses = u32_at(layer, 2u64)
+        let c = u32_at(layer, 1u64)
+        if poses == 1u32 || held(x, c.to_u64()) || hides(hidden, c) || b.right == 0u32 ||
+           b.left.to_u64() >= v.x + v.width || b.top.to_u64() >= v.y + v.height ||
+           b.right.to_u64() <= v.x || b.bottom.to_u64() <= v.y { continue }
+        let k = clock(s, c)
+        let modulus = u32_at(k, 0u64).to_u64()
+        let step = u32_at(k, 1u64).to_u64()
+        let now = ((x.sample % modulus) * step + u32_at(k, 2u64).to_u64()) % modulus
+        let pose = now * poses.to_u64() / modulus
+        if step == 0u64 { continue }
+        let forward = step <= modulus / 2u64
+        let boundary = (pose + (if forward { 1u64 } else { 0u64 })).to_u32() % poses
+        // Walk from the active pose towards the first projected change.
+        // Each run participates in at most two comparisons per query.
+        for _ in 0..poses {
+            let prev = if boundary != 0u32 { boundary - 1u32 } else { poses - 1u32 }
+            let first = u32_at(layer, 3u64 + prev.to_u64())
+            let stop = u32_at(layer, 4u64 + prev.to_u64())
+            let second = u32_at(layer, 3u64 + boundary.to_u64())
+            let end = u32_at(layer, 4u64 + boundary.to_u64())
+            let differs = if h.large != 0u32 {
+                Kernel.large_difference(data, h.words, first, stop, second, end, v.x.to_u32(), v.y.to_u32(),
+                    v.width.to_u32(), v.height.to_u32(), x.output_width, x.output_height)
+            } else {
+                Kernel.program_difference(data, h.words, first, stop, second, end, v.x.to_u32(), v.y.to_u32(),
+                    v.width.to_u32(), v.height.to_u32(), x.output_width, x.output_height)
+            }
+            if differs != 0u32 {
+                edge(k, x.sample, boundary.to_u64(), poses.to_u64(), mut best)
+                break
+            }
+            boundary = if forward { (boundary + 1u32) % poses } else { prev }
+        }
+    }
+    if events {
+        for i in 0..header(s, 6u64).to_u64() {
+            let e = event(s, i)
+            let c = u32_at(e, 0u64)
+            let k = clock(s, c)
+            if held(x, c.to_u64()) { continue }
+            edge(k, x.sample, u32_at(e, 1u64).to_u64(), u32_at(e, 2u64).to_u64(), mut best)
+            edge(k, x.sample, u32_at(e, 3u64).to_u64(), u32_at(e, 4u64).to_u64(), mut best)
+        }
+    }
+    poke<u64>(delta, best)
+}
+
+priv fn next_filtered(r: u64, q: u64, delta: u64, hidden: u64, events: i32) needs { Lib, Pan } fails { Fault } {
+    ensure(r != 0u64 && valid_mask(r, hidden) && (events == 0i32 || events == 1i32), INVALID)?
+    ensure(q == 0u64 || !over_capacity(r, peek<Request>(q)), LIMIT)?
+    next_change(scene_of(r), q, delta, events != 0i32, hidden)?
+}
+
+@repr(C) @derive(Copy)
+pub struct ControlState { poses: [Phase; 64], events: u64, next: u64, layers: u64, edges: u64 }
+
+// Unlike next_change, an empty control layer can select an external
+// picture. Its pose boundaries still participate in the deadline.
+priv fn control_wake(mut state: ControlState, time: u64, c: u64, now: u64, b: u64, den: u64, layer: u64,
+                     event_bit: u64) needs { std.Unsafe } {
+    // Match the plate host's forward sweep even for a large positive step.
+    let modulus = u32_at(c, 0u64).to_u64()
+    let step = u32_at(c, 1u64).to_u64()
+    if step == 0u64 { return }
+    let threshold = (b * modulus + den - 1u64) / den
+    let distance = if threshold > now { threshold - now } else { threshold + modulus - now }
+    let dt = (distance + step - 1u64) / step
+    if dt > std.u64.MAX - time { return }
+    let next = time + dt
+    if state.next == 0u64 || next < state.next {
+        state.next = next
+        state.layers = 0u64
+        state.edges = 0u64
+    }
+    if next == state.next {
+        state.layers = state.layers | layer
+        state.edges = state.edges | event_bit
+    }
+}
+
+priv fn control(s: u64, q: u64, out: u64) needs { Lib } fails { Fault } {
+    if s != 0u64 {
+        let h = peek<Scene>(s)
+        ensure(h.world == 0u64 && h.indexed == 0u64, UNSUPPORTED)?
+    }
+    ensure(s != 0u64 && q != 0u64 && out != 0u64, INVALID)?
+    let x = peek<Request>(q)
+    let clocks = header(s, 4u64)
+    ensure(x.phase_count <= clocks && (x.phase_count == 0u32 || x.phases != 0u64), INVALID)?
+    let state = ControlState { poses: [Phase { numerator: 0u32, denominator: 0u32 }; 64], events: 0u64, next: 0u64,
+                               layers: 0u64, edges: 0u64 }
+    let pairs: [u32; 128] = [0u32; 128]
+    let held_clocks: u64 = 0
+    for i in 0..clocks.to_u64() {
+        let p = if i < x.phase_count.to_u64() { phase_at(x, i) } else { Phase { numerator: 0u32, denominator: 0u32 } }
+        if p.denominator == 0u32 && p.numerator == 0u32 {
+            let k = clock(s, i.to_u32())
+            p = Phase { numerator: Kernel.phase(x.sample, u32_at(k, 0u64), u32_at(k, 1u64), u32_at(k, 2u64)),
+                        denominator: u32_at(k, 0u64) }
+            ensure(p.numerator < p.denominator, INTERNAL)?
+        } else {
+            ensure(p.numerator < p.denominator, INVALID)?
+            held_clocks = held_clocks | (1u64 << i)
+        }
+        pairs[2u64 * i] = p.numerator
+        pairs[2u64 * i + 1u64] = p.denominator
+    }
+    let h = peek<Scene>(s)
+    if header(s, 6u64) != 0u32 {
+        let mask: [u64; 1] = [0u64]
+        ensure(Kernel.program_events_phases(s + S_DATA, h.words, pairs[0..2u64 * clocks.to_u64()], mut mask) != 0u32,
+               INTERNAL)?
+        state.events = mask[0]
+    }
+    for i in 0..header(s, 5u64).to_u64() {
+        let layer = s + S_DATA + 4u64 * peek<u64>(s + S_INDEX + 8u64 * i)
+        let c = u32_at(layer, 1u64).to_u64()
+        let count = u32_at(layer, 2u64)
+        state.poses[i] = Phase { numerator: 0u32, denominator: count }
+        if count == 1u32 { continue } // includes static clock 64
+        let pick = Kernel.slot(pairs[2u64 * c], pairs[2u64 * c + 1u64], count)
+        ensure(pick < count, INTERNAL)?
+        state.poses[i] = Phase { numerator: pick, denominator: count }
+        if hides(held_clocks, c.to_u32()) { continue }
+        control_wake(mut state, x.sample, clock(s, c.to_u32()), pairs[2u64 * c].to_u64(), pick.to_u64() + 1u64,
+                     count.to_u64(), 1u64 << i, 0u64)
+    }
+    for i in 0..header(s, 6u64).to_u64() {
+        let e = event(s, i)
+        let c = u32_at(e, 0u64)
+        let k = clock(s, c)
+        if hides(held_clocks, c) { continue }
+        let now = pairs[2u64 * c.to_u64()].to_u64()
+        control_wake(mut state, x.sample, k, now, u32_at(e, 1u64).to_u64(), u32_at(e, 2u64).to_u64(), 0u64, 1u64 << i)
+        control_wake(mut state, x.sample, k, now, u32_at(e, 3u64).to_u64(), u32_at(e, 4u64).to_u64(), 0u64, 1u64 << i)
+    }
+    poke<ControlState>(out, state)
+}
+
+// ---- exports ----
+
+@export("ppi_next")
+pub fn next_entry(s: u64, q: u64, delta: u64, events: i32, hidden: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try { next_change(s, q, delta, events != 0i32, hidden)?; 0u32 } catch { e => e.code })
+    } }
+}
+@export("ppi_next_filtered")
+pub fn next_filtered_entry(r: u64, q: u64, delta: u64, hidden: u64, events: i32) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { next_filtered(r, q, delta, hidden, events)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_control")
+pub fn control_entry(s: u64, q: u64, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { control(s, q, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("pp_next_filtered")
+pub fn pp_next_filtered(r: u64, q: u64, delta: u64, hidden: u64, events: i32) -> u32 {
+    provide { In } { done(In.next_filtered(r, q, delta, hidden, events)) }
+}
+@export("pp_next_change")
+pub fn pp_next_change(s: u64, q: u64, delta: u64) -> u32 { provide { In } { done(In.next(s, q, delta, 1i32, 0u64)) } }
+@export("pp_next_visual_change")
+pub fn pp_next_visual_change(s: u64, q: u64, delta: u64) -> u32 {
+    provide { In } { done(In.next(s, q, delta, 0i32, 0u64)) }
+}
+@export("pp_control")
+pub fn pp_control(s: u64, q: u64, out: u64) -> u32 { provide { In } { done(In.control(s, q, out)) } }

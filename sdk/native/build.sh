@@ -7,14 +7,21 @@ trap 'rm -rf "$tmp"' EXIT
 export HOME=$tmp XDG_CACHE_HOME=$tmp/cache
 out=${PP_BUILD_DIR:-out}
 mkdir -p "$out"
+# PP_SANITIZE=1 instruments the static library for the checks.
+blood_sanitize= c_sanitize=
+if [ "${PP_SANITIZE:-0}" = 1 ]; then
+    blood_sanitize=--asan
+    c_sanitize='-O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all'
+fi
 ../blood/assemble.sh "$work" native
-(cd "$work"; blood build life --release --emit staticlib --emit-header abi.h -o liblife.a)
+(cd "$work"; blood build life --release $blood_sanitize --emit staticlib --emit-header abi.h -o liblife.a)
 cc=${CC:-clang}
-"$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -I"$work" -c phasepaint.c -o "$work/api.o"
-"$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -ffp-contract=off -fno-math-errno -I"$work" -c panorama.c -o "$work/pn.o"
+# panorama.c wants the kernel declarations only.
+sed -i '/^extern [^(]*[ *]ppi\?_[a-z_]*(/d' "$work/abi.h"
+"$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -ffp-contract=off -fno-math-errno $c_sanitize -I"$work" -c panorama.c -o "$work/pn.o"
 # Hide every generated Blood helper, including generic names like "phase",
 # in both the static archive and the shared object.
-"$cc" -nostdlib -r -o "$work/combined.o" "$work/api.o" "$work/pn.o" "$work/liblife.a"
+"$cc" -nostdlib -r -o "$work/combined.o" "$work/pn.o" -Wl,--whole-archive "$work/liblife.a" -Wl,--no-whole-archive
 objcopy --wildcard --keep-global-symbol='pp_*' "$work/combined.o" "$work/phasepaint.o"
 set -- "$work/phasepaint.o"
 libs=
@@ -33,11 +40,12 @@ if [ "${PP_DECODED_ONLY:-0}" != 1 ]; then
             break
         done
     fi
-    "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC ${ZLIB_CFLAGS:-} -c media.c -o "$work/media.o"
+    "$cc" -std=c11 -O2 -Wall -Wextra -Werror -fPIC $c_sanitize ${ZLIB_CFLAGS:-} -c media.c -o "$work/media.o"
     set -- "$@" "$work/media.o"
 fi
 ar rcs "$work/libphasepaint.a" "$@"
 cp "$work/libphasepaint.a" "$out/"
+if [ "${PP_SANITIZE:-0}" = 1 ]; then exit 0; fi
 echo 'PHASEPAINT_1 { global: pp_*; local: *; };' > "$work/exports.map"
 soname=
 if [ "${PP_VERSIONED:-0}" = 1 ]; then

@@ -1,0 +1,361 @@
+namespace pp
+
+// A gallery charges each registered scene once and each view's renderer,
+// scratch and output. A registered scene stays charged when its last view
+// is released, so a host can suspend presentation without decoding again.
+@repr(C) @derive(Copy)
+pub struct Gallery { usage: Usage, scenes: u64, views: u64 }
+@repr(C) @derive(Copy)
+pub struct Registration { scene: u64, next: u64 }
+@repr(C) @derive(Copy)
+pub struct View { owner: u64, next: u64, renderer: u64, charge: u64, width: u32, height: u32 }
+@repr(C) @derive(Copy)
+pub struct Plan {
+    width: u32, height: u32, passes: u32,
+    scratch_bytes: u64, output_bytes: u64, additional_bytes: u64, resident_after: u64, work: Work
+}
+
+const G_BYTES: u64 = 40
+const V_NEXT: u64 = 8
+const V_PIXELS: u64 = 40
+const REGISTRATION_BYTES: u64 = 16
+const NO_WORK: Work = Work { spans: 0u64, writes: 0u64, wake_edges: 0u64, wake_spans: 0u64 }
+
+priv fn gallery(g: u64) -> Gallery needs { std.Unsafe } { peek<Gallery>(g) }
+priv fn view(v: u64) -> View needs { std.Unsafe } { peek<View>(v) }
+priv fn viewed_scene(v: u64) -> u64 needs { std.Unsafe } { scene_of(view(v).renderer) }
+
+priv fn charge(g: u64, bytes: u64) needs { std.Unsafe } {
+    let x = gallery(g)
+    x.usage.resident += bytes
+    if x.usage.peak < x.usage.resident { x.usage.peak = x.usage.resident }
+    poke<Gallery>(g, x)
+}
+priv fn discharge(g: u64, bytes: u64) needs { std.Unsafe } {
+    let x = gallery(g)
+    x.usage.resident = x.usage.resident - bytes
+    poke<Gallery>(g, x)
+}
+
+// A slot may change hands only when its scene has no other view.
+priv fn exclusive(g: u64, scene: u64, own: u64) -> bool needs { std.Unsafe } {
+    if g == 0u64 { return false }
+    if scene == 0u64 { return own == 0u64 }
+    let found = false
+    let v = gallery(g).views
+    while v != 0u64 {
+        if viewed_scene(v) == scene {
+            if v != own { return false }
+            found = true
+        }
+        v = view(v).next
+    }
+    found
+}
+
+priv fn observe(g: u64, heap: u64) needs { std.Unsafe } {
+    let x = gallery(g)
+    let peak = peek<Heap>(heap).usage.peak
+    if peak > x.usage.peak {
+        x.usage.peak = peak
+        poke<Gallery>(g, x)
+    }
+}
+
+priv fn registration_bytes(s: u64) -> u64 needs { Lib, Pan } {
+    let h = peek<Scene>(s)
+    let indexed = if h.indexed != 0u64 { 8u64 * Kernel.q_layout() } else { 0u64 }
+    let world = if h.world != 0u64 { Pan.bytes(h.world) } else { 0u64 }
+    REGISTRATION_BYTES + S_DATA + 4u64 * h.capacity + indexed + world
+}
+
+priv fn attached(g: u64, s: u64) -> bool needs { std.Unsafe } {
+    let p = gallery(g).scenes
+    while p != 0u64 {
+        let x = peek<Registration>(p)
+        if x.scene == s { return true }
+        p = x.next
+    }
+    false
+}
+
+priv fn create_gallery(bytes: u64, out: u64) needs { Lib } fails { Fault } {
+    ensure(out != 0u64, INVALID)?
+    poke<u64>(out, 0u64)
+    ensure(bytes >= G_BYTES, LIMIT)?
+    let g = C.calloc(1u64, G_BYTES)
+    ensure(g != 0u64, NOMEM)?
+    let x = gallery(g)
+    x.usage.limit = bytes
+    poke<Gallery>(g, x)
+    charge(g, G_BYTES)
+    poke<u64>(out, g)
+}
+
+priv fn attach(g: u64, s: u64) needs { Lib, Pan } fails { Fault } {
+    ensure(g != 0u64 && s != 0u64 && !attached(g, s), INVALID)?
+    let bytes = registration_bytes(s)
+    let usage = gallery(g).usage
+    ensure(bytes <= usage.limit - usage.resident, LIMIT)?
+    let p = C.malloc(REGISTRATION_BYTES)
+    ensure(p != 0u64, NOMEM)?
+    let x = gallery(g)
+    poke<Registration>(p, Registration { scene: s, next: x.scenes })
+    x.scenes = p
+    poke<Gallery>(g, x)
+    charge(g, bytes)
+}
+
+priv fn detach(g: u64, s: u64) needs { Lib, Pan } fails { Fault } {
+    ensure(g != 0u64 && s != 0u64, INVALID)?
+    let v = gallery(g).views
+    while v != 0u64 {
+        ensure(viewed_scene(v) != s, INVALID)?
+        v = view(v).next
+    }
+    // The link is the address of the pointer to the current registration.
+    let link = g + 24u64
+    while peek<u64>(link) != 0u64 && peek<Registration>(peek<u64>(link)).scene != s { link = peek<u64>(link) + 8u64 }
+    let p = peek<u64>(link)
+    ensure(p != 0u64, INVALID)?
+    poke<u64>(link, peek<Registration>(p).next)
+    discharge(g, registration_bytes(s))
+    C.free(p)
+}
+
+// What a view of s would cost on top of resident bytes already held.
+priv fn plan(g: u64, resident: u64, s: u64, q: u64, passes: u32, fit: i32) -> Plan needs { Lib, In } fails { Fault } {
+    ensure(g != 0u64 && s != 0u64 && q != 0u64 && passes != 0u32 && passes <= 64u32 && (fit == 0i32 || fit == 1i32) &&
+           attached(g, s), INVALID)?
+    let available = gallery(g).usage.limit - resident
+    let fixed = V_PIXELS + R_BYTES
+    ensure(available >= fixed, LIMIT)?
+    let x = peek<Request>(q)
+    let h = peek<Scene>(s)
+    if h.world != 0u64 {
+        let selected = x
+        status(In.playback_grid(s, q, available - fixed, 0u64, mut selected))?
+        ensure(fit != 0i32 || (selected.output_width == x.output_width && selected.output_height == x.output_height), LIMIT)?
+        let output = 4u64 * selected.output_width.to_u64() * selected.output_height.to_u64()
+        return Plan { width: selected.output_width, height: selected.output_height, passes: 1u32, scratch_bytes: 0u64,
+                      output_bytes: output, additional_bytes: fixed + output, resident_after: resident + fixed + output,
+                      work: NO_WORK }
+    }
+    let work = scene_work(s)
+    let strips: u32 = passes
+    if h.indexed != 0u64 {
+        ensure(view_fits(x, PITCH, 720u64) && x.phase_count == 0u32, INVALID)?
+        if work.spans != 0u64 && h.span_limit / work.spans < strips.to_u64() { strips = (h.span_limit / work.spans).to_u32() }
+        ensure(strips != 0u32, LIMIT)?
+    } else {
+        ensure(valid(s, q), INVALID)?
+        strips = 0u32
+    }
+    let chosen: [u32; 2] = [0u32; 2]
+    let grid = Kernel.life_gallery_plan(x.output_width, x.output_height, x.world.width.to_u32(), x.world.height.to_u32(),
+                                      header(s, 1u64).wrapping_mul(header(s, 2u64)), strips, available - fixed,
+                                      fit.to_u32(), mut chosen)
+    ensure(grid != 0u32, LIMIT)?
+    let width = grid >> 16u32
+    let height = grid & 65535u32
+    work.spans = work.spans * chosen[1].to_u64()
+    let output = 4u64 * width.to_u64() * height.to_u64()
+    let scratch = chosen[0].wrapping_mul(if h.indexed != 0u64 { 12u32 } else { 4u32 }).to_u64()
+    let additional = fixed + scratch + output
+    ensure(additional <= available, INTERNAL)?
+    Plan { width: width, height: height, passes: chosen[1], scratch_bytes: scratch, output_bytes: output,
+           additional_bytes: additional, resident_after: resident + additional, work: work }
+}
+
+priv fn view_renderer(s: u64, p: Plan) -> u64 needs { Lib, In } fails { Fault } {
+    let area = p.width.wrapping_mul(p.height)
+    let h = peek<Scene>(s)
+    let out = Cell { at: 0u64 }
+    if h.world != 0u64 {
+        status(In.new_renderer(s, mut out))?
+    } else if h.indexed != 0u64 {
+        status(In.new_strips(s, area, (p.scratch_bytes / 12u64).to_u32(), p.passes, mut out))?
+    } else {
+        status(In.new_layer_view(s, area, mut out))?
+    }
+    out.at
+}
+
+priv fn pixels_of(v: u64, width: u32, height: u32) -> Target {
+    Target { rgba: v + V_PIXELS, capacity: 4u64 * width.to_u64() * height.to_u64(), stride: 4u64 * width.to_u64() }
+}
+
+// Only the slot owner can transfer a live destination. Keep the old
+// renderer charged until the candidate has returned its first frame.
+priv fn reuse(v: u64, s: u64, q: u64, passes: u32, fit: i32, out: u64, events: u64) needs { Lib, In } fails { Fault } {
+    ensure(v != 0u64, UNSUPPORTED)?
+    let old = view(v)
+    let g = old.owner
+    let saved = V_PIXELS + 4u64 * old.width.to_u64() * old.height.to_u64()
+    let p = plan(g, gallery(g).usage.resident - saved, s, q, passes, fit)?
+    // Layered and compact indexed draws finish all fallible work in
+    // private scratch before the transfer. Panorama validates before clear.
+    // Strip draws can still fail after writing an earlier row.
+    ensure(p.passes == 1u32 && p.width.wrapping_mul(p.height) == old.width.wrapping_mul(old.height), UNSUPPORTED)?
+    let r = view_renderer(s, p)?
+    p.additional_bytes = p.additional_bytes - saved
+    charge(g, p.additional_bytes)
+    let first = peek<Request>(q)
+    first.output_width = p.width
+    first.output_height = p.height
+    let rc = In.render_into(r, first, Target { rgba: v + V_PIXELS, capacity: p.output_bytes,
+                                               stride: 4u64 * p.width.to_u64() }, events)
+    if rc != 0u32 {
+        destroy_renderer(r)
+        discharge(g, p.additional_bytes)
+        fail Fault { code: rc }
+    }
+    destroy_renderer(old.renderer)
+    discharge(g, old.charge - saved)
+    old = view(v)
+    old.charge = saved + p.additional_bytes
+    old.renderer = r
+    old.width = p.width
+    old.height = p.height
+    poke<View>(v, old)
+    poke<Plan>(out, p)
+}
+
+priv fn acquire(g: u64, s: u64, q: u64, passes: u32, fit: i32, out_plan: u64, out: u64) needs { Lib, In } fails { Fault } {
+    ensure(out != 0u64 && out_plan != 0u64, INVALID)?
+    poke<u64>(out, 0u64)
+    let resident = if g != 0u64 { gallery(g).usage.resident } else { 0u64 }
+    let p = plan(g, resident, s, q, passes, fit)?
+    let bytes = V_PIXELS + p.output_bytes
+    let v = C.malloc(bytes)
+    ensure(v != 0u64, NOMEM)?
+    charge(g, bytes)
+    let r: u64 = 0
+    try { r = view_renderer(s, p)? } catch {
+        e => {
+            discharge(g, bytes)
+            C.free(v)
+            fail e
+        }
+    }
+    charge(g, p.additional_bytes - bytes)
+    let x = gallery(g)
+    poke<View>(v, View { owner: g, next: x.views, renderer: r, charge: p.additional_bytes, width: p.width,
+                         height: p.height })
+    x.views = v
+    poke<Gallery>(g, x)
+    poke<u64>(out, v)
+    poke<Plan>(out_plan, p)
+}
+
+priv fn draw_view(v: u64, q: u64, rgba: u64, events: u64) needs { Lib, In } fails { Fault } {
+    ensure(v != 0u64 && q != 0u64 && rgba != 0u64, INVALID)?
+    let x = view(v)
+    let wanted = peek<Request>(q)
+    ensure(wanted.output_width == x.width && wanted.output_height == x.height, LIMIT)?
+    status(In.render_into(x.renderer, wanted, pixels_of(v, x.width, x.height), events))?
+    poke<u64>(rgba, v + V_PIXELS)
+}
+
+priv fn release_view(v: u64) needs { Lib } {
+    if v == 0u64 { return }
+    let x = view(v)
+    let g = x.owner
+    let link = g + 32u64
+    while peek<u64>(link) != v { link = peek<u64>(link) + V_NEXT }
+    poke<u64>(link, x.next)
+    discharge(g, x.charge)
+    destroy_renderer(x.renderer)
+    C.free(v)
+}
+
+// ---- exports ----
+
+@export("ppi_gallery_create")
+pub fn gallery_create_entry(bytes: u64, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { create_gallery(bytes, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_gallery_attach")
+pub fn gallery_attach_entry(g: u64, s: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { attach(g, s)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_gallery_detach")
+pub fn gallery_detach_entry(g: u64, s: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { detach(g, s)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_gallery_preflight")
+pub fn gallery_preflight_entry(g: u64, s: u64, q: u64, passes: u32, fit: i32, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } {
+        answer(try {
+            ensure(out != 0u64, INVALID)?
+            let resident = if g != 0u64 { gallery(g).usage.resident } else { 0u64 }
+            poke<Plan>(out, plan(g, resident, s, q, passes, fit)?)
+            0u32
+        } catch { e => e.code })
+    } }
+}
+@export("ppi_gallery_acquire")
+pub fn gallery_acquire_entry(g: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, out: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { acquire(g, s, q, passes, fit, plan, out)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_gallery_draw")
+pub fn gallery_draw_entry(v: u64, q: u64, rgba: u64, events: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { draw_view(v, q, rgba, events)?; 0u32 } catch { e => e.code }) } }
+}
+@export("ppi_reuse")
+pub fn reuse_entry(v: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, events: u64) -> u64 {
+    provide { std.Unsafe } { provide { C, Kernel, Pan, In } { answer(try { reuse(v, s, q, passes, fit, plan, events)?; 0u32 } catch { e => e.code }) } }
+}
+@export("pp_gallery_create")
+pub fn pp_gallery_create(bytes: u64, out: u64) -> u32 { provide { In } { done(In.gallery_create(bytes, out)) } }
+@export("pp_gallery_measure")
+pub fn pp_gallery_measure(g: u64, out: u64) -> u32 {
+    provide { std.Unsafe } {
+        if g == 0u64 || out == 0u64 { return INVALID.code }
+        poke<Usage>(out, gallery(g).usage)
+        0u32
+    }
+}
+@export("pp_gallery_attach")
+pub fn pp_gallery_attach(g: u64, s: u64) -> u32 { provide { In } { done(In.gallery_attach(g, s)) } }
+@export("pp_gallery_detach")
+pub fn pp_gallery_detach(g: u64, s: u64) -> u32 { provide { In } { done(In.gallery_detach(g, s)) } }
+@export("pp_gallery_preflight")
+pub fn pp_gallery_preflight(g: u64, s: u64, q: u64, passes: u32, fit: i32, out: u64) -> u32 {
+    provide { In } { done(In.gallery_preflight(g, s, q, passes, fit, out)) }
+}
+@export("pp_gallery_acquire")
+pub fn pp_gallery_acquire(g: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, out: u64) -> u32 {
+    provide { In } { done(In.gallery_acquire(g, s, q, passes, fit, plan, out)) }
+}
+@export("pp_gallery_draw")
+pub fn pp_gallery_draw(v: u64, q: u64, rgba: u64, events: u64) -> u32 {
+    provide { In } { done(In.gallery_draw(v, q, rgba, events)) }
+}
+@export("pp_gallery_release")
+pub fn pp_gallery_release(v: u64) {
+    provide { std.Unsafe } { provide { C, Kernel } { release_view(v) } }
+}
+@export("pp_gallery_destroy")
+pub fn pp_gallery_destroy(g: u64) {
+    provide { std.Unsafe } {
+        provide { C, Kernel, In } {
+            if g == 0u64 { return }
+            while gallery(g).views != 0u64 { In.release(gallery(g).views) }
+            while gallery(g).scenes != 0u64 { let _ = In.detach(g, peek<Registration>(gallery(g).scenes).scene) }
+            C.free(g)
+        }
+    }
+}
+
+// Used by the media entries while they are C.
+@export("pp_internal_exclusive")
+pub fn pp_internal_exclusive(g: u64, scene: u64, own: u64) -> i32 {
+    provide { std.Unsafe } { if exclusive(g, scene, own) { 1i32 } else { 0i32 } }
+}
+@export("pp_internal_observe")
+pub fn pp_internal_observe(g: u64, heap: u64) { provide { std.Unsafe } { observe(g, heap) } }
+@export("pp_internal_reuse")
+pub fn pp_internal_reuse(v: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, events: u64) -> u32 {
+    provide { In } { done(In.reuse(v, s, q, passes, fit, plan, events)) }
+}

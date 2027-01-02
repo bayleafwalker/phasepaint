@@ -1,0 +1,130 @@
+namespace pp
+
+// The raster kernels, called through their own exports so that a refusal or
+// a trap inside one is a result here. Caller and heap memory passes as
+// address and length; local scratch passes as a slice.
+extern service Kernel {
+    fn program_index(data: u64, words: u64, table: u64, slots: u64) -> u32 = "program_index"
+    fn program_bounds(data: u64, words: u64, offset: u32, mut out: [u32]) -> u32 = "program_bounds"
+    fn program_draw(data: u64, words: u64, table: u64, slots: u64, pixels: u64, area: u64, time: u64) -> u32 = "program_draw"
+    fn program_draw_phases(data: u64, words: u64, table: u64, slots: u64, pixels: u64, area: u64, inputs: [u32]) -> u32 = "program_draw_phases"
+    fn program_filtered(data: u64, words: u64, table: u64, slots: u64, pixels: u64, area: u64, ground: u64, ground_words: u64,
+                        time: u64, inputs: [u32], hidden: u64) -> u32 = "program_filtered"
+    fn program_view(data: u64, words: u64, table: u64, slots: u64, pixels: u64, area: u64, time: u64, inputs: [u32],
+                    x: u32, y: u32, w: u32, h: u32, cols: u32, rows: u32, ground: u64, ground_words: u64, hidden: u64) -> u32 = "program_view"
+    fn program_events(data: u64, words: u64, time: u64) -> u64 = "program_events"
+    fn program_events_phases(data: u64, words: u64, inputs: [u32], mut mask: [u64]) -> u32 = "program_events_phases"
+    fn program_patch_filtered(data: u64, words: u64, table: u64, slots: u64, pixels: u64, area: u64, ground: u64, ground_words: u64,
+                              time: u64, inputs: [u32], blocks: u64, cells: u64, reset: u32, previous_hidden: u64,
+                              hidden: u64, bounds: u64) -> u32 = "program_patch_filtered"
+    fn program_difference(data: u64, words: u64, first: u32, stop: u32, second: u32, end: u32, x: u32, y: u32,
+                          width: u32, height: u32, out_w: u32, out_h: u32) -> u32 = "program_difference"
+    fn program_delta(grid: u64, grid_words: u64, cols: u32, rows: u32, prior: u64, length: u64, w: u32, h: u32,
+                     blocks: u64, cells: u64, reset: u32) -> u32 = "program_delta"
+    fn program_repeat(grid: u64, grid_words: u64, cols: u32, rows: u32, prior: u64, length: u64, w: u32, h: u32,
+                      blocks: u64, cells: u64) -> u32 = "program_repeat"
+    fn program_expand(grid: u64, grid_words: u64, cols: u32, rows: u32, prior: u64, length: u64, w: u32, h: u32,
+                      blocks: u64, cells: u64, damage: u64, damage_count: u64, reset: u32) -> u32 = "program_expand"
+    fn program_ink(pixels: u64, area: u64, width: u32, clear: u32, ink: u32, runs: u64, words: u64) -> u32 = "program_ink"
+
+    fn large_index(data: u64, words: u64, table: u64, slots: u64) -> u32 = "large_index"
+    fn large_bounds(data: u64, words: u64, offset: u32, mut out: [u32]) -> u32 = "large_bounds"
+    fn large_difference(data: u64, words: u64, first: u32, stop: u32, second: u32, end: u32, x: u32, y: u32,
+                        width: u32, height: u32, out_w: u32, out_h: u32) -> u32 = "large_difference"
+    fn large_view(data: u64, words: u64, table: u64, slots: u64, pixels: u64, area: u64, time: u64, inputs: [u32],
+                  x: u32, y: u32, w: u32, h: u32, cols: u32, rows: u32, hidden: u64) -> u32 = "large_view"
+
+    fn q_chunk(bytes: u64, n: u64, dst: u64, capacity: u64, offset: u32, code: u32, count: u32, carry: u32) -> u32 = "q_chunk"
+    fn q_unpack(bytes: u64, n: u64, dst: u64, capacity: u64) -> u64 = "q_unpack"
+    fn q_index(data: u64, words: u64, table: u64, slots: u64, mut cost: [u64]) -> u32 = "q_index"
+    fn q_draw(data: u64, words: u64, table: u64, slots: u64, source: u64, sources: u64, pixels: u64, area: u64, time: u64) -> u32 = "q_draw"
+    fn q_view(data: u64, words: u64, table: u64, slots: u64, keys: u64, count: u64, pixels: u64, area: u64, time: u64,
+              x: u32, y: u32, w: u32, h: u32, cols: u32, rows: u32) -> u32 = "q_view"
+    fn q_compact(data: u64, words: u64, table: u64, slots: u64, scratch: u64, scratches: u64, keys: u64, count: u64,
+                 pixels: u64, area: u64, time: u64, x: u32, y: u32, w: u32, h: u32, cols: u32, rows: u32) -> u32 = "q_compact"
+    fn q_strip(data: u64, words: u64, table: u64, slots: u64, scratch: u64, scratches: u64, keys: u64, count: u64,
+               pixels: u64, area: u64, time: u64, x: u32, y: u32, w: u32, h: u32, cols: u32, rows: u32,
+               first: u32, length: u32) -> u32 = "q_strip"
+    fn q_wake(data: u64, words: u64, table: u64, slots: u64, mut scratch: [u64], time: u64, x: u32, y: u32, w: u32, h: u32) -> u64 = "q_wake"
+    fn q_dense(grid: u64, grid_words: u64, cols: u32, rows: u32, previous: u64, probes: u64, moving: u32) -> u32 = "q_dense"
+
+    fn q_layout() -> u64 = "q_layout"
+    fn phase(time: u64, modulus: u32, step: u32, offset: u32) -> u32 = "phase"
+    fn slot(n: u32, d: u32, slots: u32) -> u32 = "slot"
+    fn life_fit_grid(w: u32, h: u32, index: u32) -> u32 = "life_fit_grid"
+    fn life_indexed_passes(w: u32, h: u32, world_w: u32, world_h: u32, cells: u32) -> u32 = "life_indexed_passes"
+    fn life_fit_indexed(w: u32, h: u32, world_w: u32, world_h: u32, bytes: u64, cells: u32, strips: u32) -> u32 = "life_fit_indexed"
+    fn life_gallery_plan(w: u32, h: u32, crop_w: u32, crop_h: u32, area: u32, passes: u32, available: u64, fit: u32,
+                         mut result: [u32]) -> u32 = "life_gallery_plan"
+    // Zero after an export that ran to its end.
+    fn trapped() -> u32 = "blood_last_trap_code"
+}
+
+// A pointer the callee fills.
+@repr(C) @derive(Copy)
+pub struct Cell { at: u64 }
+
+// The library's own entries: the second boundary of each export, and the
+// public calls that one part of the library makes on another.
+extern service In {
+    fn open_bounded(bytes: u64, n: u64, limits: u64, budget: u64, out: u64) -> u64 = "ppi_open_bounded"
+    fn load(heap: u64, data: u64, n: u64, read: u64, ctx: u64, limits: u64, budget: u64, out: u64) -> u64 = "ppi_internal_load"
+    fn indexed(read: u64, ctx: u64, packed: i32, decoded: u64, hint: u64, limits: u64, budget: u64, out: u64) -> u64 = "ppi_internal_indexed"
+    fn describe(s: u64, out: u64) -> u64 = "ppi_describe"
+    fn event_name(s: u64, index: u32, name: u64) -> u64 = "ppi_event_name"
+    fn describe_work(s: u64, out: u64) -> u64 = "ppi_describe_work"
+
+    fn create_renderer(s: u64, out: u64) -> u64 = "ppi_create_renderer"
+    fn create_layer_view(s: u64, max_pixels: u32, out: u64) -> u64 = "ppi_create_layer_view"
+    fn create_strips(s: u64, max_pixels: u32, grid: u32, strips: u32, out: u64) -> u64 = "ppi_create_strips"
+    fn set_ground(r: u64, src: u64) -> u64 = "ppi_set_ground"
+    fn update_ground(r: u64, move rect: Rect, src: u64) -> u64 = "ppi_update_ground"
+    fn render_filtered(r: u64, q: u64, target: u64, bits: u64, hidden: u64) -> u64 = "ppi_render_filtered"
+    fn patch_view(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, reset: i32, bits: u64, hidden: u64) -> u64 = "ppi_patch_view"
+    fn patch_sequence(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, layout: u64, bits: u64, hidden: u64) -> u64 = "ppi_patch_sequence"
+    fn update_panorama(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u64 = "ppi_update_panorama"
+    fn update_indexed(r: u64, q: u64, prior: u64, length: u64, cells: u64, count: u64, state: u64) -> u64 = "ppi_update_indexed"
+    fn expand_patch(source: u64, cols: u32, rows: u32, damage: u64, damage_count: u64, prior: u64, length: u64,
+                    width: u32, height: u32, cells: u64, count: u64, reset: i32) -> u64 = "ppi_expand_patch"
+    fn patch_filtered(r: u64, q: u64, cells: u64, count: u64, surface: u64, bits: u64, hidden: u64) -> u64 = "ppi_patch_filtered"
+    fn indexed_work(s: u64, q: u64, cells: u32, strips: u32, work: u64, passes: u64) -> u64 = "ppi_indexed_work"
+    fn fit_strips(s: u64, q: u64, bytes: u64, cells: u32, strips: u32, out: u64) -> u64 = "ppi_fit_strips"
+    fn fit_playback(s: u64, q: u64, bytes: u64, limit: u64, out: u64) -> u64 = "ppi_fit_playback"
+
+    fn next(s: u64, q: u64, delta: u64, events: i32, hidden: u64) -> u64 = "ppi_next"
+    fn next_filtered(r: u64, q: u64, delta: u64, hidden: u64, events: i32) -> u64 = "ppi_next_filtered"
+    fn control(s: u64, q: u64, out: u64) -> u64 = "ppi_control"
+
+    fn gallery_create(bytes: u64, out: u64) -> u64 = "ppi_gallery_create"
+    fn gallery_attach(g: u64, s: u64) -> u64 = "ppi_gallery_attach"
+    fn gallery_detach(g: u64, s: u64) -> u64 = "ppi_gallery_detach"
+    fn gallery_preflight(g: u64, s: u64, q: u64, passes: u32, fit: i32, out: u64) -> u64 = "ppi_gallery_preflight"
+    fn gallery_acquire(g: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, out: u64) -> u64 = "ppi_gallery_acquire"
+    fn gallery_draw(v: u64, q: u64, rgba: u64, events: u64) -> u64 = "ppi_gallery_draw"
+    fn reuse(v: u64, s: u64, q: u64, passes: u32, fit: i32, plan: u64, events: u64) -> u64 = "ppi_reuse"
+
+    // Public calls, made as a host would make them.
+    fn new_renderer(s: u64, mut out: Cell) -> u32 = "pp_create_renderer"
+    fn new_layer_view(s: u64, max_pixels: u32, mut out: Cell) -> u32 = "pp_create_layer_view"
+    fn new_strips(s: u64, max_pixels: u32, grid: u32, strips: u32, mut out: Cell) -> u32 = "pp_create_indexed_strips"
+    fn render_into(r: u64, q: Request, target: Target, events: u64) -> u32 = "pp_render"
+    fn playback_grid(s: u64, q: u64, bytes: u64, limit: u64, mut out: Request) -> u32 = "pp_fit_playback"
+    fn release(v: u64) = "pp_gallery_release"
+    fn detach(g: u64, s: u64) -> u32 = "pp_gallery_detach"
+}
+
+// Panorama entries still in C.
+extern service Pan {
+    fn open(heap: u64, data: u64, n: u64, read: u64, ctx: u64, limits: u64, out: u64) -> u32 = "pp_internal_pan_open"
+    fn bytes(p: u64) -> u64 = "pp_internal_pan_bytes"
+    fn close(p: u64) = "pp_panorama_close"
+    fn describe(p: u64, out: u64) -> u32 = "pp_panorama_describe"
+    fn describe_value(p: u64, mut out: SceneInfo) -> u32 = "pp_panorama_describe"
+    fn patch(p: u64, q: u64, scratch: u64, capacity: u64, prior: u64, length: u64, cells: u64, count: u64, reset: i32, state: u64) -> u32 = "pp_internal_pan_patch"
+    fn render(p: u64, q: u64, limit: u64, out: u64) -> u32 = "pp_panorama_render"
+    fn next(p: u64, q: u64, delta: u64) -> u32 = "pp_panorama_next"
+    fn playback(p: u64, q: Request, mut work: PanWork) -> u32 = "pp_panorama_playback"
+}
+
+@repr(C) @derive(Copy)
+pub struct PanWork { writes: u64, edges: u64 }
