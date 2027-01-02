@@ -289,13 +289,14 @@ test('Studio',all,async t=>{
     const {page,context,errors}=await visit(t,'/studio/light/',{reducedMotion:'reduce'})
     await page.waitForSelector('main:not([hidden])')
     await page.setInputFiles('#file',painting(220,200))
-    await page.waitForFunction(()=>document.querySelector('canvas').width===220)
+    await page.waitForFunction(()=>document.querySelector('canvas')?.width===220)
     await page.locator('#exposure').fill('1');await page.locator('#exposure').press('Tab')
     const wait=context.waitForEvent('page')
     await page.click('#to-ambient')
     const ambient=await wait
-    await ambient.waitForFunction(()=>document.querySelector('canvas').width===220&&document.querySelector('#scene').value==='own')
-    const look=async()=>{await ambient.waitForFunction(()=>document.querySelector('canvas').width===220&&document.querySelector('#time').textContent==='12:00');return shot(ambient)}
+    await ambient.waitForLoadState('domcontentloaded')
+    await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===220&&document.querySelector('#scene').value==='own')
+    const look=async()=>{await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===220&&document.querySelector('#time').textContent==='12:00');return shot(ambient)}
     await ambient.goto(base+'/studio/ambient/?time=12:00')
     const lit=await look()
     assert.equal(await text(ambient,'notice'),'')
@@ -306,7 +307,7 @@ test('Studio',all,async t=>{
     await ambient.waitForFunction(()=>document.querySelector('#notice').textContent.includes('another painting'))
     for(const id of ['last-ferry','glasswater']){
       await ambient.selectOption('#scene',id)
-      await ambient.waitForFunction(()=>document.querySelector('canvas').width!==220)
+      await ambient.waitForFunction(()=>document.querySelector('canvas')?.width!==220)
       const noon=await shot(ambient)
       await ambient.goto(base+'/studio/ambient/?time=00:30&scene='+id)
       await ambient.waitForFunction(()=>document.querySelector('#time').textContent==='00:30')

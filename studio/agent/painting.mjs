@@ -24,6 +24,8 @@ export function example() {
 
 export function validate(scene) {
   if (validateScene(scene).version !== 2) throw Error('Expected living v2 source')
+  // These tools draw whole canvases. Larger ones are for players, which draw views.
+  if (scene.width*scene.height>4194304) throw RangeError('canvas may contain at most 4194304 pixels')
   return scene
 }
 
