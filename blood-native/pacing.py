@@ -13,9 +13,10 @@ NS = 10**9
 def build(path):
     shutil.copytree(ROOT / 'src', path / 'src')
     shutil.copy(ROOT / 'platform.c', path)
+    shutil.copy(ROOT / 'wallpaper.h', path)
     shutil.copy(ROOT / 'pacing-test.c', path)
     (path / 'package.blood').write_text((ROOT / 'package.blood').read_text().replace(
-        '"platform.c"', '"pacing-test.c"'))
+        '"platform.c", "wallpaper.c", "layer-shell.c"', '"pacing-test.c"').replace('"wayland-client", ', ''))
     with (path / 'src/phasepaint.blood').open('ab') as player:
         for part in sorted((ROOT / 'life').glob('*.blood')):
             player.write(part.read_bytes())

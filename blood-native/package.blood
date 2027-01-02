@@ -5,8 +5,8 @@ Package {
   ffi: Ffi {
     symbols: ["pp_*"]
     common: Link {
-      c_sources: ["platform.c"]
-      libs: ["SDL3", "z", "crypto", "m"]
+      c_sources: ["platform.c", "wallpaper.c", "layer-shell.c"]
+      libs: ["SDL3", "wayland-client", "z", "crypto", "m"]
     }
   }
 }
