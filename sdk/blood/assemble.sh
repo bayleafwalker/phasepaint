@@ -39,3 +39,10 @@ PACKAGE
   cat blood-native/life/program.blood blood-native/life/transport.blood "$@"
 } > "$work/src/life.blood"
 for f in $lib; do cp "$f" "$work/src/"; done
+# With the host layer in the same module, Blood stops inlining the fill of the
+# damage cells, which costs every retained draw about 10%. Ask for it here: the
+# source also builds the web player, which must not change.
+if [ -n "$extra" ]; then
+    sed -i 's/^priv fn fill_ink(/@inline(always)\n&/' "$work/src/life.blood"
+    grep -B1 '^priv fn fill_ink(' "$work/src/life.blood" | grep -q '^@inline(always)$'
+fi

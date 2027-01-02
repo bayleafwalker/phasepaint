@@ -232,6 +232,8 @@ priv fn validate_pack(data:[u32], n:u64, mut table:[u64], mark_lift:bool) -> boo
     true
 }
 
+// In the library's one module the indexed loops lose this unless it is asked.
+@inline(always)
 priv fn signed(word: u32) -> i64 {
     if word < 0x80000000 { word.to_i64() } else { word.to_i64() - 4294967296 }
 }
