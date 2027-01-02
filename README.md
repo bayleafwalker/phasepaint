@@ -22,7 +22,7 @@ Phasepaint is an interactive visual medium and a family of tools for making and 
 
 ## Explore the collection
 
-[Embed a painting](sdk/) · [Build the static gallery](web/exhibit/) · [Living image research](LIVING-IMAGE.md)
+[Paintings on e-paper, simulated](experiments/eink/) · [Embed a painting](sdk/) · [Build the static gallery](web/exhibit/) · [Living image research](LIVING-IMAGE.md)
 [The rainy trail](studio/trail/) · [4K firelight](studio/ember/) · [A painted fjord](sdk/panorama/) · [Two-minute ultrawide study](sdk/study/)
 
 [Build the workshop](studio/WORKSHOP.md) for a five-painting gallery, a live camera, a crossing inspector and native replay checks. Run `node studio/serve.mjs` with Node 24 to [direct Last Ferry locally](http://127.0.0.1:8765/). [Record a performance](experiments/living/) or [build an offline gallery](experiments/applications/collection/).
