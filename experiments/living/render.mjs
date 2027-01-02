@@ -26,6 +26,9 @@ export function prepare(scene) {
   return scene;
 }
 
+/** One prepared ripple pose as coverage of the layer's own rectangle. */
+export const rippleFrame = (layer, index) => baked.get(layer).frames[index];
+
 /** Render after an explicit prepare(scene) call, for bounded offline compilers. */
 export function renderValidated(scene, t, solo = null, slot = phaseIndex) {
   const direct = typeof t === 'object' && t !== null && !Array.isArray(t);

@@ -9,12 +9,14 @@ function sample(value=0n){
   return value
 }
 export {checkGrid}
+// LFB2 and its transport hold canvases up to 1,048,576 on an edge.
+const wide=format=>format==='LFB2'||format==='LFD2'
 function checkedView(info,r,canvas,limit){
   const {x=0,y=0,width=info.width,height=info.height}=r.viewport??{}
   const w=r.outputWidth??canvas?.width??width,h=r.outputHeight??canvas?.height??height
   if(![x,y,width,height,w,h].every(Number.isSafeInteger)||x<0||y<0||width<1||height<1||
-      x+width>info.width||y+height>info.height||w<1||h<1||w>Math.max(3440,info.format==='LFB2'?info.width:0)||
-      h>Math.max(1440,info.format==='LFB2'?info.height:0)||w*h>limit||
+      x+width>info.width||y+height>info.height||w<1||h<1||w>Math.max(3440,wide(info.format)?info.width:0)||
+      h>Math.max(1440,wide(info.format)?info.height:0)||w*h>limit||
       (canvas&&(canvas.width!==w||canvas.height!==h)))throw RangeError('Invalid viewport or output')
   const strips=checkGrid(info,width,height,w,h)
   return {x,y,width,height,w,h,strips}
@@ -43,7 +45,6 @@ function turns(program,clocks,r){
 // Compatibility with players built before the Blood bounds export.
 function legacySummary(p){
   const words=new Uint32Array(p.copyProgram().buffer)
-  const stride=words[0]===0x3242464c?p.width:1720
   let at=8+3*p.clockCount+54*words[6]
   const bounds=p.layers.map(({clock,poses})=>{
     const base=at+3
@@ -54,7 +55,7 @@ function legacySummary(p){
       spans=Math.max(spans,(end-words[base+i])/2)
       let count=0,l=p.width,t=p.height,r=0,b=0
       for(let j=words[base+i];j<end;j+=2){
-        const x=words[j]%stride,y=Math.floor(words[j]/stride),length=words[j+1]-words[j]
+        const x=words[j]%1720,y=Math.floor(words[j]/1720),length=words[j+1]-words[j]
         count+=length
         l=Math.min(l,x);t=Math.min(t,y)
         r=Math.max(r,x+length);b=Math.max(b,y+1)
@@ -69,7 +70,7 @@ function legacySummary(p){
   })
   return {bounds,prelude:words,programBytes:words.byteLength}
 }
-function inspect(p){
+function inspect(p,large,maxPixels){
   const {prelude:words,bounds:layers,programBytes}=p.summary??legacySummary(p)
   let maxSpans=0,maxPainted=0,maxWakeEdges=2*words[6],maxWakeSpans=0
   for(const layer of layers){
@@ -80,8 +81,12 @@ function inspect(p){
       maxWakeSpans+=layer.runWords
     }
   }
-  const cost=Object.freeze({maxSpans,maxWakeEdges,maxWakeSpans,maxSourceWrites:p.width*p.height+maxPainted,
-    sourceBytes:p.width*p.height*4,programBytes})
+  // A large canvas has no source buffer. One draw writes at most its
+  // background and each layer over the largest grid this host allows.
+  const grid=Math.min(p.width*p.height,maxPixels)
+  const cost=Object.freeze({maxSpans,maxWakeEdges,maxWakeSpans,programBytes,
+    maxSourceWrites:large?grid+Math.min(maxPainted,grid*layers.length):p.width*p.height+maxPainted,
+    sourceBytes:large?0:p.width*p.height*4})
   const edges=p.schedule.map(()=>new Set())
   for(let i=0;i<words[6];i++){
     const at=8+3*p.clockCount+54*i,slot=words[at],d=BigInt(p.schedule[slot][0])
@@ -256,8 +261,8 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
   }
   const indexedPatches=media.profile==='indexed'&&indexed!==undefined&&!indexedScanout&&
     (patches==='auto'||patches==='view')&&limits.maxPixels!==undefined
-  // LFB2 repaints whole frames, so each patch request is one full update.
-  const large=media.format==='LFB2'
+  // Large canvases are drawn a view at a time, by large.mjs.
+  const large=wide(media.format)
   if(large&&ground)throw RangeError('Ground requires a canvas up to 1720 × 720')
   if(patches==='auto')patches=media.profile==='layers'||indexedPatches?'view':false
   if(patches==='view'&&!indexedPatches&&(media.profile!=='layers'||limits.maxPixels===undefined))
@@ -291,7 +296,7 @@ async function load(input,{limits={},life,indexed,indexedScanout,indexedScratch=
     bytes=null
   }
   if(first?.another&&!privateRenderer){media=null;bytes=null;create=first.another}
-  const index=layers?inspect(first):null
+  const index=layers?inspect(first,large,maxPixels):null
   if(maxGridStrips>1&&!first.strips)throw RangeError('Missing Blood strip support')
   const cost=index?.cost??first?.cost??null
   const info=Object.freeze({...details,...(privateRenderer&&(cpuIndexed||layers)?{retainedSourceBytes:wireBytes}:{}),...(maxGridPixels===undefined?{}:{maxGridPixels:capacity,...(maxGridStrips===undefined?{}:{maxGridStrips})}),...(cpuIndexed||layers?{memory:first.memory}:{}),hz:cpuIndexed?first.hz:details.hz,clocks,

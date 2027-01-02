@@ -1,0 +1,71 @@
+// Panel profiles. Times and limits are from vendor pages (see README); colours
+// are nominal sRGB values, not measured pigments.
+priv const MONO: u64 = 0
+
+priv fn panel_names() -> [str; 4] { ["mono","gray4","spectra6","acep7"] }
+
+// Seconds for a full and a partial refresh, in thousandths.
+priv fn refresh_ms(name: str) -> (u64,u64) {
+    // Waveshare 7.5" V2: 4 s full, 0.4 s partial; 2.1 s in four-grey mode.
+    // Waveshare 7.3" Spectra 6: every refresh is full.
+    if name == "mono" { (4000,400) } else if name == "gray4" { (2100,0) }
+    else if name == "spectra6" { (25000,0) } else { (35000,0) }
+}
+
+// NAME or NAME:INTERVAL. All are 800 x 480 with eight-column partial windows.
+priv fn panel_of(spec: str) -> Vec<u32> fails { std.Malformed, std.Overflow } {
+    let parts = spec.split(":")
+    let name = parts[0].clone()
+    let interval: u64 = if parts.len() > 1 { std.num.parse_u64(parts[1].clone())? } else { 180u64 }
+    // Full after at most five partials on mono; the rest have no partial mode.
+    let gray: u32 = if name == "mono" || name == "gray4" { 1u32 } else { 0u32 }
+    let block: u32 = if name == "mono" { 6u32 } else { 0u32 }
+    let six: [u32; 7] = [0x000000,0xffffff,0xffff00,0xff0000,0x0000ff,0x00ff00,0xff8000]
+    let colours: u64 = 0
+    let inks: [u32; 8] = [0,0,0,0,0,0,0,0]
+    if name == "mono" {
+        colours = 2
+        inks[1] = 0xffffff
+    } else if name == "gray4" {
+        colours = 4
+        inks[1] = 0x555555
+        inks[2] = 0xaaaaaa
+        inks[3] = 0xffffff
+    } else if name == "spectra6" || name == "acep7" {
+        colours = if name == "acep7" { 7u64 } else { 6u64 }
+        for i in 0..colours { inks[i] = six[i] }
+    } else { fail std.Malformed { at: 2 } }
+    let head: [u32; 9] = [800,480,colours.to_u32(),gray,8,1,interval.to_u32(),block,8]
+    let panel = Vec.new<u32>()
+    for i in 0..9u64 { panel.push(head[i]) }
+    for i in 0..8u64 { panel.push(inks[i]) }
+    panel
+}
+
+priv fn hex2(mut out: str, v: u32) {
+    let digits = "0123456789abcdef"
+    out.push(digits[((v >> 4) & 15).to_u64()..((v >> 4) & 15).to_u64()+1])
+    out.push(digits[(v & 15).to_u64()..(v & 15).to_u64()+1])
+}
+
+// The profiles for the test oracle, which keeps no copy of its own.
+priv fn panels_json() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let names = panel_names()
+    let out = "{"
+    for n in 0..4u64 {
+        let p = try { panel_of(names[n].clone())? } catch { std.Malformed { .. } => Vec.new<u32>(), std.Overflow { .. } => Vec.new<u32>() }
+        if n > 0 { out.push(",") }
+        out.push("\"${names[n]}\":{\"width\":${p[0]},\"height\":${p[1]},\"gray\":${p[3] != 0},\"xalign\":${p[4]},\"yalign\":${p[5]},\"interval\":${p[6]},\"block\":${p[7]},\"maxRects\":${p[8]},\"inks\":[")
+        for i in 0..p[2].to_u64() {
+            if i > 0 { out.push(",") }
+            out.push("\"")
+            hex2(mut out,p[9+i] >> 16)
+            hex2(mut out,p[9+i] >> 8)
+            hex2(mut out,p[9+i])
+            out.push("\"")
+        }
+        out.push("]}")
+    }
+    out.push("}")
+    say(out)?
+}

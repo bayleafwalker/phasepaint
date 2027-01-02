@@ -84,6 +84,26 @@ export function articulatedMask(scene, layer, poseIndex) {
   return full;
 }
 
+/** Canvas addresses y*width+x that one validated pose covers, unsorted and
+ * possibly repeated. Parts may lie far apart, so nothing is sized by them. */
+export function articulatedAddresses(scene, layer, poseIndex) {
+  const transforms = jointTransforms(layer, poseIndex);
+  const [baseX, baseY] = layer.rect;
+  const parts = layer.parts.map(part => ({part, coverage: decodeCoverage(part.coverage, part.rect[2], part.rect[3], part.id)}));
+  const out = new Float64Array(parts.reduce((n, p) => n + p.coverage.length, 0));
+  let used = 0;
+  for (const {part, coverage} of parts) {
+    const transform = transforms.get(part.joint);
+    const [left, top, width, height] = part.rect;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+      if (coverage[y * width + x] === 0) continue;
+      const [tx, ty] = rotate(transform.turn, left + x, top + y);
+      out[used++] = (baseY + transform.y + ty) * scene.width + baseX + transform.x + tx;
+    }
+  }
+  return out.subarray(0, used);
+}
+
 /** Check one articulated pose without allocating a canvas-sized output mask. */
 export function articulatedFits(scene, layer, poseIndex) {
   const transforms = jointTransforms(layer, poseIndex);

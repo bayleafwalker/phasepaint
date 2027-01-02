@@ -184,12 +184,14 @@ separate from scene data and the event journal.
 
 ## Bounds
 
-- Scenes have at most 64 layers, clocks and events, and at most 4,194,304 canvas
-  pixels. Exact binary crops total at most 16 million bytes. Articulated layers
+- Scenes have at most 64 layers, clocks and events. A version 2 canvas is up to
+  1,048,576 pixels on an edge and 4,294,967,295 in all. Version 1 stops at 4,096
+  and 4,194,304. Each mask holds at most 4,194,304 pixels. Exact binary crops total at most 16 million bytes. Articulated layers
   have 1–16 joints, 1–32 parts and 1–4,096 matching poses. Validation limits
   covered-mask pose checks to 16 million pixel samples across a scene.
 - Interactive preview accepts 64 million canvas pixels summed over layer poses,
-  the same budget as the browser compiler. Version 1 scenes, and browsers
+  The browser compiler has the same limit but counts only the rows or mask pixels
+  each pose paints, so a [large canvas](lifeblood/LARGE.md) exports. Version 1 scenes, and browsers
   without WebAssembly, stop at eight million. A `.living` file or collection
   is at most 32 MiB. A collection holds up
   to eight distinct scenes and verifies each scene's SHA-256 digest.

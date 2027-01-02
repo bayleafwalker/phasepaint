@@ -1,0 +1,27 @@
+namespace eink
+
+// One full update, one partial and a row, with no heap allocation allowed.
+@budget(max_heap_allocs: 0)
+priv fn wake_twice(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8], mut plan: [u64], mut out: [u8]) -> u64 {
+    core_update(data,panel,clocks,mut table,mut bytes,1800,0,0,mut plan)
+    let next = plan[2]
+    core_update(data,panel,clocks,mut table,mut bytes,next,1800,next,mut plan)
+    choose(data,clocks,mut table,next,POSES)
+    core_row(data,panel,table,mut bytes,200,0,800,mut out)
+    plan[1]
+}
+
+test "a wake allocates nothing" {
+    // Two inks, 4 x 2, one layer of two poses on a ten second clock.
+    let d: [u32; 21] = [0x3142464c,4,2,1,1,1,0,0xff000000, 10,1,0,
+        0xffffffff,0,2,17,19,21, 0,2, 2,4]
+    let panel: [u32; 17] = [800,480,2,1,8,1,180,6,8, 0,0xffffff,0,0,0,0,0,0]
+    let clocks: [u32; 2] = [1,360]
+    let table = Vec.filled<u64>(TABLE_WORDS,0)
+    let bytes = Vec.filled<u8>(row_bytes(4,800),0)
+    let plan = Vec.filled<u64>(PLAN,0)
+    let out = Vec.filled<u8>(800,0)
+    assert core_open(d,panel,clocks,mut table,mut bytes) == 0
+    assert wake_twice(d,panel,clocks,mut table,mut bytes,mut plan,mut out) == 0
+    assert plan[3] > 0
+}

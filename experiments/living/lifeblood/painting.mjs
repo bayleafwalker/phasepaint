@@ -1,4 +1,5 @@
-import {prepare,renderValidated} from '../render.mjs'
+import {prepare,rippleFrame} from '../render.mjs'
+import {articulatedAddresses} from '../articulated.mjs'
 import {poseCount} from '../drivers.mjs'
 import {rgba} from '../materials.mjs'
 import {decodeCoverage} from '../masks.mjs'
@@ -8,8 +9,8 @@ import {decodeCoverage} from '../masks.mjs'
 export const MAX_BAKE_PIXELS=64_000_000
 export const MAX_RUN_WORDS=8_000_000
 
-// Binary mask layers and translated cutouts already contain exact cropped
-// coverage. Validation guarantees every translated rect stays on the canvas.
+// Hosts that render whole frames budget every sample of the canvas. Binary
+// mask layers and translated cutouts already contain exact cropped coverage.
 export function paintingBakeWork(scene){
   const area=scene.width*scene.height
   const work=scene.layers.reduce((n,l)=>{
@@ -19,52 +20,61 @@ export function paintingBakeWork(scene){
   return Math.max(area,work)
 }
 
-function appendCropped(runs,coverage,layer,pose,stride){
-  const [x,y,w,h]=layer.rect
-  const [dx,dy]=layer.path?.[pose]??[0,0]
-  const initial=runs.length
+// Baking itself reads only each layer's own rectangle, never the canvas area.
+export function bakeSamples(scene){
+  return scene.layers.reduce((n,l)=>{
+    const [,,w,h]=l.rect
+    const samples=l.coverage||l.kind==='ripple'?w*h:
+      l.kind==='articulated'?l.parts.reduce((m,p)=>m+p.rect[2]*p.rect[3],0):h
+    return n+samples*(poseCount(l)??1)
+  },0)
+}
+
+// Runs never cross a row, so a compiled program can address them directly.
+function appendRows(runs,coverage,x,y,w,h,stride){
   for(let row=0;row<h;row++){
-    const base=(y+dy+row)*stride+x+dx
+    const base=(y+row)*stride+x
     let col=0
     while(col<w){
-      while(col<w&&!coverage[row*w+col])col++
-      if(col===w)break
-      const start=base+col
-      while(col<w&&coverage[row*w+col])col++
-      // Join contiguous full-width runs, never across two poses.
-      if(runs.length>initial&&runs.at(-1)===start)runs[runs.length-1]=base+col
-      else {
-        if(runs.length>=MAX_RUN_WORDS)return false
-        runs.push(start,base+col)
-      }
+      if(coverage&&!coverage[row*w+col]){col++;continue}
+      const start=col
+      if(coverage)while(col<w&&coverage[row*w+col])col++
+      else col=w
+      if(runs.length>=MAX_RUN_WORDS)return false
+      runs.push(base+start,base+col)
+    }
+  }
+  return true
+}
+function appendAddresses(runs,addresses,stride){
+  addresses.sort()
+  let row,end
+  for(const at of addresses){
+    if(at<end)continue
+    if(at===end&&Math.floor(at/stride)===row)runs[runs.length-1]=end=at+1
+    else{
+      if(runs.length>=MAX_RUN_WORDS)return false
+      row=Math.floor(at/stride)
+      runs.push(at,end=at+1)
     }
   }
   return true
 }
 
 function layerRuns(scene,layer){
-  const area=scene.width*scene.height,count=poseCount(layer)??1
-  const crop=layer.coverage&&decodeCoverage(layer.coverage,layer.rect[2],layer.rect[3])
-  const phases=Object.fromEntries(scene.clocks.map(({id})=>[id,[0,1]]))
+  const count=poseCount(layer)??1,[x,y,w,h]=layer.rect
+  const crop=layer.coverage&&decodeCoverage(layer.coverage,w,h)
   const ends=[],runs=[]
   for(let i=0;i<count;i++){
-    if(crop){
-      if(!appendCropped(runs,crop,layer,i,scene.width))return null
-      ends.push(runs.length/2)
-      continue
+    let fits
+    if(layer.kind==='articulated')
+      fits=appendAddresses(runs,articulatedAddresses(scene,layer,i),scene.width)
+    else{
+      const [dx,dy]=layer.path?.[i]??[0,0]
+      const coverage=layer.kind==='ripple'?rippleFrame(layer,i):crop
+      fits=appendRows(runs,coverage,x+dx,y+dy,w,h,scene.width)
     }
-    if(layer.clock)phases[layer.clock]=[i,count]
-    const frame=renderValidated(scene,phases,layer.id)
-    let start=-1
-    for(let j=0;j<=area;j++){
-      if(j<area&&frame[4*j+3]){
-        if(start===-1)start=j
-      }else if(start>=0){
-        if(runs.length>=MAX_RUN_WORDS)return null
-        runs.push(start,j)
-        start=-1
-      }
-    }
+    if(!fits)return null
     ends.push(runs.length/2)
   }
   return {ends,runs}
@@ -76,7 +86,7 @@ function layerRuns(scene,layer){
 // layer that changed. Returns null when the painting exceeds a budget.
 export function bakePainting(scene,cache){
   prepare(scene)
-  if(scene.version!==2||paintingBakeWork(scene)>MAX_BAKE_PIXELS)return null
+  if(scene.version!==2||bakeSamples(scene)>MAX_BAKE_PIXELS)return null
   const size=scene.width+'x'+scene.height,layers=[]
   let words=0
   for(const layer of scene.layers){
@@ -95,7 +105,10 @@ export function bakePainting(scene,cache){
   return layers
 }
 
+// A whole editable frame for the Studio preview, through the Blood painter.
 export function compilePainting(scene,module,cache){
+  // The Blood painter holds the whole canvas.
+  if(scene.width*scene.height>4194304||paintingBakeWork(scene)>MAX_BAKE_PIXELS)return null
   const baked=bakePainting(scene,cache)
   if(!baked)return null
   const area=scene.width*scene.height

@@ -103,6 +103,7 @@ async function withGzip(bytes,size,visit,checkpoint,yieldValidation){
 // Optional gzip FEXTRA. Other gzip readers skip the entire subfield.
 // The word count is an allocation hint only. Check it against every block.
 export class WrongExtent extends Error {}
+class Peeked{constructor(tag){this.tag=tag}}
 function wordHint(bytes,max){
   if(bytes.length<32||bytes[3]!==4||read(bytes,10)!==0x5051000c||
      bytes[14]!==8||bytes[15]!==0||tag(bytes,16)!=='QFP2')return 0
@@ -131,13 +132,24 @@ async function inflate(bytes,max,openStream,openLayer,yieldValidation,expandLaye
   check(bytes.length>=18,'Truncated gzip')
   const size=read(bytes,bytes.length-4)
   check(size>=4&&size<=max,'Invalid gzip decoded size')
+  // Large canvases have no in-place or worker reader. Look before choosing one.
+  const large=(openLayer||expandLayer)&&size>=MiB&&['LFB2','LFD2'].includes(
+    await withGzip(bytes,size,async consume=>{
+      const prefix=new Uint8Array(4)
+      await consume(prefix)
+      throw new Peeked(tag(prefix))
+    }).catch(error=>{
+      if(error instanceof Peeked)return error.tag
+      throw error
+    }))
+  if(large){openLayer=undefined;expandLayer=undefined}
   if(expandLayer&&size>=MiB){
     check(size<=32*MiB&&size%4===0,'Invalid layer length')
     const fill=async dst=>{
       if(!await expandLayer(bytes.slice(),dst))
         await withGzip(bytes,size,consume=>consume(dst),undefined,yieldValidation)
       // Large canvases have no in-place reader, so only the copying path takes them.
-      check(['LFB1','LFD1',...(openLayer?[]:['LFB2'])].includes(tag(dst)),'Expected layered detail')
+      check(['LFB1','LFD1',...(openLayer?[]:['LFB2','LFD2'])].includes(tag(dst)),'Expected layered detail')
     }
     if(!openLayer){
       const out=new Uint8Array(size)
@@ -296,11 +308,11 @@ function describe(bytes,max){
     return {format,profile:'spatial',clockCount:0,...entry}
   }
   check(bytes.length>=32,'Truncated media header')
-  if(format==='LFB1'||format==='LFB2'||format==='LFD1'){
-    const large=format==='LFB2'
+  if(['LFB1','LFB2','LFD1','LFD2'].includes(format)){
+    const large=format==='LFB2'||format==='LFD2'
     const [,width,height,hz,clockCount,layers,events]=Array.from({length:7},(_,i)=>read(bytes,4*i))
-    check(bytes.length<=32*MiB&&bytes.length%4===0&&width>=1&&width<=(large?4096:1720)&&height>=1&&height<=(large?4096:720)&&
-      (!large||width*height<=4194304)&&hz>=1&&hz<=1000&&clockCount<=64&&layers>=1&&layers<=64&&events<=64&&
+    check(bytes.length<=32*MiB&&bytes.length%4===0&&width>=1&&width<=(large?1048576:1720)&&height>=1&&height<=(large?1048576:720)&&
+      width*height<=4294967295&&hz>=1&&hz<=1000&&clockCount<=64&&layers>=1&&layers<=64&&events<=64&&
       (8+3*clockCount+54*events+5*layers)*4<=bytes.length,'Invalid layers header')
     return {format,profile:'layers',width,height,hz,clockCount,renderer:null}
   }
@@ -423,7 +435,7 @@ export async function packMedia(input,options={}, {indexedHint=false}={}){
   // buffers still go through the private snapshot path below.
   const raw=input instanceof ArrayBuffer?new Uint8Array(input):input
   if(!indexedHint&&raw instanceof Uint8Array&&raw.buffer instanceof ArrayBuffer&&
-      ['LFB1','LFB2','LFD1'].includes(tag(raw))){
+      ['LFB1','LFB2','LFD1','LFD2'].includes(tag(raw))){
     const {clockCount}=describe(raw,bounds.maxDecodedBytes)
     return frame(raw,options,clockCount)
   }

@@ -13,6 +13,8 @@ const keepInput=['--disable-features=DiscardInputEventsToRecentlyMovedFrames']
 // The preview ignores input until its picture has pixels.
 const loaded=frame=>frame.evaluate(async img=>{
   while (!img.naturalWidth) await new Promise(requestAnimationFrame)
+  // Newer Chromium drops input to a frame for half a second after it moves.
+  await new Promise(done => setTimeout(done, 600))
 })
 
 async function open(t,example,access='edit') {
@@ -62,6 +64,9 @@ async function open(t,example,access='edit') {
   const preview=page.frameLocator('iframe')
   await page.locator('#layout:not([inert]) iframe').waitFor()
   assert.equal(new URL(page.url()).hash,'')
+  // Newer Chromium drops input to a frame for half a second after it moves.
+  await preview.locator('#report:not(:empty)').waitFor()
+  await page.waitForTimeout(600)
   return {project,revision,digest,page,preview,calls}
 }
 
@@ -384,6 +389,8 @@ test('trace an occluded lamp from a visible pixel and share the hidden material 
   await preview.getByText('Find occlusions').click()
   await preview.locator('#visibility').waitFor()
   await preview.locator('#visibility').evaluate(img=>img.decode())
+  // The preview has just grown, which also counts as a move.
+  await page.waitForTimeout(600)
   assert.match(await preview.locator('#counts').innerText(),/lamp · 8 phase cells/)
   await preview.getByText('View 1 · Behind post').click()
   await preview.getByText(/8, 4 · post over lamp over water/).waitFor()

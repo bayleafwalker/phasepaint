@@ -30,9 +30,11 @@ export function validate(scene) {
     ? ['version', 'id', 'width', 'height', 'clocks', 'layers', 'events']
     : ['version', 'id', 'width', 'height', 'hz', 'clocks', 'layers', 'events'], 'scene');
   slug(scene.id, 'id');
-  integer(scene.width, 1, 4096, 'width');
-  integer(scene.height, 1, 4096, 'height');
-  if (scene.width * scene.height > 4194304) fail('width/height', 'canvas may contain at most 4194304 pixels');
+  // Version 2 compiles to spans, so its canvas is bounded only by u32 addresses.
+  const edge = phaseSchema ? 1048576 : 4096, area = phaseSchema ? 4294967295 : 4194304;
+  integer(scene.width, 1, edge, 'width');
+  integer(scene.height, 1, edge, 'height');
+  if (scene.width * scene.height > area) fail('width/height', `canvas may contain at most ${area} pixels`);
   if (!phaseSchema) integer(scene.hz, 1, 240, 'hz');
   for (const [name, value] of [['clocks', scene.clocks], ['layers', scene.layers], ['events', scene.events]]) {
     if (!Array.isArray(value)) fail(name, 'must be an array');
@@ -104,8 +106,8 @@ export function validate(scene) {
       layer.path.forEach((pair, j) => {
         const pathField = `${field}.path[${j}]`;
         if (!Array.isArray(pair) || pair.length !== 2) fail(pathField, 'must be [dx, dy]');
-        integer(pair[0], -4096, 4096, `${pathField}[0]`);
-        integer(pair[1], -4096, 4096, `${pathField}[1]`);
+        integer(pair[0], -edge, edge, `${pathField}[0]`);
+        integer(pair[1], -edge, edge, `${pathField}[1]`);
         if (left + pair[0] < 0 || left + pair[0] + width > scene.width || top + pair[1] < 0 || top + pair[1] + height > scene.height) {
           fail(pathField, 'moves rect outside canvas');
         }
@@ -150,8 +152,8 @@ export function validate(scene) {
         joint.path.forEach((pose, poseIndex) => {
           const poseField = `${jointField}.path[${poseIndex}]`;
           if (!Array.isArray(pose) || pose.length !== 3) fail(poseField, 'must be [dx, dy, quarterTurn]');
-          integer(pose[0], -4096, 4096, `${poseField}[0]`);
-          integer(pose[1], -4096, 4096, `${poseField}[1]`);
+          integer(pose[0], -edge, edge, `${poseField}[0]`);
+          integer(pose[1], -edge, edge, `${poseField}[1]`);
           integer(pose[2], 0, 3, `${poseField}[2]`);
         });
       });

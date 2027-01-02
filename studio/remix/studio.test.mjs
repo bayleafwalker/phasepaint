@@ -289,13 +289,14 @@ test('Studio',all,async t=>{
     const {page,context,errors}=await visit(t,'/studio/light/',{reducedMotion:'reduce'})
     await page.waitForSelector('main:not([hidden])')
     await page.setInputFiles('#file',painting(220,200))
-    await page.waitForFunction(()=>document.querySelector('canvas').width===220)
+    await page.waitForFunction(()=>document.querySelector('canvas')?.width===220)
     await page.locator('#exposure').fill('1');await page.locator('#exposure').press('Tab')
     const wait=context.waitForEvent('page')
     await page.click('#to-ambient')
     const ambient=await wait
-    await ambient.waitForFunction(()=>document.querySelector('canvas').width===220&&document.querySelector('#scene').value==='own')
-    const look=async()=>{await ambient.waitForFunction(()=>document.querySelector('canvas').width===220&&document.querySelector('#time').textContent==='12:00');return shot(ambient)}
+    await ambient.waitForLoadState('domcontentloaded')
+    await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===220&&document.querySelector('#scene').value==='own')
+    const look=async()=>{await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===220&&document.querySelector('#time').textContent==='12:00');return shot(ambient)}
     await ambient.goto(base+'/studio/ambient/?time=12:00')
     const lit=await look()
     assert.equal(await text(ambient,'notice'),'')
@@ -306,7 +307,7 @@ test('Studio',all,async t=>{
     await ambient.waitForFunction(()=>document.querySelector('#notice').textContent.includes('another painting'))
     for(const id of ['last-ferry','glasswater']){
       await ambient.selectOption('#scene',id)
-      await ambient.waitForFunction(()=>document.querySelector('canvas').width!==220)
+      await ambient.waitForFunction(()=>document.querySelector('canvas')?.width!==220)
       const noon=await shot(ambient)
       await ambient.goto(base+'/studio/ambient/?time=00:30&scene='+id)
       await ambient.waitForFunction(()=>document.querySelector('#time').textContent==='00:30')
@@ -315,6 +316,28 @@ test('Studio',all,async t=>{
       await ambient.waitForFunction(id=>document.querySelector('#scene').value===id&&document.querySelector('#time').textContent==='12:00',id)
       if(id==='last-ferry'){await ambient.selectOption('#scene','own');await look()}
     }
+    assert.deepEqual(errors,[])
+  }),
+  t.test('huge paintings open in Remix, the Light desk and Ambient',async t=>{
+    const {page,context,errors}=await visit(t,'/studio/remix/')
+    await page.waitForFunction(()=>document.querySelector('canvas').width===160)
+    await page.setInputFiles('#file',painting(200000,900))
+    await page.waitForFunction(()=>document.querySelector('#size').textContent==='200000 × 900, shown at 4096 × 18')
+    // A square crop is small enough to show and save at its own size.
+    await page.locator('#shapes button[value=square]').click()
+    await page.waitForFunction(()=>document.querySelector('canvas').width===900&&document.querySelector('canvas').height===900)
+    const {bytes}=await download(page,'save')
+    const saved=await openPaintingFile(wasm,new Uint8Array(gunzipSync(bytes)))
+    assert.deepEqual([saved.width,saved.height],[900,900])
+    await page.goto(base+'/studio/light/')
+    await page.waitForSelector('main:not([hidden])')
+    await page.setInputFiles('#file',painting(60000,60000))
+    await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('60000 × 60000, shown at 2048 × 2048'))
+    const wait=context.waitForEvent('page')
+    await page.click('#to-ambient')
+    const ambient=await wait
+    await ambient.waitForFunction(()=>document.querySelector('canvas')?.width===2048&&document.querySelector('#scene').value==='own')
+    assert.equal(await text(ambient,'notice'),'')
     assert.deepEqual(errors,[])
   }),
   t.test('every tool fits a phone',async t=>{

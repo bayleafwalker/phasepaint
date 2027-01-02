@@ -11,12 +11,12 @@ export async function openEdition(input,options={}){
   const {format,width,height,clocks}=scene.info
   // Only hosts supplying a reviewed graphics backend can bind SP01.
   const spatial=format==='SP01'&&typeof options.backend==='function'&&size<=65536
-  if(!spatial&&!['LFB1','LFB2','LFD1','PN01','QFP1','QFP2'].includes(format)){
+  if(!spatial&&!['LFB1','LFB2','LFD1','LFD2','PN01','QFP1','QFP2'].includes(format)){
     scene.close()
     throw RangeError('Unsupported request profile')
   }
   const codec=requestCodec({id,size,width,height,clocks,coverage:scene.info.coverage,
-    large:format==='LFB2'},crc)
+    large:format==='LFB2'||format==='LFD2'},crc)
   if(spatial||!scene.info.cost)return Object.freeze({...scene,...codec})
   // PN01 plans commands without allocating a destination or drawing rows.
   const planner=format==='PN01'?await scene.createRenderer({spanCacheBytes:0}):null

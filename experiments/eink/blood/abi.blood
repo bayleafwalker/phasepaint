@@ -1,0 +1,29 @@
+// The C ABI, for firmware that links the core as a library. Every call checks
+// its buffers; pp_open must succeed before the others.
+@export("pp_bytes")
+pub fn pp_bytes(painting_width: u32, panel_width: u32) -> u64 {
+    row_bytes(painting_width.to_u64(),panel_width.to_u64())
+}
+
+@export("pp_open")
+pub fn pp_open(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8]) -> u32 {
+    core_open(data,panel,clocks,mut table,mut bytes)
+}
+
+@export("pp_update")
+pub fn pp_update(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8],
+                 now: u64, shown: u64, expect: u64, mut plan: [u64]) -> u32 {
+    if plan.len() < PLAN { return 1 }
+    core_update(data,panel,clocks,mut table,mut bytes,now,shown,expect,mut plan)
+    0
+}
+
+// Panel colour indices of row y, columns [x0,x1), at grid time g.
+@export("pp_row")
+pub fn pp_row(data: [u32], panel: [u32], clocks: [u32], mut table: [u64], mut bytes: [u8],
+              g: u64, y: u32, x0: u32, x1: u32, mut out: [u8]) -> u32 {
+    if y >= panel[1] || x0 >= x1 || x1 > panel[0] || out.len() < (x1-x0).to_u64() { return 1 }
+    choose(data,clocks,mut table,g,POSES)
+    core_row(data,panel,table,mut bytes,y.to_u64(),x0.to_u64(),x1.to_u64(),mut out)
+    0
+}

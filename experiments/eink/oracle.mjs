@@ -1,5 +1,6 @@
-// The planner: which pose, which rectangles, when to wake. It renders through the
-// checked-in Lifeblood reader and shares no code with core.c, so each checks the other.
+// The test oracle. It renders through the checked-in Lifeblood Wasm reader, maps
+// inks and collects rectangles by itself and finds the next change by comparing
+// pictures. It shares no code with the Blood core and schedules nothing real.
 import {readFileSync} from 'node:fs'
 import {gunzipSync} from 'node:zlib'
 import {openProgram} from '../living/lifeblood/program.mjs'
@@ -9,31 +10,16 @@ const wasm = readFileSync(new URL('../living/lifeblood/life.wasm', import.meta.u
 const bayer = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5]
 const luma = ([r,g,b]) => Math.floor((299*r+587*g+114*b+500)/1000)
 const rgbOf = word => [word&255, (word>>>8)&255, (word>>>16)&255]
+
 const gcd = (a,b) => b ? gcd(b,a%b) : a
-const ceil = (a,b) => (a+b-1n)/b
 
-// Authored turn length of each clock, and the most poses any layer holds on it.
-export const describe = program => program.schedule.map(([modulus,step,offset],i) => ({
-  modulus, step, offset,
-  turn: modulus/gcd(modulus,step),
-  poses: Math.max(1, ...program.layers.filter(l => l.clock === i).map(l => l.poses)),
-}))
-
-// Default slow-panel policy: the clock with the longest turn (the story) advances
-// one pose per interval; every other clock (the texture) holds its first pose.
-export function policy(program, interval) {
-  const clocks = describe(program)
-  const moving = clocks.map((c,i) => [c,i]).filter(([c]) => c.poses > 1 && c.step)
-  const [story, at] = moving.sort((a,b) => b[0].turn/program.hz - a[0].turn/program.hz)[0] ?? []
-  return clocks.map((c,i) => i === at ? {stretch: story.poses*interval} : {hold: 0})
-}
-
-export async function open(path, panel, clocks) {
+// clocks is the text the Blood CLI takes: h0 held sample, s5760 stretch, l live.
+export async function open(path, panel, clockText) {
   const decoded = gunzipSync(readFileSync(path))
   const program = await openProgram(wasm, decoded)
   const words = new Uint32Array(decoded.buffer.slice(decoded.byteOffset, decoded.byteOffset+decoded.length))
-  const info = describe(program)
-  clocks ??= policy(program, panel.interval)
+  const info = program.schedule.map(([modulus,step,offset]) => ({modulus, step, offset, turn: modulus/gcd(modulus,step)}))
+  const clocks = clockText.split(',').map(c => c[0] === 'l' ? {live:true} : c[0] === 'h' ? {hold:+c.slice(1)} : {stretch:+c.slice(1)})
   const {width:W, height:H} = panel
   const scale = Math.min(Math.floor(W/program.width), Math.floor(H/program.height))
   const left = (W-scale*program.width)>>1, top = (H-scale*program.height)>>1
@@ -139,39 +125,12 @@ export async function open(path, panel, clocks) {
   const differs = (a,b) => { const x = render(a), y = render(b); return x !== y && Buffer.compare(x,y) !== 0 }
   const newDay = g => Math.floor(g/DAY) !== Math.floor((g-I)/DAY)
 
-  // Samples to the next pose boundary; the same rule as the player's edge_wait.
-  function gap(n, d, step, poses) {
-    if (!step) return 0
-    const slot = Math.floor(n*poses/d), lo = Math.ceil(slot*d/poses), hi = Math.ceil((slot+1)*d/poses)
-    const inside = lo < hi ? n >= lo && n < hi : n >= lo || n < hi
-    if (step <= d-step) {
-      const edge = inside ? hi : lo
-      return Math.ceil((edge > n ? edge-n : edge+d-n)/step)
-    }
-    const edge = inside ? lo : hi
-    return Math.floor((n >= edge ? n-edge : n+d-edge)/(d-step))+1
-  }
-  function poseChange(g) {
-    let next = Infinity
-    const turns = phases(g)
-    for (const {clock,poses} of program.layers) {
-      if (clock === null || poses === 1 || 'hold' in clocks[clock]) continue
-      const wait = gap(turns[clock][0], info[clock].modulus, info[clock].step, poses)
-      if (!wait) continue
-      const target = sampleAt(clock,g)+BigInt(wait)
-      const t = Number('live' in clocks[clock] ? ceil(target, BigInt(program.hz))
-        : ceil(target*BigInt(clocks[clock].stretch), BigInt(info[clock].turn)))
-      next = Math.min(next, Math.max(g+I, Math.ceil(t/I)*I))
-    }
-    return next
-  }
+  // The first grid time after g whose picture differs, or the daily refresh,
+  // found by looking at every grid point: no next-change arithmetic.
   function next(g) {
     const limit = Math.ceil((Math.floor(g/DAY)+1)*DAY/I)*I
-    for (let at = g;;) {
-      at = poseChange(at)
-      if (at >= limit) return limit
-      if (differs(g,at)) return at
-    }
+    for (let at = g+I; at < limit; at += I) if (differs(g,at)) return at
+    return limit
   }
   function fullAt(g) {
     if (!panel.block || newDay(g)) return true
@@ -180,28 +139,11 @@ export async function open(path, panel, clocks) {
       if (newDay(at) || differs(at-I, at)) return false
     return true
   }
-  // One on-time wake at grid time g, with `shown` on the panel (0: unknown).
+  // What one on-time wake at grid time g should do, with `shown` on the panel.
   function wake(g, shown) {
     const full = !shown || fullAt(g)
     const rects = full ? [{x:0,y:0,w:W,h:H}] : rectangles(render(shown), render(g))
     return {grid:g, full, rects, next: next(g)}
   }
-  // The deterministic schedule for [from,to), starting from a cold panel.
-  function* schedule(from, to) {
-    for (let g = Math.floor(from/I)*I, shown = 0; g < to;) {
-      const step = wake(g, shown)
-      yield {...step, poses: phases(g).map(([n,d], i) => Math.floor(n*info[i].poses/d))}
-      shown = g
-      g = step.next
-    }
-  }
-  return {program, decoded, panel, clocks, info, scale, left, top, source: words,
-    render, rectangles, wake, schedule, phases, next, differs}
+  return {program, decoded, panel, clocks, scale, left, top, render, wake, phases}
 }
-
-// The arguments core.c's native host takes for the same panel and policy.
-export const hostArgs = ({panel:q, clocks}) => [
-  [q.width,q.height,q.inks.length,q.gray?1:0,q.xalign,q.yalign,q.interval,q.block,q.maxRects].join(' '),
-  q.inks.join(),
-  clocks.map(c => 'hold' in c ? `h${c.hold}` : 'live' in c ? 'l' : `s${c.stretch}`).join(),
-]

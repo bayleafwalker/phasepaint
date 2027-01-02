@@ -1,0 +1,261 @@
+// Just enough gzip to read a painting and PNG to save a preview; Blood's std
+// has neither.
+priv struct Bits { at: u64, held: u64, count: u64 }
+
+priv fn take(data: [u8], mut b: Bits, n: u64) -> u64 fails { std.Malformed } {
+    while b.count < n {
+        if b.at >= data.len() { fail std.Malformed { at: b.at } }
+        b.held = b.held | (data[b.at].to_u64() << b.count.to_u32())
+        b.at += 1
+        b.count += 8
+    }
+    let v = b.held & ((1u64 << n.to_u32())-1)
+    b.held = b.held >> n.to_u32()
+    b.count -= n
+    v
+}
+
+// A canonical Huffman code as counts per length and symbols in code order.
+priv struct Code { counts: Vec<u64>, symbols: Vec<u64> }
+
+priv fn code_of(lengths: [u8]) -> Code {
+    let counts = Vec.filled<u64>(16,0)
+    for i in 0..lengths.len() { counts[lengths[i].to_u64()] += 1 }
+    counts[0] = 0
+    let symbols = Vec.new<u64>()
+    for length in 1..16u64 {
+        for i in 0..lengths.len() { if lengths[i].to_u64() == length { symbols.push(i) } }
+    }
+    Code { counts: counts, symbols: symbols }
+}
+
+priv fn symbol(data: [u8], mut b: Bits, code: Code) -> u64 fails { std.Malformed } {
+    let value: u64 = 0
+    let first: u64 = 0
+    let index: u64 = 0
+    for length in 1..16u64 {
+        value = value | take(data,mut b,1)?
+        let count = code.counts[length]
+        if value < first+count { return code.symbols[index+value-first] }
+        index += count
+        first = (first+count) << 1
+        value = value << 1
+    }
+    fail std.Malformed { at: b.at }
+}
+
+// Base value and extra bits of a length (kind 0) or distance (kind 1) code.
+priv fn run_code(kind: u64, n: u64) -> (u64,u64) {
+    if kind == 0 {
+        if n < 8 { return (3+n,0) }
+        if n == 28 { return (258,0) }
+        let extra = n/4-1
+        return (3+((4+n%4) << extra.to_u32()),extra)
+    }
+    if n < 4 { return (1+n,0) }
+    let extra = n/2-1
+    (1+((2+n%2) << extra.to_u32()),extra)
+}
+
+priv fn inflate(data: [u8], start: u64, mut out: Vec<u8>) fails { std.Malformed } {
+    let b = Bits { at: start, held: 0, count: 0 }
+    let order: [u64; 19] = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15]
+    loop {
+        let last = take(data,mut b,1)?
+        let kind = take(data,mut b,2)?
+        if kind == 0 {
+            b.held = 0
+            b.count = 0
+            let n = take(data,mut b,16)?
+            let _ = take(data,mut b,16)?
+            for _ in 0..n { out.push(take(data,mut b,8)?.to_u8()) }
+        } else {
+            let lengths = Vec.filled<u8>(288,8)
+            let distances = Vec.filled<u8>(30,5)
+            if kind == 1 {
+                for i in 144..256u64 { lengths[i] = 9 }
+                for i in 256..280u64 { lengths[i] = 7 }
+            } else if kind == 2 {
+                let literals = take(data,mut b,5)?+257
+                let far = take(data,mut b,5)?+1
+                let used = take(data,mut b,4)?+4
+                let small = Vec.filled<u8>(19,0)
+                for i in 0..used { small[order[i]] = take(data,mut b,3)?.to_u8() }
+                let meta = code_of(small)
+                let all = Vec.new<u8>()
+                while all.len() < literals+far {
+                    let s = symbol(data,mut b,meta)?
+                    if s < 16 {
+                        all.push(s.to_u8())
+                        continue
+                    }
+                    if s == 16 && all.is_empty() { fail std.Malformed { at: b.at } }
+                    let value: u8 = if s == 16 { all[all.len()-1] } else { 0u8 }
+                    let times = if s == 16 { take(data,mut b,2)?+3 }
+                                else if s == 17 { take(data,mut b,3)?+3 }
+                                else { take(data,mut b,7)?+11 }
+                    for _ in 0..times { all.push(value) }
+                }
+                lengths = Vec.filled<u8>(literals,0)
+                for i in 0..literals { lengths[i] = all[i] }
+                distances = Vec.filled<u8>(far,0)
+                for i in 0..far { distances[i] = all[literals+i] }
+            } else { fail std.Malformed { at: b.at } }
+            let main = code_of(lengths)
+            let back = code_of(distances)
+            loop {
+                let s = symbol(data,mut b,main)?
+                if s == 256 { break }
+                if s < 256 {
+                    out.push(s.to_u8())
+                    continue
+                }
+                let (length,extra) = run_code(0,s-257)
+                let n = length+take(data,mut b,extra)?
+                let (distance,more) = run_code(1,symbol(data,mut b,back)?)
+                let d = distance+take(data,mut b,more)?
+                if d > out.len() || out.len() > 67108864 { fail std.Malformed { at: b.at } }
+                for _ in 0..n {
+                    let byte = out[out.len()-d]
+                    out.push(byte)
+                }
+            }
+        }
+        if last != 0 { break }
+    }
+}
+
+priv fn crc32(data: [u8]) -> u32 {
+    let crc: u32 = 0xffffffff
+    for i in 0..data.len() {
+        crc = crc ^ data[i].to_u32()
+        for _ in 0..8 { crc = (crc >> 1) ^ (if (crc & 1) != 0 { 0xedb88320u32 } else { 0u32 }) }
+    }
+    crc ^ 0xffffffff
+}
+
+// A gzip member, checked against its CRC. Paintings carry no optional fields
+// beyond a name.
+priv fn gunzip(raw: [u8]) -> Vec<u8> {
+    let out = Vec.new<u8>()
+    let start: u64 = 10
+    let flags = raw[3]
+    if (flags & 4) != 0 { start += 2+raw[10].to_u64()+256*raw[11].to_u64() }
+    for bit in 3..5u64 {
+        if ((flags.to_u64() >> bit.to_u32()) & 1) != 0 {
+            while start < raw.len() && raw[start] != 0 { start += 1 }
+            start += 1
+        }
+    }
+    if (flags & 2) != 0 { start += 2 }
+    let good = true
+    try { inflate(raw,start,mut out)? } catch { std.Malformed { .. } => { good = false } }
+    let end = raw.len()
+    let want = raw[end-8].to_u32() | (raw[end-7].to_u32() << 8) | (raw[end-6].to_u32() << 16) | (raw[end-5].to_u32() << 24)
+    if !good || crc32(out) != want { out.clear() }
+    out
+}
+
+priv struct Packed { out: std.bytes.Bytes, held: u64, count: u64 }
+
+priv fn put_bits(mut p: Packed, value: u64, n: u64) {
+    p.held = p.held | (value << p.count.to_u32())
+    p.count += n
+    while p.count >= 8 {
+        p.out.push_byte((p.held & 255).to_u8())
+        p.held = p.held >> 8
+        p.count -= 8
+    }
+}
+
+// Huffman codes are written most significant bit first.
+priv fn put_code(mut p: Packed, code: u64, n: u64) {
+    let reversed: u64 = 0
+    for i in 0..n { reversed = reversed | (((code >> i.to_u32()) & 1) << (n-1-i).to_u32()) }
+    put_bits(mut p,reversed,n)
+}
+
+priv fn put_literal(mut p: Packed, s: u64) {
+    if s < 144 { put_code(mut p,48+s,8) }
+    else if s < 256 { put_code(mut p,400+s-144,9) }
+    else if s < 280 { put_code(mut p,s-256,7) }
+    else { put_code(mut p,192+s-280,8) }
+}
+
+// Greedy matching at a few likely distances with the fixed code: enough for
+// dithered panels.
+priv fn zlib(data: [u8], row: u64) -> Vec<u8> {
+    let p = Packed { out: std.bytes.Bytes.new(), held: 0, count: 0 }
+    p.out.push_byte(120)
+    p.out.push_byte(1)
+    put_bits(mut p,1,1)
+    put_bits(mut p,1,2)
+    let tries: [u64; 7] = [1,4,8,row,row*4,row*8,row*2]
+    let at: u64 = 0
+    while at < data.len() {
+        let best: u64 = 0
+        let away: u64 = 0
+        for k in 0..7u64 {
+            let d = tries[k]
+            if d > at || d > 32768 { continue }
+            let n: u64 = 0
+            while n < 258 && at+n < data.len() && data[at+n] == data[at+n-d] { n += 1 }
+            if n > best {
+                best = n
+                away = d
+            }
+        }
+        if best < 3 {
+            put_literal(mut p,data[at].to_u64())
+            at += 1
+            continue
+        }
+        let code: u64 = 28
+        while run_code(0,code).0 > best { code -= 1 }
+        put_literal(mut p,257+code)
+        put_bits(mut p,best-run_code(0,code).0,run_code(0,code).1)
+        let far: u64 = 29
+        while run_code(1,far).0 > away { far -= 1 }
+        put_code(mut p,far,5)
+        put_bits(mut p,away-run_code(1,far).0,run_code(1,far).1)
+        at += best
+    }
+    put_literal(mut p,256)
+    put_bits(mut p,0,7)
+    let a: u64 = 1
+    let b: u64 = 0
+    for i in 0..data.len() {
+        a = (a+data[i].to_u64())%65521
+        b = (b+a)%65521
+    }
+    p.out.push_u32_be((b*65536+a).to_u32())
+    let out = std.mem.take(mut p.out)
+    out.into_vec()
+}
+
+priv fn chunk(mut out: std.bytes.Bytes, kind: str, body: [u8]) {
+    out.push_u32_be(body.len().to_u32())
+    let from = out.len()
+    out.push_str(kind)
+    out.push_bytes(body)
+    out.push_u32_be(crc32(out.view_range(from,out.len())))
+}
+
+// An 8-bit palette PNG. pixels holds a zero filter byte before each row.
+priv fn png(width: u64, height: u64, palette: [u8], pixels: [u8]) -> Vec<u8> {
+    let out = std.bytes.Bytes.new()
+    let signature: [u8; 8] = [137,80,78,71,13,10,26,10]
+    out.push_bytes(signature)
+    let head = std.bytes.Bytes.new()
+    head.push_u32_be(width.to_u32())
+    head.push_u32_be(height.to_u32())
+    let form: [u8; 5] = [8,3,0,0,0]
+    head.push_bytes(form)
+    chunk(mut out,"IHDR",head.view_of())
+    chunk(mut out,"PLTE",palette)
+    let body = zlib(pixels,width+1)
+    chunk(mut out,"IDAT",body)
+    let none = std.bytes.Bytes.new()
+    chunk(mut out,"IEND",none.view_of())
+    out.into_vec()
+}

@@ -6,13 +6,15 @@ import {mkdtempSync, rmSync, writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-import {open, hostArgs} from './plan.mjs'
-import {panels} from './panels.mjs'
+import {open} from './oracle.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const dir = mkdtempSync(join(tmpdir(), 'pp-eink-'))
 after(() => rmSync(dir, {recursive:true, force:true}))
-execFileSync(join(here,'build.sh'), [dir])
+execFileSync(join(here,'build.sh'), [dir, 'exe'], {stdio:'pipe'})
+const eink = join(dir,'eink')
+const run = args => execFileSync(eink, args).toString().trim()
+const panels = JSON.parse(run(['panels']))
 
 const paintings = Object.fromEntries(Object.entries({
   ferry:'ferry/last-ferry', glasswater:'crossing/glasswater',
@@ -20,14 +22,16 @@ const paintings = Object.fromEntries(Object.entries({
 }).map(([k,v]) => [k, join(here, `../living/${v}.qfp.gz`)]))
 const start = Date.UTC(2027,0,2,23,0,0)/1000  // an hour before a UTC day boundary
 
-async function setup(name, panel, clocks) {
+// clocks omitted: the Blood core's default policy.
+async function setup(name, panelName, clocks, interval) {
+  const panel = {...panels[panelName], ...interval && {interval}}
+  const spec = interval ? `${panelName}:${interval}` : panelName
+  clocks ??= run(['policy', paintings[name], spec])
   const plan = await open(paintings[name], panel, clocks)
-  const bin = join(dir, `${name}.bin`)
-  writeFileSync(bin, plan.decoded)
   // One process per wake: the device keeps only the two numbers passed in.
   plan.device = (now, shown, expect) => {
-    const r = spawnSync(join(dir,'host'), [bin, ...hostArgs(plan), `${now}`, `${shown}`, `${expect}`], {maxBuffer:1<<26})
-    assert.equal(r.status, 0, `host: ${r.stderr}`)
+    const r = spawnSync(eink, ['wake', paintings[name], spec, clocks, `${now}`, `${shown}`, `${expect}`], {maxBuffer:1<<26})
+    assert.equal(r.status, 0, `eink: ${r.stderr}`)
     let at = 0
     const line = () => { const end = r.stdout.indexOf(10, at), s = r.stdout.toString('ascii', at, end); at = end+1; return s.split(' ').map(Number) }
     const [grid, full, next, count] = line()
@@ -50,9 +54,9 @@ const wrong = (a,b) => a.reduce((n,v,i) => n + (v !== b[i]), 0)
 for (const [painting, panel, clocks, steps] of [
   ['ferry','mono',undefined,30], ['glasswater','mono',undefined,30], ['mole','mono',undefined,30],
   ['reed','mono',undefined,16], ['ferry','gray4',undefined,6], ['ferry','spectra6',undefined,6],
-  ['glasswater','acep7',undefined,6], ['ferry','mono',[{live:true},{hold:17},{stretch:7000}],20],
+  ['glasswater','acep7',undefined,6], ['ferry','mono','l,h17,s7000',20],
 ]) test(`device matches planner: ${painting} ${panel}${clocks?' mixed clocks':''}`, async () => {
-  const plan = await setup(painting, panels[panel], clocks)
+  const plan = await setup(painting, panel, clocks)
   let shown = 0, expect = 0, now = start, partials = 0, run = 0
   const screen = new Uint8Array(plan.panel.width*plan.panel.height).fill(255)
   for (let i = 0; i < steps; i++) {
@@ -70,7 +74,7 @@ for (const [painting, panel, clocks, steps] of [
 })
 
 test('power loss, clock correction, late and missed wakes', async () => {
-  const plan = await setup('ferry', panels.mono)
+  const plan = await setup('ferry', 'mono')
   const W = plan.panel.width, screen = new Uint8Array(W*plan.panel.height)
   let shown = 0, expect = 0
   const wake = (now, full) => {
@@ -95,7 +99,7 @@ test('power loss, clock correction, late and missed wakes', async () => {
 })
 
 test('injected faults are caught', async () => {
-  const plan = await setup('ferry', panels.mono)
+  const plan = await setup('ferry', 'mono')
   const W = plan.panel.width, g = Math.ceil(start/1080)*1080  // the start of a full-refresh block
   const first = plan.device(g, 0, 0), second = plan.device(first.next, first.grid, first.next)
   assert.equal(second.full, false)
@@ -125,11 +129,14 @@ function shimmer(plan, images, sources) {
   return bad
 }
 for (const panel of Object.keys(panels)) test(`dither is still: ${panel}`, async () => {
-  const plan = await setup('ferry', panels[panel])
-  const images = [], sources = []
+  const plan = await setup('ferry', panel)
+  const W = plan.panel.width, images = [], sources = []
   for (let i = 0; i < 12; i++) {
     const g = (Math.floor(start/180)+i)*180
-    images.push(plan.render(g))
+    const image = new Uint8Array(W*plan.panel.height)
+    apply(image, W, plan.device(g, 0, 0).rects)  // a cold wake sends the whole panel
+    assert.equal(wrong(image, plan.render(g)), 0)
+    images.push(image)
     sources.push(new Uint32Array(plan.program.drawPhases(plan.phases(g)).slice().buffer))
   }
   assert.ok(images.some((im,i) => i && wrong(im, images[i-1])), 'nothing moved')
@@ -140,7 +147,28 @@ for (const panel of Object.keys(panels)) test(`dither is still: ${panel}`, async
 })
 
 test('two readers agree from UTC alone at native rate', async () => {
-  const live = [{live:true},{live:true},{live:true}], panel = {...panels.spectra6, interval:1}
-  const a = await open(paintings.ferry, panel, live), b = await open(paintings.ferry, panel, live)
-  for (const t of [start+5, start, start+86401]) assert.equal(wrong(a.render(t), b.render(t)), 0)
+  const a = await setup('ferry', 'spectra6', 'l,l,l', 1), b = await setup('ferry', 'spectra6', 'l,l,l', 1)
+  for (const t of [start+5, start, start+86401]) {
+    const x = a.device(t, 0, 0), y = b.device(t, 0, 0)
+    assert.deepEqual(x.rects[0].pixels, y.rects[0].pixels)
+    assert.equal(wrong(x.rects[0].pixels, a.render(t)), 0)
+    assert.equal(wrong(a.render(t), b.render(t)), 0)
+  }
+})
+
+test('default policy stretches the longest clock and holds the rest', () => {
+  assert.equal(run(['policy', paintings.ferry, 'mono']), 's5760,h0,h0')
+})
+
+test('a damaged painting is refused', async () => {
+  const plan = await setup('ferry', 'mono')
+  const bad = Buffer.from(plan.decoded)
+  bad.writeUInt32LE(0xffffffff, bad.length-8)  // the last run now starts past its end
+  const path = join(dir, 'bad.bin')
+  writeFileSync(path, bad)
+  assert.equal(spawnSync(eink, ['wake', path, 'mono', 'h0,h0,h0', '1800', '0', '0']).status, 1)
+})
+
+test('a wake allocates nothing (Blood test)', () => {
+  assert.match(execFileSync(join(here,'build.sh'), [dir, 'test'], {stdio:'pipe'}).toString(), /passed=1 failed=0/)
 })
