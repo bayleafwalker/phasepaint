@@ -169,12 +169,16 @@ test('one slow clock composes three and eight poses at their shared boundaries',
   }
 })
 
-test('both downloadable 144 Hz packs rebuild byte-for-byte', async()=>{
+test('both downloadable 144 Hz packs rebuild exactly', async()=>{
   const {readFileSync}=await import('node:fs')
   const {readCollection}=await import('./collection.mjs')
   const scenes=await readCollection(readFileSync(new URL('collection.living',import.meta.url)))
   for(const s of scenes){
     const shipped=readFileSync(new URL('lifeblood/packs/'+s.id+'.qfp.gz',import.meta.url))
-    assert.deepEqual(exportNative(s,{exact:true,hz:144}).pack,shipped)
+    const {pack}=exportNative(s,{exact:true,hz:144}),program=gunzipSync(shipped)
+    assert.ok(gunzipSync(pack).equals(program),s.id+' decodes to a different program')
+    // Node builds link different zlibs. Hold the compressed bytes too wherever
+    // this one reproduces the shipped stream from the shipped program.
+    if(gzipSync(program,{level:9}).equals(shipped))assert.ok(pack.equals(shipped),s.id+' compresses differently')
   }
 })
